@@ -211,7 +211,8 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
 
-    if (resource.paypal_webhook_id && resource.paypal_credential_id) {
+    if (resource.paypal_webhook_id || resource.paypal_credential_id) {
+      if (!resource.paypal_webhook_id || !resource.paypal_credential_id) return serverError('PayPal webhook management metadata is incomplete; the remote endpoint was preserved')
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
         supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
           .eq('id', String(resource.paypal_credential_id)).eq('project_id', String(resource.project_id)),
