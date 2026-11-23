@@ -155,6 +155,7 @@ try {
     await run('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-f', file])
   }
   await run('bash', ['scripts/test-execution-lease-concurrency.sh'])
+  await run('bash', ['scripts/test-monthly-ai-budget-concurrency.sh'])
   await run('bash', ['scripts/test-sql-ci.sh'])
   console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease concurrency.')
 } catch (error) {
