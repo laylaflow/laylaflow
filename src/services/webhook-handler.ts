@@ -100,12 +100,10 @@ export async function handleIncomingWebhook(
     } else if (webhook.secret) {
       secret = String(webhook.secret)
     }
-    if (!secret) {
+    if (!secret && signatureType !== 'paypal') {
       logger.error({ webhookId: webhook.id }, 'Webhook has no secret configured — rejecting')
       return { success: false, message: 'Webhook misconfigured: no signing secret', statusCode: 500 }
     }
-
-    const signatureType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
     let isValid = false
     let verifiedSignature: string | null = null
     let providerDeliveryId: string | null = null
