@@ -1831,3 +1831,13 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Runtime/Bun tests, TypeScript, full build, and CI have not been run in this environment; the migration itself was applied and verified against the live Supabase project.
 
 - Updated the earlier migration 0139 SQL integration test to assert the final invoker mode and pinned search path after migration 0150; this prevents the older regression test from incorrectly demanding `SECURITY DEFINER`. Commit: `d5d67489`.
+
+
+## Organization membership RLS helper hardening — 2026-11-23
+
+- Live migration `0151_is_org_member_search_path_hardening.sql` keeps `is_org_member(text)` as `SECURITY DEFINER` for RLS policy evaluation, but pins its search path to `pg_catalog, public, pg_temp` and schema-qualifies `public.organization_members`.
+- Added an adversarial SQL regression test that creates a forged temporary `organization_members` table, switches to `authenticated`, and verifies the RLS helper does not accept the forged membership.
+- Live SQL test passed. The helper retains authenticated/service-role execution and denies anon. The separate knowledge-base RPC remains search-path pinned.
+- Added Bun source-contract coverage and production verifier assertions.
+- Source commits: `a9f85d64` (migration), `30bb6ad4` (SQL regression), `144c25ef` (Bun test), `7d8b749f` (production verifier).
+- Full Bun suite, TypeScript, application build, and CI remain unverified here.
