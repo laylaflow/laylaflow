@@ -12,12 +12,25 @@ import { OfficeDeskHealth } from './office-desk-health'
 import { OfficeDeskActivity } from './office-desk-activity'
 import { OfficeMiniMap } from './office-minimap'
 import { WalkOverButton } from './walk-over-button'
+import { AgentDeskCard } from './agent-desk-card'
+import { ApprovalDeskBanner } from './approval-desk-banner'
+import { OfficeActivityFeed } from './office-activity-feed'
+import { HireAgentButton } from './hire-agent-button'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
   positionX: number; positionY: number; revision: number; assignedWorkflowId: string | null
 }
-type OfficeResponse = { office: { id: string; org_id: string; name: string }; desks: Desk[] }
+type AgentDeskData = {
+  id: string; agentRunId: string; memberId: string; model: string; provider: string
+  positionX: number; positionY: number; status: string; toolCalls: number
+  totalTokens: number; childCount: number
+}
+type OfficeResponse = {
+  office: { id: string; org_id: string; name: string }
+  desks: Desk[]
+  agentDesks?: AgentDeskData[]
+}
 
 /** A desk being dragged with a mouse, finger or pen. */
 type DragState = { deskId: string; pointerId: number; startX: number; startY: number; dx: number; dy: number; target: OfficeCell }
@@ -29,6 +42,7 @@ export default function VirtualOfficePage() {
   const navigate = useAppStore(s => s.navigate)
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
+  const [agentDesks, setAgentDesks] = useState<AgentDeskData[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<string | null>(null)
   const [drag, setDrag] = useState<DragState | null>(null)
@@ -39,6 +53,7 @@ export default function VirtualOfficePage() {
     if (!result.success || !result.data) throw new Error(result.success ? 'Empty office response' : result.error)
     setOffice(result.data.office)
     setDesks(result.data.desks)
+    setAgentDesks(result.data.agentDesks || [])
   }, [])
 
   useEffect(() => {
@@ -151,27 +166,37 @@ export default function VirtualOfficePage() {
   const targetOccupant = drag && draggedDesk ? deskAtCell(desks, drag.target, draggedDesk.id) : undefined
   const targetMoved = Boolean(drag && draggedDesk && (drag.target.x !== draggedDesk.positionX || drag.target.y !== draggedDesk.positionY))
 
+  const activeAgentCount = agentDesks.filter(d => d.status === 'active').length
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-white">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 bg-slate-900 px-6 py-4">
         <div className="flex items-center gap-3">
           <Building2 className="h-6 w-6 text-violet-300" />
-          <div><h1 className="text-lg font-semibold">Virtual Office</h1><p className="text-xs text-slate-400">Shared team space · {desks.length} desks</p></div>
+          <div>
+            <h1 className="text-lg font-semibold">Virtual Office</h1>
+            <p className="text-xs text-slate-400">
+              Shared team space · {desks.length} {desks.length === 1 ? 'desk' : 'desks'}
+              {activeAgentCount > 0 && <span className="text-emerald-400"> · {activeAgentCount} agent{activeAgentCount === 1 ? '' : 's'} active</span>}
+            </p>
+          </div>
         </div>
         <div data-testid="office-connection-status" className="flex items-center gap-3 text-xs text-slate-400">
           {connected ? <Wifi className="h-4 w-4 text-emerald-400" /> : <WifiOff className="h-4 w-4 text-amber-400" />}
           {connected ? `${presence.length + 1} connected` : 'Connecting…'}
           <button onClick={() => void refresh().catch(() => toast.error('Refresh failed'))} aria-label="Refresh office" className="rounded-lg border border-white/10 p-2"><RefreshCw className="h-4 w-4" /></button>
           <button onClick={() => void changeStatus(status === 'online' ? 'busy' : 'online')} className="rounded-lg border border-white/10 px-3 py-2">Set {status === 'online' ? 'Busy' : 'Online'}</button>
+          <HireAgentButton />
         </div>
       </header>
       <main className="flex-1 overflow-auto p-6">
+        <ApprovalDeskBanner />
         <div className="mb-5 flex items-center justify-between gap-3">
-          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag a desk by its handle, or focus the handle and use the arrow keys. Changes are version-checked and shared live.</p></div>
+          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag a desk by its handle, or focus the handle and use the arrow keys. Agent desks show live AI runs.</p></div>
           <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
-          desks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
+          desks.length === 0 && agentDesks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
           <div ref={gridRef} data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-white/10 bg-slate-900/40 p-4"
             style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)` }}
             onPointerMove={moveCursor}>
@@ -214,10 +239,14 @@ export default function VirtualOfficePage() {
                 <WalkOverButton assignedWorkflowId={desk.assignedWorkflowId} ownerName={desk.memberName} isSelf={self} />
               </article>
             })}
+            {agentDesks.map(desk => (
+              <AgentDeskCard key={desk.id} desk={desk as unknown as import('@/services/virtual-office-agent-desks').AgentDesk} />
+            ))}
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
         <OfficeMiniMap desks={desks} />
+        <OfficeActivityFeed />
       </main>
     </div>
   )
