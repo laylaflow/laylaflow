@@ -281,7 +281,7 @@ export async function deletePayPalWebhook(
   const clientId = String(cred.client_id || cred.clientId || cred.api_key || cred.apiKey || '')
   const clientSecret = String(cred.client_secret || cred.clientSecret || '')
   if (!clientId || !clientSecret) throw new Error('PayPal client_id and client_secret are required')
-  const base = cred.sandbox === true || cred.environment === 'sandbox'
+  const base = cred.sandbox === true || cred.sandbox === 'true' || cred.environment === 'sandbox'
     ? 'https://api-m.sandbox.paypal.com'
     : 'https://api-m.paypal.com'
   const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
