@@ -9,15 +9,15 @@ import { readBoundedJson } from '@/services/http-utils'
  */
 const BASE = 'https://api.datadoghq.com/api/v1'
 
-function datadog_token(ctx: ConnectorContext): string {
-  return String(ctx.auth.apiKey || '')
-}
-
-function datadog_headers(token: string, json = false): Record<string, string> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers['X-API-Key'] = token
-  if (json) headers['Content-Type'] = 'application/json'
-  return headers
+function datadog_headers(ctx: ConnectorContext): Record<string, string> | null {
+  const apiKey = String(ctx.auth.apiKey || '')
+  const appKey = String(ctx.auth.appKey || ctx.auth.app_key || ctx.auth.password || '')
+  if (!apiKey || !appKey) return null
+  return {
+    Accept: 'application/json',
+    'DD-API-KEY': apiKey,
+    'DD-APPLICATION-KEY': appKey,
+  }
 }
 
 function datadog_error(data: unknown, status: number): string {
@@ -35,13 +35,13 @@ const datadogConnector: ConnectorDefinition = {
       name: 'List Monitors',
       description: 'List monitors in Datadog',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = datadog_token(ctx)
-        if (!token) return { data: null, error: 'Datadog API key is required' }
+        const headers = datadog_headers(ctx)
+        if (!headers) return { data: null, error: 'Datadog API key and application key are required' }
         const url = `${BASE}/monitor`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: datadog_headers(token),
+            headers,
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
