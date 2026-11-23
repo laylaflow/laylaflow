@@ -72,7 +72,7 @@ const crispConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: crisp_headers(token),
+            headers,
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -87,8 +87,8 @@ const crispConnector: ConnectorDefinition = {
       name: 'Send Message',
       description: 'Send a message in a conversation. Writes data.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = crisp_token(ctx)
-        if (!token) return { data: null, error: 'Crisp API key is required' }
+        const headers = crisp_headers(ctx, true)
+        if (!headers) return { data: null, error: 'Crisp token identifier and key are required (save them as identifier/key or identifier:key)' }
         const url = `${BASE}/website/${String(input.website_id)}/conversations/${String(input.session_id)}/messages`
         try {
           const body = JSON.stringify(input)
