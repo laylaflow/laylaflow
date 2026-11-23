@@ -1963,4 +1963,4 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Event filtering uses the signed body `event_type`; replay idempotency uses the signed body event `id`, not the per-transmission header ID.
 - Endpoint deletion removes the remote PayPal webhook first; credential deletion is blocked while managed endpoints reference it.
 - The generic test-event button is intentionally hidden for PayPal because PayPal simulator mock webhook IDs are not accepted by the remote postback verification endpoint. Validate with a real PayPal Sandbox event.
-- Authored regression tests and production static-verifier invariants. TypeScript/build/runtime tests and Railway deployment of this revision remain pending.
+- Authored negative-header, certificate-host allowlist, PayPal API SUCCESS-path, event normalization, and SQL schema regression tests, plus production static-verifier invariants. The live SQL schema test passed. TypeScript/build/runtime tests and Railway deployment of this revision remain pending.
