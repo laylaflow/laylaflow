@@ -9,7 +9,7 @@ const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any
 afterEach(() => { ;(supabaseAdmin as any).from = original.from; ;(supabaseAdmin as any).rpc = original.rpc })
 
 const DAY = 86_400_000
-function setup(org: Row, monthUsage: number | { error: string } | 'throw', reservation: Row = { allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990, monthly_limit_reached: false }) {
+function setup(org: Row, monthUsage: number | { error: string } | 'throw', reservation?: Row) {
   const calls: Array<{ name: string; args: Row }> = []
   ;(supabaseAdmin as any).from = () => {
     const b: any = { select: () => b, eq: () => b, maybeSingle: () => Promise.resolve({ data: { id: 'o1', ...org }, error: null }), single: () => Promise.resolve({ data: { id: 'o1', ...org }, error: null }), update: () => b, then: (res: any) => Promise.resolve({ data: [{ id: 'o1', ...org }], error: null }).then(res) }
@@ -21,7 +21,7 @@ function setup(org: Row, monthUsage: number | { error: string } | 'throw', reser
       if (monthUsage === 'throw') throw new Error('boom')
       return typeof monthUsage === 'number' ? { data: monthUsage, error: null } : { data: null, error: { message: monthUsage.error } }
     }
-    if (name === 'reserve_ai_run_budget_with_monthly_cap') return { data: [reservation], error: null }
+    if (name === 'reserve_ai_run_budget_with_monthly_cap') {\n      const used = typeof monthUsage === 'number' ? monthUsage : 0\n      const monthlyLimit = args.p_monthly_limit as number | null\n      const result = reservation ?? (monthlyLimit !== null && used + Number(args.p_requested_tokens) > monthlyLimit\n        ? { allowed: false, daily_limit: monthlyLimit, used_tokens: used, remaining_tokens: Math.max(0, monthlyLimit - used), monthly_limit_reached: true }\n        : { allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990, monthly_limit_reached: false })\n      return { data: [result], error: null }\n    }
     return { data: null, error: null }
   }
   return calls
@@ -43,7 +43,7 @@ describe('monthly AI token cap', () => {
     expect(r.reason).toBeUndefined()
     expect(names(calls)).toEqual(['get_ai_month_usage', 'reserve_ai_run_budget_with_monthly_cap'])
     expect(calls[1].args.p_monthly_limit).toBe(50_000)
-    expect(new Date(String(calls[1].args.p_month_start)).getDate()).toBe(1)
+    expect(new Date(String(calls[1].args.p_month_start)).getUTCDate()).toBe(1)
     const since = new Date(String(calls[0].args.p_since))
     expect(since.getDate()).toBe(1)
     expect(since.getTime()).toBeLessThanOrEqual(Date.now())
