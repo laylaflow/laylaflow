@@ -145,6 +145,8 @@ function AddCredentialDialog({
   const supportedAuthTypes = (selectedIntegration?.authTypes || []).filter((type): type is AuthType => type in AUTH_TYPE_LABELS)
   /** True when this OAuth2 integration needs manual field entry (no LaylaFlow-level OAuth app). */
   const needsManualOAuthFields = authType === 'oauth2' && !hasLaylaFlowOAuth
+  const usesClientCredentialPair = inputFields.some(field => field.name === 'clientId' && field.required)
+    && inputFields.some(field => field.name === 'clientSecret' && field.required)
 
   const resetForm = () => {
     setIntegrationId('')
@@ -283,7 +285,7 @@ function AddCredentialDialog({
           </div>
 
           {/* Dynamic Fields */}
-          {authType === 'api_key' && integrationId !== 'personio' && (
+          {authType === 'api_key' && !usesClientCredentialPair && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
