@@ -50,7 +50,7 @@ describe('monthly AI token cap', () => {
     expect(r.reason).toBeUndefined()
     expect(names(calls)).toEqual(['reserve_ai_run_budget_with_monthly_cap'])
     expect(calls[0].args.p_monthly_limit).toBe(50_000)
-    expect(new Date(String(calls[1].args.p_month_start)).getUTCDate()).toBe(1)
+    expect(new Date(String(calls[0].args.p_month_start)).getUTCDate()).toBe(1)
   })
   it('a hand-set Pro organization gets Pro\'s 2,000,000; a lapsed one drops to Free; Enterprise has no cap and no lookup', async () => {
     setup({ plan: 'pro', subscription_status: null }, 1_000_000)
