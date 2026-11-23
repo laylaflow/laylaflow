@@ -30,7 +30,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.webhooks)
-      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, paypal_webhook_id, paypal_credential_id, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
+      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, paypal_webhook_id, paypal_credential_id, paypal_sandbox, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
       .in('project_id', projectIds)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
@@ -82,7 +82,7 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, shopifyCredentialId, githubCredentialId, githubOwner, githubRepo, telegramCredentialId, paypalCredentialId, eventTypes } = result.data
+    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, shopifyCredentialId, githubCredentialId, githubOwner, githubRepo, telegramCredentialId, paypalCredentialId, paypalEnvironment, eventTypes } = result.data
     const normalizedEventTypes = [...new Set(eventTypes)]
 
     // Verify projectId belongs to caller's org (IDOR guard)
@@ -129,6 +129,7 @@ const handlers = createHandlers({
     let telegramBotIdToStore: number | null = null
     let paypalWebhookId: string | null = null
     let paypalCredentialIdToStore: string | null = null
+    let paypalSandboxToStore = false
     let paypalCredentialData: Record<string, unknown> | null = null
     let persistedEventTypes = normalizedEventTypes
 
@@ -376,11 +377,12 @@ const handlers = createHandlers({
           webhookUrl: endpointUrl,
           secret: '',
           events: normalizedEventTypes,
-          credentialData,
+          credentialData: { ...credentialData, sandbox: paypalEnvironment === 'sandbox' },
         })
         if (!remote.success || !remote.endpointId) return serverError(remote.message || 'PayPal webhook registration failed')
         paypalWebhookId = remote.endpointId
         paypalCredentialIdToStore = String(credential.id)
+        paypalSandboxToStore = paypalEnvironment === 'sandbox'
         persistedEventTypes = normalizedEventTypes
       } catch (error) {
         log.error({ error, projectId, path }, 'PayPal webhook registration failed')
@@ -411,11 +413,12 @@ const handlers = createHandlers({
           telegram_bot_id: telegramBotIdToStore,
           paypal_webhook_id: paypalWebhookId,
           paypal_credential_id: paypalCredentialIdToStore,
+          paypal_sandbox: paypalSandboxToStore,
           secret: null,
           secret_encrypted: provider === 'paypal' ? null : encryptCredential({ value: secret }),
           is_active: true,
         })
-        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, paypal_webhook_id, paypal_credential_id, created_at, updated_at'),
+        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, paypal_webhook_id, paypal_credential_id, paypal_sandbox, created_at, updated_at'),
     )
 
     if (error || !data) {
