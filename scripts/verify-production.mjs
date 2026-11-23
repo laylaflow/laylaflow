@@ -1943,5 +1943,5 @@ console.log('Webflow timestamped signature, triggerType normalization, and submi
 const twilioReplayFallbackV78 = read('src/services/webhook-handler.ts')
 const twilioReplayTestV78 = read('src/__tests__/62-webhook-replay-protection.test.ts')
 if ((twilioReplayFallbackV78.match(/verifiedSignature = isValid \? twilioSig : null/g) || []).length !== 2) throw new Error('Twilio verified signatures are not retained for both callback transports')
-if (!twilioReplayTestV78.includes('deduplicates signed Twilio JSON callbacks without a native resource SID') || !twilioReplayTestV78.includes('sig:\${signature}')) throw new Error('Twilio signature-fallback replay regression coverage is missing')
+if (!twilioReplayTestV78.includes('deduplicates signed Twilio JSON callbacks without a native resource SID') || !twilioReplayTestV78.includes("expect(reserveKeys).toEqual(['sig:' + signature, 'sig:' + signature])")) throw new Error('Twilio signature-fallback replay regression coverage is missing')
 console.log('Twilio signed JSON fallback idempotency invariants passed')
