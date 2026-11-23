@@ -162,6 +162,7 @@ export async function handleIncomingWebhook(
       const typeformSig = headers.get('typeform-signature')
       if (!typeformSig) return { success: false, message: 'Missing Typeform signature header', statusCode: 401 }
       isValid = verifyTypeformWebhookSignature(secret, body, typeformSig)
+      verifiedSignature = isValid ? typeformSig : null
     } else if (signatureType === 'twilio') {
       const twilioSig = headers.get('x-twilio-signature')
       if (!twilioSig) return { success: false, message: 'Missing Twilio signature header (x-twilio-signature)', statusCode: 401 }

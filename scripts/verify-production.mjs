@@ -1852,7 +1852,7 @@ const typeformTestRouteV76 = read('src/app/api/v1/webhooks/[id]/test-event/route
 const typeformReplayV76 = read('src/__tests__/62-webhook-replay-protection.test.ts')
 const typeformProviderV76 = read('src/__tests__/168-webhook-test-events.test.ts')
 if (!typeformSignatureV76.includes("startsWith('sha256=')") || !typeformSignatureV76.includes("'sha256=' + expected")) throw new Error('Typeform signature verifier is missing the sha256= Base64 wire format')
-if (!typeformHandlerV76.includes("headers.get('typeform-signature')")) throw new Error('Typeform ingress header is missing')
+if (!typeformHandlerV76.includes("headers.get('typeform-signature')") || !typeformHandlerV76.includes('verifiedSignature = isValid ? typeformSig : null')) throw new Error('Typeform ingress signature/fallback identity is missing')
 if (!typeformTestRouteV76.includes("headers.set('typeform-signature', 'sha256='")) throw new Error('Typeform test event does not prefix its signature')
 if (!typeformTestRouteV76.includes("event_type: 'form_response'") || !typeformReplayV76.includes('deduplicates by signed event_id') || !typeformProviderV76.includes('Typeform signatures require the documented sha256-prefixed')) throw new Error('Typeform native payload/signature/idempotency regression coverage is incomplete')
 console.log('Typeform sha256-prefixed signature, native payload, and event-id idempotency invariants passed')
