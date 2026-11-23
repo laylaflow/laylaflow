@@ -329,8 +329,8 @@ export async function handleIncomingWebhook(
       const paypalPayload = payloadRecord
       const paypalEventId = typeof paypalPayload?.id === 'string' ? paypalPayload.id.trim() : ''
       const paypalEventType = typeof paypalPayload?.event_type === 'string' ? paypalPayload.event_type.trim() : ''
-      if (!paypalPayload || !paypalEventId || paypalEventId.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(paypalEventId)
-        || !paypalEventType || paypalEventType.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(paypalEventType)) {
+      if (!paypalPayload || !paypalEventId || paypalEventId.length > 200 || /[\u0000-\u001f\u007f]/.test(paypalEventId)
+        || !paypalEventType || paypalEventType.length > 200 || /[\u0000-\u001f\u007f]/.test(paypalEventType)) {
         return { success: false, message: 'Invalid PayPal event envelope', statusCode: 400 }
       }
     }
