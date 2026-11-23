@@ -204,3 +204,8 @@ Original provider-triggered executions now persist their source webhook endpoint
 The owner/admin reconciliation action is deliberately narrow and endpoint/project-scoped. It advances only attached `pending` reservations whose execution still exists in the same project. It does not synthesize missing delivery identities, release reservations with uncertain ownership, or republish stale queued executions: a queue publish may already have happened and the workflow may have started side effects. Every explicit repair emits `webhook_delivery.reconciled`. The pre-existing background reservation reconciler remains unchanged.
 
 The reverse scan is bounded to the newest 100 source-tagged original executions, while the delivery history remains bounded to 50 rows. Executions created before migration 0139 have no source endpoint ID and therefore cannot participate in the reverse missing-ledger check.
+
+
+### Migration 0150 — webhook reconciliation least privilege
+
+Migration `0150_webhook_reconciliation_invoker_security.sql` changes the endpoint-scoped webhook delivery reconciliation RPC from `SECURITY DEFINER` to `SECURITY INVOKER`. The function remains executable only by `service_role`, which already has the required table privileges and RLS bypass. Its search path is pinned to `pg_catalog, public, pg_temp`. This removes unnecessary owner-privilege elevation without changing the repair predicate or the workspace API. The SQL regression test verifies invoker mode, the pinned path, browser-role denial, and the service-role table grants.
