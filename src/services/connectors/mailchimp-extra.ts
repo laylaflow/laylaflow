@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -39,7 +39,7 @@ const mailchimp_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Mailchimp Extra base URL is required' }
         const url = `${baseUrl}/3.0/campaigns`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: mailchimp_extra_headers(mailchimp_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -60,7 +60,7 @@ const mailchimp_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Mailchimp Extra base URL is required' }
         const url = `${baseUrl}/3.0/campaigns/${String(input.campaign_id)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: mailchimp_extra_headers(mailchimp_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -81,7 +81,7 @@ const mailchimp_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Mailchimp Extra base URL is required' }
         const url = `${baseUrl}/3.0/lists/${String(input.list_id)}/segments`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: mailchimp_extra_headers(mailchimp_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
