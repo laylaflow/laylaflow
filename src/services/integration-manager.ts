@@ -56,6 +56,7 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   'siteId', 'site_id', 'siteUrl', 'service_role',
   // Wave-8 connectors
   'workspace_id', // Split workspace id (admin console)
+  'baseUrl', // User-hosted connector API base URL (validated before use)
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {
