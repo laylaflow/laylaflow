@@ -228,3 +228,8 @@ After signature verification, form fields are normalized into the trigger object
 Mailchimp Marketing audience callbacks use a timestamped raw-body signature: `X-Mailchimp-Signature: t=<unix-seconds>,v1=<hex-hmac>`, where the HMAC-SHA256 message is `<timestamp>.<raw-request-body>`. The timestamp is limited to the five-minute replay window, and verification occurs before parsing or decoding the body. URL-encoded callbacks are decoded into nested objects (for example, `data[id]` becomes `data.id`); JSON callbacks remain supported. Retry identity uses the authenticated event type, `fired_at`, and contact identity when available.
 
 Mailchimp's callback URL verification GET is now handled separately from POST delivery: it returns a plain-text 200 only for an active Mailchimp endpoint and never starts a workflow. The test-event action now sends native form-encoded Mailchimp events through production ingress. See the [Mailchimp Marketing webhook guide](https://mailchimp.com/developer/marketing/api-concepts/webhooks).
+
+
+### Klaviyo system webhook compatibility
+
+Klaviyo system webhook deliveries are JSON batches. Each batch event carries an `external_id`, a `topic`, and a nested event payload; `meta.klaviyo_webhook_id` must match the `Klaviyo-Webhook-Id` header. Signatures are verified as HMAC-SHA256 over the untouched raw body followed by the exact `Klaviyo-Timestamp` header value, using a timing-safe hexadecimal comparison and a five-minute timestamp window. The configured topic allowlist is applied per item in a mixed-topic batch, and batch identity is derived from the sorted event IDs/topics so provider retries do not create duplicate workflow executions. The test-event action emits the same native batch/header shape.
