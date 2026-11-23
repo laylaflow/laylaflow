@@ -1957,10 +1957,10 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 
 ## PayPal managed webhook verification — 2026-11-23
 
-- Added migration 0152 with the provider-issued PayPal webhook ID and project-scoped credential reference; applied to the connected Supabase project and verified both columns and the unique webhook-ID index.
-- The webhook workspace now creates PayPal endpoints from saved encrypted PayPal app credentials and records the returned webhook ID. Provider registration is rolled back if local persistence fails.
+- Added migrations 0152–0153 with the provider-issued PayPal webhook ID, project-scoped credential reference, and an explicit Live/Sandbox flag; both migrations were applied to the connected Supabase project and the metadata/index/default constraints were verified.
+- The webhook workspace now creates PayPal endpoints from saved encrypted PayPal app credentials, lets the owner select Live or Sandbox, and records the returned webhook ID and environment. Provider registration is rolled back if local persistence fails.
 - Ingress validates the PayPal transmission headers and five-minute timestamp window, allowlists official PayPal certificate hosts, and uses the official PayPal signature-verification API. No sender-controlled certificate URL is fetched by LaylaFlow.
 - Event filtering uses the signed body `event_type`; replay idempotency uses the signed body event `id`, not the per-transmission header ID.
 - Endpoint deletion removes the remote PayPal webhook first; credential deletion is blocked while managed endpoints reference it.
 - The generic test-event button is intentionally hidden for PayPal because PayPal simulator mock webhook IDs are not accepted by the remote postback verification endpoint. Validate with a real PayPal Sandbox event.
-- Authored negative-header, certificate-host allowlist, PayPal API SUCCESS-path, event normalization, and SQL schema regression tests, plus production static-verifier invariants. The live SQL schema test passed. TypeScript/build/runtime tests and Railway deployment of this revision remain pending.
+- Authored negative-header, certificate-host allowlist, PayPal API SUCCESS-path, event normalization, Live/Sandbox selection, and SQL schema regression tests, plus production static-verifier invariants. Both live SQL schema tests passed. TypeScript/build/runtime tests and Railway deployment of this revision remain pending.
