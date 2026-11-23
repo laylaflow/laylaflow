@@ -58,6 +58,10 @@ export async function verifyPayPalWebhookDelivery(args: {
     return false
   }
   if (!webhookEvent || typeof webhookEvent !== 'object' || Array.isArray(webhookEvent)) return false
+  const eventRecord = webhookEvent as Record<string, unknown>
+  const eventId = typeof eventRecord.id === 'string' ? eventRecord.id.trim() : ''
+  const eventType = typeof eventRecord.event_type === 'string' ? eventRecord.event_type.trim() : ''
+  if (!eventId || eventId.length > 200 || !eventType || eventType.length > 200) return false
 
   const base = paypalBase(args.credentialData.sandbox === true || args.credentialData.sandbox === 'true' || args.credentialData.environment === 'sandbox')
   const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
