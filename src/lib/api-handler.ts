@@ -262,7 +262,7 @@ export async function verifyOrgAccess(
     [TABLES.workflows]: 'id, name, description, project_id, definition, version, is_active, is_valid, validation_errors, is_template, template_category, last_execution_at, created_at, updated_at',
     [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at, updated_at',
     [TABLES.knowledge_base]: 'id, document_id, project_id, source, source_path, chunk_index, chunk_count, content, metadata, status, created_at',
-    [TABLES.webhooks]: 'id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, stripe_endpoint_id, stripe_credential_id, shopify_subscription_ids, shopify_credential_id, github_hook_id, github_credential_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, created_at, updated_at',
+    [TABLES.webhooks]: 'id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, stripe_endpoint_id, stripe_credential_id, shopify_subscription_ids, shopify_credential_id, github_hook_id, github_credential_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, paypal_webhook_id, paypal_credential_id, created_at, updated_at',
     // Secrets are never part of these projections: the signing secret lives
     // only in event_subscriptions.secret_encrypted and delivery payloads stay
     // out of the authorization gate entirely.
