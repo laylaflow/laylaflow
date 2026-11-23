@@ -82,6 +82,20 @@ describe('Crisp token-pair authentication', () => {
     expect(call?.headers.authorization).toBe(`Basic ${btoa('crisp-identifier:crisp-secret')}`)
     expect(call?.headers['x-crisp-tier']).toBe('website')
   })
+
+  test('conversation read and message send use the documented singular conversation routes', async () => {
+    store('crisp', 'api_key', { apiKey: 'crisp-identifier:crisp-secret' })
+    const read = await run('crisp', 'get_conversation', { website_id: 'website-1', session_id: 'session-1' })
+    expect(read.error).toBeUndefined()
+    expect(calls.some(c => c.url.endsWith('/website/website-1/conversation/session-1'))).toBe(true)
+
+    const send = await run('crisp', 'send_message', {
+      website_id: 'website-1', session_id: 'session-1',
+      type: 'text', from: 'operator', origin: 'chat', content: 'hello',
+    })
+    expect(send.error).toBeUndefined()
+    expect(calls.some(c => c.url.endsWith('/website/website-1/conversation/session-1/message'))).toBe(true)
+  })
 })
 
 describe('Datadog application-key authentication', () => {
