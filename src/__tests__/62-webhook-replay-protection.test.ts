@@ -264,6 +264,27 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(0)
   })
 
+  it('accepts native Intercom notifications and deduplicates by notification ID', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'intercom'
+    rows[TABLES.webhooks][0].event_types = ['user.created']
+    const rawBody = JSON.stringify({
+      type: 'notification_event',
+      id: 'notif_123456',
+      topic: 'user.created',
+      app_id: 'app_123',
+      data: { type: 'notification_event_data', item: { type: 'user', id: 'user_123' } },
+    })
+    const signature = `sha1=${crypto.createHmac('sha1', secret).update(rawBody).digest('hex')}`
+    const intercomHeaders = () => new Headers({ 'x-hub-signature': signature, 'content-type': 'application/json' })
+    const first = await handleIncomingWebhook('replay-hook', rawBody, intercomHeaders())
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, intercomHeaders())
+    expect(first.statusCode).toBe(200)
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual(['notif_123456', 'notif_123456'])
+    expect(attaches).toBe(1)
+  })
+
   it('does not trust the unsigned GitHub delivery header for replay identity', async () => {
     rows[TABLES.webhooks][0].signature_type = 'github'
     rows[TABLES.webhooks][0].event_types = ['push']
