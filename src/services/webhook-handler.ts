@@ -257,6 +257,7 @@ export async function handleIncomingWebhook(
     // event rather than rejecting a mixed-topic batch as one unknown event.
     const filtersEvents = eventTypes.length > 0 && !eventTypes.includes('*')
     if (signatureType === 'klaviyo') {
+      if (!payloadRecord) return { success: false, message: 'Invalid Klaviyo webhook payload', statusCode: 400 }
       const headerWebhookId = headers.get('klaviyo-webhook-id')?.trim()
       const meta = payloadRecord?.meta && typeof payloadRecord.meta === 'object' && !Array.isArray(payloadRecord.meta)
         ? payloadRecord.meta as Record<string, unknown>
