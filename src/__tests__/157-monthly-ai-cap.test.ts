@@ -29,7 +29,7 @@ function setup(org: Row, monthUsage: number | { error: string } | 'throw', reser
 const names = (calls: Array<{ name: string }>) => calls.map(c => c.name)
 
 describe('monthly AI token cap', () => {
-  it('refuses a Free organization that would go past 50,000 this month, in plain words, without touching the daily budget', async () => {
+  it('refuses a Free organization that would go past 50,000 this month, in plain words, without creating a reservation', async () => {
     const calls = setup({ plan: 'free', subscription_status: null }, 49_000, { allowed: false, daily_limit: 50_000, used_tokens: 49_000, remaining_tokens: 1_000, monthly_limit_reached: true })
     const r = await reserveAiRunBudget('o1', 'run-1', 2_000)
     expect(r).toMatchObject({ allowed: false, reason: 'monthly_plan', daily_limit: 50_000, used_tokens: 49_000, remaining_tokens: 1_000 })
