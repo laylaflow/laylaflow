@@ -169,6 +169,8 @@ export interface Integration {
   logoUrl: string
   isActive: boolean
   isPremium: boolean
+  authTypes?: AuthType[]
+  oauthManaged?: boolean
   /** Per-connection metadata fields the user must fill in when creating a
    *  credential for this integration (e.g. Shopify shop domain, Jira site,
    *  QuickBooks clientId/clientSecret/refreshToken/realmId). Read from the
@@ -210,6 +212,7 @@ export interface IntegrationOperation {
   inputs: IntegrationInputField[] | Record<string, string>
   outputs: Record<string, string>
   runtimeAvailable?: boolean
+  runtimeInputMode?: 'payload'
 }
 
 export interface IntegrationTrigger {
@@ -220,7 +223,7 @@ export interface IntegrationTrigger {
 }
 
 // ===== Credential Types =====
-export type AuthType = 'oauth2' | 'api_key' | 'basic_auth' | 'bearer_token'
+export type AuthType = 'none' | 'oauth2' | 'api_key' | 'basic_auth' | 'bearer_token'
 
 export interface Credential {
   id: string
