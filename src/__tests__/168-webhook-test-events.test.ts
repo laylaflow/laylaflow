@@ -50,7 +50,7 @@ describe('provider-specific webhook test events', () => {
       { provider: 'razorpay', event: 'payment.captured', verify: (body, h) => verifyRazorpayWebhookSignature(testSecret, body, h.get('x-razorpay-signature')) },
       { provider: 'bigcommerce', event: 'store/order/created', verify: (body, h) => verifyBigCommerceWebhookSignature(testSecret, body, h.get('x-bc-webhook-signature')) },
       { provider: 'mailchimp', event: 'subscribe', verify: (body, h) => verifyMailchimpWebhookSignature(testSecret, body, h.get('x-mailchimp-signature')) },
-      { provider: 'klaviyo', event: 'event', verify: (body, h) => verifyKlaviyoWebhookSignature(testSecret, body, h.get('klaviyo-signature')) },
+      { provider: 'klaviyo', event: 'event:klaviyo.test_event', verify: (body, h) => verifyKlaviyoWebhookSignature(testSecret, body, h.get('klaviyo-signature'), h.get('klaviyo-timestamp')) },
       { provider: 'intercom', event: 'conversation.created', verify: (body, h) => verifyIntercomWebhookSignature(testSecret, body, h.get('x-hub-signature-256')) },
       { provider: 'webflow', event: 'form_submission', verify: (body, h) => verifyWebflowWebhookSignature(testSecret, body, h.get('x-webflow-signature')) },
     ]
@@ -88,6 +88,19 @@ describe('provider-specific webhook test events', () => {
     expect(handler).toContain("signatureType === 'webflow'")
     expect(handler).not.toContain("signatureType === 'paypal'")
     expect(route).not.toContain("'paypal'")
+  })
+
+  test('Klaviyo signatures bind the exact timestamp header to the raw JSON body', () => {
+    const timestamp = new Date().toUTCString()
+    const body = JSON.stringify({
+      data: [{ external_id: 'event-1', topic: 'event:klaviyo.email_delivered', payload: { data: { type: 'event', id: 'event-1' } } }],
+      meta: { klaviyo_webhook_id: 'webhook-1' },
+    })
+    const signature = hmac(testSecret, body + timestamp)
+    expect(verifyKlaviyoWebhookSignature(testSecret, body, signature, timestamp)).toBe(true)
+    expect(verifyKlaviyoWebhookSignature(testSecret, body + ' ', signature, timestamp)).toBe(false)
+    expect(verifyKlaviyoWebhookSignature(testSecret, body, signature, new Date(Date.now() - 301000).toUTCString())).toBe(false)
+    expect(verifyKlaviyoWebhookSignature(testSecret, body, signature, null)).toBe(false)
   })
 
   test('Mailchimp signatures bind the timestamp to the untouched request body', () => {
@@ -150,7 +163,8 @@ describe('provider-specific webhook test events', () => {
     expect(resolveWebhookEventType('twilio', { CallSid: 'CA123', Direction: 'inbound' }, new Headers())).toBe('call.incoming')
     expect(resolveWebhookEventType('razorpay', { type: 'payment.captured' }, new Headers())).toBe('payment.captured')
     expect(resolveWebhookEventType('mailchimp', { type: 'subscribe' }, new Headers())).toBe('subscribe')
-    expect(resolveWebhookEventType('klaviyo', { type: 'event' }, new Headers())).toBe('event')
+    expect(resolveWebhookEventType('klaviyo', { data: [{ topic: 'event:klaviyo.email_delivered' }] }, new Headers())).toBe('event:klaviyo.email_delivered')
+    expect(resolveWebhookEventType('klaviyo', { data: [{ topic: 'event:klaviyo.email_delivered' }, { topic: 'event:klaviyo.opened_email' }] }, new Headers())).toBeNull()
     expect(resolveWebhookEventType('intercom', { type: 'conversation.created' }, new Headers())).toBe('conversation.created')
     expect(resolveWebhookEventType('webflow', { type: 'form_submission' }, new Headers())).toBe('form_submission')
     expect(resolveWebhookEventType('hmac_sha256', { type: 'customer.updated' }, new Headers())).toBe('customer.updated')
