@@ -10,6 +10,9 @@ This document is the working implementation reference for the five requested Lay
 - Commits directly on `main`: `1a661a996e7e6f4a6d2575139c8c0360083238ed` (service fix), `0e19c5c617befd4014a2397c98dac8190a67c979` (regression test).
 - Verification: GitHub read-back confirms the service and test contents are present on `main`. The test has not been executed; no TypeScript check, build, CI run, migration, or deployment is claimed. Hosted CI remains paused pending the included Actions compute reset.
 
+- [x] Extended webhook ingress regression coverage to workflow lookup outages as well as endpoint lookup outages. Both now explicitly assert retryable HTTP 503 rather than a false 404; genuine missing-resource behavior remains covered separately.
+- Additional direct-to-main commit: `f1fe28b1c266418ba3fa5d2e83cd5dd651f3b991`. Test execution remains pending because hosted Actions compute is exhausted.
+
 ## Rules for implementation
 
 - Extend the existing LaylaFlow AI platform. Do not replace working modules or introduce parallel execution, queue, agent, accounting, or canvas engines.
