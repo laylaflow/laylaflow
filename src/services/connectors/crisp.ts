@@ -9,13 +9,23 @@ import { readBoundedJson } from '@/services/http-utils'
  */
 const BASE = 'https://api.crisp.chat/v1'
 
-function crisp_token(ctx: ConnectorContext): string {
-  return String(ctx.auth.accessToken || ctx.auth.apiKey || '')
-}
-
-function crisp_headers(token: string, json = false): Record<string, string> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
+function crisp_headers(ctx: ConnectorContext, json = false): Record<string, string> | null {
+  let identifier = String(ctx.auth.identifier || ctx.auth.username || '')
+  let key = String(ctx.auth.key || ctx.auth.password || '')
+  const combined = String(ctx.auth.apiKey || '')
+  if ((!identifier || !key) && combined.includes(':')) {
+    const separator = combined.indexOf(':')
+    identifier = combined.slice(0, separator)
+    key = combined.slice(separator + 1)
+  }
+  if (!identifier || !key) return null
+  const requestedTier = String(ctx.auth.tier || 'website')
+  const tier = requestedTier === 'plugin' ? 'plugin' : 'website'
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Basic ${btoa(`${identifier}:${key}`)}`,
+    'X-Crisp-Tier': tier,
+  }
   if (json) headers['Content-Type'] = 'application/json'
   return headers
 }
@@ -35,13 +45,13 @@ const crispConnector: ConnectorDefinition = {
       name: 'List Conversations',
       description: 'List conversations for a website',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = crisp_token(ctx)
-        if (!token) return { data: null, error: 'Crisp API key is required' }
+        const headers = crisp_headers(ctx)
+        if (!headers) return { data: null, error: 'Crisp token identifier and key are required (save them as identifier/key or identifier:key)' }
         const url = `${BASE}/website/${String(input.website_id)}/conversations`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: crisp_headers(token),
+            headers,
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -56,8 +66,8 @@ const crispConnector: ConnectorDefinition = {
       name: 'Get Conversation',
       description: 'Get a specific conversation',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = crisp_token(ctx)
-        if (!token) return { data: null, error: 'Crisp API key is required' }
+        const headers = crisp_headers(ctx, true)
+        if (!headers) return { data: null, error: 'Crisp token identifier and key are required (save them as identifier/key or identifier:key)' }
         const url = `${BASE}/website/${String(input.website_id)}/conversations/${String(input.session_id)}`
         try {
           const response = await fetchWithoutRedirects(url, {
@@ -84,7 +94,7 @@ const crispConnector: ConnectorDefinition = {
           const body = JSON.stringify(input)
           const response = await fetchWithoutRedirects(url, {
             method: 'POST',
-            headers: crisp_headers(token, true),
+            headers,
             body,
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
