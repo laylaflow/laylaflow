@@ -137,7 +137,7 @@ export const CreateCredentialSchema = z.object({
   projectId: IdSchema,
   integrationId: z.string().min(1, 'Integration ID is required').max(100),
   name: z.string().min(1, 'Credential name is required').max(200),
-  authType: z.enum(['oauth2', 'api_key', 'basic_auth', 'bearer_token']),
+  authType: z.enum(['none', 'oauth2', 'api_key', 'basic_auth', 'bearer_token']),
   data: z.record(z.string(), z.unknown()).refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Credential data exceeds 64 KB' }).refine(
     (val) => Object.keys(val).length > 0,
     { message: 'Credential data must not be empty' },
