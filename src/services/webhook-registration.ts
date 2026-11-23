@@ -258,7 +258,7 @@ export async function registerPayPalWebhook(
   const tokenRecord = tokenData as Record<string, unknown>
   const accessToken = String(tokenRecord.access_token || '')
   if (!accessToken) return { success: false, message: 'PayPal did not return an access token' }
-  const grantedScopes = typeof tokenRecord.scope === 'string' ? tokenRecord.scope.split(/\\s+/) : []
+  const grantedScopes = typeof tokenRecord.scope === 'string' ? tokenRecord.scope.split(/\s+/) : []
   if (!grantedScopes.includes('https://uri.paypal.com/services/applications/webhooks')
     || !grantedScopes.includes('https://uri.paypal.com/services/applications/verify-webhook-signature')) {
     return { success: false, message: 'The PayPal app must have Webhooks and Verify Webhook Signature API permissions enabled' }
