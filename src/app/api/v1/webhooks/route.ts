@@ -346,8 +346,8 @@ const handlers = createHandlers({
           .eq('project_id', projectId)
           .eq('integration_id', 'paypal'),
       )
-      if (credentialError || !credential || typeof credential.encrypted_data !== 'string') {
-        return badRequest('Select a valid PayPal credential belonging to this project')
+      if (credentialError || !credential || credential.auth_type !== 'api_key' || typeof credential.encrypted_data !== 'string') {
+        return badRequest('Select a valid PayPal API-key credential belonging to this project')
       }
       try {
         paypalCredentialData = await decryptCredentialAsync(String(credential.encrypted_data))
