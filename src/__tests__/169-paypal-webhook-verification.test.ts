@@ -40,7 +40,7 @@ describe('PayPal managed webhook verification', () => {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       requests.push({ url: String(input), init })
       if (requests.length === 1) {
-        return new Response(JSON.stringify({ access_token: 'sandbox-access-token', expires_in: 300 }), {
+        return new Response(JSON.stringify({ access_token: 'sandbox-access-token', expires_in: 300, scope: 'https://uri.paypal.com/services/applications/webhooks https://uri.paypal.com/services/applications/verify-webhook-signature' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         })
