@@ -167,8 +167,8 @@ export function verifyBigCommerceWebhookSignature(
   signatureHeader: string | null,
   nowMs = Date.now(),
 ): boolean {
-  if (!messageId || messageId.length > 200 || /[.\\r\\n]/.test(messageId)) return false
-  if (!timestampHeader || !/^\\d{1,12}$/.test(timestampHeader)) return false
+  if (!messageId || messageId.length > 200 || /[.\r\n]/.test(messageId)) return false
+  if (!timestampHeader || !/^\d{1,12}$/.test(timestampHeader)) return false
   const timestamp = Number(timestampHeader)
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false
   if (Math.abs(nowMs - timestamp * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS) return false

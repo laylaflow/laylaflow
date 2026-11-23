@@ -106,7 +106,7 @@ describe('provider-specific webhook test events', () => {
   test('BigCommerce test deliveries use native Standard Webhooks headers', () => {
     const { body, headers } = buildTestDelivery('bigcommerce', 'store/order/created', testSecret, 'bigcommerce-test')
     expect(headers.get('webhook-id')).toMatch(/^msg_/)
-    expect(headers.get('webhook-timestamp')).toMatch(/^\\d+$/)
+    expect(headers.get('webhook-timestamp')).toMatch(/^\d+$/)
     expect(headers.get('webhook-signature')).toMatch(/^v1,/)
     expect(verifyBigCommerceWebhookSignature(testSecret, body, headers.get('webhook-id'), headers.get('webhook-timestamp'), headers.get('webhook-signature'))).toBe(true)
     expect(headers.has('x-bc-webhook-signature')).toBe(false)
