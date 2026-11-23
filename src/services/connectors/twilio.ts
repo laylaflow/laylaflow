@@ -158,9 +158,19 @@ const twilioConnector: ConnectorDefinition = {
       name: 'List Messages',
       description: 'List recent messages',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const { username, password } = ctx.auth
+        let { username, password } = ctx.auth
+        // Match send_sms/get_message: the credential form also supports a
+        // single API-key value in "Account SID:Auth Token" format.
+        if ((!username || !password) && ctx.auth.apiKey) {
+          const raw = String(ctx.auth.apiKey)
+          const separator = raw.indexOf(':')
+          if (separator > 0) {
+            username = raw.slice(0, separator)
+            password = raw.slice(separator + 1)
+          }
+        }
         if (!username || !password) {
-          return { data: null, error: 'Twilio credentials are required' }
+          return { data: null, error: 'Twilio Account SID and Auth Token are required' }
         }
 
         const { to, from, limit = 20 } = input
