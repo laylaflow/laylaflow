@@ -52,7 +52,7 @@ describe('provider-specific webhook test events', () => {
       { provider: 'mailchimp', event: 'subscribe', verify: (body, h) => verifyMailchimpWebhookSignature(testSecret, body, h.get('x-mailchimp-signature')) },
       { provider: 'klaviyo', event: 'event:klaviyo.test_event', verify: (body, h) => verifyKlaviyoWebhookSignature(testSecret, body, h.get('klaviyo-signature'), h.get('klaviyo-timestamp')) },
       { provider: 'intercom', event: 'conversation.created', verify: (body, h) => verifyIntercomWebhookSignature(testSecret, body, h.get('x-hub-signature')) },
-      { provider: 'webflow', event: 'form_submission', verify: (body, h) => verifyWebflowWebhookSignature(testSecret, body, h.get('x-webflow-signature')) },
+      { provider: 'webflow', event: 'form_submission', verify: (body, h) => verifyWebflowWebhookSignature(testSecret, body, h.get('x-webflow-signature'), h.get('x-webflow-timestamp')) },
     ]
 
     expect(cases).toHaveLength(14)
@@ -88,6 +88,16 @@ describe('provider-specific webhook test events', () => {
     expect(handler).toContain("signatureType === 'webflow'")
     expect(handler).not.toContain("signatureType === 'paypal'")
     expect(route).not.toContain("'paypal'")
+  })
+
+  test('Webflow signatures bind millisecond timestamps and the raw body', () => {
+    const timestamp = String(Date.now())
+    const body = JSON.stringify({ triggerType: 'form_submission', payload: { id: 'submission-123' } })
+    const signature = hmac(testSecret, `${timestamp}:${body}`)
+    expect(verifyWebflowWebhookSignature(testSecret, body, signature, timestamp)).toBe(true)
+    expect(verifyWebflowWebhookSignature(testSecret, body + ' ', signature, timestamp)).toBe(false)
+    expect(verifyWebflowWebhookSignature(testSecret, body, signature, String(Date.now() - 301000))).toBe(false)
+    expect(verifyWebflowWebhookSignature(testSecret, body, signature, 'not-a-timestamp')).toBe(false)
   })
 
   test('Intercom verifies the SHA-1 X-Hub-Signature header and rejects SHA-256 aliases', () => {
@@ -161,6 +171,7 @@ describe('provider-specific webhook test events', () => {
     expect(resolveWebhookEventType('bigcommerce', {}, bigCommerceHeaders)).toBeNull()
     expect(resolveWebhookEventType('github', {}, githubHeaders)).toBe('push')
     expect(resolveWebhookEventType('shopify', {}, shopifyHeaders)).toBe('orders/create')
+    expect(resolveWebhookEventType('webflow', { triggerType: 'form_submission' }, new Headers())).toBe('form_submission')
     expect(resolveWebhookEventType('intercom', { type: 'notification_event', topic: 'user.created' }, new Headers())).toBe('user.created')
     expect(resolveWebhookEventType('calendly', { type: 'invitee.created' }, new Headers())).toBe('invitee.created')
     expect(resolveWebhookEventType('typeform', { form_response: {} }, new Headers())).toBe('form_response')
