@@ -87,6 +87,20 @@ describe('Organization Isolation — real verifyOrgAccess()', () => {
       const result = await verifyOrgAccess(TABLES.credentials, 'cred-does-not-exist', 'org-123')
       expect(result).toBeNull()
     })
+
+    it('propagates database failures instead of treating them as missing resources', async () => {
+      ;(supabaseAdmin as any).from = () => {
+        const query = {
+          select: () => query,
+          eq: () => query,
+          maybeSingle: async () => ({ data: null, error: { code: '08006', message: 'database connection lost' } }),
+        }
+        return query
+      }
+
+      await expect(verifyOrgAccess(TABLES.credentials, 'cred-1', 'org-123'))
+        .rejects.toMatchObject({ message: 'database connection lost' })
+    })
   })
 
   describe('execution-scoped resources (executions, node_executions)', () => {
