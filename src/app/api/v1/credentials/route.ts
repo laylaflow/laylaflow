@@ -81,8 +81,9 @@ const handlers = createHandlers({
       const hasClientId = String(values.clientId ?? values.client_id ?? '').trim().length > 0
       const hasClientSecret = String(values.clientSecret ?? values.client_secret ?? '').trim().length > 0
       const hasRefreshToken = String(values.refreshToken ?? values.refresh_token ?? '').trim().length > 0
-      if (!hasClientId || !hasClientSecret || !hasRefreshToken) {
-        return badRequest('Bring-your-own OAuth requires a client ID, client secret, and refresh token')
+      const hasAccountId = String(values.accountId ?? values.account_id ?? '').trim().length > 0
+      if (!hasClientId || !hasClientSecret || (!hasRefreshToken && !hasAccountId)) {
+        return badRequest('Bring-your-own OAuth requires a client ID, client secret, and either a refresh token or account ID')
       }
     }
 
@@ -171,6 +172,8 @@ const handlers = createHandlers({
       // URL that carries this credential, so a value that points elsewhere is refused at save time.
       const hostFieldError = validateConnectorHostFields(integrationId, credentialData)
       if (hostFieldError) return badRequest(hostFieldError)
+      const missingManifestFields = manifest.inputFields.filter(field => field.required && !String(credentialData[field.name] ?? '').trim())
+      if (missingManifestFields.length > 0) return badRequest(`Missing required integration fields: ${missingManifestFields.map(field => field.label).join(', ')}`)
       const requiredFields: Record<string, string[]> = {
         api_key: ['apiKey', 'api_key'],
         bearer_token: ['token', 'access_token'],
