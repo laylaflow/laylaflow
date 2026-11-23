@@ -117,6 +117,8 @@ describe('provider-specific webhook test events', () => {
     expect(resolveWebhookEventType('twilio', { MessageStatus: 'delivered', MessageSid: 'SM123' }, new Headers())).toBe('message.delivered')
     expect(resolveWebhookEventType('twilio', { CallStatus: 'completed', CallSid: 'CA123' }, new Headers())).toBe('call.completed')
     expect(resolveWebhookEventType('twilio', { EventType: 'message.received' }, new Headers())).toBe('message.received')
+    expect(resolveWebhookEventType('twilio', { MessageSid: 'SM123', Body: 'hello', From: '+15551234567' }, new Headers())).toBe('message.received')
+    expect(resolveWebhookEventType('twilio', { CallSid: 'CA123', Direction: 'inbound' }, new Headers())).toBe('call.incoming')
     expect(resolveWebhookEventType('razorpay', { type: 'payment.captured' }, new Headers())).toBe('payment.captured')
     expect(resolveWebhookEventType('mailchimp', { type: 'subscribe' }, new Headers())).toBe('subscribe')
     expect(resolveWebhookEventType('klaviyo', { type: 'event' }, new Headers())).toBe('event')
