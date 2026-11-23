@@ -481,7 +481,7 @@ export default function WebhooksPage() {
                     <option value="paypal">PayPal REST webhook</option>
                   </select>
                 </label>
-                {provider !== 'generic' && provider !== 'telegram' && provider !== 'paypal' && <>
+                {(provider === 'github' || provider === 'shopify') && <>
                   <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
                     <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. LaylaFlow encrypts it and never displays it again.</span>
