@@ -115,8 +115,11 @@ describe('module source invariants', () => {
     expect(missing).toEqual([])
   })
 
-  it('every module fetches without following redirects', () => {
-    const missing = moduleFiles.filter(f => !sourceFor(f).includes('fetchWithoutRedirects'))
+  it('every module uses a redirect-safe outbound transport', () => {
+    const missing = moduleFiles.filter(f => {
+      const src = sourceFor(f)
+      return !src.includes('fetchWithoutRedirects') && !src.includes('fetchToPublicHost')
+    })
     expect(missing).toEqual([])
   })
 
