@@ -30,6 +30,7 @@ type WebhookRecord = {
   telegram_bot_id?: number | null
   paypal_webhook_id?: string | null
   paypal_credential_id?: string | null
+  paypal_sandbox?: boolean
   workflow?: { name?: string; is_active?: boolean; is_valid?: boolean } | null
   is_active: boolean
   trigger_count: number
@@ -70,6 +71,7 @@ export default function WebhooksPage() {
   const [telegramCredentialId, setTelegramCredentialId] = useState('')
   const [paypalCredentials, setPaypalCredentials] = useState<CredentialOption[]>([])
   const [paypalCredentialId, setPaypalCredentialId] = useState('')
+  const [paypalEnvironment, setPaypalEnvironment] = useState<'live' | 'sandbox'>('live')
   const [expandedWebhookId, setExpandedWebhookId] = useState<string | null>(null)
   const [deliveriesByWebhook, setDeliveriesByWebhook] = useState<Record<string, WebhookDelivery[]>>({})
   const [lifecycleByWebhook, setLifecycleByWebhook] = useState<Record<string, WebhookLifecycle>>({})
@@ -172,7 +174,7 @@ export default function WebhooksPage() {
         ...(provider === 'shopify' ? { shopifyCredentialId } : {}),
         ...(provider === 'github' ? { githubCredentialId, githubOwner, githubRepo } : {}),
         ...(provider === 'telegram' ? { telegramCredentialId } : {}),
-        ...(provider === 'paypal' ? { paypalCredentialId } : {}),
+        ...(provider === 'paypal' ? { paypalCredentialId, paypalEnvironment } : {}),
         ...(provider !== 'generic' && provider !== 'stripe' && provider !== 'telegram' && provider !== 'paypal' ? { signingSecret: signingSecret.trim() } : {}),
         eventTypes: eventTypesInput.split(',').map((item) => item.trim()).filter(Boolean),
       })
@@ -412,7 +414,7 @@ export default function WebhooksPage() {
             <form onSubmit={createWebhook} className="space-y-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium">Project
-                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setGithubCredentialId(''); setGithubOwner(''); setGithubRepo(''); setTelegramCredentialId(''); setPaypalCredentialId(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                  <select value={projectId} onChange={(event) => { setProjectId(event.target.value); setWorkflowId(''); setStripeCredentialId(''); setShopifyCredentialId(''); setGithubCredentialId(''); setGithubOwner(''); setGithubRepo(''); setTelegramCredentialId(''); setPaypalCredentialId(''); setPaypalEnvironment('live'); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
                     <option value="">Choose a project</option>
                     {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
                   </select>
@@ -442,12 +444,19 @@ export default function WebhooksPage() {
                   </select>
                   <span className="block text-xs font-normal text-slate-500">The credential must contain the Admin API access token and shop domain, with the access scopes required by each selected topic granted in Shopify's app configuration or Dev Dashboard. Shopify checks topic scopes when subscriptions are created.</span>
                 </label>}
+                {provider === 'paypal' && <label className="space-y-1.5 text-sm font-medium md:col-span-2">PayPal environment
+                  <select value={paypalEnvironment} onChange={(event) => setPaypalEnvironment(event.target.value as 'live' | 'sandbox')} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
+                    <option value="live">Live</option>
+                    <option value="sandbox">Sandbox</option>
+                  </select>
+                  <span className="block text-xs font-normal text-slate-500">Choose the same environment in which the selected PayPal REST app was created. Registration, signature verification, and remote deletion all use this saved endpoint environment.</span>
+                </label>}
                 {provider === 'paypal' && <label className="space-y-1.5 text-sm font-medium md:col-span-2">PayPal app credential
                   <select value={paypalCredentialId} onChange={(event) => setPaypalCredentialId(event.target.value)} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" required>
                     <option value="">Choose a saved PayPal API-key credential</option>
                     {paypalCredentials.map((credential) => <option key={credential.id} value={credential.id}>{credential.name}</option>)}
                   </select>
-                  <span className="block text-xs font-normal text-slate-500">The saved encrypted credential must contain both PayPal client ID and client secret. Its sandbox setting determines which PayPal environment registers and verifies the webhook. The registered PayPal webhook ID is stored with this endpoint.</span>
+                  <span className="block text-xs font-normal text-slate-500">The saved encrypted credential must contain both PayPal client ID and client secret. Its app must match the selected environment. The registered PayPal webhook ID and environment are stored with this endpoint.</span>
                 </label>}
                 {provider === 'github' && <>
                   <label className="space-y-1.5 text-sm font-medium">GitHub token credential
