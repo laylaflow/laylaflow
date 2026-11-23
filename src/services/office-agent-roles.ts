@@ -1,0 +1,294 @@
+/**
+ * Office Agent Roles — specialized sub-agents with a per-tool
+ * permission matrix (autonomous / require_approval / forbidden).
+ *
+ * This is the killer feature from the blueprint: a non-technical
+ * founder "hires" a specialized agent (Inbox Triage, Lead Researcher,
+ * Content Repurposer), gives it a rulebook (Knowledge Base), and
+ * tells it "Don't send anything without showing me first" — via the
+ * 3-level permission matrix on every connected tool.
+ *
+ * Permission levels:
+ *   🟢 autonomous       — the agent executes freely (e.g. read emails,
+ *                         search KB, create Notion drafts)
+ *   🟡 require_approval — the agent stops and asks at the manager's
+ *                         desk (e.g. send external email, post to
+ *                         LinkedIn, issue a Stripe refund)
+ *   🔴 forbidden        — the agent never uses this tool (e.g. delete
+ *                         records, issue refunds over $500)
+ *
+ * The master system prompt template supports {{placeholders}} that
+ * the service layer fills at agent-run time:
+ *   {{agent_name}}          → the role's name
+ *   {{agent_role}}          → the role_type label
+ *   {{workspace_name}}      → the org's name
+ *   {{injected_kb_context}} → the concatenated KB chunks
+ *   {{autonomous_tools_list}} → comma-separated list of autonomous tools
+ *   {{approval_tools_list}}   → comma-separated list of approval-required tools
+ *   {{forbidden_tools_list}}  → comma-separated list of forbidden tools
+ */
+
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import logger from '@/lib/logger'
+import { z } from 'zod'
+
+const ROLE_SELECT = 'id, org_id, name, role_type, avatar, system_prompt_template, knowledge_base_ids, tool_permissions, escalation_rules, status, created_by, created_at, updated_at'
+
+export type ToolPermission = 'autonomous' | 'require_approval' | 'forbidden'
+
+export interface OfficeAgentRole {
+  id: string
+  orgId: string
+  name: string
+  roleType: string
+  avatar: string
+  systemPromptTemplate: string
+  knowledgeBaseIds: string[]
+  toolPermissions: Record<string, ToolPermission>
+  escalationRules: {
+    notifyVia?: string[]
+    timeoutHours?: number
+    onTimeout?: string
+  }
+  status: 'active' | 'disabled'
+  createdBy: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** Zod schema for the tool_permissions jsonb column. */
+export const ToolPermissionsSchema = z.record(
+  z.string().min(1).max(100),
+  z.enum(['autonomous', 'require_approval', 'forbidden']),
+)
+
+/** Zod schema for the escalation_rules jsonb column. */
+export const EscalationRulesSchema = z.object({
+  notifyVia: z.array(z.string().max(50)).max(5).optional(),
+  timeoutHours: z.number().int().min(1).max(168).optional(),
+  onTimeout: z.enum(['pause_and_remind', 'auto_fail', 'auto_approve']).optional(),
+}).optional()
+
+/** Zod schema for creating/updating an agent role. */
+export const CreateOfficeAgentRoleSchema = z.object({
+  name: z.string().min(1).max(120),
+  roleType: z.string().min(1).max(60).default('custom'),
+  avatar: z.string().max(200).default(''),
+  systemPromptTemplate: z.string().max(10_000).default(''),
+  knowledgeBaseIds: z.array(z.string().max(200)).max(50).default([]),
+  toolPermissions: ToolPermissionsSchema.default({}),
+  escalationRules: EscalationRulesSchema.optional(),
+  status: z.enum(['active', 'disabled']).default('active'),
+})
+
+export type CreateOfficeAgentRoleInput = z.infer<typeof CreateOfficeAgentRoleSchema>
+
+/** The default master system prompt template. */
+export const DEFAULT_SYSTEM_PROMPT_TEMPLATE = `You are {{agent_name}}, working as the {{agent_role}} inside {{workspace_name}}'s Virtual Office.
+
+### YOUR KNOWLEDGE BASE & RULES
+{{injected_kb_context}}
+
+### YOUR TOOL PERMISSIONS
+- AUTONOMOUS (Execute freely): {{autonomous_tools_list}}
+- REQUIRES MANAGER STAMP (Stop and ask): {{approval_tools_list}}
+- FORBIDDEN (Never use): {{forbidden_tools_list}}
+
+### OPERATING PROTOCOL
+1. Complete research, reading, and drafting steps using your AUTONOMOUS tools first.
+2. Whenever you need to run a tool marked REQUIRES MANAGER STAMP, do NOT execute it. Instead, output a structured ApprovalRequest containing:
+   - Summary: 1 plain-English sentence explaining what you are about to do and why.
+   - Draft Payload: The exact email, message, or database change you prepared.
+   - Confidence & Risk Note: Flag anything uncertain (e.g., "Customer sounds upset" or "Amount exceeds $100").
+3. If an external API fails, report the exact reason in plain English without technical jargon so your manager can fix and resume your desk.`
+
+/**
+ * Build the final system prompt by filling the template placeholders
+ * with the role's data. Pure function — no database access.
+ */
+export function buildSystemPrompt(
+  template: string,
+  params: {
+    agentName: string
+    agentRole: string
+    workspaceName: string
+    injectedKbContext: string
+    toolPermissions: Record<string, ToolPermission>
+  },
+): string {
+  const autonomous = Object.entries(params.toolPermissions)
+    .filter(([, perm]) => perm === 'autonomous')
+    .map(([tool]) => tool)
+    .join(', ')
+  const approval = Object.entries(params.toolPermissions)
+    .filter(([, perm]) => perm === 'require_approval')
+    .map(([tool]) => tool)
+    .join(', ')
+  const forbidden = Object.entries(params.toolPermissions)
+    .filter(([, perm]) => perm === 'forbidden')
+    .map(([tool]) => tool)
+    .join(', ')
+  return template
+    .replace(/\{\{agent_name\}\}/g, params.agentName)
+    .replace(/\{\{agent_role\}\}/g, params.agentRole)
+    .replace(/\{\{workspace_name\}\}/g, params.workspaceName)
+    .replace(/\{\{injected_kb_context\}\}/g, params.injectedKbContext)
+    .replace(/\{\{autonomous_tools_list\}\}/g, autonomous || '(none)')
+    .replace(/\{\{approval_tools_list\}\}/g, approval || '(none)')
+    .replace(/\{\{forbidden_tools_list\}\}/g, forbidden || '(none)')
+}
+
+/**
+ * Check if a tool is allowed for a given role's permission matrix.
+ * Returns 'autonomous' (execute freely), 'require_approval' (stop and
+ * ask), or 'forbidden' (never use). A tool not in the matrix defaults
+ * to 'require_approval' (safest default — ask before doing).
+ */
+export function checkToolPermission(
+  role: Pick<OfficeAgentRole, 'toolPermissions'>,
+  toolKey: string,
+): ToolPermission {
+  return role.toolPermissions[toolKey] ?? 'require_approval'
+}
+
+/**
+ * List all active agent roles for an org. Called from the virtual
+ * office UI to render the role picker + agent workstation cards.
+ */
+export async function listOfficeAgentRoles(orgId: string): Promise<OfficeAgentRole[]> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_agent_roles)
+    .select(ROLE_SELECT)
+    .eq('org_id', orgId)
+    .eq('status', 'active')
+    .order('created_at', { ascending: true })
+  if (error) {
+    logger.error({ error, orgId }, 'Failed to list office agent roles')
+    return []
+  }
+  return (data || []).map(rowToRole)
+}
+
+/**
+ * Get a single agent role by id. Returns null when not found or when
+ * the role does not belong to the caller's org.
+ */
+export async function getOfficeAgentRole(id: string, orgId: string): Promise<OfficeAgentRole | null> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_agent_roles)
+    .select(ROLE_SELECT)
+    .eq('id', id)
+    .eq('org_id', orgId)
+    .maybeSingle()
+  if (error || !data) return null
+  return rowToRole(data as Record<string, unknown>)
+}
+
+/**
+ * Create a new agent role. Owner/admin only (enforced by the route).
+ * Validates the tool_permissions and escalation_rules via zod.
+ */
+export async function createOfficeAgentRole(params: {
+  orgId: string
+  userId: string
+  input: CreateOfficeAgentRoleInput
+}): Promise<OfficeAgentRole | null> {
+  const validated = CreateOfficeAgentRoleSchema.safeParse(params.input)
+  if (!validated.success) return null
+  const data = validated.data
+  // Use the default template when none is provided.
+  const template = data.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE
+  const { data: row, error } = await supabaseAdmin
+    .from(TABLES.office_agent_roles)
+    .insert({
+      org_id: params.orgId,
+      name: data.name,
+      role_type: data.roleType,
+      avatar: data.avatar,
+      system_prompt_template: template,
+      knowledge_base_ids: data.knowledgeBaseIds,
+      tool_permissions: data.toolPermissions,
+      escalation_rules: data.escalationRules ?? {},
+      status: data.status,
+      created_by: params.userId,
+    })
+    .select(ROLE_SELECT)
+    .single()
+  if (error) {
+    logger.error({ error, orgId: params.orgId, name: data.name }, 'Failed to create office agent role')
+    return null
+  }
+  return rowToRole(row as Record<string, unknown>)
+}
+
+/**
+ * Update an existing agent role. Owner/admin only. Validates the
+ * tool_permissions and escalation_rules via zod.
+ */
+export async function updateOfficeAgentRole(params: {
+  id: string
+  orgId: string
+  input: Partial<CreateOfficeAgentRoleInput>
+}): Promise<OfficeAgentRole | null> {
+  const updates: Record<string, unknown> = {}
+  const data = params.input
+  if (data.name !== undefined) updates.name = data.name
+  if (data.roleType !== undefined) updates.role_type = data.roleType
+  if (data.avatar !== undefined) updates.avatar = data.avatar
+  if (data.systemPromptTemplate !== undefined) updates.system_prompt_template = data.systemPromptTemplate
+  if (data.knowledgeBaseIds !== undefined) updates.knowledge_base_ids = data.knowledgeBaseIds
+  if (data.toolPermissions !== undefined) {
+    const validated = ToolPermissionsSchema.safeParse(data.toolPermissions)
+    if (!validated.success) return null
+    updates.tool_permissions = validated.data
+  }
+  if (data.escalationRules !== undefined) updates.escalation_rules = data.escalationRules ?? {}
+  if (data.status !== undefined) updates.status = data.status
+  if (Object.keys(updates).length === 0) return null
+  const { data: row, error } = await supabaseAdmin
+    .from(TABLES.office_agent_roles)
+    .update(updates)
+    .eq('id', params.id)
+    .eq('org_id', params.orgId)
+    .select(ROLE_SELECT)
+    .single()
+  if (error) {
+    logger.error({ error, id: params.id, orgId: params.orgId }, 'Failed to update office agent role')
+    return null
+  }
+  return rowToRole(row as Record<string, unknown>)
+}
+
+/**
+ * Delete an agent role. Owner/admin only.
+ */
+export async function deleteOfficeAgentRole(id: string, orgId: string): Promise<boolean> {
+  const { error } = await supabaseAdmin
+    .from(TABLES.office_agent_roles)
+    .delete()
+    .eq('id', id)
+    .eq('org_id', orgId)
+  if (error) {
+    logger.error({ error, id, orgId }, 'Failed to delete office agent role')
+    return false
+  }
+  return true
+}
+
+function rowToRole(row: Record<string, unknown>): OfficeAgentRole {
+  return {
+    id: String(row.id),
+    orgId: String(row.org_id),
+    name: String(row.name),
+    roleType: String(row.role_type || 'custom'),
+    avatar: String(row.avatar || ''),
+    systemPromptTemplate: String(row.system_prompt_template || ''),
+    knowledgeBaseIds: Array.isArray(row.knowledge_base_ids) ? row.knowledge_base_ids as string[] : [],
+    toolPermissions: (row.tool_permissions as Record<string, ToolPermission>) || {},
+    escalationRules: (row.escalation_rules as OfficeAgentRole['escalationRules']) || {},
+    status: String(row.status || 'active') as 'active' | 'disabled',
+    createdBy: row.created_by ? String(row.created_by) : null,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  }
+}

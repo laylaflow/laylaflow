@@ -18,6 +18,7 @@ export const TABLES = {
   virtual_office_agent_desks: 'virtual_office_agent_desks',
   event_subscriptions: 'event_subscriptions',
   event_deliveries: 'event_deliveries',
+  office_agent_roles: 'office_agent_roles',
   environments: 'environments',
   oauth_states: 'oauth_states',
   custom_connectors: 'custom_connectors',
