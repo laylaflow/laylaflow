@@ -1841,3 +1841,17 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Added Bun source-contract coverage and production verifier assertions.
 - Source commits: `a9f85d64` (migration), `30bb6ad4` (SQL regression), `144c25ef` (Bun test), `7d8b749f` (production verifier).
 - Full Bun suite, TypeScript, application build, and CI remain unverified here.
+
+
+## Twilio inbound webhook compatibility — 2026-11-23
+
+- Fixed Twilio's default `application/x-www-form-urlencoded` callbacks: ingress now validates the exact public request URL (including query string) and all sorted form parameters using HMAC-SHA1, rather than incorrectly signing `URL + rawBody`.
+- Added Twilio JSON validation using the `bodySHA256` URL parameter and raw-body SHA-256 verification.
+- Public ingress reconstructs the external URL from the forwarded scheme and original Host while preserving the path and query required by Twilio's signature.
+- Form fields are normalized into workflow trigger data. Native Twilio inbound messages resolve to `message.received`; message, call, and recording status callbacks resolve to canonical status event names.
+- Message/call/recording delivery identities now combine the provider resource SID and status, deduplicating retries without collapsing distinct status transitions.
+- Updated the Webhook Triggers test-event action to emit native form-encoded Twilio samples through the production handler.
+- Added signature, query tampering, JSON body hash, native event normalization, retry identity, and proxy URL regression coverage; extended the production verifier.
+- Verified the implementation against Twilio's published [webhook security contract](https://www.twilio.com/docs/usage/webhooks/webhooks-security) and [incoming message webhook format](https://www.twilio.com/docs/messaging/guides/webhook-request).
+- Source commits: `92c354f6`, `84c878b4`, `50f3bb86`, `31e08c98`, `313bfa5e`, `43a8ab2f`, `9942b7ba`, `e21bca94`, `b7b6ea27`, `79861bcb`, `353c6d20`, `d25ac75c`, `f0e7206d`, `1fb4ed82`, `8274c9df`.
+- No database migration was required. Runtime tests, TypeScript, full application build, CI and deployment of this final revision remain pending.
