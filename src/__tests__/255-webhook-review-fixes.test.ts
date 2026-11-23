@@ -1,0 +1,32 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+
+const src = (p: string) => readFileSync(p, 'utf8')
+
+describe('webhook review fixes (source contracts)', () => {
+  test("the '*' event subscription means no filter in the receiver", () => {
+    const h = src('src/services/webhook-handler.ts')
+    expect(h).toContain("eventTypes.length > 0 && !eventTypes.includes('*')")
+    expect(h).toContain('filtersEvents && locallyAuthenticatedEventType')
+  })
+
+  test('PATCH lets Telegram webhooks reach the secret-rotation branch', () => {
+    const r = src('src/app/api/v1/webhooks/[id]/route.ts')
+    expect(r).toContain("['stripe', 'github', 'shopify', 'telegram'].includes(signatureType)")
+    expect(r).toContain("signatureType === 'telegram' && input.signingSecret !== undefined")
+  })
+
+  test('deleting a GitHub hook accepts the same credential fields creation accepts', () => {
+    const r = src('src/app/api/v1/webhooks/[id]/route.ts')
+    const del = r.slice(r.indexOf('async DELETE('))
+    expect(del).toContain('credentialData.botToken')
+  })
+
+  test('the health sweep purges the delivery ledger and resets alert dedup every cycle, even with no stale hooks', () => {
+    const s = src('src/services/webhook-health-sweep.ts')
+    expect(s).toContain("rpc('cleanup_webhook_deliveries')")
+    expect(s).toContain('sweepCycle % DEDUP_RESET_EVERY_CYCLES === 0')
+    // runs from the scheduler wrapper, not inside the early-returning sweep
+    expect(s).toMatch(/async function sweepCycleOnce[\s\S]*runWebhookHealthMaintenance\(\)/)
+  })
+})

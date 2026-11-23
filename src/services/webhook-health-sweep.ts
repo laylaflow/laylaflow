@@ -31,11 +31,43 @@ const DEFAULT_STALE_THRESHOLD_HOURS = 24
 let sweepTimer: ReturnType<typeof setInterval> | null = null
 // In-memory dedup: webhook IDs already alerted in this sweep session.
 const alertedWebhooks = new Set<string>()
+// Sweeps run hourly; the dedup set is reset every 24th cycle (about daily) so a webhook that recovers
+// and later goes stale again is alerted again.
+const DEDUP_RESET_EVERY_CYCLES = 24
+let sweepCycle = 0
+
+/**
+ * Housekeeping that must run every cycle, including cycles with no stale webhooks
+ * (sweepStaleWebhooks returns early then).
+ */
+export async function runWebhookHealthMaintenance(): Promise<void> {
+  sweepCycle += 1
+  if (sweepCycle % DEDUP_RESET_EVERY_CYCLES === 0 || alertedWebhooks.size > 200) {
+    alertedWebhooks.clear()
+  }
+
+  // Keep the idempotency ledger bounded: delivery rows older than 30 days are dropped by the
+  // database function defined in migration 0016 (nothing else ever called it).
+  try {
+    const { error: purgeError } = await supabaseAdmin.rpc('cleanup_webhook_deliveries')
+    if (purgeError) logger.warn({ err: purgeError }, 'Webhook delivery ledger cleanup failed')
+  } catch (err) {
+    logger.warn({ err }, 'Webhook delivery ledger cleanup failed')
+  }
+}
+
+async function sweepCycleOnce(): Promise<void> {
+  try {
+    await sweepStaleWebhooks()
+  } finally {
+    await runWebhookHealthMaintenance()
+  }
+}
 
 export function startWebhookHealthSweep(): void {
-  void sweepStaleWebhooks()
+  void sweepCycleOnce()
   sweepTimer = setInterval(() => {
-    void sweepStaleWebhooks()
+    void sweepCycleOnce()
   }, SWEEP_INTERVAL_MS)
   if (sweepTimer.unref) sweepTimer.unref()
   logger.info({ intervalMs: SWEEP_INTERVAL_MS }, 'Webhook health sweep started')
@@ -127,10 +159,6 @@ export async function sweepStaleWebhooks(): Promise<number> {
   // Clear the dedup set periodically (every 24 sweep cycles ≈ once
   // per day at 1-hour intervals) so that a webhook that starts firing
   // again and then goes stale again gets re-alerted.
-  if (alertedWebhooks.size > 200) {
-    alertedWebhooks.clear()
-  }
-
   if (alertCount > 0) {
     logger.info({ alertCount }, 'Webhook health sweep: sent stale webhook alerts')
   }

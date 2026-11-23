@@ -15,7 +15,7 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
     const signatureType = String(resource.signature_type || resource.integration_id || 'hmac_sha256')
-    if (!['stripe', 'github', 'shopify'].includes(signatureType)) return badRequest('Only provider-managed webhook endpoints can be updated here')
+    if (!['stripe', 'github', 'shopify', 'telegram'].includes(signatureType)) return badRequest('Only provider-managed webhook endpoints can be updated here')
     let body: unknown
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Invalid JSON body')
@@ -277,7 +277,9 @@ const handlers = createHandlers({
           ? credentialData.token
           : typeof credentialData.access_token === 'string'
             ? credentialData.access_token
-            : typeof credentialData.accessToken === 'string' ? credentialData.accessToken : ''
+            : typeof credentialData.accessToken === 'string'
+              ? credentialData.accessToken
+              : typeof credentialData.botToken === 'string' ? credentialData.botToken : ''
         if (!token) return serverError('Stored GitHub API credential is invalid')
         await deleteGitHubWebhookSubscription(token, String(resource.github_owner), String(resource.github_repo), Number(resource.github_hook_id))
       } catch (error) {

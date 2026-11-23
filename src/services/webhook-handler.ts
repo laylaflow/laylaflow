@@ -202,7 +202,9 @@ export async function handleIncomingWebhook(
     // with a forged header. These managed providers enforce selected events
     // at registration time through their own APIs; reconciliation detects drift.
     const locallyAuthenticatedEventType = signatureType !== 'github' && signatureType !== 'shopify'
-    if (eventTypes.length > 0 && locallyAuthenticatedEventType && (!eventType || !eventTypes.includes(eventType))) {
+    // '*' is the documented "every event" subscription (the create/PATCH schemas accept it), so it means no filter.
+    const filtersEvents = eventTypes.length > 0 && !eventTypes.includes('*')
+    if (filtersEvents && locallyAuthenticatedEventType && (!eventType || !eventTypes.includes(eventType))) {
       return { success: true, message: 'Provider event ignored by configured event filter', statusCode: 202 }
     }
 
