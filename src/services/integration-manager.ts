@@ -264,11 +264,16 @@ export async function executeIntegrationOperation(
     return { data: null, error: `Operation '${operation}' not found for ${manifest.name}` }
   }
 
-  const inputRecord = input || {}
+  const submittedInput = input || {}
+  const isObjectRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value))
+  if (opDef.runtimeInputMode === 'payload' && !isObjectRecord(submittedInput.payload)) {
+    return { data: null, error: 'Operation input must be a valid JSON object', code: 'INVALID_INPUT', retryable: false }
+  }
+  const inputRecord = opDef.runtimeInputMode === 'payload' ? submittedInput.payload as Record<string, unknown> : submittedInput
   if (manifest.key === 'openai' && operation === 'chat_completion' && typeof inputRecord.model === 'string') inputRecord.model = normalizeAiModelId('openai', inputRecord.model)
   if (manifest.key === 'anthropic' && operation === 'message' && typeof inputRecord.model === 'string') inputRecord.model = normalizeAiModelId('anthropic', inputRecord.model)
   for (const field of opDef.inputs) {
-    const value = inputRecord[field.name]
+    const value = opDef.runtimeInputMode === 'payload' ? submittedInput[field.name] : inputRecord[field.name]
     if (field.required && (value === undefined || value === null || value === '')) {
       return { data: null, error: `Missing required input: ${field.name}`, code: 'INVALID_INPUT', retryable: false }
     }
@@ -299,7 +304,7 @@ export async function executeIntegrationOperation(
   // Build connector context
   const ctx: ConnectorContext = {
     auth: {
-      type: (cred.auth_type as 'oauth2' | 'api_key' | 'basic_auth' | 'bearer_token') || 'api_key',
+      type: (cred.auth_type as 'none' | 'oauth2' | 'api_key' | 'basic_auth' | 'bearer_token') || 'api_key',
       accessToken: String(decryptedData.access_token || decryptedData.token || ''),
       apiKey: String(decryptedData.api_key || decryptedData.apiKey || ''),
       botToken: String(decryptedData.bot_token || ''),
@@ -348,13 +353,13 @@ export async function executeIntegrationOperation(
 
   const execute = async (): Promise<{ data: unknown; error?: string; code?: string; retryable?: boolean; status?: number; retryAfterMs?: number }> => {
     // Try the connector registry first.
-    const result = await executeOperation(manifest.key, operation, ctx, input)
+    const result = await executeOperation(manifest.key, operation, ctx, inputRecord)
     if (result.error && result.error.includes('No connector implementation')) {
       // Fall back to inline handlers for Slack send_message, OpenAI chat_completion, and Anthropic message.
       return await getCircuitBreaker(`integration:${manifest.key}`).execute(
         `integration:${manifest.key}`,
         async () => {
-          const response = await executeInline(manifest.key, operation, ctx, input, decryptedData)
+          const response = await executeInline(manifest.key, operation, ctx, inputRecord, decryptedData)
           if (response.error && response.retryable) throw new Error(response.error)
           return response
         },
