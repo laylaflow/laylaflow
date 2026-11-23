@@ -221,3 +221,10 @@ Migration `0151_is_org_member_search_path_hardening.sql` keeps `public.is_org_me
 Twilio form callbacks are verified using the exact externally visible URL (including its query string) plus all URL-encoded form parameters in case-sensitive key order, using the Twilio HMAC-SHA1 request-signature contract. The public ingress reconstructs the URL from the forwarded scheme and original Host while preserving the encoded path and query. JSON callbacks are accepted only when the URL contains a matching `bodySHA256` digest. Unsupported Twilio content types are rejected.
 
 After signature verification, form fields are normalized into the trigger object. Native message and status callbacks receive canonical event types (`message.received`, `message.<status>`, `call.<status>`, `recording.<status>`), and delivery identity uses the Twilio resource SID plus status so retries collapse while distinct status transitions remain separate. The Webhook Triggers test-event action now emits a native form-encoded Twilio sample through the same production ingress path.
+
+
+### Mailchimp Marketing audience webhook compatibility
+
+Mailchimp Marketing audience callbacks use a timestamped raw-body signature: `X-Mailchimp-Signature: t=<unix-seconds>,v1=<hex-hmac>`, where the HMAC-SHA256 message is `<timestamp>.<raw-request-body>`. The timestamp is limited to the five-minute replay window, and verification occurs before parsing or decoding the body. URL-encoded callbacks are decoded into nested objects (for example, `data[id]` becomes `data.id`); JSON callbacks remain supported. Retry identity uses the authenticated event type, `fired_at`, and contact identity when available.
+
+Mailchimp's callback URL verification GET is now handled separately from POST delivery: it returns a plain-text 200 only for an active Mailchimp endpoint and never starts a workflow. The test-event action now sends native form-encoded Mailchimp events through production ingress. See the [Mailchimp Marketing webhook guide](https://mailchimp.com/developer/marketing/api-concepts/webhooks).
