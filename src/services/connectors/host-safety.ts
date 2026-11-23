@@ -92,7 +92,7 @@ export function validateConnectorHostFields(integrationId: string, data: Record<
     case 'magento': case 'marketo': case 'insightly': case 'jenkins':
     case 'chargebee': case 'chargify': case 'mastodon': case 'workday':
     case 'nocodb': case 'baserow': case 'deputy': case 'mailchimp_extra':
-    case 'freshdesk_extra': case 'woocommerce_extra': {
+    case 'freshdesk_extra': case 'woocommerce_extra': case 'capsule_crm': case 'supabase_extra': {
       const value = firstFilled(data, ['baseUrl'])
       return value !== undefined && !publicHttpsBaseUrl(value)
         ? 'baseUrl must be a public https:// URL (private, local, and credential-bearing URLs are not allowed)' : null
