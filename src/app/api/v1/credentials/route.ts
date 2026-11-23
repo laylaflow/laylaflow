@@ -67,11 +67,23 @@ const handlers = createHandlers({
     if (!manifest.authTypes.includes(authType)) {
       return badRequest(`Authentication type '${authType}' is not supported by ${manifest.name}`)
     }
-    // OAuth credentials are created only by the provider callback. Accepting
-    // arbitrary OAuth token fields from a browser would bypass provider state
-    // validation and make credential creation a secret-injection primitive.
+    // Managed OAuth credentials must come from the signed state/callback flow.
+    // A small set of connectors explicitly supports bring-your-own OAuth apps;
+    // those credentials require the complete manifest-declared client/refresh
+    // fields and are refreshed by the provider connector itself.
     if (authType === 'oauth2') {
-      return badRequest('OAuth credentials must be created through the Connect flow')
+      const values = credData as Record<string, unknown>
+      if (!manifest.supportsManualOAuth) {
+        return badRequest('OAuth credentials must be created through the Connect flow')
+      }
+      const missing = manifest.inputFields.filter(field => field.required && !String(values[field.name] ?? '').trim()).map(field => field.label)
+      if (missing.length > 0) return badRequest(`Missing required OAuth app fields: ${missing.join(', ')}`)
+      const hasClientId = String(values.clientId ?? values.client_id ?? '').trim().length > 0
+      const hasClientSecret = String(values.clientSecret ?? values.client_secret ?? '').trim().length > 0
+      const hasRefreshToken = String(values.refreshToken ?? values.refresh_token ?? '').trim().length > 0
+      if (!hasClientId || !hasClientSecret || !hasRefreshToken) {
+        return badRequest('Bring-your-own OAuth requires a client ID, client secret, and refresh token')
+      }
     }
 
     // Verify projectId belongs to caller's org
