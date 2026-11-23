@@ -163,6 +163,30 @@ describe('manifest ↔ runtime parity', () => {
     expect(missing.map(c => c.key)).toEqual([])
   })
 
+  it('every runtime-backed manifest exposes an executable JSON payload contract', () => {
+    const generated = manifests.filter(m => m.operations.some(op => op.runtimeInputMode === 'payload'))
+    expect(generated.length).toBeGreaterThan(0)
+    for (const manifest of generated) {
+      expect(manifest.authTypes.length).toBeGreaterThan(0)
+      for (const operation of manifest.operations) {
+        expect(operation.runtimeAvailable).toBe(true)
+        expect(operation.inputs).toEqual(expect.arrayContaining([
+          expect.objectContaining({ name: 'payload', type: 'object', required: true }),
+        ]))
+      }
+    }
+  })
+
+  it('OAuth2 is only offered when managed OAuth or a complete manual OAuth contract exists', () => {
+    const unsupported = manifests.filter(manifest => {
+      if (!manifest.authTypes.includes('oauth2')) return false
+      const hasProvider = Boolean(manifest.oauthManaged)
+      const hasManualContract = Boolean(manifest.supportsManualOAuth)
+      return !hasProvider && !hasManualContract
+    }).map(manifest => manifest.key)
+    expect(unsupported).toEqual([])
+  })
+
   it('every manifest operation can actually execute (registry or inline adapter)', () => {
     const phantom: string[] = []
     for (const m of manifests) {
