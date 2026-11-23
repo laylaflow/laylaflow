@@ -14,6 +14,7 @@ import {
   verifyStripeWebhookSignature,
   verifyTelegramWebhookSecretToken,
   verifyTwilioWebhookSignature,
+  verifyTwilioWebhookSignatureWithBody,
   verifyTypeformWebhookSignature,
   verifyWebflowWebhookSignature,
   verifyLaylaFlowTimestampedHmac,
@@ -43,7 +44,7 @@ describe('provider-specific webhook test events', () => {
       { provider: 'telegram', event: 'message', verify: (_body, h) => verifyTelegramWebhookSecretToken(testSecret, h.get('x-telegram-bot-api-secret-token')) },
       { provider: 'calendly', event: 'invitee.created', verify: (body, h) => verifyCalendlyWebhookSignature(testSecret, body, h.get('calendly-webhook-signature')) },
       { provider: 'typeform', event: 'form_response', verify: (body, h) => verifyTypeformWebhookSignature(testSecret, body, h.get('typeform-signature')) },
-      { provider: 'twilio', event: 'message.received', verify: (body, h, path) => verifyTwilioWebhookSignature(testSecret, 'https://laylaflow.test/api/webhooks/' + path, body, h.get('x-twilio-signature')) },
+      { provider: 'twilio', event: 'message.received', verify: (body, h, path) => verifyTwilioWebhookSignature(testSecret, 'https://laylaflow.test/api/webhooks/' + path, new URLSearchParams(body), h.get('x-twilio-signature')) },
       { provider: 'razorpay', event: 'payment.captured', verify: (body, h) => verifyRazorpayWebhookSignature(testSecret, body, h.get('x-razorpay-signature')) },
       { provider: 'bigcommerce', event: 'store/order/created', verify: (body, h) => verifyBigCommerceWebhookSignature(testSecret, body, h.get('x-bc-webhook-signature')) },
       { provider: 'mailchimp', event: 'subscribe', verify: (body, h) => verifyMailchimpWebhookSignature(testSecret, body, h.get('x-mailchimp-signature')) },
@@ -69,6 +70,28 @@ describe('provider-specific webhook test events', () => {
     expect(route).not.toContain("'paypal'")
   })
 
+  test('Twilio form signatures include the exact URL and sorted form parameters', () => {
+    const url = 'https://laylaflow.test/api/webhooks/twilio-hook?tenant=a%2Fb'
+    const params = new URLSearchParams('Body=hello+world&From=%2B15551234567&MessageSid=SM123&To=%2B15557654321')
+    const signed = url + Array.from(params.entries())
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key, value]) => key + value)
+      .join('')
+    const signature = hmac(testSecret, signed, 'base64', 'sha1')
+    expect(verifyTwilioWebhookSignature(testSecret, url, params, signature)).toBe(true)
+    expect(verifyTwilioWebhookSignature(testSecret, url, new URLSearchParams(params.toString() + '&Body=tampered'), signature)).toBe(false)
+    expect(verifyTwilioWebhookSignature(testSecret, url + '&changed=1', params, signature)).toBe(false)
+  })
+
+  test('Twilio JSON signatures require a matching bodySHA256 query parameter', () => {
+    const body = JSON.stringify({ event: 'message.received', id: 'SM123' })
+    const bodyHash = crypto.createHash('sha256').update(body).digest('hex')
+    const url = `https://laylaflow.test/api/webhooks/twilio-hook?bodySHA256=${bodyHash}`
+    const signature = hmac(testSecret, url, 'base64', 'sha1')
+    expect(verifyTwilioWebhookSignatureWithBody(testSecret, url, body, signature)).toBe(true)
+    expect(verifyTwilioWebhookSignatureWithBody(testSecret, url, body + ' ', signature)).toBe(false)
+  })
+
   test('provider event payloads expose the canonical event names consumed by ingress filtering', () => {
     const githubHeaders = new Headers({ 'x-github-event': 'push' })
     const shopifyHeaders = new Headers({ 'x-shopify-topic': 'orders/create' })
@@ -82,6 +105,9 @@ describe('provider-specific webhook test events', () => {
     expect(resolveWebhookEventType('calendly', { type: 'invitee.created' }, new Headers())).toBe('invitee.created')
     expect(resolveWebhookEventType('typeform', { form_response: {} }, new Headers())).toBe('form_response')
     expect(resolveWebhookEventType('twilio', { type: 'message.received' }, new Headers())).toBe('message.received')
+    expect(resolveWebhookEventType('twilio', { MessageStatus: 'delivered', MessageSid: 'SM123' }, new Headers())).toBe('message.delivered')
+    expect(resolveWebhookEventType('twilio', { CallStatus: 'completed', CallSid: 'CA123' }, new Headers())).toBe('call.completed')
+    expect(resolveWebhookEventType('twilio', { EventType: 'message.received' }, new Headers())).toBe('message.received')
     expect(resolveWebhookEventType('razorpay', { type: 'payment.captured' }, new Headers())).toBe('payment.captured')
     expect(resolveWebhookEventType('mailchimp', { type: 'subscribe' }, new Headers())).toBe('subscribe')
     expect(resolveWebhookEventType('klaviyo', { type: 'event' }, new Headers())).toBe('event')
