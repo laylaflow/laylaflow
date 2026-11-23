@@ -1945,3 +1945,12 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Dashboard-created legacy Webflow webhooks that omit signature headers remain unsupported in this signed-provider mode; API-created webhooks with a stored signing secret are required.
 - Contract reference: [Webflow webhook signature documentation](https://developers.webflow.com/data/docs/working-with-webhooks/).
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
+
+## Twilio callback replay fallback — 2026-11-23
+
+- Found that Twilio form and JSON signature verification succeeded, but the verified signature was not retained as the fallback idempotency identity.
+- Callbacks with no recognized MessageSid, CallSid, RecordingSid, or event ID could therefore pass authentication without reserving a delivery-ledger key.
+- Retain the verified Twilio signature for both form and JSON callbacks. Existing SID-plus-status identities remain preferred to keep distinct status transitions separate.
+- Added a replay regression test using a valid Twilio JSON bodySHA256 URL with no native resource SID; repeated delivery resolves to the original execution.
+- Extended the production verifier with both-transport and replay-test invariants.
+- Full runtime tests and GitHub CI remain subject to runner availability; the Railway deployment of this change is still pending.
