@@ -198,8 +198,10 @@ export async function handleIncomingWebhook(
       verifiedSignature = isValid ? intercomSig.toLowerCase() : null
     } else if (signatureType === 'webflow') {
       const webflowSig = headers.get('x-webflow-signature')
-      if (!webflowSig) return { success: false, message: 'Missing Webflow signature header', statusCode: 401 }
-      isValid = verifyWebflowWebhookSignature(secret, body, webflowSig)
+      const webflowTimestamp = headers.get('x-webflow-timestamp')
+      if (!webflowSig || !webflowTimestamp) return { success: false, message: 'Missing Webflow signature or timestamp header', statusCode: 401 }
+      isValid = verifyWebflowWebhookSignature(secret, body, webflowSig, webflowTimestamp)
+      verifiedSignature = isValid ? webflowSig.toLowerCase() : null
     } else {
       logger.error({ webhookId: webhook.id, signatureType }, 'Unsupported webhook signature type')
       return { success: false, message: 'Webhook misconfigured', statusCode: 500 }
@@ -386,7 +388,14 @@ export async function handleIncomingWebhook(
     const klaviyoDeliveryKey = klaviyoEventIdentities.length > 0
       ? `klaviyo:${klaviyoWebhookId}:${crypto.createHash('sha256').update(klaviyoEventIdentities.join('|')).digest('hex')}`
       : null
-    const payloadDeliveryKey = signatureType === 'mailchimp'
+    const webflowPayload = payloadRecord?.payload && typeof payloadRecord.payload === 'object' && !Array.isArray(payloadRecord.payload)
+      ? payloadRecord.payload as Record<string, unknown>
+      : null
+    const webflowEventId = [webflowPayload?.id, payloadRecord?.id]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
+    const payloadDeliveryKey = signatureType === 'webflow'
+      ? (payloadEventId || webflowEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))
+      : signatureType === 'mailchimp'
       ? (payloadEventId || mailchimpDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))
       : signatureType === 'twilio'
       ? (twilioDeliveryKey || payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
