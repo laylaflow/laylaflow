@@ -13,14 +13,16 @@ import { createFakeDb, type Row, type Tables } from './session-route-fixture'
 const tables: Tables = {}
 const fake = createFakeDb(tables, { rpc: () => undefined })
 const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc, fetch: globalThis.fetch }
-let calls: Array<{ url: string; body: string }> = []
+let calls: Array<{ url: string; body: string; headers: Record<string, string> }> = []
 
 beforeAll(() => {
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
-    calls.push({ url, body: init?.body ? String(init.body) : '' })
+    const headers: Record<string, string> = {}
+    new Headers(init?.headers).forEach((value, key) => { headers[key.toLowerCase()] = value })
+    calls.push({ url, body: init?.body ? String(init.body) : '', headers })
     if (url.includes('identity.xero.com')) return new Response(JSON.stringify({ access_token: 'xero-access', refresh_token: 'rt-ROTATED', expires_in: 1800 }), { status: 200, headers: { 'content-type': 'application/json' } })
     if (url.includes('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'fresh-dropbox-token', expires_in: 14400 }), { status: 200, headers: { 'content-type': 'application/json' } })
     if (url.includes('api.personio.de/v1/auth')) return new Response(JSON.stringify({ data: { token: 'personio-access' } }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -68,6 +70,28 @@ describe('Twilio combined API-key authentication', () => {
     const result = await run('twilio', 'list_messages', {})
     expect(result.error).toBeUndefined()
     expect(calls.some(call => call.url.includes('/2010-04-01/Accounts/AC-test-account/Messages.json'))).toBe(true)
+  })
+})
+
+describe('Crisp token-pair authentication', () => {
+  test('uses Basic auth and the website tier for a website token keypair', async () => {
+    store('crisp', 'api_key', { apiKey: 'crisp-identifier:crisp-secret', tier: 'website' })
+    const result = await run('crisp', 'list_conversations', { website_id: 'website-1' })
+    expect(result.error).toBeUndefined()
+    const call = calls.find(c => c.url.includes('/website/website-1/conversations'))
+    expect(call?.headers.authorization).toBe(`Basic ${btoa('crisp-identifier:crisp-secret')}`)
+    expect(call?.headers['x-crisp-tier']).toBe('website')
+  })
+})
+
+describe('Datadog application-key authentication', () => {
+  test('sends both required Datadog API headers', async () => {
+    store('datadog', 'api_key', { apiKey: 'dd-api-key', appKey: 'dd-app-key' })
+    const result = await run('datadog', 'list_monitors', {})
+    expect(result.error).toBeUndefined()
+    const call = calls.find(c => c.url === 'https://api.datadoghq.com/api/v1/monitor')
+    expect(call?.headers['dd-api-key']).toBe('dd-api-key')
+    expect(call?.headers['dd-application-key']).toBe('dd-app-key')
   })
 })
 
