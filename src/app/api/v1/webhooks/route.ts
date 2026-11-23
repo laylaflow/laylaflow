@@ -11,7 +11,7 @@ import { createStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints
 import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
 import { createGitHubWebhookSubscription, deleteGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
 import { createTelegramWebhookSubscription, deleteTelegramWebhookSubscription, getTelegramBotIdentity, getTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
-import { registerPayPalWebhook, deletePayPalWebhook } from '@/services/webhook-registration'
+import { registerWebhook, deletePayPalWebhook } from '@/services/webhook-registration'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -369,7 +369,7 @@ const handlers = createHandlers({
         return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
       }
       try {
-        const remote = await registerPayPalWebhook({
+        const remote = await registerWebhook({
           provider: 'paypal',
           webhookUrl: endpointUrl,
           secret: '',
