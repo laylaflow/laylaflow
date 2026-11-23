@@ -1778,3 +1778,27 @@ if (!twilioTestRouteV68.includes("application/x-www-form-urlencoded") || !twilio
 if (!twilioIngressTestV68.includes('accepts Twilio form callbacks') || !twilioIngressTestV68.includes('distinct Twilio message status callbacks')) throw new Error('Twilio ingress replay regression coverage is incomplete')
 if (!twilioProviderTestV68.includes('Twilio form signatures include the exact URL') || !twilioProviderTestV68.includes('Twilio JSON signatures require a matching bodySHA256')) throw new Error('Twilio provider signature contract coverage is incomplete')
 console.log('Twilio form/JSON ingress authentication and event idempotency invariants passed')
+
+
+// Mailchimp Marketing ingress compatibility (v69): timestamped raw-body
+// HMAC-SHA256, URL-encoded nested fields, callback URL GET validation, and
+// authenticated event identity for retry deduplication.
+const mailchimpHandlerV69 = read('src/services/webhook-handler.ts')
+const mailchimpRouteV69 = read('src/app/api/webhooks/route.ts')
+const mailchimpSignatureV69 = read('src/services/webhook-signatures.ts')
+const mailchimpTestRouteV69 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
+const mailchimpReplayTestV69 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const mailchimpProviderTestV69 = read('src/__tests__/168-webhook-test-events.test.ts')
+for (const marker of ['parseUrlEncodedWebhookBody', "signatureType === 'mailchimp'", 'application/x-www-form-urlencoded', 'mailchimpDeliveryKey', 'verifiedSignature = isValid ? mcSig.toLowerCase() : null']) {
+  if (!mailchimpHandlerV69.includes(marker)) throw new Error(`Mailchimp ingress handler is missing ${marker}`)
+}
+for (const marker of ['timestampText', 'v1=', 'timestamp * 1000', 'timestamp}.${rawBody}', 'timingSafeHexEqual(candidate, expected)']) {
+  if (!mailchimpSignatureV69.includes(marker)) throw new Error(`Mailchimp signature verifier is missing ${marker}`)
+}
+for (const marker of ['export async function GET', "signatureType !== 'mailchimp'", "new NextResponse('OK'"]) {
+  if (!mailchimpRouteV69.includes(marker)) throw new Error(`Mailchimp callback URL validation is missing ${marker}`)
+}
+if (!mailchimpTestRouteV69.includes("'data[id]'" ) || !mailchimpTestRouteV69.includes('t=${now},v1=')) throw new Error('Mailchimp test delivery does not use nested form fields and timestamped signature')
+if (!mailchimpReplayTestV69.includes('accepts Mailchimp form callbacks') || !mailchimpReplayTestV69.includes('mailchimp:subscribe:')) throw new Error('Mailchimp replay/idempotency regression coverage is incomplete')
+if (!mailchimpProviderTestV69.includes('Mailchimp signatures bind the timestamp') || !mailchimpProviderTestV69.includes('Mailchimp callback URL validation')) throw new Error('Mailchimp provider contract regression coverage is incomplete')
+console.log('Mailchimp timestamped form ingress, callback validation, and idempotency invariants passed')
