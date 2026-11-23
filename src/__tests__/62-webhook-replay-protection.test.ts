@@ -200,7 +200,7 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(first.statusCode).toBe(200)
     expect(duplicate.statusCode).toBe(202)
     expect(duplicate.executionId).toBe(first.executionId)
-    expect(reserveKeys).toEqual([\`sig:\${signature}\`, \`sig:\${signature}\`])
+    expect(reserveKeys).toEqual(['sig:' + signature, 'sig:' + signature])
     expect(attaches).toBe(1)
   })
 
