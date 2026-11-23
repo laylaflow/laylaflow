@@ -183,6 +183,27 @@ describe('handleIncomingWebhook replay protection', () => {
     ])
   })
 
+  it('deduplicates signed Twilio JSON callbacks without a native resource SID', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'twilio'
+    rows[TABLES.webhooks][0].event_types = []
+    const rawBody = JSON.stringify({ test: true, custom_callback: 'opaque' })
+    const bodyHash = crypto.createHash('sha256').update(rawBody).digest('hex')
+    const requestUrl = 'https://hooks.example.test/api/webhooks/replay-hook?bodySHA256=' + bodyHash
+    const signature = crypto.createHmac('sha1', secret).update(requestUrl).digest('base64')
+    const twilioHeaders = () => new Headers({
+      'content-type': 'application/json',
+      'x-twilio-signature': signature,
+    })
+
+    const first = await handleIncomingWebhook('replay-hook', rawBody, twilioHeaders(), requestUrl)
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, twilioHeaders(), requestUrl)
+    expect(first.statusCode).toBe(200)
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual([\`sig:\${signature}\`, \`sig:\${signature}\`])
+    expect(attaches).toBe(1)
+  })
+
   it('accepts native Typeform form_response deliveries and deduplicates by signed event_id', async () => {
     rows[TABLES.webhooks][0].signature_type = 'typeform'
     rows[TABLES.webhooks][0].event_types = ['form_response']
