@@ -250,7 +250,7 @@ export async function registerPayPalWebhook(
   const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
     method: 'POST',
     headers: { Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'grant_type=client_credentials',
+    body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'https://uri.paypal.com/services/applications/webhooks' }).toString(),
     signal: AbortSignal.timeout(30000),
   })
   const tokenData = await readBoundedJson(tokenResponse)
