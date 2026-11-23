@@ -29,14 +29,6 @@ const WHY = [
   { title: 'Set up in plain words', body: 'Describe the job and review the workflow the assistant drafts, or start from a template and change what you need.', href: '/templates', link: 'Browse templates' },
 ]
 
-/** Each entry names a real starter template, so the page never promises a workflow that does not exist. */
-const APPROVAL_JOBS = [
-  { job: 'Client replies', body: 'The AI drafts an answer from your saved policy and tone notes. A person approves it before it goes out.', template: 'Support reply that uses your saved notes' },
-  { job: 'Posts and articles', body: 'The AI turns a video into LinkedIn, X and blog drafts. You review them before they are emailed and posted to your team.', template: 'YouTube video to LinkedIn, X and blog repurposer' },
-  { job: 'Outgoing invoices', body: 'The AI writes a short check of the invoice. A person approves it before it is created in QuickBooks.', template: 'Outgoing invoice: check, approve, then create in QuickBooks' },
-  { job: 'AI code review', body: 'The AI reads a pull request and writes a review. A person approves it before it is posted.', template: 'PR reviewer that reads GitHub itself' },
-]
-
 const EXAMPLE = ['A webhook arrives', 'The message is formatted', 'A person approves it', 'It is posted to Slack']
 
 const AUDIENCES = [
@@ -89,21 +81,6 @@ export default function LandingPage() {
             ))}
           </ol>
         </div>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-4 pb-20" data-testid="landing-approval-jobs">
-        <h2 className="text-center text-3xl font-semibold tracking-tight">Built for work where a person says yes</h2>
-        <p className="mx-auto mt-4 max-w-2xl text-center text-slate-600 dark:text-slate-300">Let the AI do the drafting. Nothing is sent, posted or created until the right person approves it.</p>
-        <div className="mt-10 grid gap-8 sm:grid-cols-2">
-          {APPROVAL_JOBS.map(j => (
-            <div key={j.job}>
-              <h3 className="font-semibold">{j.job}</h3>
-              <p className="mt-2 text-slate-600 dark:text-slate-300">{j.body}</p>
-              <p className="mt-2 text-sm text-slate-500">Starter template: {j.template}</p>
-            </div>
-          ))}
-        </div>
-        <p className="mt-8 text-center"><Link href="/templates" className="text-sm font-medium text-emerald-700 underline dark:text-emerald-400">Browse the templates</Link></p>
       </section>
 
       <section className="border-y border-slate-200 bg-slate-50 py-16 dark:border-slate-800 dark:bg-slate-900/40">

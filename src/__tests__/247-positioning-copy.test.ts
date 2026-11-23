@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { GRACE_DAYS } from '@/lib/plan-limits'
 import { STARTER_TEMPLATES } from '@/lib/starter-templates'
-import { WORKFLOW_TEMPLATES } from '@/lib/workflow-templates'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 
@@ -42,19 +41,7 @@ describe('run pricing copy', () => {
   })
 })
 
-describe('approval use cases on the landing page', () => {
-  const page = read('src/app/page.tsx')
-  const names = [...page.matchAll(/template: '([^']+)'/g)].map(m => m[1])
-  const plain = (t: string) => t.replace(/→/g, 'to').replace(/&/g, 'and').replace(/,/g, '').replace(/\s+/g, ' ').toLowerCase()
-  test('every featured use case is a real starter template with a Human Approval step', () => {
-    expect(names).toHaveLength(4)
-    for (const name of names) {
-      const t = STARTER_TEMPLATES.find(x => plain(x.name) === plain(name))
-      expect(t).toBeDefined()
-      expect(JSON.stringify(t?.definition)).toContain('human_approval')
-      expect(WORKFLOW_TEMPLATES.find(x => x.id === t?.id)?.premium).toBeFalsy()
-    }
-  })
+describe('approval use cases', () => {
   test('the invoice template puts the approval in front of the QuickBooks write', () => {
     const t = STARTER_TEMPLATES.find(x => x.id === 'outgoing-invoice-approval')
     const edges = (t?.definition as { edges: Array<{ source: string; target: string }> }).edges
