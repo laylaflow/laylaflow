@@ -352,7 +352,7 @@ const handlers = createHandlers({
       }
       try {
         const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
-        paypalCredentialData = credentialData
+        paypalCredentialData = { ...credentialData, sandbox: paypalEnvironment === 'sandbox' }
       } catch (error) {
         log.error({ error, credentialId: paypalCredentialId }, 'Failed to decrypt PayPal app credential')
         return serverError('Unable to use the selected PayPal credential')
@@ -377,7 +377,7 @@ const handlers = createHandlers({
           webhookUrl: endpointUrl,
           secret: '',
           events: normalizedEventTypes,
-          credentialData: { ...credentialData, sandbox: paypalEnvironment === 'sandbox' },
+          credentialData: paypalCredentialData,
         })
         if (!remote.success || !remote.endpointId) return serverError(remote.message || 'PayPal webhook registration failed')
         paypalWebhookId = remote.endpointId
