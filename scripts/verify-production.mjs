@@ -6,7 +6,7 @@ const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8')
 // Keep the disposable database suite in lockstep with every SQL regression file.
 // This catches newly added migration tests that would otherwise silently never run.
 const disposableDbRunner = read('scripts/test-disposable-db.mjs')
-const registeredSqlTests = [...disposableDbRunner.matchAll(/'((?:supabase\\/tests\\/)[^']+\\.sql)'/g)].map((match) => match[1]).sort()
+const registeredSqlTests = [...disposableDbRunner.matchAll(new RegExp("'(supabase/tests/[^']+\\.sql)'", "g"))].map((match) => match[1]).sort()
 const actualSqlTests = fs.readdirSync(path.join(root, 'supabase/tests'))
   .filter((file) => file.endsWith('.sql'))
   .map((file) => 'supabase/tests/' + file)
