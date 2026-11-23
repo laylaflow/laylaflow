@@ -1822,3 +1822,23 @@ if (!klaviyoTestRouteV70.includes('klaviyo_webhook_id: unique') || !klaviyoTestR
 if (!klaviyoReplayTestV70.includes('validates Klaviyo batch metadata') || !klaviyoReplayTestV70.includes('rejects Klaviyo webhook ID header mismatches')) throw new Error('Klaviyo batch identity regression coverage is incomplete')
 if (!klaviyoProviderTestV70.includes('Klaviyo signatures bind the exact timestamp header') || !klaviyoProviderTestV70.includes('event:klaviyo.email_delivered')) throw new Error('Klaviyo provider signature/topic regression coverage is incomplete')
 console.log('Klaviyo timestamped batch ingress, topic filtering, and idempotency invariants passed')
+
+
+// Intercom webhook compatibility (v71): the documented X-Hub-Signature is
+// HMAC-SHA1/hex over raw JSON, and the signed payload's topic is the event key.
+const intercomHandlerV71 = read('src/services/webhook-handler.ts')
+const intercomSignatureV71 = read('src/services/webhook-signatures.ts')
+const intercomEventTypeV71 = read('src/services/webhook-event-type.ts')
+const intercomTestRouteV71 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
+const intercomReplayTestV71 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const intercomProviderTestV71 = read('src/__tests__/168-webhook-test-events.test.ts')
+for (const marker of ["headers.get('x-hub-signature')", 'Missing Intercom signature header (x-hub-signature)', 'verifiedSignature = isValid ? intercomSig.toLowerCase() : null']) {
+  if (!intercomHandlerV71.includes(marker)) throw new Error(`Intercom ingress handler is missing ${marker}`)
+}
+for (const marker of ["startsWith('sha1=')", "createHmac('sha1', secret)"]) {
+  if (!intercomSignatureV71.includes(marker)) throw new Error(`Intercom signature verifier is missing ${marker}`)
+}
+if (!intercomEventTypeV71.includes("provider === 'intercom'") || !intercomEventTypeV71.includes('payload as Record<string, unknown>).topic')) throw new Error('Intercom event normalization does not use the signed topic field')
+if (!intercomTestRouteV71.includes("headers.set('x-hub-signature', `sha1=" ) || !intercomTestRouteV71.includes("topic: eventType")) throw new Error('Intercom test event does not use the native notification contract')
+if (!intercomReplayTestV71.includes('accepts native Intercom notifications') || !intercomProviderTestV71.includes('Intercom verifies the SHA-1 X-Hub-Signature')) throw new Error('Intercom signature/idempotency regression coverage is incomplete')
+console.log('Intercom SHA-1 signature, signed topic, and notification idempotency invariants passed')
