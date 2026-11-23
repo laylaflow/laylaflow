@@ -148,6 +148,25 @@ describe('Webhook Signature — real handleIncomingWebhook()', () => {
     expect(result.message).toContain('temporarily unavailable')
   })
 
+  it('returns 503 when the workflow lookup fails instead of misreporting a missing workflow', async () => {
+    const fakeFrom = createFakeSupabaseFrom(rowsByTable)
+    ;(supabaseAdmin as any).from = (table: string) => {
+      if (table !== TABLES.workflows) return fakeFrom(table)
+      const query = {
+        select: () => query,
+        eq: () => query,
+        single: async () => ({ data: null, error: { code: '08006', message: 'database connection lost' } }),
+      }
+      return query
+    }
+    const ts = nowSec()
+    const signature = crypto.createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith(signature, String(ts)))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(503)
+    expect(result.message).toContain('temporarily unavailable')
+  })
+
   it('verifies Stripe signatures before applying the configured event allowlist', async () => {
     const endpoint = rowsByTable[TABLES.webhooks][0]
     endpoint.signature_type = 'stripe'
