@@ -23,6 +23,7 @@ beforeAll(() => {
     calls.push({ url, body: init?.body ? String(init.body) : '' })
     if (url.includes('identity.xero.com')) return new Response(JSON.stringify({ access_token: 'xero-access', refresh_token: 'rt-ROTATED', expires_in: 1800 }), { status: 200, headers: { 'content-type': 'application/json' } })
     if (url.includes('/oauth2/token')) return new Response(JSON.stringify({ access_token: 'fresh-dropbox-token', expires_in: 14400 }), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (url.includes('api.personio.de/v1/auth')) return new Response(JSON.stringify({ data: { token: 'personio-access' } }), { status: 200, headers: { 'content-type': 'application/json' } })
     return new Response(JSON.stringify({ entries: [], has_more: false }), { status: 200, headers: { 'content-type': 'application/json' } })
   }) as typeof fetch
 })
@@ -58,6 +59,16 @@ describe('bring-your-own-app OAuth credentials reach their connector', () => {
     const result = await run('dropbox', 'list_folder', { path: '' })
     expect(result.code).toBe('OAUTH_REFRESH_UNSUPPORTED')
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('Personio client-credentials authentication', () => {
+  test('Personio executes with its required client ID and secret without a dummy API key', async () => {
+    store('personio', 'api_key', { clientId: 'personio-client-id', clientSecret: 'personio-client-secret' })
+    const result = await run('personio', 'list_employees', {})
+    expect(result.error).toBeUndefined()
+    expect(calls.some(call => call.url === 'https://api.personio.de/v1/auth')).toBe(true)
+    expect(calls.some(call => call.url.includes('/v1/company/employees'))).toBe(true)
   })
 })
 
