@@ -34,8 +34,9 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_proc
     WHERE oid='public.reconcile_webhook_delivery_for_endpoint(text,text,integer)'::regprocedure
-      AND prosecdef
-  ) THEN RAISE EXCEPTION 'Endpoint reconciliation RPC must be SECURITY DEFINER'; END IF;
+      AND NOT prosecdef
+      AND 'search_path=pg_catalog, public, pg_temp' = ANY(COALESCE(proconfig, ARRAY[]::text[]))
+  ) THEN RAISE EXCEPTION 'Endpoint reconciliation RPC must be SECURITY INVOKER with a pinned search_path'; END IF;
 
   IF has_function_privilege('anon','public.reconcile_webhook_delivery_for_endpoint(text,text,integer)','EXECUTE')
      OR has_function_privilege('authenticated','public.reconcile_webhook_delivery_for_endpoint(text,text,integer)','EXECUTE')
