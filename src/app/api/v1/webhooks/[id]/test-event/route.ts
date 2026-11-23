@@ -154,7 +154,9 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
   } else if (provider === 'intercom') {
     headers.set('x-hub-signature', `sha1=${hmac(secret, body, 'hex', 'sha1')}`)
   } else if (provider === 'webflow') {
-    headers.set('x-webflow-signature', hmac(secret, body))
+    const timestamp = String(Date.now())
+    headers.set('x-webflow-timestamp', timestamp)
+    headers.set('x-webflow-signature', hmac(secret, `${timestamp}:${body}`))
   } else {
     const timestamp = String(now)
     headers.set('x-webhook-timestamp', timestamp)
