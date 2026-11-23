@@ -460,7 +460,9 @@ export async function handleIncomingWebhook(
       ? (twilioDeliveryKey || payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
       : signatureType === 'klaviyo'
         ? (klaviyoDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))
-        : signatureType === 'telegram'
+        : signatureType === 'paypal'
+          ? (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? `paypal:${payloadRecord.id.trim()}` : null)
+          : signatureType === 'telegram'
         ? (typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
           ? `telegram:${payloadRecord.update_id}`
           : null)
