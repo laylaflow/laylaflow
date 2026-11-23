@@ -28,7 +28,7 @@ const DEFAULT_EVENT_TYPES: Record<WebhookTestProvider, string> = {
   razorpay: 'payment.captured',
   bigcommerce: 'store/order/created',
   mailchimp: 'subscribe',
-  klaviyo: 'event',
+  klaviyo: 'event:klaviyo.email_delivered',
   intercom: 'conversation.created',
   webflow: 'form_submission',
 }
