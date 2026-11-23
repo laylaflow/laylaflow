@@ -250,13 +250,19 @@ export async function registerPayPalWebhook(
   const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
     method: 'POST',
     headers: { Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'https://uri.paypal.com/services/applications/webhooks' }).toString(),
+    body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'https://uri.paypal.com/services/applications/webhooks https://uri.paypal.com/services/applications/verify-webhook-signature' }).toString(),
     signal: AbortSignal.timeout(30000),
   })
   const tokenData = await readBoundedJson(tokenResponse)
   if (!tokenResponse.ok) return { success: false, message: `PayPal auth error ${tokenResponse.status}` }
-  const accessToken = String((tokenData as Record<string, unknown>).access_token || '')
+  const tokenRecord = tokenData as Record<string, unknown>
+  const accessToken = String(tokenRecord.access_token || '')
   if (!accessToken) return { success: false, message: 'PayPal did not return an access token' }
+  const grantedScopes = typeof tokenRecord.scope === 'string' ? tokenRecord.scope.split(/\\s+/) : []
+  if (!grantedScopes.includes('https://uri.paypal.com/services/applications/webhooks')
+    || !grantedScopes.includes('https://uri.paypal.com/services/applications/verify-webhook-signature')) {
+    return { success: false, message: 'The PayPal app must have Webhooks and Verify Webhook Signature API permissions enabled' }
+  }
   // Register webhook
   const eventTypes = events?.length ? events.map(e => ({ name: e })) : [{ name: '*' }]
   const body = { url, event_types: eventTypes }
