@@ -34,12 +34,6 @@ export function validateEnv(): { valid: boolean; missing: string[] } {
     if (process.env.NODE_ENV === 'production' && !/^https:\/\/[^\s]+$/.test(process.env.NEXT_PUBLIC_APP_URL || '')) {
       missing.push('NEXT_PUBLIC_APP_URL(https URL)')
     }
-    const redisUrl = process.env.REDIS_URL
-    if (redisUrl) {
-      let ok = false
-      try { ok = ['redis:', 'rediss:'].includes(new URL(redisUrl).protocol) } catch { ok = false }
-      if (!ok) missing.push('REDIS_URL(must look like redis://default:PASSWORD@HOST:PORT)')
-    }
     if (missing.length === 0) _validated = true
   }
 
@@ -58,6 +52,21 @@ export function requireValidEnv(): void {
       `Set these in your .env.local or deployment environment before starting the server.`,
     )
   }
+}
+
+/**
+ * Plain-words problem with REDIS_URL, or null when it is fine (or unset).
+ * Only the worker refuses to start on it: the web server can still serve pages and report the
+ * problem through /api/v1/health, so one bad queue setting never takes the whole site down.
+ * The value is never echoed because it can hold a password.
+ */
+export function redisUrlProblem(): string | null {
+  const redisUrl = process.env.REDIS_URL
+  if (!redisUrl) return null
+  try {
+    if (['redis:', 'rediss:'].includes(new URL(redisUrl).protocol)) return null
+  } catch { /* falls through to the message below */ }
+  return 'REDIS_URL is not a valid address. It must look like redis://default:PASSWORD@HOST:PORT (rediss:// for TLS).'
 }
 
 /** Test-only: forget a cached successful validation so a test can change the environment. */

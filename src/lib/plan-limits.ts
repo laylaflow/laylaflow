@@ -234,6 +234,30 @@ export async function restorePlanPausedSubscriptions(orgId: string, plan: PlanTi
   }
 }
 
+/**
+ * A workflow the plan paused carries paused_by_plan. Once a person switches a workflow on or off themselves the flag
+ * no longer describes what happened, and a later upgrade must not switch on a workflow they turned off. Best effort:
+ * a failure is logged and never fails the update. Returns whether a flag was cleared.
+ */
+export async function clearPlanPauseFlag(workflowId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from(TABLES.workflows)
+      .update({ paused_by_plan: false })
+      .eq('id', workflowId)
+      .eq('paused_by_plan', true)
+      .select('id')
+    if (error) {
+      logger.warn({ workflowId, error }, 'Could not clear the plan pause flag')
+      return false
+    }
+    return Array.isArray(data) ? data.length > 0 : false
+  } catch (error) {
+    logger.warn({ workflowId, error }, 'Clearing the plan pause flag failed')
+    return false
+  }
+}
+
 /** After a paid plan is granted, switch back on the workflows the plan had paused, up to the new plan's limit. */
 export async function restorePlanPausedWorkflows(orgId: string, plan: PlanTier): Promise<number> {
   // Subscriptions the plan paused come back with the workflows, so every billing webhook restores both.

@@ -31,8 +31,8 @@ beforeAll(async () => {
       rpcCalls.push({ name, args })
       if (name === 'update_organization_member_role') return updateRoleResult
       if (name === 'remove_organization_member') return removeResult
-      if (name === 'activate_existing_organization_member') return activateResult
-      if (name === 'create_organization_invitation') {
+      if (name === 'activate_existing_organization_member_within_limit') return activateResult
+      if (name === 'create_organization_invitation_within_limit') {
         const row = {
           id: `member-invited-${++counter}`,
           org_id: args.p_org_id,
@@ -187,8 +187,8 @@ describe('POST /api/v1/organizations/members (invite)', () => {
     const token = await signIn('admin')
     const res = await call('POST', token, { body: { email: 'New.Person@Example.com', role: 'member' } })
     expect(res.status).toBe(201)
-    expect(rpcCalls.some(c => c.name === 'create_organization_invitation')).toBe(true)
-    const invite = rpcCalls.find(c => c.name === 'create_organization_invitation')!
+    expect(rpcCalls.some(c => c.name === 'create_organization_invitation_within_limit')).toBe(true)
+    const invite = rpcCalls.find(c => c.name === 'create_organization_invitation_within_limit')!
     expect(invite.args.p_email).toBe('new.person@example.com')
     expect(invite.args.p_role).toBe('member')
     expect(invite.args.p_actor_user_id).toBeTruthy()
@@ -206,7 +206,7 @@ describe('POST /api/v1/organizations/members (invite)', () => {
     activateResult = { data: { id: target.id, role: 'member', status: 'active' }, error: null }
     const res = await call('POST', token, { body: { email: 'exists@example.com', role: 'member' } })
     expect(res.status).toBe(201)
-    const activate = rpcCalls.find(c => c.name === 'activate_existing_organization_member')!
+    const activate = rpcCalls.find(c => c.name === 'activate_existing_organization_member_within_limit')!
     expect(activate.args.p_user_id).toBe('user-existing')
     expect(activate.args.p_actor_user_id).toBe(tables.organization_members.find(r => r.role === 'admin' && r.status === 'active')?.user_id)
     expect(inviteEmails).toEqual([])

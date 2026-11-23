@@ -127,7 +127,11 @@ export async function setMemberStatus(orgId: string, actorUserId: string, userId
   return data as OrgMember
 }
 
-export async function inviteMember(orgId: string, email: string, role: string, actorUserId: string) {
+/**
+ * `maxMembers` is the member cap of the organization's plan, or null for no cap. The database counts seats and
+ * applies the cap inside the same transaction as the invitation, so two invitations sent at once cannot both pass.
+ */
+export async function inviteMember(orgId: string, email: string, role: string, actorUserId: string, maxMembers: number | null = null) {
   const normalizedEmail = email.trim().toLowerCase()
   if (!['owner', 'admin', 'member'].includes(role)) throw new Error('Invalid member role')
 
@@ -143,12 +147,13 @@ export async function inviteMember(orgId: string, email: string, role: string, a
   if (profileLookupError) throw profileLookupError
 
   if (existingProfile) {
-    const { data, error } = await supabaseAdmin.rpc('activate_existing_organization_member', {
+    const { data, error } = await supabaseAdmin.rpc('activate_existing_organization_member_within_limit', {
       p_org_id: orgId,
       p_user_id: existingProfile.id,
       p_email: normalizedEmail,
       p_role: role,
       p_actor_user_id: actorUserId,
+      p_max_members: maxMembers,
     })
     if (error) throw new Error(error.message)
     return data as OrgMember
@@ -156,11 +161,12 @@ export async function inviteMember(orgId: string, email: string, role: string, a
 
   // New user: create the invitation through an actor-bound DB function so an
   // admin can never manufacture an owner invitation outside database policy.
-  const { data, error } = await supabaseAdmin.rpc('create_organization_invitation', {
+  const { data, error } = await supabaseAdmin.rpc('create_organization_invitation_within_limit', {
     p_org_id: orgId,
     p_actor_user_id: actorUserId,
     p_email: normalizedEmail,
     p_role: role,
+    p_max_members: maxMembers,
   })
   if (error || !data) throw error ? new Error(error.message) : new Error('Failed to create organization invitation')
 

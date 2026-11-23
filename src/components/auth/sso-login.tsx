@@ -126,11 +126,6 @@ export function SsoLogin() {
           </button>
         ))}
       </div>
-
-      {/* Enterprise SSO hint */}
-      <p className="text-center text-[10px] text-slate-400">
-        Enterprise SSO (SAML/OIDC) — configure in Supabase Dashboard → Authentication → Providers
-      </p>
     </div>
   )
 }

@@ -6785,11 +6785,7 @@
         ],
         "summary": "GET /api/v1/live",
         "operationId": "get_api_v1_live",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
+        "security": [],
         "responses": {
           "200": {
             "description": "Successful response",

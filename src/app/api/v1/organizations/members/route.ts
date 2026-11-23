@@ -21,6 +21,7 @@ function publicMembershipError(error: unknown, fallback: string): string {
     'User already belongs to another organization',
     'User is already an active member of this organization',
     'Member not found',
+    'Member limit reached',
     'Cannot change your own role',
     'Cannot remove yourself',
     'Organization must retain at least one active owner',
@@ -70,17 +71,20 @@ const handlers = createHandlers({
     if (!memberLimit.allowed) return forbidden(memberLimit.reason ?? 'Your plan does not allow more members')
 
     try {
-      const member = await inviteMember(ctx.orgId, email, role, ctx.userId)
+      const member = await inviteMember(ctx.orgId, email, role, ctx.userId, memberLimit.max)
       await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.MEMBER_INVITED, AUDIT_RESOURCES.MEMBER, member.id, { role, email })
       log.info({ email, role }, 'Member invited')
       return ok(member, 201)
     } catch (err) {
       const rawMessage = err instanceof Error ? err.message : ''
-      const msg = publicMembershipError(err, 'Failed to invite member')
+      const msg = rawMessage === 'Member limit reached'
+        ? 'Your plan does not allow more members. Remove someone, or upgrade to invite more.'
+        : publicMembershipError(err, 'Failed to invite member')
       log.error({ error: err, email }, 'Failed to invite member')
       if (rawMessage === 'Invitation email could not be sent') {
         return serviceUnavailable(msg)
       }
+      if (rawMessage === 'Member limit reached') return forbidden(msg)
       return badRequest(msg)
     }
   },
