@@ -1,5 +1,6 @@
 import { gateAiModel, gateEmbeddingModel } from './ai-model-gate'
 import { fetchWithoutRedirects } from './connectors/http-client'
+import { publicHttpsBaseUrl } from './connectors/host-safety'
 import crypto from 'node:crypto'
 import { decryptCredentialAsync, isTokenExpiringSoon, encryptCredential } from './credential-vault'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -271,6 +272,11 @@ export async function executeIntegrationOperation(
     return { data: null, error: 'Operation input must be a valid JSON object', code: 'INVALID_INPUT', retryable: false }
   }
   const inputRecord = opDef.runtimeInputMode === 'payload' ? submittedInput.payload as Record<string, unknown> : submittedInput
+  if (inputRecord.baseUrl !== undefined) {
+    const safeBaseUrl = publicHttpsBaseUrl(inputRecord.baseUrl)
+    if (!safeBaseUrl) return { data: null, error: 'baseUrl must be a public https:// URL', code: 'INVALID_CONNECTOR_BASE_URL', retryable: false }
+    inputRecord.baseUrl = safeBaseUrl
+  }
   if (manifest.key === 'openai' && operation === 'chat_completion' && typeof inputRecord.model === 'string') inputRecord.model = normalizeAiModelId('openai', inputRecord.model)
   if (manifest.key === 'anthropic' && operation === 'message' && typeof inputRecord.model === 'string') inputRecord.model = normalizeAiModelId('anthropic', inputRecord.model)
   for (const field of opDef.inputs) {
@@ -301,6 +307,11 @@ export async function executeIntegrationOperation(
     return { data: null, ...failure }
   }
   const decryptedData = fresh.data
+  if (decryptedData.baseUrl !== undefined) {
+    const safeBaseUrl = publicHttpsBaseUrl(decryptedData.baseUrl)
+    if (!safeBaseUrl) return { data: null, error: 'Stored connector baseUrl is not a public https:// URL; update the credential', code: 'INVALID_CONNECTOR_BASE_URL', retryable: false }
+    decryptedData.baseUrl = safeBaseUrl
+  }
 
   // Build connector context
   const ctx: ConnectorContext = {
