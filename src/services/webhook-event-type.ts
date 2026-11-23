@@ -27,6 +27,18 @@ export function resolveWebhookEventType(
     return Object.keys(update).find((key) => key !== 'update_id' && /^[a-z][a-z0-9_]*$/.test(key)) || null
   }
 
+  // Klaviyo system webhooks batch events and identify each event by topic.
+  // A single canonical type is available only when the batch has one topic.
+  if (provider === 'klaviyo' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const data = (payload as Record<string, unknown>).data
+    if (!Array.isArray(data)) return null
+    const topics = Array.from(new Set(data
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+      .map((item) => item.topic)
+      .filter((topic): topic is string => typeof topic === 'string' && topic.trim().length > 0)))
+    return topics.length === 1 ? topics[0] : null
+  }
+
   // Twilio's default form-encoded callbacks use provider-specific status
   // fields rather than a generic "type" property.
   if (provider === 'twilio' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
