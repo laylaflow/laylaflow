@@ -104,6 +104,9 @@ export async function handleIncomingWebhook(
       logger.error({ webhookId: webhook.id }, 'Webhook has no secret configured — rejecting')
       return { success: false, message: 'Webhook misconfigured: no signing secret', statusCode: 500 }
     }
+    // The guard above guarantees a non-empty secret for every shared-secret provider.
+    // Keep the PayPal OAuth verification path independent of shared signing secrets.
+    const signingSecret = secret ?? ''
     let isValid = false
     let verifiedSignature: string | null = null
     let providerDeliveryId: string | null = null
@@ -136,7 +139,7 @@ export async function handleIncomingWebhook(
       if (!stripeHeader) {
         return { success: false, message: 'Missing Stripe signature header', statusCode: 401 }
       }
-      isValid = verifyStripeWebhookSignature(secret, body, stripeHeader)
+      isValid = verifyStripeWebhookSignature(signingSecret, body, stripeHeader)
       if (!isValid) {
         return { success: false, message: 'Invalid or expired Stripe signature', statusCode: 401 }
       }
@@ -148,7 +151,7 @@ export async function handleIncomingWebhook(
       const timestampHeader = headers.get('x-webhook-timestamp')
       if (timestampHeader) {
         // Replay-protected contract: the timestamp is part of the signed data.
-        isValid = verifyLaylaFlowTimestampedHmac(secret, body, signature, timestampHeader)
+        isValid = verifyLaylaFlowTimestampedHmac(signingSecret, body, signature, timestampHeader)
         verifiedSignature = isValid ? signature.toLowerCase() : null
         if (!isValid) return { success: false, message: 'Invalid or expired signature', statusCode: 401 }
       } else if (process.env.WEBHOOK_REQUIRE_TIMESTAMP === 'false') {
@@ -156,7 +159,7 @@ export async function handleIncomingWebhook(
         // contract. A legacy body-only signature has no expiry, so a captured request
         // can be replayed — warn on every accepted delivery so the opt-out stays visible.
         logger.warn({ webhookId: webhook.id }, 'Webhook accepted a legacy body-only signature because WEBHOOK_REQUIRE_TIMESTAMP=false; migrate the sender to sign {timestamp}.{body} with the x-webhook-timestamp header')
-        isValid = verifyLaylaFlowHmac(secret, body, signature)
+        isValid = verifyLaylaFlowHmac(signingSecret, body, signature)
         verifiedSignature = isValid ? signature.toLowerCase() : null
       } else {
         // Default: legacy body-only signatures are rejected. Senders must include
@@ -166,26 +169,26 @@ export async function handleIncomingWebhook(
     } else if (signatureType === 'github') {
       const githubSignature = headers.get('x-hub-signature-256')
       if (!githubSignature) return { success: false, message: 'Missing GitHub signature header (x-hub-signature-256)', statusCode: 401 }
-      isValid = verifyGitHubWebhookSignature(secret, body, githubSignature)
+      isValid = verifyGitHubWebhookSignature(signingSecret, body, githubSignature)
       verifiedSignature = isValid ? githubSignature.toLowerCase() : null
     } else if (signatureType === 'shopify') {
       const shopifySignature = headers.get('x-shopify-hmac-sha256')
       if (!shopifySignature) return { success: false, message: 'Missing Shopify signature header (x-shopify-hmac-sha256)', statusCode: 401 }
-      isValid = verifyShopifyWebhookSignature(secret, body, shopifySignature)
+      isValid = verifyShopifyWebhookSignature(signingSecret, body, shopifySignature)
       verifiedSignature = isValid ? shopifySignature : null
     } else if (signatureType === 'telegram') {
       const telegramSecretHeader = headers.get('x-telegram-bot-api-secret-token')
       if (!telegramSecretHeader) return { success: false, message: 'Missing Telegram secret-token header (x-telegram-bot-api-secret-token)', statusCode: 401 }
-      isValid = verifyTelegramWebhookSecretToken(secret, telegramSecretHeader)
+      isValid = verifyTelegramWebhookSecretToken(signingSecret, telegramSecretHeader)
     } else if (signatureType === 'calendly') {
       const calendlySig = headers.get('calendly-webhook-signature')
       if (!calendlySig) return { success: false, message: 'Missing Calendly signature header', statusCode: 401 }
-      isValid = verifyCalendlyWebhookSignature(secret, body, calendlySig)
+      isValid = verifyCalendlyWebhookSignature(signingSecret, body, calendlySig)
       verifiedSignature = isValid ? calendlySig.toLowerCase() : null
     } else if (signatureType === 'typeform') {
       const typeformSig = headers.get('typeform-signature')
       if (!typeformSig) return { success: false, message: 'Missing Typeform signature header', statusCode: 401 }
-      isValid = verifyTypeformWebhookSignature(secret, body, typeformSig)
+      isValid = verifyTypeformWebhookSignature(signingSecret, body, typeformSig)
       verifiedSignature = isValid ? typeformSig : null
     } else if (signatureType === 'twilio') {
       const twilioSig = headers.get('x-twilio-signature')
@@ -193,10 +196,10 @@ export async function handleIncomingWebhook(
       if (!requestUrl) return { success: false, message: 'Twilio request URL is unavailable for signature verification', statusCode: 401 }
       const contentType = (headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase()
       if (contentType === 'application/x-www-form-urlencoded') {
-        isValid = verifyTwilioWebhookSignature(secret, requestUrl, new URLSearchParams(body), twilioSig)
+        isValid = verifyTwilioWebhookSignature(signingSecret, requestUrl, new URLSearchParams(body), twilioSig)
         verifiedSignature = isValid ? twilioSig : null
       } else if (contentType === 'application/json') {
-        isValid = verifyTwilioWebhookSignatureWithBody(secret, requestUrl, body, twilioSig)
+        isValid = verifyTwilioWebhookSignatureWithBody(signingSecret, requestUrl, body, twilioSig)
         verifiedSignature = isValid ? twilioSig : null
       } else {
         return { success: false, message: 'Unsupported Twilio webhook content type', statusCode: 415 }
@@ -204,7 +207,7 @@ export async function handleIncomingWebhook(
     } else if (signatureType === 'razorpay') {
       const razorpaySig = headers.get('x-razorpay-signature')
       if (!razorpaySig) return { success: false, message: 'Missing Razorpay signature header', statusCode: 401 }
-      isValid = verifyRazorpayWebhookSignature(secret, body, razorpaySig)
+      isValid = verifyRazorpayWebhookSignature(signingSecret, body, razorpaySig)
       // Razorpay's event-id header is not covered by the body HMAC. Keep the
       // verified body signature as the retry identity so changing that header
       // cannot bypass deduplication.
@@ -216,30 +219,30 @@ export async function handleIncomingWebhook(
       if (!bcId || !bcTimestamp || !bcSig) {
         return { success: false, message: 'Missing BigCommerce Standard Webhooks headers', statusCode: 401 }
       }
-      isValid = verifyBigCommerceWebhookSignature(secret, body, bcId, bcTimestamp, bcSig)
+      isValid = verifyBigCommerceWebhookSignature(signingSecret, body, bcId, bcTimestamp, bcSig)
       verifiedSignature = isValid ? bcSig : null
       providerDeliveryId = isValid ? bcId : null
     } else if (signatureType === 'mailchimp') {
       const mcSig = headers.get('x-mailchimp-signature')
       if (!mcSig) return { success: false, message: 'Missing Mailchimp signature header', statusCode: 401 }
-      isValid = verifyMailchimpWebhookSignature(secret, body, mcSig)
+      isValid = verifyMailchimpWebhookSignature(signingSecret, body, mcSig)
       verifiedSignature = isValid ? mcSig.toLowerCase() : null
     } else if (signatureType === 'klaviyo') {
       const klaviyoSig = headers.get('klaviyo-signature')
       const klaviyoTimestamp = headers.get('klaviyo-timestamp')
       if (!klaviyoSig || !klaviyoTimestamp) return { success: false, message: 'Missing Klaviyo signature or timestamp header', statusCode: 401 }
-      isValid = verifyKlaviyoWebhookSignature(secret, body, klaviyoSig, klaviyoTimestamp)
+      isValid = verifyKlaviyoWebhookSignature(signingSecret, body, klaviyoSig, klaviyoTimestamp)
       verifiedSignature = isValid ? klaviyoSig.toLowerCase() : null
     } else if (signatureType === 'intercom') {
       const intercomSig = headers.get('x-hub-signature')
       if (!intercomSig) return { success: false, message: 'Missing Intercom signature header (x-hub-signature)', statusCode: 401 }
-      isValid = verifyIntercomWebhookSignature(secret, body, intercomSig)
+      isValid = verifyIntercomWebhookSignature(signingSecret, body, intercomSig)
       verifiedSignature = isValid ? intercomSig.toLowerCase() : null
     } else if (signatureType === 'webflow') {
       const webflowSig = headers.get('x-webflow-signature')
       const webflowTimestamp = headers.get('x-webflow-timestamp')
       if (!webflowSig || !webflowTimestamp) return { success: false, message: 'Missing Webflow signature or timestamp header', statusCode: 401 }
-      isValid = verifyWebflowWebhookSignature(secret, body, webflowSig, webflowTimestamp)
+      isValid = verifyWebflowWebhookSignature(signingSecret, body, webflowSig, webflowTimestamp)
       verifiedSignature = isValid ? webflowSig.toLowerCase() : null
     } else {
       logger.error({ webhookId: webhook.id, signatureType }, 'Unsupported webhook signature type')
@@ -250,7 +253,7 @@ export async function handleIncomingWebhook(
       return { success: false, message: 'Invalid signature', statusCode: 401 }
     }
 
-    if (webhook.secret && !webhook.secret_encrypted) {
+    if (secret && webhook.secret && !webhook.secret_encrypted) {
       try {
         await supabaseAdmin.from(TABLES.webhooks).update({
           secret: null,
