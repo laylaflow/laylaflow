@@ -52,7 +52,7 @@ describe('PayPal managed webhook verification', () => {
     expect(createRoute).toContain('registerWebhook({')
     expect(createRoute).toContain('paypal_webhook_id: paypalWebhookId')
     expect(handler).toContain('verifyPayPalWebhookDelivery')
-    expect(handler).toContain('payloadRecord?.id')
+    expect(handler).toContain("`paypal:${payloadRecord.id.trim()}`")
     expect(verification).toContain('/v1/notifications/verify-webhook-signature')
     expect(verification).toContain('verification_status') 
     expect(verification).toContain('allowedHosts')
