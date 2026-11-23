@@ -131,7 +131,7 @@ describe('validateConnectorHostFields (credential creation)', () => {
     expect(validateConnectorHostFields('activecampaign', { account: 'acme' })).toBeNull()
     expect(validateConnectorHostFields('bamboohr', { site: 'acme' })).toBeNull()
     expect(validateConnectorHostFields('woocommerce', { shop: 'https://shop.example.com' })).toBeNull()
-    for (const integration of ['magento', 'marketo', 'insightly', 'jenkins', 'chargebee', 'chargify', 'mastodon', 'workday', 'nocodb', 'baserow', 'deputy', 'mailchimp_extra', 'freshdesk_extra', 'woocommerce_extra']) {
+    for (const integration of ['magento', 'marketo', 'insightly', 'jenkins', 'chargebee', 'chargify', 'mastodon', 'workday', 'nocodb', 'baserow', 'deputy', 'mailchimp_extra', 'freshdesk_extra', 'woocommerce_extra', 'capsule_crm', 'supabase_extra']) {
       expect(validateConnectorHostFields(integration, { baseUrl: 'https://tenant.example.com' })).toBeNull()
     }
     expect(validateConnectorHostFields('slack', { shop: 'anything at all' })).toBeNull()
