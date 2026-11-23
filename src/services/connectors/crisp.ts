@@ -47,7 +47,7 @@ const crispConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const headers = crisp_headers(ctx)
         if (!headers) return { data: null, error: 'Crisp token identifier and key are required (save them as identifier/key or identifier:key)' }
-        const url = `${BASE}/website/${String(input.website_id)}/conversations`
+        const url = `${BASE}/website/${String(input.website_id)}/conversations/${encodeURIComponent(String(input.page_number || 1))}`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -68,7 +68,7 @@ const crispConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const headers = crisp_headers(ctx, true)
         if (!headers) return { data: null, error: 'Crisp token identifier and key are required (save them as identifier/key or identifier:key)' }
-        const url = `${BASE}/website/${String(input.website_id)}/conversations/${String(input.session_id)}`
+        const url = `${BASE}/website/${String(input.website_id)}/conversation/${encodeURIComponent(String(input.session_id))}`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -89,7 +89,7 @@ const crispConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const headers = crisp_headers(ctx, true)
         if (!headers) return { data: null, error: 'Crisp token identifier and key are required (save them as identifier/key or identifier:key)' }
-        const url = `${BASE}/website/${String(input.website_id)}/conversations/${String(input.session_id)}/messages`
+        const url = `${BASE}/website/${String(input.website_id)}/conversation/${encodeURIComponent(String(input.session_id))}/message`
         try {
           const body = JSON.stringify(input)
           const response = await fetchWithoutRedirects(url, {
