@@ -69,8 +69,9 @@ const handlers = createHandlers({
     }
     const credentialValues = (credData || {}) as Record<string, unknown>
     if (integrationId === 'datadog' && authType === 'api_key') {
+      const apiKey = String(credentialValues.apiKey ?? '').trim()
       const appKey = String(credentialValues.appKey ?? credentialValues.app_key ?? credentialValues.password ?? '').trim()
-      if (!appKey) return badRequest('Datadog requires both an API key and an application key')
+      if (!apiKey || !appKey) return badRequest('Datadog requires both an API key and an application key')
     }
     if (integrationId === 'crisp' && authType === 'api_key') {
       const combined = String(credentialValues.apiKey ?? '')
