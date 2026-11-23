@@ -11,6 +11,7 @@ import { createStripeWebhookEndpoint } from '@/services/stripe-webhook-endpoints
 import { createShopifyWebhookSubscription, deleteShopifyWebhookSubscription } from '@/services/shopify-webhook-subscriptions'
 import { createGitHubWebhookSubscription, deleteGitHubWebhookSubscription } from '@/services/github-webhook-subscriptions'
 import { createTelegramWebhookSubscription, deleteTelegramWebhookSubscription, getTelegramBotIdentity, getTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
+import { registerPayPalWebhook, deletePayPalWebhook } from '@/services/webhook-registration'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -81,7 +82,7 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, shopifyCredentialId, githubCredentialId, githubOwner, githubRepo, telegramCredentialId, eventTypes } = result.data
+    const { workflowId, projectId, path, provider, signingSecret, stripeCredentialId, shopifyCredentialId, githubCredentialId, githubOwner, githubRepo, telegramCredentialId, paypalCredentialId, eventTypes } = result.data
     const normalizedEventTypes = [...new Set(eventTypes)]
 
     // Verify projectId belongs to caller's org (IDOR guard)
@@ -115,7 +116,7 @@ const handlers = createHandlers({
     // ID generation above — add a random suffix.
     const id = `wh-${crypto.randomUUID()}`
     const externalProvider = provider !== 'generic'
-    let secret = provider === 'telegram' ? (signingSecret?.trim() || generateWebhookSecret()) : externalProvider ? signingSecret! : generateWebhookSecret()
+    let secret = provider === 'paypal' ? '' : provider === 'telegram' ? (signingSecret?.trim() || generateWebhookSecret()) : externalProvider ? signingSecret! : generateWebhookSecret()
     let stripeEndpointId: string | null = null
     let stripeCredentialIdToStore: string | null = null
     let shopifySubscriptionIds: string | null = null
@@ -126,6 +127,9 @@ const handlers = createHandlers({
     let githubRepoToStore: string | null = null
     let telegramCredentialIdToStore: string | null = null
     let telegramBotIdToStore: number | null = null
+    let paypalWebhookId: string | null = null
+    let paypalCredentialIdToStore: string | null = null
+    let paypalCredentialData: Record<string, unknown> | null = null
     let persistedEventTypes = normalizedEventTypes
 
     if (provider === 'stripe') {
@@ -334,6 +338,54 @@ const handlers = createHandlers({
       }
     }
 
+    if (provider === 'paypal') {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials)
+          .select('id, project_id, integration_id, auth_type, encrypted_data')
+          .eq('id', paypalCredentialId!)
+          .eq('project_id', projectId)
+          .eq('integration_id', 'paypal'),
+      )
+      if (credentialError || !credential || typeof credential.encrypted_data !== 'string') {
+        return badRequest('Select a valid PayPal credential belonging to this project')
+      }
+      try {
+        paypalCredentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+      } catch (error) {
+        log.error({ error, credentialId: paypalCredentialId }, 'Failed to decrypt PayPal app credential')
+        return serverError('Unable to use the selected PayPal credential')
+      }
+      const clientId = String(paypalCredentialData.clientId || paypalCredentialData.client_id || paypalCredentialData.apiKey || '')
+      const clientSecret = String(paypalCredentialData.clientSecret || paypalCredentialData.client_secret || '')
+      if (!clientId || !clientSecret) return badRequest('The selected PayPal credential must contain both client ID and client secret')
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL
+      if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL must be configured before registering PayPal webhooks')
+      let endpointUrl: string
+      try {
+        const baseUrl = new URL(appUrl)
+        if (baseUrl.protocol !== 'https:') return serverError('PayPal webhook registration requires an HTTPS NEXT_PUBLIC_APP_URL')
+        endpointUrl = new URL(`/api/webhooks/${encodeURIComponent(path)}`, baseUrl).toString()
+      } catch {
+        return serverError('NEXT_PUBLIC_APP_URL is not a valid absolute URL')
+      }
+      try {
+        const remote = await registerPayPalWebhook({
+          provider: 'paypal',
+          webhookUrl: endpointUrl,
+          secret: '',
+          events: normalizedEventTypes,
+          credentialData: paypalCredentialData,
+        })
+        if (!remote.success || !remote.endpointId) return serverError(remote.message || 'PayPal webhook registration failed')
+        paypalWebhookId = remote.endpointId
+        paypalCredentialIdToStore = String(credential.id)
+        persistedEventTypes = normalizedEventTypes
+      } catch (error) {
+        log.error({ error, projectId, path }, 'PayPal webhook registration failed')
+        return serverError(error instanceof Error ? error.message : 'PayPal webhook registration failed')
+      }
+    }
+
     const { data, error } = await safeSingle(
       supabaseAdmin
         .from(TABLES.webhooks)
@@ -355,15 +407,24 @@ const handlers = createHandlers({
           github_repo: githubRepoToStore,
           telegram_credential_id: telegramCredentialIdToStore,
           telegram_bot_id: telegramBotIdToStore,
+          paypal_webhook_id: paypalWebhookId,
+          paypal_credential_id: paypalCredentialIdToStore,
           secret: null,
-          secret_encrypted: encryptCredential({ value: secret }),
+          secret_encrypted: provider === 'paypal' ? null : encryptCredential({ value: secret }),
           is_active: true,
         })
-        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, created_at, updated_at'),
+        .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, paypal_webhook_id, paypal_credential_id, created_at, updated_at'),
     )
 
     if (error || !data) {
       log.error({ error, id }, 'Failed to create webhook')
+      if (paypalWebhookId && paypalCredentialData) {
+        try {
+          await deletePayPalWebhook(paypalWebhookId, paypalCredentialData)
+        } catch (rollbackError) {
+          log.error({ rollbackError, paypalWebhookId }, 'Failed to roll back PayPal webhook after local persistence failure')
+        }
+      }
       if (shopifySubscriptionIds && shopifyCredentialIdToStore) {
         try {
           const { data: credential } = await safeSingle<Record<string, unknown>>(
