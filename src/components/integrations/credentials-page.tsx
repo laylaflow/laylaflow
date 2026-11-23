@@ -92,6 +92,10 @@ const AUTH_TYPE_LABELS: Record<AuthType, string> = {
   bearer_token: 'Bearer',
 }
 
+function isSensitiveCredentialField(name: string): boolean {
+  return /(?:secret|token|password|api[_-]?key|passkey)/i.test(name)
+}
+
 function formatTimeAgo(isoString: string | null): string {
   if (!isoString) return 'Never'
   const diff = Date.now() - new Date(isoString).getTime()
@@ -454,7 +458,7 @@ function AddCredentialDialog({
                   </Label>
                   <Input
                     id={`extra-${field.name}`}
-                    type="password"
+                    type={isSensitiveCredentialField(field.name) ? 'password' : 'text'}
                     placeholder={field.placeholder || field.label}
                     value={extraFields[field.name] || ''}
                     onChange={(e) => setExtraFields(prev => ({ ...prev, [field.name]: e.target.value }))}
