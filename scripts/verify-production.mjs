@@ -1736,8 +1736,10 @@ for (const marker of ['pg_advisory_xact_lock', 'get_ai_month_usage', 'reserve_ai
 for (const marker of ["rpc('reserve_ai_run_budget_with_monthly_cap'", 'p_monthly_limit: monthly.max', 'p_month_start: monthStart', 'row.monthly_limit_reached === true']) {
   if (!monthlyAiBudgetServiceV66.includes(marker)) throw new Error(`Monthly AI reservation is missing ${marker}`)
 }
-for (const marker of ['monthly_limit_reached', 'must be serialized', 'has_function_privilege']) {
+for (const marker of ['monthly_limit_reached', 'same database transaction', 'has_function_privilege']) {
   if (!monthlyAiBudgetTestV66.includes(marker)) throw new Error(`Atomic monthly AI SQL regression test is missing ${marker}`)
 }
 if (!read('scripts/test-disposable-db.mjs').includes('supabase/tests/0150_atomic_monthly_ai_budget.sql')) throw new Error('Atomic monthly AI budget SQL test is not registered in the disposable database suite')
+if (!read('scripts/test-disposable-db.mjs').includes('scripts/test-monthly-ai-budget-concurrency.sh')) throw new Error('Atomic monthly AI budget concurrency test is not registered in the disposable database suite')
+if (!read('scripts/test-monthly-ai-budget-concurrency.sh').includes('monthly-concurrent-b')) throw new Error('Atomic monthly AI budget concurrency test is incomplete')
 console.log('Atomic monthly AI budget reservation invariants passed')
