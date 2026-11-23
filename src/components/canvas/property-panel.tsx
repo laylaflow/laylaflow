@@ -1798,7 +1798,7 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
           ) : field.type === 'number' ? (
             <Input type="number" value={String((data.input as Record<string, unknown>)?.[field.name] ?? '')} onChange={e => setInputField(field.name, e.target.value === '' ? '' : Number(e.target.value))} className="h-8 text-xs" placeholder={field.placeholder || field.label} />
           ) : field.type === 'object' || field.type === 'array' ? (
-            <Textarea value={typeof (data.input as Record<string, unknown>)?.[field.name] === 'string' ? String((data.input as Record<string, unknown>)[field.name]) : JSON.stringify((data.input as Record<string, unknown>)?.[field.name] ?? '', null, 2)} onChange={e => setInputField(field.name, e.target.value)} className="text-xs font-mono min-h-[60px]" placeholder={field.placeholder || `JSON ${field.type}`} />
+            <Textarea value={typeof (data.input as Record<string, unknown>)?.[field.name] === 'string' ? String((data.input as Record<string, unknown>)[field.name]) : JSON.stringify((data.input as Record<string, unknown>)?.[field.name] ?? '', null, 2)} onChange={e => { const value = e.target.value; try { setInputField(field.name, JSON.parse(value)) } catch { setInputField(field.name, value) } }} className="text-xs font-mono min-h-[60px]" placeholder={field.placeholder || `JSON ${field.type}`} />
           ) : (
             <Input type="text" value={String((data.input as Record<string, unknown>)?.[field.name] ?? '')} onChange={e => setInputField(field.name, e.target.value)} className="h-8 text-xs" placeholder={field.placeholder || field.label} />
           )}
