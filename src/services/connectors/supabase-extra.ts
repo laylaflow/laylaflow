@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -39,7 +39,7 @@ const supabase_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Supabase Extra base URL is required' }
         const url = `${baseUrl}/rest/v1/`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: supabase_extra_headers(supabase_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -60,7 +60,7 @@ const supabase_extraConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Supabase Extra base URL is required' }
         const url = `${baseUrl}/rest/v1/${String(input.table_name)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: supabase_extra_headers(supabase_extra_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
