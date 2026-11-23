@@ -238,7 +238,7 @@ async function registerWebflowWebhook(
 
 // ── PayPal ─────────────────────────────────────────────────────────────
 
-async function registerPayPalWebhook(
+export async function registerPayPalWebhook(
   url: string, events: string[] | undefined, cred: Record<string, unknown>,
 ): Promise<WebhookRegistrationResult> {
   const clientId = String(cred.client_id || cred.clientId || cred.api_key || cred.apiKey || '')
@@ -268,6 +268,35 @@ async function registerPayPalWebhook(
   const data = await readBoundedJson(response)
   if (!response.ok) return { success: false, message: `PayPal API error ${response.status}` }
   return { success: true, message: 'PayPal webhook registered', endpointId: String((data as Record<string, unknown>).id) }
+}
+
+export async function deletePayPalWebhook(
+  webhookId: string,
+  cred: Record<string, unknown>,
+): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{5,200}$/.test(webhookId)) throw new Error('Invalid PayPal webhook ID')
+  const clientId = String(cred.client_id || cred.clientId || cred.api_key || cred.apiKey || '')
+  const clientSecret = String(cred.client_secret || cred.clientSecret || '')
+  if (!clientId || !clientSecret) throw new Error('PayPal client_id and client_secret are required')
+  const base = cred.sandbox === true || cred.environment === 'sandbox'
+    ? 'https://api-m.sandbox.paypal.com'
+    : 'https://api-m.paypal.com'
+  const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
+    method: 'POST',
+    headers: { Authorization: 'Basic ' + Buffer.from(`${clientId}:${clientSecret}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=client_credentials',
+    signal: AbortSignal.timeout(30000),
+  })
+  const tokenData = await readBoundedJson(tokenResponse)
+  if (!tokenResponse.ok) throw new Error(`PayPal auth error ${tokenResponse.status}`)
+  const accessToken = String((tokenData as Record<string, unknown>).access_token || '')
+  if (!accessToken) throw new Error('PayPal did not return an access token')
+  const response = await fetchWithoutRedirects(`${base}/v1/notifications/webhooks/${encodeURIComponent(webhookId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(30000),
+  })
+  if (!response.ok && response.status !== 404) throw new Error(`PayPal webhook deletion failed (${response.status})`)
 }
 
 // ── Discord ────────────────────────────────────────────────────────────
