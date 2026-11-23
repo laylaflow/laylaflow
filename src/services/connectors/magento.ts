@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -41,7 +41,7 @@ const magentoConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Magento base URL is required' }
         const url = `${baseUrl}/rest/V1/orders`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: magento_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -64,7 +64,7 @@ const magentoConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Magento base URL is required' }
         const url = `${baseUrl}/rest/V1/orders/${String(input.order_id)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: magento_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -88,7 +88,7 @@ const magentoConnector: ConnectorDefinition = {
         const url = `${baseUrl}/rest/V1/products`
         try {
           const body = JSON.stringify(input)
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'POST',
             headers: magento_headers(token, true),
             body,
