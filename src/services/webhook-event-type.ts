@@ -10,6 +10,12 @@ export function resolveWebhookEventType(
   if (provider === 'github') return headers.get('x-github-event')?.trim() || null
   if (provider === 'shopify') return headers.get('x-shopify-topic')?.trim() || null
 
+  // Webflow identifies webhook events with triggerType in the signed body.
+  if (provider === 'webflow' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const triggerType = (payload as Record<string, unknown>).triggerType
+    if (typeof triggerType === 'string' && triggerType.trim()) return triggerType.trim()
+  }
+
   // Intercom authenticates the event topic inside the signed JSON body.
   if (provider === 'intercom' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const topic = (payload as Record<string, unknown>).topic
