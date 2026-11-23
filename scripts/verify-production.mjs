@@ -1844,6 +1844,27 @@ if (!intercomReplayTestV71.includes('accepts native Intercom notifications') || 
 console.log('Intercom SHA-1 signature, signed topic, and notification idempotency invariants passed')
 
 
+// BigCommerce HTTPS webhook compatibility (v73): use Standard Webhooks
+// message ID + timestamp + raw-body HMAC, with the signed message ID as the
+// retry idempotency key. The legacy X-BC-Webhook-Signature hex scheme is invalid.
+const bigCommerceHandlerV73 = read('src/services/webhook-handler.ts')
+const bigCommerceSignatureV73 = read('src/services/webhook-signatures.ts')
+const bigCommerceTestRouteV73 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
+const bigCommerceReplayTestV73 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const bigCommerceProviderTestV73 = read('src/__tests__/168-webhook-test-events.test.ts')
+for (const marker of ["headers.get('webhook-id')", "headers.get('webhook-timestamp')", "headers.get('webhook-signature')", 'providerDeliveryId = isValid ? bcId : null', "'bigcommerce:' + providerDeliveryId"]) {
+  if (!bigCommerceHandlerV73.includes(marker)) throw new Error('BigCommerce ingress handler is missing ' + marker)
+}
+for (const marker of ['messageId', 'timestampHeader', "messageId + '.' + timestamp", "digest('base64')", 'STRIPE_SIGNATURE_TOLERANCE_MS', "versioned.slice(0, separator) !== 'v1'"]) {
+  if (!bigCommerceSignatureV73.includes(marker)) throw new Error('BigCommerce Standard Webhooks verifier is missing ' + marker)
+}
+for (const marker of ["headers.set('webhook-id', messageId)", "headers.set('webhook-timestamp', timestamp)", "headers.set('webhook-signature', 'v1,'"]) {
+  if (!bigCommerceTestRouteV73.includes(marker)) throw new Error('BigCommerce test event is missing ' + marker)
+}
+if (bigCommerceTestRouteV73.includes("headers.set('x-bc-webhook-signature'")) throw new Error('Legacy BigCommerce body-only signature remains in test-event generator')
+if (!bigCommerceReplayTestV73.includes('deduplicates by signed message ID') || !bigCommerceProviderTestV73.includes('BigCommerce uses Standard Webhooks ID')) throw new Error('BigCommerce signature/idempotency regression coverage is incomplete')
+console.log('BigCommerce Standard Webhooks signature, timestamp, signed delivery ID, and idempotency invariants passed')
+
 // Webflow Data API webhook compatibility (v72): verify timestamp:raw-body
 // HMAC-SHA256 with a five-minute millisecond window and use signed triggerType
 // plus the nested submission ID for event filtering and retry idempotency.

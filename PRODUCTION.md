@@ -240,6 +240,10 @@ Klaviyo system webhook deliveries are JSON batches. Each batch event carries an 
 Intercom notification webhooks use `X-Hub-Signature: sha1=<hex>`, an HMAC-SHA1 signature over the exact raw JSON body using the app's client secret. Event filtering uses the signed payload's `topic` field, not a guessed generic `type` value. Notification IDs in the signed body are retained as stable delivery identities so Intercom retries converge on the original workflow execution. The test-event action now emits the native `notification_event` structure and signature header.
 
 
+### BigCommerce HTTPS webhook compatibility
+
+BigCommerce HTTPS callbacks use the Standard Webhooks contract: `webhook-id`, `webhook-timestamp`, and `webhook-signature`. Verification computes HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<raw-body>`, compares the versioned `v1` Base64 signature in constant time, and enforces the five-minute timestamp tolerance. The configured BigCommerce app client secret is the HMAC key (the Standard Webhooks SDK's base64 serialization is decoded back to the same key bytes). The signed message ID is the retry idempotency key; the legacy body-only `X-BC-Webhook-Signature` hex contract is not accepted. The workspace test-event action emits native Standard Webhooks headers.
+
 ### Webflow Data API webhook compatibility
 
 Webflow API-created webhooks sign requests with `X-Webflow-Signature` using HMAC-SHA256 over `<x-webflow-timestamp>:<raw-body>`. The timestamp is Unix milliseconds and is limited to a five-minute window. Event filtering uses the signed `triggerType` field; form submission idempotency uses the nested `payload.id` where available. The test-event action now emits the timestamp and signature headers. Dashboard-created legacy webhooks that omit signature headers are intentionally not accepted by this signed-provider mode; use API-created webhooks with a stored signing secret.

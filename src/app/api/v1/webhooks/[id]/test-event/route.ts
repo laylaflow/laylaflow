@@ -142,8 +142,11 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
   } else if (provider === 'razorpay') {
     headers.set('x-razorpay-signature', hmac(secret, body))
   } else if (provider === 'bigcommerce') {
-    headers.set('x-bc-webhook-signature', hmac(secret, body))
-    headers.set('x-bc-event-type', eventType)
+    const messageId = 'msg_' + unique.replaceAll('-', '')
+    const timestamp = String(now)
+    headers.set('webhook-id', messageId)
+    headers.set('webhook-timestamp', timestamp)
+    headers.set('webhook-signature', 'v1,' + hmac(secret, messageId + '.' + timestamp + '.' + body, 'base64'))
   } else if (provider === 'mailchimp') {
     headers.set('x-mailchimp-signature', `t=${now},v1=${hmac(secret, `${now}.${body}`)}`)
   } else if (provider === 'klaviyo') {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
-import { verifyLaylaFlowTimestampedHmac } from '@/services/webhook-signatures'
+import { verifyBigCommerceWebhookSignature, verifyLaylaFlowTimestampedHmac } from '@/services/webhook-signatures'
 import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
 
 const secret = 'b'.repeat(64)
@@ -181,6 +181,39 @@ describe('handleIncomingWebhook replay protection', () => {
       'twilio:message:SM00000000000000000000000000000002:queued',
       'twilio:message:SM00000000000000000000000000000002:sent',
     ])
+  })
+
+  it('accepts BigCommerce Standard Webhooks callbacks and deduplicates by signed message ID', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'bigcommerce'
+    rows[TABLES.webhooks][0].event_types = ['store/order/created']
+    const rawBody = JSON.stringify({
+      producer: 'stores/abc123',
+      scope: 'store/order/created',
+      store_id: '1025646',
+      data: { type: 'order', id: 250 },
+      hash: 'dd70c0976e06b67aaf671e73f49dcb79230ebf9d',
+      created_at: nowSec(),
+    })
+    const messageId = 'msg_bigcommerce_retry_123'
+    const timestamp = String(nowSec())
+    const signature = 'v1,' + crypto.createHmac('sha256', secret).update(messageId + '.' + timestamp + '.' + rawBody).digest('base64')
+    const bcHeaders = (id = messageId) => new Headers({
+      'content-type': 'application/json',
+      'webhook-id': id,
+      'webhook-timestamp': timestamp,
+      'webhook-signature': signature,
+    })
+    const first = await handleIncomingWebhook('replay-hook', rawBody, bcHeaders())
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, bcHeaders())
+    expect(first.statusCode).toBe(200)
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual(['bigcommerce:' + messageId, 'bigcommerce:' + messageId])
+    expect(attaches).toBe(1)
+
+    const forgedId = await handleIncomingWebhook('replay-hook', rawBody, bcHeaders('msg_forged'))
+    expect(forgedId.statusCode).toBe(401)
+    expect(attaches).toBe(1)
   })
 
   it('accepts Mailchimp form callbacks and deduplicates the same contact event', async () => {

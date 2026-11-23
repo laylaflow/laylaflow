@@ -105,6 +105,7 @@ export async function handleIncomingWebhook(
     const signatureType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
     let isValid = false
     let verifiedSignature: string | null = null
+    let providerDeliveryId: string | null = null
 
     if (signatureType === 'stripe') {
       const stripeHeader = headers.get('stripe-signature')
@@ -177,9 +178,15 @@ export async function handleIncomingWebhook(
       if (!razorpaySig) return { success: false, message: 'Missing Razorpay signature header', statusCode: 401 }
       isValid = verifyRazorpayWebhookSignature(secret, body, razorpaySig)
     } else if (signatureType === 'bigcommerce') {
-      const bcSig = headers.get('x-bc-webhook-signature')
-      if (!bcSig) return { success: false, message: 'Missing BigCommerce signature header', statusCode: 401 }
-      isValid = verifyBigCommerceWebhookSignature(secret, body, bcSig)
+      const bcId = headers.get('webhook-id')
+      const bcTimestamp = headers.get('webhook-timestamp')
+      const bcSig = headers.get('webhook-signature')
+      if (!bcId || !bcTimestamp || !bcSig) {
+        return { success: false, message: 'Missing BigCommerce Standard Webhooks headers', statusCode: 401 }
+      }
+      isValid = verifyBigCommerceWebhookSignature(secret, body, bcId, bcTimestamp, bcSig)
+      verifiedSignature = isValid ? bcSig : null
+      providerDeliveryId = isValid ? bcId : null
     } else if (signatureType === 'mailchimp') {
       const mcSig = headers.get('x-mailchimp-signature')
       if (!mcSig) return { success: false, message: 'Missing Mailchimp signature header', statusCode: 401 }
@@ -393,7 +400,9 @@ export async function handleIncomingWebhook(
       : null
     const webflowEventId = [webflowPayload?.id, payloadRecord?.id]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
-    const payloadDeliveryKey = signatureType === 'webflow'
+    const payloadDeliveryKey = signatureType === 'bigcommerce'
+      ? (providerDeliveryId ? 'bigcommerce:' + providerDeliveryId : null)
+      : signatureType === 'webflow'
       ? (payloadEventId || webflowEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))
       : signatureType === 'mailchimp'
       ? (payloadEventId || mailchimpDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))

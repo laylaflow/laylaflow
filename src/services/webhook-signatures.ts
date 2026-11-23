@@ -154,11 +154,34 @@ export function verifyRazorpayWebhookSignature(secret: string, rawBody: string, 
   return timingSafeHexEqual(signatureHeader, expected)
 }
 
-/** Verify BigCommerce's X-BC-Webhook-Signature header (HMAC-SHA256, hex). */
-export function verifyBigCommerceWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
-  if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
-  return timingSafeHexEqual(signatureHeader, expected)
+/**
+ * Verify BigCommerce HTTPS callbacks using the Standard Webhooks contract.
+ * BigCommerce's client secret is the HMAC key; the Standard Webhooks SDK
+ * base64-serializes this key for transport, then decodes it to these bytes.
+ */
+export function verifyBigCommerceWebhookSignature(
+  secret: string,
+  rawBody: string,
+  messageId: string | null,
+  timestampHeader: string | null,
+  signatureHeader: string | null,
+  nowMs = Date.now(),
+): boolean {
+  if (!messageId || messageId.length > 200 || /[.\\r\\n]/.test(messageId)) return false
+  if (!timestampHeader || !/^\\d{1,12}$/.test(timestampHeader)) return false
+  const timestamp = Number(timestampHeader)
+  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false
+  if (Math.abs(nowMs - timestamp * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
+  if (!signatureHeader || signatureHeader.length > 2048) return false
+
+  const expected = crypto.createHmac('sha256', secret).update(messageId + '.' + timestamp + '.' + rawBody).digest('base64')
+  return signatureHeader.split(' ').some((versioned) => {
+    const separator = versioned.indexOf(',')
+    if (separator <= 0 || versioned.slice(0, separator) !== 'v1') return false
+    const candidate = versioned.slice(separator + 1)
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(candidate)) return false
+    return constantTimeEquals(candidate, expected)
+  })
 }
 
 /**

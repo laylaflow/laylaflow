@@ -48,7 +48,7 @@ describe('provider-specific webhook test events', () => {
       { provider: 'typeform', event: 'form_response', verify: (body, h) => verifyTypeformWebhookSignature(testSecret, body, h.get('typeform-signature')) },
       { provider: 'twilio', event: 'message.received', verify: (body, h, path) => verifyTwilioWebhookSignature(testSecret, 'https://laylaflow.test/api/webhooks/' + path, new URLSearchParams(body), h.get('x-twilio-signature')) },
       { provider: 'razorpay', event: 'payment.captured', verify: (body, h) => verifyRazorpayWebhookSignature(testSecret, body, h.get('x-razorpay-signature')) },
-      { provider: 'bigcommerce', event: 'store/order/created', verify: (body, h) => verifyBigCommerceWebhookSignature(testSecret, body, h.get('x-bc-webhook-signature')) },
+      { provider: 'bigcommerce', event: 'store/order/created', verify: (body, h) => verifyBigCommerceWebhookSignature(testSecret, body, h.get('webhook-id'), h.get('webhook-timestamp'), h.get('webhook-signature')) },
       { provider: 'mailchimp', event: 'subscribe', verify: (body, h) => verifyMailchimpWebhookSignature(testSecret, body, h.get('x-mailchimp-signature')) },
       { provider: 'klaviyo', event: 'event:klaviyo.test_event', verify: (body, h) => verifyKlaviyoWebhookSignature(testSecret, body, h.get('klaviyo-signature'), h.get('klaviyo-timestamp')) },
       { provider: 'intercom', event: 'conversation.created', verify: (body, h) => verifyIntercomWebhookSignature(testSecret, body, h.get('x-hub-signature')) },
@@ -88,6 +88,28 @@ describe('provider-specific webhook test events', () => {
     expect(handler).toContain("signatureType === 'webflow'")
     expect(handler).not.toContain("signatureType === 'paypal'")
     expect(route).not.toContain("'paypal'")
+  })
+
+  test('BigCommerce uses Standard Webhooks ID, timestamp, raw-body signature and replay window', () => {
+    const messageId = 'msg_bigcommerce_123'
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const body = JSON.stringify({ scope: 'store/order/created', store_id: '123', data: { type: 'order', id: 42 } })
+    const signature = 'v1,' + hmac(testSecret, messageId + '.' + timestamp + '.' + body, 'base64')
+    expect(verifyBigCommerceWebhookSignature(testSecret, body, messageId, timestamp, signature)).toBe(true)
+    expect(verifyBigCommerceWebhookSignature(testSecret, body + ' ', messageId, timestamp, signature)).toBe(false)
+    expect(verifyBigCommerceWebhookSignature(testSecret, body, 'forged-message-id', timestamp, signature)).toBe(false)
+    expect(verifyBigCommerceWebhookSignature(testSecret, body, messageId, String(Number(timestamp) - 301), signature)).toBe(false)
+    expect(verifyBigCommerceWebhookSignature(testSecret, body, messageId, 'not-a-timestamp', signature)).toBe(false)
+    expect(verifyBigCommerceWebhookSignature(testSecret, body, messageId, timestamp, 'v2,' + signature.split(',')[1])).toBe(false)
+  })
+
+  test('BigCommerce test deliveries use native Standard Webhooks headers', () => {
+    const { body, headers } = buildTestDelivery('bigcommerce', 'store/order/created', testSecret, 'bigcommerce-test')
+    expect(headers.get('webhook-id')).toMatch(/^msg_/)
+    expect(headers.get('webhook-timestamp')).toMatch(/^\\d+$/)
+    expect(headers.get('webhook-signature')).toMatch(/^v1,/)
+    expect(verifyBigCommerceWebhookSignature(testSecret, body, headers.get('webhook-id'), headers.get('webhook-timestamp'), headers.get('webhook-signature'))).toBe(true)
+    expect(headers.has('x-bc-webhook-signature')).toBe(false)
   })
 
   test('Webflow signatures bind millisecond timestamps and the raw body', () => {
@@ -164,7 +186,7 @@ describe('provider-specific webhook test events', () => {
   test('provider event payloads expose the canonical event names consumed by ingress filtering', () => {
     const githubHeaders = new Headers({ 'x-github-event': 'push' })
     const shopifyHeaders = new Headers({ 'x-shopify-topic': 'orders/create' })
-    const bigCommerceHeaders = new Headers({ 'x-bc-event-type': 'forged.event' })
+    const bigCommerceHeaders = new Headers({ 'webhook-id': 'msg-1', 'webhook-timestamp': String(Math.floor(Date.now() / 1000)), 'webhook-signature': 'forged' })
     expect(resolveWebhookEventType('stripe', { type: 'invoice.created' }, new Headers())).toBe('invoice.created')
     expect(resolveWebhookEventType('telegram', { update_id: 10, callback_query: {} }, new Headers())).toBe('callback_query')
     expect(resolveWebhookEventType('bigcommerce', { scope: 'store/order/created' }, bigCommerceHeaders)).toBe('store/order/created')

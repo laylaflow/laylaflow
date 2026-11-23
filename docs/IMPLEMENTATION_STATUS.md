@@ -1893,6 +1893,17 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
 
 
+## BigCommerce HTTPS webhook compatibility — 2026-11-23
+
+- Replaced the unsupported custom `X-BC-Webhook-Signature` body-only hex HMAC with BigCommerce's documented Standard Webhooks contract.
+- Verify `webhook-id`, Unix-seconds `webhook-timestamp`, and `webhook-signature` over the exact signed content `<id>.<timestamp>.<raw-body>`, using HMAC-SHA256 and versioned Base64 `v1` signatures.
+- Enforce the Standard Webhooks five-minute replay window and compare signatures in constant time. The BigCommerce app client secret is the underlying HMAC key; the SDK's base64 secret serialization decodes to those same bytes.
+- Use the authenticated `webhook-id` as the delivery ledger's idempotency key, so retries converge even if the payload hash is not unique.
+- Updated the Webhook Triggers test-event generator to emit native Standard Webhooks headers; removed the invented BigCommerce signature and event-type headers.
+- Added signature freshness, body/message-ID tampering, unsupported-version, test-event parity, replay deduplication, and forged-ID regression coverage; extended the production verifier to v73.
+- Contract references: [BigCommerce HTTPS webhook security](https://docs.bigcommerce.com/developer/docs/integrations/webhooks/https) and [Standard Webhooks specification](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md).
+- Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
+
 ## Webflow Data API webhook compatibility — 2026-11-23
 
 - Replaced the incorrect raw-body-only HMAC with Webflow's documented timestamped SHA-256 contract: `HMAC(secret, <unix-ms-timestamp>:<raw-body>)`.
