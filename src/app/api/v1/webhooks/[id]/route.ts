@@ -222,7 +222,7 @@ const handlers = createHandlers({
       }
       try {
         const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
-        await deletePayPalWebhook(String(resource.paypal_webhook_id), credentialData)
+        await deletePayPalWebhook(String(resource.paypal_webhook_id), { ...credentialData, sandbox: resource.paypal_sandbox === true })
       } catch (error) {
         logger.error({ error, webhookId: id }, 'Failed to remove remote PayPal webhook endpoint')
         return serverError('PayPal could not remove the remote endpoint; the LaylaFlow record was preserved')
