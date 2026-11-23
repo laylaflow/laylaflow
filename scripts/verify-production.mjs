@@ -1738,3 +1738,18 @@ for (const marker of ['IF v_is_definer', 'search_path=pg_catalog, public, pg_tem
 if (!webhookReconcileSecurityTestV66.includes('webhook reconciliation invoker security')) throw new Error('Webhook reconciliation invoker security regression test is missing')
 console.log('Webhook reconciliation invoker security invariants passed')
 
+// RLS organization-membership helper hardening (v67): keep the definer
+// semantics required by RLS, but prevent temp-object shadowing.
+const orgMemberSecurityMigrationV67 = read('supabase/migrations/0151_is_org_member_search_path_hardening.sql')
+const orgMemberSecuritySqlTestV67 = read('supabase/tests/0151_is_org_member_search_path_hardening.sql')
+const orgMemberSecurityTestV67 = read('src/__tests__/67-is-org-member-search-path-hardening.test.ts')
+for (const marker of ['SECURITY DEFINER', 'SET search_path = pg_catalog, public, pg_temp', 'FROM public.organization_members AS m', 'auth.uid()', 'TO authenticated, service_role']) {
+  if (!orgMemberSecurityMigrationV67.includes(marker)) throw new Error(`Organization membership security migration is missing ${marker}`)
+}
+for (const marker of ['CREATE TEMP TABLE organization_members', 'SET LOCAL ROLE authenticated', 'public.is_org_member(current_setting', 'caller-controlled temporary membership table']) {
+  if (!orgMemberSecuritySqlTestV67.includes(marker)) throw new Error(`Organization membership SQL regression test is missing ${marker}`)
+}
+if (!orgMemberSecurityTestV67.includes('organization membership RLS helper hardening')) throw new Error('Organization membership security regression test is missing')
+console.log('Organization membership RLS helper search_path invariants passed')
+
+
