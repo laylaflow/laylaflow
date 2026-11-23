@@ -182,7 +182,7 @@ export const CreateWebhookSchema = z.object({
     .min(1, 'Path is required')
     .max(200, 'Path too long')
     .regex(/^[a-zA-Z0-9_-]+$/, 'Path must contain only letters, numbers, hyphens, underscores'),
-  provider: z.enum(['generic', 'stripe', 'github', 'shopify', 'telegram']).default('generic'),
+  provider: z.enum(['generic', 'stripe', 'github', 'shopify', 'telegram', 'paypal']).default('generic'),
   signingSecret: z.string().min(1).max(500).optional(),
   stripeCredentialId: IdSchema.optional(),
   shopifyCredentialId: IdSchema.optional(),
@@ -190,6 +190,7 @@ export const CreateWebhookSchema = z.object({
   githubOwner: z.string().trim().min(1).max(100).optional(),
   githubRepo: z.string().trim().min(1).max(100).optional(),
   telegramCredentialId: IdSchema.optional(),
+  paypalCredentialId: IdSchema.optional(),
   eventTypes: z.array(z.string().trim().min(1).max(200)).max(100).default([]),
 }).superRefine((value, ctx) => {
   if (value.eventTypes.includes('*') && value.eventTypes.length > 1) {
@@ -245,6 +246,15 @@ export const CreateWebhookSchema = z.object({
   }
   if (value.provider !== 'github' && (value.githubCredentialId || value.githubOwner || value.githubRepo)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['githubCredentialId'], message: 'GitHub repository settings can only be used for GitHub endpoints' })
+  }
+  if (value.provider === 'paypal' && !value.paypalCredentialId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['paypalCredentialId'], message: 'Select a saved PayPal app credential with client ID and client secret' })
+  }
+  if (value.provider === 'paypal' && value.eventTypes.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'Select at least one PayPal event type' })
+  }
+  if (value.provider !== 'paypal' && value.paypalCredentialId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['paypalCredentialId'], message: 'PayPal credentials can only be used for PayPal endpoints' })
   }
   if (value.provider === 'telegram' && !value.telegramCredentialId) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['telegramCredentialId'], message: 'Select a saved Telegram bot credential to register the webhook' })
