@@ -37,6 +37,8 @@ export const TABLES = {
   ai_model_policies: 'ai_model_policies',
   agent_memories: 'agent_memories',
   agent_runs: 'agent_runs',
+  agent_tool_actions: 'agent_tool_actions',
+  agent_action_proposals: 'agent_action_proposals',
   ai_agent_settings: 'ai_agent_settings',
   agent_delegation_runs: 'agent_delegation_runs',
   agent_board_tasks: 'agent_board_tasks',
