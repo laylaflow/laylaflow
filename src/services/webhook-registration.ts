@@ -255,7 +255,8 @@ export async function registerPayPalWebhook(
   })
   const tokenData = await readBoundedJson(tokenResponse)
   if (!tokenResponse.ok) return { success: false, message: `PayPal auth error ${tokenResponse.status}` }
-  const accessToken = String((tokenData as Record<string, unknown>).access_token)
+  const accessToken = String((tokenData as Record<string, unknown>).access_token || '')
+  if (!accessToken) return { success: false, message: 'PayPal did not return an access token' }
   // Register webhook
   const eventTypes = events?.length ? events.map(e => ({ name: e })) : [{ name: '*' }]
   const body = { url, event_types: eventTypes }
@@ -267,7 +268,9 @@ export async function registerPayPalWebhook(
   })
   const data = await readBoundedJson(response)
   if (!response.ok) return { success: false, message: `PayPal API error ${response.status}` }
-  return { success: true, message: 'PayPal webhook registered', endpointId: String((data as Record<string, unknown>).id) }
+  const endpointId = typeof (data as Record<string, unknown>).id === 'string' ? String((data as Record<string, unknown>).id) : ''
+  if (!endpointId) return { success: false, message: 'PayPal did not return a webhook ID' }
+  return { success: true, message: 'PayPal webhook registered', endpointId }
 }
 
 export async function deletePayPalWebhook(
