@@ -43,12 +43,12 @@ describe('monthly AI token cap', () => {
     expect(r.message).toBe('Your Free plan includes 50,000 AI tokens a month and 49,000 are used or reserved. Upgrade for more, or wait until the 1st of next month.')
     expect(names(calls)).toContain('reserve_ai_run_budget_with_monthly_cap')
   })
-  it('lets it through under the cap, passing the month start to the usage function', async () => {
+  it('passes the trusted plan cap and UTC month boundary to the atomic reservation', async () => {
     const calls = setup({ plan: 'free', subscription_status: null }, 10_000)
     const r = await reserveAiRunBudget('o1', 'run-1', 2_000)
     expect(r.allowed).toBe(true)
     expect(r.reason).toBeUndefined()
-    expect(names(calls)).toEqual(['get_ai_month_usage', 'reserve_ai_run_budget_with_monthly_cap'])
+    expect(names(calls)).toEqual(['reserve_ai_run_budget_with_monthly_cap'])
     expect(calls[1].args.p_monthly_limit).toBe(50_000)
     expect(new Date(String(calls[1].args.p_month_start)).getUTCDate()).toBe(1)
     const since = new Date(String(calls[0].args.p_since))
@@ -66,11 +66,11 @@ describe('monthly AI token cap', () => {
     expect(names(calls)).toContain('reserve_ai_run_budget_with_monthly_cap')
     expect(calls[0].args.p_monthly_limit).toBeNull()
   })
-  it('keeps AI working, and says so in the log, when usage cannot be read', async () => {
+  it('enforces the monthly cap through the atomic reservation without a separate usage read', async () => {
     for (const failure of [{ error: 'function does not exist' }, 'throw'] as const) {
       const calls = setup({ plan: 'free', subscription_status: null }, failure)
       expect((await reserveAiRunBudget('o1', 'r', 2_000)).allowed).toBe(true)
-      expect(names(calls)).toContain('reserve_ai_run_budget_with_monthly_cap')
+      expect(names(calls)).toEqual(['reserve_ai_run_budget_with_monthly_cap'])\n      expect(calls[0].args.p_monthly_limit).toBe(50_000)
     }
   })
   it('reports remaining tokens and no cap when there is none', async () => {
@@ -92,8 +92,8 @@ describe('wiring', () => {
     expect(read('src/lib/plan-limits.ts')).toContain("rpc('get_ai_month_usage'")
     const reservation = read('src/services/ai-budget.ts')
     expect(reservation).toContain("rpc('reserve_ai_run_budget_with_monthly_cap'")
-    expect(reservation).not.toContain('monthly.used + requestedTokens > monthly.max')
-    expect(reservation).toContain('p_monthly_limit: monthly.max')
+    expect(reservation).not.toContain('getAiMonthlyUsage(orgId')
+    expect(reservation).toContain('p_monthly_limit: monthlyLimit')
     expect(reservation).toContain('p_month_start: monthStart')
   })
   it('every place that refuses a reservation uses the plain monthly message when it is set', () => {
