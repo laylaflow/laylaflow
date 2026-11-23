@@ -184,11 +184,22 @@ export function verifyMailchimpWebhookSignature(
   return signatures.some((candidate) => timingSafeHexEqual(candidate, expected))
 }
 
-/** Verify Klaviyo's Klaviyo-Signature header (HMAC-SHA256, base64). */
-export function verifyKlaviyoWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
-  if (!signatureHeader || signatureHeader.length > 512) return false
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
-  return constantTimeEquals(signatureHeader, expected.toString('base64'))
+/**
+ * Verify Klaviyo system webhook signatures. Klaviyo signs the untouched body
+ * followed by the exact Klaviyo-Timestamp header value using HMAC-SHA256/hex.
+ */
+export function verifyKlaviyoWebhookSignature(
+  secret: string,
+  rawBody: string,
+  signatureHeader: string | null,
+  timestampHeader: string | null,
+  nowMs = Date.now(),
+): boolean {
+  if (!signatureHeader || signatureHeader.length > 512 || !timestampHeader || timestampHeader.length > 128) return false
+  const timestampMs = Date.parse(timestampHeader)
+  if (!Number.isFinite(timestampMs) || Math.abs(nowMs - timestampMs) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
+  const expected = crypto.createHmac('sha256', secret).update(rawBody).update(timestampHeader).digest()
+  return timingSafeHexEqual(signatureHeader, expected)
 }
 
 /** Verify Intercom's X-Hub-Signature-256 header (sha256=<hex>, same as GitHub). */
