@@ -1891,3 +1891,15 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Added signature algorithm/header rejection, signed topic normalization, and notification-ID replay idempotency tests; extended the production verifier.
 - Contract reference: [Intercom signed notifications](https://developers.intercom.com/docs/references/preview/webhooks/webhook-models).
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
+
+
+## Webflow Data API webhook compatibility — 2026-11-23
+
+- Replaced the incorrect raw-body-only HMAC with Webflow's documented timestamped SHA-256 contract: `HMAC(secret, <unix-ms-timestamp>:<raw-body>)`.
+- Require the `x-webflow-timestamp` header, validate its 13-digit millisecond format and enforce a five-minute freshness window before accepting the signature.
+- Normalize event allowlists from the signed `triggerType` field instead of relying on generic `type` or `event_type` values.
+- Derive stable retry identity from the nested `payload.id` (form submission ID) before falling back to the verified signature.
+- Updated test-event generation and added timestamp freshness/tampering, event normalization, and replay idempotency regression coverage; extended the production verifier.
+- Dashboard-created legacy Webflow webhooks that omit signature headers remain unsupported in this signed-provider mode; API-created webhooks with a stored signing secret are required.
+- Contract reference: [Webflow webhook signature documentation](https://developers.webflow.com/data/docs/working-with-webhooks/).
+- Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
