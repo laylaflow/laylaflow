@@ -19,7 +19,7 @@ function readHeaders(headers: Headers): PayPalWebhookHeaders | null {
   const certUrl = headers.get('paypal-cert-url')?.trim() || ''
   const authAlgo = headers.get('paypal-auth-algo')?.trim() || ''
   const transmissionSig = headers.get('paypal-transmission-sig')?.trim() || ''
-  if (!transmissionId || transmissionId.length > 200 || /[\u0000-\u001f\u007f]/.test(transmissionId) || !transmissionTime || !certUrl || certUrl.length > 2048 || !authAlgo || !transmissionSig || transmissionSig.length > 4096 || /[\r\n]/.test(transmissionSig)) return null
+  if (!/^(?!\\d+$)[A-Za-z0-9_]+\\S+$/.test(transmissionId) || transmissionId.length > 50 || !transmissionTime || transmissionTime.length > 100 || !certUrl || certUrl.length > 500 || !authAlgo || !transmissionSig || transmissionSig.length > 500 || /[\\r\\n]/.test(transmissionSig)) return null
   if (authAlgo !== 'SHA256withRSA') return null
   const timestamp = Date.parse(transmissionTime)
   if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) return null
@@ -45,7 +45,7 @@ export async function verifyPayPalWebhookDelivery(args: {
   credentialData: Record<string, unknown>
 }): Promise<boolean> {
   const header = readHeaders(args.headers)
-  if (!header || !args.webhookId.trim()) return false
+  if (!header || !/^[A-Za-z0-9]{1,50}$/.test(args.webhookId.trim())) return false
 
   const clientId = String(args.credentialData.clientId || args.credentialData.client_id || args.credentialData.apiKey || '')
   const clientSecret = String(args.credentialData.clientSecret || args.credentialData.client_secret || '')
@@ -67,18 +67,26 @@ export async function verifyPayPalWebhookDelivery(args: {
       'Content-Type': 'application/x-www-form-urlencoded',
       Accept: 'application/json',
     },
-    body: 'grant_type=client_credentials',
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      scope: 'https://uri.paypal.com/services/applications/webhooks https://uri.paypal.com/services/applications/verify-webhook-signature',
+    }).toString(),
     signal: AbortSignal.timeout(15000),
   })
   const tokenData = await readBoundedJson(tokenResponse)
-  if (!tokenResponse.ok || typeof (tokenData as Record<string, unknown>)?.access_token !== 'string') {
+  const tokenRecord = tokenData as Record<string, unknown>
+  if (!tokenResponse.ok || typeof tokenRecord?.access_token !== 'string') {
     throw new Error(`PayPal OAuth verification request failed (${tokenResponse.status})`)
+  }
+  const grantedScopes = typeof tokenRecord.scope === 'string' ? tokenRecord.scope.split(/\\s+/) : []
+  if (!grantedScopes.includes('https://uri.paypal.com/services/applications/verify-webhook-signature')) {
+    throw new Error('PayPal app credential is missing the Verify Webhook Signature API permission')
   }
 
   const verifyResponse = await fetchWithoutRedirects(`${base}/v1/notifications/verify-webhook-signature`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${String((tokenData as Record<string, unknown>).access_token)}`,
+      Authorization: `Bearer ${String(tokenRecord.access_token)}`,
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
