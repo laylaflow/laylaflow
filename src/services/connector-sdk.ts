@@ -1098,7 +1098,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_contact', name: 'Create Contact', description: 'Create a contact for payouts. Writes data — put a Human Approval step before this.', inputs: [{ name: 'name', type: 'string', label: 'Name', required: true }, { name: 'email', type: 'string', label: 'Email', required: true }, { name: 'type', type: 'select', label: 'Type', options: ['employee', 'vendor', 'self'] }, { name: 'contact', type: 'string', label: 'Phone number' }], outputs: { contact: 'object' } },
     ],
     triggers: [],
-    inputFields: [],
+    inputFields: [{ name: 'key_secret', type: 'string', label: 'Razorpay Key Secret', required: true }],
   },
   {
     key: 'square',
