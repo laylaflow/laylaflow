@@ -520,7 +520,7 @@ export async function checkWebhookSubscriptionLimit(orgId: string): Promise<Webh
 
 export interface AiMonthlyUsage { plan: PlanTier; max: number | null; used: number; remaining: number | null }
 
-function startOfThisMonth(): string {
+export function startOfThisMonth(): string {
   const now = new Date()
   return new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
 }
@@ -528,7 +528,7 @@ function startOfThisMonth(): string {
 /** AI tokens used or reserved this month, whatever the plan. Null when it cannot be read. */
 export async function getAiTokensThisMonth(orgId: string): Promise<number | null> {
   try {
-    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: startOfThisMonth() })
+    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: since })
     const used = Number(data)
     return !error && Number.isFinite(used) ? used : null
   } catch {
@@ -541,7 +541,7 @@ export async function getAiTokensThisMonth(orgId: string): Promise<number | null
  * function is not available (the migration has not been applied) this reports no cap, so AI keeps working and
  * the daily budget still protects spend; the problem is logged.
  */
-export async function getAiMonthlyUsage(orgId: string): Promise<AiMonthlyUsage> {
+export async function getAiMonthlyUsage(orgId: string, since = startOfThisMonth()): Promise<AiMonthlyUsage> {
   try {
     const { plan } = await getEffectivePlan(orgId)
     const max = PLAN_LIMITS[plan].maxAiTokensPerMonth
