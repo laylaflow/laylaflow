@@ -25,7 +25,6 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { listConnectors } from '../services/connectors/registry'
 import * as connectorSdk from '../services/connector-sdk'
-import { normalizeIntegrationOperationInput, loadIntegrationManifest } from '../services/connector-sdk'
 import { EVENT_TRIGGER_PROVIDERS } from '../services/event-triggers'
 import { INTEGRATION_EVENTS, EVENT_TRIGGER_INTEGRATIONS } from '../services/event-triggers/types'
 
@@ -183,30 +182,30 @@ describe('manifest ↔ runtime parity', () => {
 
   it('generic runtime payloads are unwrapped and invalid payloads fail closed', () => {
     const operation = { runtimeInputMode: 'payload' as const }
-    expect(normalizeIntegrationOperationInput(operation, { payload: { issue_id: 'ISSUE-1', limit: 10 } })).toEqual({
+    expect(connectorSdk.normalizeIntegrationOperationInput(operation, { payload: { issue_id: 'ISSUE-1', limit: 10 } })).toEqual({
       ok: true,
       input: { issue_id: 'ISSUE-1', limit: 10 },
     })
-    expect(normalizeIntegrationOperationInput(operation, { payload: '{"issue_id":"ISSUE-1"}' })).toEqual({
+    expect(connectorSdk.normalizeIntegrationOperationInput(operation, { payload: '{"issue_id":"ISSUE-1"}' })).toEqual({
       ok: false,
       error: 'Operation input must be a valid JSON object',
     })
-    expect(normalizeIntegrationOperationInput(operation, { payload: [] })).toEqual({
+    expect(connectorSdk.normalizeIntegrationOperationInput(operation, { payload: [] })).toEqual({
       ok: false,
       error: 'Operation input must be a valid JSON object',
     })
   })
 
   it('no-auth and manual OAuth connectors expose only supported credential flows', () => {
-    expect(loadIntegrationManifest('webhook_sender')?.authTypes).toEqual(['none'])
-    expect(loadIntegrationManifest('http_poller')?.authTypes).toEqual(['none'])
+    expect(connectorSdk.loadIntegrationManifest('webhook_sender')?.authTypes).toEqual(['none'])
+    expect(connectorSdk.loadIntegrationManifest('http_poller')?.authTypes).toEqual(['none'])
     for (const key of ['quickbooks', 'xero', 'zoom', 'dropbox']) {
-      expect(loadIntegrationManifest(key)?.supportsManualOAuth).toBe(true)
-      expect(loadIntegrationManifest(key)?.authTypes).toContain('oauth2')
+      expect(connectorSdk.loadIntegrationManifest(key)?.supportsManualOAuth).toBe(true)
+      expect(connectorSdk.loadIntegrationManifest(key)?.authTypes).toContain('oauth2')
     }
     for (const key of ['youtube', 'google_analytics_4', 'miro', 'docusign', 'zoho_books']) {
-      expect(loadIntegrationManifest(key)?.authTypes).not.toContain('oauth2')
-      expect(loadIntegrationManifest(key)?.authTypes).toContain('bearer_token')
+      expect(connectorSdk.loadIntegrationManifest(key)?.authTypes).not.toContain('oauth2')
+      expect(connectorSdk.loadIntegrationManifest(key)?.authTypes).toContain('bearer_token')
     }
   })
 
