@@ -93,6 +93,13 @@ export function resolveWebhookEventType(
     if (typeof event === 'string' && event.trim()) return event.trim()
   }
 
+  // PayPal's signed webhook envelope uses event_type as the canonical topic.
+  if (provider === 'paypal' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const eventType = (payload as Record<string, unknown>).event_type
+    if (typeof eventType === 'string' && eventType.trim()) return eventType.trim()
+    return null
+  }
+
   // Payload-based event types (type field in the signed body)
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const body = payload as Record<string, unknown>
