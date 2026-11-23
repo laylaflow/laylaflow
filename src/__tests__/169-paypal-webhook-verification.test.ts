@@ -34,6 +34,50 @@ describe('PayPal managed webhook verification', () => {
     expect(accepted).toBe(false)
   })
 
+  test('accepts only the PayPal API verification SUCCESS response', async () => {
+    const originalFetch = globalThis.fetch
+    const requests: Array<{ url: string; init?: RequestInit }> = []
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ url: String(input), init })
+      if (requests.length === 1) {
+        return new Response(JSON.stringify({ access_token: 'sandbox-access-token', expires_in: 300 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ verification_status: 'SUCCESS' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }) as typeof fetch
+    try {
+      const headers = new Headers({
+        'paypal-transmission-id': 'transmission-123',
+        'paypal-transmission-time': new Date().toISOString(),
+        'paypal-cert-url': 'https://api-m.sandbox.paypal.com/v1/notifications/certs/CERT-123',
+        'paypal-auth-algo': 'SHA256withRSA',
+        'paypal-transmission-sig': 'c2lnbmF0dXJl',
+      })
+      const event = { id: 'WH-EVENT-123', event_type: 'PAYMENT.CAPTURE.COMPLETED' }
+      const accepted = await verifyPayPalWebhookDelivery({
+        body: JSON.stringify(event),
+        headers,
+        webhookId: 'WH-LOCAL-123',
+        credentialData: { clientId: 'sandbox-client', clientSecret: 'sandbox-secret', sandbox: true },
+      })
+      expect(accepted).toBe(true)
+      expect(requests).toHaveLength(2)
+      expect(requests[0].url).toBe('https://api-m.sandbox.paypal.com/v1/oauth2/token')
+      expect(requests[1].url).toBe('https://api-m.sandbox.paypal.com/v1/notifications/verify-webhook-signature')
+      const verificationBody = JSON.parse(String(requests[1].init?.body))
+      expect(verificationBody.webhook_id).toBe('WH-LOCAL-123')
+      expect(verificationBody.webhook_event).toEqual(event)
+      expect(verificationBody.transmission_id).toBe('transmission-123')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
   test('normalizes PayPal event types from the signed event_type body field', () => {
     expect(resolveWebhookEventType('paypal', {
       id: 'WH-EVENT-123',
