@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -41,7 +41,7 @@ const chargifyConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Chargify base URL is required' }
         const url = `${baseUrl}/subscriptions.json`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: chargify_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -64,7 +64,7 @@ const chargifyConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Chargify base URL is required' }
         const url = `${baseUrl}/subscriptions/${String(input.subscription_id)}.json`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: chargify_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -87,7 +87,7 @@ const chargifyConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Chargify base URL is required' }
         const url = `${baseUrl}/customers.json`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: chargify_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
