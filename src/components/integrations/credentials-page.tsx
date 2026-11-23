@@ -279,7 +279,7 @@ function AddCredentialDialog({
           </div>
 
           {/* Dynamic Fields */}
-          {authType === 'api_key' && (
+          {authType === 'api_key' && integrationId !== 'personio' && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
