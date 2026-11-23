@@ -1880,3 +1880,14 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Updated the workspace test-event builder to emit the native Klaviyo batch and headers; added signature freshness/tampering, batch metadata, topic normalization, and retry idempotency regression coverage.
 - Contract reference: [Klaviyo system webhook guide](https://developers.klaviyo.com/en/docs/working_with_system_webhooks).
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
+
+
+## Intercom notification webhook compatibility — 2026-11-23
+
+- Corrected the signature implementation from the incompatible GitHub-style `X-Hub-Signature-256: sha256=` contract to Intercom's documented `X-Hub-Signature: sha1=<hex>` HMAC-SHA1 over the raw JSON body.
+- Ingress now reads the correct header and records the verified signature for deterministic fallback identity.
+- Event normalization now resolves Intercom's signed `topic` field (e.g. `user.created`) rather than relying on generic `type`/ `event_type` fields.
+- Updated test-event payloads to Intercom's native `notification_event` envelope with `id`, `topic`, `app_id`, and `data.item`.
+- Added signature algorithm/header rejection, signed topic normalization, and notification-ID replay idempotency tests; extended the production verifier.
+- Contract reference: [Intercom signed notifications](https://developers.intercom.com/docs/references/preview/webhooks/webhook-models).
+- Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
