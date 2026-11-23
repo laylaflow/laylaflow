@@ -114,15 +114,17 @@ export function verifyTwilioWebhookSignature(
   signatureHeader: string | null,
 ): boolean {
   if (!signatureHeader || signatureHeader.length > 512) return false
-  const grouped = new Map<string, string[]>()
+  // Match Twilio's Node SDK: sort parameter names case-sensitively, then
+  // deduplicate and sort repeated values before appending key/value pairs.
+  const grouped = new Map<string, Set<string>>()
   for (const [key, value] of formParams.entries()) {
-    const values = grouped.get(key) || []
-    values.push(value)
+    const values = grouped.get(key) || new Set<string>()
+    values.add(value)
     grouped.set(key, values)
   }
   const signed = url + Array.from(grouped.keys())
     .sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
-    .map((key) => key + (grouped.get(key) || []).join(','))
+    .map((key) => key + Array.from(grouped.get(key) || []).sort().join(key))
     .join('')
   const expected = crypto.createHmac('sha1', authToken).update(signed).digest()
   return constantTimeEquals(signatureHeader, expected.toString('base64'))

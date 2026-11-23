@@ -212,16 +212,26 @@ describe('provider-specific webhook test events', () => {
     expect(verifyMailchimpWebhookSignature(testSecret, body, headers.get('x-mailchimp-signature'))).toBe(true)
   })
 
-  test('Twilio form signatures include the exact URL and sorted form parameters', () => {
+  test('Twilio form signatures match SDK handling of repeated parameter values', () => {
     const url = 'https://laylaflow.test/api/webhooks/twilio-hook?tenant=a%2Fb'
-    const params = new URLSearchParams('Body=hello+world&From=%2B15551234567&MessageSid=SM123&To=%2B15557654321')
-    const signed = url + Array.from(params.entries())
-      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
-      .map(([key, value]) => key + value)
+    const params = new URLSearchParams('Body=hello+world&From=%2B15551234567&Tag=zeta&Tag=alpha&Tag=alpha&MessageSid=SM123&To=%2B15557654321')
+    const sdkEquivalentParams = new URLSearchParams('Body=hello+world&From=%2B15551234567&Tag=alpha&Tag=zeta&MessageSid=SM123&To=%2B15557654321')
+    const grouped = new Map<string, Set<string>>()
+    for (const [key, value] of params.entries()) {
+      const values = grouped.get(key) || new Set<string>()
+      values.add(value)
+      grouped.set(key, values)
+    }
+    const signed = url + Array.from(grouped.keys())
+      .sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
+      .map((key) => key + Array.from(grouped.get(key) || []).sort().join(key))
       .join('')
     const signature = hmac(testSecret, signed, 'base64', 'sha1')
     expect(verifyTwilioWebhookSignature(testSecret, url, params, signature)).toBe(true)
-    expect(verifyTwilioWebhookSignature(testSecret, url, new URLSearchParams(params.toString() + '&Body=tampered'), signature)).toBe(false)
+    expect(verifyTwilioWebhookSignature(testSecret, url, sdkEquivalentParams, signature)).toBe(true)
+
+    const commaJoinedSignature = hmac(testSecret, url + Array.from(new Set(Array.from(params.keys()))).sort().map((key) => key + Array.from(params.getAll(key)).join(',')).join(''), 'base64', 'sha1')
+    expect(verifyTwilioWebhookSignature(testSecret, url, params, commaJoinedSignature)).toBe(false)
     expect(verifyTwilioWebhookSignature(testSecret, url + '&changed=1', params, signature)).toBe(false)
   })
 

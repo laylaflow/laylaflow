@@ -1844,6 +1844,13 @@ if (!intercomReplayTestV71.includes('accepts native Intercom notifications') || 
 console.log('Intercom SHA-1 signature, signed topic, and notification idempotency invariants passed')
 
 
+// Twilio form-signature compatibility (v77): match SDK repeated-value semantics.
+const twilioSignatureV77 = read('src/services/webhook-signatures.ts')
+const twilioProviderTestV77 = read('src/__tests__/168-webhook-test-events.test.ts')
+if (!twilioSignatureV77.includes('new Set<string>()') || !twilioSignatureV77.includes('.sort().join(key)')) throw new Error('Twilio repeated form values are not deduplicated and sorted per SDK')
+if (!twilioProviderTestV77.includes('Twilio form signatures match SDK handling of repeated parameter values') || !twilioProviderTestV77.includes('commaJoinedSignature')) throw new Error('Twilio repeated-value signature regression coverage is incomplete')
+console.log('Twilio repeated form parameter SDK compatibility invariants passed')
+
 // Typeform signature/payload compatibility (v76): require sha256=<base64 HMAC>
  // and exercise the native event_type/event_id envelope.
 const typeformSignatureV76 = read('src/services/webhook-signatures.ts')

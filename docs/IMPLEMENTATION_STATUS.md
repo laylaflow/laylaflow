@@ -1893,6 +1893,13 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
 
 
+## Twilio repeated form parameter signature compatibility — 2026-11-23
+
+- Matched Twilio's Node SDK request-signature algorithm for repeated form fields: parameter names are sorted case-sensitively, repeated values are deduplicated, then sorted and appended as key/value pairs.
+- Removed the incorrect comma-joined duplicate-value representation, which could reject valid Twilio requests with multi-valued parameters.
+- Added regression coverage for duplicate values, reordered values, duplicate elimination, rejection of the old comma-joined signature, and exact URL binding.
+- Contract reference: [Twilio webhook security and validation](https://www.twilio.com/docs/usage/webhooks/webhooks-security) and [official Node SDK implementation](https://github.com/twilio/twilio-node/blob/main/src/webhooks/webhooks.ts).
+
 ## Typeform webhook signature and native payload — 2026-11-23
 
 - Corrected Typeform signature verification to require the documented sha256= prefix before the Base64 HMAC-SHA256 digest; bare Base64 digests are rejected.
