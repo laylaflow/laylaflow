@@ -117,6 +117,73 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(1)
   })
 
+  it('accepts Twilio form callbacks and deduplicates by message SID plus status', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'twilio'
+    rows[TABLES.webhooks][0].event_types = ['message.received']
+    const requestUrl = 'https://hooks.example.test/api/webhooks/replay-hook?tenant=acme'
+    const form = new URLSearchParams({
+      EventType: 'message.received',
+      MessageSid: 'SM00000000000000000000000000000001',
+      From: '+15551234567',
+      To: '+15557654321',
+      Body: 'hello from Twilio',
+    })
+    const rawBody = form.toString()
+    const signed = requestUrl + Array.from(form.entries())
+      .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key, value]) => key + value)
+      .join('')
+    const signature = crypto.createHmac('sha1', secret).update(signed).digest('base64')
+    const twilioHeaders = () => new Headers({
+      'content-type': 'application/x-www-form-urlencoded',
+      'x-twilio-signature': signature,
+    })
+
+    const first = await handleIncomingWebhook('replay-hook', rawBody, twilioHeaders(), requestUrl)
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, twilioHeaders(), requestUrl)
+    expect(first.statusCode).toBe(200)
+    expect(first.executionId).toBeDefined()
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual([
+      'twilio:message:SM00000000000000000000000000000001:received',
+      'twilio:message:SM00000000000000000000000000000001:received',
+    ])
+    expect(attaches).toBe(1)
+  })
+
+  it('treats distinct Twilio message status callbacks as separate events', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'twilio'
+    const requestUrl = 'https://hooks.example.test/api/webhooks/replay-hook'
+    const deliver = async (status: string) => {
+      const form = new URLSearchParams({
+        MessageSid: 'SM00000000000000000000000000000002',
+        MessageStatus: status,
+        Body: 'status callback',
+      })
+      const rawBody = form.toString()
+      const signed = requestUrl + Array.from(form.entries())
+        .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+        .map(([key, value]) => key + value)
+        .join('')
+      const signature = crypto.createHmac('sha1', secret).update(signed).digest('base64')
+      return handleIncomingWebhook('replay-hook', rawBody, new Headers({
+        'content-type': 'application/x-www-form-urlencoded',
+        'x-twilio-signature': signature,
+      }), requestUrl)
+    }
+
+    const queued = await deliver('queued')
+    const sent = await deliver('sent')
+    expect(queued.statusCode).toBe(200)
+    expect(sent.statusCode).toBe(200)
+    expect(queued.executionId).not.toBe(sent.executionId)
+    expect(reserveKeys).toEqual([
+      'twilio:message:SM00000000000000000000000000000002:queued',
+      'twilio:message:SM00000000000000000000000000000002:sent',
+    ])
+  })
+
   it('does not trust the unsigned GitHub delivery header for replay identity', async () => {
     rows[TABLES.webhooks][0].signature_type = 'github'
     rows[TABLES.webhooks][0].event_types = ['push']
