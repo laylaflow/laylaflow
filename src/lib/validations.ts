@@ -229,7 +229,7 @@ export const CreateWebhookSchema = z.object({
   if (value.provider === 'github' && value.eventTypes.some((event) => event === '*' || event === 'update_id' || !/^[a-z][a-z0-9_]*$/.test(event))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['eventTypes'], message: 'GitHub webhook events must be explicit event names such as push or pull_request' })
   }
-  if (value.provider !== 'stripe' && value.provider !== 'generic' && value.provider !== 'telegram' && !value.signingSecret) {
+  if (value.provider !== 'stripe' && value.provider !== 'generic' && value.provider !== 'telegram' && value.provider !== 'paypal' && !value.signingSecret) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['signingSecret'], message: 'Provider webhooks require the signing secret configured by the provider' })
   }
   if (value.provider === 'generic' && value.signingSecret) {
