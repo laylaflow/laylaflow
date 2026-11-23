@@ -1,7 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
-import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 
