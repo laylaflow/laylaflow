@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -41,7 +41,7 @@ const marketoConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Marketo base URL is required' }
         const url = `${baseUrl}/rest/v1/leads.json`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: marketo_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -65,7 +65,7 @@ const marketoConnector: ConnectorDefinition = {
         const url = `${baseUrl}/rest/v1/leads.json`
         try {
           const body = JSON.stringify(input)
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'POST',
             headers: marketo_headers(token, true),
             body,
@@ -89,7 +89,7 @@ const marketoConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Marketo base URL is required' }
         const url = `${baseUrl}/rest/v1/lead/${String(input.id)}.json`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: marketo_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
