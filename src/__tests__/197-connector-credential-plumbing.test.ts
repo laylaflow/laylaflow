@@ -62,6 +62,15 @@ describe('bring-your-own-app OAuth credentials reach their connector', () => {
   })
 })
 
+describe('Razorpay two-part API key authentication', () => {
+  test('the API key and required key secret reach the Razorpay connector', async () => {
+    store('razorpay', 'api_key', { apiKey: 'rzp_test_key', key_secret: 'rzp_test_secret' })
+    const result = await run('razorpay', 'list_payments', {})
+    expect(result.error).toBeUndefined()
+    expect(calls.some(call => call.url.includes('api.razorpay.com/v1/payments'))).toBe(true)
+  })
+})
+
 describe('Personio client-credentials authentication', () => {
   test('Personio executes with its required client ID and secret without a dummy API key', async () => {
     store('personio', 'api_key', { clientId: 'personio-client-id', clientSecret: 'personio-client-secret' })
