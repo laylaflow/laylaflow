@@ -1855,3 +1855,16 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Verified the implementation against Twilio's published [webhook security contract](https://www.twilio.com/docs/usage/webhooks/webhooks-security) and [incoming message webhook format](https://www.twilio.com/docs/messaging/guides/webhook-request).
 - Source commits: `92c354f6`, `84c878b4`, `50f3bb86`, `31e08c98`, `313bfa5e`, `43a8ab2f`, `9942b7ba`, `e21bca94`, `b7b6ea27`, `79861bcb`, `353c6d20`, `d25ac75c`, `f0e7206d`, `1fb4ed82`, `8274c9df`.
 - No database migration was required. Runtime tests, TypeScript, full application build, CI and deployment of this final revision remain pending.
+
+
+## Mailchimp Marketing audience webhook compatibility — 2026-11-23
+
+- Replaced the incorrect raw-body Base64 HMAC assumption with Mailchimp's documented timestamped HMAC-SHA256 contract: `t=<unix-seconds>,v1=<hex>`, signing `<timestamp>.<raw-body>`, with the same five-minute replay tolerance used by Stripe.
+- Signature verification runs against the untouched request body before form decoding.
+- Added URL-encoded form parsing with safe nested bracket-key expansion (e.g. `data[id]` → `data.id`), duplicate-field preservation, and prototype-pollution key rejection. JSON callbacks remain supported.
+- Added deterministic retry identity from event type, `fired_at`, and contact identity; signed signature fallback remains available for payloads without those fields.
+- Added the Mailchimp callback URL validation GET handshake. It responds with plain-text 200 only for an active Mailchimp endpoint, handles lookup failures as 503, and never starts a workflow.
+- Updated the workspace test-event builder to emit native form-encoded payloads and timestamped signatures.
+- Added signature freshness/tampering, native test event, callback GET, nested form parsing, and retry idempotency regression coverage; extended the production verifier.
+- Contract reference: [Mailchimp Marketing webhook guide](https://mailchimp.com/developer/marketing/api-concepts/webhooks).
+- Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
