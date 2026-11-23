@@ -233,3 +233,8 @@ Mailchimp's callback URL verification GET is now handled separately from POST de
 ### Klaviyo system webhook compatibility
 
 Klaviyo system webhook deliveries are JSON batches. Each batch event carries an `external_id`, a `topic`, and a nested event payload; `meta.klaviyo_webhook_id` must match the `Klaviyo-Webhook-Id` header. Signatures are verified as HMAC-SHA256 over the untouched raw body followed by the exact `Klaviyo-Timestamp` header value, using a timing-safe hexadecimal comparison and a five-minute timestamp window. The configured topic allowlist is applied per item in a mixed-topic batch, and batch identity is derived from the sorted event IDs/topics so provider retries do not create duplicate workflow executions. The test-event action emits the same native batch/header shape.
+
+
+### Intercom notification webhook compatibility
+
+Intercom notification webhooks use `X-Hub-Signature: sha1=<hex>`, an HMAC-SHA1 signature over the exact raw JSON body using the app's client secret. Event filtering uses the signed payload's `topic` field, not a guessed generic `type` value. Notification IDs in the signed body are retained as stable delivery identities so Intercom retries converge on the original workflow execution. The test-event action now emits the native `notification_event` structure and signature header.
