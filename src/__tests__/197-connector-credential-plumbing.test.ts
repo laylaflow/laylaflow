@@ -62,6 +62,19 @@ describe('bring-your-own-app OAuth credentials reach their connector', () => {
   })
 })
 
+describe('Plaid client-credential authentication', () => {
+  test('Plaid connects with its client ID and secret without a dummy API key', async () => {
+    store('plaid', 'api_key', { clientId: 'plaid-client-id', clientSecret: 'plaid-client-secret', environment: 'sandbox' })
+    const result = await run('plaid', 'create_link_token', {
+      user: { client_user_id: 'laylaflow-test-user' },
+      products: ['transactions'],
+      country_codes: ['US'],
+    })
+    expect(result.error).toBeUndefined()
+    expect(calls.some(call => call.url === 'https://sandbox.plaid.com/link/token/create')).toBe(true)
+  })
+})
+
 describe('Razorpay two-part API key authentication', () => {
   test('the API key and required key secret reach the Razorpay connector', async () => {
     store('razorpay', 'api_key', { apiKey: 'rzp_test_key', key_secret: 'rzp_test_secret' })
