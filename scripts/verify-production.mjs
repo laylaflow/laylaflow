@@ -1842,3 +1842,24 @@ if (!intercomEventTypeV71.includes("provider === 'intercom'") || !intercomEventT
 if (!intercomTestRouteV71.includes("headers.set('x-hub-signature', `sha1=" ) || !intercomTestRouteV71.includes("topic: eventType")) throw new Error('Intercom test event does not use the native notification contract')
 if (!intercomReplayTestV71.includes('accepts native Intercom notifications') || !intercomProviderTestV71.includes('Intercom verifies the SHA-1 X-Hub-Signature')) throw new Error('Intercom signature/idempotency regression coverage is incomplete')
 console.log('Intercom SHA-1 signature, signed topic, and notification idempotency invariants passed')
+
+
+// Webflow Data API webhook compatibility (v72): verify timestamp:raw-body
+// HMAC-SHA256 with a five-minute millisecond window and use signed triggerType
+// plus the nested submission ID for event filtering and retry idempotency.
+const webflowHandlerV72 = read('src/services/webhook-handler.ts')
+const webflowSignatureV72 = read('src/services/webhook-signatures.ts')
+const webflowEventTypeV72 = read('src/services/webhook-event-type.ts')
+const webflowTestRouteV72 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
+const webflowReplayTestV72 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const webflowProviderTestV72 = read('src/__tests__/168-webhook-test-events.test.ts')
+for (const marker of ['x-webflow-timestamp', 'Missing Webflow signature or timestamp header', 'webflowPayload?.id', 'verifiedSignature = isValid ? webflowSig.toLowerCase() : null']) {
+  if (!webflowHandlerV72.includes(marker)) throw new Error(`Webflow ingress handler is missing ${marker}`)
+}
+for (const marker of ['timestampHeader', '/^\\d{13}$/', 'timestampHeader}:${rawBody}', 'Math.abs(nowMs - timestamp)']) {
+  if (!webflowSignatureV72.includes(marker)) throw new Error(`Webflow signature verifier is missing ${marker}`)
+}
+if (!webflowEventTypeV72.includes("provider === 'webflow'") || !webflowEventTypeV72.includes(').triggerType')) throw new Error('Webflow event normalization does not use signed triggerType')
+if (!webflowTestRouteV72.includes("headers.set('x-webflow-timestamp', timestamp)") || !webflowTestRouteV72.includes('timestamp}:${body}')) throw new Error('Webflow test delivery does not use the timestamped signature contract')
+if (!webflowReplayTestV72.includes('accepts native Webflow form submissions') || !webflowProviderTestV72.includes('Webflow signatures bind millisecond timestamps')) throw new Error('Webflow signature/idempotency regression coverage is incomplete')
+console.log('Webflow timestamped signature, triggerType normalization, and submission idempotency invariants passed')
