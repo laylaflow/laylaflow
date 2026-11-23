@@ -350,13 +350,15 @@ const handlers = createHandlers({
         return badRequest('Select a valid PayPal API-key credential belonging to this project')
       }
       try {
-        paypalCredentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        paypalCredentialData = credentialData
       } catch (error) {
         log.error({ error, credentialId: paypalCredentialId }, 'Failed to decrypt PayPal app credential')
         return serverError('Unable to use the selected PayPal credential')
       }
-      const clientId = String(paypalCredentialData.clientId || paypalCredentialData.client_id || paypalCredentialData.apiKey || '')
-      const clientSecret = String(paypalCredentialData.clientSecret || paypalCredentialData.client_secret || '')
+      const credentialData = paypalCredentialData as Record<string, unknown>
+      const clientId = String(credentialData.clientId || credentialData.client_id || credentialData.apiKey || '')
+      const clientSecret = String(credentialData.clientSecret || credentialData.client_secret || '')
       if (!clientId || !clientSecret) return badRequest('The selected PayPal credential must contain both client ID and client secret')
       const appUrl = process.env.NEXT_PUBLIC_APP_URL
       if (!appUrl) return serverError('NEXT_PUBLIC_APP_URL must be configured before registering PayPal webhooks')
@@ -374,7 +376,7 @@ const handlers = createHandlers({
           webhookUrl: endpointUrl,
           secret: '',
           events: normalizedEventTypes,
-          credentialData: paypalCredentialData,
+          credentialData,
         })
         if (!remote.success || !remote.endpointId) return serverError(remote.message || 'PayPal webhook registration failed')
         paypalWebhookId = remote.endpointId
