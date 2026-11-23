@@ -117,6 +117,26 @@ import splitConnector from './split'
 import linearProjectsConnector from './linear-projects'
 import mondayUpdatesConnector from './monday-updates'
 import freshdeskTicketsConnector from './freshdesk-tickets'
+// Wave 9 imports
+import pinterestConnector from './pinterest'
+import etsyConnector from './etsy'
+import magentoConnector from './magento'
+import marketoConnector from './marketo'
+import pardotConnector from './pardot'
+import insightlyConnector from './insightly'
+import capsuleCrmConnector from './capsule-crm'
+import bitbucketConnector from './bitbucket'
+import circleCiConnector from './circle-ci'
+import jenkinsConnector from './jenkins'
+import dockerHubConnector from './docker-hub'
+import onedriveConnector from './onedrive'
+import threadsConnector from './threads'
+import blueskyConnector from './bluesky'
+import brexConnector from './brex'
+import rampConnector from './ramp'
+import hibobConnector from './hibob'
+import ripplingConnector from './rippling'
+import crispConnector from './crisp'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import { clearProbeFailure, takeProbeFailure } from './probe-diagnostics'
@@ -253,6 +273,26 @@ const connectorList: ConnectorDefinition[] = [
   frontConnector,
   podiumConnector,
   notionDatabasesConnector,
+  // Wave 9 connectors — pushing past 200 integrations
+  pinterestConnector,
+  etsyConnector,
+  magentoConnector,
+  marketoConnector,
+  pardotConnector,
+  insightlyConnector,
+  capsuleCrmConnector,
+  bitbucketConnector,
+  circleCiConnector,
+  jenkinsConnector,
+  dockerHubConnector,
+  onedriveConnector,
+  threadsConnector,
+  blueskyConnector,
+  brexConnector,
+  rampConnector,
+  hibobConnector,
+  ripplingConnector,
+  crispConnector,
   hubspotDealsConnector,
   splitConnector,
   linearProjectsConnector,
