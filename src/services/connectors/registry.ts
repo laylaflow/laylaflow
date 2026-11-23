@@ -137,6 +137,72 @@ import rampConnector from './ramp'
 import hibobConnector from './hibob'
 import ripplingConnector from './rippling'
 import crispConnector from './crisp'
+// Wave 10 imports
+import chargebeeConnector from './chargebee'
+import recurlyConnector from './recurly'
+import chargifyConnector from './chargify'
+import gohighlevelConnector from './gohighlevel'
+import keapConnector from './keap'
+import ontraportConnector from './ontraport'
+import datadogConnector from './datadog'
+import newRelicConnector from './new-relic'
+import pagerdutyConnector from './pagerduty'
+import statuspageConnector from './statuspage'
+import twitchConnector from './twitch'
+import mastodonConnector from './mastodon'
+import googleDocsConnector from './google-docs'
+import googleSlidesConnector from './google-slides'
+import googleMeetConnector from './google-meet'
+import squarespaceConnector from './squarespace'
+import workdayConnector from './workday'
+import nocodbConnector from './nocodb'
+import baserowConnector from './baserow'
+import moosendConnector from './moosend'
+import mandrillConnector from './mandrill'
+// Wave 11 imports
+import shipstationConnector from './shipstation'
+import shippoConnector from './shippo'
+import printfulConnector from './printful'
+import printifyConnector from './printify'
+import taxjarConnector from './taxjar'
+import avalaraConnector from './avalara'
+import deputyConnector from './deputy'
+import whenIWorkConnector from './when-i-work'
+import homebaseConnector from './homebase'
+import connecteamConnector from './connecteam'
+import clickupExtraConnector from './clickup-extra'
+import smartsheetExtraConnector from './smartsheet-extra'
+import amplitudeExtraConnector from './amplitude-extra'
+import crispExtraConnector from './crisp-extra'
+import pipedriveExtraConnector from './pipedrive-extra'
+import quickbooksExtraConnector from './quickbooks-extra'
+import vercelExtraConnector from './vercel-extra'
+import redditExtraConnector from './reddit-extra'
+import mailchimpExtraConnector from './mailchimp-extra'
+import boxExtraConnector from './box-extra'
+import freshdeskExtraConnector from './freshdesk-extra'
+import mondayExtraConnector from './monday-extra'
+import supabaseExtraConnector from './supabase-extra'
+import sendgridExtraConnector from './sendgrid-extra'
+import mixpanelExtraConnector from './mixpanel-extra'
+import closeCrmExtraConnector from './close-crm-extra'
+import sentryExtraConnector from './sentry-extra'
+import twilioExtraConnector from './twilio-extra'
+import todoistExtraConnector from './todoist-extra'
+import woocommerceExtraConnector from './woocommerce-extra'
+import figmaConnector from './figma'
+import iftttConnector from './ifttt'
+import vimeoConnector from './vimeo'
+import wufooConnector from './wufoo'
+import harvestConnector from './harvest'
+import calendlyExtraConnector from './calendly-extra'
+import apiProxyConnector from './api-proxy'
+import webhookSenderConnector from './webhook-sender'
+import httpPollerConnector from './http-poller'
+// Final 3 to reach 200+
+import splitwiseConnector from './splitwise'
+import pocketConnector from './pocket'
+import unsplashConnector from './unsplash'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
 import { clearProbeFailure, takeProbeFailure } from './probe-diagnostics'
@@ -293,6 +359,72 @@ const connectorList: ConnectorDefinition[] = [
   hibobConnector,
   ripplingConnector,
   crispConnector,
+  // Wave 10 connectors
+  chargebeeConnector,
+  recurlyConnector,
+  chargifyConnector,
+  gohighlevelConnector,
+  keapConnector,
+  ontraportConnector,
+  datadogConnector,
+  newRelicConnector,
+  pagerdutyConnector,
+  statuspageConnector,
+  twitchConnector,
+  mastodonConnector,
+  googleDocsConnector,
+  googleSlidesConnector,
+  googleMeetConnector,
+  squarespaceConnector,
+  workdayConnector,
+  nocodbConnector,
+  baserowConnector,
+  moosendConnector,
+  mandrillConnector,
+  // Wave 11 connectors
+  shipstationConnector,
+  shippoConnector,
+  printfulConnector,
+  printifyConnector,
+  taxjarConnector,
+  avalaraConnector,
+  deputyConnector,
+  whenIWorkConnector,
+  homebaseConnector,
+  connecteamConnector,
+  clickupExtraConnector,
+  smartsheetExtraConnector,
+  amplitudeExtraConnector,
+  crispExtraConnector,
+  pipedriveExtraConnector,
+  quickbooksExtraConnector,
+  vercelExtraConnector,
+  redditExtraConnector,
+  mailchimpExtraConnector,
+  boxExtraConnector,
+  freshdeskExtraConnector,
+  mondayExtraConnector,
+  supabaseExtraConnector,
+  sendgridExtraConnector,
+  mixpanelExtraConnector,
+  closeCrmExtraConnector,
+  sentryExtraConnector,
+  twilioExtraConnector,
+  todoistExtraConnector,
+  woocommerceExtraConnector,
+  figmaConnector,
+  iftttConnector,
+  vimeoConnector,
+  wufooConnector,
+  harvestConnector,
+  calendlyExtraConnector,
+  apiProxyConnector,
+  webhookSenderConnector,
+  httpPollerConnector,
+  // Final 3 to reach 200+
+  splitwiseConnector,
+  pocketConnector,
+  unsplashConnector,
   hubspotDealsConnector,
   splitConnector,
   linearProjectsConnector,

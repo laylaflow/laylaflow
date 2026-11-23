@@ -1,0 +1,100 @@
+import { fetchWithoutRedirects } from './http-client'
+import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
+import { providerStatusFields } from './provider-error'
+
+import { readBoundedJson } from '@/services/http-utils'
+
+/**
+ * Datadog monitoring connector. Uses an API key + app key. API: https://docs.datadoghq.com/api/
+ */
+const BASE = 'https://api.datadoghq.com/api/v1'
+
+function datadog_token(ctx: ConnectorContext): string {
+  return String(ctx.auth.apiKey || '')
+}
+
+function datadog_headers(token: string, json = false): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (token) headers['X-API-Key'] = token
+  if (json) headers['Content-Type'] = 'application/json'
+  return headers
+}
+
+function datadog_error(data: unknown, status: number): string {
+  const obj = data as Record<string, unknown> | undefined
+  if (obj?.message && typeof obj.message === 'string') return obj.message
+  if (obj?.error && typeof obj.error === 'string') return obj.error
+  return `Datadog API error ${status}`
+}
+
+const datadogConnector: ConnectorDefinition = {
+  key: 'datadog',
+  name: 'Datadog',
+  operations: {
+    list_monitors: {
+      name: 'List Monitors',
+      description: 'List monitors in Datadog',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = datadog_token(ctx)
+        if (!token) return { data: null, error: 'Datadog API key is required' }
+        const url = `${BASE}/monitor`
+        try {
+          const response = await fetchWithoutRedirects(url, {
+            method: 'GET',
+            headers: datadog_headers(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: datadog_error(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Datadog request failed' }
+        }
+      },
+    },
+    get_monitor: {
+      name: 'Get Monitor',
+      description: 'Get a monitor by id',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = datadog_token(ctx)
+        if (!token) return { data: null, error: 'Datadog API key is required' }
+        const url = `${BASE}/monitor/${String(input.monitor_id)}`
+        try {
+          const response = await fetchWithoutRedirects(url, {
+            method: 'GET',
+            headers: datadog_headers(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: datadog_error(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Datadog request failed' }
+        }
+      },
+    },
+    list_downtimes: {
+      name: 'List Downtimes',
+      description: 'List scheduled downtimes',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = datadog_token(ctx)
+        if (!token) return { data: null, error: 'Datadog API key is required' }
+        const url = `${BASE}/downtime`
+        try {
+          const response = await fetchWithoutRedirects(url, {
+            method: 'GET',
+            headers: datadog_headers(token),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: datadog_error(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Datadog request failed' }
+        }
+      },
+    },
+  },
+}
+
+export default datadogConnector
