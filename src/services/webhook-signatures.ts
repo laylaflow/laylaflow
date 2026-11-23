@@ -208,10 +208,23 @@ export function verifyIntercomWebhookSignature(secret: string, rawBody: string, 
   return timingSafeHexEqual(signatureHeader.slice('sha1='.length), crypto.createHmac('sha1', secret).update(rawBody).digest())
 }
 
-/** Verify Webflow's X-Webflow-Signature header (HMAC-SHA256, hex). */
-export function verifyWebflowWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+/**
+ * Verify Webflow's timestamped X-Webflow-Signature contract:
+ * HMAC-SHA256(secret, `${timestamp}:${rawBody}`), hexadecimal digest.
+ * Webflow timestamps are Unix milliseconds and expire after five minutes.
+ */
+export function verifyWebflowWebhookSignature(
+  secret: string,
+  rawBody: string,
+  signatureHeader: string | null,
+  timestampHeader: string | null,
+  nowMs = Date.now(),
+): boolean {
   if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
+  if (!timestampHeader || !/^\\d{13}$/.test(timestampHeader)) return false
+  const timestamp = Number(timestampHeader)
+  if (!Number.isSafeInteger(timestamp) || Math.abs(nowMs - timestamp) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
+  const expected = crypto.createHmac('sha256', secret).update(`${timestampHeader}:${rawBody}`).digest()
   return timingSafeHexEqual(signatureHeader, expected)
 }
 
