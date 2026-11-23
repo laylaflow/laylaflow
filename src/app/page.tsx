@@ -19,13 +19,14 @@ const FEATURES = [
   { title: 'Approve before it acts', body: 'Add a human approval step before an email goes out or a message is posted. The run waits, and you decide.' },
   { title: 'Your own knowledge', body: 'Add documents to a knowledge base and let workflows and agents answer from them.' },
   { title: 'Connect your tools', body: 'Slack, Gmail, GitHub, spreadsheets, calendars and help desks are built in. Anything else connects through an HTTP request, a custom connector or an MCP server.' },
+  { title: 'Continue from the step that failed', body: 'If a run fails, fix the cause and continue from the failed step. Steps that already worked keep their results, so nothing that was sent is sent again.' },
   { title: 'See what happened', body: 'Every run keeps a step by step record with inputs, outputs and errors, so a failure is something you can read, not guess at.' },
 ]
 
 const WHY = [
   { title: 'AI that asks before it acts', body: 'Put a Human Approval step in front of anything that sends, posts or changes data. The run waits for a person.' },
-  { title: 'Security you can read about', body: 'Credentials are encrypted, two-factor sign-in is available and teams get an audit trail. We also list what we do not claim yet.', href: '/security', link: 'Read the security page' },
-  { title: 'A fair way to start and to stop', body: 'Start on the free plan with no card. If a paid plan ends, you get a grace period, and extra workflows are paused, never deleted.', href: '/pricing', link: 'See pricing' },
+  { title: 'Security, written down plainly', body: 'Credentials are encrypted, two-factor sign-in is available and teams get an audit trail. We also list what we do not claim yet.', href: '/security', link: 'Read the security page' },
+  { title: 'Start free, stop any time', body: 'Start on the free plan with no card. If a paid plan ends, you get a grace period, and extra workflows are paused, never deleted.', href: '/pricing', link: 'See pricing' },
   { title: 'Set up in plain words', body: 'Describe the job and review the workflow the assistant drafts, or start from a template and change what you need.', href: '/templates', link: 'Browse templates' },
 ]
 
@@ -59,8 +60,24 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <section className="mx-auto max-w-xl px-4 pb-20" data-testid="landing-approval-preview">
+        <div className="rounded-lg border border-slate-200 bg-white p-4 text-left shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">Reply to a customer</span>
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950 dark:text-amber-300">Awaiting review</span>
+          </div>
+          <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Next workflow action</p>
+          <p className="mt-1 rounded bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">Hi Sarah, thanks for your patience. We have refunded $140 to your card. It can take a few days to show up.</p>
+          <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <span className="rounded-md border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-700">Reject</span>
+            <span className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm text-white">Approve</span>
+          </div>
+        </div>
+        <p className="mt-3 text-center text-sm text-slate-500">An example of the approval screen. The AI writes the draft, and a person decides whether it goes out.</p>
+      </section>
+
       <section className="mx-auto max-w-6xl px-4 pb-20">
-        <h2 className="text-center text-3xl font-semibold tracking-tight">Why people choose {SITE.name}</h2>
+        <h2 className="text-center text-3xl font-semibold tracking-tight">What you can count on</h2>
         <div className="mt-10 grid gap-8 sm:grid-cols-2">
           {WHY.map(w => (
             <div key={w.title}>

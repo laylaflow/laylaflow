@@ -48,3 +48,22 @@ describe('approval use cases', () => {
     expect(edges.find(e => e.target === 'invoice')?.source).toBe('approval')
   })
 })
+
+describe('honest landing claims', () => {
+  const page = read('src/app/page.tsx')
+  test('the continue-from-failed-step claim is backed by the resume route and the run page button', () => {
+    expect(page).toContain('Continue from the step that failed')
+    expect(read('src/app/api/v1/executions/[id]/resume/route.ts')).toContain('keeps the')
+    expect(read('src/components/executions/execution-detail-page.tsx')).toContain('Resume from failed step')
+  })
+  test('the approval preview uses the labels of the real approvals screen', () => {
+    const inbox = read('src/components/approvals/approval-inbox-page.tsx')
+    for (const label of ['Awaiting review', 'Next workflow action', 'Reject', 'Approve']) {
+      expect(page).toContain(label)
+      expect(inbox).toContain(label)
+    }
+  })
+  test('the page does not claim one-click chat approvals or automatic loop pausing', () => {
+    expect(page).not.toMatch(/one-click|1-click|runaway|loop protection/i)
+  })
+})
