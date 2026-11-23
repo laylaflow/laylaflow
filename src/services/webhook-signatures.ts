@@ -100,11 +100,43 @@ export function verifyTypeformWebhookSignature(secret: string, rawBody: string, 
   return constantTimeEquals(signatureHeader, expected.toString('base64'))
 }
 
-/** Verify Twilio's X-Twilio-Signature header (HMAC-SHA1, base64). */
-export function verifyTwilioWebhookSignature(authToken: string, url: string, rawBody: string, signatureHeader: string | null): boolean {
+/**
+ * Verify Twilio's X-Twilio-Signature for x-www-form-urlencoded requests.
+ * Twilio signs the exact request URL (including its query string), followed
+ * by every form parameter sorted by case-sensitive key, as key + value.
+ */
+export function verifyTwilioWebhookSignature(
+  authToken: string,
+  url: string,
+  formParams: URLSearchParams,
+  signatureHeader: string | null,
+): boolean {
   if (!signatureHeader || signatureHeader.length > 512) return false
-  const expected = crypto.createHmac('sha1', authToken).update(url + rawBody).digest()
+  const entries = Array.from(formParams.entries()).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+  const signed = url + entries.map(([key, value]) => key + value).join('')
+  const expected = crypto.createHmac('sha1', authToken).update(signed).digest()
   return constantTimeEquals(signatureHeader, expected.toString('base64'))
+}
+
+/**
+ * Twilio JSON webhooks include bodySHA256 in the exact request URL. Verify
+ * that digest against the untouched body, then validate the URL signature.
+ */
+export function verifyTwilioWebhookSignatureWithBody(
+  authToken: string,
+  url: string,
+  rawBody: string,
+  signatureHeader: string | null,
+): boolean {
+  if (!signatureHeader || signatureHeader.length > 512) return false
+  let parsedUrl: URL
+  try { parsedUrl = new URL(url) } catch { return false }
+  const suppliedHash = parsedUrl.searchParams.get('bodySHA256')
+  if (!suppliedHash || !/^[a-f0-9]{64}$/i.test(suppliedHash)) return false
+  const expectedHash = crypto.createHash('sha256').update(rawBody).digest('hex')
+  if (!constantTimeEquals(suppliedHash.toLowerCase(), expectedHash)) return false
+  const expectedSignature = crypto.createHmac('sha1', authToken).update(url).digest('base64')
+  return constantTimeEquals(signatureHeader, expectedSignature)
 }
 
 /** Verify Razorpay's X-Razorpay-Signature header (HMAC-SHA256, hex). */
