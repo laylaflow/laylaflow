@@ -187,8 +187,10 @@ export async function handleIncomingWebhook(
       verifiedSignature = isValid ? mcSig.toLowerCase() : null
     } else if (signatureType === 'klaviyo') {
       const klaviyoSig = headers.get('klaviyo-signature')
-      if (!klaviyoSig) return { success: false, message: 'Missing Klaviyo signature header', statusCode: 401 }
-      isValid = verifyKlaviyoWebhookSignature(secret, body, klaviyoSig)
+      const klaviyoTimestamp = headers.get('klaviyo-timestamp')
+      if (!klaviyoSig || !klaviyoTimestamp) return { success: false, message: 'Missing Klaviyo signature or timestamp header', statusCode: 401 }
+      isValid = verifyKlaviyoWebhookSignature(secret, body, klaviyoSig, klaviyoTimestamp)
+      verifiedSignature = isValid ? klaviyoSig.toLowerCase() : null
     } else if (signatureType === 'intercom') {
       const intercomSig = headers.get('x-hub-signature-256')
       if (!intercomSig) return { success: false, message: 'Missing Intercom signature header (x-hub-signature-256)', statusCode: 401 }
@@ -246,18 +248,46 @@ export async function handleIncomingWebhook(
     const eventTypes = Array.isArray(webhook.event_types)
       ? webhook.event_types.filter((value): value is string => typeof value === 'string')
       : []
-    const payloadRecord = typeof parsedBody === 'object' && parsedBody !== null
+    let payloadRecord = typeof parsedBody === 'object' && parsedBody !== null && !Array.isArray(parsedBody)
       ? parsedBody as Record<string, unknown>
       : null
+    // Klaviyo signs the body, while its webhook-id header must independently
+    // match the ID inside the signed meta object. Each request can batch up to
+    // 1,000 events from multiple topics, so apply the configured allowlist per
+    // event rather than rejecting a mixed-topic batch as one unknown event.
+    const filtersEvents = eventTypes.length > 0 && !eventTypes.includes('*')
+    if (signatureType === 'klaviyo') {
+      const headerWebhookId = headers.get('klaviyo-webhook-id')?.trim()
+      const meta = payloadRecord?.meta && typeof payloadRecord.meta === 'object' && !Array.isArray(payloadRecord.meta)
+        ? payloadRecord.meta as Record<string, unknown>
+        : null
+      const bodyWebhookId = typeof meta?.klaviyo_webhook_id === 'string' ? meta.klaviyo_webhook_id.trim() : ''
+      if (!headerWebhookId || !bodyWebhookId || headerWebhookId !== bodyWebhookId) {
+        return { success: false, message: 'Klaviyo webhook ID does not match signed payload metadata', statusCode: 401 }
+      }
+      const batch = payloadRecord?.data
+      if (!Array.isArray(batch) || batch.length === 0) {
+        return { success: false, message: 'Invalid Klaviyo webhook batch', statusCode: 400 }
+      }
+      if (filtersEvents) {
+        const matching = batch.filter((item) =>
+          item && typeof item === 'object' && !Array.isArray(item)
+          && typeof (item as Record<string, unknown>).topic === 'string'
+          && eventTypes.includes(String((item as Record<string, unknown>).topic)),
+        )
+        if (matching.length === 0) {
+          return { success: true, message: 'Provider event ignored by configured event filter', statusCode: 202 }
+        }
+        parsedBody = { ...payloadRecord, data: matching }
+        payloadRecord = parsedBody as Record<string, unknown>
+      }
+    }
     const eventType = resolveWebhookEventType(signatureType, parsedBody, headers)
     // GitHub's X-GitHub-Event and Shopify's X-Shopify-Topic are transport
     // headers, not part of the provider's body HMAC. Never use either as a
-    // local authorization/filter boundary: a valid signed body can be paired
-    // with a forged header. These managed providers enforce selected events
-    // at registration time through their own APIs; reconciliation detects drift.
-    const locallyAuthenticatedEventType = signatureType !== 'github' && signatureType !== 'shopify'
-    // '*' is the documented "every event" subscription (the create/PATCH schemas accept it), so it means no filter.
-    const filtersEvents = eventTypes.length > 0 && !eventTypes.includes('*')
+    // local authorization/filter boundary. Klaviyo's topic allowlist is
+    // applied against signed per-event topics above.
+    const locallyAuthenticatedEventType = signatureType !== 'github' && signatureType !== 'shopify' && signatureType !== 'klaviyo'
     if (filtersEvents && locallyAuthenticatedEventType && (!eventType || !eventTypes.includes(eventType))) {
       return { success: true, message: 'Provider event ignored by configured event filter', statusCode: 202 }
     }
@@ -335,11 +365,32 @@ export async function handleIncomingWebhook(
     const mailchimpDeliveryKey = typeof payloadRecord?.type === 'string' && typeof payloadRecord?.fired_at === 'string' && mailchimpIdentity
       ? `mailchimp:${payloadRecord.type}:${payloadRecord.fired_at}:${mailchimpIdentity}`
       : null
+    const klaviyoBatch = Array.isArray(payloadRecord?.data) ? payloadRecord.data : []
+    const klaviyoMeta = payloadRecord?.meta && typeof payloadRecord.meta === 'object'
+      ? payloadRecord.meta as Record<string, unknown>
+      : null
+    const klaviyoWebhookId = typeof klaviyoMeta?.klaviyo_webhook_id === 'string' ? klaviyoMeta.klaviyo_webhook_id : 'unknown'
+    const klaviyoEventIdentities = klaviyoBatch.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return null
+      const entry = item as Record<string, unknown>
+      const nested = entry.payload && typeof entry.payload === 'object' && !Array.isArray(entry.payload)
+        ? (entry.payload as Record<string, unknown>).data
+        : null
+      const nestedRecord = nested && typeof nested === 'object' && !Array.isArray(nested) ? nested as Record<string, unknown> : null
+      const id = typeof entry.external_id === 'string' ? entry.external_id : typeof nestedRecord?.id === 'string' ? nestedRecord.id : null
+      const topic = typeof entry.topic === 'string' ? entry.topic : 'unknown'
+      return id ? `${topic}:${id}` : null
+    }).filter((value): value is string => Boolean(value)).sort()
+    const klaviyoDeliveryKey = klaviyoEventIdentities.length > 0
+      ? `klaviyo:${klaviyoWebhookId}:${crypto.createHash('sha256').update(klaviyoEventIdentities.join('|')).digest('hex')}`
+      : null
     const payloadDeliveryKey = signatureType === 'mailchimp'
       ? (payloadEventId || mailchimpDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))
       : signatureType === 'twilio'
       ? (twilioDeliveryKey || payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
-      : signatureType === 'telegram'
+      : signatureType === 'klaviyo'
+        ? (klaviyoDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))
+        : signatureType === 'telegram'
         ? (typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
           ? `telegram:${payloadRecord.update_id}`
           : null)
