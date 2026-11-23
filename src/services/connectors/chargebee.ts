@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -40,7 +40,7 @@ const chargebeeConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Chargebee base URL is required' }
         const url = `${baseUrl}/api/v2/subscriptions`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: chargebee_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -63,7 +63,7 @@ const chargebeeConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Chargebee base URL is required' }
         const url = `${baseUrl}/api/v2/subscriptions/${String(input.subscription_id)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: chargebee_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -87,7 +87,7 @@ const chargebeeConnector: ConnectorDefinition = {
         const url = `${baseUrl}/api/v2/subscriptions`
         try {
           const body = JSON.stringify(input)
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'POST',
             headers: chargebee_headers(token, true),
             body,
@@ -111,7 +111,7 @@ const chargebeeConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Chargebee base URL is required' }
         const url = `${baseUrl}/api/v2/invoices`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: chargebee_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
