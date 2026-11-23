@@ -117,7 +117,7 @@ describe('POST /api/v1/mcp (real handler)', () => {
 
   test('tools/list reflects the token scopes', async () => {
     const full = ((await (await rpc(TOKEN_FULL, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()) as any).result.tools.map((t: any) => t.name)
-    expect(full.sort()).toEqual(['get_execution', 'list_workflows'])
+    expect(full.sort()).toEqual(['describe_building_blocks', 'get_execution', 'get_template', 'list_templates', 'list_workflows', 'validate_workflow'])
     const onlyMcp = ((await (await rpc(TOKEN_ONLY_MCP, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()) as any).result.tools
     expect(onlyMcp).toEqual([])
   })

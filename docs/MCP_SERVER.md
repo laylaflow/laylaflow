@@ -29,6 +29,11 @@ LaylaFlow exposes a Model Context Protocol (MCP) endpoint so external AI clients
 | `get_run_request` | `mcp:execute` | Outcome of a run that waited for approval: pending, starting, started (with `executionId`), failed, rejected or expired. |
 | `cancel_execution` | `mcp:execute` | Stop a pending, running, waiting or interrupted execution that this token started. |
 | `retry_execution` | `mcp:execute` | New run from a failed execution that this token started. Needs an `idempotencyKey`. |
+| `describe_building_blocks` | `workflows:read` | The node types (with default settings and side effects), the connected apps and their operations, the workflow shape and the rules for building one. |
+| `list_templates` | `workflows:read` | The free starter workflows, with optional search and category. |
+| `get_template` | `workflows:read` | One starter workflow in full, with a sample input. |
+| `list_credentials` | `credentials:read` | Connected accounts by id, name and app. Secret values are never returned. |
+| `validate_workflow` | `workflows:read` | Check a workflow definition without saving it: errors, steps that act on the outside world, missing accounts, and what publishing needs from a person. |
 
 ### Running workflows (`run_workflow`)
 
@@ -226,7 +231,13 @@ A new workflow node, **MCP Tool** (`mcp_tool`, category Actions), calls one tool
 - **Deployment note:** apply migration 0078 before deploying. The token list and token creation read and write the new column.
 - **Not included:** email digests do not count these run requests yet (the badge and inbox do).
 
+## Building workflows from an assistant (slice 1: read only)
+
+An assistant such as Claude can learn what it can build and check a workflow it has written. These five tools save nothing, run nothing and send nothing. Saving, testing and publishing come in the next slice. Decisions already made: a person, not the assistant, confirms writes that have no Human Approval step before publishing; money movement always needs a person's authenticator code; a token may test workflows that the same token created.
+
 ## Not built yet
+
+- Tools that create, update, test and publish workflows (next slice).
 
 - Per-person OAuth connections, and OAuth verified against a real provider.
 - Push or chat (Slack, Teams) notifications for reviewers (in-app and email only today).
