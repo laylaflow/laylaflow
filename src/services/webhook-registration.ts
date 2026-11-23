@@ -244,7 +244,7 @@ export async function registerPayPalWebhook(
   const clientId = String(cred.client_id || cred.clientId || cred.api_key || cred.apiKey || '')
   const clientSecret = String(cred.client_secret || cred.clientSecret || '')
   if (!clientId || !clientSecret) return { success: false, message: 'PayPal client_id and client_secret are required' }
-  const sandbox = Boolean(cred.sandbox)
+  const sandbox = cred.sandbox === true || cred.environment === 'sandbox'
   const base = sandbox ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com'
   // Get access token first
   const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
