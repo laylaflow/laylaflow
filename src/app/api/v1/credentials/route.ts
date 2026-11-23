@@ -179,7 +179,15 @@ const handlers = createHandlers({
         bearer_token: ['token', 'access_token'],
         basic_auth: ['username', 'password'],
       }
-      const fields = requiredFields[authType] || []
+      // Personio uses an OAuth client-credentials exchange (clientId + clientSecret),
+      // not a static API key. Its manifest declares that provider-specific pair as
+      // required; do not force users to enter an unrelated dummy apiKey as well.
+      const personioClientCredentialsPresent = integrationId === 'personio'
+        && typeof credentialData.clientId === 'string' && credentialData.clientId.trim().length > 0
+        && typeof credentialData.clientSecret === 'string' && credentialData.clientSecret.trim().length > 0
+      const fields = personioClientCredentialsPresent && authType === 'api_key'
+        ? []
+        : (requiredFields[authType] || [])
       for (const field of fields) {
         if (typeof credentialData[field] === 'string' && String(credentialData[field]).trim()) continue
         // For aliases, accept either representation.
