@@ -1802,3 +1802,23 @@ if (!mailchimpTestRouteV69.includes("'data[id]'" ) || !mailchimpTestRouteV69.inc
 if (!mailchimpReplayTestV69.includes('accepts Mailchimp form callbacks') || !mailchimpReplayTestV69.includes('mailchimp:subscribe:')) throw new Error('Mailchimp replay/idempotency regression coverage is incomplete')
 if (!mailchimpProviderTestV69.includes('Mailchimp signatures bind the timestamp') || !mailchimpProviderTestV69.includes('Mailchimp callback URL validation')) throw new Error('Mailchimp provider contract regression coverage is incomplete')
 console.log('Mailchimp timestamped form ingress, callback validation, and idempotency invariants passed')
+
+
+// Klaviyo system webhook compatibility (v70): bind HMAC to the raw body and
+// timestamp, match the signed meta webhook ID to its header, filter batched
+// topics individually, and reserve a stable identity for every event batch.
+const klaviyoHandlerV70 = read('src/services/webhook-handler.ts')
+const klaviyoSignatureV70 = read('src/services/webhook-signatures.ts')
+const klaviyoTestRouteV70 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
+const klaviyoReplayTestV70 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const klaviyoProviderTestV70 = read('src/__tests__/168-webhook-test-events.test.ts')
+for (const marker of ['klaviyo-timestamp', 'klaviyo-webhook-id', 'Klaviyo webhook ID does not match signed payload metadata', 'const matching = batch.filter', 'klaviyoDeliveryKey', 'klaviyoEventIdentities']) {
+  if (!klaviyoHandlerV70.includes(marker)) throw new Error(`Klaviyo ingress handler is missing ${marker}`)
+}
+for (const marker of ['timestampHeader', 'Date.parse(timestampHeader)', '.update(rawBody).update(timestampHeader)', 'timingSafeHexEqual(signatureHeader, expected)']) {
+  if (!klaviyoSignatureV70.includes(marker)) throw new Error(`Klaviyo signature verifier is missing ${marker}`)
+}
+if (!klaviyoTestRouteV70.includes('klaviyo_webhook_id: unique') || !klaviyoTestRouteV70.includes('headers.set(\'klaviyo-timestamp\', timestamp)')) throw new Error('Klaviyo test delivery does not include the signed webhook metadata')
+if (!klaviyoReplayTestV70.includes('validates Klaviyo batch metadata') || !klaviyoReplayTestV70.includes('rejects Klaviyo webhook ID header mismatches')) throw new Error('Klaviyo batch identity regression coverage is incomplete')
+if (!klaviyoProviderTestV70.includes('Klaviyo signatures bind the exact timestamp header') || !klaviyoProviderTestV70.includes('event:klaviyo.email_delivered')) throw new Error('Klaviyo provider signature/topic regression coverage is incomplete')
+console.log('Klaviyo timestamped batch ingress, topic filtering, and idempotency invariants passed')
