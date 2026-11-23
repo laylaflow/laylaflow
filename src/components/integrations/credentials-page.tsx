@@ -93,7 +93,7 @@ const AUTH_TYPE_LABELS: Record<AuthType, string> = {
 }
 
 function isSensitiveCredentialField(name: string): boolean {
-  return /(?:secret|token|password|api[_-]?key|passkey)/i.test(name)
+  return /(?:secret|token|password|api[_-]?key|passkey)/i.test(name) || name.toLowerCase() === 'appkey'
 }
 
 function formatTimeAgo(isoString: string | null): string {
