@@ -7,7 +7,7 @@ import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
-import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
+import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyTwilioWebhookSignatureWithBody, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
 import { resolveWebhookEventType } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 
@@ -47,6 +47,7 @@ export async function handleIncomingWebhook(
   path: string,
   body: string,
   headers: Headers,
+  requestUrl?: string,
 ): Promise<WebhookResult> {
   try {
     const { data: webhook, error: lookupError } = await lookupWebhookEndpoint(path)
@@ -138,7 +139,15 @@ export async function handleIncomingWebhook(
     } else if (signatureType === 'twilio') {
       const twilioSig = headers.get('x-twilio-signature')
       if (!twilioSig) return { success: false, message: 'Missing Twilio signature header (x-twilio-signature)', statusCode: 401 }
-      isValid = verifyTwilioWebhookSignature(secret, String(headers.get('x-forwarded-proto') || 'https') + '://' + String(headers.get('host') || '') + '/api/webhooks/' + path, body, twilioSig)
+      if (!requestUrl) return { success: false, message: 'Twilio request URL is unavailable for signature verification', statusCode: 401 }
+      const contentType = (headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase()
+      if (contentType === 'application/x-www-form-urlencoded') {
+        isValid = verifyTwilioWebhookSignature(secret, requestUrl, new URLSearchParams(body), twilioSig)
+      } else if (contentType === 'application/json') {
+        isValid = verifyTwilioWebhookSignatureWithBody(secret, requestUrl, body, twilioSig)
+      } else {
+        return { success: false, message: 'Unsupported Twilio webhook content type', statusCode: 415 }
+      }
     } else if (signatureType === 'razorpay') {
       const razorpaySig = headers.get('x-razorpay-signature')
       if (!razorpaySig) return { success: false, message: 'Missing Razorpay signature header', statusCode: 401 }
@@ -185,9 +194,22 @@ export async function handleIncomingWebhook(
 
     let parsedBody: unknown
     try {
-      parsedBody = JSON.parse(body)
+      if (signatureType === 'twilio' && (headers.get('content-type') || '').toLowerCase().startsWith('application/x-www-form-urlencoded')) {
+        const form = new URLSearchParams(body)
+        const normalized: Record<string, string> = {}
+        for (const [key, value] of form.entries()) {
+          // Twilio parameters are normally unique. Preserve repeated keys
+          // deterministically instead of silently dropping later values.
+          normalized[key] = Object.prototype.hasOwnProperty.call(normalized, key)
+            ? `${normalized[key]},${value}`
+            : value
+        }
+        parsedBody = normalized
+      } else {
+        parsedBody = JSON.parse(body)
+      }
     } catch {
-      return { success: false, message: 'Invalid JSON payload', statusCode: 400 }
+      return { success: false, message: 'Invalid webhook payload', statusCode: 400 }
     }
 
     // Provider event allowlists are applied only after signature verification.
@@ -262,11 +284,28 @@ export async function handleIncomingWebhook(
     // use the verified body signature for deterministic native-provider retries.
     const payloadEventId = [payloadRecord?.event_id, payloadRecord?.eventId]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim() || null
-    const payloadDeliveryKey = signatureType === 'telegram'
-      ? (typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
-        ? `telegram:${payloadRecord.update_id}`
-        : null)
-      : signatureType === 'stripe'
+    const twilioMessageId = [payloadRecord?.MessageSid, payloadRecord?.SmsMessageSid, payloadRecord?.SmsSid]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
+    const twilioCallId = typeof payloadRecord?.CallSid === 'string' && payloadRecord.CallSid.trim()
+      ? payloadRecord.CallSid.trim()
+      : null
+    const twilioRecordingId = typeof payloadRecord?.RecordingSid === 'string' && payloadRecord.RecordingSid.trim()
+      ? payloadRecord.RecordingSid.trim()
+      : null
+    const twilioDeliveryKey = twilioMessageId
+      ? `twilio:message:${twilioMessageId}:${String(payloadRecord?.MessageStatus || payloadRecord?.SmsStatus || 'received').toLowerCase()}`
+      : twilioCallId
+        ? `twilio:call:${twilioCallId}:${String(payloadRecord?.CallStatus || 'event').toLowerCase()}`
+        : twilioRecordingId
+          ? `twilio:recording:${twilioRecordingId}:${String(payloadRecord?.RecordingStatus || 'event').toLowerCase()}`
+          : null
+    const payloadDeliveryKey = signatureType === 'twilio'
+      ? (twilioDeliveryKey || payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
+      : signatureType === 'telegram'
+        ? (typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
+          ? `telegram:${payloadRecord.update_id}`
+          : null)
+        : signatureType === 'stripe'
         ? (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : payloadEventId)
         : signatureType === 'github' || signatureType === 'shopify'
           ? (payloadEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))
