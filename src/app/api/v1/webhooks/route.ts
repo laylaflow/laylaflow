@@ -30,7 +30,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.webhooks)
-      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
+      .select('id, project_id, workflow_id, path, integration_id, signature_type, event_types, is_active, last_triggered_at, trigger_count, shopify_subscription_ids, github_hook_id, github_owner, github_repo, telegram_credential_id, telegram_bot_id, paypal_webhook_id, paypal_credential_id, created_at, updated_at, projects!inner(org_id)', { count: 'exact' })
       .in('project_id', projectIds)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
