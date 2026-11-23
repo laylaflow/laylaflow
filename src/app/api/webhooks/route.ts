@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp as resolveClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
+import { safeSingle } from '@/lib/safe-single'
+import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkIpRateLimit, checkRateLimit } from '@/services/rate-limiter'
 import { rateLimitSubject, UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 
@@ -117,5 +119,33 @@ export async function POST(req: NextRequest) {
       { success: false, message: 'Internal server error' },
       { status: 500 },
     )
+  }
+}
+
+/**
+ * Mailchimp Marketing validates a callback URL with a GET before enabling
+ * deliveries. This is a liveness handshake only: it never parses or executes
+ * a workflow and is available only for an active Mailchimp endpoint.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const path = new URL(req.url).pathname.replace(/^\\/api\\/webhooks\\/?/, '').replace(/\\/$/, '')
+    const { data, error } = await safeSingle(
+      supabaseAdmin
+        .from(TABLES.webhooks)
+        .select('id, signature_type, integration_id')
+        .eq('path', path)
+        .eq('is_active', true),
+    )
+    if (error) {
+      logger.error({ error, path }, 'Mailchimp webhook URL validation lookup failed')
+      return NextResponse.json({ success: false }, { status: 503 })
+    }
+    const signatureType = String(data?.signature_type || data?.integration_id || '')
+    if (!data || signatureType !== 'mailchimp') return NextResponse.json({ success: false }, { status: 404 })
+    return new NextResponse('OK', { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
+  } catch (err) {
+    logger.error({ err }, 'Mailchimp webhook URL validation failed')
+    return NextResponse.json({ success: false }, { status: 500 })
   }
 }
