@@ -59,7 +59,7 @@ export async function verifyPayPalWebhookDelivery(args: {
   }
   if (!webhookEvent || typeof webhookEvent !== 'object' || Array.isArray(webhookEvent)) return false
 
-  const base = paypalBase(args.credentialData.sandbox === true || args.credentialData.environment === 'sandbox')
+  const base = paypalBase(args.credentialData.sandbox === true || args.credentialData.sandbox === 'true' || args.credentialData.environment === 'sandbox')
   const tokenResponse = await fetchWithoutRedirects(`${base}/v1/oauth2/token`, {
     method: 'POST',
     headers: {
