@@ -67,7 +67,18 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
                     : provider === 'mailchimp'
                       ? { type: eventType, event_type: eventType, fired_at: new Date().toISOString(), data: { id: unique, email: 'test@example.invalid' }, test: true }
                       : provider === 'klaviyo'
-                        ? { type: eventType, event_type: eventType, id: unique, attributes: { test: true } }
+                        ? {
+                          data: [{
+                            external_id: unique,
+                            payload: { data: { type: 'event', id: unique, attributes: { timestamp: now, event_properties: { test: true } } } },
+                            topic: eventType,
+                          }],
+                          meta: {
+                            klaviyo_webhook_id: unique,
+                            timestamp: new Date(now * 1000).toISOString(),
+                            klaviyo_account_id: 'laylaflow-test',
+                          },
+                        }
                         : provider === 'intercom'
                           ? { type: eventType, event_type: eventType, id: unique, data: { item: { id: unique, type: 'conversation' } }, test: true }
                           : provider === 'webflow'
@@ -130,7 +141,10 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
   } else if (provider === 'mailchimp') {
     headers.set('x-mailchimp-signature', `t=${now},v1=${hmac(secret, `${now}.${body}`)}`)
   } else if (provider === 'klaviyo') {
-    headers.set('klaviyo-signature', hmac(secret, body, 'base64'))
+    const timestamp = new Date(now * 1000).toUTCString()
+    headers.set('klaviyo-timestamp', timestamp)
+    headers.set('klaviyo-webhook-id', unique)
+    headers.set('klaviyo-signature', hmac(secret, body + timestamp))
   } else if (provider === 'intercom') {
     headers.set('x-hub-signature-256', `sha256=${hmac(secret, body)}`)
   } else if (provider === 'webflow') {
