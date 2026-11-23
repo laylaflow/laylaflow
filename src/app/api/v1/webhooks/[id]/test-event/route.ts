@@ -80,7 +80,13 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
                           },
                         }
                         : provider === 'intercom'
-                          ? { type: eventType, event_type: eventType, id: unique, data: { item: { id: unique, type: 'conversation' } }, test: true }
+                          ? {
+                            type: 'notification_event',
+                            id: `notif_${unique}`,
+                            topic: eventType,
+                            app_id: 'laylaflow-test',
+                            data: { type: 'notification_event_data', item: { id: unique, type: 'conversation' } },
+                          }
                           : provider === 'webflow'
                             ? { type: eventType, event_type: eventType, triggerType: eventType, payload: { id: unique, siteId: 'laylaflow-test', test: true } }
                             : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
@@ -146,7 +152,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
     headers.set('klaviyo-webhook-id', unique)
     headers.set('klaviyo-signature', hmac(secret, body + timestamp))
   } else if (provider === 'intercom') {
-    headers.set('x-hub-signature-256', `sha256=${hmac(secret, body)}`)
+    headers.set('x-hub-signature', `sha1=${hmac(secret, body, 'hex', 'sha1')}`)
   } else if (provider === 'webflow') {
     headers.set('x-webflow-signature', hmac(secret, body))
   } else {
