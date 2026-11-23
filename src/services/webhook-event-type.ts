@@ -80,6 +80,12 @@ export function resolveWebhookEventType(
     }
   }
 
+  // Calendly's native envelope uses "event" for the event name.
+  if (provider === 'calendly' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const event = (payload as Record<string, unknown>).event
+    if (typeof event === 'string' && event.trim()) return event.trim()
+  }
+
   // Razorpay's native webhook envelope uses "event" for the event name and
   // "entity": "event" for the envelope type. Prefer the signed event field.
   if (provider === 'razorpay' && payload && typeof payload === 'object' && !Array.isArray(payload)) {

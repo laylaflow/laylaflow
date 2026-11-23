@@ -55,7 +55,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
               : { message_id: 1, date: now, chat: { id: 1, type: 'private' }, text: 'LaylaFlow test event', from: { id: 1, is_bot: false, first_name: 'LaylaFlow Test' }, test: true },
           }
           : provider === 'calendly'
-            ? { created_at: new Date().toISOString(), type: eventType, event: eventType, payload: { test: true, uri: `https://api.calendly.com/test/${unique}` } }
+            ? { event: eventType, created_at: new Date().toISOString(), created_by: 'https://api.calendly.com/users/laylaflow-test', payload: { uri: `https://api.calendly.com/scheduled_events/test/invitees/${unique}`, test: true } }
             : provider === 'typeform'
               ? { event_id: unique, form_response: { form_id: 'laylaflow-test', token: unique, submitted_at: new Date().toISOString(), answers: [] } }
               : provider === 'twilio'

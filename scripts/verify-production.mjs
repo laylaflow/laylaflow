@@ -1848,8 +1848,12 @@ console.log('Intercom SHA-1 signature, signed topic, and notification idempotenc
 const calendlyHandlerV74 = read('src/services/webhook-handler.ts')
 const calendlyReplayV74 = read('src/__tests__/62-webhook-replay-protection.test.ts')
 const calendlyProviderV74 = read('src/__tests__/168-webhook-test-events.test.ts')
+const calendlyEventTypeV74 = read('src/services/webhook-event-type.ts')
+const calendlyTestRouteV74 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
 if (!calendlyHandlerV74.includes("verifiedSignature = isValid ? calendlySig.toLowerCase() : null") || !calendlyHandlerV74.includes('calendlyPayload?.uri') || !calendlyHandlerV74.includes("'calendly:' + payloadRecord.event + ':' + calendlyUri")) throw new Error('Calendly signed invitee URI retry identity is incomplete')
-if (!calendlyReplayV74.includes('deduplicates Calendly retries by signed invitee URI') || !calendlyProviderV74.includes('Calendly signatures bind')) throw new Error('Calendly retry/signature regression coverage is incomplete')
+if (!calendlyEventTypeV74.includes("provider === 'calendly'") || !calendlyEventTypeV74.includes(').event')) throw new Error('Calendly event resolver does not use the signed event field')
+if (!calendlyTestRouteV74.includes("event: eventType") || calendlyTestRouteV74.includes("type: eventType, event: eventType")) throw new Error('Calendly test event is not using the native event envelope')
+if (!calendlyReplayV74.includes('deduplicates Calendly retries by signed invitee URI') || !calendlyProviderV74.includes('Calendly test deliveries use the native event envelope')) throw new Error('Calendly retry/event normalization regression coverage is incomplete')
 console.log('Calendly signed invitee URI retry idempotency invariants passed')
 
 const razorpayHandlerV75 = read('src/services/webhook-handler.ts')

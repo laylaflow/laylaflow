@@ -90,6 +90,16 @@ describe('provider-specific webhook test events', () => {
     expect(route).not.toContain("'paypal'")
   })
 
+  test('Calendly test deliveries use the native event envelope and signed invitee URI', () => {
+    const { body, headers } = buildTestDelivery('calendly', 'invitee.created', testSecret, 'calendly-test')
+    const payload = JSON.parse(body)
+    expect(payload.event).toBe('invitee.created')
+    expect(payload.type).toBeUndefined()
+    expect(payload.payload.uri).toContain('/invitees/')
+    expect(resolveWebhookEventType('calendly', payload, headers)).toBe('invitee.created')
+    expect(verifyCalendlyWebhookSignature(testSecret, body, headers.get('calendly-webhook-signature'))).toBe(true)
+  })
+
   test('Razorpay test deliveries use the native event envelope and signed event field', () => {
     const { body, headers } = buildTestDelivery('razorpay', 'payment.captured', testSecret, 'razorpay-test')
     const payload = JSON.parse(body)
@@ -205,7 +215,7 @@ describe('provider-specific webhook test events', () => {
     expect(resolveWebhookEventType('shopify', {}, shopifyHeaders)).toBe('orders/create')
     expect(resolveWebhookEventType('webflow', { triggerType: 'form_submission' }, new Headers())).toBe('form_submission')
     expect(resolveWebhookEventType('intercom', { type: 'notification_event', topic: 'user.created' }, new Headers())).toBe('user.created')
-    expect(resolveWebhookEventType('calendly', { type: 'invitee.created' }, new Headers())).toBe('invitee.created')
+    expect(resolveWebhookEventType('calendly', { event: 'invitee.created' }, new Headers())).toBe('invitee.created')
     expect(resolveWebhookEventType('typeform', { form_response: {} }, new Headers())).toBe('form_response')
     expect(resolveWebhookEventType('twilio', { type: 'message.received' }, new Headers())).toBe('message.received')
     expect(resolveWebhookEventType('twilio', { MessageStatus: 'delivered', MessageSid: 'SM123' }, new Headers())).toBe('message.delivered')

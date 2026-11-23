@@ -1895,7 +1895,8 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 
 ## Calendly webhook retry identity — 2026-11-23
 
-- Confirmed the native invitee webhook envelope contains the stable invitee resource URI at payload.uri.
+- Confirmed the native invitee webhook envelope uses the signed event field for event normalization and contains the stable invitee resource URI at payload.uri.
+- Removed the synthetic type alias from generated Calendly test events so the test exercises the same event field sent by Calendly.
 - Calendly's signature timestamp is delivery-time metadata and can change on a retry, so the timestamped HMAC itself is not a stable retry key.
 - Retain the verified signature for fallback identity and prefer event + payload.uri for native Calendly retries, keeping distinct event transitions separate.
 - Added a replay regression test that re-signs the same invitee payload with a fresh timestamp and confirms only one workflow execution.

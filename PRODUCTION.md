@@ -242,7 +242,7 @@ Intercom notification webhooks use `X-Hub-Signature: sha1=<hex>`, an HMAC-SHA1 s
 
 ### Calendly invitee webhook retry identity
 
-Calendly signs the raw request body together with the Unix-seconds timestamp in Calendly-Webhook-Signature. For retries, the timestamp may change, so the timestamped signature is not a stable idempotency key. Ingress now uses the signed event plus the canonical nested payload.uri (the invitee resource URI) as the delivery identity, while retaining the verified signature only as a fallback when the provider payload has no stable URI.
+Calendly's native payload uses the signed event field for its event name and payload.uri for the stable invitee resource identity. The raw request body is signed together with the Unix-seconds timestamp in Calendly-Webhook-Signature. For retries, the timestamp may change, so the timestamped signature is not a stable idempotency key. Ingress now uses event plus payload.uri as the delivery identity, while retaining the verified signature only as a fallback when the provider payload has no stable URI.
 
 ### Razorpay native webhook event normalization
 
