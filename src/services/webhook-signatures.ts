@@ -202,10 +202,10 @@ export function verifyKlaviyoWebhookSignature(
   return timingSafeHexEqual(signatureHeader, expected)
 }
 
-/** Verify Intercom's X-Hub-Signature-256 header (sha256=<hex>, same as GitHub). */
+/** Verify Intercom's X-Hub-Signature header (sha1=<40 hex chars>). */
 export function verifyIntercomWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
-  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) return false
-  return timingSafeHexEqual(signatureHeader.slice('sha256='.length), crypto.createHmac('sha256', secret).update(rawBody).digest())
+  if (!signatureHeader || !signatureHeader.startsWith('sha1=')) return false
+  return timingSafeHexEqual(signatureHeader.slice('sha1='.length), crypto.createHmac('sha1', secret).update(rawBody).digest())
 }
 
 /** Verify Webflow's X-Webflow-Signature header (HMAC-SHA256, hex). */
