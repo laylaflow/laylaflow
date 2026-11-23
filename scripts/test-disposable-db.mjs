@@ -11,6 +11,7 @@ const sqlTests = [
   'supabase/tests/0064_ai_organization_pricing_profiles.sql',
   'supabase/tests/0075_ai_budget_atomic_attribution.sql',
   'supabase/tests/0076_ai_budget_pending_settlement.sql',
+  'supabase/tests/0150_atomic_monthly_ai_budget.sql',
   'supabase/tests/0077_execution_timeout_snapshot.sql',
   'supabase/tests/0087_workflow_snippets.sql',
   'supabase/tests/0088_resume_execution_from_checkpoints.sql',
