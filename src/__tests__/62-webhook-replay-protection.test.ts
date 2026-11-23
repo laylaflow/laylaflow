@@ -285,6 +285,30 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(1)
   })
 
+  it('accepts native Webflow form submissions and deduplicates by submission ID', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'webflow'
+    rows[TABLES.webhooks][0].event_types = ['form_submission']
+    const timestamp = String(Date.now())
+    const rawBody = JSON.stringify({
+      triggerType: 'form_submission',
+      siteId: 'site-123',
+      payload: { id: 'submission-123', formId: 'form-123', data: { email: 'test@example.com' } },
+    })
+    const signature = crypto.createHmac('sha256', secret).update(`${timestamp}:${rawBody}`).digest('hex')
+    const webflowHeaders = () => new Headers({
+      'x-webflow-signature': signature,
+      'x-webflow-timestamp': timestamp,
+      'content-type': 'application/json',
+    })
+    const first = await handleIncomingWebhook('replay-hook', rawBody, webflowHeaders())
+    const duplicate = await handleIncomingWebhook('replay-hook', rawBody, webflowHeaders())
+    expect(first.statusCode).toBe(200)
+    expect(duplicate.statusCode).toBe(202)
+    expect(duplicate.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual(['submission-123', 'submission-123'])
+    expect(attaches).toBe(1)
+  })
+
   it('does not trust the unsigned GitHub delivery header for replay identity', async () => {
     rows[TABLES.webhooks][0].signature_type = 'github'
     rows[TABLES.webhooks][0].event_types = ['push']
