@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -41,7 +41,7 @@ const capsule_crmConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Capsule CRM base URL is required' }
         const url = `${baseUrl}/api/v2/parties`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: capsule_crm_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -65,7 +65,7 @@ const capsule_crmConnector: ConnectorDefinition = {
         const url = `${baseUrl}/api/v2/parties`
         try {
           const body = JSON.stringify(input)
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'POST',
             headers: capsule_crm_headers(token, true),
             body,
@@ -89,7 +89,7 @@ const capsule_crmConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Capsule CRM base URL is required' }
         const url = `${baseUrl}/api/v2/opportunities`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: capsule_crm_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
