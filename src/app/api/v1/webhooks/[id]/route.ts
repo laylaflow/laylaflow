@@ -7,6 +7,7 @@ import { deleteGitHubWebhookSubscription, updateGitHubWebhookSubscription } from
 import { createTelegramWebhookSubscription, getTelegramWebhookSubscription, deleteTelegramWebhookSubscription } from '@/services/telegram-webhook-subscriptions'
 import { safeSingle } from '@/lib/safe-single'
 import logger from '@/lib/logger'
+import { deletePayPalWebhook } from '@/services/webhook-registration'
 
 const handlers = createHandlers({
   async PATCH(req, ctx, params) {
@@ -209,6 +210,23 @@ const handlers = createHandlers({
     // webhook → workflow → project → org
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
+
+    if (resource.paypal_webhook_id && resource.paypal_credential_id) {
+      const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
+        supabaseAdmin.from(TABLES.credentials).select('encrypted_data')
+          .eq('id', String(resource.paypal_credential_id)).eq('project_id', String(resource.project_id)),
+      )
+      if (credentialError || typeof credential?.encrypted_data !== 'string') {
+        return serverError('PayPal app credential is unavailable; reconnect it before deleting this managed endpoint')
+      }
+      try {
+        const credentialData = await decryptCredentialAsync(String(credential.encrypted_data))
+        await deletePayPalWebhook(String(resource.paypal_webhook_id), credentialData)
+      } catch (error) {
+        logger.error({ error, webhookId: id }, 'Failed to remove remote PayPal webhook endpoint')
+        return serverError('PayPal could not remove the remote endpoint; the LaylaFlow record was preserved')
+      }
+    }
 
     if (resource.stripe_endpoint_id && resource.stripe_credential_id) {
       const { data: credential, error: credentialError } = await safeSingle<Record<string, unknown>>(
