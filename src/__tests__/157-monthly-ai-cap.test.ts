@@ -21,7 +21,14 @@ function setup(org: Row, monthUsage: number | { error: string } | 'throw', reser
       if (monthUsage === 'throw') throw new Error('boom')
       return typeof monthUsage === 'number' ? { data: monthUsage, error: null } : { data: null, error: { message: monthUsage.error } }
     }
-    if (name === 'reserve_ai_run_budget_with_monthly_cap') {\n      const used = typeof monthUsage === 'number' ? monthUsage : 0\n      const monthlyLimit = args.p_monthly_limit as number | null\n      const result = reservation ?? (monthlyLimit !== null && used + Number(args.p_requested_tokens) > monthlyLimit\n        ? { allowed: false, daily_limit: monthlyLimit, used_tokens: used, remaining_tokens: Math.max(0, monthlyLimit - used), monthly_limit_reached: true }\n        : { allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990, monthly_limit_reached: false })\n      return { data: [result], error: null }\n    }
+    if (name === 'reserve_ai_run_budget_with_monthly_cap') {
+      const used = typeof monthUsage === 'number' ? monthUsage : 0
+      const monthlyLimit = args.p_monthly_limit as number | null
+      const result = reservation ?? (monthlyLimit !== null && used + Number(args.p_requested_tokens) > monthlyLimit
+        ? { allowed: false, daily_limit: monthlyLimit, used_tokens: used, remaining_tokens: Math.max(0, monthlyLimit - used), monthly_limit_reached: true }
+        : { allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990, monthly_limit_reached: false })
+      return { data: [result], error: null }
+    }
     return { data: null, error: null }
   }
   return calls
@@ -45,7 +52,7 @@ describe('monthly AI token cap', () => {
     expect(calls[1].args.p_monthly_limit).toBe(50_000)
     expect(new Date(String(calls[1].args.p_month_start)).getUTCDate()).toBe(1)
     const since = new Date(String(calls[0].args.p_since))
-    expect(since.getDate()).toBe(1)
+    expect(since.getUTCDate()).toBe(1)
     expect(since.getTime()).toBeLessThanOrEqual(Date.now())
   })
   it('a hand-set Pro organization gets Pro\'s 2,000,000; a lapsed one drops to Free; Enterprise has no cap and no lookup', async () => {
