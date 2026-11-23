@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
       throw err
     }
 
-    const result = await handleIncomingWebhook(path, body, req.headers)
+    const result = await handleIncomingWebhook(path, body, req.headers, req.url)
 
     return NextResponse.json(
       { success: result.success, message: result.message, executionId: result.executionId },
