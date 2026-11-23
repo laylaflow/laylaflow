@@ -23,14 +23,14 @@ export function generateWebhookSecret(): string {
 }
 
 async function lookupWebhookEndpoint(path: string) {
-  const { data } = await safeSingle(
+  const { data, error } = await safeSingle(
     supabaseAdmin
       .from(TABLES.webhooks)
       .select('id, project_id, workflow_id, is_active, secret, secret_encrypted, integration_id, signature_type, event_types')
       .eq('path', path)
       .eq('is_active', true),
   )
-  return data as Record<string, unknown> | null
+  return { data: data as Record<string, unknown> | null, error }
 }
 
 /**
@@ -49,7 +49,11 @@ export async function handleIncomingWebhook(
   headers: Headers,
 ): Promise<WebhookResult> {
   try {
-    const webhook = await lookupWebhookEndpoint(path)
+    const { data: webhook, error: lookupError } = await lookupWebhookEndpoint(path)
+    if (lookupError) {
+      logger.error({ lookupError }, 'Failed to look up inbound webhook endpoint')
+      return { success: false, message: 'Webhook endpoint lookup temporarily unavailable', statusCode: 503 }
+    }
     if (!webhook) {
       return { success: false, message: 'Webhook endpoint not found', statusCode: 404 }
     }
@@ -218,13 +222,18 @@ export async function handleIncomingWebhook(
     const workflowId = webhook.workflow_id as string
     const projectId = webhook.project_id as string
 
-    const { data: workflow, error: workflowError } = await supabaseAdmin
-      .from(TABLES.workflows)
-      .select('id, project_id, is_active, is_valid, definition, version')
-      .eq('id', workflowId)
-      .eq('project_id', projectId)
-      .single()
-    if (workflowError || !workflow) {
+    const { data: workflow, error: workflowError } = await safeSingle(
+      supabaseAdmin
+        .from(TABLES.workflows)
+        .select('id, project_id, is_active, is_valid, definition, version')
+        .eq('id', workflowId)
+        .eq('project_id', projectId),
+    )
+    if (workflowError) {
+      logger.error({ workflowError, webhookId: webhook.id, workflowId }, 'Failed to look up webhook workflow')
+      return { success: false, message: 'Webhook workflow lookup temporarily unavailable', statusCode: 503 }
+    }
+    if (!workflow) {
       return { success: false, message: 'Webhook workflow not found', statusCode: 404 }
     }
     if (!workflow.is_active) {

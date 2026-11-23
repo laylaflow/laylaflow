@@ -133,6 +133,21 @@ describe('Webhook Signature — real handleIncomingWebhook()', () => {
     expect(result.statusCode).toBe(404)
   })
 
+  it('returns 503 when the webhook endpoint lookup fails instead of misreporting a missing endpoint', async () => {
+    ;(supabaseAdmin as any).from = () => {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        single: async () => ({ data: null, error: { code: '08006', message: 'database connection lost' } }),
+      }
+      return query
+    }
+    const result = await handleIncomingWebhook('/my-hook', body, headersWith('not-used'))
+    expect(result.success).toBe(false)
+    expect(result.statusCode).toBe(503)
+    expect(result.message).toContain('temporarily unavailable')
+  })
+
   it('verifies Stripe signatures before applying the configured event allowlist', async () => {
     const endpoint = rowsByTable[TABLES.webhooks][0]
     endpoint.signature_type = 'stripe'
