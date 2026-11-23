@@ -221,7 +221,7 @@ export function verifyWebflowWebhookSignature(
   nowMs = Date.now(),
 ): boolean {
   if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
-  if (!timestampHeader || !/^\\d{13}$/.test(timestampHeader)) return false
+  if (!timestampHeader || !/^\d{13}$/.test(timestampHeader)) return false
   const timestamp = Number(timestampHeader)
   if (!Number.isSafeInteger(timestamp) || Math.abs(nowMs - timestamp) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
   const expected = crypto.createHmac('sha256', secret).update(`${timestampHeader}:${rawBody}`).digest()
