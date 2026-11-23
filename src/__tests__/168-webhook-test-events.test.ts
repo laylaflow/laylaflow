@@ -61,6 +61,15 @@ describe('provider-specific webhook test events', () => {
     }
   })
 
+  test('public ingress reconstructs the externally visible URL including the original query string', () => {
+    const route = read('src/app/api/webhooks/route.ts')
+    expect(route).toContain("req.headers.get('x-forwarded-proto')")
+    expect(route).toContain("req.headers.get('host')")
+    expect(route).toContain('incoming.pathname')
+    expect(route).toContain('incoming.search')
+    expect(route).toContain('getExternalRequestUrl(req)')
+  })
+
   test('test-event API does not advertise providers without a production ingress verifier', () => {
     const route = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
     const handler = read('src/services/webhook-handler.ts')
