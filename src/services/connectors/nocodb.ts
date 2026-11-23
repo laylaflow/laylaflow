@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -41,7 +41,7 @@ const nocodbConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'NocoDB base URL is required' }
         const url = `${baseUrl}/api/v1/db/meta/projects/${String(input.project_id)}/tables`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: nocodb_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -64,7 +64,7 @@ const nocodbConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'NocoDB base URL is required' }
         const url = `${baseUrl}/api/v1/db/data/${String(input.project_id)}/${String(input.table_name)}`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: nocodb_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -88,7 +88,7 @@ const nocodbConnector: ConnectorDefinition = {
         const url = `${baseUrl}/api/v1/db/data/${String(input.project_id)}/${String(input.table_name)}`
         try {
           const body = JSON.stringify(input)
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'POST',
             headers: nocodb_headers(token, true),
             body,
