@@ -10,6 +10,12 @@ export function resolveWebhookEventType(
   if (provider === 'github') return headers.get('x-github-event')?.trim() || null
   if (provider === 'shopify') return headers.get('x-shopify-topic')?.trim() || null
 
+  // Intercom authenticates the event topic inside the signed JSON body.
+  if (provider === 'intercom' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const topic = (payload as Record<string, unknown>).topic
+    if (typeof topic === 'string' && topic.trim()) return topic.trim()
+  }
+
   // BigCommerce's event-type header is also outside the signed body. Resolve
   // only from the HMAC-authenticated payload to prevent header spoofing.
   if (provider === 'bigcommerce') {
