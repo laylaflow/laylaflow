@@ -214,3 +214,10 @@ Migration `0150_webhook_reconciliation_invoker_security.sql` changes the endpoin
 ### Migration 0151 — organization membership RLS helper hardening
 
 Migration `0151_is_org_member_search_path_hardening.sql` keeps `public.is_org_member(text)` as `SECURITY DEFINER` because RLS policies call it to avoid recursive membership-table policy evaluation. It pins `search_path` to `pg_catalog, public, pg_temp` and explicitly reads `public.organization_members`, preventing an authenticated caller's temporary table from shadowing the membership source. Execute remains limited to `authenticated` and `service_role`; `anon` is denied. The SQL regression test creates a forged temporary membership row under the authenticated role and verifies it cannot grant membership.
+
+
+### Twilio inbound webhook compatibility
+
+Twilio form callbacks are verified using the exact externally visible URL (including its query string) plus all URL-encoded form parameters in case-sensitive key order, using the Twilio HMAC-SHA1 request-signature contract. The public ingress reconstructs the URL from the forwarded scheme and original Host while preserving the encoded path and query. JSON callbacks are accepted only when the URL contains a matching `bodySHA256` digest. Unsupported Twilio content types are rejected.
+
+After signature verification, form fields are normalized into the trigger object. Native message and status callbacks receive canonical event types (`message.received`, `message.<status>`, `call.<status>`, `recording.<status>`), and delivery identity uses the Twilio resource SID plus status so retries collapse while distinct status transitions remain separate. The Webhook Triggers test-event action now emits a native form-encoded Twilio sample through the same production ingress path.
