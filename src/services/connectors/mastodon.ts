@@ -1,4 +1,4 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -41,7 +41,7 @@ const mastodonConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Mastodon base URL is required' }
         const url = `${baseUrl}/api/v1/accounts/verify_credentials`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: mastodon_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -64,7 +64,7 @@ const mastodonConnector: ConnectorDefinition = {
         if (!baseUrl) return { data: null, error: 'Mastodon base URL is required' }
         const url = `${baseUrl}/api/v1/accounts/${String(input.account_id)}/statuses`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: mastodon_headers(token),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -88,7 +88,7 @@ const mastodonConnector: ConnectorDefinition = {
         const url = `${baseUrl}/api/v1/statuses`
         try {
           const body = JSON.stringify(input)
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'POST',
             headers: mastodon_headers(token, true),
             body,
