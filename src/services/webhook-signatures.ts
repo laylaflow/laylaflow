@@ -161,11 +161,27 @@ export function verifyBigCommerceWebhookSignature(secret: string, rawBody: strin
   return timingSafeHexEqual(signatureHeader, expected)
 }
 
-/** Verify Mailchimp's X-Mailchimp-Signature header (HMAC-SHA256, base64). */
-export function verifyMailchimpWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+/**
+ * Verify Mailchimp Marketing webhook signatures:
+ * HMAC-SHA256(secret, `${unixTimestamp}.${rawBody}`), hex v1 signature.
+ * The raw request body must be used before form decoding or JSON parsing.
+ */
+export function verifyMailchimpWebhookSignature(
+  secret: string,
+  rawBody: string,
+  signatureHeader: string | null,
+  nowMs = Date.now(),
+): boolean {
   if (!signatureHeader || signatureHeader.length > 512) return false
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()
-  return constantTimeEquals(signatureHeader, expected.toString('base64'))
+  const parts = signatureHeader.split(',').map((part) => part.trim())
+  const timestampText = parts.find((part) => part.startsWith('t='))?.slice(2)
+  const signatures = parts.filter((part) => part.startsWith('v1=')).map((part) => part.slice(3))
+  if (!timestampText || signatures.length === 0 || !/^\\d{1,12}$/.test(timestampText)) return false
+  const timestamp = Number(timestampText)
+  if (!Number.isSafeInteger(timestamp) || timestamp <= 0) return false
+  if (Math.abs(nowMs - timestamp * 1000) > STRIPE_SIGNATURE_TOLERANCE_MS) return false
+  const expected = crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest()
+  return signatures.some((candidate) => timingSafeHexEqual(candidate, expected))
 }
 
 /** Verify Klaviyo's Klaviyo-Signature header (HMAC-SHA256, base64). */
