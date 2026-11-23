@@ -1950,6 +1950,7 @@ console.log('Twilio signed JSON fallback idempotency invariants passed')
 // ID and project-scoped credential reference, then verify every transmission
 // through PayPal's official API before trusting signed event_type/event ID data.
 const paypalMigrationV79 = read('supabase/migrations/0152_paypal_managed_webhooks.sql')
+const paypalEnvironmentMigrationV79 = read('supabase/migrations/0153_paypal_webhook_environment.sql')
 const paypalHandlerV79 = read('src/services/webhook-handler.ts')
 const paypalVerifierV79 = read('src/services/paypal-webhook-verification.ts')
 const paypalCreateRouteV79 = read('src/app/api/v1/webhooks/route.ts')
@@ -1975,9 +1976,12 @@ if (!paypalDeleteRouteV79.includes('deletePayPalWebhook') || !paypalCredentialRo
 if (!paypalProjectionV79.includes('paypal_webhook_id, paypal_credential_id')) throw new Error('PayPal endpoint metadata is missing from the safe API projection')
 if (!paypalEventTypeV79.includes("provider === 'paypal'") || !paypalEventTypeV79.includes('event_type')) throw new Error('PayPal event normalization must use the signed event_type field')
 if (!paypalWorkspaceV79.includes('PayPal app credential') || !paypalWorkspaceV79.includes("provider === 'paypal'")) throw new Error('PayPal creation controls are missing from the webhook workspace')
+if (!paypalEnvironmentMigrationV79.includes('paypal_sandbox') || !paypalCreateRouteV79.includes('paypal_sandbox: paypalSandboxToStore') || !paypalHandlerV79.includes('sandbox: webhook.paypal_sandbox === true') || !paypalWorkspaceV79.includes('PayPal environment')) throw new Error('PayPal live/sandbox environment selection is incomplete')
 if (!paypalTestV79.includes('rejects untrusted certificate URLs') || !paypalTestV79.includes('normalizes PayPal event types') || !paypalTestV79.includes('accepts only the PayPal API verification SUCCESS response') || !paypalHandlerV79.includes('`paypal:${payloadRecord.id.trim()}`')) throw new Error('PayPal verification and event-ID replay regression tests are missing')
 const paypalSqlTestV79 = read('supabase/tests/0152_paypal_managed_webhooks.sql')
+const paypalEnvironmentSqlTestV79 = read('supabase/tests/0153_paypal_webhook_environment.sql')
 for (const marker of ['paypal_webhook_id', 'paypal_credential_id', 'idx_webhooks_paypal_webhook_id', 'confdeltype = \'n\'']) {
   if (!paypalSqlTestV79.includes(marker)) throw new Error('PayPal schema SQL test is missing ' + marker)
 }
-console.log('PayPal managed webhook registration, verification, deletion, and workspace invariants passed')
+if (!paypalEnvironmentSqlTestV79.includes('paypal_sandbox') || !paypalEnvironmentSqlTestV79.includes('is_nullable = \'NO\'')) throw new Error('PayPal environment schema regression test is missing')
+console.log('PayPal managed webhook registration, verification, deletion, environment, and workspace invariants passed')
