@@ -157,6 +157,7 @@ export async function handleIncomingWebhook(
       const calendlySig = headers.get('calendly-webhook-signature')
       if (!calendlySig) return { success: false, message: 'Missing Calendly signature header', statusCode: 401 }
       isValid = verifyCalendlyWebhookSignature(secret, body, calendlySig)
+      verifiedSignature = isValid ? calendlySig.toLowerCase() : null
     } else if (signatureType === 'typeform') {
       const typeformSig = headers.get('typeform-signature')
       if (!typeformSig) return { success: false, message: 'Missing Typeform signature header', statusCode: 401 }
@@ -177,6 +178,10 @@ export async function handleIncomingWebhook(
       const razorpaySig = headers.get('x-razorpay-signature')
       if (!razorpaySig) return { success: false, message: 'Missing Razorpay signature header', statusCode: 401 }
       isValid = verifyRazorpayWebhookSignature(secret, body, razorpaySig)
+      // Razorpay's event-id header is not covered by the body HMAC. Keep the
+      // verified body signature as the retry identity so changing that header
+      // cannot bypass deduplication.
+      verifiedSignature = isValid ? razorpaySig.toLowerCase() : null
     } else if (signatureType === 'bigcommerce') {
       const bcId = headers.get('webhook-id')
       const bcTimestamp = headers.get('webhook-timestamp')
@@ -376,6 +381,15 @@ export async function handleIncomingWebhook(
     const mailchimpDeliveryKey = typeof payloadRecord?.type === 'string' && typeof payloadRecord?.fired_at === 'string' && mailchimpIdentity
       ? `mailchimp:${payloadRecord.type}:${payloadRecord.fired_at}:${mailchimpIdentity}`
       : null
+    const calendlyPayload = payloadRecord?.payload && typeof payloadRecord.payload === 'object' && !Array.isArray(payloadRecord.payload)
+      ? payloadRecord.payload as Record<string, unknown>
+      : null
+    const calendlyUri = typeof calendlyPayload?.uri === 'string' && calendlyPayload.uri.trim()
+      ? calendlyPayload.uri.trim()
+      : null
+    const calendlyDeliveryKey = typeof payloadRecord?.event === 'string' && calendlyUri
+      ? 'calendly:' + payloadRecord.event + ':' + calendlyUri
+      : null
     const klaviyoBatch = Array.isArray(payloadRecord?.data) ? payloadRecord.data : []
     const klaviyoMeta = payloadRecord?.meta && typeof payloadRecord.meta === 'object'
       ? payloadRecord.meta as Record<string, unknown>
@@ -400,7 +414,9 @@ export async function handleIncomingWebhook(
       : null
     const webflowEventId = [webflowPayload?.id, payloadRecord?.id]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
-    const payloadDeliveryKey = signatureType === 'bigcommerce'
+    const payloadDeliveryKey = signatureType === 'calendly'
+      ? (calendlyDeliveryKey || payloadEventId || (verifiedSignature ? 'sig:' + verifiedSignature : null))
+      : signatureType === 'bigcommerce'
       ? (providerDeliveryId ? 'bigcommerce:' + providerDeliveryId : null)
       : signatureType === 'webflow'
       ? (payloadEventId || webflowEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))

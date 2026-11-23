@@ -183,6 +183,60 @@ describe('handleIncomingWebhook replay protection', () => {
     ])
   })
 
+  it('deduplicates Calendly retries by signed invitee URI despite fresh delivery timestamps', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'calendly'
+    rows[TABLES.webhooks][0].event_types = ['invitee.created']
+    const rawBody = JSON.stringify({
+      event: 'invitee.created',
+      created_at: '2026-11-23T10:00:00.000000Z',
+      created_by: 'https://api.calendly.com/users/user-123',
+      payload: { uri: 'https://api.calendly.com/scheduled_events/event-123/invitees/invitee-456' },
+    })
+    const deliver = async (timestamp: number) => {
+      const signature = crypto.createHmac('sha256', secret).update(String(timestamp) + '.' + rawBody).digest('hex')
+      return handleIncomingWebhook('replay-hook', rawBody, new Headers({
+        'calendly-webhook-signature': 't=' + timestamp + ',v1=' + signature,
+        'content-type': 'application/json',
+      }))
+    }
+    const first = await deliver(nowSec())
+    const retry = await deliver(nowSec() + 1)
+    expect(first.statusCode).toBe(200)
+    expect(retry.statusCode).toBe(202)
+    expect(retry.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual([
+      'calendly:invitee.created:https://api.calendly.com/scheduled_events/event-123/invitees/invitee-456',
+      'calendly:invitee.created:https://api.calendly.com/scheduled_events/event-123/invitees/invitee-456',
+    ])
+    expect(attaches).toBe(1)
+  })
+
+  it('accepts native Razorpay events and does not trust the unsigned event-id header for deduplication', async () => {
+    rows[TABLES.webhooks][0].signature_type = 'razorpay'
+    rows[TABLES.webhooks][0].event_types = ['payment.captured']
+    const rawBody = JSON.stringify({
+      entity: 'event',
+      account_id: 'acc_123',
+      event: 'payment.captured',
+      contains: ['payment'],
+      payload: { payment: { entity: { id: 'pay_123', amount: 100, currency: 'INR' } } },
+      created_at: nowSec(),
+    })
+    const signature = crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
+    const deliver = (eventId: string) => handleIncomingWebhook('replay-hook', rawBody, new Headers({
+      'x-razorpay-signature': signature,
+      'x-razorpay-event-id': eventId,
+      'content-type': 'application/json',
+    }))
+    const first = await deliver('razorpay-event-1')
+    const retry = await deliver('razorpay-event-2')
+    expect(first.statusCode).toBe(200)
+    expect(retry.statusCode).toBe(202)
+    expect(retry.executionId).toBe(first.executionId)
+    expect(reserveKeys).toEqual(['sig:' + signature, 'sig:' + signature])
+    expect(attaches).toBe(1)
+  })
+
   it('accepts BigCommerce Standard Webhooks callbacks and deduplicates by signed message ID', async () => {
     rows[TABLES.webhooks][0].signature_type = 'bigcommerce'
     rows[TABLES.webhooks][0].event_types = ['store/order/created']

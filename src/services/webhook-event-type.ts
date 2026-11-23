@@ -80,10 +80,17 @@ export function resolveWebhookEventType(
     }
   }
 
+  // Razorpay's native webhook envelope uses "event" for the event name and
+  // "entity": "event" for the envelope type. Prefer the signed event field.
+  if (provider === 'razorpay' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const event = (payload as Record<string, unknown>).event
+    if (typeof event === 'string' && event.trim()) return event.trim()
+  }
+
   // Payload-based event types (type field in the signed body)
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const body = payload as Record<string, unknown>
-    // Stripe, Calendly, PayPal, Razorpay, Klaviyo, Twilio, Intercom and Webflow
+    // Stripe, Calendly, PayPal, Klaviyo, Twilio, Intercom and Webflow
     const type = body.type
     if (typeof type === 'string' && type.trim()) return type.trim()
     const eventType = body.event_type

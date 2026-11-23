@@ -61,7 +61,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
               : provider === 'twilio'
                 ? { type: eventType, event_type: eventType, message_sid: `SM${unique.replaceAll('-', '')}`, test: true, body: 'LaylaFlow test message' }
                 : provider === 'razorpay'
-                  ? { entity: 'event', type: eventType, event_type: eventType, payload: { payment: { entity: { id: `pay_test_${unique}`, amount: 100, currency: 'INR' } } } }
+                  ? { entity: 'event', account_id: 'acc_laylaflow_test', event: eventType, contains: ['payment'], created_at: now, payload: { payment: { entity: { id: `pay_test_${unique}`, amount: 100, currency: 'INR' } } } }
                   : provider === 'bigcommerce'
                     ? { scope: eventType, type: eventType, event_type: eventType, store_id: 'laylaflow-test', data: { id: 1, type: 'order' }, test: true }
                     : provider === 'mailchimp'

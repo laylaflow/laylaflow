@@ -1844,6 +1844,25 @@ if (!intercomReplayTestV71.includes('accepts native Intercom notifications') || 
 console.log('Intercom SHA-1 signature, signed topic, and notification idempotency invariants passed')
 
 
+// Calendly and Razorpay provider contract fixes (v74-v75).
+const calendlyHandlerV74 = read('src/services/webhook-handler.ts')
+const calendlyReplayV74 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const calendlyProviderV74 = read('src/__tests__/168-webhook-test-events.test.ts')
+if (!calendlyHandlerV74.includes("verifiedSignature = isValid ? calendlySig.toLowerCase() : null") || !calendlyHandlerV74.includes('calendlyPayload?.uri') || !calendlyHandlerV74.includes("'calendly:' + payloadRecord.event + ':' + calendlyUri")) throw new Error('Calendly signed invitee URI retry identity is incomplete')
+if (!calendlyReplayV74.includes('deduplicates Calendly retries by signed invitee URI') || !calendlyProviderV74.includes('Calendly signatures bind')) throw new Error('Calendly retry/signature regression coverage is incomplete')
+console.log('Calendly signed invitee URI retry idempotency invariants passed')
+
+const razorpayHandlerV75 = read('src/services/webhook-handler.ts')
+const razorpayEventTypeV75 = read('src/services/webhook-event-type.ts')
+const razorpayTestRouteV75 = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
+const razorpayReplayV75 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+const razorpayProviderV75 = read('src/__tests__/168-webhook-test-events.test.ts')
+if (!razorpayHandlerV75.includes("verifiedSignature = isValid ? razorpaySig.toLowerCase() : null")) throw new Error('Razorpay verified body signature is not retained for retry identity')
+if (!razorpayEventTypeV75.includes("provider === 'razorpay'") || !razorpayEventTypeV75.includes(').event')) throw new Error('Razorpay event resolver does not use the native signed event field')
+if (!razorpayTestRouteV75.includes("event: eventType") || !razorpayTestRouteV75.includes("entity: 'event'") || razorpayTestRouteV75.includes("type: eventType, event_type: eventType")) throw new Error('Razorpay test event does not use the native event envelope')
+if (!razorpayReplayV75.includes('does not trust the unsigned event-id header') || !razorpayProviderV75.includes('native event envelope and signed event field')) throw new Error('Razorpay native payload/replay regression coverage is incomplete')
+console.log('Razorpay native event normalization and signed-body replay invariants passed')
+
 // BigCommerce HTTPS webhook compatibility (v73): use Standard Webhooks
 // message ID + timestamp + raw-body HMAC, with the signed message ID as the
 // retry idempotency key. The legacy X-BC-Webhook-Signature hex scheme is invalid.

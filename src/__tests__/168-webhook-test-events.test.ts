@@ -90,6 +90,16 @@ describe('provider-specific webhook test events', () => {
     expect(route).not.toContain("'paypal'")
   })
 
+  test('Razorpay test deliveries use the native event envelope and signed event field', () => {
+    const { body, headers } = buildTestDelivery('razorpay', 'payment.captured', testSecret, 'razorpay-test')
+    const payload = JSON.parse(body)
+    expect(payload.entity).toBe('event')
+    expect(payload.event).toBe('payment.captured')
+    expect(payload.type).toBeUndefined()
+    expect(resolveWebhookEventType('razorpay', payload, headers)).toBe('payment.captured')
+    expect(verifyRazorpayWebhookSignature(testSecret, body, headers.get('x-razorpay-signature'))).toBe(true)
+  })
+
   test('BigCommerce uses Standard Webhooks ID, timestamp, raw-body signature and replay window', () => {
     const messageId = 'msg_bigcommerce_123'
     const timestamp = String(Math.floor(Date.now() / 1000))
@@ -203,7 +213,8 @@ describe('provider-specific webhook test events', () => {
     expect(resolveWebhookEventType('twilio', { EventType: 'message.received' }, new Headers())).toBe('message.received')
     expect(resolveWebhookEventType('twilio', { MessageSid: 'SM123', Body: 'hello', From: '+15551234567' }, new Headers())).toBe('message.received')
     expect(resolveWebhookEventType('twilio', { CallSid: 'CA123', Direction: 'inbound' }, new Headers())).toBe('call.incoming')
-    expect(resolveWebhookEventType('razorpay', { type: 'payment.captured' }, new Headers())).toBe('payment.captured')
+    expect(resolveWebhookEventType('razorpay', { entity: 'event', event: 'payment.captured' }, new Headers())).toBe('payment.captured')
+    expect(resolveWebhookEventType('razorpay', { entity: 'event', type: 'event', event: 'payment.failed' }, new Headers())).toBe('payment.failed')
     expect(resolveWebhookEventType('mailchimp', { type: 'subscribe' }, new Headers())).toBe('subscribe')
     expect(resolveWebhookEventType('klaviyo', { data: [{ topic: 'event:klaviyo.email_delivered' }] }, new Headers())).toBe('event:klaviyo.email_delivered')
     expect(resolveWebhookEventType('klaviyo', { data: [{ topic: 'event:klaviyo.email_delivered' }, { topic: 'event:klaviyo.opened_email' }] }, new Headers())).toBeNull()

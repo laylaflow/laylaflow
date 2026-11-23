@@ -1893,6 +1893,22 @@ Latest source commit: `95247310f0b2a025bae8440f4247acd8b449d19b`. Latest CI run 
 - Runtime tests, TypeScript, full application build, GitHub CI and final deployment remain unverified pending available runners.
 
 
+## Calendly webhook retry identity — 2026-11-23
+
+- Confirmed the native invitee webhook envelope contains the stable invitee resource URI at payload.uri.
+- Calendly's signature timestamp is delivery-time metadata and can change on a retry, so the timestamped HMAC itself is not a stable retry key.
+- Retain the verified signature for fallback identity and prefer event + payload.uri for native Calendly retries, keeping distinct event transitions separate.
+- Added a replay regression test that re-signs the same invitee payload with a fresh timestamp and confirms only one workflow execution.
+- Contract references: [Calendly webhook signatures](https://developer.calendly.com/api-docs/overview/webhooks/webhook-signatures) and [sample webhook payload](https://developer.calendly.com/api-docs/calendly-api/webhooks/get-sample-webhook-data).
+
+## Razorpay native webhook event normalization — 2026-11-23
+
+- Corrected event allowlist resolution to use Razorpay's signed event field from the native entity:event envelope.
+- Updated the workspace test-event generator to emit native Razorpay webhook payloads instead of synthetic type / event_type aliases.
+- Retain the verified raw-body HMAC as the retry identity. Although Razorpay documents x-razorpay-event-id as unique per event, it is outside the body signature and is not trusted as a deduplication boundary; changing it cannot bypass replay protection.
+- Added native payload normalization, test-event signature parity, and replay tests proving altered unsigned event-ID headers do not trigger duplicate workflow executions.
+- Contract references: [Razorpay webhook validation and idempotency](https://razorpay.com/docs/webhooks/validate-test/) and [Razorpay webhook payloads](https://razorpay.com/docs/webhooks/payments/).
+
 ## BigCommerce HTTPS webhook compatibility — 2026-11-23
 
 - Replaced the unsupported custom `X-BC-Webhook-Signature` body-only hex HMAC with BigCommerce's documented Standard Webhooks contract.
