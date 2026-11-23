@@ -27,6 +27,27 @@ export function resolveWebhookEventType(
     return Object.keys(update).find((key) => key !== 'update_id' && /^[a-z][a-z0-9_]*$/.test(key)) || null
   }
 
+  // Twilio's default form-encoded callbacks use provider-specific status
+  // fields rather than a generic "type" property.
+  if (provider === 'twilio' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const body = payload as Record<string, unknown>
+    const candidates: Array<[string, string]> = [
+      ['MessageStatus', 'message'],
+      ['SmsStatus', 'message'],
+      ['CallStatus', 'call'],
+      ['RecordingStatus', 'recording'],
+      ['TranscriptionStatus', 'transcription'],
+    ]
+    for (const [field, prefix] of candidates) {
+      const value = body[field]
+      if (typeof value === 'string' && value.trim()) return `${prefix}.${value.trim().toLowerCase()}`
+    }
+    for (const field of ['EventType', 'event_type', 'type']) {
+      const value = body[field]
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    }
+  }
+
   // Payload-based event types (type field in the signed body)
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const body = payload as Record<string, unknown>
