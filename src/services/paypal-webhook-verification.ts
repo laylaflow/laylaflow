@@ -19,7 +19,7 @@ function readHeaders(headers: Headers): PayPalWebhookHeaders | null {
   const certUrl = headers.get('paypal-cert-url')?.trim() || ''
   const authAlgo = headers.get('paypal-auth-algo')?.trim() || ''
   const transmissionSig = headers.get('paypal-transmission-sig')?.trim() || ''
-  if (!transmissionId || transmissionId.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(transmissionId) || !transmissionTime || !certUrl || certUrl.length > 2048 || !authAlgo || !transmissionSig || transmissionSig.length > 4096 || /[\\r\\n]/.test(transmissionSig)) return null
+  if (!transmissionId || transmissionId.length > 200 || /[\u0000-\u001f\u007f]/.test(transmissionId) || !transmissionTime || !certUrl || certUrl.length > 2048 || !authAlgo || !transmissionSig || transmissionSig.length > 4096 || /[\r\n]/.test(transmissionSig)) return null
   if (authAlgo !== 'SHA256withRSA') return null
   const timestamp = Date.parse(transmissionTime)
   if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) return null
