@@ -57,6 +57,11 @@ const sqlTests = [
   'supabase/tests/0126_agent_orchestration_parent_join.sql',
   'supabase/tests/0133_event_subscriptions.sql',
   'supabase/tests/0143_external_secret_stores.sql',
+  'supabase/tests/0148_member_limit_atomic.sql',
+  'supabase/tests/0150_webhook_reconciliation_invoker_security.sql',
+  'supabase/tests/0151_is_org_member_search_path_hardening.sql',
+  'supabase/tests/0152_paypal_managed_webhooks.sql',
+  'supabase/tests/0153_paypal_webhook_environment.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {

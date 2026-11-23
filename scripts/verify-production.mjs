@@ -3,6 +3,22 @@ import path from 'node:path'
 
 const root = process.cwd()
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8')
+// Keep the disposable database suite in lockstep with every SQL regression file.
+// This catches newly added migration tests that would otherwise silently never run.
+const disposableDbRunner = read('scripts/test-disposable-db.mjs')
+const registeredSqlTests = [...disposableDbRunner.matchAll(/'((?:supabase\\/tests\\/)[^']+\\.sql)'/g)].map((match) => match[1]).sort()
+const actualSqlTests = fs.readdirSync(path.join(root, 'supabase/tests'))
+  .filter((file) => file.endsWith('.sql'))
+  .map((file) => 'supabase/tests/' + file)
+  .sort()
+const duplicateRegisteredSqlTests = registeredSqlTests.filter((file, index) => registeredSqlTests.indexOf(file) !== index)
+if (duplicateRegisteredSqlTests.length) throw new Error('Disposable database SQL tests are registered more than once: ' + [...new Set(duplicateRegisteredSqlTests)].join(', '))
+if (JSON.stringify(registeredSqlTests) !== JSON.stringify(actualSqlTests)) {
+  const missing = actualSqlTests.filter((file) => !registeredSqlTests.includes(file))
+  const stale = registeredSqlTests.filter((file) => !actualSqlTests.includes(file))
+  throw new Error('Disposable database SQL test inventory mismatch. Missing: ' + missing.join(', ') + '; stale: ' + stale.join(', '))
+}
+
 const required = [
   'supabase/migrations/0001_production_schema.sql',
   'supabase/migrations/0008_credential_refresh_locks.sql',

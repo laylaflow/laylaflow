@@ -1,5 +1,12 @@
 # LaylaFlow AI implementation status
 
+## Repository checkpoint — 2026-11-23 (disposable SQL test inventory)
+
+- [x] Compared the full `supabase/tests` directory with the canonical `scripts/test-disposable-db.mjs` list: 57 SQL regression files existed, but only 52 were registered.
+- [x] Registered the five omitted SQL tests: `0148_member_limit_atomic.sql`, `0150_webhook_reconciliation_invoker_security.sql`, `0151_is_org_member_search_path_hardening.sql`, `0152_paypal_managed_webhooks.sql`, and `0153_paypal_webhook_environment.sql`.
+- [x] Added a production-verifier invariant that recursively compares the registered SQL test list with the actual SQL test directory and fails on missing, stale, or duplicate entries.
+- Verification: GitHub source inventory comparison now expects 57/57 files. The disposable PostgreSQL suite has not been executed in this environment; this change closes test registration drift but does not claim SQL execution or a database pass.
+
 This document is the working implementation reference for the five requested LaylaFlow AI expansion phases. It records repository facts and verified work; it is not a greenfield specification or permission to add unrelated product features.
 
 ## Repository checkpoint — 2026-11-23 (webhook ingress database failure classification)
