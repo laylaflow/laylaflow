@@ -1,5 +1,6 @@
 import type { IntegrationCategory } from '@/lib/types'
-import { listOperations as listRuntimeOperations } from './connectors/registry'
+import { listConnectors as listRuntimeConnectors, listOperations as listRuntimeOperations } from './connectors/registry'
+import { getOAuthProvider } from './connectors/oauth-providers'
 
 interface InputField {
   name: string
@@ -19,6 +20,8 @@ interface OperationDef {
   outputs: Record<string, string>
   /** True only when a runtime connector or explicit inline adapter can execute this operation. */
   runtimeAvailable?: boolean
+  /** Newer connectors accept a JSON object because their runtime owns the input contract. */
+  runtimeInputMode?: 'payload'
 }
 
 interface TriggerDef {
@@ -39,6 +42,10 @@ export interface IntegrationManifest {
   operations: OperationDef[]
   triggers: TriggerDef[]
   inputFields: InputField[]
+  /** True when the platform has OAuth client credentials configured for this provider. */
+  oauthManaged?: boolean
+  /** True when users can safely supply their own OAuth app credentials and refresh token. */
+  supportsManualOAuth?: boolean
 }
 
 const manifests = new Map<string, IntegrationManifest>()
@@ -2265,8 +2272,16 @@ function isOperationRuntimeAvailable(integrationKey: string, operationKey: strin
 }
 
 function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationManifest {
+  const oauthManaged = Boolean(getOAuthProvider(manifest.key))
+  const hasManualOAuthFields = ['clientId', 'clientSecret'].every(name => manifest.inputFields.some(field => field.name === name))
+    && manifest.inputFields.some(field => ['refreshToken', 'accountId'].includes(field.name))
+  const authTypes = manifest.authTypes.filter(type => type !== 'oauth2' || oauthManaged || hasManualOAuthFields)
+  if (authTypes.length === 0) authTypes.push('bearer_token')
   return {
     ...manifest,
+    authTypes,
+    oauthManaged,
+    supportsManualOAuth: !oauthManaged && hasManualOAuthFields,
     operations: manifest.operations.map(operation => ({
       ...operation,
       runtimeAvailable: isOperationRuntimeAvailable(manifest.key, operation.key),
@@ -2274,8 +2289,128 @@ function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationMani
   }
 }
 
+
+// Runtime-backed manifests for connector modules added after the original
+// hand-authored catalog. These are deliberately generated from the registered
+// implementation, never from a marketing-only list. Their generic JSON payload
+// editor preserves each connector's native input contract until a richer,
+// typed form is added for that provider.
+const NO_AUTH_CONNECTORS = new Set(['webhook_sender', 'http_poller'])
+const BASIC_AUTH_CONNECTORS = new Set(['jenkins', 'chargebee', 'shipstation', 'woocommerce_extra'])
+const API_KEY_ONLY_CONNECTORS = new Set([
+  'etsy', 'insightly', 'circle_ci', 'recurly', 'chargify', 'ontraport',
+  'datadog', 'new_relic', 'pagerduty', 'statuspage', 'moosend', 'mandrill',
+  'clickup_extra', 'amplitude_extra', 'pipedrive_extra', 'mailchimp_extra',
+  'freshdesk_extra', 'monday_extra', 'supabase_extra', 'mixpanel_extra',
+  'close_crm_extra', 'twilio_extra', 'wufoo',
+])
+const CONNECTOR_CATEGORIES: Record<string, IntegrationCategory> = {
+  pinterest: 'marketing', etsy: 'ecommerce', magento: 'ecommerce', marketo: 'marketing',
+  pardot: 'marketing', insightly: 'crm', capsule_crm: 'crm', bitbucket: 'developer',
+  circle_ci: 'developer', jenkins: 'developer', docker_hub: 'developer',
+  onedrive: 'storage', threads: 'messaging', bluesky: 'messaging', brex: 'accounting',
+  ramp: 'accounting', hibob: 'productivity', rippling: 'productivity', crisp: 'communication',
+  chargebee: 'accounting', recurly: 'accounting', chargify: 'accounting',
+  gohighlevel: 'crm', keap: 'crm', ontraport: 'crm', datadog: 'analytics',
+  new_relic: 'analytics', pagerduty: 'developer', statuspage: 'developer',
+  twitch: 'messaging', mastodon: 'messaging', google_docs: 'productivity',
+  google_slides: 'productivity', google_meet: 'communication', squarespace: 'ecommerce',
+  workday: 'productivity', nocodb: 'database', baserow: 'database',
+  moosend: 'marketing', mandrill: 'messaging', shipstation: 'ecommerce',
+  shippo: 'ecommerce', printful: 'ecommerce', printify: 'ecommerce',
+  taxjar: 'accounting', avalara: 'accounting', deputy: 'productivity',
+  when_i_work: 'productivity', homebase: 'productivity', connecteam: 'productivity',
+  clickup_extra: 'productivity', smartsheet_extra: 'productivity',
+  amplitude_extra: 'analytics', crisp_extra: 'communication', pipedrive_extra: 'crm',
+  quickbooks_extra: 'accounting', vercel_extra: 'developer', reddit_extra: 'messaging',
+  mailchimp_extra: 'marketing', box_extra: 'storage', freshdesk_extra: 'communication',
+  monday_extra: 'productivity', supabase_extra: 'database', sendgrid_extra: 'messaging',
+  mixpanel_extra: 'analytics', close_crm_extra: 'crm', sentry_extra: 'developer',
+  twilio_extra: 'communication', todoist_extra: 'productivity', woocommerce_extra: 'ecommerce',
+  figma: 'productivity', ifttt: 'utility', vimeo: 'storage', wufoo: 'utility',
+  harvest: 'productivity', calendly_extra: 'productivity', api_proxy: 'developer',
+  webhook_sender: 'utility', http_poller: 'utility', splitwise: 'accounting',
+  pocket: 'productivity', unsplash: 'storage',
+}
+const CONNECTOR_CREDENTIAL_FIELDS: Record<string, InputField[]> = {
+  magento: [{ name: 'baseUrl', type: 'string', label: 'Magento store base URL', required: true, placeholder: 'https://store.example.com' }],
+  marketo: [{ name: 'baseUrl', type: 'string', label: 'Marketo instance base URL', required: true }],
+  insightly: [{ name: 'baseUrl', type: 'string', label: 'Insightly instance base URL', required: true }],
+  jenkins: [{ name: 'baseUrl', type: 'string', label: 'Jenkins base URL', required: true }],
+  chargebee: [{ name: 'baseUrl', type: 'string', label: 'Chargebee site base URL', required: true }],
+  chargify: [{ name: 'baseUrl', type: 'string', label: 'Chargify site base URL', required: true }],
+  mastodon: [{ name: 'baseUrl', type: 'string', label: 'Mastodon instance URL', required: true }],
+  workday: [{ name: 'baseUrl', type: 'string', label: 'Workday tenant API base URL', required: true }],
+  nocodb: [{ name: 'baseUrl', type: 'string', label: 'NocoDB instance URL', required: true }],
+  baserow: [{ name: 'baseUrl', type: 'string', label: 'Baserow instance URL', required: true }],
+  deputy: [{ name: 'baseUrl', type: 'string', label: 'Deputy instance URL', required: true }],
+  mailchimp_extra: [{ name: 'baseUrl', type: 'string', label: 'Mailchimp data-center API base URL', required: true }],
+  freshdesk_extra: [{ name: 'baseUrl', type: 'string', label: 'Freshdesk instance base URL', required: true }],
+  woocommerce_extra: [{ name: 'baseUrl', type: 'string', label: 'WooCommerce store URL', required: true }],
+  wufoo: [{ name: 'subdomain', type: 'string', label: 'Wufoo subdomain', required: true }],
+}
+const MANUAL_OAUTH_CONNECTORS = new Set(['quickbooks', 'xero', 'zoom', 'dropbox'])
+
+function runtimeAuthTypes(key: string): string[] {
+  if (NO_AUTH_CONNECTORS.has(key)) return ['none']
+  if (BASIC_AUTH_CONNECTORS.has(key)) return ['basic_auth']
+  if (API_KEY_ONLY_CONNECTORS.has(key)) return ['api_key']
+  return ['api_key', 'bearer_token']
+}
+
+function buildRuntimeManifests(): IntegrationManifest[] {
+  const byKey = new Map<string, ReturnType<typeof listRuntimeConnectors>[number]>()
+  for (const connector of listRuntimeConnectors()) {
+    const previous = byKey.get(connector.key)
+    if (!previous) {
+      byKey.set(connector.key, connector)
+      continue
+    }
+    byKey.set(connector.key, {
+      ...previous,
+      operations: { ...previous.operations, ...connector.operations },
+      testConnection: previous.testConnection || connector.testConnection,
+    })
+  }
+  const generated: IntegrationManifest[] = []
+  for (const connector of byKey.values()) {
+    if (manifests.has(connector.key)) continue
+    const operations = Object.entries(connector.operations).map(([key, operation]) => ({
+      key,
+      name: operation.name,
+      description: operation.description,
+      inputs: [{
+        name: 'payload',
+        type: 'object' as const,
+        label: 'Operation input (JSON)',
+        required: true,
+        description: 'Enter the provider-specific fields expected by this operation as a JSON object.',
+        placeholder: '{\n  "id": "..."\n}',
+      }],
+      outputs: { result: 'object' },
+      runtimeInputMode: 'payload' as const,
+    }))
+    generated.push({
+      key: connector.key,
+      name: connector.name,
+      description: `Run ${connector.name} operations from LaylaFlow workflows`,
+      category: CONNECTOR_CATEGORIES[connector.key] || 'utility',
+      logoUrl: '',
+      isPremium: false,
+      authTypes: runtimeAuthTypes(connector.key),
+      operations,
+      triggers: [],
+      inputFields: CONNECTOR_CREDENTIAL_FIELDS[connector.key] || [],
+    })
+  }
+  return generated
+}
+
 // Initialize
 for (const m of BUILTIN_MANIFESTS) {
+  manifests.set(m.key, m)
+}
+for (const m of buildRuntimeManifests()) {
   manifests.set(m.key, m)
 }
 
