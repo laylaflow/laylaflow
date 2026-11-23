@@ -78,7 +78,7 @@ export async function verifyPayPalWebhookDelivery(args: {
   if (!tokenResponse.ok || typeof tokenRecord?.access_token !== 'string') {
     throw new Error(`PayPal OAuth verification request failed (${tokenResponse.status})`)
   }
-  const grantedScopes = typeof tokenRecord.scope === 'string' ? tokenRecord.scope.split(/\\s+/) : []
+  const grantedScopes = typeof tokenRecord.scope === 'string' ? tokenRecord.scope.split(/\s+/) : []
   if (!grantedScopes.includes('https://uri.paypal.com/services/applications/verify-webhook-signature')) {
     throw new Error('PayPal app credential is missing the Verify Webhook Signature API permission')
   }
