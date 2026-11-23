@@ -3,7 +3,7 @@ import logger from '@/lib/logger'
 import { estimateAiCostMicrousd, type AiPricingProfile } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
 import { MEMORY_RECALL_BUDGET_CHARS, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS, TOOL_MAX_ITERATIONS, readToolBindings } from '@/lib/sub-nodes'
-import { getAiMonthlyUsage, aiMonthlyMessage, startOfThisMonth } from '@/lib/plan-limits'
+import { getEffectivePlan, PLAN_LIMITS, aiMonthlyMessage, startOfThisMonth } from '@/lib/plan-limits'
 
 export interface AiBudgetReservationResult {
   allowed: boolean
@@ -99,11 +99,12 @@ function safeAttribution(value: string | undefined, maxLength: number): string |
 }
 
 export async function reserveAiRunBudget(orgId: string, runId: string, requestedTokens: number, attribution: AiBudgetAttribution = { operation: 'ai_operation' }): Promise<AiBudgetReservationResult> {
-  // The monthly cap is rechecked under a transaction-scoped organization/month
-  // lock in PostgreSQL. This read supplies the current plan's trusted limit and
-  // user-facing plan metadata; its usage count is informational only.
+  // Resolve only the trusted plan limit here. Actual monthly usage is read
+  // and checked inside the same PostgreSQL transaction as the reservation;
+  // the reporting RPC must never decide whether budget enforcement is active.
+  const { plan } = await getEffectivePlan(orgId)
+  const monthlyLimit = PLAN_LIMITS[plan].maxAiTokensPerMonth
   const monthStart = startOfThisMonth()
-  const monthly = await getAiMonthlyUsage(orgId, monthStart)
   const operation = safeAttribution(attribution.operation, 80) || 'ai_operation'
   const provider = safeAttribution(attribution.provider, 80)
   const normalizedModel = attribution.provider ? normalizeAiModelId(attribution.provider, attribution.model) : attribution.model
@@ -118,7 +119,7 @@ export async function reserveAiRunBudget(orgId: string, runId: string, requested
     p_operation: operation,
     p_provider: provider,
     p_model: model,
-    p_monthly_limit: monthly.max,
+    p_monthly_limit: monthlyLimit,
     p_month_start: monthStart,
   })
   if (error) {
@@ -137,7 +138,7 @@ export async function reserveAiRunBudget(orgId: string, runId: string, requested
     remaining_tokens: remainingTokens,
     ...(monthlyLimitReached ? {
       reason: 'monthly_plan' as const,
-      message: aiMonthlyMessage({ ...monthly, used: usedTokens, remaining: remainingTokens }),
+      message: aiMonthlyMessage({ plan, max: monthlyLimit, used: usedTokens, remaining: remainingTokens }),
     } : {}),
   }
 }
