@@ -1937,3 +1937,11 @@ if (!webflowEventTypeV72.includes("provider === 'webflow'") || !webflowEventType
 if (!webflowTestRouteV72.includes("headers.set('x-webflow-timestamp', timestamp)") || !webflowTestRouteV72.includes('timestamp}:${body}')) throw new Error('Webflow test delivery does not use the timestamped signature contract')
 if (!webflowReplayTestV72.includes('accepts native Webflow form submissions') || !webflowProviderTestV72.includes('Webflow signatures bind millisecond timestamps')) throw new Error('Webflow signature/idempotency regression coverage is incomplete')
 console.log('Webflow timestamped signature, triggerType normalization, and submission idempotency invariants passed')
+
+// Twilio callbacks without a resource SID still retain the verified signature
+// as a stable fallback idempotency identity for both form and JSON transports.
+const twilioReplayFallbackV78 = read('src/services/webhook-handler.ts')
+const twilioReplayTestV78 = read('src/__tests__/62-webhook-replay-protection.test.ts')
+if ((twilioReplayFallbackV78.match(/verifiedSignature = isValid \? twilioSig : null/g) || []).length !== 2) throw new Error('Twilio verified signatures are not retained for both callback transports')
+if (!twilioReplayTestV78.includes('deduplicates signed Twilio JSON callbacks without a native resource SID') || !twilioReplayTestV78.includes('sig:\${signature}')) throw new Error('Twilio signature-fallback replay regression coverage is missing')
+console.log('Twilio signed JSON fallback idempotency invariants passed')
