@@ -1,4 +1,5 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
+import { assertSafeOutboundUrl } from '@/lib/url-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -36,9 +37,10 @@ const webhook_senderConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const url = String(input.url || '')
         if (!url) return { data: null, error: 'URL is required' }
+        try { assertSafeOutboundUrl(url) } catch { return { data: null, error: 'URL must be a public HTTPS URL' } }
         try {
           const body = JSON.stringify(input.body || input)
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'POST',
             headers: webhook_sender_headers(webhook_sender_token(ctx), true),
             body,
