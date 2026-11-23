@@ -1,4 +1,5 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
+import { assertSafeOutboundUrl } from '@/lib/url-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -36,8 +37,9 @@ const http_pollerConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const url = String(input.url || '')
         if (!url) return { data: null, error: 'URL is required' }
+        try { assertSafeOutboundUrl(url) } catch { return { data: null, error: 'URL must be a public HTTPS URL' } }
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: http_poller_headers(http_poller_token(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
