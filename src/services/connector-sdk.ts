@@ -2374,8 +2374,28 @@ function buildRuntimeManifests(): IntegrationManifest[] {
   }
   const generated: IntegrationManifest[] = []
   for (const connector of byKey.values()) {
-    if (manifests.has(connector.key)) continue
-    const operations = Object.entries(connector.operations).map(([key, operation]) => ({
+    const existing = manifests.get(connector.key)
+    const runtimeOperations = Object.entries(connector.operations)
+    const missingOperations = runtimeOperations.filter(([key]) => !existing?.operations.some(operation => operation.key === key)).map(([key, operation]) => ({
+      key,
+      name: operation.name,
+      description: operation.description,
+      inputs: [{
+        name: 'payload',
+        type: 'object' as const,
+        label: 'Operation input (JSON)',
+        required: true,
+        description: 'Enter the provider-specific fields expected by this operation as a JSON object.',
+        placeholder: '{\\n  "id": "..."\\n}',
+      }],
+      outputs: { result: 'object' },
+      runtimeInputMode: 'payload' as const,
+    }))
+    if (existing) {
+      if (missingOperations.length > 0) manifests.set(connector.key, { ...existing, operations: [...existing.operations, ...missingOperations] })
+      continue
+    }
+    const operations = runtimeOperations.map(([key, operation]) => ({
       key,
       name: operation.name,
       description: operation.description,
