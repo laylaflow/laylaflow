@@ -56,13 +56,13 @@ const datadogConnector: ConnectorDefinition = {
       name: 'Get Monitor',
       description: 'Get a monitor by id',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = datadog_token(ctx)
-        if (!token) return { data: null, error: 'Datadog API key is required' }
+        const headers = datadog_headers(ctx)
+        if (!headers) return { data: null, error: 'Datadog API key and application key are required' }
         const url = `${BASE}/monitor/${String(input.monitor_id)}`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: datadog_headers(token),
+            headers,
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
