@@ -63,7 +63,7 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
                 : provider === 'razorpay'
                   ? { entity: 'event', account_id: 'acc_laylaflow_test', event: eventType, contains: ['payment'], created_at: now, payload: { payment: { entity: { id: `pay_test_${unique}`, amount: 100, currency: 'INR' } } } }
                   : provider === 'bigcommerce'
-                    ? { scope: eventType, type: eventType, event_type: eventType, store_id: 'laylaflow-test', data: { id: 1, type: 'order' }, test: true }
+                    ? { producer: 'stores/laylaflowtest', hash: crypto.createHash('sha1').update(JSON.stringify({ id: 1, type: 'order' })).digest('hex'), created_at: now, store_id: '123456', scope: eventType, data: { id: 1, type: 'order' } }
                     : provider === 'mailchimp'
                       ? { type: eventType, event_type: eventType, fired_at: new Date().toISOString(), data: { id: unique, email: 'test@example.invalid' }, test: true }
                       : provider === 'klaviyo'

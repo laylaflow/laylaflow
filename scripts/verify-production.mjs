@@ -1890,8 +1890,12 @@ for (const marker of ['messageId', 'timestampHeader', "messageId + '.' + timesta
 for (const marker of ["headers.set('webhook-id', messageId)", "headers.set('webhook-timestamp', timestamp)", "headers.set('webhook-signature', 'v1,'"]) {
   if (!bigCommerceTestRouteV73.includes(marker)) throw new Error('BigCommerce test event is missing ' + marker)
 }
+const bigCommercePayloadStartV73 = bigCommerceTestRouteV73.indexOf(": provider === 'bigcommerce'")
+const bigCommercePayloadEndV73 = bigCommerceTestRouteV73.indexOf(": provider === 'mailchimp'", bigCommercePayloadStartV73)
+const bigCommercePayloadSourceV73 = bigCommerceTestRouteV73.slice(bigCommercePayloadStartV73, bigCommercePayloadEndV73)
+if (bigCommercePayloadStartV73 < 0 || !bigCommercePayloadSourceV73.includes('scope: eventType') || !bigCommercePayloadSourceV73.includes('producer:') || bigCommercePayloadSourceV73.includes('type: eventType') || bigCommercePayloadSourceV73.includes('event_type: eventType')) throw new Error('BigCommerce test event does not use the native callback payload')
 if (bigCommerceTestRouteV73.includes("headers.set('x-bc-webhook-signature'")) throw new Error('Legacy BigCommerce body-only signature remains in test-event generator')
-if (!bigCommerceReplayTestV73.includes('deduplicates by signed message ID') || !bigCommerceProviderTestV73.includes('BigCommerce uses Standard Webhooks ID')) throw new Error('BigCommerce signature/idempotency regression coverage is incomplete')
+if (!bigCommerceReplayTestV73.includes('deduplicates by signed message ID') || !bigCommerceProviderTestV73.includes('BigCommerce uses Standard Webhooks ID') || !bigCommerceProviderTestV73.includes('BigCommerce test payload uses the native scope')) throw new Error('BigCommerce signature/idempotency/native-payload regression coverage is incomplete')
 console.log('BigCommerce Standard Webhooks signature, timestamp, signed delivery ID, and idempotency invariants passed')
 
 // Webflow Data API webhook compatibility (v72): verify timestamp:raw-body

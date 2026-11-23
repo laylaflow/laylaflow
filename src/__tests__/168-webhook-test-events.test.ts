@@ -110,6 +110,19 @@ describe('provider-specific webhook test events', () => {
     expect(verifyRazorpayWebhookSignature(testSecret, body, headers.get('x-razorpay-signature'))).toBe(true)
   })
 
+  test('BigCommerce test payload uses the native scope and callback envelope', () => {
+    const { body } = buildTestDelivery('bigcommerce', 'store/order/created', testSecret, 'bigcommerce-test')
+    const payload = JSON.parse(body)
+    expect(payload.scope).toBe('store/order/created')
+    expect(payload.store_id).toBe('123456')
+    expect(payload.producer).toBe('stores/laylaflowtest')
+    expect(payload.created_at).toEqual(expect.any(Number))
+    expect(payload.hash).toMatch(/^[a-f0-9]{40}$/)
+    expect(payload.data).toEqual({ id: 1, type: 'order' })
+    expect(payload.type).toBeUndefined()
+    expect(payload.event_type).toBeUndefined()
+  })
+
   test('BigCommerce uses Standard Webhooks ID, timestamp, raw-body signature and replay window', () => {
     const messageId = 'msg_bigcommerce_123'
     const timestamp = String(Math.floor(Date.now() / 1000))

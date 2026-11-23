@@ -250,7 +250,7 @@ Razorpay's native envelope uses entity: "event" and the signed event property (f
 
 ### BigCommerce HTTPS webhook compatibility
 
-BigCommerce HTTPS callbacks use the Standard Webhooks contract: `webhook-id`, `webhook-timestamp`, and `webhook-signature`. Verification computes HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<raw-body>`, compares the versioned `v1` Base64 signature in constant time, and enforces the five-minute timestamp tolerance. The configured BigCommerce app client secret is the HMAC key (the Standard Webhooks SDK's base64 serialization is decoded back to the same key bytes). The signed message ID is the retry idempotency key; the legacy body-only `X-BC-Webhook-Signature` hex contract is not accepted. The workspace test-event action emits native Standard Webhooks headers.
+BigCommerce HTTPS callbacks use the Standard Webhooks contract: `webhook-id`, `webhook-timestamp`, and `webhook-signature`. Verification computes HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<raw-body>`, compares the versioned `v1` Base64 signature in constant time, and enforces the five-minute timestamp tolerance. The configured BigCommerce app client secret is the HMAC key (the Standard Webhooks SDK's base64 serialization is decoded back to the same key bytes). The signed message ID is the retry idempotency key; the legacy body-only `X-BC-Webhook-Signature` hex contract is not accepted. The workspace test-event action emits native Standard Webhooks headers and the native callback envelope (`producer`, `scope`, `store_id`, `created_at`, `hash`, and `data`).
 
 ### Webflow Data API webhook compatibility
 
