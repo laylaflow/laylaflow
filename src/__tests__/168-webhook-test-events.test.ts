@@ -86,8 +86,8 @@ describe('provider-specific webhook test events', () => {
     const handler = read('src/services/webhook-handler.ts')
     expect(route).toContain('SUPPORTED_TEST_PROVIDERS')
     expect(handler).toContain("signatureType === 'webflow'")
-    expect(handler).not.toContain("signatureType === 'paypal'")
-    expect(route).not.toContain("'paypal'")
+    expect(handler).toContain("signatureType === 'paypal'")
+    expect(route).not.toContain("'paypal'") // PayPal's official simulator mock webhook ID cannot pass postback signature verification.
   })
 
   test('Calendly test deliveries use the native event envelope and signed invitee URI', () => {
