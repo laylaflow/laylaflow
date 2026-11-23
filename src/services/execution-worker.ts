@@ -523,7 +523,7 @@ async function recoverPendingExecutions(): Promise<void> {
   const cutoff = new Date(Date.now() - PENDING_EXECUTION_RECOVERY_MIN_AGE_MS).toISOString()
   const { data, error } = await supabaseAdmin
     .from(TABLES.executions)
-    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms, queue_republish_count, queue_deferred_at')
+    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms, queue_republish_count, queue_deferred_at, source_webhook_id')
     .eq('status', 'pending')
     .lt('created_at', cutoff)
     .order('created_at', { ascending: true })
@@ -534,11 +534,64 @@ async function recoverPendingExecutions(): Promise<void> {
     return
   }
 
+  // A webhook execution with an idempotency reservation must not be
+  // republished until the reservation has crossed the durable queued state.
+  // The normal enqueue path already enforces this; this batch check preserves
+  // the same ordering during crash recovery. Rows without a ledger record are
+  // allowed because some providers do not expose a stable delivery identity.
+  const webhookRecoveryIds = (data || [])
+    .filter((execution) => String(execution.triggered_by || 'manual') === 'webhook'
+      && typeof execution.source_webhook_id === 'string'
+      && execution.source_webhook_id.length > 0)
+    .map((execution) => String(execution.id))
+  const webhookDeliveryByExecution = new Map<string, { webhookId: string; status: string }>()
+  const ambiguousWebhookDeliveryIds = new Set<string>()
+  let webhookDeliveryLookupFailed = false
+  if (webhookRecoveryIds.length > 0) {
+    const { data: deliveryRows, error: deliveryLookupError } = await supabaseAdmin
+      .from('webhook_deliveries')
+      .select('webhook_id, execution_id, status')
+      .in('execution_id', webhookRecoveryIds)
+    if (deliveryLookupError) {
+      webhookDeliveryLookupFailed = true
+      logger.error({ error: deliveryLookupError, count: webhookRecoveryIds.length }, 'Webhook delivery ledger lookup failed; deferring pending webhook execution recovery')
+    } else {
+      for (const row of deliveryRows || []) {
+        const id = String(row.execution_id)
+        if (webhookDeliveryByExecution.has(id)) {
+          ambiguousWebhookDeliveryIds.add(id)
+          webhookDeliveryByExecution.delete(id)
+          continue
+        }
+        webhookDeliveryByExecution.set(id, {
+          webhookId: String(row.webhook_id),
+          status: String(row.status || ''),
+        })
+      }
+    }
+  }
+
   let recovered = 0
   let deadLettered = 0
   for (const execution of data || []) {
     const executionId = String(execution.id)
     const triggeredBy = String(execution.triggered_by || 'manual')
+    const sourceWebhookId = typeof execution.source_webhook_id === 'string' ? execution.source_webhook_id : ''
+    if (triggeredBy === 'webhook' && sourceWebhookId) {
+      const delivery = webhookDeliveryByExecution.get(executionId)
+      const blocked = webhookDeliveryLookupFailed
+        || ambiguousWebhookDeliveryIds.has(executionId)
+        || Boolean(delivery && (delivery.webhookId !== sourceWebhookId || delivery.status !== 'queued'))
+      if (blocked) {
+        logger.warn({
+          executionId,
+          sourceWebhookId,
+          deliveryStatus: delivery?.status || 'unknown',
+          lookupFailed: webhookDeliveryLookupFailed,
+        }, 'Deferring pending webhook execution recovery until its delivery reservation is queued')
+        continue
+      }
+    }
     const triggerData = (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) || {}) as Record<string, unknown>
     const jobData = {
       executionId,

@@ -291,6 +291,20 @@ describe('worker claim path ceiling wiring (source contract)', () => {
 })
 
 describe('recovery loop bounded republish (source contract)', () => {
+  test('the scan reads the webhook source identity for reservation-aware recovery', () => {
+    expect(recoverySlice).toContain('source_webhook_id')
+    expect(recoverySlice).toContain(".from('webhook_deliveries')")
+    expect(recoverySlice).toContain('webhookDeliveryLookupFailed')
+    expect(recoverySlice).toContain("delivery.status !== 'queued'")
+    expect(recoverySlice).toContain('ambiguousWebhookDeliveryIds')
+    const deliveryGate = recoverySlice.indexOf("delivery.status !== 'queued'")
+    const deadLetter = recoverySlice.indexOf('republishCount >= maxQueueRepublishAttempts()')
+    const requeue = recoverySlice.indexOf('await requeue(executionQueueFor(triggeredBy, triggerData), executionId, jobData)')
+    expect(deliveryGate).toBeGreaterThan(-1)
+    expect(deliveryGate).toBeLessThan(deadLetter)
+    expect(deliveryGate).toBeLessThan(requeue)
+  })
+
   test('the scan reads the durable poison and deferral columns', () => {
     expect(recoverySlice).toContain('queue_republish_count, queue_deferred_at')
   })
