@@ -528,7 +528,7 @@ export function startOfThisMonth(): string {
 /** AI tokens used or reserved this month, whatever the plan. Null when it cannot be read. */
 export async function getAiTokensThisMonth(orgId: string): Promise<number | null> {
   try {
-    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: since })
+    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: startOfThisMonth() })
     const used = Number(data)
     return !error && Number.isFinite(used) ? used : null
   } catch {
@@ -546,7 +546,7 @@ export async function getAiMonthlyUsage(orgId: string, since = startOfThisMonth(
     const { plan } = await getEffectivePlan(orgId)
     const max = PLAN_LIMITS[plan].maxAiTokensPerMonth
     if (max === null) return { plan, max, used: 0, remaining: null }
-    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: startOfThisMonth() })
+    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: since })
     const used = Number(data)
     if (error || !Number.isFinite(used)) {
       logger.error({ orgId, error }, 'Monthly AI usage could not be read; the monthly cap is not being enforced')
