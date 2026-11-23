@@ -19,14 +19,14 @@ function readHeaders(headers: Headers): PayPalWebhookHeaders | null {
   const certUrl = headers.get('paypal-cert-url')?.trim() || ''
   const authAlgo = headers.get('paypal-auth-algo')?.trim() || ''
   const transmissionSig = headers.get('paypal-transmission-sig')?.trim() || ''
-  if (!transmissionId || transmissionId.length > 200 || !transmissionTime || !certUrl || !authAlgo || !transmissionSig) return null
+  if (!transmissionId || transmissionId.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(transmissionId) || !transmissionTime || !certUrl || certUrl.length > 2048 || !authAlgo || !transmissionSig || transmissionSig.length > 4096 || /[\\r\\n]/.test(transmissionSig)) return null
   if (authAlgo !== 'SHA256withRSA') return null
   const timestamp = Date.parse(transmissionTime)
   if (!Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) return null
   try {
     const cert = new URL(certUrl)
     const allowedHosts = new Set(['api.paypal.com', 'api-m.paypal.com', 'api.sandbox.paypal.com', 'api-m.sandbox.paypal.com'])
-    if (cert.protocol !== 'https:' || !allowedHosts.has(cert.hostname) || !cert.pathname.startsWith('/v1/notifications/certs/')) return null
+    if (cert.protocol !== 'https:' || !allowedHosts.has(cert.hostname) || cert.port || cert.username || cert.password || cert.search || cert.hash || !cert.pathname.startsWith('/v1/notifications/certs/')) return null
   } catch {
     return null
   }
