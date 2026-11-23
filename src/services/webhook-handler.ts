@@ -11,6 +11,30 @@ import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhoo
 import { resolveWebhookEventType } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 
+function parseUrlEncodedWebhookBody(rawBody: string): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  const params = new URLSearchParams(rawBody)
+  for (const [key, value] of params.entries()) {
+    const segments = key.match(/[^\[\]]+/g)
+    if (!segments?.length || segments.some((segment) => ['__proto__', 'prototype', 'constructor'].includes(segment))) {
+      throw new Error('Invalid form field path')
+    }
+    let cursor = result
+    for (const segment of segments.slice(0, -1)) {
+      const current = cursor[segment]
+      if (current === undefined) cursor[segment] = {}
+      else if (typeof current !== 'object' || current === null || Array.isArray(current)) throw new Error('Conflicting form field path')
+      cursor = cursor[segment] as Record<string, unknown>
+    }
+    const leaf = segments[segments.length - 1]
+    const existing = cursor[leaf]
+    if (existing === undefined) cursor[leaf] = value
+    else if (Array.isArray(existing)) existing.push(value)
+    else cursor[leaf] = [existing, value]
+  }
+  return result
+}
+
 interface WebhookResult {
   success: boolean
   message: string
@@ -160,6 +184,7 @@ export async function handleIncomingWebhook(
       const mcSig = headers.get('x-mailchimp-signature')
       if (!mcSig) return { success: false, message: 'Missing Mailchimp signature header', statusCode: 401 }
       isValid = verifyMailchimpWebhookSignature(secret, body, mcSig)
+      verifiedSignature = isValid ? mcSig.toLowerCase() : null
     } else if (signatureType === 'klaviyo') {
       const klaviyoSig = headers.get('klaviyo-signature')
       if (!klaviyoSig) return { success: false, message: 'Missing Klaviyo signature header', statusCode: 401 }
@@ -194,17 +219,20 @@ export async function handleIncomingWebhook(
 
     let parsedBody: unknown
     try {
-      if (signatureType === 'twilio' && (headers.get('content-type') || '').toLowerCase().startsWith('application/x-www-form-urlencoded')) {
-        const form = new URLSearchParams(body)
-        const normalized: Record<string, string> = {}
-        for (const [key, value] of form.entries()) {
-          // Twilio parameters are normally unique. Preserve repeated keys
-          // deterministically instead of silently dropping later values.
-          normalized[key] = Object.prototype.hasOwnProperty.call(normalized, key)
-            ? `${normalized[key]},${value}`
-            : value
+      const contentType = (headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase()
+      if ((signatureType === 'twilio' || signatureType === 'mailchimp') && contentType === 'application/x-www-form-urlencoded') {
+        if (signatureType === 'mailchimp') {
+          parsedBody = parseUrlEncodedWebhookBody(body)
+        } else {
+          const form = new URLSearchParams(body)
+          const normalized: Record<string, string> = {}
+          for (const [key, value] of form.entries()) {
+            normalized[key] = Object.prototype.hasOwnProperty.call(normalized, key)
+              ? `${normalized[key]},${value}`
+              : value
+          }
+          parsedBody = normalized
         }
-        parsedBody = normalized
       } else {
         parsedBody = JSON.parse(body)
       }
@@ -299,7 +327,17 @@ export async function handleIncomingWebhook(
         : twilioRecordingId
           ? `twilio:recording:${twilioRecordingId}:${String(payloadRecord?.RecordingStatus || 'event').toLowerCase()}`
           : null
-    const payloadDeliveryKey = signatureType === 'twilio'
+    const mailchimpData = payloadRecord?.data && typeof payloadRecord.data === 'object' && !Array.isArray(payloadRecord.data)
+      ? payloadRecord.data as Record<string, unknown>
+      : null
+    const mailchimpIdentity = [mailchimpData?.id, mailchimpData?.email, mailchimpData?.email_address]
+      .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
+    const mailchimpDeliveryKey = typeof payloadRecord?.type === 'string' && typeof payloadRecord?.fired_at === 'string' && mailchimpIdentity
+      ? `mailchimp:${payloadRecord.type}:${payloadRecord.fired_at}:${mailchimpIdentity}`
+      : null
+    const payloadDeliveryKey = signatureType === 'mailchimp'
+      ? (payloadEventId || mailchimpDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))
+      : signatureType === 'twilio'
       ? (twilioDeliveryKey || payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
       : signatureType === 'telegram'
         ? (typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
