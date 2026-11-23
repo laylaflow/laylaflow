@@ -179,13 +179,14 @@ const handlers = createHandlers({
         bearer_token: ['token', 'access_token'],
         basic_auth: ['username', 'password'],
       }
-      // Personio uses an OAuth client-credentials exchange (clientId + clientSecret),
-      // not a static API key. Its manifest declares that provider-specific pair as
+      // Plaid and Personio authenticate with a required provider client ID/secret
+      // pair rather than a static API key. Their manifests declare the pair as
       // required; do not force users to enter an unrelated dummy apiKey as well.
-      const personioClientCredentialsPresent = integrationId === 'personio'
+      const hasRequiredClientCredentialPair = manifest.inputFields.some(field => field.name === 'clientId' && field.required)
+        && manifest.inputFields.some(field => field.name === 'clientSecret' && field.required)
         && typeof credentialData.clientId === 'string' && credentialData.clientId.trim().length > 0
         && typeof credentialData.clientSecret === 'string' && credentialData.clientSecret.trim().length > 0
-      const fields = personioClientCredentialsPresent && authType === 'api_key'
+      const fields = hasRequiredClientCredentialPair && authType === 'api_key'
         ? []
         : (requiredFields[authType] || [])
       for (const field of fields) {
