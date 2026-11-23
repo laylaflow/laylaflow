@@ -1945,3 +1945,35 @@ const twilioReplayTestV78 = read('src/__tests__/62-webhook-replay-protection.tes
 if ((twilioReplayFallbackV78.match(/verifiedSignature = isValid \? twilioSig : null/g) || []).length !== 2) throw new Error('Twilio verified signatures are not retained for both callback transports')
 if (!twilioReplayTestV78.includes('deduplicates signed Twilio JSON callbacks without a native resource SID') || !twilioReplayTestV78.includes("expect(reserveKeys).toEqual(['sig:' + signature, 'sig:' + signature])")) throw new Error('Twilio signature-fallback replay regression coverage is missing')
 console.log('Twilio signed JSON fallback idempotency invariants passed')
+
+// PayPal managed webhook verification (v79): persist the PayPal-issued webhook
+// ID and project-scoped credential reference, then verify every transmission
+// through PayPal's official API before trusting signed event_type/event ID data.
+const paypalMigrationV79 = read('supabase/migrations/0152_paypal_managed_webhooks.sql')
+const paypalHandlerV79 = read('src/services/webhook-handler.ts')
+const paypalVerifierV79 = read('src/services/paypal-webhook-verification.ts')
+const paypalCreateRouteV79 = read('src/app/api/v1/webhooks/route.ts')
+const paypalDeleteRouteV79 = read('src/app/api/v1/webhooks/[id]/route.ts')
+const paypalCredentialRouteV79 = read('src/app/api/v1/credentials/[id]/route.ts')
+const paypalProjectionV79 = read('src/lib/api-handler.ts')
+const paypalEventTypeV79 = read('src/services/webhook-event-type.ts')
+const paypalWorkspaceV79 = read('src/components/webhooks/webhooks-page.tsx')
+const paypalTestV79 = read('src/__tests__/169-paypal-webhook-verification.test.ts')
+for (const marker of ['paypal_webhook_id', 'paypal_credential_id', 'idx_webhooks_paypal_webhook_id']) {
+  if (!paypalMigrationV79.includes(marker)) throw new Error('PayPal managed webhook migration is missing ' + marker)
+}
+for (const marker of ["signatureType === 'paypal'", 'verifyPayPalWebhookDelivery', 'paypal_webhook_id', 'paypal_credential_id', 'Invalid or expired PayPal webhook signature']) {
+  if (!paypalHandlerV79.includes(marker)) throw new Error('PayPal ingress verification is missing ' + marker)
+}
+for (const marker of ['/v1/notifications/verify-webhook-signature', 'verification_status', 'allowedHosts', 'paypal-transmission-id', 'SHA256withRSA', '5 * 60 * 1000']) {
+  if (!paypalVerifierV79.includes(marker)) throw new Error('PayPal remote signature verifier is missing ' + marker)
+}
+for (const marker of ['paypalCredentialId', 'registerWebhook({', 'paypal_webhook_id: paypalWebhookId', 'paypal_credential_id: paypalCredentialIdToStore']) {
+  if (!paypalCreateRouteV79.includes(marker)) throw new Error('PayPal managed endpoint creation is missing ' + marker)
+}
+if (!paypalDeleteRouteV79.includes('deletePayPalWebhook') || !paypalCredentialRouteV79.includes('linkedPayPalWebhooks')) throw new Error('PayPal remote deletion or credential-retention guard is missing')
+if (!paypalProjectionV79.includes('paypal_webhook_id, paypal_credential_id')) throw new Error('PayPal endpoint metadata is missing from the safe API projection')
+if (!paypalEventTypeV79.includes("provider === 'paypal'") || !paypalEventTypeV79.includes('event_type')) throw new Error('PayPal event normalization must use the signed event_type field')
+if (!paypalWorkspaceV79.includes('PayPal app credential') || !paypalWorkspaceV79.includes("provider === 'paypal'")) throw new Error('PayPal creation controls are missing from the webhook workspace')
+if (!paypalTestV79.includes('rejects untrusted certificate URLs') || !paypalTestV79.includes('normalizes PayPal event types')) throw new Error('PayPal verification regression tests are missing')
+console.log('PayPal managed webhook registration, verification, deletion, and workspace invariants passed')
