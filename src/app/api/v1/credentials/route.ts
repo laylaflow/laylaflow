@@ -67,6 +67,20 @@ const handlers = createHandlers({
     if (!manifest.authTypes.includes(authType)) {
       return badRequest(`Authentication type '${authType}' is not supported by ${manifest.name}`)
     }
+    const credentialValues = (credData || {}) as Record<string, unknown>
+    if (integrationId === 'datadog' && authType === 'api_key') {
+      const appKey = String(credentialValues.appKey ?? credentialValues.app_key ?? credentialValues.password ?? '').trim()
+      if (!appKey) return badRequest('Datadog requires both an API key and an application key')
+    }
+    if (integrationId === 'crisp' && authType === 'api_key') {
+      const combined = String(credentialValues.apiKey ?? '')
+      const separator = combined.indexOf(':')
+      const hasPair = (String(credentialValues.identifier ?? credentialValues.username ?? '').trim() && String(credentialValues.key ?? credentialValues.password ?? '').trim())
+        || (separator > 0 && separator < combined.length - 1)
+      if (!hasPair) return badRequest('Crisp requires a token identifier and key. Enter them as identifier:key in the API key field.')
+      const tier = String(credentialValues.tier ?? 'website')
+      if (!['website', 'plugin'].includes(tier)) return badRequest('Crisp token tier must be website or plugin')
+    }
     // Managed OAuth credentials must come from the signed state/callback flow.
     // A small set of connectors explicitly supports bring-your-own OAuth apps;
     // those credentials require the complete manifest-declared client/refresh
