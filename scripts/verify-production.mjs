@@ -1975,5 +1975,9 @@ if (!paypalDeleteRouteV79.includes('deletePayPalWebhook') || !paypalCredentialRo
 if (!paypalProjectionV79.includes('paypal_webhook_id, paypal_credential_id')) throw new Error('PayPal endpoint metadata is missing from the safe API projection')
 if (!paypalEventTypeV79.includes("provider === 'paypal'") || !paypalEventTypeV79.includes('event_type')) throw new Error('PayPal event normalization must use the signed event_type field')
 if (!paypalWorkspaceV79.includes('PayPal app credential') || !paypalWorkspaceV79.includes("provider === 'paypal'")) throw new Error('PayPal creation controls are missing from the webhook workspace')
-if (!paypalTestV79.includes('rejects untrusted certificate URLs') || !paypalTestV79.includes('normalizes PayPal event types')) throw new Error('PayPal verification regression tests are missing')
+if (!paypalTestV79.includes('rejects untrusted certificate URLs') || !paypalTestV79.includes('normalizes PayPal event types') || !paypalHandlerV79.includes('`paypal:${payloadRecord.id.trim()}`')) throw new Error('PayPal verification and event-ID replay regression tests are missing')
+const paypalSqlTestV79 = read('supabase/tests/0152_paypal_managed_webhooks.sql')
+for (const marker of ['paypal_webhook_id', 'paypal_credential_id', 'idx_webhooks_paypal_webhook_id', 'confdeltype = \'n\'']) {
+  if (!paypalSqlTestV79.includes(marker)) throw new Error('PayPal schema SQL test is missing ' + marker)
+}
 console.log('PayPal managed webhook registration, verification, deletion, and workspace invariants passed')
