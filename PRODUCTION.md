@@ -209,3 +209,8 @@ The reverse scan is bounded to the newest 100 source-tagged original executions,
 ### Migration 0150 — webhook reconciliation least privilege
 
 Migration `0150_webhook_reconciliation_invoker_security.sql` changes the endpoint-scoped webhook delivery reconciliation RPC from `SECURITY DEFINER` to `SECURITY INVOKER`. The function remains executable only by `service_role`, which already has the required table privileges and RLS bypass. Its search path is pinned to `pg_catalog, public, pg_temp`. This removes unnecessary owner-privilege elevation without changing the repair predicate or the workspace API. The SQL regression test verifies invoker mode, the pinned path, browser-role denial, and the service-role table grants.
+
+
+### Migration 0151 — organization membership RLS helper hardening
+
+Migration `0151_is_org_member_search_path_hardening.sql` keeps `public.is_org_member(text)` as `SECURITY DEFINER` because RLS policies call it to avoid recursive membership-table policy evaluation. It pins `search_path` to `pg_catalog, public, pg_temp` and explicitly reads `public.organization_members`, preventing an authenticated caller's temporary table from shadowing the membership source. Execute remains limited to `authenticated` and `service_role`; `anon` is denied. The SQL regression test creates a forged temporary membership row under the authenticated role and verifies it cannot grant membership.
