@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { SitePage } from '@/components/site/site-chrome'
-import { LEGAL_LAST_UPDATED, SITE } from '@/lib/site-config'
+import { SITE } from '@/lib/site-config'
 
 export const metadata: Metadata = {
   title: 'Connect Claude or ChatGPT',
@@ -29,25 +29,36 @@ export default function Page() {
   return (
     <SitePage>
       <article className="mx-auto max-w-3xl px-4 py-16">
-        <div role="note" className="mb-8 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-          Draft, pending review. Menu names in Claude and ChatGPT differ by plan and change over time, so follow your assistant&apos;s own help if a step looks different.
-        </div>
         <h1 className="text-4xl font-semibold tracking-tight">Connect Claude or ChatGPT</h1>
-        <p className="mt-2 text-sm text-slate-500">Last updated {LEGAL_LAST_UPDATED}</p>
+        <p className="mt-2 text-sm text-slate-500">Steps checked against the Claude and ChatGPT documentation on 24 November 2026. Menu names change from time to time.</p>
         <p className="mt-6 text-slate-700 dark:text-slate-300">
           Connect an assistant and you can ask it to build an automation in plain words. It writes the workflow, checks it, and saves it in your workspace. You stay in charge of anything that changes another app.
         </p>
 
         <section className="mt-10">
           <h2 className="text-xl font-semibold">How to connect</h2>
-          <ol className="mt-3 list-decimal space-y-2 pl-6 text-slate-700 dark:text-slate-300">
-            <li>In your assistant, add a custom connector (also called a remote MCP server) and paste this address:
-              <code className="mt-2 block break-all rounded bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">{address}</code>
-            </li>
-            <li>The assistant sends you to {SITE.name}. Sign in if you are asked to.</li>
-            <li>Check the app name and what it asks for, then approve. Only an owner or admin of the workspace can approve.</li>
-            <li>Go back to your assistant and ask for the automation you want.</li>
+          <p className="mt-3 text-slate-700 dark:text-slate-300">You need this address in either assistant:</p>
+          <code className="mt-2 block break-all rounded bg-slate-100 px-3 py-2 text-sm dark:bg-slate-800">{address}</code>
+
+          <h3 className="mt-6 text-lg font-medium">In Claude</h3>
+          <ol className="mt-2 list-decimal space-y-2 pl-6 text-slate-700 dark:text-slate-300">
+            <li>Open <strong>Customize</strong>, then <strong>Connectors</strong>. Click <strong>Add</strong>, then <strong>Add custom connector</strong>.</li>
+            <li>Enter a name, paste the address above, and continue. Leave the sign-in options on their defaults.</li>
+            <li>Claude sends you to {SITE.name}. Sign in if asked, check the app name and what it asks for, and approve.</li>
+            <li>In a chat, click <strong>+</strong>, choose <strong>Connectors</strong>, and switch {SITE.name} on.</li>
           </ol>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">On a Team or Enterprise plan, an owner of the Claude organization adds the connector first, under Organization settings, then Connectors. Members then click Connect.</p>
+
+          <h3 className="mt-6 text-lg font-medium">In ChatGPT</h3>
+          <ol className="mt-2 list-decimal space-y-2 pl-6 text-slate-700 dark:text-slate-300">
+            <li>Open ChatGPT&apos;s plugins page and click the plus button, then <strong>Add custom MCP server</strong>.</li>
+            <li>Enter a name and paste the address above as the server URL. Set authentication to <strong>OAuth</strong>.</li>
+            <li>Read the warning, confirm, and create it. Then install it from your plugins.</li>
+            <li>The first time you use it, you are sent to {SITE.name} to sign in and approve.</li>
+          </ol>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Your workspace settings in ChatGPT can limit who may add custom servers.</p>
+
+          <p className="mt-4 text-slate-700 dark:text-slate-300">Only an owner or admin of your {SITE.name} workspace can approve the connection.</p>
           <p className="mt-4 text-sm text-slate-600 dark:text-slate-400">
             The sign-in lasts one hour and renews itself. You can disconnect an assistant at any time by revoking its token in your API tokens. It stops working within the hour. Assistants that cannot sign in this way can use a token you create yourself.
           </p>
