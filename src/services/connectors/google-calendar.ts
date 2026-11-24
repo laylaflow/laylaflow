@@ -84,6 +84,8 @@ const googleCalendarConnector: ConnectorDefinition = {
         const start = typeof input.start === 'string' ? input.start.trim() : ''
         const end = typeof input.end === 'string' ? input.end.trim() : ''
         if (!start || !end) return { data: null, error: 'start and end are required' }
+        if (!isValidIsoDateTime(start) || !isValidIsoDateTime(end)) return { data: null, error: 'start and end must be valid ISO 8601 date-times with an offset' }
+        if (Date.parse(end) <= Date.parse(start)) return { data: null, error: 'end must be after start' }
 
         const attendeeInput = input.attendees === undefined || input.attendees === null || input.attendees === '' ? [] : input.attendees
         if (!Array.isArray(attendeeInput)) return { data: null, error: 'attendees must be a list of email addresses' }
@@ -136,9 +138,10 @@ const googleCalendarConnector: ConnectorDefinition = {
         for (const [key, param] of [['time_min', 'timeMin'], ['time_max', 'timeMax']] as const) {
           const value = input[key]
           if (value === undefined || value === '') continue
-          if (typeof value !== 'string' || !ISO_WITH_OFFSET.test(value.trim())) return { data: null, error: `${key} must be an ISO 8601 time with an offset such as 2026-11-22T09:00:00Z` }
+          if (typeof value !== 'string' || !isValidIsoDateTime(value.trim())) return { data: null, error: `${key} must be a valid ISO 8601 time with an offset such as 2026-11-22T09:00:00Z` }
           params.set(param, value.trim())
         }
+        if (input.time_min !== undefined && input.time_max !== undefined && Date.parse(String(input.time_max)) <= Date.parse(String(input.time_min))) return { data: null, error: 'time_max must be after time_min' }
         if (typeof input.query === 'string' && input.query.trim()) params.set('q', input.query.trim().slice(0, 500))
         if (typeof input.page_token === 'string' && input.page_token) params.set('pageToken', input.page_token)
         const r = await calendarCall(ctx, `${CAL}/calendars/${encodeURIComponent(cal.id)}/events?${params.toString()}`, { method: 'GET' })
@@ -215,7 +218,7 @@ const googleCalendarConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const timeMin = typeof input.time_min === 'string' ? input.time_min.trim() : ''
         const timeMax = typeof input.time_max === 'string' ? input.time_max.trim() : ''
-        if (!ISO_WITH_OFFSET.test(timeMin) || !ISO_WITH_OFFSET.test(timeMax)) return { data: null, error: 'time_min and time_max are required ISO 8601 times with an offset' }
+        if (!isValidIsoDateTime(timeMin) || !isValidIsoDateTime(timeMax)) return { data: null, error: 'time_min and time_max are required valid ISO 8601 times with an offset' }
         if (Date.parse(timeMax) <= Date.parse(timeMin)) return { data: null, error: 'time_max must be after time_min' }
         const idsInput = input.calendar_ids === undefined || input.calendar_ids === '' ? ['primary'] : input.calendar_ids
         if (!Array.isArray(idsInput) || idsInput.length === 0 || idsInput.length > 20 || !idsInput.every(isCalendarId)) return { data: null, error: 'calendar_ids must be a list of 1 to 20 calendar IDs (or "primary")' }
