@@ -22,7 +22,7 @@ const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\
 
 function isValidIsoDateTime(value: string): boolean {
   if (!ISO_WITH_OFFSET.test(value) || !Number.isFinite(Date.parse(value))) return false
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?(Z|[+-](\\d{2}):(\\d{2}))$/.exec(value)
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-](\d{2}):(\d{2}))$/.exec(value)
   if (!match) return false
   const [, year, month, day, hour, minute, second = '0', , offsetHour = '0', offsetMinute = '0'] = match
   const y = Number(year), m = Number(month), d = Number(day)
