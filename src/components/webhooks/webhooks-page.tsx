@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 
 type WorkflowOption = { id: string; name: string; isActive: boolean; isValid: boolean }
 type CredentialOption = { id: string; name: string }
-type WebhookDelivery = { execution_id: string | null; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string | null; execution_finished_at?: string | null; lifecycle?: string; lifecycle_issue?: string | null; retry_execution_id?: string | null; retry_status?: string | null; retry_chain?: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }>; retry_chain_truncated?: boolean }
+type WebhookDelivery = { execution_id: string | null; reservation_token: string | null; status: string; created_at: string; updated_at: string; delivery_identity_hash?: string | null; provider_delivery_id?: string | null; provider_delivery_id_trust?: 'untrusted' | null; execution_status?: string | null; execution_finished_at?: string | null; lifecycle?: string; lifecycle_issue?: string | null; retry_execution_id?: string | null; retry_status?: string | null; retry_chain?: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }>; retry_chain_truncated?: boolean }
 type WebhookLifecycle = { counts: Record<string, number>; sample_size: number; total_deliveries: number; integrity?: { missing_delivery_records: number }; issues: Array<{ id: string; type: string; severity: 'warning' | 'critical'; message: string; age_minutes: number; safe_to_reconcile: boolean }>; checked_at: string; source_execution_scan_limit: number }
 type WebhookRecord = {
   id: string
@@ -654,9 +654,9 @@ export default function WebhooksPage() {
                   </div>}
                   {deliveryLoadingId === webhook.id && !deliveriesByWebhook[webhook.id] ? <p className="text-sm text-slate-500">Loading delivery history…</p>
                     : (deliveriesByWebhook[webhook.id] || []).length === 0 ? <p className="text-sm text-slate-500">No deduplicated delivery records have been recorded for this endpoint yet.</p>
-                      : <div className="space-y-2">{(deliveriesByWebhook[webhook.id] || []).map((delivery) => <div key={delivery.execution_id || delivery.created_at} className="flex flex-col gap-2 rounded-md border bg-white p-3 text-xs">
+                      : <div className="space-y-2">{(deliveriesByWebhook[webhook.id] || []).map((delivery) => <div key={delivery.execution_id || delivery.reservation_token || delivery.created_at} className="flex flex-col gap-2 rounded-md border bg-white p-3 text-xs">
                         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                          <span className="font-mono text-slate-600">{delivery.execution_id || 'Reservation awaiting execution'}</span>
+                          <span className="font-mono text-slate-600">{delivery.execution_id || delivery.reservation_token || 'Reservation awaiting execution'}</span>
                           <span className="text-slate-500">{new Date(delivery.created_at).toLocaleString()}</span>
                           <Badge variant={delivery.execution_status === 'failed' ? 'destructive' : delivery.execution_status === 'completed' ? 'default' : 'secondary'}>{delivery.lifecycle || delivery.execution_status || delivery.status}</Badge>
                         </div>

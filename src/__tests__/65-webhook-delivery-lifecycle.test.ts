@@ -37,6 +37,12 @@ describe('webhook delivery lifecycle reconciliation', () => {
       'total_deliveries: count ?? 0',
       'missing_delivery_records: sourceMissingDeliveryCount',
       'sourceLedgerRows',
+      'reservation_token',
+      'unattached_execution_recovery_pending',
+      'unattached_terminal_execution',
+      'reservation_execution_mismatch',
+      'execution_id.in.',
+      'reservation_token.in.',
       'ageMs < STALE_RESERVATION_MS',
     ]) expect(route).toContain(marker)
     expect(route).toContain(".eq('project_id', String(webhook.project_id))")
@@ -68,6 +74,8 @@ describe('webhook delivery lifecycle reconciliation', () => {
     expect(ui).toContain('manual review required')
     expect(ui).toContain('Stale queued and missing-ledger states are never automatically re-enqueued')
     expect(ui).toContain('Retry lineage (')
+    expect(ui).toContain('reservation_token: string | null')
+    expect(ui).toContain('delivery.execution_id || delivery.reservation_token')
     expect(ui).toContain('retry_chain!.map')
   })
 
@@ -75,4 +83,16 @@ describe('webhook delivery lifecycle reconciliation', () => {
     expect(AUDIT_ACTIONS.WEBHOOK_DELIVERY_RECONCILED).toBe('webhook_delivery.reconciled')
     expect(isDomainAuditedRoute('/api/v1/webhooks/hook-123/deliveries')).toBe(true)
   })
+
+  test('unattached reservations resolve their reservation-token execution before reporting missing ledger records', () => {
+    const route = read('src/app/api/v1/webhooks/[id]/deliveries/route.ts')
+    expect(route).toContain(".select('execution_id, reservation_token, status")
+    expect(route).toContain("String(reservationExecution.source_webhook_id || '') === webhookId")
+    expect(route).toContain('unattached_execution_recovery_pending')
+    expect(route).toContain('must not be reclaimed')
+    expect(route).toContain('reservation_execution_mismatch')
+    expect(route).toContain("[row.execution_id, row.reservation_token]")
+    expect(route).toContain('effectiveExecutionId')
+  })
+
 })

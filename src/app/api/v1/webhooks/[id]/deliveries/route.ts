@@ -26,15 +26,16 @@ const handlers = createHandlers({
 
     const { data, count, error } = await supabaseAdmin
       .from('webhook_deliveries')
-      .select('execution_id, status, created_at, updated_at, attached_at, delivery_identity_hash, provider_delivery_id, provider_delivery_id_trust', { count: 'exact' })
+      .select('execution_id, reservation_token, status, created_at, updated_at, attached_at, delivery_identity_hash, provider_delivery_id, provider_delivery_id_trust', { count: 'exact' })
       .eq('webhook_id', webhookId)
       .order('created_at', { ascending: false })
       .limit(50)
 
     if (error) return serverError('Failed to load webhook delivery history')
-    const executionIds = (data || []).map((row) => row.execution_id).filter((id): id is string => typeof id === 'string' && id.length > 0)
+    const executionIds = [...new Set((data || []).flatMap((row) => [row.execution_id, row.reservation_token])
+      .filter((id): id is string => typeof id === 'string' && id.length > 0))]
     const { data: executions, error: executionsError } = executionIds.length
-      ? await supabaseAdmin.from(TABLES.executions).select('id, status, finished_at, created_at').eq('project_id', String(webhook.project_id)).in('id', executionIds)
+      ? await supabaseAdmin.from(TABLES.executions).select('id, status, finished_at, created_at, source_webhook_id').eq('project_id', String(webhook.project_id)).in('id', executionIds)
       : { data: [], error: null }
     if (executionsError) return serverError('Failed to load workflow execution status')
     const executionById = new Map((executions || []).map((execution) => [String(execution.id), execution]))
@@ -89,8 +90,9 @@ const handlers = createHandlers({
     if (sourceExecutionsError) return serverError('Failed to inspect webhook execution ledger integrity')
     const sourceExecutionIds = (sourceExecutions || []).map((execution) => String(execution.id))
     const { data: sourceLedgerRows, error: sourceLedgerError } = sourceExecutionIds.length
-      ? await supabaseAdmin.from('webhook_deliveries').select('execution_id')
-        .eq('webhook_id', webhookId).in('execution_id', sourceExecutionIds)
+      ? await supabaseAdmin.from('webhook_deliveries').select('execution_id, reservation_token')
+        .eq('webhook_id', webhookId)
+        .or(`execution_id.in.(${sourceExecutionIds.join(',')}),reservation_token.in.(${sourceExecutionIds.join(',')})`)
       : { data: [], error: null }
     if (sourceLedgerError) return serverError('Failed to verify webhook execution ledger links')
 
@@ -99,15 +101,51 @@ const handlers = createHandlers({
     const counts = { accepted: 0, queued: 0, running: 0, completed: 0, failed: 0, ambiguous: 0, issues: 0 }
     const enriched = (data || []).map((delivery) => {
       const rootId = delivery.execution_id ? String(delivery.execution_id) : null
-      const execution = rootId ? executionById.get(rootId) : null
+      const reservationExecutionId = !rootId && typeof delivery.reservation_token === 'string'
+        ? delivery.reservation_token
+        : null
+      const reservationExecution = reservationExecutionId ? executionById.get(reservationExecutionId) : null
+      const reservationExecutionMatches = Boolean(reservationExecution
+        && String(reservationExecution.source_webhook_id || '') === webhookId)
+      const effectiveExecutionId = rootId || (reservationExecutionMatches ? reservationExecutionId : null)
+      const execution = rootId
+        ? executionById.get(rootId)
+        : reservationExecutionMatches ? reservationExecution : null
       const ageMs = Math.max(0, now - Date.parse(String(delivery.updated_at || delivery.created_at)))
       const ageMinutes = Math.floor(ageMs / 60000)
       let lifecycle: 'accepted' | 'queued' | 'running' | 'completed' | 'failed' | 'ambiguous' = 'accepted'
       let issue: { type: string; severity: 'warning' | 'critical'; message: string; safe: boolean } | null = null
 
-      if (!rootId) {
+      if (!rootId && reservationExecutionMatches && reservationExecution) {
+        lifecycle = String(reservationExecution.status) === 'pending'
+          ? 'accepted'
+          : executionLifecycle(reservationExecution.status)
+        if (String(reservationExecution.status) === 'pending') {
+          issue = {
+            type: 'unattached_execution_recovery_pending',
+            severity: 'warning',
+            message: 'The reservation token matches this webhook’s pending execution. Worker recovery must attach and finalize it before queue publication; this reservation must not be reclaimed.',
+            safe: false,
+          }
+        } else {
+          issue = {
+            type: 'unattached_terminal_execution',
+            severity: 'warning',
+            message: `The unattached reservation points to an existing execution in ${String(reservationExecution.status)} state. Manual review is required before retrying.`,
+            safe: false,
+          }
+        }
+      } else if (!rootId && reservationExecution) {
+        lifecycle = 'ambiguous'
+        issue = {
+          type: 'reservation_execution_mismatch',
+          severity: 'critical',
+          message: 'The reservation token points to an execution that belongs to a different webhook. Automatic repair and reclaim are blocked.',
+          safe: false,
+        }
+      } else if (!rootId) {
         lifecycle = ageMs >= STALE_RESERVATION_MS ? 'ambiguous' : 'accepted'
-        if (ageMs >= STALE_RESERVATION_MS) issue = { type: 'stale_reservation', severity: 'warning', message: 'Reservation has no attached execution. A later matching delivery can safely reclaim it.', safe: false }
+        if (ageMs >= STALE_RESERVATION_MS) issue = { type: 'stale_reservation', severity: 'warning', message: 'Reservation has no attached execution. A later matching delivery may reclaim it after the stale-reservation guard confirms no recoverable execution exists.', safe: false }
       } else if (!execution) {
         lifecycle = 'ambiguous'
         issue = { type: 'missing_execution', severity: 'critical', message: 'The delivery references an execution that is missing from this project.', safe: false }
@@ -128,10 +166,10 @@ const handlers = createHandlers({
       counts[lifecycle] += 1
       if (issue) {
         counts.issues += 1
-        issues.push({ id: rootId || `reservation:${delivery.created_at}`, type: issue.type, severity: issue.severity, message: issue.message, age_minutes: ageMinutes, safe_to_reconcile: issue.safe })
+        issues.push({ id: effectiveExecutionId || `reservation:${delivery.created_at}`, type: issue.type, severity: issue.severity, message: issue.message, age_minutes: ageMinutes, safe_to_reconcile: issue.safe })
       }
       const retryChain: Array<{ id: string; status: string | null; created_at: string; parent_execution_id: string; depth: number }> = []
-      const retrySeen = new Set<string>(rootId ? [rootId] : [])
+      const retrySeen = new Set<string>(effectiveExecutionId ? [effectiveExecutionId] : [])
       const appendDescendants = (parentId: string, depth: number) => {
         for (const retry of retryByParentId.get(parentId) || []) {
           if (retrySeen.has(retry.id)) continue
@@ -140,11 +178,11 @@ const handlers = createHandlers({
           appendDescendants(retry.id, depth + 1)
         }
       }
-      if (rootId) appendDescendants(rootId, 1)
+      if (effectiveExecutionId) appendDescendants(effectiveExecutionId, 1)
       return {
         ...delivery,
-        execution_status: execution?.status ?? (rootId ? 'missing' : null),
-        execution_finished_at: execution?.finished_at ?? null,
+        execution_status: execution?.status ?? (rootId ? 'missing' : reservationExecution ? reservationExecution.status : null),
+        execution_finished_at: execution?.finished_at ?? reservationExecution?.finished_at ?? null,
         lifecycle,
         lifecycle_issue: issue?.type ?? null,
         retry_chain: retryChain,
@@ -159,7 +197,8 @@ const handlers = createHandlers({
     let sourceMissingDeliveryCount = 0
     const ledgerExecutionIds = new Set([
       ...executionIds,
-      ...(sourceLedgerRows || []).map((row) => String(row.execution_id)),
+      ...(sourceLedgerRows || []).flatMap((row) => [row.execution_id, row.reservation_token])
+        .filter((id): id is string => typeof id === 'string' && id.length > 0),
     ])
     for (const execution of sourceExecutions || []) {
       const id = String(execution.id)
