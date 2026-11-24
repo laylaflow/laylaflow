@@ -150,9 +150,29 @@ const paystackConnector: ConnectorDefinition = {
         const reference = String(input.reference || '')
         if (!reference) return { data: null, error: 'reference is required' }
         const body: Record<string, unknown> = { transaction: reference }
-        if (input.amount) body.amount = Number(input.amount)
-        if (input.note) body.note = String(input.note)
-        if (input.merchant_note) body.merchant_note = String(input.merchant_note)
+        if (input.amount !== undefined && input.amount !== null && input.amount !== '') {
+          const amount = Number(input.amount)
+          if (!Number.isSafeInteger(amount) || amount <= 0) {
+            return { data: null, error: 'amount must be a positive safe integer in the currency minor unit' }
+          }
+          body.amount = amount
+        }
+        // Paystack accepts customer_note and merchant_note; keep the old
+        // "note" input as a backwards-compatible alias for customer_note.
+        const customerNote = input.customer_note ?? input.note
+        if (customerNote !== undefined && customerNote !== null && String(customerNote).trim()) {
+          body.customer_note = String(customerNote).trim()
+        }
+        if (input.merchant_note !== undefined && input.merchant_note !== null && String(input.merchant_note).trim()) {
+          body.merchant_note = String(input.merchant_note).trim()
+        }
+        if (input.refund_reference !== undefined && input.refund_reference !== null && input.refund_reference !== '') {
+          const refundReference = String(input.refund_reference).trim()
+          if (!/^[A-Za-z0-9_-]{8,64}$/.test(refundReference)) {
+            return { data: null, error: 'refund_reference must be 8-64 characters using letters, digits, underscores, or hyphens' }
+          }
+          body.reference = refundReference
+        }
 
         try {
           const response = await fetchWithoutRedirects('https://api.paystack.co/refund', {
