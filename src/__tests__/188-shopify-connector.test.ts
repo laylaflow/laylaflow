@@ -101,7 +101,7 @@ describe('shopify connector registration', () => {
 describe('shopify connector operations', () => {
   beforeEach(() => { globalThis.fetch = originalFetch })
 
-  it('get_order sends a GET to /admin/api/2024-10/orders/<id>.json with the X-Shopify-Access-Token header', async () => {
+  it('get_order sends a GET to /admin/api/2026-10/orders/<id>.json with the X-Shopify-Access-Token header', async () => {
     const captured: Call[] = []
     stubFetch(call => { captured.push(call); return { status: 200, json: { order: { id: 1001, name: '#1001', total_price: '49.99' } } } })
     const result = await shopifyConnector.operations.get_order.execute(
@@ -111,7 +111,7 @@ describe('shopify connector operations', () => {
     expect(result.error).toBeUndefined()
     expect(result.data).toEqual({ id: 1001, name: '#1001', total_price: '49.99' })
     expect(captured[0]?.method).toBe('GET')
-    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2024-10/orders/1001.json?fields=id,name,email,total_price,currency,financial_status,fulfillment_status,tags,line_items,customer')
+    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2026-10/orders/1001.json?fields=id,name,email,total_price,currency,financial_status,fulfillment_status,tags,line_items,customer')
     expect(captured[0]?.headers['X-Shopify-Access-Token']).toBe('shpat_xxx')
   })
 
@@ -161,6 +161,7 @@ describe('shopify connector operations', () => {
     expect(result.error).toBeUndefined()
     expect(result.data).toEqual({ fulfillment: { id: 'f1', tracking_number: 'TRK123' } })
     expect(captured[0]?.method).toBe('POST')
+    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2026-10/orders/1001/fulfillments.json')
     expect(captured[0]?.body).toContain('"tracking_number":"TRK123"')
     expect(captured[0]?.body).toContain('"notify_customer":true')
     expect(captured[0]?.body).toContain('"tracking_urls":["https://t.co/TRK123"]')
@@ -176,7 +177,7 @@ describe('shopify connector operations', () => {
     expect(result.error).toBeUndefined()
     expect(result.data).toEqual({ inventory_level: { available: 25 } })
     expect(captured[0]?.method).toBe('POST')
-    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2024-10/inventory_levels/set.json')
+    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2026-10/inventory_levels/set.json')
     expect(captured[0]?.body).toContain('"location_id":22')
     expect(captured[0]?.body).toContain('"inventory_item_id":11')
     expect(captured[0]?.body).toContain('"available":25')
@@ -189,7 +190,7 @@ describe('shopify connector operations', () => {
       ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
       { product_id: '7' },
     )
-    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2024-10/products/7.json')
+    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2026-10/products/7.json')
     expect(captured[0]?.headers['X-Shopify-Access-Token']).toBe('shpat_xxx')
   })
 })
