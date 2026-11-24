@@ -568,23 +568,29 @@ async function recoverPendingExecutions(): Promise<void> {
       const executionsById = new Map((data || []).map((execution) => [String(execution.id), execution]))
       for (const row of reservationLookup.data || []) {
         const reservationToken = typeof row.reservation_token === 'string' ? row.reservation_token : ''
-        if (row.execution_id !== null || !reservationToken || !webhookRecoveryIds.includes(reservationToken)) continue
+        if (!reservationToken || !webhookRecoveryIds.includes(reservationToken) || String(row.status) !== 'pending') continue
+        // A previous recovery attempt may have attached the execution and then
+        // crashed before finalizing the reservation. In that case attach is
+        // already complete; retry only the idempotent queued-state transition.
+        if (row.execution_id !== null && String(row.execution_id) !== reservationToken) continue
         const execution = executionsById.get(reservationToken)
         if (!execution || String(execution.status) !== 'pending'
           || String(execution.source_webhook_id || '') !== String(row.webhook_id)) continue
 
-        const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', {
-          p_webhook_id: String(row.webhook_id),
-          p_idempotency_key: String(row.idempotency_key),
-          p_execution_id: reservationToken,
-        })
-        if (attachError || attached !== true) {
-          logger.warn({
-            webhookId: row.webhook_id,
-            executionId: reservationToken,
-            attachError,
-          }, 'Unable to attach recovered webhook reservation; deferring execution')
-          continue
+        if (row.execution_id === null) {
+          const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', {
+            p_webhook_id: String(row.webhook_id),
+            p_idempotency_key: String(row.idempotency_key),
+            p_execution_id: reservationToken,
+          })
+          if (attachError || attached !== true) {
+            logger.warn({
+              webhookId: row.webhook_id,
+              executionId: reservationToken,
+              attachError,
+            }, 'Unable to attach recovered webhook reservation; deferring execution')
+            continue
+          }
         }
 
         const { data: finished, error: finishError } = await supabaseAdmin.rpc('finish_webhook_delivery', {
