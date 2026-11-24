@@ -75,6 +75,7 @@ const ALL_NAV_SECTIONS = [
 function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; collapsed: boolean }) {
   const currentPage = useAppStore(s => s.currentPage)
   const navigate = useAppStore(s => s.navigate)
+  const setSidebarOpen = useAppStore(s => s.setSidebarOpen)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const user = useAppStore(s => s.user)
   const stats = useAppStore(s => s.stats)
@@ -93,6 +94,10 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const handleClick = () => {
     if (item.page === 'canvas' && !selectedWorkflowId) return
     navigate(item.page)
+    // On narrow viewports, dismiss the drawer after selecting a destination.
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+      setSidebarOpen(false)
+    }
   }
 
   return (
@@ -140,7 +145,10 @@ export function Sidebar() {
       initial={false}
       animate={{ width: sidebarOpen ? 260 : 68 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
-      className="fixed left-0 top-0 bottom-0 z-40 flex flex-none flex-col overflow-hidden border-r border-slate-200 bg-white shadow-[0_8px_30px_-18px_rgba(15,23,42,0.28)]"
+      className={cn(
+        'fixed left-0 top-0 bottom-0 z-40 flex flex-none flex-col overflow-hidden border-r border-slate-200 bg-white shadow-[0_8px_30px_-18px_rgba(15,23,42,0.28)] transition-transform duration-200 lg:translate-x-0',
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      )}
       aria-label="Primary navigation"
       data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}
     >
