@@ -154,7 +154,7 @@ export async function completeAgentDesk(params: {
  * completed desks. Called from the GET /virtual-office route so the
  * UI can render agent desks alongside human desks.
  */
-export async function listAgentDesks(orgId: string, officeId: string): Promise<AgentDesk[]> {
+export async function listAgentDesks(orgId: string, officeId: string, onError?: () => void): Promise<AgentDesk[]> {
   const { data, error } = await supabaseAdmin
     .from(TABLES.virtual_office_agent_desks)
     .select(AGENT_DESK_SELECT)
@@ -164,6 +164,7 @@ export async function listAgentDesks(orgId: string, officeId: string): Promise<A
     .order('position_x', { ascending: true })
   if (error) {
     logger.error({ error, orgId, officeId }, 'Failed to list agent desks')
+    onError?.()
     return []
   }
   return (data || []).map(rowToAgentDesk)

@@ -175,11 +175,11 @@ describe('GET /api/v1/virtual-office — agent desks integration', () => {
 
   it('calls listAgentDesks after loading human desks', () => {
     const src = source()
-    expect(src).toContain('const agentDesks = await listAgentDesks(ctx.orgId, office.id)')
+    expect(src).toContain('const agentDesks = await listAgentDesks(ctx.orgId, office.id, () => { agentDesksUnavailable = true })')
   })
 
   it('returns agentDesks in the response alongside desks', () => {
-    expect(source()).toContain('return ok({ office, desks, agentDesks })')
+    expect(source()).toContain('return ok({ office, desks, agentDesks, agentDesksUnavailable })')
   })
 })
 

@@ -30,6 +30,7 @@ type OfficeResponse = {
   office: { id: string; org_id: string; name: string }
   desks: Desk[]
   agentDesks?: AgentDeskData[]
+  agentDesksUnavailable?: boolean
 }
 
 /** A desk being dragged with a mouse, finger or pen. */
@@ -43,6 +44,7 @@ export default function VirtualOfficePage() {
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
   const [agentDesks, setAgentDesks] = useState<AgentDeskData[]>([])
+  const [agentDesksUnavailable, setAgentDesksUnavailable] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<string | null>(null)
   const [drag, setDrag] = useState<DragState | null>(null)
@@ -54,6 +56,7 @@ export default function VirtualOfficePage() {
     setOffice(result.data.office)
     setDesks(result.data.desks)
     setAgentDesks(result.data.agentDesks || [])
+    setAgentDesksUnavailable(Boolean(result.data.agentDesksUnavailable))
   }, [])
 
   useEffect(() => {
@@ -191,6 +194,7 @@ export default function VirtualOfficePage() {
       </header>
       <main className="flex-1 overflow-auto p-6">
         <ApprovalDeskBanner />
+        {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
         <div className="mb-5 flex items-center justify-between gap-3">
           <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag a desk by its handle, or focus the handle and use the arrow keys. Agent desks show live AI runs.</p></div>
           <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>

@@ -118,3 +118,13 @@ describe('office pack install', () => {
     expect(r).toContain('result.failed.length > 0')
   })
 })
+
+describe('virtual office agent desk read failures', () => {
+  test('a failed agent desk read is flagged to the page instead of looking like no agents', () => {
+    expect(src('src/services/virtual-office-agent-desks.ts')).toContain('onError?.()')
+    expect(src('src/app/api/v1/virtual-office/route.ts')).toContain('ok({ office, desks, agentDesks, agentDesksUnavailable })')
+    const page = src('src/components/virtual-office/virtual-office-page.tsx')
+    expect(page).toContain('agentDesksUnavailable')
+    expect(page).toContain('Live agent desks could not be loaded')
+  })
+})

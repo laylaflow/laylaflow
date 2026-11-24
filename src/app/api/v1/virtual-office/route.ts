@@ -68,9 +68,11 @@ const handlers = createHandlers({
 
       // Load agent desks alongside human desks so the UI can render
       // active AI agent runs on the same grid.
-      const agentDesks = await listAgentDesks(ctx.orgId, office.id)
+      // A failed agent-desk read must not look like "no agents": flag it so the page can say so.
+      let agentDesksUnavailable = false
+      const agentDesks = await listAgentDesks(ctx.orgId, office.id, () => { agentDesksUnavailable = true })
 
-      return ok({ office, desks, agentDesks })
+      return ok({ office, desks, agentDesks, agentDesksUnavailable })
     } catch (error) {
       logger.error({ error, orgId: ctx.orgId }, 'Failed to load virtual office')
       return serverError('Failed to load virtual office')
