@@ -136,3 +136,14 @@ describe('HTTP node request body', () => {
     expect(s).toContain("key.toLowerCase() === 'content-type'")
   })
 })
+
+describe('Bluesky login', () => {
+  test('a handle and app password open a session; text creates a plain post', () => {
+    const s = src('src/services/connectors/bluesky.ts')
+    expect(s).toContain('com.atproto.server.createSession')
+    expect(s).toContain('async function bluesky_session')
+    expect(s).toContain("collection: 'app.bsky.feed.post'")
+    expect(s.match(/await bluesky_session\(ctx\)/g)?.length).toBe(3)
+    expect(s).not.toContain("if (!token) return { data: null, error: 'Bluesky API key is required' }")
+  })
+})
