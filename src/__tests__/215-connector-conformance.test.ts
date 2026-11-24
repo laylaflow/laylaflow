@@ -42,7 +42,13 @@ const manifestByKey = new Map(manifests.map(m => [m.key, m]))
 // Registry modules that are companions of a key whose probe lives on another
 // registry module — none today (slack-extra/openai-extra got probes), but the
 // exemption documents the multi-module-per-key mechanism.
-const TEST_CONNECTION_EXEMPT = new Set<string>([])
+// Supplementary '<provider>_extra' modules add operations to a provider whose base
+// module already probes the credentials, and the generic transport modules have no
+// provider credentials to probe. Everything else must implement testConnection.
+const TEST_CONNECTION_EXEMPT = new Set<string>([
+  'api_proxy', 'http_poller', 'webhook_sender',
+])
+const isSupplementaryKey = (key: string) => key.endsWith('_extra')
 
 // Registry modules with their own bounded response reader (S3 returns XML and
 // signed-URL bodies that readBoundedJson cannot parse).
@@ -102,7 +108,7 @@ describe('connector registry invariants', () => {
   })
 
   it('every registry module implements testConnection', () => {
-    const missing = connectors.filter(c => !c.testConnection && !TEST_CONNECTION_EXEMPT.has(c.key))
+    const missing = connectors.filter(c => !c.testConnection && !TEST_CONNECTION_EXEMPT.has(c.key) && !isSupplementaryKey(c.key))
     expect(missing.map(c => c.key)).toEqual([])
   })
 })
