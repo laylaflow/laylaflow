@@ -89,7 +89,15 @@ const flutterwaveConnector: ConnectorDefinition = {
         const id = String(input.transaction_id || '')
         if (!id) return { data: null, error: 'transaction_id is required' }
         const body: Record<string, unknown> = {}
-        if (input.amount) body.amount = Number(input.amount)
+        if (input.amount !== undefined && input.amount !== null && input.amount !== '') {
+          const amount = Number(input.amount)
+          // Flutterwave v3 documents refund amount as a positive int32 in
+          // the transaction currency's smallest unit.
+          if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 2_147_483_647) {
+            return { data: null, error: 'amount must be a positive 32-bit integer in the currency minor unit' }
+          }
+          body.amount = amount
+        }
         if (input.comments) body.comments = String(input.comments)
 
         try {
