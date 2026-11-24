@@ -17,6 +17,7 @@
     "check:routes": "node scripts/check-route-guards.mjs",
     "verifyProduction": "node scripts/verify-production.mjs",
     "e2e": "node scripts/e2e-smoke.mjs",
+    "smoke:live": "node scripts/live-smoke.mjs",
     "test:browser:agent-ui": "node scripts/test-browser-agent-ui.mjs",
     "openapi:generate": "node scripts/generate-openapi.mjs",
     "matrix:generate": "bun scripts/generate-connector-matrix.ts",
