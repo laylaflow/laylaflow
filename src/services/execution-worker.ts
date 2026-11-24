@@ -578,7 +578,7 @@ async function recoverPendingExecutions(): Promise<void> {
         }
         // An attached reservation normally has both values. An unattached one
         // has only reservation_token; map either value to the owning execution.
-        for (const candidate of [row.execution_id, row.reservation_token]) {
+        for (const candidate of new Set([row.execution_id, row.reservation_token])) {
           if (typeof candidate !== 'string' || !candidate) continue
           if (webhookDeliveryByExecution.has(candidate)) {
             ambiguousWebhookDeliveryIds.add(candidate)

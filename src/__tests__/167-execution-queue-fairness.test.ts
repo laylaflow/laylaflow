@@ -297,6 +297,7 @@ describe('recovery loop bounded republish (source contract)', () => {
     expect(recoverySlice).toContain(".in('execution_id', webhookRecoveryIds)")
     expect(recoverySlice).toContain(".in('reservation_token', webhookRecoveryIds)")
     expect(recoverySlice).toContain('reservation_token')
+    expect(recoverySlice).toContain('new Set([row.execution_id, row.reservation_token])')
     expect(recoverySlice).toContain('webhookDeliveryLookupFailed')
     expect(recoverySlice).toContain("delivery.status !== 'queued'")
     expect(recoverySlice).toContain('ambiguousWebhookDeliveryIds')
