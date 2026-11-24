@@ -48,7 +48,7 @@ const googleSheetsConnector: ConnectorDefinition = {
         if (sheet.error) return { data: null, error: sheet.error }
         if (major_dimension !== undefined && major_dimension !== 'ROWS' && major_dimension !== 'COLUMNS') return { data: null, error: 'major_dimension must be ROWS or COLUMNS' }
 
-        const params = new URLSearchParams({ range: String(range) })
+        const params = new URLSearchParams()
         if (major_dimension) params.set('majorDimension', String(major_dimension))
 
         try {
@@ -89,7 +89,6 @@ const googleSheetsConnector: ConnectorDefinition = {
         const params = new URLSearchParams({
           valueInputOption: 'USER_ENTERED',
           insertDataOption: String(insert_data_option || 'INSERT_ROWS'),
-          ...(range ? { range: String(range) } : {}),
         })
 
         try {
