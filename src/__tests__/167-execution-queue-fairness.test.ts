@@ -293,6 +293,7 @@ describe('worker claim path ceiling wiring (source contract)', () => {
 describe('recovery loop bounded republish (source contract)', () => {
   test('the scan reads the webhook source identity for reservation-aware recovery', () => {
     expect(recoverySlice).toContain('source_webhook_id')
+    expect(recoverySlice).toContain("source_webhook_id, status')")
     expect(recoverySlice).toContain(".from('webhook_deliveries')")
     expect(recoverySlice).toContain(".in('execution_id', webhookRecoveryIds)")
     expect(recoverySlice).toContain(".in('reservation_token', webhookRecoveryIds)")

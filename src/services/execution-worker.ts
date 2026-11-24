@@ -523,7 +523,7 @@ async function recoverPendingExecutions(): Promise<void> {
   const cutoff = new Date(Date.now() - PENDING_EXECUTION_RECOVERY_MIN_AGE_MS).toISOString()
   const { data, error } = await supabaseAdmin
     .from(TABLES.executions)
-    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms, queue_republish_count, queue_deferred_at, source_webhook_id')
+    .select('id, workflow_id, project_id, created_by, triggered_by, trigger_data, timeout_ms, queue_republish_count, queue_deferred_at, source_webhook_id, status')
     .eq('status', 'pending')
     .lt('created_at', cutoff)
     .order('created_at', { ascending: true })
