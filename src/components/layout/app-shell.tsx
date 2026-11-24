@@ -185,8 +185,9 @@ export default function AppShell() {
     )
   }
 
-  // Auth pages and the existing unauthenticated entry flow remain unchanged.
-  if (!isAuthenticated || isAuth) {
+  // Unauthenticated visitors requesting protected workspace pages stay on sign-in.
+  // Auth routes are rendered separately below, whether or not a session exists.
+  if (!isAuthenticated && !isAuth) {
     return (
       <div className="min-h-screen bg-slate-50">
         <LoginPage />
