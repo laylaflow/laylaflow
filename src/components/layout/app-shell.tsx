@@ -185,8 +185,19 @@ export default function AppShell() {
     )
   }
 
-  // Not authenticated — show auth pages
-  if (!isAuthenticated || isAuth) {
+  // Never render protected workspaces outside the authenticated application shell.
+  // A stale dashboard route can survive a session transition; unauthenticated users
+  // must be sent to login rather than seeing a shell-less dashboard.
+  if (!isAuthenticated && !isAuth) {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <LoginPage />
+      </div>
+    )
+  }
+
+  // Auth pages intentionally remain outside the signed-in application shell.
+  if (isAuth) {
     return (
       <div className="min-h-screen bg-slate-50">
         <AnimatePresence mode="wait">

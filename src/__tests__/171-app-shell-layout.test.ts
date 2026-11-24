@@ -15,6 +15,13 @@ describe('shared application workspace layout', () => {
     expect(appShell).toContain('overflow-x-hidden')
   })
 
+  test('never renders a protected dashboard through the unauthenticated branch', () => {
+    expect(appShell).toContain('if (!isAuthenticated && !isAuth)')
+    expect(appShell).toContain('<LoginPage />')
+    expect(appShell).toContain('if (isAuth)')
+    expect(appShell).not.toContain('if (!isAuthenticated || isAuth)')
+  })
+
   test('exposes an accessible persistent sidebar with grouped navigation', () => {
     expect(sidebar).toContain('aria-label="Primary navigation"')
     expect(sidebar).toContain("data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}")
