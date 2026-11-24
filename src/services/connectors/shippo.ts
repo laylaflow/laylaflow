@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -90,6 +91,15 @@ const shippoConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_shipments` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await shippoConnector.operations.list_shipments.execute(ctx, {})
+      if (result.error) { recordProbeFailure('shippo', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('shippo', probeError); return false }
   },
 }
 

@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -90,6 +91,15 @@ const taxjarConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_orders` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await taxjarConnector.operations.list_orders.execute(ctx, {})
+      if (result.error) { recordProbeFailure('taxjar', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('taxjar', probeError); return false }
   },
 }
 

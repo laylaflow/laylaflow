@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -88,6 +89,15 @@ const printifyConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_shops` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await printifyConnector.operations.list_shops.execute(ctx, {})
+      if (result.error) { recordProbeFailure('printify', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('printify', probeError); return false }
   },
 }
 

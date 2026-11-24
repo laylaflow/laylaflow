@@ -1,4 +1,5 @@
 import { fetchToPublicHost } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -102,6 +103,15 @@ const jenkinsConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_jobs` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await jenkinsConnector.operations.list_jobs.execute(ctx, {})
+      if (result.error) { recordProbeFailure('jenkins', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('jenkins', probeError); return false }
   },
 }
 

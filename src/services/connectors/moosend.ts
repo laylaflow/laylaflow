@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -96,6 +97,15 @@ const moosendConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_mailing_lists` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await moosendConnector.operations.list_mailing_lists.execute(ctx, {})
+      if (result.error) { recordProbeFailure('moosend', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('moosend', probeError); return false }
   },
 }
 

@@ -1,4 +1,5 @@
 import { fetchToPublicHost } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -94,6 +95,15 @@ const deputyConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_employees` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await deputyConnector.operations.list_employees.execute(ctx, {})
+      if (result.error) { recordProbeFailure('deputy', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('deputy', probeError); return false }
   },
 }
 
