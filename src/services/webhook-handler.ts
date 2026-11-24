@@ -476,15 +476,18 @@ export async function handleIncomingWebhook(
         : signatureType === 'github' || signatureType === 'shopify'
           ? (payloadEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))
           : (payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
-    const idempotencyKey = payloadDeliveryKey
+    const rawIdempotencyKey = payloadDeliveryKey
       || (verifiedSignature ? `sig:${verifiedSignature}` : null)
+    // Keep provider-native identities unchanged when they fit the ledger contract.
+    // Long but valid provider event IDs (for example Calendly URIs) are represented
+    // by a deterministic digest instead of rejecting a legitimate delivery.
+    const idempotencyKey = rawIdempotencyKey && rawIdempotencyKey.length > 200
+      ? `sha256:${crypto.createHash('sha256').update(rawIdempotencyKey).digest('hex')}`
+      : rawIdempotencyKey
     let executionId = `exec-${crypto.randomUUID()}`
     let deliveryReserved = false
     let deliveryAttached = false
     if (idempotencyKey) {
-      if (idempotencyKey.length > 200) {
-        return { success: false, message: 'Idempotency key too long', statusCode: 400 }
-      }
       const { data: reservation, error: reserveError } = await supabaseAdmin.rpc('reserve_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
       if (reserveError || !reservation || typeof reservation !== 'object') {
         logger.error({ reserveError, webhookId: webhook.id }, 'Failed to reserve webhook delivery')

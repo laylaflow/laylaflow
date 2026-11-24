@@ -547,6 +547,21 @@ describe('handleIncomingWebhook replay protection', () => {
     expect(attaches).toBe(2)
   })
 
+
+  it('hashes oversized authenticated event identities instead of rejecting valid provider deliveries', async () => {
+    const longEventId = 'provider-event-' + 'x'.repeat(512)
+    const payload = JSON.stringify({ id: longEventId, type: 'custom.event' })
+    const ts = nowSec()
+    const signature = sign(ts, payload)
+    const result = await handleIncomingWebhook('replay-hook', payload, headers(ts, signature))
+    const expectedKey = 'sha256:' + crypto.createHash('sha256').update(longEventId).digest('hex')
+
+    expect(result.statusCode).toBe(200)
+    expect(result.executionId).toBeDefined()
+    expect(reserveKeys).toEqual([expectedKey])
+    expect(expectedKey.length).toBeLessThanOrEqual(200)
+  })
+
   it('rejects legacy body-only signatures by default and accepts them only with explicit opt-out', async () => {
     const legacy = crypto.createHmac('sha256', secret).update(body).digest('hex')
     const h = () => new Headers({ 'x-webhook-signature': legacy })
