@@ -172,6 +172,14 @@ export default function AppShell() {
   const currentPage = useAppStore(s => s.currentPage)
   const sidebarOpen = useAppStore(s => s.sidebarOpen)
 
+  // Keep the desktop navigation expanded by default, but start mobile users
+  // with the drawer closed so it never obscures the first dashboard view.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
+      useAppStore.getState().setSidebarOpen(false)
+    }
+  }, [])
+
   const isAuth = AUTH_PAGES.includes(currentPage)
   const isCanvas = CANVAS_PAGES.includes(currentPage)
 
