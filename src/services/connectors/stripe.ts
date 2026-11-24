@@ -141,9 +141,20 @@ const stripeConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Stripe API key is required' }
 
         const { amount, currency = 'usd', customer_id, payment_method_types, metadata } = input
+        const amountMinor = Number(amount)
+        const currencyCode = String(currency).toLowerCase()
+        if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+          return { data: null, error: 'amount must be a positive integer in the currency minor unit' }
+        }
+        if (!/^[a-z]{3}$/.test(currencyCode)) {
+          return { data: null, error: 'currency must be a three-letter ISO currency code' }
+        }
+        if (payment_method_types !== undefined && (!Array.isArray(payment_method_types) || payment_method_types.length === 0 || payment_method_types.some(x => typeof x !== 'string' || !/^[a-z_]+$/.test(x)))) {
+          return { data: null, error: 'payment_method_types must be a non-empty array of valid method names' }
+        }
         const body: Record<string, unknown> = {
-          amount: Number(amount),
-          currency: String(currency),
+          amount: amountMinor,
+          currency: currencyCode,
           payment_method_types: Array.isArray(payment_method_types) ? payment_method_types : ['card'],
         }
         if (customer_id) body.customer = String(customer_id)
