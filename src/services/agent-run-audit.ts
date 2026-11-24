@@ -63,7 +63,8 @@ export async function startAgentRunAudit(params: {
       .eq('user_id', params.userId)
       .eq('status', 'active')
       .maybeSingle()
-    if (memberRow) {
+    // Delegated child runs show up in the agent tree panel, not as desks of their own.
+    if (memberRow && !params.parentRunId) {
       await provisionAgentDesk({
         orgId: params.orgId,
         agentRunId: params.runId,
@@ -174,7 +175,8 @@ export async function finishAgentRunAudit(params: {
     await completeAgentDesk({
       orgId: params.orgId,
       agentRunId: params.runId,
-      status: params.status,
+      // A late completion fenced out by recovery or cancellation must not show the desk as completed.
+      status: committed ? params.status : 'failed',
       toolCalls: Math.max(0, Math.min(20, Math.trunc(params.toolCount || 0))),
       totalTokens: Math.max(0, Math.trunc(params.totalTokens || 0)),
       childCount,

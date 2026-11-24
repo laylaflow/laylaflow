@@ -25,6 +25,7 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { ensureVirtualOffice } from '@/lib/virtual-office'
 
 export interface AgentDesk {
   id: string
@@ -71,14 +72,26 @@ export async function provisionAgentDesk(params: {
   model: string
   provider: string
 }): Promise<ProvisionResult> {
+  const callRpc = () => supabaseAdmin.rpc('provision_agent_desk', {
+    p_org_id: params.orgId,
+    p_agent_run_id: params.agentRunId,
+    p_member_id: params.memberId,
+    p_model: params.model,
+    p_provider: params.provider,
+  })
   try {
-    const { data, error } = await supabaseAdmin.rpc('provision_agent_desk', {
-      p_org_id: params.orgId,
-      p_agent_run_id: params.agentRunId,
-      p_member_id: params.memberId,
-      p_model: params.model,
-      p_provider: params.provider,
-    })
+    let { data, error } = await callRpc()
+    // P0002: the office or the member's human desk does not exist yet (nobody opened the
+    // office page since the org or member was created). Create both, then retry once.
+    if (error && error.code === 'P0002') {
+      const office = await ensureVirtualOffice(supabaseAdmin, params.orgId)
+      const { error: ensureError } = await supabaseAdmin.rpc('ensure_virtual_office_desks', { p_org_id: params.orgId })
+      if (ensureError) {
+        logger.error({ error: ensureError, orgId: params.orgId, officeId: office.id }, 'Failed to provision human desks for agent desk')
+        return { ok: false, error: 'Failed to provision agent desk' }
+      }
+      ;({ data, error } = await callRpc())
+    }
     if (error) {
       logger.error({ error, ...params }, 'Failed to provision agent desk')
       return { ok: false, error: 'Failed to provision agent desk' }
