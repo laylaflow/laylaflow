@@ -238,10 +238,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       const { session, user: _authUser } = json.data
       setTokens(session.access_token)
 
-      // Fetch user profile, org, members
+      // Do not report a successful sign-in until the authenticated workspace
+      // has actually been hydrated. restoreSession handles profile/org loading.
       await get().restoreSession()
+      const authenticated = get().isAuthenticated
       set({ isLoading: false })
-      return true
+      return authenticated
     } catch {
       set({ isLoading: false })
       return false
