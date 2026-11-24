@@ -222,7 +222,10 @@ const shopifyConnector: ConnectorDefinition = {
           },
           notify_customer: true,
         }
-        if (Array.isArray(input.line_items) && input.line_items.length > 0) {
+        if (input.line_items !== undefined) {
+          if (!Array.isArray(input.line_items) || input.line_items.length === 0) {
+            return { data: null, error: 'line_items must be a non-empty array when provided' }
+          }
           const fulfillmentOrderLineItems: Array<{ id: number; quantity: number }> = []
           for (const item of input.line_items) {
             if (!item || typeof item !== 'object' || Array.isArray(item)) {
