@@ -10,12 +10,12 @@ import { recordProbeFailure } from './probe-diagnostics'
 /**
  * Shopify connector — uses the Admin REST API with an access token issued by a
  * Shopify App (Custom App or OAuth). Auth: the `X-Shopify-Access-Token` header.
- * The shop myshopify domain is passed as `shop` in the input (or auth.shop) so
+ * The shop myshopify domain is stored on the credential as `shop` so
  * the same credential can serve a single shop. API:
  * https://shopify.dev/docs/api/admin-rest
  *
  * Only operations that the 150-template library needs are wired: get_order,
- * update_order (tags and fulfillment status), list_orders, get_product,
+ * update_order_tags, list_orders, get_product,
  * update_product (inventory), and create_fulfillment. Each writes data only
  * against the user's own shop; no public webhooks are subscribed here (the
  * existing webhook_trigger node is the right way to receive Shopify webhooks).
