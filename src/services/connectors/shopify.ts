@@ -197,37 +197,54 @@ const SHOPIFY_API_VERSION = '2026-10'\n\nconst shopifyConnector: ConnectorDefini
     },
     create_fulfillment: {
       name: 'Create Fulfillment',
-      description: 'Mark line items on a Shopify order as fulfilled with a tracking number. Writes data: put a Human Approval step before this in the workflow.',
+      description: 'Create a fulfillment for a Shopify fulfillment order with tracking details. Writes data: put a Human Approval step before this in the workflow.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const { token, shop } = shopifyAuth(ctx)
         if (!token) return { data: null, error: 'Shopify Admin API access token is required' }
         if (!shop) return { data: null, error: 'Shop domain (shop) is required' }
-        const orderId = String(input.order_id || '')
-        const trackingNumber = String(input.tracking_number || '')
-        const trackingUrl = String(input.tracking_url || '')
-        const trackingCompany = String(input.tracking_company || '')
-        const lineItems = input.line_items
-        if (!orderId) return { data: null, error: 'order_id is required' }
+        const fulfillmentOrderId = Number(input.fulfillment_order_id)
+        const trackingNumber = String(input.tracking_number || '').trim()
+        const trackingUrl = String(input.tracking_url || '').trim()
+        const trackingCompany = String(input.tracking_company || '').trim()
+        if (!Number.isSafeInteger(fulfillmentOrderId) || fulfillmentOrderId <= 0) {
+          return { data: null, error: 'fulfillment_order_id (a positive integer) is required' }
+        }
         if (!trackingNumber) return { data: null, error: 'tracking_number is required' }
 
-        const body: Record<string, unknown> = {
-          fulfillment: {
-            order_id: Number(orderId),
-            tracking_number: trackingNumber,
-            tracking_urls: trackingUrl ? [trackingUrl] : [],
-            tracking_company: trackingCompany,
-            notify_customer: true,
+        const fulfillment: Record<string, unknown> = {
+          line_items_by_fulfillment_order: [{ fulfillment_order_id: fulfillmentOrderId }],
+          tracking_info: {
+            number: trackingNumber,
+            ...(trackingUrl ? { url: trackingUrl } : {}),
+            ...(trackingCompany ? { company: trackingCompany } : {}),
           },
+          notify_customer: true,
         }
-        if (Array.isArray(lineItems)) {
-          (body.fulfillment as Record<string, unknown>).line_items = lineItems
+        if (Array.isArray(input.line_items) && input.line_items.length > 0) {
+          const fulfillmentOrderLineItems: Array<{ id: number; quantity: number }> = []
+          for (const item of input.line_items) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) {
+              return { data: null, error: 'line_items must contain objects with positive id and quantity values' }
+            }
+            const row = item as Record<string, unknown>
+            const id = Number(row.id)
+            const quantity = Number(row.quantity)
+            if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(quantity) || quantity <= 0) {
+              return { data: null, error: 'Each line item requires a positive integer id and quantity' }
+            }
+            fulfillmentOrderLineItems.push({ id, quantity })
+          }
+          fulfillment.line_items_by_fulfillment_order = [{
+            fulfillment_order_id: fulfillmentOrderId,
+            fulfillment_order_line_items: fulfillmentOrderLineItems,
+          }]
         }
 
         try {
-          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/orders/${encodeURIComponent(orderId)}/fulfillments.json`, {
+          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/fulfillments.json`, {
             method: 'POST',
             headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(body),
+            body: JSON.stringify({ fulfillment }),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
