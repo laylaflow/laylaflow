@@ -147,3 +147,17 @@ describe('Bluesky login', () => {
     expect(s).not.toContain("if (!token) return { data: null, error: 'Bluesky API key is required' }")
   })
 })
+
+describe('OpenAI sampling parameters', () => {
+  test('gpt-5 and o-series models get max_completion_tokens and no temperature', async () => {
+    const { openAiSamplingParams } = await import('../services/node-executors/shared')
+    expect(openAiSamplingParams('gpt-5', 100, 0.7)).toEqual({ max_completion_tokens: 100 })
+    expect(openAiSamplingParams('o3-mini', 100, 0.7)).toEqual({ max_completion_tokens: 100 })
+    expect(openAiSamplingParams('gpt-4o', 100, 0.7)).toEqual({ max_tokens: 100, temperature: 0.7 })
+    expect(openAiSamplingParams('gpt-4o-mini', 100, 0.2)).toEqual({ max_tokens: 100, temperature: 0.2 })
+  })
+  test('both OpenAI call sites use the helper', () => {
+    const ai = src('src/services/node-executors/ai.ts')
+    expect(ai.match(/openAiSamplingParams\(/g)?.length).toBe(2)
+  })
+})
