@@ -349,13 +349,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         emailVerified: typeof profile.email_verified === 'boolean' ? profile.email_verified : null,
       }
 
-      // Fetch org
-      const orgRes = await api.get(`/api/v1/organizations/${user.orgId}`)
-      const org = orgRes.success ? (orgRes.data as Organization) : null
+      // The organization and member list are secondary. A failure loading either must not sign a
+      // user with a valid profile out of the app, so each falls back to empty.
+      let org: Organization | null = null
+      try {
+        const orgRes = await api.get(`/api/v1/organizations/${user.orgId}`)
+        org = orgRes.success ? (orgRes.data as Organization) : null
+      } catch { /* leave org null */ }
 
-      // Fetch members in parallel with data
-      const membersRes = await api.get<{ data: OrgMember[] }>('/api/v1/organizations/members?pageSize=100')
-      const members = (membersRes.success && membersRes.data ? membersRes.data.data : []) as OrgMember[]
+      let members: OrgMember[] = []
+      try {
+        const membersRes = await api.get<{ data: OrgMember[] }>('/api/v1/organizations/members?pageSize=100')
+        members = (membersRes.success && membersRes.data ? membersRes.data.data : []) as OrgMember[]
+      } catch { /* leave members empty */ }
 
       // The app starts on the login page. A restored session must leave it,
       // otherwise reloading while signed in shows the login form again.

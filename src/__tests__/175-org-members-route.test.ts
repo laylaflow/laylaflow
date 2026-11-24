@@ -18,6 +18,7 @@ const original = {
 const tables: Tables = {}
 const auth = { current: null as Awaited<ReturnType<typeof startSessionAuth>> | null }
 const rpcCalls: Array<{ name: string; args: Row }> = []
+const memberSelects: string[] = []
 const inviteEmails: string[] = []
 let updateRoleResult: { data: unknown; error: null | { message: string } } | undefined
 let removeResult: { data: unknown; error: null | { message: string } } | undefined
@@ -51,23 +52,35 @@ beforeAll(async () => {
     },
   })
   ;(supabaseAdmin as any).from = (table: string) => {
+    if (table === 'organization_members') {
+      const builder = fake.from(table)
+      const select = builder.select
+      builder.select = (fields?: unknown, opts?: unknown) => { memberSelects.push(String(fields)); return select(fields, opts) }
+      return builder
+    }
     if (table !== 'profiles') return fake.from(table)
     // profiles queries in this route: auth context (.eq id) and the invite
     // lookup (.ilike email). Both shapes are served here, nothing else.
     let idEq: string | null = null
     let emailLike: string | null = null
+    let idIn: string[] | null = null
     const lookup = () => {
       let rows = tables.profiles ?? []
       if (idEq !== null) rows = rows.filter(p => p.id === idEq)
+      if (idIn !== null) rows = rows.filter(p => idIn!.includes(String(p.id)))
       if (emailLike !== null) rows = rows.filter(p => String(p.email).toLowerCase() === emailLike)
       return { data: rows[0] ?? null, error: null }
     }
     const b: any = {
       select: () => b,
       eq: (field: string, value: unknown) => { if (field === 'id') idEq = String(value); return b },
+      in: (field: string, values: unknown[]) => { if (field === 'id') idIn = values.map(String); return b },
       ilike: (_field: string, value: string) => { emailLike = value.replace(/\\/g, '').toLowerCase(); return b },
       maybeSingle: () => Promise.resolve(lookup()),
-      then: (resolve: (v: unknown) => unknown, reject?: (r: unknown) => unknown) => Promise.resolve(lookup()).then(resolve, reject),
+      then: (resolve: (v: unknown) => unknown, reject?: (r: unknown) => unknown) => {
+        const result = idIn !== null ? { data: (tables.profiles ?? []).filter(p => idIn!.includes(String(p.id))), error: null } : lookup()
+        return Promise.resolve(result).then(resolve, reject)
+      },
     }
     return b
   }
@@ -90,6 +103,7 @@ beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
   Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [] })
   rpcCalls.length = 0
+  memberSelects.length = 0
   inviteEmails.length = 0
   updateRoleResult = undefined
   removeResult = undefined
@@ -162,6 +176,24 @@ describe('GET /api/v1/organizations/members', () => {
     const pending = byEmail.get('pending@example.com')!
     expect(pending.userId).toBeNull()
     expect(pending.status).toBe('invited')
+  })
+
+  // organization_members.user_id references auth.users, not profiles, so PostgREST has no
+  // relationship to embed. An embed made this route 500 on the real database and the sign-in
+  // then dropped the user back on the login page.
+  test('does not embed profiles through a foreign key; display names come from a separate profile read', async () => {
+    const token = await signIn('member')
+    seedOtherMember('admin', 'active', 'alice@example.com')
+    const aliceUser = tables.organization_members.find(r => r.email === 'alice@example.com')!.user_id as string
+    tables.profiles.push({ id: aliceUser, org_id: 'org-a', email: 'alice@example.com', display_name: 'Alice Ade', avatar_url: 'https://example.com/a.png' })
+    const res = await call('GET', token)
+    expect(res.status).toBe(200)
+    expect(memberSelects.length).toBeGreaterThan(0)
+    for (const select of memberSelects) expect(select).not.toContain('profiles')
+    const body = await res.json()
+    const alice = body.data.data.find((m: Row) => m.email === 'alice@example.com')
+    expect(alice.displayName).toBe('Alice Ade')
+    expect(alice.avatarUrl).toBe('https://example.com/a.png')
   })
 })
 

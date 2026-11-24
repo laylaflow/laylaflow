@@ -56,7 +56,7 @@ export async function getUserProfile(userId: string) {
 export async function getOrgMembersPage(orgId: string, page: number, pageSize: number) {
   const { data, error, count } = await supabaseAdmin
     .from(TABLES.organization_members)
-    .select('id, org_id, user_id, email, role, status, created_at, updated_at, invited_by, expires_at, profiles!organization_members_user_id_fkey(id, email, display_name, avatar_url)', { count: 'exact' })
+    .select('id, org_id, user_id, email, role, status, created_at, updated_at, invited_by, expires_at', { count: 'exact' })
     .eq('org_id', orgId)
     .order('created_at', { ascending: true })
     .range((page - 1) * pageSize, page * pageSize - 1)
@@ -68,11 +68,23 @@ export async function getOrgMembersPage(orgId: string, page: number, pageSize: n
     role: string
     status: string
     expires_at: string | null
-    profiles: Array<{ email: string | null; display_name: string | null; avatar_url: string | null }> | { email: string | null; display_name: string | null; avatar_url: string | null } | null
   }
+  type ProfileRow = { id: string; email: string | null; display_name: string | null; avatar_url: string | null }
   const rows = (data || []) as unknown as MemberRow[]
+  // organization_members.user_id points at auth.users, not profiles, so PostgREST cannot embed
+  // profiles through it. Read the profiles in a second query keyed by user id instead.
+  const userIds = [...new Set(rows.map(row => row.user_id).filter((id): id is string => !!id))]
+  const profilesById = new Map<string, ProfileRow>()
+  if (userIds.length > 0) {
+    const { data: profileRows, error: profileError } = await supabaseAdmin
+      .from(TABLES.profiles)
+      .select('id, email, display_name, avatar_url')
+      .in('id', userIds)
+    if (profileError) throw profileError
+    for (const row of (profileRows || []) as unknown as ProfileRow[]) profilesById.set(row.id, row)
+  }
   const members: OrgMember[] = rows.map((member) => {
-    const profile = Array.isArray(member.profiles) ? member.profiles[0] : member.profiles
+    const profile = member.user_id ? profilesById.get(member.user_id) : undefined
     const email = profile?.email || member.email || ''
     return {
       id: member.id,
