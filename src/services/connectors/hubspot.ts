@@ -150,7 +150,8 @@ const hubspotConnector: ConnectorDefinition = {
           }
           const paging = data.paging && typeof data.paging === 'object' ? data.paging as Record<string, unknown> : {}
           const next = paging.next && typeof paging.next === 'object' ? paging.next as Record<string, unknown> : {}
-          return { data: { deals: data.results, hasMore: typeof next.after !== 'undefined', nextCursor: typeof next.after === 'string' ? next.after : undefined } }
+          const nextCursor = typeof next.after === 'string' && next.after.length > 0 ? next.after : undefined
+          return { data: { deals: Array.isArray(data.results) ? data.results : [], hasMore: Boolean(nextCursor), nextCursor } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'HubSpot request failed' }
         }
