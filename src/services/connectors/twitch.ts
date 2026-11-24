@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -94,6 +95,15 @@ const twitchConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `get_user` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await twitchConnector.operations.get_user.execute(ctx, {})
+      if (result.error) { recordProbeFailure('twitch', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('twitch', probeError); return false }
   },
 }
 

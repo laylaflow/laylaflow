@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -88,6 +89,15 @@ const connecteamConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_users` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await connecteamConnector.operations.list_users.execute(ctx, {})
+      if (result.error) { recordProbeFailure('connecteam', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('connecteam', probeError); return false }
   },
 }
 

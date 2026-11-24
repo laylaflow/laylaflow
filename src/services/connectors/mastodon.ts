@@ -1,4 +1,5 @@
 import { fetchToPublicHost } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -102,6 +103,15 @@ const mastodonConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `get_account` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await mastodonConnector.operations.get_account.execute(ctx, {})
+      if (result.error) { recordProbeFailure('mastodon', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('mastodon', probeError); return false }
   },
 }
 

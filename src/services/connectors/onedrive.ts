@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -96,6 +97,15 @@ const onedriveConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_files` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await onedriveConnector.operations.list_files.execute(ctx, {})
+      if (result.error) { recordProbeFailure('onedrive', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('onedrive', probeError); return false }
   },
 }
 
