@@ -22,7 +22,7 @@ const salesforceConnector: ConnectorDefinition = {
 
         const { query, next_records_url } = input
         if (next_records_url !== undefined && next_records_url !== null && next_records_url !== '') {
-          if (typeof next_records_url !== 'string' || !/^\\/services\\/data\\/v59\\.0\\/query\\/[A-Za-z0-9-]+$/.test(next_records_url)) {
+          if (typeof next_records_url !== 'string' || !/^\/services\/data\/v59\.0\/query\/[A-Za-z0-9-]+$/.test(next_records_url)) {
             return { data: null, error: 'next_records_url must be a Salesforce query continuation path returned by a previous query' }
           }
         } else if (!query) {
@@ -56,7 +56,7 @@ const salesforceConnector: ConnectorDefinition = {
           const nextRecordsUrl = typeof data.nextRecordsUrl === 'string' && data.nextRecordsUrl
             ? data.nextRecordsUrl
             : undefined
-          if (!done && (!nextRecordsUrl || !/^\\/services\\/data\\/v59\\.0\\/query\\/[A-Za-z0-9-]+$/.test(nextRecordsUrl))) {
+          if (!done && (!nextRecordsUrl || !/^\/services\/data\/v59\.0\/query\/[A-Za-z0-9-]+$/.test(nextRecordsUrl))) {
             return { data: null, error: 'Salesforce returned an invalid query continuation URL' }
           }
           return {
