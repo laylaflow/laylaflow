@@ -125,15 +125,25 @@ export async function syncScheduleTriggerForWorkflow(params: {
 
   const { data: existing } = await supabaseAdmin
     .from(TABLES.workflow_schedules)
-    .select('id')
+    .select('id, cron, timezone, enabled, next_run_at')
     .eq('workflow_id', params.workflowId)
     .maybeSingle()
 
   if (existing && typeof existing === 'object' && existing.id) {
     const scheduleId = String(existing.id)
+    // Re-validating an unchanged, already-scheduled trigger must not push next_run_at
+    // forward: an overdue run waiting to be claimed would be silently skipped.
+    const row = existing as Record<string, unknown>
+    const unchanged = node.enabled
+      && row.enabled === true
+      && row.cron === node.cron
+      && row.timezone === node.timezone
+      && typeof row.next_run_at === 'string' && row.next_run_at.length > 0
+    const updatePayload: Record<string, unknown> = { ...payload }
+    if (unchanged) delete updatePayload.next_run_at
     const { error } = await supabaseAdmin
       .from(TABLES.workflow_schedules)
-      .update(payload)
+      .update(updatePayload)
       .eq('id', scheduleId)
     if (error) {
       logger.error({ error, workflowId: params.workflowId, scheduleId }, 'Failed to sync schedule trigger node')

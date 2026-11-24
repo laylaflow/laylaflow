@@ -42,3 +42,13 @@ describe('queue payloads for webhook and form triggers', () => {
     }
   })
 })
+
+describe('schedule trigger resync', () => {
+  test('re-validating an unchanged schedule keeps its pending next_run_at', () => {
+    const s = src('src/services/schedule-trigger-sync.ts')
+    expect(s).toContain(".select('id, cron, timezone, enabled, next_run_at')")
+    expect(s).toContain('if (unchanged) delete updatePayload.next_run_at')
+    expect(s).toContain('row.cron === node.cron')
+    expect(s).toContain('row.timezone === node.timezone')
+  })
+})
