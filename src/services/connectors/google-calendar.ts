@@ -20,6 +20,17 @@ const SEND_UPDATES = ['all', 'externalOnly', 'none']
 const CAL = 'https://www.googleapis.com/calendar/v3'
 const ISO_WITH_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
 
+function isValidIsoDateTime(value: string): boolean {
+  if (!ISO_WITH_OFFSET.test(value) || !Number.isFinite(Date.parse(value))) return false
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?(Z|[+-](\\d{2}):(\\d{2}))$/.exec(value)
+  if (!match) return false
+  const [, year, month, day, hour, minute, second = '0', , offsetHour = '0', offsetMinute = '0'] = match
+  const y = Number(year), m = Number(month), d = Number(day)
+  return m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate()
+    && Number(hour) <= 23 && Number(minute) <= 59 && Number(second) <= 59
+    && Number(offsetHour) <= 23 && Number(offsetMinute) <= 59
+}
+
 type CalResult = { ok: true; data: Record<string, unknown>; status: number } | { ok: false; response: ConnectorResponse }
 
 /** One Calendar API call; maps Google's error body to a readable message and the shared retry fields. */
