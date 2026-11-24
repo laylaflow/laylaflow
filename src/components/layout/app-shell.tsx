@@ -239,7 +239,7 @@ export default function AppShell() {
       )}
       <div className={cn(
         'flex-1 flex flex-col min-h-screen transition-all duration-300',
-        sidebarOpen ? 'lg:ml-[260px]' : 'ml-0 lg:ml-[68px]'
+        sidebarOpen ? 'ml-0 lg:ml-[260px]' : 'ml-0 lg:ml-[68px]'
       )}>
         <Header />
         <EmailVerificationBanner />

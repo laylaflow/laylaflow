@@ -914,7 +914,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   // Sidebar
-  sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  sidebarOpen: true,
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
   setSidebarOpen: (open: boolean) => set({ sidebarOpen: open }),
 

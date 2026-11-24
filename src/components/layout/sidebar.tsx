@@ -134,8 +134,7 @@ export function Sidebar() {
       initial={false}
       animate={{ width: sidebarOpen ? 260 : 68 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
-      className="fixed left-0 top-0 bottom-0 z-40 bg-white border-r border-slate-200 flex flex-col overflow-hidden
-                 max-lg:w-screen max-lg:shadow-2xl"
+      className="fixed left-0 top-0 bottom-0 z-40 bg-white border-r border-slate-200 flex flex-col overflow-hidden shadow-sm"
     >
       {/* Logo */}
       <div className={cn('flex items-center h-16 px-4 border-b border-slate-100 shrink-0', sidebarOpen ? 'gap-3' : 'justify-center')}>
