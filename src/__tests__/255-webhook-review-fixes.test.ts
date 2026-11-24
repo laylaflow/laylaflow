@@ -30,3 +30,15 @@ describe('webhook review fixes (source contracts)', () => {
     expect(s).toMatch(/async function sweepCycleOnce[\s\S]*runWebhookHealthMaintenance\(\)/)
   })
 })
+
+describe('queue payloads for webhook and form triggers', () => {
+  test('execution jobs never carry the raw trigger payload', () => {
+    for (const file of ['src/services/webhook-handler.ts', 'src/services/form-handler.ts']) {
+      const s = src(file)
+      const i = s.indexOf("enqueue('executions'")
+      expect(i).toBeGreaterThan(-1)
+      const call = s.slice(i, s.indexOf('{ jobId: executionId }', i)).replace(/\/\/.*$/gm, '')
+      expect(call).not.toContain('triggerData')
+    }
+  })
+})

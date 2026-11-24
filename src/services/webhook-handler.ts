@@ -587,7 +587,7 @@ export async function handleIncomingWebhook(
         workflowId,
         projectId,
         triggeredBy: 'webhook',
-        triggerData: safeBody,
+        // No triggerData: it is persisted on the execution row and the worker loads it from there.
         timeoutMs: 300000,
       }, { jobId: executionId })
     } catch (queueError) {

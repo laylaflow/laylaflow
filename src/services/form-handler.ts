@@ -108,8 +108,9 @@ export async function submitForm(path: string, ip: string, body: unknown): Promi
     })
     try {
       await enqueue('executions', {
+        // No triggerData: it is persisted on the execution row and the worker loads it from there.
         executionId, workflowId: loaded.workflowId, projectId: loaded.projectId, triggeredBy: 'form',
-        triggerData: checked.values, timeoutMs: 300000,
+        timeoutMs: 300000,
       }, { jobId: executionId })
     } catch (queueError) {
       logger.warn({ queueError, executionId }, 'Form execution persisted; queue recovery will publish it')
