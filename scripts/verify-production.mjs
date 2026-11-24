@@ -13,6 +13,14 @@ const actualSqlTests = fs.readdirSync(path.join(root, 'supabase/tests'))
   .sort()
 const duplicateRegisteredSqlTests = registeredSqlTests.filter((file, index) => registeredSqlTests.indexOf(file) !== index)
 if (duplicateRegisteredSqlTests.length) throw new Error('Disposable database SQL tests are registered more than once: ' + [...new Set(duplicateRegisteredSqlTests)].join(', '))
+const webhookReconciliationMigrationV159 = read('supabase/migrations/0159_webhook_reconciliation_invoker_security.sql')
+const webhookReconciliationSqlTestV159 = read('supabase/tests/0159_webhook_reconciliation_invoker_security.sql')
+for (const marker of ['SECURITY INVOKER', 'SET search_path = pg_catalog, public, pg_temp', 'FROM PUBLIC, anon, authenticated', 'TO service_role']) {
+  if (!webhookReconciliationMigrationV159.includes(marker)) throw new Error('Global webhook reconciliation security migration is missing ' + marker)
+}
+for (const marker of ['SECURITY INVOKER', 'search_path=pg_catalog, public, pg_temp', "has_table_privilege('service_role', 'public.webhook_deliveries', 'SELECT,UPDATE')"]) {
+  if (!webhookReconciliationSqlTestV159.includes(marker)) throw new Error('Global webhook reconciliation SQL security test is missing ' + marker)
+}
 const webhookReservationMigrationV158 = read('supabase/migrations/0158_webhook_reservation_reclaim_guard.sql')
 const webhookReservationSqlTestV158 = read('supabase/tests/0158_webhook_reservation_reclaim_guard.sql')
 for (const marker of [

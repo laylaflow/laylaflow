@@ -63,6 +63,7 @@ const sqlTests = [
   'supabase/tests/0152_paypal_managed_webhooks.sql',
   'supabase/tests/0153_paypal_webhook_environment.sql',
   'supabase/tests/0158_webhook_reservation_reclaim_guard.sql',
+  'supabase/tests/0159_webhook_reconciliation_invoker_security.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {
