@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -90,6 +91,23 @@ const avalaraConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // AvaTax answers /utilities/ping with 200 even for bad credentials; `authenticated` carries the verdict.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = avalara_token(ctx)
+    if (!token) { recordProbeFailure('avalara', 'Avalara API key is required'); return false }
+    try {
+      const response = await fetchWithoutRedirects(`${BASE}/api/v2/utilities/ping`, {
+        method: 'GET',
+        headers: avalara_headers(token),
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      if (!response.ok) { recordProbeFailure('avalara', `Avalara ping failed with HTTP ${response.status}`); return false }
+      const data = await readBoundedJson(response) as Record<string, unknown> | null
+      if (data?.authenticated !== true) { recordProbeFailure('avalara', 'Avalara rejected the credentials'); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('avalara', probeError); return false }
   },
 }
 
