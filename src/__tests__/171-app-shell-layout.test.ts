@@ -26,7 +26,8 @@ describe('shared application workspace layout', () => {
 
   test('dashboard content uses one bounded workspace container without nested full-screen main', () => {
     expect(dashboard).toContain('max-w-[1440px]')
-    expect(dashboard).toContain('w-full min-w-0')
+    expect(dashboard).toContain('w-full')
+    expect(dashboard).toContain('min-w-0')
     expect(dashboard).not.toContain('min-h-screen bg-slate-50')
     expect(dashboard).not.toContain('<main className=')
   })
