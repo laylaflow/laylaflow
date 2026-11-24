@@ -20,7 +20,9 @@ import { recordProbeFailure } from './probe-diagnostics'
  * against the user's own shop; no public webhooks are subscribed here (the
  * existing webhook_trigger node is the right way to receive Shopify webhooks).
  */
-const SHOPIFY_API_VERSION = '2026-10'\n\nconst shopifyConnector: ConnectorDefinition = {
+const SHOPIFY_API_VERSION = '2026-10'
+
+const shopifyConnector: ConnectorDefinition = {
   key: 'shopify',
   name: 'Shopify',
   operations: {
