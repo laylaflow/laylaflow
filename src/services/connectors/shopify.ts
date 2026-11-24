@@ -20,7 +20,7 @@ import { recordProbeFailure } from './probe-diagnostics'
  * against the user's own shop; no public webhooks are subscribed here (the
  * existing webhook_trigger node is the right way to receive Shopify webhooks).
  */
-const shopifyConnector: ConnectorDefinition = {
+const SHOPIFY_API_VERSION = '2026-10'\n\nconst shopifyConnector: ConnectorDefinition = {
   key: 'shopify',
   name: 'Shopify',
   operations: {
@@ -35,7 +35,7 @@ const shopifyConnector: ConnectorDefinition = {
         if (!orderId) return { data: null, error: 'order_id is required' }
 
         try {
-          const url = `https://${shop}/admin/api/2024-10/orders/${encodeURIComponent(orderId)}.json?fields=id,name,email,total_price,currency,financial_status,fulfillment_status,tags,line_items,customer`
+          const url = `https://${shop}/admin/api/${SHOPIFY_API_VERSION}/orders/${encodeURIComponent(orderId)}.json?fields=id,name,email,total_price,currency,financial_status,fulfillment_status,tags,line_items,customer`
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
             headers: { 'X-Shopify-Access-Token': token, Accept: 'application/json' },
@@ -65,7 +65,7 @@ const shopifyConnector: ConnectorDefinition = {
         if (input.financial_status) params.set('financial_status', String(input.financial_status))
 
         try {
-          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/2024-10/orders.json?${params.toString()}`, {
+          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/orders.json?${params.toString()}`, {
             method: 'GET',
             headers: { 'X-Shopify-Access-Token': token, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -94,7 +94,7 @@ const shopifyConnector: ConnectorDefinition = {
         if (!tags) return { data: null, error: 'tags is required' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/2024-10/orders/${encodeURIComponent(orderId)}.json`, {
+          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/orders/${encodeURIComponent(orderId)}.json`, {
             method: 'PUT',
             headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ order: { id: Number(orderId), tags } }),
@@ -122,7 +122,7 @@ const shopifyConnector: ConnectorDefinition = {
         if (!productId) return { data: null, error: 'product_id is required' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/2024-10/products/${encodeURIComponent(productId)}.json`, {
+          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/products/${encodeURIComponent(productId)}.json`, {
             method: 'GET',
             headers: { 'X-Shopify-Access-Token': token, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -148,7 +148,7 @@ const shopifyConnector: ConnectorDefinition = {
         const limit = clampPageSize(Number(input.limit || 25), { fallback: 25, max: 250 })
 
         try {
-          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/2024-10/products.json?limit=${limit}`, {
+          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/products.json?limit=${limit}`, {
             method: 'GET',
             headers: { 'X-Shopify-Access-Token': token, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -178,7 +178,7 @@ const shopifyConnector: ConnectorDefinition = {
         if (available === undefined || available === null || Number.isNaN(Number(available))) return { data: null, error: 'available (a non-negative integer) is required' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/2024-10/inventory_levels/set.json`, {
+          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/inventory_levels/set.json`, {
             method: 'POST',
             headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ location_id: Number(locationId), inventory_item_id: Number(inventoryItemId), available: Number(available) }),
@@ -224,7 +224,7 @@ const shopifyConnector: ConnectorDefinition = {
         }
 
         try {
-          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/2024-10/fulfillments.json`, {
+          const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/orders/${encodeURIComponent(orderId)}/fulfillments.json`, {
             method: 'POST',
             headers: { 'X-Shopify-Access-Token': token, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify(body),
@@ -248,7 +248,7 @@ const shopifyConnector: ConnectorDefinition = {
     try {
       // The shop endpoint returns the shop resource; a 200 means the access token
       // is valid for this shop. A 401/403 means the token is bad or wrong scope.
-      const response = await fetchWithoutRedirects(`https://${shop}/admin/api/2024-10/shop.json`, {
+      const response = await fetchWithoutRedirects(`https://${shop}/admin/api/${SHOPIFY_API_VERSION}/shop.json`, {
         headers: { 'X-Shopify-Access-Token': token, Accept: 'application/json' },
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
