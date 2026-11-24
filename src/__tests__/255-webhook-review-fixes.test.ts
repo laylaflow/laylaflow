@@ -80,3 +80,12 @@ describe('Bluesky and Splitwise endpoints', () => {
     expect(sw).not.toContain('`${BASE}/expenses`')
   })
 })
+
+describe('Figma token header', () => {
+  test('personal access tokens use X-Figma-Token; OAuth tokens use Bearer', () => {
+    const s = src('src/services/connectors/figma.ts')
+    expect(s).toContain("headers['X-Figma-Token'] = personalToken")
+    expect(s).toContain('headers.Authorization = `Bearer ${oauthToken}`')
+    expect(s).toContain('async testConnection')
+  })
+})

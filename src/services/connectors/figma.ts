@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -13,9 +14,16 @@ function figma_token(ctx: ConnectorContext): string {
   return String(ctx.auth.accessToken || ctx.auth.apiKey || '')
 }
 
-function figma_headers(token: string, json = false): Record<string, string> {
+// An OAuth access token goes in Authorization: Bearer; a personal access token
+// (stored as the API key) goes in X-Figma-Token. Bearer with a personal token is rejected.
+function figma_headers(ctx: ConnectorContext, json = false): Record<string, string> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
+  const oauthToken = String(ctx.auth.accessToken || '')
+  if (oauthToken) headers.Authorization = `Bearer ${oauthToken}`
+  else {
+    const personalToken = String(ctx.auth.apiKey || '')
+    if (personalToken) headers['X-Figma-Token'] = personalToken
+  }
   if (json) headers['Content-Type'] = 'application/json'
   return headers
 }
@@ -39,7 +47,7 @@ const figmaConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: figma_headers(figma_token(ctx)),
+            headers: figma_headers(ctx),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -58,7 +66,7 @@ const figmaConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: figma_headers(figma_token(ctx)),
+            headers: figma_headers(ctx),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -77,7 +85,7 @@ const figmaConnector: ConnectorDefinition = {
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
-            headers: figma_headers(figma_token(ctx)),
+            headers: figma_headers(ctx),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -88,6 +96,20 @@ const figmaConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const headers = figma_headers(ctx)
+    if (!headers.Authorization && !headers['X-Figma-Token']) { recordProbeFailure('figma', 'Figma token is required'); return false }
+    try {
+      const response = await fetchWithoutRedirects(`${BASE}/me`, {
+        method: 'GET',
+        headers,
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      if (!response.ok) { recordProbeFailure('figma', `Figma rejected the token (HTTP ${response.status})`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('figma', probeError); return false }
   },
 }
 
