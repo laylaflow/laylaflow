@@ -23,6 +23,14 @@ function requireSpreadsheetId(raw: unknown): { id?: string; error?: string } {
   return { id }
 }
 
+function isValueMatrix(value: unknown): value is (string | number | boolean | null)[][] {
+  return Array.isArray(value) && value.length > 0 && value.every(row =>
+    Array.isArray(row) && row.length > 0 && row.every(cell =>
+      cell === null || typeof cell === 'string' || typeof cell === 'number' || typeof cell === 'boolean',
+    ),
+  )
+}
+
 const googleSheetsConnector: ConnectorDefinition = {
   key: 'google_sheets',
   name: 'Google Sheets',
@@ -35,9 +43,10 @@ const googleSheetsConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
 
         const { spreadsheet_id, range, major_dimension } = input
-        if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+        if (typeof spreadsheet_id !== 'string' || !spreadsheet_id.trim() || typeof range !== 'string' || !range.trim()) return { data: null, error: 'spreadsheet_id and range are required' }
         const sheet = requireSpreadsheetId(spreadsheet_id)
         if (sheet.error) return { data: null, error: sheet.error }
+        if (major_dimension !== undefined && major_dimension !== 'ROWS' && major_dimension !== 'COLUMNS') return { data: null, error: 'major_dimension must be ROWS or COLUMNS' }
 
         const params = new URLSearchParams({ range: String(range) })
         if (major_dimension) params.set('majorDimension', String(major_dimension))
@@ -71,10 +80,11 @@ const googleSheetsConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
 
         const { spreadsheet_id, range, values, insert_data_option } = input
-        if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+        if (typeof spreadsheet_id !== 'string' || !spreadsheet_id.trim() || typeof range !== 'string' || !range.trim()) return { data: null, error: 'spreadsheet_id and range are required' }
         const sheet = requireSpreadsheetId(spreadsheet_id)
         if (sheet.error) return { data: null, error: sheet.error }
-        if (!values || !Array.isArray(values)) return { data: null, error: 'values array is required' }
+        if (!isValueMatrix(values)) return { data: null, error: 'values must be a non-empty two-dimensional array of string, number, boolean, or null cells' }
+        if (insert_data_option !== undefined && insert_data_option !== 'INSERT_ROWS' && insert_data_option !== 'OVERWRITE') return { data: null, error: 'insert_data_option must be INSERT_ROWS or OVERWRITE' }
 
         const params = new URLSearchParams({
           valueInputOption: 'USER_ENTERED',
@@ -112,9 +122,10 @@ const googleSheetsConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Google OAuth2 access token is required' }
 
         const { spreadsheet_id, range, values } = input
-        if (!spreadsheet_id || !range) return { data: null, error: 'spreadsheet_id and range are required' }
+        if (typeof spreadsheet_id !== 'string' || !spreadsheet_id.trim() || typeof range !== 'string' || !range.trim()) return { data: null, error: 'spreadsheet_id and range are required' }
         const sheet = requireSpreadsheetId(spreadsheet_id)
         if (sheet.error) return { data: null, error: sheet.error }
+        if (!isValueMatrix(values)) return { data: null, error: 'values must be a non-empty two-dimensional array of string, number, boolean, or null cells' }
 
         try {
           const response = await fetchWithoutRedirects(
