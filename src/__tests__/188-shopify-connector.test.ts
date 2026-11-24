@@ -151,20 +151,51 @@ describe('shopify connector operations', () => {
     expect(captured[0]?.body).toContain('"tags":"verified-dispatch"')
   })
 
-  it('create_fulfillment sends a POST with the tracking number and notify_customer=true', async () => {
+  it('create_fulfillment sends a POST to the documented endpoint with fulfillment-order payload', async () => {
     const captured: Call[] = []
     stubFetch(call => { captured.push(call); return { status: 201, json: { fulfillment: { id: 'f1', tracking_number: 'TRK123' } } } })
     const result = await shopifyConnector.operations.create_fulfillment.execute(
       ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
-      { order_id: '1001', tracking_number: 'TRK123', tracking_url: 'https://t.co/TRK123', tracking_company: 'UPS' },
+      { fulfillment_order_id: '2001', tracking_number: 'TRK123', tracking_url: 'https://t.co/TRK123', tracking_company: 'UPS' },
     )
     expect(result.error).toBeUndefined()
     expect(result.data).toEqual({ fulfillment: { id: 'f1', tracking_number: 'TRK123' } })
     expect(captured[0]?.method).toBe('POST')
-    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2026-10/orders/1001/fulfillments.json')
-    expect(captured[0]?.body).toContain('"tracking_number":"TRK123"')
-    expect(captured[0]?.body).toContain('"notify_customer":true')
-    expect(captured[0]?.body).toContain('"tracking_urls":["https://t.co/TRK123"]')
+    expect(captured[0]?.url).toBe('https://acme.myshopify.com/admin/api/2026-10/fulfillments.json')
+    const body = JSON.parse(captured[0]?.body || '{}')
+    expect(body.fulfillment.line_items_by_fulfillment_order).toEqual([{ fulfillment_order_id: 2001 }])
+    expect(body.fulfillment.tracking_info).toEqual({ number: 'TRK123', url: 'https://t.co/TRK123', company: 'UPS' })
+    expect(body.fulfillment.notify_customer).toBe(true)
+  })
+
+  it('create_fulfillment rejects missing or invalid fulfillment order IDs before network calls', async () => {
+    let called = false
+    globalThis.fetch = (async () => { called = true; return new Response('{}', { status: 200 }) }) as unknown as typeof fetch
+    const missing = await shopifyConnector.operations.create_fulfillment.execute(
+      ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
+      { tracking_number: 'TRK123' },
+    )
+    expect(missing.error).toBe('fulfillment_order_id (a positive integer) is required')
+    const invalid = await shopifyConnector.operations.create_fulfillment.execute(
+      ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
+      { fulfillment_order_id: 'bad', tracking_number: 'TRK123' },
+    )
+    expect(invalid.error).toBe('fulfillment_order_id (a positive integer) is required')
+    expect(called).toBe(false)
+  })
+
+  it('create_fulfillment maps selected line items to fulfillment-order line items', async () => {
+    const captured: Call[] = []
+    stubFetch(call => { captured.push(call); return { status: 201, json: { fulfillment: { id: 'f2' } } } })
+    await shopifyConnector.operations.create_fulfillment.execute(
+      ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
+      { fulfillment_order_id: 2001, tracking_number: 'TRK123', line_items: [{ id: 3001, quantity: 2 }] },
+    )
+    const body = JSON.parse(captured[0]?.body || '{}')
+    expect(body.fulfillment.line_items_by_fulfillment_order).toEqual([{
+      fulfillment_order_id: 2001,
+      fulfillment_order_line_items: [{ id: 3001, quantity: 2 }],
+    }])
   })
 
   it('update_product_inventory sends a POST to /inventory_levels/set.json with the right body', async () => {
