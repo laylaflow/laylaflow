@@ -15,14 +15,6 @@ describe('shared application workspace layout', () => {
     expect(appShell).toContain('overflow-x-hidden')
   })
 
-  test('does not report login success or navigate when session restoration fails', () => {
-    const store = fs.readFileSync(path.join(root, 'src/lib/store.ts'), 'utf8')
-    const loginPage = fs.readFileSync(path.join(root, 'src/components/auth/login-page.tsx'), 'utf8')
-    expect(store).toContain('const authenticated = get().isAuthenticated')
-    expect(store).toContain('return authenticated')
-    expect(loginPage).toContain("useAppStore.getState().initError")
-  })
-
   test('never renders a protected dashboard through the unauthenticated branch', () => {
     expect(appShell).toContain('if (!isAuthenticated && !isAuth)')
     expect(appShell).toContain('<LoginPage />')

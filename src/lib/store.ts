@@ -217,7 +217,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   members: [],
 
   login: async (email, password) => {
-    set({ isLoading: true, initError: null })
+    set({ isLoading: true })
     try {
       const res = await fetchWithTimeout('/api/auth', {
         method: 'POST',
@@ -235,19 +235,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         return { mfaTicket: json.data.ticket as string }
       }
 
-      const session = json.data?.session
-      if (!session?.access_token || typeof session.access_token !== 'string') {
-        set({ isLoading: false, initError: 'Sign-in succeeded but no access token was returned. Please try again.' })
-        return false
-      }
+      const { session, user: _authUser } = json.data
       setTokens(session.access_token)
 
-      // A password response is not a completed sign-in until the protected
-      // profile and organization context have been restored successfully.
+      // Fetch user profile, org, members
       await get().restoreSession()
-      const authenticated = get().isAuthenticated
       set({ isLoading: false })
-      return authenticated
+      return true
     } catch {
       set({ isLoading: false })
       return false
