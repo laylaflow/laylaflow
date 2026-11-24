@@ -94,7 +94,7 @@ export function Header() {
         <TooltipTrigger asChild>
           <Button
             size="sm"
-            className="bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 hidden sm:flex"
+            className="bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white shrink-0 hidden sm:flex"
             onClick={async () => {
               if (!selectedProjectId) { navigate('project'); return }
               const name = window.prompt('Workflow name', 'New Workflow')?.trim()
@@ -135,7 +135,7 @@ export function Header() {
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="shrink-0 gap-2 px-2">
             <Avatar className="h-8 w-8">
-              <AvatarFallback className="bg-emerald-100 text-emerald-700 text-sm font-semibold">
+              <AvatarFallback className="bg-violet-100 text-violet-700 text-sm font-semibold">
                 {user?.displayName?.charAt(0)?.toUpperCase() || 'U'}
               </AvatarFallback>
             </Avatar>
@@ -149,7 +149,7 @@ export function Header() {
             <div className="flex flex-col">
               <span className="font-medium">{user?.displayName || 'User'}</span>
               <span className="text-xs text-slate-500 font-normal">{user?.email}</span>
-              <Badge variant="outline" className="w-fit mt-1 text-xs border-emerald-200 text-emerald-700">
+              <Badge variant="outline" className="w-fit mt-1 text-xs border-violet-200 text-violet-700">
                 {org?.name} · {user?.role}
               </Badge>
             </div>

@@ -97,12 +97,12 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
         'flex items-center gap-3 rounded-lg text-sm font-medium transition-all duration-150 w-full',
         collapsed ? 'justify-center px-2 py-2' : 'px-3 py-2',
         isActive
-          ? 'bg-emerald-50 text-emerald-700'
+          ? 'bg-violet-50 text-violet-700'
           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
       )}
       title={collapsed ? item.label : undefined}
     >
-      <Icon className={cn('h-5 w-5 shrink-0', isActive ? 'text-emerald-600' : 'text-slate-400')} />
+      <Icon className={cn('h-5 w-5 shrink-0', isActive ? 'text-violet-600' : 'text-slate-400')} />
       {!collapsed && (
         <>
           <span className="flex-1 text-left truncate">{item.label}</span>
@@ -125,6 +125,7 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
 export function Sidebar() {
   const sidebarOpen = useAppStore(s => s.sidebarOpen)
   const toggleSidebar = useAppStore(s => s.toggleSidebar)
+  const setSidebarOpen = useAppStore(s => s.setSidebarOpen)
   const org = useAppStore(s => s.org)
   const user = useAppStore(s => s.user)
 
@@ -133,11 +134,12 @@ export function Sidebar() {
       initial={false}
       animate={{ width: sidebarOpen ? 260 : 68 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
-      className="fixed left-0 top-0 bottom-0 z-40 bg-white border-r border-slate-200 flex flex-col overflow-hidden"
+      className="fixed left-0 top-0 bottom-0 z-40 bg-white border-r border-slate-200 flex flex-col overflow-hidden
+                 max-lg:w-screen max-lg:shadow-2xl"
     >
       {/* Logo */}
       <div className={cn('flex items-center h-16 px-4 border-b border-slate-100 shrink-0', sidebarOpen ? 'gap-3' : 'justify-center')}>
-        <div className="h-8 w-8 rounded-lg bg-emerald-600 flex items-center justify-center shrink-0">
+        <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center shrink-0">
           <Zap className="h-5 w-5 text-white" />
         </div>
         <AnimatePresence>
@@ -153,6 +155,14 @@ export function Sidebar() {
             </motion.div>
           )}
         </AnimatePresence>
+        {/* Mobile close button */}
+        <button
+          onClick={() => setSidebarOpen(false)}
+          className="ml-auto lg:hidden p-2 rounded-lg hover:bg-slate-100 transition-colors"
+          aria-label="Close sidebar"
+        >
+          <ChevronLeft className="h-4 w-4 text-slate-500" />
+        </button>
       </div>
 
       <ScrollArea className="flex-1 py-3 px-3">
@@ -176,7 +186,7 @@ export function Sidebar() {
       <div className="border-t border-slate-100 p-3 shrink-0">
         {sidebarOpen && user && org ? (
           <div className="flex items-center gap-3 px-2 py-1">
-            <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-semibold shrink-0">
+            <div className="h-8 w-8 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-sm font-semibold shrink-0">
               {user.displayName?.charAt(0)?.toUpperCase() || 'U'}
             </div>
             <div className="flex-1 min-w-0">
@@ -186,7 +196,7 @@ export function Sidebar() {
           </div>
         ) : (
           <div className="flex justify-center">
-            <div className="h-8 w-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm font-semibold">
+            <div className="h-8 w-8 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-sm font-semibold">
               {user?.displayName?.charAt(0)?.toUpperCase() || 'U'}
             </div>
           </div>

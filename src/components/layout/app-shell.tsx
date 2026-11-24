@@ -135,7 +135,7 @@ function LoadingScreen() {
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
       <div className="flex flex-col items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 shadow-lg shadow-emerald-600/25">
+        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 shadow-lg shadow-violet-600/25">
           <Zap className="size-5 text-white" />
         </div>
         <div className="flex items-center gap-2 text-sm text-slate-500">
@@ -230,9 +230,16 @@ export default function AppShell() {
       <BillingReturn />
       <OAuthReturn />
       <Sidebar />
+      {/* Mobile backdrop when sidebar is open */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          onClick={() => useAppStore.getState().setSidebarOpen(false)}
+        />
+      )}
       <div className={cn(
         'flex-1 flex flex-col min-h-screen transition-all duration-300',
-        sidebarOpen ? 'lg:ml-[260px]' : 'lg:ml-[68px]'
+        sidebarOpen ? 'lg:ml-[260px]' : 'ml-0 lg:ml-[68px]'
       )}>
         <Header />
         <EmailVerificationBanner />

@@ -121,6 +121,7 @@ interface AppState {
   // Sidebar
   sidebarOpen: boolean
   toggleSidebar: () => void
+  setSidebarOpen: (open: boolean) => void
 
   // Canvas bottom panel
   canvasBottomPanelOpen: boolean
@@ -913,8 +914,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   // Sidebar
-  sidebarOpen: true,
+  sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   toggleSidebar: () => set({ sidebarOpen: !get().sidebarOpen }),
+  setSidebarOpen: (open: boolean) => set({ sidebarOpen: open }),
 
   // Canvas bottom panel
   canvasBottomPanelOpen: false,
