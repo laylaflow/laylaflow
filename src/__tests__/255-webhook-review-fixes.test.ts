@@ -161,3 +161,10 @@ describe('OpenAI sampling parameters', () => {
     expect(ai.match(/openAiSamplingParams\(/g)?.length).toBe(2)
   })
 })
+
+describe('OpenAI sampling parameters in the orchestrator and OpenAI integration', () => {
+  test('both build requests through the helper', () => {
+    expect(src('src/services/ai-orchestrator.ts')).toContain('...openAiSamplingParams(model, maxTokens, temperature)')
+    expect(src('src/services/integration-manager.ts')).toContain('openAiSamplingParams(model, Number(input.max_tokens), Number(input.temperature))')
+  })
+})

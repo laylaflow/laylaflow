@@ -1,4 +1,5 @@
 import { gateAiModel, gateEmbeddingModel } from './ai-model-gate'
+import { openAiSamplingParams } from '@/services/node-executors/shared'
 import { fetchWithoutRedirects } from './connectors/http-client'
 import { publicHttpsBaseUrl } from './connectors/host-safety'
 import crypto from 'node:crypto'
@@ -633,7 +634,14 @@ async function executeInline(
       const response = await fetchWithoutRedirects(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ model: input.model || 'gpt-4o', messages: input.messages, temperature: input.temperature, max_tokens: input.max_tokens }),
+        body: JSON.stringify((() => {
+          const model = String(input.model || 'gpt-4o')
+          const sampling = openAiSamplingParams(model, Number(input.max_tokens), Number(input.temperature))
+          // Only send what the caller set; the helper picks the parameter names the model accepts.
+          if (input.max_tokens === undefined) { delete sampling.max_tokens; delete sampling.max_completion_tokens }
+          if (input.temperature === undefined) delete sampling.temperature
+          return { model, messages: input.messages, ...sampling }
+        })()),
         signal: ctx.signal ?? AbortSignal.timeout(300000)
       })
       const data = await readBoundedJson(response) as Record<string, unknown>

@@ -1,4 +1,5 @@
 import { safeFetch, type SafeFetchOptions } from '@/lib/safe-fetch'
+import { openAiSamplingParams } from '@/services/node-executors/shared'
 import { UnsafeUrlError, assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
 import { embedTextWithUsage, vectorSearch } from './rag-service'
 import { normalizeAiModelId } from './ai-models'
@@ -250,8 +251,7 @@ async function callLLM(config: LLMConfig, messages: ChatMessage[], tools: ToolDe
       body: JSON.stringify({
         model,
         messages,
-        temperature,
-        max_tokens: maxTokens,
+        ...openAiSamplingParams(model, maxTokens, temperature),
         tools: tools.length > 0 ? tools.map(t => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.parameters } })) : undefined,
       }),
       redirect: 'manual',
