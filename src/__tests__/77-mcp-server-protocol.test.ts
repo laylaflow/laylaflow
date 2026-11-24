@@ -78,16 +78,18 @@ describe('MCP tool scope isolation', () => {
     expect(hidden.error.message.replace('secret', 'X')).toBe(missing.error.message.replace('does-not-exist', 'X'))
   })
 
-  test('only the run-control tools need a non-read scope, and they need mcp:execute alone', () => {
+  test('only the run-control and save tools need a non-read scope, each with one scope', () => {
     const executeTools = ['run_workflow', 'get_run_request', 'cancel_execution', 'retry_execution']
-    expect(LAYLAFLOW_MCP_TOOLS.filter(t => !t.requiredScopes.every(scope => scope.endsWith(':read'))).map(t => t.name).sort()).toEqual([...executeTools].sort())
+    const writeTools = ['create_workflow', 'update_workflow', 'publish_workflow']
+    expect(LAYLAFLOW_MCP_TOOLS.filter(t => !t.requiredScopes.every(scope => scope.endsWith(':read'))).map(t => t.name).sort()).toEqual([...executeTools, ...writeTools].sort())
     for (const tool of LAYLAFLOW_MCP_TOOLS) {
       expect(tool.requiredScopes.length).toBeGreaterThan(0)
       if (executeTools.includes(tool.name)) expect(tool.requiredScopes).toEqual(['mcp:execute'])
+      else if (writeTools.includes(tool.name)) expect(tool.requiredScopes).toEqual(['workflows:write'])
       else for (const scope of tool.requiredScopes) expect(scope.endsWith(':read')).toBe(true)
     }
     expect(toolsVisibleTo(LAYLAFLOW_MCP_TOOLS, ['mcp:access'])).toEqual([])
-    expect(toolsVisibleTo(LAYLAFLOW_MCP_TOOLS, ['mcp:access', 'workflows:write']).map(t => t.name)).toEqual([])
+    expect(toolsVisibleTo(LAYLAFLOW_MCP_TOOLS, ['mcp:access', 'workflows:write']).map(t => t.name).sort()).toEqual([...writeTools].sort())
   })
 })
 

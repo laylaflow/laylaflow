@@ -35,6 +35,27 @@ function buildableNodeTypes(): Set<string> {
   return new Set([...listNodeExecutors().map(executor => executor.type), 'manual_trigger', 'human_approval', 'sub_workflow'])
 }
 
+/**
+ * Parse a definition an assistant wrote and refuse anything the engine cannot run: a wrong shape,
+ * too many nodes or edges, or node types that have no executor. Shared by the read tools and the
+ * tools that save, so both apply exactly the same limits.
+ */
+export function parseBuildableDefinition(raw: unknown): WorkflowDefinition {
+  const parsed = WorkflowDefinitionSchema.safeParse(raw)
+  if (!parsed.success) {
+    const problems = parsed.error.issues.slice(0, 5).map(issue => `${issue.path.join('.') || 'definition'}: ${issue.message}`)
+    throw new McpToolError(`The definition does not match the workflow shape. ${problems.join('; ')}`)
+  }
+  const definition = parsed.data as WorkflowDefinition
+  if (definition.nodes.length < 1 || definition.nodes.length > MAX_NODES || definition.edges.length > MAX_EDGES) {
+    throw new McpToolError(`A workflow has 1 to ${MAX_NODES} nodes and at most ${MAX_EDGES} edges`)
+  }
+  const buildable = buildableNodeTypes()
+  const unsupported = [...new Set(definition.nodes.map(node => node.type).filter(type => !buildable.has(type)))]
+  if (unsupported.length) throw new McpToolError(`Unsupported node types: ${unsupported.slice(0, 10).join(', ')}`)
+  return definition
+}
+
 /** The shape of a workflow, written once so an assistant does not have to guess it. */
 export const WORKFLOW_SHAPE_GUIDE = {
   definition: '{ "nodes": [{ "id": "node-1", "type": "<node type>", "position": { "x": 0, "y": 0 }, "data": { ...settings } }], "edges": [{ "id": "edge-1", "source": "node-1", "target": "node-2" }], "variables": [] }',
@@ -228,18 +249,7 @@ export const validateWorkflowTool: McpToolDefinition = {
     const projectIds = await getOrgProjectIds(ctx.orgId)
     if (!projectIds.includes(args.projectId)) throw new McpToolError('Project not found in this organization')
 
-    const parsed = WorkflowDefinitionSchema.safeParse(args.definition)
-    if (!parsed.success) {
-      const problems = parsed.error.issues.slice(0, 5).map(issue => `${issue.path.join('.') || 'definition'}: ${issue.message}`)
-      throw new McpToolError(`The definition does not match the workflow shape. ${problems.join('; ')}`)
-    }
-    const definition = parsed.data as WorkflowDefinition
-    if (definition.nodes.length < 1 || definition.nodes.length > MAX_NODES || definition.edges.length > MAX_EDGES) {
-      throw new McpToolError(`A workflow has 1 to ${MAX_NODES} nodes and at most ${MAX_EDGES} edges`)
-    }
-    const buildable = buildableNodeTypes()
-    const unsupported = [...new Set(definition.nodes.map(node => node.type).filter(type => !buildable.has(type)))]
-    if (unsupported.length) throw new McpToolError(`Unsupported node types: ${unsupported.slice(0, 10).join(', ')}`)
+    const definition = parseBuildableDefinition(args.definition)
 
     const [credentials, connectors, workflows] = await Promise.all([
       supabaseAdmin.from(TABLES.credentials).select('id,integration_id,name,auth_type,is_valid').eq('project_id', args.projectId),

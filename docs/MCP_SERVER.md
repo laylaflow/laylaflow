@@ -34,6 +34,9 @@ LaylaFlow exposes a Model Context Protocol (MCP) endpoint so external AI clients
 | `get_template` | `workflows:read` | One starter workflow in full, with a sample input. |
 | `list_credentials` | `credentials:read` | Connected accounts by id, name and app. Secret values are never returned. |
 | `validate_workflow` | `workflows:read` | Check a workflow definition without saving it: errors, steps that act on the outside world, missing accounts, and what publishing needs from a person. |
+| `create_workflow` | `workflows:write` | Save a new workflow, switched off. The token owner must be an organization owner or admin. If the token has `mcp:execute`, the new workflow is added to its run list. |
+| `update_workflow` | `workflows:write` | Change the name, description or definition of a workflow that is switched off. Live workflows are refused. |
+| `publish_workflow` | `workflows:write` | Switch a valid workflow on, with the same publish checks as the app. Refuses when a person must confirm something. |
 
 ### Running workflows (`run_workflow`)
 
@@ -242,3 +245,10 @@ An assistant such as Claude can learn what it can build and check a workflow it 
 - Per-person OAuth connections, and OAuth verified against a real provider.
 - Push or chat (Slack, Teams) notifications for reviewers (in-app and email only today).
 - Agent evals use fakes for the remote server and database; a recorded run against a real MCP server is not built.
+
+## Building workflows from an assistant (slice 2: save and publish)
+
+- An assistant saves workflows switched off. It may only edit a workflow that is switched off, so it cannot quietly change a live one. A person switches it off in LaylaFlow first.
+- Publishing uses the same checks as the app: the plan limit, and the publish gate. An assistant cannot confirm for a person. If the workflow writes to another app without a Human Approval step before it, or moves money, `publish_workflow` refuses and lists the steps a person must review. Adding a Human Approval step before each write lets the assistant publish.
+- Running a published workflow still follows the run rules above, including the per-token approval setting.
+- Every save and publish is written to the audit log with the token id.

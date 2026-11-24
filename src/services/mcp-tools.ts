@@ -7,6 +7,7 @@ import { decodeSensitiveField } from './data-encryption'
 import { runWorkflowTool } from './mcp-run-tool'
 import { cancelExecutionTool, getRunRequestTool, retryExecutionTool } from './mcp-run-control-tools'
 import { LAYLAFLOW_MCP_BUILD_READ_TOOLS } from './mcp-build-tools'
+import { LAYLAFLOW_MCP_BUILD_WRITE_TOOLS } from './mcp-build-write-tools'
 
 function parseArgs<T extends z.ZodType>(schema: T, args: Record<string, unknown>): z.infer<T> {
   const parsed = schema.safeParse(args)
@@ -101,4 +102,4 @@ export const getExecutionTool: McpToolDefinition = {
   },
 }
 
-export const LAYLAFLOW_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool, getRunRequestTool, cancelExecutionTool, retryExecutionTool, ...LAYLAFLOW_MCP_BUILD_READ_TOOLS]
+export const LAYLAFLOW_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool, getRunRequestTool, cancelExecutionTool, retryExecutionTool, ...LAYLAFLOW_MCP_BUILD_READ_TOOLS, ...LAYLAFLOW_MCP_BUILD_WRITE_TOOLS]
