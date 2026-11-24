@@ -74,9 +74,10 @@ const razorpayConnector: ConnectorDefinition = {
         if (!keyId || !keySecret) return { data: null, error: 'Razorpay key_id and key_secret are required' }
         const paymentId = String(input.payment_id || '')
         if (!paymentId) return { data: null, error: 'payment_id is required' }
-        const amount = String(input.amount || '')
-        if (!amount) return { data: null, error: 'amount is required (in paise)' }
-        const currency = String(input.currency || 'INR')
+        const amount = Number(input.amount)
+        if (!Number.isSafeInteger(amount) || amount <= 0) return { data: null, error: 'amount must be a positive safe integer in the currency minor unit' }
+        const currency = String(input.currency || 'INR').toUpperCase()
+        if (!/^[A-Z]{3}$/.test(currency)) return { data: null, error: 'currency must be a three-letter ISO currency code' }
         try {
           const response = await fetchWithoutRedirects(`${RAZORPAY_BASE}/payments/${encodeURIComponent(paymentId)}/capture`, {
             method: 'POST',
@@ -102,10 +103,15 @@ const razorpayConnector: ConnectorDefinition = {
         if (!keyId || !keySecret) return { data: null, error: 'Razorpay key_id and key_secret are required' }
         const paymentId = String(input.payment_id || '')
         if (!paymentId) return { data: null, error: 'payment_id is required' }
-        const amount = String(input.amount || '')
-        if (!amount) return { data: null, error: 'amount is required (in paise)' }
-        const body: Record<string, string> = { amount: String(amount) }
-        if (input.notes && typeof input.notes === 'object') body.notes = JSON.stringify(input.notes)
+        const body: Record<string, string> = {}
+        if (input.amount !== undefined && input.amount !== null && input.amount !== '') {
+          const amount = Number(input.amount)
+          if (!Number.isSafeInteger(amount) || amount <= 0) {
+            return { data: null, error: 'amount must be a positive safe integer in the currency minor unit' }
+          }
+          body.amount = String(amount)
+        }
+        if (input.notes && typeof input.notes === 'object' && !Array.isArray(input.notes)) body.notes = JSON.stringify(input.notes)
         try {
           const response = await fetchWithoutRedirects(`${RAZORPAY_BASE}/payments/${encodeURIComponent(paymentId)}/refund`, {
             method: 'POST',
@@ -130,8 +136,9 @@ const razorpayConnector: ConnectorDefinition = {
         const keySecret = String(ctx.auth.password || (ctx.auth as Record<string, unknown>).key_secret || '')
         if (!keyId || !keySecret) return { data: null, error: 'Razorpay key_id and key_secret are required' }
         const amount = Number(input.amount)
-        if (!Number.isFinite(amount) || amount <= 0) return { data: null, error: 'amount is required (in paise)' }
-        const currency = String(input.currency || 'INR')
+        if (!Number.isSafeInteger(amount) || amount <= 0) return { data: null, error: 'amount must be a positive safe integer in the currency minor unit' }
+        const currency = String(input.currency || 'INR').toUpperCase()
+        if (!/^[A-Z]{3}$/.test(currency)) return { data: null, error: 'currency must be a three-letter ISO currency code' }
         const body: Record<string, unknown> = { amount, currency, payment_capture: 1 }
         if (input.receipt) body.receipt = String(input.receipt)
         if (input.notes && typeof input.notes === 'object') body.notes = input.notes
