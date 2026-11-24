@@ -198,6 +198,17 @@ describe('shopify connector operations', () => {
     }])
   })
 
+  it('create_fulfillment rejects malformed line-item selections instead of fulfilling all items', async () => {
+    let called = false
+    globalThis.fetch = (async () => { called = true; return new Response('{}', { status: 201 }) }) as unknown as typeof fetch
+    const result = await shopifyConnector.operations.create_fulfillment.execute(
+      ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
+      { fulfillment_order_id: 2001, tracking_number: 'TRK123', line_items: [] },
+    )
+    expect(result.error).toBe('line_items must be a non-empty array when provided')
+    expect(called).toBe(false)
+  })
+
   it('update_product_inventory sends a POST to /inventory_levels/set.json with the right body', async () => {
     const captured: Call[] = []
     stubFetch(call => { captured.push(call); return { status: 200, json: { inventory_level: { available: 25 } } } })
