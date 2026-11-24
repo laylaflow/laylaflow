@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -58,7 +59,9 @@ const google_docsConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = google_docs_token(ctx)
         if (!token) return { data: null, error: 'Google Docs API key is required' }
-        const url = `${BASE}/documents`
+        // The Docs/Slides APIs have no list call; listing goes through the Drive API (needs a Drive read scope).
+        const pageSize = Math.min(Math.max(Math.trunc(Number(input.page_size)) || 50, 1), 100)
+        const url = `https://www.googleapis.com/drive/v3/files?pageSize=${pageSize}&q=${encodeURIComponent("mimeType='application/vnd.google-apps.document' and trashed=false")}&fields=${encodeURIComponent('nextPageToken,files(id,name,modifiedTime,webViewLink)')}`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -73,6 +76,15 @@ const google_docsConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_documents` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await google_docsConnector.operations.list_documents.execute(ctx, {})
+      if (result.error) { recordProbeFailure('google_docs', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('google_docs', probeError); return false }
   },
 }
 

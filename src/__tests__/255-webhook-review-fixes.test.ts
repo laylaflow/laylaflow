@@ -52,3 +52,19 @@ describe('schedule trigger resync', () => {
     expect(s).toContain('row.timezone === node.timezone')
   })
 })
+
+describe('Google Docs/Slides listing', () => {
+  test('list operations go through the Drive API, not a non-existent Docs/Slides list endpoint', () => {
+    for (const [file, mime] of [
+      ['src/services/connectors/google-docs.ts', 'application/vnd.google-apps.document'],
+      ['src/services/connectors/google-slides.ts', 'application/vnd.google-apps.presentation'],
+    ]) {
+      const s = src(file)
+      expect(s).toContain('https://www.googleapis.com/drive/v3/files')
+      expect(s).toContain(mime)
+      expect(s).not.toContain('`${BASE}/documents`')
+      expect(s).not.toContain('`${BASE}/presentations`')
+      expect(s).toContain('async testConnection')
+    }
+  })
+})
