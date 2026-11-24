@@ -60,7 +60,7 @@ export function CircuitBreakerOverlay() {
       try {
         const res = await api.get<CircuitBreakersResponse>('/api/v1/circuit-breakers')
         if (!cancelled && res.success && res.data) {
-          setBreakers(res.data.breakers)
+          setBreakers(res.data.breakers ?? {})
         }
       } catch {
         // Silent — the endpoint may not be available in all envs.

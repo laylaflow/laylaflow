@@ -8,6 +8,7 @@ import {
   Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { toast } from 'sonner'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
 import { pendingBadgeLabel } from '@/lib/mcp-tool-rows'
@@ -91,8 +92,23 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const isActive = currentPage === item.page
   const Icon = item.icon
 
-  const handleClick = () => {
-    if (item.page === 'canvas' && !selectedWorkflowId) return
+  const handleClick = async () => {
+    if (item.page === 'canvas' && !selectedWorkflowId) {
+      // The canvas edits one workflow. With none selected, open the latest one, or start a new one.
+      const state = useAppStore.getState()
+      if (state.workflows.length > 0) {
+        state.selectWorkflow(state.workflows[0].id)
+      } else if (!state.selectedProjectId) {
+        toast.info('Create a project first, then add a workflow to open the canvas.')
+        navigate('project')
+        return
+      } else {
+        const name = window.prompt('Name your first workflow', 'New Workflow')?.trim()
+        if (!name) return
+        const workflow = await state.createWorkflow(state.selectedProjectId, name)
+        if (!workflow) return
+      }
+    }
     navigate(item.page)
     // On narrow viewports, dismiss the drawer after selecting a destination.
     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches) {
