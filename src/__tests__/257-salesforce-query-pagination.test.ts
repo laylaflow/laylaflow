@@ -20,7 +20,7 @@ describe('Salesforce SOQL query pagination', () => {
         nextRecordsUrl: '/services/data/v59.0/query/01gTEST-2000',
         records: [{ Id: '001000000000001' }],
       }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await salesforceConnector.operations.query.execute(ctx, { query: 'SELECT Id FROM Account' })
     expect(requestedUrl).toBe('https://example.my.salesforce.com/services/data/v59.0/query?q=SELECT%20Id%20FROM%20Account')
@@ -40,7 +40,7 @@ describe('Salesforce SOQL query pagination', () => {
       return new Response(JSON.stringify({
         totalSize: 2501, done: true, records: [{ Id: '001000000000002' }],
       }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
 
     const result = await salesforceConnector.operations.query.execute(ctx, {
       next_records_url: '/services/data/v59.0/query/01gTEST-2000',
@@ -57,7 +57,7 @@ describe('Salesforce SOQL query pagination', () => {
 
   it('rejects absolute or foreign-host continuation URLs before making a request', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const result = await salesforceConnector.operations.query.execute(ctx, {
       next_records_url: 'https://attacker.example/steal-token',
     })
@@ -68,7 +68,7 @@ describe('Salesforce SOQL query pagination', () => {
   it('rejects a partial response without a valid continuation path', async () => {
     globalThis.fetch = (async () => new Response(JSON.stringify({
       totalSize: 3000, done: false, records: [],
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as typeof fetch
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch
     const result = await salesforceConnector.operations.query.execute(ctx, { query: 'SELECT Id FROM Account' })
     expect(result.error).toBe('Salesforce returned an invalid query continuation URL')
   })

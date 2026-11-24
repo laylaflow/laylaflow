@@ -11,7 +11,7 @@ function stubGoogle(payload: unknown = { values: [['a']] }) {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init })
     return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
@@ -27,7 +27,7 @@ describe('Google Sheets input contracts', () => {
 
   it('rejects invalid dimensions and insert behavior before making requests', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const dimension = await googleSheetsConnector.operations.read_rows.execute(ctx, { spreadsheet_id: spreadsheetId, range: 'Sheet1!A1', major_dimension: 'SIDEWAYS' })
     const option = await googleSheetsConnector.operations.append_row.execute(ctx, { spreadsheet_id: spreadsheetId, range: 'Sheet1!A1', values: [['x']], insert_data_option: 'DELETE' })
     expect(dimension.error).toBe('major_dimension must be ROWS or COLUMNS')
@@ -37,7 +37,7 @@ describe('Google Sheets input contracts', () => {
 
   it('requires non-empty two-dimensional value matrices for append and update', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     for (const values of [undefined, [], ['not-a-row'], [[]], [[{ nested: true }]], [[Number.NaN]], [[Number.POSITIVE_INFINITY]]]) {
       const append = await googleSheetsConnector.operations.append_row.execute(ctx, { spreadsheet_id: spreadsheetId, range: 'Sheet1!A1', values })
       const update = await googleSheetsConnector.operations.update_cells.execute(ctx, { spreadsheet_id: spreadsheetId, range: 'Sheet1!A1', values })

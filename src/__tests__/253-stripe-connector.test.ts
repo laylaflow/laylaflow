@@ -11,14 +11,14 @@ function stubStripe(handler: (url: string, init?: RequestInit) => Response) {
     const url = String(input)
     calls.push({ url, init })
     return handler(url, init)
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
 describe('Stripe legacy create_charge contract', () => {
   it('requires a customer or source before making a provider request', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}', { status: 200 }) }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}', { status: 200 }) }) as unknown as typeof fetch
     const result = await stripeConnector.operations.create_charge.execute(
       { auth: { type: 'api_key', apiKey: 'sk_test_example' }, env: {} },
       { amount: 1099, currency: 'usd' },
@@ -54,7 +54,7 @@ describe('Stripe legacy create_charge contract', () => {
 
   it('rejects invalid PaymentIntent amounts before calling Stripe', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}', { status: 200 }) }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}', { status: 200 }) }) as unknown as typeof fetch
     const result = await stripeConnector.operations.create_payment_intent.execute(
       { auth: { type: 'api_key', apiKey: 'sk_test_example' }, env: {} },
       { amount: -10, currency: 'usd' },

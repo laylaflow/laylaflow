@@ -13,7 +13,7 @@ describe('Flutterwave initiate_refund contract', () => {
       return new Response(JSON.stringify({ status: 'success', data: { id: 99, status: 'completed' } }), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     const result = await flutterwaveConnector.operations.initiate_refund.execute(
       { auth: { type: 'api_key', apiKey: 'FLWSECK_TEST-example' }, env: {} },
       { transaction_id: '12345', amount: 2500, comments: 'Customer refund' },
@@ -29,7 +29,7 @@ describe('Flutterwave initiate_refund contract', () => {
       globalThis.fetch = (async () => {
         called = true
         return new Response('{}', { status: 200 })
-      }) as typeof fetch
+      }) as unknown as typeof fetch
       const result = await flutterwaveConnector.operations.initiate_refund.execute(
         { auth: { type: 'api_key', apiKey: 'FLWSECK_TEST-example' }, env: {} },
         { transaction_id: '12345', amount },
@@ -46,7 +46,7 @@ describe('Flutterwave initiate_refund contract', () => {
       return new Response(JSON.stringify({ status: 'success', data: { id: 99 } }), {
         status: 200, headers: { 'Content-Type': 'application/json' },
       })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     await flutterwaveConnector.operations.initiate_refund.execute(
       { auth: { type: 'api_key', apiKey: 'FLWSECK_TEST-example' }, env: {} },
       { transaction_id: '12345' },

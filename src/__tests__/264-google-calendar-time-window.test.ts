@@ -10,14 +10,14 @@ function stubCalendar(payload: unknown = { id: 'event-1', status: 'confirmed' })
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init })
     return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
 describe('Google Calendar event time validation', () => {
   it('rejects impossible calendar dates and reversed event windows before calling Google', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const impossible = await googleCalendarConnector.operations.create_event.execute(ctx, {
       summary: 'Test', start: '2026-02-30T09:00:00Z', end: '2026-03-01T10:00:00Z',
     })
@@ -42,7 +42,7 @@ describe('Google Calendar event time validation', () => {
 
   it('rejects reversed list-events windows before calling Google', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const result = await googleCalendarConnector.operations.list_events.execute(ctx, {
       time_min: '2026-11-24T12:00:00Z', time_max: '2026-11-24T11:00:00Z',
     })

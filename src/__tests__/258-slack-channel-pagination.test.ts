@@ -9,7 +9,7 @@ function stubSlack(response: Record<string, unknown>) {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init })
     return new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
@@ -47,7 +47,7 @@ describe('Slack list_channels pagination', () => {
 
   it('rejects unsupported channel types before making a request', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const result = await slackConnector.operations.list_channels.execute(ctx, { types: 'public_channel&cursor=attacker' })
     expect(result.error).toBe('types must be a comma-separated list of public_channel, private_channel, mpim, or im')
     expect(called).toBe(false)

@@ -11,7 +11,7 @@ function stubAirtable(payload: unknown = { records: [] }) {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init })
     return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
@@ -33,7 +33,7 @@ describe('Airtable connector path and query contracts', () => {
 
   it('rejects malformed base IDs, sort directions, and record path separators before network calls', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const badBase = await airtableConnector.operations.list_records.execute(ctx, { base_id: 'app/attacker', table: 'Orders' })
     const badSort = await airtableConnector.operations.list_records.execute(ctx, { base_id: baseId, table: 'Orders', sort: [{ field: 'Name', direction: 'sideways' }] })
     const badRecord = await airtableConnector.operations.update_record.execute(ctx, { base_id: baseId, table: 'Orders', record_id: 'rec/other', fields: { Name: 'x' } })
@@ -45,7 +45,7 @@ describe('Airtable connector path and query contracts', () => {
 
   it('requires object fields for create and update operations', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const create = await airtableConnector.operations.create_record.execute(ctx, { base_id: baseId, table: 'Orders', fields: [] })
     const update = await airtableConnector.operations.update_record.execute(ctx, { base_id: baseId, table: 'Orders', record_id: 'rec123', fields: null })
     expect(create.error).toBe('fields must be a JSON object')

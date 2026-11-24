@@ -10,7 +10,7 @@ function stubNotion(payload: unknown = { id: 'page-1', url: 'https://notion.so/p
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init })
     return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
@@ -37,7 +37,7 @@ describe('Notion create_page parent modes', () => {
 
   it('rejects unsupported parent types and malformed properties before network calls', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const badParent = await notionConnector.operations.create_page.execute(ctx, { parent_id: 'parent', parent_type: 'database_id', title: 'Bad' })
     const badProperties = await notionConnector.operations.create_page.execute(ctx, { parent_id: 'parent', properties: [], title: 'Bad' })
     expect(badParent.error).toBe('parent_type must be page_id or data_source_id')
@@ -55,7 +55,7 @@ describe('Notion append_blocks contracts', () => {
 
   it('rejects empty and over-limit children arrays before calling Notion', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const empty = await notionConnector.operations.append_blocks.execute(ctx, { page_id: 'page-1', children: [] })
     const tooMany = await notionConnector.operations.append_blocks.execute(ctx, { page_id: 'page-1', children: Array.from({ length: 101 }, () => ({})) })
     expect(empty.error).toBe('page_id and a children array containing 1 to 100 blocks are required')

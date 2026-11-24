@@ -11,7 +11,7 @@ function stubGitHub(payload: unknown = { name: 'file.ts', path: 'src/lib/file.ts
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init })
     return new Response(JSON.stringify(payload), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
@@ -27,7 +27,7 @@ describe('GitHub repository target and contents paths', () => {
 
   it('rejects traversal and absolute file paths before making a request', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     for (const path of ['/etc/passwd', '../secret', 'src/../secret', 'src//file.ts']) {
       const result = await githubConnector.operations.get_file_contents.execute(ctx, { owner: 'octocat', repo: 'repo', path })
       expect(result.error).toBe('path must be a repository-relative file path')
@@ -37,7 +37,7 @@ describe('GitHub repository target and contents paths', () => {
 
   it('rejects invalid repository path components before calling GitHub', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const result = await githubConnector.operations.create_issue.execute(ctx, {
       owner: 'octocat/attacker', repo: 'repo', title: 'Unsafe path',
     })
@@ -47,7 +47,7 @@ describe('GitHub repository target and contents paths', () => {
 
   it('rejects invalid pull request filters before calling GitHub', async () => {
     let called = false
-    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { called = true; return new Response('{}') }) as unknown as typeof fetch
     const result = await githubConnector.operations.list_prs.execute(ctx, {
       owner: 'octocat', repo: 'repo', state: 'open&per_page=1000',
     })

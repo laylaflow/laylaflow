@@ -10,7 +10,7 @@ function stubPaystack(response = { status: true, data: { id: 123, status: 'pendi
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init })
     return new Response(JSON.stringify(response), { status: 200, headers: { 'Content-Type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
   return calls
 }
 
@@ -57,7 +57,7 @@ describe('Paystack initiate_refund contract', () => {
       globalThis.fetch = (async () => {
         called = true
         return new Response('{}', { status: 200 })
-      }) as typeof fetch
+      }) as unknown as typeof fetch
       const result = await paystackConnector.operations.initiate_refund.execute(
         { auth: { type: 'api_key', apiKey: 'sk_test_example' }, env: {} },
         { reference: 'transaction-reference', amount },
@@ -72,7 +72,7 @@ describe('Paystack initiate_refund contract', () => {
     globalThis.fetch = (async () => {
       called = true
       return new Response('{}', { status: 200 })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     const result = await paystackConnector.operations.initiate_refund.execute(
       { auth: { type: 'api_key', apiKey: 'sk_test_example' }, env: {} },
       { reference: 'transaction-reference', refund_reference: 'bad reference!' },
