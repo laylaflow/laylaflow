@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -143,6 +144,13 @@ const blueskyConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Opening a session is the credential check: it validates a pasted token's presence or the handle + app password.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const session = await bluesky_session(ctx)
+    if ('error' in session) { recordProbeFailure('bluesky', session.error); return false }
+    return true
   },
 }
 

@@ -143,7 +143,7 @@ describe('Bluesky login', () => {
     expect(s).toContain('com.atproto.server.createSession')
     expect(s).toContain('async function bluesky_session')
     expect(s).toContain("collection: 'app.bsky.feed.post'")
-    expect(s.match(/await bluesky_session\(ctx\)/g)?.length).toBe(3)
+    expect(s.match(/await bluesky_session\(ctx\)/g)?.length).toBe(4)
     expect(s).not.toContain("if (!token) return { data: null, error: 'Bluesky API key is required' }")
   })
 })
@@ -166,5 +166,19 @@ describe('OpenAI sampling parameters in the orchestrator and OpenAI integration'
   test('both build requests through the helper', () => {
     expect(src('src/services/ai-orchestrator.ts')).toContain('...openAiSamplingParams(model, maxTokens, temperature)')
     expect(src('src/services/integration-manager.ts')).toContain('openAiSamplingParams(model, Number(input.max_tokens), Number(input.temperature))')
+  })
+})
+
+describe('CircleCI auth header and extra connection tests', () => {
+  test('CircleCI sends the documented Circle-Token header; new probes exist', () => {
+    const circle = src('src/services/connectors/circle-ci.ts')
+    expect(circle).toContain("headers['Circle-Token'] = token")
+    expect(circle).not.toContain("headers['X-API-Key']")
+    for (const f of ['circle-ci', 'bitbucket', 'marketo', 'bluesky']) {
+      expect(src(`src/services/connectors/${f}.ts`)).toContain('async testConnection')
+    }
+    // Marketo's base URL is user-provided, so its probe must use the public-host transport.
+    const marketo = src('src/services/connectors/marketo.ts')
+    expect(marketo.slice(marketo.indexOf('async testConnection'))).not.toContain('fetchWithoutRedirects')
   })
 })

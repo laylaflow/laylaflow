@@ -47,6 +47,8 @@ const manifestByKey = new Map(manifests.map(m => [m.key, m]))
 // provider credentials to probe. Everything else must implement testConnection.
 const TEST_CONNECTION_EXEMPT = new Set<string>([
   'api_proxy', 'http_poller', 'webhook_sender',
+  // Pocket shut down in 2025: there is no service left to probe.
+  'pocket',
 ])
 const isSupplementaryKey = (key: string) => key.endsWith('_extra')
 

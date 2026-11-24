@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -15,7 +16,7 @@ function circle_ci_token(ctx: ConnectorContext): string {
 
 function circle_ci_headers(token: string, json = false): Record<string, string> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers['X-API-Key'] = token
+  if (token) headers['Circle-Token'] = token
   if (json) headers['Content-Type'] = 'application/json'
   return headers
 }
@@ -96,6 +97,20 @@ const circle_ciConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = circle_ci_token(ctx)
+    if (!token) { recordProbeFailure('circle_ci', 'CircleCI API token is required'); return false }
+    try {
+      const response = await fetchWithoutRedirects(`${BASE}/me`, {
+        method: 'GET',
+        headers: circle_ci_headers(token),
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      if (!response.ok) { recordProbeFailure('circle_ci', `CircleCI rejected the credentials (HTTP ${response.status})`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('circle_ci', probeError); return false }
   },
 }
 

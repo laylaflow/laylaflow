@@ -1,6 +1,7 @@
 import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -102,6 +103,21 @@ const marketoConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = marketo_token(ctx)
+    const baseUrl = String((ctx.auth as Record<string, unknown>).baseUrl || '')
+    if (!token || !baseUrl) { recordProbeFailure('marketo', 'Marketo token and base URL are required'); return false }
+    try {
+      const response = await fetchToPublicHost(`${baseUrl}/rest/v1/activities/types.json`, {
+        method: 'GET',
+        headers: marketo_headers(token),
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      if (!response.ok) { recordProbeFailure('marketo', `Marketo rejected the credentials (HTTP ${response.status})`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('marketo', probeError); return false }
   },
 }
 

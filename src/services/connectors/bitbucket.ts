@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -117,6 +118,20 @@ const bitbucketConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = bitbucket_token(ctx)
+    if (!token) { recordProbeFailure('bitbucket', 'Bitbucket token is required'); return false }
+    try {
+      const response = await fetchWithoutRedirects(`${BASE}/user`, {
+        method: 'GET',
+        headers: bitbucket_headers(token),
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      if (!response.ok) { recordProbeFailure('bitbucket', `Bitbucket rejected the credentials (HTTP ${response.status})`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('bitbucket', probeError); return false }
   },
 }
 
