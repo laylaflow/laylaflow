@@ -2,7 +2,8 @@ import { MfaRequiredError, mustStepUp } from '@/lib/mfa'
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/client-ip'
 import { createHash } from 'node:crypto'
-import { requiredApiTokenScope, tokenHasScope } from '@/lib/api-token-scopes'
+import { appBaseUrl, protectedResourceMetadataUrl } from '@/lib/app-base-url'
+import { MCP_ENDPOINT_PATH, requiredApiTokenScope, tokenHasScope } from '@/lib/api-token-scopes'
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyResult } from 'jose'
 import logger from '@/lib/logger'
 import { reportError } from '@/lib/error-reporter'
@@ -486,9 +487,14 @@ export function createHandlers(config: RouteConfig) {
           { status: 401 },
         )
       }
+      // MCP clients use this header to find the sign-in page (RFC 9728).
+      const unauthorizedHeaders: Record<string, string> = {}
+      if (new URL(req.url).pathname === MCP_ENDPOINT_PATH) {
+        unauthorizedHeaders['WWW-Authenticate'] = `Bearer resource_metadata="${protectedResourceMetadataUrl(appBaseUrl(req.url))}"`
+      }
       return NextResponse.json(
         { success: false, error: 'Authentication required' },
-        { status: 401 },
+        { status: 401, headers: unauthorizedHeaders },
       )
     }
 

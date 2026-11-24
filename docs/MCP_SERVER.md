@@ -252,3 +252,17 @@ An assistant such as Claude can learn what it can build and check a workflow it 
 - Publishing uses the same checks as the app: the plan limit, and the publish gate. An assistant cannot confirm for a person. If the workflow writes to another app without a Human Approval step before it, or moves money, `publish_workflow` refuses and lists the steps a person must review. Adding a Human Approval step before each write lets the assistant publish.
 - Running a published workflow still follows the run rules above, including the per-token approval setting.
 - Every save and publish is written to the audit log with the token id.
+
+## Signing in from Claude or ChatGPT (slice 3)
+
+LaylaFlow is also a small OAuth sign-in provider, so an assistant can connect without a pasted token.
+
+- Discovery: `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`. An unauthenticated call to `/api/v1/mcp` answers 401 with a `WWW-Authenticate` header that points to the first one.
+- Registration: `POST /api/v1/oauth-server/register`. Open and rate limited. Public clients only, https return addresses only (plain http only for localhost). A registration grants nothing.
+- Consent page: `/connect/authorize`. A signed-in owner or admin sees the app name and where it returns to, and approves. The default grant is `mcp:access`, `workflows:read`, `workflows:write`, `credentials:read`, `executions:read`. `mcp:execute` is a separate switch that is off by default.
+- Token: `POST /api/v1/oauth-server/token`. PKCE with S256 is required. The code works once and lasts five minutes.
+- The access token is a normal service API token that lasts one hour, with the run approval setting turned on. A refresh token lasts 30 days and rotates on every use. Using a spent refresh token again revokes the whole family. Revoking the access token in API tokens disconnects the assistant.
+- Only a signed-in person can approve a connection. A service token is refused at the approval endpoint.
+- Tables: `mcp_oauth_clients`, `mcp_oauth_codes`, `mcp_oauth_refresh_tokens` (migration 0161). Secrets are stored as SHA-256 digests.
+- Guide for people: `/connect`.
+
