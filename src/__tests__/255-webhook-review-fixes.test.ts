@@ -68,3 +68,15 @@ describe('Google Docs/Slides listing', () => {
     }
   })
 })
+
+describe('Bluesky and Splitwise endpoints', () => {
+  test('use the real provider method names', () => {
+    const bsky = src('src/services/connectors/bluesky.ts')
+    expect(bsky).toContain('app.bsky.actor.getProfile?actor=')
+    expect(bsky).toContain('app.bsky.feed.getAuthorFeed?actor=')
+    expect(bsky).not.toContain('com.atproto.repo.getProfile')
+    const sw = src('src/services/connectors/splitwise.ts')
+    expect(sw).toContain('`${BASE}/get_expenses`')
+    expect(sw).not.toContain('`${BASE}/expenses`')
+  })
+})

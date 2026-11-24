@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -37,7 +38,7 @@ const splitwiseConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = splitwise_token(ctx)
         if (!token) return { data: null, error: 'Splitwise API key is required' }
-        const url = `${BASE}/expenses`
+        const url = `${BASE}/get_expenses`
         try {
           const response = await fetchWithoutRedirects(url, { method: 'GET', headers: splitwise_headers(token), signal: ctx.signal ?? AbortSignal.timeout(30000) })
           const data = await readBoundedJson(response)
@@ -83,6 +84,15 @@ const splitwiseConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_expenses` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await splitwiseConnector.operations.list_expenses.execute(ctx, {})
+      if (result.error) { recordProbeFailure('splitwise', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('splitwise', probeError); return false }
   },
 }
 

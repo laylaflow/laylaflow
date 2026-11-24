@@ -37,7 +37,9 @@ const blueskyConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = bluesky_token(ctx)
         if (!token) return { data: null, error: 'Bluesky API key is required' }
-        const url = `${BASE}/com.atproto.repo.getProfile`
+        const actor = String(input.actor || input.handle || ctx.auth.username || '')
+        if (!actor) return { data: null, error: 'Bluesky actor (handle or DID) is required' }
+        const url = `${BASE}/app.bsky.actor.getProfile?actor=${encodeURIComponent(actor)}`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -58,7 +60,10 @@ const blueskyConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = bluesky_token(ctx)
         if (!token) return { data: null, error: 'Bluesky API key is required' }
-        const url = `${BASE}/app.bsky.feed.getAuthorFeed`
+        const actor = String(input.actor || input.handle || ctx.auth.username || '')
+        if (!actor) return { data: null, error: 'Bluesky actor (handle or DID) is required' }
+        const limit = Math.min(Math.max(Math.trunc(Number(input.limit)) || 50, 1), 100)
+        const url = `${BASE}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(actor)}&limit=${limit}`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
