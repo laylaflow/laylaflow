@@ -4,7 +4,7 @@ import razorpayConnector from '@/services/connectors/razorpay'
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
 
-const ctx = { auth: { apiKey: 'rzp_test_key', password: 'test_secret' }, env: {} }
+const ctx = { auth: { type: 'api_key' as const, apiKey: 'rzp_test_key', password: 'test_secret' }, env: {} }
 
 function stubRazorpay() {
   const calls: Array<{ url: string; init?: RequestInit }> = []
