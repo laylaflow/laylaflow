@@ -65,6 +65,7 @@ import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
 import { SimpleWorkflowWizard } from './simple-workflow-wizard'
 import { AiChatMode } from './ai-chat-mode'
+import { OPEN_AI_CHAT_EVENT } from '@/lib/canvas-events'
 import { FailureSettingsDialog } from './failure-settings-dialog'
 import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -393,6 +394,12 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
   const [draftReview, setDraftReview] = useState<DraftReview | null>(null)
   const pendingDraft = useRef<WorkflowDefinition | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
+  // The welcome screen offers "Describe it in words"; it asks the editor to open the chat.
+  useEffect(() => {
+    const open = () => { if (selectedProjectId && selectedWorkflowId) setChatOpen(true) }
+    window.addEventListener(OPEN_AI_CHAT_EVENT, open)
+    return () => window.removeEventListener(OPEN_AI_CHAT_EVENT, open)
+  }, [selectedProjectId, selectedWorkflowId])
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
   const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
 

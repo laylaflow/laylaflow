@@ -199,9 +199,10 @@ export default function DashboardPage() {
 
   const onboardingSteps = [
     { label: 'Create your first project', done: projects.length > 0, action: () => navigate('project'), actionLabel: 'Create project' },
-    { label: 'Connect an integration credential', done: credentials.some((credential) => credential.isValid), action: () => navigate('integrations'), actionLabel: 'Connect integration' },
     { label: 'Create a workflow', done: workflows.length > 0, action: handleNewWorkflow, actionLabel: 'Build workflow' },
     { label: 'Complete a successful execution', done: executions.some((execution) => execution.status === 'completed'), action: () => { if (workflows[0]) selectWorkflow(workflows[0].id); navigate(workflows.length ? 'canvas' : 'automation-hub') }, actionLabel: 'Run a test' },
+    // Connecting an outside account comes after the first win: a manual trigger and a small step run without one.
+    { label: 'Connect an app you use', done: credentials.some((credential) => credential.isValid), action: () => navigate('integrations'), actionLabel: 'Connect integration' },
   ]
   const onboardingComplete = onboardingSteps.every((step) => step.done)
 

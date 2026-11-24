@@ -34,6 +34,7 @@ import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { FilePlus2, LayoutGrid, X, Sparkles } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
+import { OPEN_AI_CHAT_EVENT } from '@/lib/canvas-events'
 
 /** Tiny local store for "dismissed for this workflow" state. Lives
  *  only in memory — the welcome reappears next session, which is the
@@ -122,6 +123,12 @@ export function WelcomeModal() {
     handleClose()
   }
 
+  const handleDescribeInWords = () => {
+    // The canvas editor listens for this and opens the AI chat for the selected workflow.
+    window.dispatchEvent(new CustomEvent(OPEN_AI_CHAT_EVENT))
+    handleClose()
+  }
+
   const handleBrowseTemplates = () => {
     // Dispatch the event the TemplatesLauncher listens for.
     window.dispatchEvent(new CustomEvent(OPEN_TEMPLATES_EVENT))
@@ -137,7 +144,7 @@ export function WelcomeModal() {
     >
       <div
         role="dialog"
-        aria-label="Welcome — start from scratch or browse templates"
+        aria-label="Welcome — describe it in words, start from scratch or browse templates"
         className="w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150"
         onClick={e => e.stopPropagation()}
       >
@@ -163,6 +170,22 @@ export function WelcomeModal() {
           <p className="text-xs text-slate-500 mb-4 text-center">
             You have an empty canvas. Choose how you want to start:
           </p>
+          {/* Describe it in words: the quickest first success for someone who is not technical. */}
+          <button
+            type="button"
+            onClick={handleDescribeInWords}
+            data-testid="welcome-describe"
+            className="group mb-3 flex w-full items-center gap-3 rounded-xl border border-violet-200 bg-white p-4 text-left hover:border-violet-300 hover:bg-violet-50 transition-colors"
+          >
+            <div className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-violet-100 text-violet-700 group-hover:bg-violet-200 transition-colors">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-slate-800">Describe it in words</div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Say what should happen, like &quot;when a form is filled, email me&quot;. You review it before anything is built.</div>
+            </div>
+          </button>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Start from scratch */}
             <button
