@@ -37,4 +37,16 @@ describe('Stripe webhook endpoint reconciliation', () => {
     expect(ui).toContain('stripeSyncByWebhook[webhook.id].differences')
     expect(ui).toContain('Stripe endpoint missing')
   })
+  test('all authenticated Stripe API calls block redirects and bound provider response bodies', () => {
+    const service = fs.readFileSync(path.join(ROOT, 'src/services/stripe-webhook-endpoints.ts'), 'utf8')
+    expect(service).toContain("import { fetchWithoutRedirects } from '@/services/connectors/http-client'")
+    expect(service).toContain("import { readBoundedData } from '@/services/http-utils'")
+    expect(service).toContain('await fetchWithoutRedirects(')
+    expect(service).toContain('await readBoundedData(response)')
+    expect(service).not.toContain('await fetch(`https://api.stripe.com')
+    expect(service).not.toContain('response.json().catch(() => null)')
+    expect(service).toContain("if (!apiKey.trim())")
+    expect(service).toContain("if (!payload || typeof payload !== 'object' || Array.isArray(payload))")
+  })
+
 })

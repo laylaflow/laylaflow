@@ -1,3 +1,6 @@
+import { fetchWithoutRedirects } from '@/services/connectors/http-client'
+import { readBoundedData } from '@/services/http-utils'
+
 type StripeWebhookEndpoint = {
   id: string
   secret: string
@@ -19,7 +22,9 @@ async function stripeRequest<T>(
   path: string,
   params?: URLSearchParams,
 ): Promise<T> {
-  const response = await fetch(`https://api.stripe.com/v1/${path}`, {
+  if (!apiKey.trim()) throw new Error('Stripe API key is required')
+  if (!path || path.startsWith('/') || path.includes('..')) throw new Error('Invalid Stripe API path')
+  const response = await fetchWithoutRedirects(`https://api.stripe.com/v1/${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -29,10 +34,14 @@ async function stripeRequest<T>(
     cache: 'no-store',
     signal: AbortSignal.timeout(12_000),
   })
-  const payload: unknown = await response.json().catch(() => null)
+  // Bound every provider response, including error payloads, before parsing it.
+  const payload = await readBoundedData(response)
   if (!response.ok) {
     const message = stripeErrorMessage(payload)
     throw new Error(`Stripe API request failed (${response.status}): ${message}`)
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new Error('Stripe returned an invalid API response')
   }
   return payload as T
 }
