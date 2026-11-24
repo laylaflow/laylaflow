@@ -89,7 +89,8 @@ export default function LoginPage() {
         toast.success('Welcome back to LaylaFlow!')
         navigate('dashboard')
       } else {
-        toast.error('Invalid email or password')
+        const sessionError = useAppStore.getState().initError
+        toast.error(sessionError || 'Invalid email or password')
       }
     } catch (err) {
       setIsSubmitting(false)
