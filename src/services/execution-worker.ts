@@ -548,25 +548,47 @@ async function recoverPendingExecutions(): Promise<void> {
   const ambiguousWebhookDeliveryIds = new Set<string>()
   let webhookDeliveryLookupFailed = false
   if (webhookRecoveryIds.length > 0) {
-    const { data: deliveryRows, error: deliveryLookupError } = await supabaseAdmin
-      .from('webhook_deliveries')
-      .select('webhook_id, execution_id, status')
-      .in('execution_id', webhookRecoveryIds)
-    if (deliveryLookupError) {
+    // Reservations begin with execution_id=NULL and reservation_token=<execution id>.
+    // Query both columns: otherwise a crash after execution persistence but before
+    // attach_webhook_delivery would look like "no ledger row" and be republished.
+    const [attachedLookup, reservationLookup] = await Promise.all([
+      supabaseAdmin.from('webhook_deliveries')
+        .select('webhook_id, idempotency_key, execution_id, reservation_token, status')
+        .in('execution_id', webhookRecoveryIds),
+      supabaseAdmin.from('webhook_deliveries')
+        .select('webhook_id, idempotency_key, execution_id, reservation_token, status')
+        .in('reservation_token', webhookRecoveryIds),
+    ])
+    if (attachedLookup.error || reservationLookup.error) {
       webhookDeliveryLookupFailed = true
-      logger.error({ error: deliveryLookupError, count: webhookRecoveryIds.length }, 'Webhook delivery ledger lookup failed; deferring pending webhook execution recovery')
+      logger.error({
+        attachedError: attachedLookup.error,
+        reservationError: reservationLookup.error,
+        count: webhookRecoveryIds.length,
+      }, 'Webhook delivery ledger lookup failed; deferring pending webhook execution recovery')
     } else {
-      for (const row of deliveryRows || []) {
-        const id = String(row.execution_id)
-        if (webhookDeliveryByExecution.has(id)) {
-          ambiguousWebhookDeliveryIds.add(id)
-          webhookDeliveryByExecution.delete(id)
-          continue
-        }
-        webhookDeliveryByExecution.set(id, {
+      const seenLedgerRows = new Set<string>()
+      for (const row of [...(attachedLookup.data || []), ...(reservationLookup.data || [])]) {
+        const rowKey = `${String(row.webhook_id)}:${String(row.idempotency_key)}`
+        if (seenLedgerRows.has(rowKey)) continue
+        seenLedgerRows.add(rowKey)
+        const delivery = {
           webhookId: String(row.webhook_id),
           status: String(row.status || ''),
-        })
+        }
+        // An attached reservation normally has both values. An unattached one
+        // has only reservation_token; map either value to the owning execution.
+        for (const candidate of [row.execution_id, row.reservation_token]) {
+          if (typeof candidate !== 'string' || !candidate) continue
+          if (webhookDeliveryByExecution.has(candidate)) {
+            ambiguousWebhookDeliveryIds.add(candidate)
+            webhookDeliveryByExecution.delete(candidate)
+            continue
+          }
+          if (!ambiguousWebhookDeliveryIds.has(candidate)) {
+            webhookDeliveryByExecution.set(candidate, delivery)
+          }
+        }
       }
     }
   }

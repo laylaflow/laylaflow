@@ -294,6 +294,9 @@ describe('recovery loop bounded republish (source contract)', () => {
   test('the scan reads the webhook source identity for reservation-aware recovery', () => {
     expect(recoverySlice).toContain('source_webhook_id')
     expect(recoverySlice).toContain(".from('webhook_deliveries')")
+    expect(recoverySlice).toContain(".in('execution_id', webhookRecoveryIds)")
+    expect(recoverySlice).toContain(".in('reservation_token', webhookRecoveryIds)")
+    expect(recoverySlice).toContain('reservation_token')
     expect(recoverySlice).toContain('webhookDeliveryLookupFailed')
     expect(recoverySlice).toContain("delivery.status !== 'queued'")
     expect(recoverySlice).toContain('ambiguousWebhookDeliveryIds')
