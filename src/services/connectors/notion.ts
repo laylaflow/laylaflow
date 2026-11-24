@@ -22,16 +22,20 @@ const notionConnector: ConnectorDefinition = {
         const token = ctx.auth.accessToken || ctx.auth.apiKey
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
 
-        const { parent_id, title, content, icon, cover } = input
-        if (!parent_id) return { data: null, error: 'parent_id is required' }
+        const { parent_id, title, content, icon, cover, parent_type = 'page_id', title_property = 'title', properties } = input
+        if (typeof parent_id !== 'string' || !parent_id.trim()) return { data: null, error: 'parent_id is required' }
+        if (parent_type !== 'page_id' && parent_type !== 'data_source_id') return { data: null, error: 'parent_type must be page_id or data_source_id' }
+        if (typeof title_property !== 'string' || !title_property.trim()) return { data: null, error: 'title_property must be a non-empty property name' }
+        if (properties !== undefined && (!properties || typeof properties !== 'object' || Array.isArray(properties))) {
+          return { data: null, error: 'properties must be a JSON object when provided' }
+        }
+        const pageProperties = properties && typeof properties === 'object' && !Array.isArray(properties)
+          ? properties as Record<string, unknown>
+          : { [title_property]: { title: [{ text: { content: typeof title === 'string' && title.trim() ? title : 'Untitled' } }] } }
 
         const pageBody: Record<string, unknown> = {
-          parent: { page_id: parent_id },
-          properties: {
-            title: {
-              title: [{ text: { content: String(title || 'Untitled') } }],
-            },
-          },
+          parent: { [parent_type]: parent_id.trim() },
+          properties: pageProperties,
         }
         if (icon) pageBody.icon = icon
         if (cover) pageBody.cover = cover
@@ -123,7 +127,8 @@ const notionConnector: ConnectorDefinition = {
             const msg = (data as Record<string, unknown>)?.message as string
             return { data, error: msg || `Notion API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
-          return { data: { dataSourceId, results: data.results, hasMore: data.has_more, nextCursor: data.next_cursor } }
+          const nextCursor = typeof data.next_cursor === 'string' && data.next_cursor.length > 0 ? data.next_cursor : undefined
+          return { data: { dataSourceId, results: Array.isArray(data.results) ? data.results : [], hasMore: data.has_more === true && Boolean(nextCursor), nextCursor } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Notion request failed' }
         }
@@ -178,12 +183,12 @@ const notionConnector: ConnectorDefinition = {
         if (!token) return { data: null, error: 'Notion access token or API key is required' }
 
         const { page_id, children } = input
-        if (!page_id || !children || !Array.isArray(children)) {
-          return { data: null, error: 'page_id and children array are required' }
+        if (typeof page_id !== 'string' || !page_id.trim() || !Array.isArray(children) || children.length < 1 || children.length > 100) {
+          return { data: null, error: 'page_id and a children array containing 1 to 100 blocks are required' }
         }
 
         try {
-          const response = await fetchWithoutRedirects(`https://api.notion.com/v1/blocks/${page_id}/children`, {
+          const response = await fetchWithoutRedirects(`https://api.notion.com/v1/blocks/${encodeURIComponent(page_id.trim())}/children`, {
             method: 'PATCH',
             headers: {
               Authorization: `Bearer ${token}`,
