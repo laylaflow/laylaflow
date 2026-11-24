@@ -20,6 +20,9 @@ import { recordProbeFailure } from './probe-diagnostics'
  * against the user's own shop; no public webhooks are subscribed here (the
  * existing webhook_trigger node is the right way to receive Shopify webhooks).
  */
+// Shopify's REST Admin API is legacy (new public apps must use GraphQL).
+// Keep this pinned to the currently supported stable REST version for existing
+// installations; migrate this connector's operations to GraphQL separately.
 const SHOPIFY_API_VERSION = '2026-10'
 
 const shopifyConnector: ConnectorDefinition = {
