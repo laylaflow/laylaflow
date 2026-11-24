@@ -277,7 +277,7 @@ describe('provider-specific webhook test events', () => {
   test('test delivery enters the real production handler and returns its execution outcome', () => {
     const route = read('src/app/api/v1/webhooks/[id]/test-event/route.ts')
     expect(route).toContain("import { handleIncomingWebhook } from '@/services/webhook-handler'")
-    expect(route).toContain('handleIncomingWebhook(String(webhook.path), body, headers)')
+    expect(route).toContain('handleIncomingWebhook(String(webhook.path), body, headers, requestUrl)')
     expect(route).toContain('executionId: result.executionId || null')
     expect(route).toContain('recordedInDeliveryHistory: result.success && Boolean(result.executionId)')
   })
@@ -285,7 +285,7 @@ describe('provider-specific webhook test events', () => {
   test('real ingress verifies signatures before applying locally authenticated event allowlists', () => {
     const handler = read('src/services/webhook-handler.ts')
     const verifiedAt = handler.indexOf('if (!isValid)')
-    const allowlistAt = handler.indexOf('eventTypes.length > 0 && locallyAuthenticatedEventType')
+    const allowlistAt = handler.indexOf('filtersEvents && locallyAuthenticatedEventType')
     expect(verifiedAt).toBeGreaterThan(-1)
     expect(allowlistAt).toBeGreaterThan(verifiedAt)
     expect(handler).toContain("signatureType !== 'github' && signatureType !== 'shopify'")

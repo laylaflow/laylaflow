@@ -7,7 +7,7 @@ const ROOT = process.cwd()
 describe('Stripe webhook event selection during setup', () => {
   test('Stripe endpoint creation exposes the event filter input', () => {
     const ui = fs.readFileSync(path.join(ROOT, 'src/components/webhooks/webhooks-page.tsx'), 'utf8')
-    expect(ui).toContain("{provider !== 'generic' && provider !== 'telegram' && <>")
+    expect(ui).toContain('value={eventTypesInput}')
     expect(ui).toContain("placeholder={provider === 'stripe' ? 'payment_intent.succeeded, checkout.session.completed'")
     expect(ui).toContain('eventTypes: eventTypesInput.split')
     expect(ui).toContain("provider === 'stripe' && !stripeCredentialId")

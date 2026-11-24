@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 function ctx(auth: Record<string, unknown>): ConnectorContext {
-  return { auth: { type: 'api_key' as const, ...auth } as ConnectorContext['auth'] }
+  return { auth: { type: 'api_key' as const, ...auth } as ConnectorContext['auth'], env: {} }
 }
 
 /** Replaces fetch (and the pinned transport) with a recorder; any call at all is a failure for the "refused" cases. */

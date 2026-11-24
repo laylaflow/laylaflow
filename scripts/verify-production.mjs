@@ -78,7 +78,7 @@ if (caddyfile.includes('XTransformPort') || /reverse_proxy\s+localhost:\{query\.
   throw new Error('Production Caddyfile must not proxy to a user-controlled localhost port')
 }
 if (!caddyfile.includes('localhost:{$PORT}')) throw new Error('Caddy must route to the deployment-controlled PORT')
-if (!caddyfile.includes('max_size 2MB')) throw new Error('Caddy request-body limit is missing')
+if (!caddyfile.includes('max_size 4MB')) throw new Error('Caddy request-body limit is missing')
 const loggerSource = fs.readFileSync(path.join(root, 'src/lib/logger.ts'), 'utf8')
 if (!loggerSource.includes('crypto.randomUUID()')) throw new Error('Logger must generate request trace IDs with crypto.randomUUID()')
 if (packageJson.scripts?.verifyProduction !== 'node scripts/verify-production.mjs') throw new Error('verifyProduction script is missing')
@@ -117,7 +117,7 @@ if (!fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/route.ts'), 'utf8
 if (!fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/route.ts'), 'utf8').includes("rpc('update_workflow_metadata'")) throw new Error('Workflow metadata updates are not atomic')
 if (fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8').includes('XTransformPort')) throw new Error('Unsafe dynamic Caddy proxy remains')
 const caddySourceV8 = fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8')
-if (!caddySourceV8.includes('max_size 2MB')) throw new Error('Production Caddyfile must enforce a request-body limit')
+if (!caddySourceV8.includes('max_size 4MB')) throw new Error('Production Caddyfile must enforce a request-body limit')
 const validatorSource = read('src/services/execution-validator.ts')
 if (!validatorSource.includes('const serialized = JSON.stringify(ctx)')) throw new Error('Execution validator must enforce a global serialized payload limit')
 // Node executor sources: the registry composition root plus its category modules
@@ -160,7 +160,7 @@ if (!fs.readFileSync(path.join(root, 'scripts/migrate-webhook-secrets.mjs'), 'ut
 
 if (!fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/route.ts'), 'utf8').includes("secret: null")) throw new Error('Webhook creation must not persist plaintext secrets')
 const webhookCrudSourceV11 = fs.readFileSync(path.join(root, 'src/app/api/v1/webhooks/route.ts'), 'utf8')
-if (!webhookCrudSourceV11.includes("return created(externalProvider ? { ...data, secretConfigured: true } : { ...data, secret })")) throw new Error('Provider-supplied webhook secrets must never be echoed; only generated generic secrets may be returned')
+if (!webhookCrudSourceV11.includes("return created(provider === 'paypal' ? { ...data, secretConfigured: false } : externalProvider ? { ...data, secretConfigured: true } : { ...data, secret })")) throw new Error('Provider-supplied webhook secrets must never be echoed; only generated generic secrets may be returned')
 if (!webhookCrudSourceV11.includes("signature_type: provider === 'generic' ? 'hmac_sha256' : provider")) throw new Error('Provider webhook signature strategy must be persisted')
 const providerWebhookMigrationV11 = fs.readFileSync(path.join(root, 'supabase/migrations/0033_provider_webhook_triggers.sql'), 'utf8')
 for (const required of ['signature_type', 'event_types', 'webhooks_signature_type_check']) if (!providerWebhookMigrationV11.includes(required)) throw new Error(`Provider webhook trigger migration missing ${required}`)
@@ -1784,7 +1784,7 @@ for (const marker of ['requestUrl?: string', 'new URLSearchParams(body)', 'verif
   if (!twilioIngressHandlerV68.includes(marker)) throw new Error(`Twilio ingress handler is missing ${marker}`)
 }
 if (!twilioIngressRouteV68.includes('getExternalRequestUrl(req)') || !twilioIngressRouteV68.includes('incoming.search') || !twilioIngressRouteV68.includes("req.headers.get('x-forwarded-proto')")) throw new Error('Webhook ingress does not pass the externally visible URL, including query, to provider verification')
-for (const marker of ['formParams.entries()', 'key + (grouped.get(key) || []).join(\',\')', 'bodySHA256', 'createHash(\'sha256\')']) {
+for (const marker of ['formParams.entries()', 'key + Array.from(grouped.get(key) || []).sort().join(key)', 'bodySHA256', 'createHash(\'sha256\')']) {
   if (!twilioSignatureV68.includes(marker)) throw new Error(`Twilio signature verification is missing ${marker}`)
 }
 for (const marker of ['MessageStatus', 'SmsStatus', 'CallStatus', 'RecordingStatus', 'EventType']) {
@@ -1792,7 +1792,7 @@ for (const marker of ['MessageStatus', 'SmsStatus', 'CallStatus', 'RecordingStat
 }
 if (!twilioTestRouteV68.includes("application/x-www-form-urlencoded") || !twilioTestRouteV68.includes('requestUrl')) throw new Error('Twilio test events do not use the native form contract')
 if (!twilioIngressTestV68.includes('accepts Twilio form callbacks') || !twilioIngressTestV68.includes('distinct Twilio message status callbacks')) throw new Error('Twilio ingress replay regression coverage is incomplete')
-if (!twilioProviderTestV68.includes('Twilio form signatures include the exact URL') || !twilioProviderTestV68.includes('Twilio JSON signatures require a matching bodySHA256')) throw new Error('Twilio provider signature contract coverage is incomplete')
+if (!twilioProviderTestV68.includes('Twilio form signatures match SDK handling of repeated parameter values') || !twilioProviderTestV68.includes('Twilio JSON signatures require a matching bodySHA256')) throw new Error('Twilio provider signature contract coverage is incomplete')
 console.log('Twilio form/JSON ingress authentication and event idempotency invariants passed')
 
 

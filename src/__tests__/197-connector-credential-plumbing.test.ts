@@ -76,7 +76,7 @@ describe('Twilio combined API-key authentication', () => {
 describe('Crisp token-pair authentication', () => {
   test('uses Basic auth and the website tier for a website token keypair', async () => {
     store('crisp', 'api_key', { apiKey: 'crisp-identifier:crisp-secret', tier: 'website' })
-    const result = await run('crisp', 'list_conversations', { website_id: 'website-1' })
+    const result = await run('crisp', 'list_conversations', { payload: { website_id: 'website-1' } })
     expect(result.error).toBeUndefined()
     const call = calls.find(c => c.url.includes('/website/website-1/conversations'))
     expect(call?.headers.authorization).toBe(`Basic ${btoa('crisp-identifier:crisp-secret')}`)
@@ -85,14 +85,14 @@ describe('Crisp token-pair authentication', () => {
 
   test('conversation read and message send use the documented singular conversation routes', async () => {
     store('crisp', 'api_key', { apiKey: 'crisp-identifier:crisp-secret' })
-    const read = await run('crisp', 'get_conversation', { website_id: 'website-1', session_id: 'session-1' })
+    const read = await run('crisp', 'get_conversation', { payload: { website_id: 'website-1', session_id: 'session-1' } })
     expect(read.error).toBeUndefined()
     expect(calls.some(c => c.url.endsWith('/website/website-1/conversation/session-1'))).toBe(true)
 
-    const send = await run('crisp', 'send_message', {
+    const send = await run('crisp', 'send_message', { payload: {
       website_id: 'website-1', session_id: 'session-1',
       type: 'text', from: 'operator', origin: 'chat', content: 'hello',
-    })
+    } })
     expect(send.error).toBeUndefined()
     expect(calls.some(c => c.url.endsWith('/website/website-1/conversation/session-1/message'))).toBe(true)
   })
@@ -101,7 +101,7 @@ describe('Crisp token-pair authentication', () => {
 describe('Datadog application-key authentication', () => {
   test('sends both required Datadog API headers', async () => {
     store('datadog', 'api_key', { apiKey: 'dd-api-key', appKey: 'dd-app-key' })
-    const result = await run('datadog', 'list_monitors', {})
+    const result = await run('datadog', 'list_monitors', { payload: {} })
     expect(result.error).toBeUndefined()
     const call = calls.find(c => c.url === 'https://api.datadoghq.com/api/v1/monitor')
     expect(call?.headers['dd-api-key']).toBe('dd-api-key')

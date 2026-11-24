@@ -68,7 +68,7 @@ const WRITE_HINT = /Writes data|Human Approval/
 const sourceFor = (file: string) => readFileSync(join(CONNECTOR_DIR, file), 'utf8')
 const NON_HELPER_FILES = new Set([
   'registry.ts', 'types.ts', 'provider-error.ts', 'pagination.ts',
-  'probe-diagnostics.ts', 'oauth-providers.ts', 'http-client.ts',
+  'probe-diagnostics.ts', 'oauth-providers.ts', 'http-client.ts', 'host-safety.ts',
 ])
 // Connector keys do not map 1:1 to filenames (multi-module keys like slack →
 // slack-extra.ts, kebab-case files like google-sheets.ts) — derive the map

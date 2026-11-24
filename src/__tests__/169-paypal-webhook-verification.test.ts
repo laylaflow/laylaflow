@@ -11,7 +11,7 @@ describe('PayPal managed webhook verification', () => {
     const accepted = await verifyPayPalWebhookDelivery({
       body: JSON.stringify({ id: 'WH-EVENT-123', event_type: 'PAYMENT.CAPTURE.COMPLETED' }),
       headers: new Headers(),
-      webhookId: 'WH-LOCAL-123',
+      webhookId: 'WHLOCAL123',
       credentialData: {},
     })
     expect(accepted).toBe(false)
@@ -28,7 +28,7 @@ describe('PayPal managed webhook verification', () => {
     const accepted = await verifyPayPalWebhookDelivery({
       body: JSON.stringify({ id: 'WH-EVENT-123', event_type: 'PAYMENT.CAPTURE.COMPLETED' }),
       headers,
-      webhookId: 'WH-LOCAL-123',
+      webhookId: 'WHLOCAL123',
       credentialData: {},
     })
     expect(accepted).toBe(false)
@@ -62,7 +62,7 @@ describe('PayPal managed webhook verification', () => {
       const accepted = await verifyPayPalWebhookDelivery({
         body: JSON.stringify(event),
         headers,
-        webhookId: 'WH-LOCAL-123',
+        webhookId: 'WHLOCAL123',
         credentialData: { clientId: 'sandbox-client', clientSecret: 'sandbox-secret', sandbox: true },
       })
       expect(accepted).toBe(true)
@@ -70,7 +70,7 @@ describe('PayPal managed webhook verification', () => {
       expect(requests[0].url).toBe('https://api-m.sandbox.paypal.com/v1/oauth2/token')
       expect(requests[1].url).toBe('https://api-m.sandbox.paypal.com/v1/notifications/verify-webhook-signature')
       const verificationBody = JSON.parse(String(requests[1].init?.body))
-      expect(verificationBody.webhook_id).toBe('WH-LOCAL-123')
+      expect(verificationBody.webhook_id).toBe('WHLOCAL123')
       expect(verificationBody.webhook_event).toEqual(event)
       expect(verificationBody.transmission_id).toBe('transmission-123')
     } finally {

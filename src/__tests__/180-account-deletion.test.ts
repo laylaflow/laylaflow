@@ -87,7 +87,8 @@ describe('account deletion', () => {
     expect((await call(ROUTE.POST, 'POST', 'u1', { confirm: 'DELETE' })).status).toBe(200)
 
     // Nothing was deleted, so the chain links (prev_hash -> entry_hash) are intact.
-    expect(tables.audit_logs.map(r => [r.id, r.prev_hash, r.entry_hash])).toEqual([['a1', 'GENESIS', 'h1'], ['a2', 'h1', 'h2']])
+    // The request itself adds one generic api_route audit row, so only the two seeded rows are compared.
+    expect(tables.audit_logs.filter(r => r.id === 'a1' || r.id === 'a2').map(r => [r.id, r.prev_hash, r.entry_hash])).toEqual([['a1', 'GENESIS', 'h1'], ['a2', 'h1', 'h2']])
     // The hashed columns are untouched, including user_id.
     expect(tables.audit_logs[0]).toMatchObject({ ...hashed, user_id: 'u1' })
     // Personal data outside the hash is gone from the erased user's rows only.

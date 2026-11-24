@@ -81,7 +81,7 @@ function makeDb(tables: Record<string, Row[]>, opts?: { onCreateWorkflow?: (args
         return b
       },
       eq(f: string, v: unknown) { filters.push(r => String(r[f]) === String(v)); return b },
-      in(_f: string, _v: unknown[]) { return b },
+      in(f: string, v: unknown[]) { const allowed = v.map(String); filters.push(r => allowed.includes(String(r[f]))); return b },
       order(_f?: string, o?: { ascending?: boolean }) { orderAsc = o?.ascending !== false; return b },
       limit(n?: number) { limitN = n ?? null; return b },
       range(_a?: number, _b?: number) { return b },

@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from 'bun:test'
 
 // The helper only logs a proxy-misconfiguration warning; a stub keeps the test free of pino.
-mock.module('@/lib/logger', () => ({ default: { error() {}, warn() {}, info() {} } }))
+mock.module('@/lib/logger', () => ({ default: { error() {}, warn() {}, info() {}, debug() {} } }))
 const { rateLimitSubject } = await import('@/lib/rate-limit-subject')
 
 const h = (o: Record<string, string>) => new Headers(o)

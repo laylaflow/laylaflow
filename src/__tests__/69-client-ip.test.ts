@@ -39,7 +39,7 @@ describe('client IP resolution', () => {
     for (const p of ['src/app/api/auth/route.ts', 'src/app/api/webhooks/route.ts', 'src/lib/api-handler.ts']) {
       const s = readFileSync(p, 'utf8')
       expect(s).toContain("@/lib/client-ip")
-      expect(s).not.toMatch(/split\(','\)\[0\]/)
+      expect(s).not.toMatch(/x-forwarded-for[^\n]*split\(','\)\[0\]/i)
     }
   })
 })

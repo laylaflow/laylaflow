@@ -174,7 +174,7 @@ describe('Shopify managed webhook subscriptions', () => {
 
     expect(createRoute).toContain(".eq('integration_id', 'shopify')")
     expect(createRoute).toContain('createShopifyWebhookSubscription')
-    expect(createRoute).toContain('secret_encrypted: encryptCredential({ value: secret })')
+    expect(createRoute).toContain("secret_encrypted: provider === 'paypal' ? null : encryptCredential({ value: secret })")
     expect(createRoute).toContain('shopify_subscription_ids: shopifySubscriptionIds')
     expect(deleteRoute).toContain('deleteShopifyWebhookSubscription')
     expect(credentialRoute).toContain('linkedShopifyEndpoints')
