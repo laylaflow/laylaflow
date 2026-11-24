@@ -6,7 +6,7 @@ import { clampPageSize } from './pagination'
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
 /**
- * Stripe connector — uses Secret API Key auth.
+ * Stripe connector — uses Secret API Key auth. The Charges API is retained for legacy compatibility; Stripe now recommends PaymentIntents.
  * API: https://docs.stripe.com/api
  */
 const stripeConnector: ConnectorDefinition = {
@@ -20,9 +20,21 @@ const stripeConnector: ConnectorDefinition = {
         const token = ctx.auth.apiKey
         if (!token) return { data: null, error: 'Stripe API key is required' }
 
-        const { amount, currency = 'usd', customer_id, description, metadata } = input
-        const body: Record<string, unknown> = { amount: Number(amount), currency: String(currency) }
+        const { amount, currency = 'usd', customer_id, source, description, metadata } = input
+        const amountMinor = Number(amount)
+        const currencyCode = String(currency).toLowerCase()
+        if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+          return { data: null, error: 'amount must be a positive integer in the currency minor unit' }
+        }
+        if (!/^[a-z]{3}$/.test(currencyCode)) {
+          return { data: null, error: 'currency must be a three-letter ISO currency code' }
+        }
+        if (!customer_id && !source) {
+          return { data: null, error: 'customer_id or source is required to charge a payment method' }
+        }
+        const body: Record<string, unknown> = { amount: amountMinor, currency: currencyCode }
         if (customer_id) body.customer = String(customer_id)
+        if (source) body.source = String(source)
         if (description) body.description = String(description)
         if (metadata) body.metadata = metadata
 
