@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -117,6 +118,15 @@ const statuspageConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_pages` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await statuspageConnector.operations.list_pages.execute(ctx, {})
+      if (result.error) { recordProbeFailure('statuspage', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('statuspage', probeError); return false }
   },
 }
 

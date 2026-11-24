@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -82,6 +83,15 @@ const unsplashConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_collections` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await unsplashConnector.operations.list_collections.execute(ctx, {})
+      if (result.error) { recordProbeFailure('unsplash', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('unsplash', probeError); return false }
   },
 }
 

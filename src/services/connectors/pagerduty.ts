@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -117,6 +118,15 @@ const pagerdutyConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_services` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await pagerdutyConnector.operations.list_services.execute(ctx, {})
+      if (result.error) { recordProbeFailure('pagerduty', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('pagerduty', probeError); return false }
   },
 }
 

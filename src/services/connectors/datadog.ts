@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -94,6 +95,15 @@ const datadogConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_monitors` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await datadogConnector.operations.list_monitors.execute(ctx, {})
+      if (result.error) { recordProbeFailure('datadog', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('datadog', probeError); return false }
   },
 }
 

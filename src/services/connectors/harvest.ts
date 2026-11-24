@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -88,6 +89,15 @@ const harvestConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_projects` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await harvestConnector.operations.list_projects.execute(ctx, {})
+      if (result.error) { recordProbeFailure('harvest', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('harvest', probeError); return false }
   },
 }
 

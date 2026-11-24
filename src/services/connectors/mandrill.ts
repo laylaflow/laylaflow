@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -100,6 +101,15 @@ const mandrillConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `get_account_info` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await mandrillConnector.operations.get_account_info.execute(ctx, {})
+      if (result.error) { recordProbeFailure('mandrill', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('mandrill', probeError); return false }
   },
 }
 
