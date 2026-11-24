@@ -8,7 +8,7 @@ import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
 import { parseNodeTestRequest, testBlockReason, withoutPinned } from '@/lib/node-test'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { getRawWebhookCaptureSnapshot } from '@/services/webhook-capture'
+import { getRawWebhookCaptureSnapshot, WebhookCaptureStoreError } from '@/services/webhook-capture'
 
 const TEST_TIMEOUT_MS = 15_000
 
@@ -65,15 +65,22 @@ const handlers = createHandlers({
         && definition!.nodes.some(n => n.type === 'webhook_trigger')
       if (hasWebhookTrigger) {
         // Find the webhook row for this workflow and load its capture.
-        const { data: webhookRow } = await supabaseAdmin
+        const { data: webhookRow, error: webhookLookupError } = await supabaseAdmin
           .from(TABLES.webhooks)
           .select('id')
           .eq('workflow_id', String(params.id))
           .eq('is_active', true)
           .limit(1)
           .maybeSingle()
+        if (webhookLookupError) return serviceUnavailable('Webhook capture lookup temporarily unavailable')
         if (webhookRow) {
-          const captured = await getRawWebhookCaptureSnapshot(String((webhookRow as Record<string, unknown>).id))
+          let captured: Record<string, unknown> | null
+          try {
+            captured = await getRawWebhookCaptureSnapshot(String((webhookRow as Record<string, unknown>).id))
+          } catch (error) {
+            if (error instanceof WebhookCaptureStoreError) return serviceUnavailable('Webhook capture storage temporarily unavailable')
+            throw error
+          }
           if (captured && Object.keys(captured).length > 0) {
             effectiveTriggerData = captured
             triggerSource = 'webhook-capture'

@@ -42,6 +42,14 @@ import logger from '@/lib/logger'
 /** Max captured payload size, in bytes. Matches MAX_TEST_BYTES. */
 const MAX_CAPTURE_BYTES = 500_000
 
+/** A storage failure is distinct from a genuinely missing capture snapshot. */
+export class WebhookCaptureStoreError extends Error {
+  constructor(operation: 'read' | 'delete') {
+    super(`Webhook capture ${operation} failed`)
+    this.name = 'WebhookCaptureStoreError'
+  }
+}
+
 export interface WebhookCaptureSnapshot {
   id: string
   webhookId: string
@@ -173,7 +181,7 @@ export async function getWebhookCaptureSnapshot(webhookId: string): Promise<Webh
     .maybeSingle()
   if (error) {
     logger.error({ webhookId, error }, 'Failed to load webhook capture snapshot')
-    return null
+    throw new WebhookCaptureStoreError('read')
   }
   if (!data) return null
   const row = data as Record<string, unknown>
@@ -215,7 +223,11 @@ export async function getRawWebhookCaptureSnapshot(webhookId: string): Promise<R
     .select('trigger_data')
     .eq('webhook_id', webhookId)
     .maybeSingle()
-  if (error || !data) return null
+  if (error) {
+    logger.error({ webhookId, error }, 'Failed to load raw webhook capture snapshot')
+    throw new WebhookCaptureStoreError('read')
+  }
+  if (!data) return null
   const row = data as Record<string, unknown>
   const triggerData = decodeSensitiveField('webhook_capture_snapshots', 'trigger_data', row.trigger_data)
   return triggerData as Record<string, unknown>
@@ -234,7 +246,7 @@ export async function deleteWebhookCaptureSnapshot(webhookId: string): Promise<b
     .select('id')
   if (error) {
     logger.error({ webhookId, error }, 'Failed to delete webhook capture snapshot')
-    return false
+    throw new WebhookCaptureStoreError('delete')
   }
   return Array.isArray(data) && data.length > 0
 }

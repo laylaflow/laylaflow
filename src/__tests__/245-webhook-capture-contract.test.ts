@@ -99,6 +99,13 @@ describe('webhook-capture service — source contract', () => {
     expect(source()).toContain('redactSensitive(triggerData as Record<string, unknown>)')
   })
 
+  it('distinguishes storage failures from a genuinely missing snapshot', () => {
+    const src = source()
+    expect(src).toContain("throw new WebhookCaptureStoreError('read')")
+    expect(src).toContain("throw new WebhookCaptureStoreError('delete')")
+    expect(src).toContain("if (!data) return null")
+  })
+
   it('getRawWebhookCaptureSnapshot returns the raw un-redacted payload for the test-node route', () => {
     const src = source()
     expect(src).toContain('export async function getRawWebhookCaptureSnapshot')
@@ -198,6 +205,12 @@ describe('GET/DELETE /api/v1/webhooks/{id}/capture — route contract', () => {
     expect(src).toContain("notFound('Webhook not found')")
   })
 
+  it('returns 503 for snapshot storage failures instead of misreporting a missing capture', () => {
+    const src = source()
+    expect(src).toContain('error instanceof WebhookCaptureStoreError')
+    expect(src).toContain("serviceUnavailable('Webhook capture storage temporarily unavailable')")
+  })
+
   it('GET delegates to getWebhookCaptureSnapshot and returns the snapshot', () => {
     expect(source()).toContain('await getWebhookCaptureSnapshot(id)')
   })
@@ -221,6 +234,14 @@ describe('GET/DELETE /api/v1/webhooks/{id}/capture — route contract', () => {
 
 describe('POST /api/v1/workflows/{id}/test-node — webhook capture auto-fill', () => {
   const source = () => readSource('src/app/api/v1/workflows/[id]/test-node/route.ts')
+
+  it('fails closed when the webhook or snapshot lookup is unavailable', () => {
+    const src = source()
+    expect(src).toContain('error: webhookLookupError')
+    expect(src).toContain("serviceUnavailable('Webhook capture lookup temporarily unavailable')")
+    expect(src).toContain('error instanceof WebhookCaptureStoreError')
+    expect(src).toContain("serviceUnavailable('Webhook capture storage temporarily unavailable')")
+  })
 
   it('imports the webhook-capture service and the db helpers', () => {
     const src = source()

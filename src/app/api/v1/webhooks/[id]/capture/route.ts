@@ -1,6 +1,6 @@
-import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, verifyOrgAccess } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, notFound, serverError, serviceUnavailable, requireOrgRole, verifyOrgAccess } from '@/lib/api-handler'
 import { TABLES } from '@/lib/db'
-import { getWebhookCaptureSnapshot, deleteWebhookCaptureSnapshot } from '@/services/webhook-capture'
+import { getWebhookCaptureSnapshot, deleteWebhookCaptureSnapshot, WebhookCaptureStoreError } from '@/services/webhook-capture'
 import { requestLogger } from '@/lib/logger'
 
 /**
@@ -27,9 +27,14 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
 
-    const snapshot = await getWebhookCaptureSnapshot(id)
-    if (!snapshot) return notFound('No captured webhook payload yet. Trigger the webhook once and the most recent payload will be available here.')
-    return ok(snapshot)
+    try {
+      const snapshot = await getWebhookCaptureSnapshot(id)
+      if (!snapshot) return notFound('No captured webhook payload yet. Trigger the webhook once and the most recent payload will be available here.')
+      return ok(snapshot)
+    } catch (error) {
+      if (error instanceof WebhookCaptureStoreError) return serviceUnavailable('Webhook capture storage temporarily unavailable')
+      throw error
+    }
   },
 
   async DELETE(_req, ctx, params) {
@@ -39,10 +44,15 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
 
-    const deleted = await deleteWebhookCaptureSnapshot(id)
-    if (!deleted) return notFound('No captured webhook payload to delete')
-    log.info({ webhookId: id }, 'Webhook capture snapshot deleted')
-    return ok({ deleted: true })
+    try {
+      const deleted = await deleteWebhookCaptureSnapshot(id)
+      if (!deleted) return notFound('No captured webhook payload to delete')
+      log.info({ webhookId: id }, 'Webhook capture snapshot deleted')
+      return ok({ deleted: true })
+    } catch (error) {
+      if (error instanceof WebhookCaptureStoreError) return serviceUnavailable('Webhook capture storage temporarily unavailable')
+      throw error
+    }
   },
 })
 
