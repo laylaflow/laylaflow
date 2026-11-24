@@ -185,10 +185,8 @@ export default function AppShell() {
     )
   }
 
-  // Never render protected workspaces outside the authenticated application shell.
-  // A stale dashboard route can survive a session transition; unauthenticated users
-  // must be sent to login rather than seeing a shell-less dashboard.
-  if (!isAuthenticated && !isAuth) {
+  // Auth pages and the existing unauthenticated entry flow remain unchanged.
+  if (!isAuthenticated || isAuth) {
     return (
       <div className="min-h-screen bg-slate-50">
         <LoginPage />
