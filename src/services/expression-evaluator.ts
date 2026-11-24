@@ -493,7 +493,7 @@ function parseJmespathSegments(expr: string): string[] {
       let depth = 1
       let inString = false
       let escaped = false
-      let start = i + 1
+      const start = i + 1
       i++
       while (i < expr.length && depth > 0) {
         const ch = expr[i]
@@ -510,7 +510,7 @@ function parseJmespathSegments(expr: string): string[] {
       continue
     }
     // Identifier (a-z, A-Z, 0-9, _, -).
-    let start = i
+    const start = i
     while (i < expr.length && /[A-Za-z0-9_-]/.test(expr[i])) i++
     if (i > start) segments.push(expr.slice(start, i))
     else i++ // skip unexpected char
