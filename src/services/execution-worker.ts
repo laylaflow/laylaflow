@@ -559,6 +559,57 @@ async function recoverPendingExecutions(): Promise<void> {
         .select('webhook_id, idempotency_key, execution_id, reservation_token, status')
         .in('reservation_token', webhookRecoveryIds),
     ])
+    // Repair the crash window where execution persistence succeeded but
+    // attach_webhook_delivery never ran. The reservation token is the
+    // preallocated execution ID, so only attach when that exact durable
+    // execution is still pending and belongs to this webhook. This prevents
+    // stale reservation reclaim from orphaning an execution that already exists.
+    if (!attachedLookup.error && !reservationLookup.error) {
+      const executionsById = new Map((data || []).map((execution) => [String(execution.id), execution]))
+      for (const row of reservationLookup.data || []) {
+        const reservationToken = typeof row.reservation_token === 'string' ? row.reservation_token : ''
+        if (row.execution_id !== null || !reservationToken || !webhookRecoveryIds.includes(reservationToken)) continue
+        const execution = executionsById.get(reservationToken)
+        if (!execution || String(execution.status) !== 'pending'
+          || String(execution.source_webhook_id || '') !== String(row.webhook_id)) continue
+
+        const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', {
+          p_webhook_id: String(row.webhook_id),
+          p_idempotency_key: String(row.idempotency_key),
+          p_execution_id: reservationToken,
+        })
+        if (attachError || attached !== true) {
+          logger.warn({
+            webhookId: row.webhook_id,
+            executionId: reservationToken,
+            attachError,
+          }, 'Unable to attach recovered webhook reservation; deferring execution')
+          continue
+        }
+
+        const { data: finished, error: finishError } = await supabaseAdmin.rpc('finish_webhook_delivery', {
+          p_webhook_id: String(row.webhook_id),
+          p_idempotency_key: String(row.idempotency_key),
+          p_reservation_token: reservationToken,
+          p_status: 'queued',
+        })
+        if (finishError || finished !== true) {
+          logger.warn({
+            webhookId: row.webhook_id,
+            executionId: reservationToken,
+            finishError,
+          }, 'Recovered webhook reservation is attached but not finalized; deferring execution')
+          continue
+        }
+
+        // Keep this scan's in-memory ledger snapshot consistent with the
+        // successful atomic RPC sequence so the normal queued-state gate can
+        // safely permit recovery below.
+        row.execution_id = reservationToken
+        row.status = 'queued'
+      }
+    }
+
     if (attachedLookup.error || reservationLookup.error) {
       webhookDeliveryLookupFailed = true
       logger.error({
