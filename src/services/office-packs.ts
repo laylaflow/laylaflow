@@ -12,6 +12,8 @@
  * roles appear immediately on the virtual office.
  */
 
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import logger from '@/lib/logger'
 import { createOfficeAgentRole, type CreateOfficeAgentRoleInput } from './office-agent-roles'
 
 export interface OfficePack {
@@ -161,21 +163,30 @@ export async function installOfficePack(params: {
   orgId: string
   userId: string
   packKey: string
-}): Promise<{ installed: string[]; skipped: string[]; error?: string }> {
+}): Promise<{ installed: string[]; skipped: string[]; failed: string[]; error?: string }> {
   const pack = OFFICE_PACKS.find(p => p.key === params.packKey)
-  if (!pack) return { installed: [], skipped: [], error: `Unknown pack: ${params.packKey}` }
+  if (!pack) return { installed: [], skipped: [], failed: [], error: `Unknown pack: ${params.packKey}` }
+  // Names already in the org are skipped on purpose; any other creation failure
+  // (database error, validation) must be reported, not folded into "skipped".
+  const { data: existingRows, error: existingError } = await supabaseAdmin
+    .from(TABLES.office_agent_roles)
+    .select('name')
+    .eq('org_id', params.orgId)
+  if (existingError) {
+    logger.error({ error: existingError, orgId: params.orgId, packKey: params.packKey }, 'Failed to read existing office roles for pack install')
+    return { installed: [], skipped: [], failed: [], error: 'Failed to read existing roles' }
+  }
+  const existing = new Set((existingRows || []).map(row => String((row as Record<string, unknown>).name || '').toLowerCase()))
   const installed: string[] = []
   const skipped: string[] = []
+  const failed: string[] = []
   for (const roleInput of pack.roles) {
+    if (existing.has(roleInput.name.toLowerCase())) { skipped.push(roleInput.name); continue }
     const role = await createOfficeAgentRole({ orgId: params.orgId, userId: params.userId, input: roleInput })
-    if (role) {
-      installed.push(role.name)
-    } else {
-      // Role creation failed — likely a name conflict. Skip, don't fail.
-      skipped.push(roleInput.name)
-    }
+    if (role) installed.push(role.name)
+    else failed.push(roleInput.name)
   }
-  return { installed, skipped }
+  return { installed, skipped, failed }
 }
 
 /**

@@ -27,6 +27,8 @@ const handlers = createHandlers({
       `)
       .eq('org_id', ctx.orgId)
       .eq('status', 'pending')
+      // Expiry is applied lazily elsewhere; do not list proposals that can no longer be approved.
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .order('created_at', { ascending: false })
       .limit(50)
 

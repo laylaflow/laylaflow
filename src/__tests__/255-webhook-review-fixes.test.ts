@@ -101,3 +101,20 @@ describe('virtual office agent desks', () => {
     expect(desks).toContain('ensureVirtualOffice(supabaseAdmin, params.orgId)')
   })
 })
+
+describe('virtual office approvals', () => {
+  test('expired pending proposals are not listed as awaiting sign-off', () => {
+    const s = src('src/app/api/v1/virtual-office/approvals/route.ts')
+    expect(s).toContain('expires_at.is.null,expires_at.gt.')
+  })
+})
+
+describe('office pack install', () => {
+  test('creation failures are reported, not folded into skipped', () => {
+    const s = src('src/services/office-packs.ts')
+    expect(s).toContain('failed.push(roleInput.name)')
+    expect(s).toContain('existing.has(roleInput.name.toLowerCase())')
+    const r = src('src/app/api/v1/virtual-office/packs/[packKey]/install/route.ts')
+    expect(r).toContain('result.failed.length > 0')
+  })
+})

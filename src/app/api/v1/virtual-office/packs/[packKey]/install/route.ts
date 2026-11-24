@@ -17,7 +17,11 @@ const handlers = createHandlers({
     if (!packKey || packKey.length > 60) return badRequest('Invalid pack key')
 
     const result = await installOfficePack({ orgId: ctx.orgId, userId: ctx.userId, packKey })
-    if (result.error) return badRequest(result.error)
+    if (result.error) return result.error.startsWith('Unknown pack') ? badRequest(result.error) : serverError(result.error)
+    if (result.failed.length > 0) {
+      log.error({ packKey, installed: result.installed, failed: result.failed }, 'Office pack install partially failed')
+      return serverError(`Could not install: ${result.failed.join(', ')}. Installed ${result.installed.length}; run the install again to retry.`)
+    }
     log.info({ packKey, installed: result.installed.length, skipped: result.skipped.length }, 'Office pack installed')
     return ok(result)
   },
