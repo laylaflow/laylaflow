@@ -51,4 +51,15 @@ describe('Stripe legacy create_charge contract', () => {
     )
     expect(result.error).toBe('amount must be a positive integer in the currency minor unit')
   })
+
+  it('rejects invalid PaymentIntent amounts before calling Stripe', async () => {
+    let called = false
+    globalThis.fetch = (async () => { called = true; return new Response('{}', { status: 200 }) }) as typeof fetch
+    const result = await stripeConnector.operations.create_payment_intent.execute(
+      { auth: { type: 'api_key', apiKey: 'sk_test_example' }, env: {} },
+      { amount: -10, currency: 'usd' },
+    )
+    expect(result.error).toBe('amount must be a positive integer in the currency minor unit')
+    expect(called).toBe(false)
+  })
 })
