@@ -13,6 +13,17 @@ const actualSqlTests = fs.readdirSync(path.join(root, 'supabase/tests'))
   .sort()
 const duplicateRegisteredSqlTests = registeredSqlTests.filter((file, index) => registeredSqlTests.indexOf(file) !== index)
 if (duplicateRegisteredSqlTests.length) throw new Error('Disposable database SQL tests are registered more than once: ' + [...new Set(duplicateRegisteredSqlTests)].join(', '))
+const webhookReservationMigrationV158 = read('supabase/migrations/0158_webhook_reservation_reclaim_guard.sql')
+const webhookReservationSqlTestV158 = read('supabase/tests/0158_webhook_reservation_reclaim_guard.sql')
+for (const marker of [
+  'e.id = existing.reservation_token',
+  "e.status <> 'failed'",
+  'e.source_webhook_id IS DISTINCT FROM p_webhook_id',
+  "'recovery_pending', true",
+]) if (!webhookReservationMigrationV158.includes(marker)) throw new Error('Webhook reservation reclaim guard is missing ' + marker)
+for (const marker of ['pending-execution', 'orphaned-reservation', 'failed-execution', 'reservation_token=v_pending_exec']) {
+  if (!webhookReservationSqlTestV158.includes(marker)) throw new Error('Webhook reservation reclaim SQL regression coverage is missing ' + marker)
+}
 if (JSON.stringify(registeredSqlTests) !== JSON.stringify(actualSqlTests)) {
   const missing = actualSqlTests.filter((file) => !registeredSqlTests.includes(file))
   const stale = registeredSqlTests.filter((file) => !actualSqlTests.includes(file))

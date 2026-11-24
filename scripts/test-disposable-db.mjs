@@ -62,6 +62,7 @@ const sqlTests = [
   'supabase/tests/0151_is_org_member_search_path_hardening.sql',
   'supabase/tests/0152_paypal_managed_webhooks.sql',
   'supabase/tests/0153_paypal_webhook_environment.sql',
+  'supabase/tests/0158_webhook_reservation_reclaim_guard.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {
