@@ -179,26 +179,29 @@ const slackExtraConnector: ConnectorDefinition = {
         const token = ctx.auth.botToken || ctx.auth.accessToken
         if (!token) return { data: null, error: 'Slack bot token is required' }
 
-        const { limit = 100, types = 'public_channel' } = input
-        try {
-          const response = await fetchWithoutRedirects(`https://slack.com/api/conversations.list?limit=${clampPageSize(limit, { fallback: 100, max: 200 })}&types=${String(types)}`, {
-            method: 'GET',
-            headers: { Authorization: `Bearer ${token}` },
-            signal: ctx.signal ?? AbortSignal.timeout(15000),
-          })
-          const data = await readBoundedJson(response) as Record<string, unknown>
-          if (!data.ok) {
-            return { data, error: `Slack API error: ${data.error}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
-          }
-          const channels = (data.channels as Array<Record<string, unknown>> || []).map(c => ({
-            id: c.id, name: c.name, isChannel: c.is_channel, members: c.num_members,
-          }))
-          const metadata = data.response_metadata && typeof data.response_metadata === 'object' ? data.response_metadata as Record<string, unknown> : {}
-          const nextCursor = typeof metadata.next_cursor === 'string' && metadata.next_cursor !== '' ? metadata.next_cursor : undefined
-          return { data: { channels, hasMore: nextCursor !== undefined, nextCursor } }
-        } catch (err) {
-          return { data: null, error: err instanceof Error ? err.message : 'Slack list channels failed' }
+        const { limit = 100, types = 'public_channel', cursor } = input
+        const typeList = typeof types === 'string' ? types.split(',').map(value => value.trim()).filter(Boolean) : []
+        const allowedTypes = new Set(['public_channel', 'private_channel', 'mpim', 'im'])
+        if (typeList.length === 0 || typeList.some(type => !allowedTypes.has(type))) {
+          return { data: null, error: 'types must be a comma-separated list of public_channel, private_channel, mpim, or im' }
         }
+        if (cursor !== undefined && cursor !== null && typeof cursor !== 'string') {
+          return { data: null, error: 'cursor must be a Slack pagination cursor string' }
+        }
+        const r = await slackCall(ctx, {
+          method: 'conversations.list',
+          params: {
+            limit: clampPageSize(limit, { fallback: 100, max: 200 }),
+            types: [...new Set(typeList)].join(','),
+            cursor: typeof cursor === 'string' && cursor ? cursor : undefined,
+          },
+        })
+        if (r.error || !r.data) return fail(r)
+        const channels = (Array.isArray(r.data.channels) ? r.data.channels : [])
+          .filter((channel): channel is Record<string, unknown> => Boolean(channel && typeof channel === 'object'))
+          .map(c => ({ id: c.id, name: c.name, isChannel: c.is_channel, members: c.num_members }))
+        const nextCursor = nextCursorOf(r.data)
+        return { data: { channels, hasMore: nextCursor !== undefined, nextCursor } }
       },
     },
   },
