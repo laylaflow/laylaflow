@@ -15,14 +15,20 @@ const MAX_PR_FILES = 300
 const MAX_PATCH_CHARS = 20_000
 const MAX_COMMENT_CHARS = 65_000
 
-/** owner, repo and pull request number from operation input, or an error. Keeps odd values out of the URL path. */
-function readPullRequestTarget(input: Record<string, unknown>): { owner: string; repo: string; number: number } | { error: string } {
+function readRepositoryTarget(input: Record<string, unknown>): { owner: string; repo: string } | { error: string } {
   const { owner, repo } = input
-  const number = Number(input.number)
   if (typeof owner !== 'string' || !GITHUB_NAME.test(owner) || owner.endsWith('.git')) return { error: 'owner must be a GitHub user or organization name' }
   if (typeof repo !== 'string' || !GITHUB_NAME.test(repo) || repo === '.' || repo === '..') return { error: 'repo must be a repository name' }
+  return { owner, repo }
+}
+
+/** owner, repo and pull request number from operation input, or an error. Keeps odd values out of the URL path. */
+function readPullRequestTarget(input: Record<string, unknown>): { owner: string; repo: string; number: number } | { error: string } {
+  const target = readRepositoryTarget(input)
+  if ('error' in target) return target
+  const number = Number(input.number)
   if (!Number.isSafeInteger(number) || number < 1) return { error: 'number must be a pull request number' }
-  return { owner, repo, number }
+  return { ...target, number }
 }
 
 const githubConnector: ConnectorDefinition = {
@@ -36,8 +42,10 @@ const githubConnector: ConnectorDefinition = {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'GitHub access token is required' }
 
-        const { owner, repo, title, body, labels, assignees } = input
-        if (!owner || !repo || !title) return { data: null, error: 'owner, repo, and title are required' }
+        const target = readRepositoryTarget(input)
+        if ('error' in target) return { data: null, error: target.error }
+        const { title, body, labels, assignees } = input
+        if (typeof title !== 'string' || !title.trim()) return { data: null, error: 'title is required' }
 
         const issueBody: Record<string, unknown> = { title: String(title) }
         if (body) issueBody.body = String(body)
@@ -45,7 +53,7 @@ const githubConnector: ConnectorDefinition = {
         if (assignees) issueBody.assignees = assignees
 
         try {
-          const response = await fetchWithoutRedirects(`https://api.github.com/repos/${owner}/${repo}/issues`, {
+          const response = await fetchWithoutRedirects(`https://api.github.com/repos/${target.owner}/${target.repo}/issues`, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,
@@ -76,8 +84,12 @@ const githubConnector: ConnectorDefinition = {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'GitHub access token is required' }
 
-        const { owner, repo, state = 'open', sort = 'created', direction = 'desc', page = 1, per_page = 30 } = input
-        if (!owner || !repo) return { data: null, error: 'owner and repo are required' }
+        const target = readRepositoryTarget(input)
+        if ('error' in target) return { data: null, error: target.error }
+        const { state = 'open', sort = 'created', direction = 'desc', page = 1, per_page = 30 } = input
+        if (!['open', 'closed', 'all'].includes(String(state))) return { data: null, error: 'state must be open, closed, or all' }
+        if (!['created', 'updated', 'popularity', 'long-running'].includes(String(sort))) return { data: null, error: 'sort must be created, updated, popularity, or long-running' }
+        if (!['asc', 'desc'].includes(String(direction))) return { data: null, error: 'direction must be asc or desc' }
 
         const params = new URLSearchParams({
           state: String(state),
@@ -88,7 +100,7 @@ const githubConnector: ConnectorDefinition = {
         })
 
         try {
-          const response = await fetchWithoutRedirects(`https://api.github.com/repos/${owner}/${repo}/pulls?${params.toString()}`, {
+          const response = await fetchWithoutRedirects(`https://api.github.com/repos/${target.owner}/${target.repo}/pulls?${params.toString()}`, {
             method: 'GET',
             headers: {
               Authorization: `Bearer ${token}`,
@@ -128,11 +140,14 @@ const githubConnector: ConnectorDefinition = {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'GitHub access token is required' }
 
-        const { owner, repo, callback_url, events = ['push'], secret, active = true } = input
-        if (!owner || !repo || !callback_url) return { data: null, error: 'owner, repo, and callback_url are required' }
+        const target = readRepositoryTarget(input)
+        if ('error' in target) return { data: null, error: target.error }
+        const { callback_url, events = ['push'], secret, active = true } = input
+        if (typeof callback_url !== 'string' || !callback_url.trim()) return { data: null, error: 'callback_url is required' }
+        if (!Array.isArray(events) || events.length === 0 || events.some(event => typeof event !== 'string' || !event.trim())) return { data: null, error: 'events must be a non-empty array of event names' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://api.github.com/repos/${owner}/${repo}/hooks`, {
+          const response = await fetchWithoutRedirects(`https://api.github.com/repos/${target.owner}/${target.repo}/hooks`, {
             method: 'POST',
             headers: {
               Authorization: `Bearer ${token}`,
@@ -240,13 +255,18 @@ const githubConnector: ConnectorDefinition = {
         const token = ctx.auth.accessToken
         if (!token) return { data: null, error: 'GitHub access token is required' }
 
-        const { owner, repo, path, ref } = input
-        if (!owner || !repo || !path) return { data: null, error: 'owner, repo, and path are required' }
+        const target = readRepositoryTarget(input)
+        if ('error' in target) return { data: null, error: target.error }
+        const { path, ref } = input
+        if (typeof path !== 'string' || !path.trim() || path.startsWith('/') || path.split('/').some(segment => !segment || segment === '.' || segment === '..')) {
+          return { data: null, error: 'path must be a repository-relative file path' }
+        }
 
+        const encodedPath = path.split('/').map(encodeURIComponent).join('/')
         const params = ref ? `?ref=${encodeURIComponent(String(ref))}` : ''
         try {
           const response = await fetchWithoutRedirects(
-            `https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(String(path))}${params}`,
+            `https://api.github.com/repos/${target.owner}/${target.repo}/contents/${encodedPath}${params}`,
             {
               method: 'GET',
               headers: {
