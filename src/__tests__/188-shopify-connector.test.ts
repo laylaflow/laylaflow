@@ -314,15 +314,15 @@ describe('shopify connector write operations require explicit inputs', () => {
     expect(r2.error).toBe('order_id is required')
   })
 
-  it('create_fulfillment requires order_id and tracking_number', async () => {
+  it('create_fulfillment requires fulfillment_order_id and tracking_number', async () => {
     const r1 = await shopifyConnector.operations.create_fulfillment.execute(
       ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
       { tracking_number: 'TRK1' },
     )
-    expect(r1.error).toBe('order_id is required')
+    expect(r1.error).toBe('fulfillment_order_id (a positive integer) is required')
     const r2 = await shopifyConnector.operations.create_fulfillment.execute(
       ctx({ apiKey: 'shpat_xxx', shop: 'acme.myshopify.com' }),
-      { order_id: '1' },
+      { fulfillment_order_id: '2001' },
     )
     expect(r2.error).toBe('tracking_number is required')
   })
