@@ -26,7 +26,7 @@ function requireSpreadsheetId(raw: unknown): { id?: string; error?: string } {
 function isValueMatrix(value: unknown): value is (string | number | boolean | null)[][] {
   return Array.isArray(value) && value.length > 0 && value.every(row =>
     Array.isArray(row) && row.length > 0 && row.every(cell =>
-      cell === null || typeof cell === 'string' || typeof cell === 'number' || typeof cell === 'boolean',
+      cell === null || typeof cell === 'string' || (typeof cell === 'number' && Number.isFinite(cell)) || typeof cell === 'boolean',
     ),
   )
 }
@@ -66,7 +66,7 @@ const googleSheetsConnector: ConnectorDefinition = {
             const msg = errObj?.message as string | undefined
             return { data, error: msg || `Google Sheets API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
-          return { data: { rows: data.values || [], range: data.range, majorDimension: data.majorDimension } }
+          return { data: { rows: Array.isArray(data.values) ? data.values : [], range: data.range, majorDimension: data.majorDimension } }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Google Sheets request failed' }
         }
