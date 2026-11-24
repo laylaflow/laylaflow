@@ -38,7 +38,7 @@ describe('Google Sheets input contracts', () => {
   it('requires non-empty two-dimensional value matrices for append and update', async () => {
     let called = false
     globalThis.fetch = (async () => { called = true; return new Response('{}') }) as typeof fetch
-    for (const values of [undefined, [], ['not-a-row'], [[]], [[{ nested: true }]]]) {
+    for (const values of [undefined, [], ['not-a-row'], [[]], [[{ nested: true }]], [[Number.NaN]], [[Number.POSITIVE_INFINITY]]]) {
       const append = await googleSheetsConnector.operations.append_row.execute(ctx, { spreadsheet_id: spreadsheetId, range: 'Sheet1!A1', values })
       const update = await googleSheetsConnector.operations.update_cells.execute(ctx, { spreadsheet_id: spreadsheetId, range: 'Sheet1!A1', values })
       expect(append.error).toBe('values must be a non-empty two-dimensional array of string, number, boolean, or null cells')
