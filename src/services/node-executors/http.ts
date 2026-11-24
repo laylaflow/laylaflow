@@ -84,6 +84,11 @@ export const httpRequestExecutor: NodeExecutor = {
     let requestBody: string | undefined
     if (body !== undefined && body !== null) {
       requestBody = typeof body === 'string' ? body : JSON.stringify(body)
+      // An object body is serialised as JSON; without a Content-Type fetch sends it as
+      // text/plain and most JSON APIs reject or ignore it. An explicit header always wins.
+      if (typeof body !== 'string' && !Object.keys(fetchHeaders).some(key => key.toLowerCase() === 'content-type')) {
+        fetchHeaders['Content-Type'] = 'application/json'
+      }
       const requestBytes = Buffer.byteLength(requestBody, 'utf8')
       if (requestBytes > 2 * 1024 * 1024) {
         return {

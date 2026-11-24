@@ -128,3 +128,11 @@ describe('virtual office agent desk read failures', () => {
     expect(page).toContain('Live agent desks could not be loaded')
   })
 })
+
+describe('HTTP node request body', () => {
+  test('object bodies default to a JSON Content-Type unless the author set one', () => {
+    const s = src('src/services/node-executors/http.ts')
+    expect(s).toContain("fetchHeaders['Content-Type'] = 'application/json'")
+    expect(s).toContain("key.toLowerCase() === 'content-type'")
+  })
+})
