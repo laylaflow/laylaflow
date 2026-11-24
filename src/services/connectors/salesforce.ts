@@ -20,12 +20,21 @@ const salesforceConnector: ConnectorDefinition = {
         const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
         if (!token) return { data: null, error: 'Salesforce access token is required' }
 
-        const { query } = input
-        if (!query) return { data: null, error: 'SOQL query is required' }
+        const { query, next_records_url } = input
+        if (next_records_url !== undefined && next_records_url !== null && next_records_url !== '') {
+          if (typeof next_records_url !== 'string' || !/^\\/services\\/data\\/v59\\.0\\/query\\/[A-Za-z0-9-]+$/.test(next_records_url)) {
+            return { data: null, error: 'next_records_url must be a Salesforce query continuation path returned by a previous query' }
+          }
+        } else if (!query) {
+          return { data: null, error: 'SOQL query is required when next_records_url is not provided' }
+        }
 
         try {
+          const queryUrl = typeof next_records_url === 'string' && next_records_url
+            ? `${instanceUrl}${next_records_url}`
+            : `${instanceUrl}/services/data/v59.0/query?q=${encodeURIComponent(String(query))}`
           const response = await fetchWithoutRedirects(
-            `${instanceUrl}/services/data/v59.0/query?q=${encodeURIComponent(String(query))}`,
+            queryUrl,
             {
               method: 'GET',
               headers: {
@@ -43,7 +52,22 @@ const salesforceConnector: ConnectorDefinition = {
             return { data: raw, error: msgs || `Salesforce API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
           }
           const data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
-          return { data: { records: data.records, totalSize: data.totalSize, done: data.done } }
+          const done = data.done === true
+          const nextRecordsUrl = typeof data.nextRecordsUrl === 'string' && data.nextRecordsUrl
+            ? data.nextRecordsUrl
+            : undefined
+          if (!done && (!nextRecordsUrl || !/^\\/services\\/data\\/v59\\.0\\/query\\/[A-Za-z0-9-]+$/.test(nextRecordsUrl))) {
+            return { data: null, error: 'Salesforce returned an invalid query continuation URL' }
+          }
+          return {
+            data: {
+              records: Array.isArray(data.records) ? data.records : [],
+              totalSize: data.totalSize,
+              done,
+              nextRecordsUrl,
+              hasMore: !done,
+            },
+          }
         } catch (err) {
           return { data: null, error: err instanceof Error ? err.message : 'Salesforce request failed' }
         }
