@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -117,6 +118,15 @@ const keapConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_tags` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await keapConnector.operations.list_tags.execute(ctx, {})
+      if (result.error) { recordProbeFailure('keap', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('keap', probeError); return false }
   },
 }
 

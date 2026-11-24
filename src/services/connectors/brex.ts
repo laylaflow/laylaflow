@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -94,6 +95,15 @@ const brexConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_accounts` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await brexConnector.operations.list_accounts.execute(ctx, {})
+      if (result.error) { recordProbeFailure('brex', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('brex', probeError); return false }
   },
 }
 

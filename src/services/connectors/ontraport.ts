@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -96,6 +97,15 @@ const ontraportConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_contacts` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await ontraportConnector.operations.list_contacts.execute(ctx, {})
+      if (result.error) { recordProbeFailure('ontraport', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('ontraport', probeError); return false }
   },
 }
 

@@ -1,4 +1,5 @@
 import { fetchToPublicHost } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -102,6 +103,15 @@ const capsule_crmConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_parties` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await capsule_crmConnector.operations.list_parties.execute(ctx, {})
+      if (result.error) { recordProbeFailure('capsule_crm', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('capsule_crm', probeError); return false }
   },
 }
 

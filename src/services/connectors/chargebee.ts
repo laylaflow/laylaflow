@@ -1,4 +1,5 @@
 import { fetchToPublicHost } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -124,6 +125,15 @@ const chargebeeConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_subscriptions` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await chargebeeConnector.operations.list_subscriptions.execute(ctx, {})
+      if (result.error) { recordProbeFailure('chargebee', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('chargebee', probeError); return false }
   },
 }
 

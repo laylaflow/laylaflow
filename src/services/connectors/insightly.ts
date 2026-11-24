@@ -1,4 +1,5 @@
 import { fetchToPublicHost } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -102,6 +103,15 @@ const insightlyConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_contacts` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await insightlyConnector.operations.list_contacts.execute(ctx, {})
+      if (result.error) { recordProbeFailure('insightly', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('insightly', probeError); return false }
   },
 }
 

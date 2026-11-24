@@ -1,4 +1,5 @@
 import { fetchToPublicHost } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -100,6 +101,15 @@ const chargifyConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_customers` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await chargifyConnector.operations.list_customers.execute(ctx, {})
+      if (result.error) { recordProbeFailure('chargify', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('chargify', probeError); return false }
   },
 }
 
