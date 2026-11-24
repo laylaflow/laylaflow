@@ -206,21 +206,24 @@ export default function DashboardPage() {
   const onboardingComplete = onboardingSteps.every((step) => step.done)
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <main className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-        {/* Page Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-        >
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
-            Dashboard
-          </h1>
-          <p className="text-slate-500 mt-1">
-            Welcome back! Here&apos;s your workflow overview.
+    <div className="mx-auto w-full max-w-[1440px] min-w-0 space-y-6">
+      {/* Page introduction: the shared application header already carries the page title. */}
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="flex flex-wrap items-end justify-between gap-3"
+      >
+        <div>
+          <p className="text-sm font-medium text-emerald-700">Workspace overview</p>
+          <p className="mt-1 text-sm text-slate-500">
+            Welcome back! Here&apos;s what is happening across your automations.
           </p>
-        </motion.div>
+        </div>
+        <Button onClick={handleNewWorkflow} className="bg-emerald-600 text-white hover:bg-emerald-700">
+          <Plus className="mr-2 h-4 w-4" /> New workflow
+        </Button>
+      </motion.div>
 
         {/* Guided onboarding: progress is derived from existing project/workflow/execution data. */}
         {!onboardingComplete && (
@@ -251,7 +254,7 @@ export default function DashboardPage() {
 
         {/* SECTION 1 — Stats Cards */}
         <motion.div
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
           variants={containerVariants}
           initial="hidden"
           animate="visible"
@@ -306,9 +309,9 @@ export default function DashboardPage() {
         </motion.div>
 
         {/* Main 2-Column Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           {/* LEFT COLUMN — Workflows + Chart */}
-          <div className="lg:col-span-3 space-y-6">
+          <div className="space-y-5 xl:col-span-7">
             {/* SECTION 2 — Recent Workflows Table */}
             <motion.div
               variants={itemVariants}
@@ -482,7 +485,7 @@ export default function DashboardPage() {
           </div>
 
           {/* RIGHT COLUMN — Activity + Quick Actions */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="space-y-5 xl:col-span-5">
             {/* SECTION 3 — Recent Activity */}
             <motion.div
               variants={itemVariants}
@@ -591,7 +594,6 @@ export default function DashboardPage() {
             </motion.div>
           </div>
         </div>
-      </main>
     </div>
   )
 }

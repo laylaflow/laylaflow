@@ -64,7 +64,13 @@ const SETTINGS_NAV: NavItem[] = [
   { page: 'profile', label: 'Profile', icon: User },
 ]
 
-const ALL_NAV_SECTIONS = [MAIN_NAV, PROJECT_NAV, PLATFORM_NAV, TOOLS_NAV, SETTINGS_NAV]
+const ALL_NAV_SECTIONS = [
+  { label: 'Workspace', items: MAIN_NAV },
+  { label: 'Projects', items: PROJECT_NAV },
+  { label: 'Platform', items: PLATFORM_NAV },
+  { label: 'Resources', items: TOOLS_NAV },
+  { label: 'Settings', items: SETTINGS_NAV },
+]
 
 function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; collapsed: boolean }) {
   const currentPage = useAppStore(s => s.currentPage)
@@ -134,7 +140,9 @@ export function Sidebar() {
       initial={false}
       animate={{ width: sidebarOpen ? 260 : 68 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
-      className="fixed left-0 top-0 bottom-0 z-40 bg-white border-r border-slate-200 flex flex-col overflow-hidden shadow-sm"
+      className="fixed left-0 top-0 bottom-0 z-40 flex flex-none flex-col overflow-hidden border-r border-slate-200 bg-white shadow-[0_8px_30px_-18px_rgba(15,23,42,0.28)]"
+      aria-label="Primary navigation"
+      data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}
     >
       {/* Logo */}
       <div className={cn('flex items-center h-16 px-4 border-b border-slate-100 shrink-0', sidebarOpen ? 'gap-3' : 'justify-center')}>
@@ -167,14 +175,19 @@ export function Sidebar() {
       <ScrollArea className="flex-1 py-3 px-3">
         <div className="flex flex-col gap-3">
           {ALL_NAV_SECTIONS.map((section, idx) => (
-            <div key={idx}>
+            <div key={section.label} className="space-y-1.5">
+              {sidebarOpen && (
+                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  {section.label}
+                </p>
+              )}
               <div className="flex flex-col gap-1">
-                {section.map(item => (
+                {section.items.map(item => (
                   <NavItemButton key={item.page} item={item} collapsed={!sidebarOpen} />
                 ))}
               </div>
               {idx < ALL_NAV_SECTIONS.length - 1 && sidebarOpen && (
-                <Separator className="mt-3" />
+                <Separator className="mt-2" />
               )}
             </div>
           ))}

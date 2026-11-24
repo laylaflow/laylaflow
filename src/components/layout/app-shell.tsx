@@ -237,13 +237,15 @@ export default function AppShell() {
           onClick={() => useAppStore.getState().setSidebarOpen(false)}
         />
       )}
-      <div className={cn(
-        'flex-1 flex flex-col min-h-screen transition-all duration-300',
-        sidebarOpen ? 'ml-0 lg:ml-[260px]' : 'ml-0 lg:ml-[68px]'
-      )}>
+      <div
+        className={cn(
+          'min-h-screen min-w-0 w-full flex-1 flex flex-col overflow-x-hidden transition-[margin] duration-200',
+          sidebarOpen ? 'ml-0 lg:ml-[260px]' : 'ml-0 lg:ml-[68px]'
+        )}
+      >
         <Header />
         <EmailVerificationBanner />
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">
+        <main className="min-h-0 min-w-0 w-full flex-1 overflow-x-hidden px-5 py-6 lg:px-8 lg:py-7">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentPage}
