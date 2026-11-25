@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -168,24 +169,27 @@ export function Sidebar() {
       aria-label="Primary navigation"
       data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}
     >
-      {/* Logo */}
-      <div className={cn('flex items-center h-16 px-4 border-b border-slate-100 shrink-0', sidebarOpen ? 'gap-3' : 'justify-center')}>
-        <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center shrink-0">
-          <Zap className="h-5 w-5 text-white" />
-        </div>
-        <AnimatePresence>
-          {sidebarOpen && (
-            <motion.div
-              initial={{ opacity: 0, width: 0 }}
-              animate={{ opacity: 1, width: 'auto' }}
-              exit={{ opacity: 0, width: 0 }}
-              className="overflow-hidden"
-            >
-              <h1 className="font-bold text-slate-900 text-lg leading-tight whitespace-nowrap">LaylaFlow</h1>
-              <p className="text-[10px] text-slate-400 leading-tight">AI Automation</p>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      {/* Brand logo */}
+      <div className={cn('flex items-center h-16 px-4 border-b border-slate-100 shrink-0', sidebarOpen ? 'justify-start' : 'justify-center')}>
+        {sidebarOpen ? (
+          <Image
+            src="/brand/laylaflow-logo.svg"
+            alt="LaylaFlow"
+            width={176}
+            height={42}
+            priority
+            className="h-9 w-[176px] object-contain object-left shrink-0"
+          />
+        ) : (
+          <Image
+            src="/brand/laylaflow-mark.svg"
+            alt="LaylaFlow"
+            width={32}
+            height={32}
+            priority
+            className="h-8 w-8 object-contain shrink-0"
+          />
+        )}
         {/* Mobile close button */}
         <button
           onClick={() => setSidebarOpen(false)}
