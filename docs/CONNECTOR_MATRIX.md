@@ -72,7 +72,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Airtable (`airtable`) | database | api_key | 4 (4/0) | — | record_created | yes |  |
 | Baserow (`baserow`) | database | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | Google Sheets (`google_sheets`) | database | oauth2 | 4 (4/0) | new_row | row_updated | yes |  |
-| NocoDB (`nocodb`) | database | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| NocoDB (`nocodb`) | database | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Supabase (`supabase`) | database | api_key | 6 (6/0) | new_row | — | yes |  |
 | Supabase Extra (`supabase_extra`) | database | api_key | 2 (2/0) | — | — | NO |  |
 | Generic API Proxy (`api_proxy`) | developer | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
@@ -93,7 +93,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Vercel Extra (`vercel_extra`) | developer | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | BigCommerce (`bigcommerce`) | ecommerce | bearer_token | 6 (6/0) | new_order | — | yes |  |
 | Etsy (`etsy`) | ecommerce | api_key | 3 (3/0) | — | — | yes |  |
-| Magento (`magento`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Magento (`magento`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | PayPal (`paypal`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  |
 | Printful (`printful`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Printify (`printify`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |

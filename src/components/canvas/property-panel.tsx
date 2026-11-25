@@ -1220,12 +1220,14 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
   const [stores, setStores] = useState<Array<{ id: string; name: string; rowCount: number }>>([])
   // Loading starts true: the effect below runs immediately after mount.
   const [storesLoading, setStoresLoading] = useState(true)
-  const [columns, setColumns] = useState<string[]>([])
+  const [loadedColumns, setColumns] = useState<string[]>([])
   const selectedStore = stores.find(store => store.name === String(data.storeName || ''))
   const selectedStoreId = selectedStore?.id || ''
+  // Columns belong to the selected table, so none are shown when no table is selected.
+  const columns = selectedStoreId ? loadedColumns : []
   // Column names come from the rows already in the table, so people pick them instead of typing.
   useEffect(() => {
-    if (!selectedStoreId) { setColumns([]); return }
+    if (!selectedStoreId) return
     let active = true
     api.get<{ rows?: Array<{ value?: unknown }> }>(`/api/v1/data-stores/${encodeURIComponent(selectedStoreId)}/rows?limit=50`)
       .then(response => { if (active) setColumns(response.success && response.data ? columnsFromRows(response.data.rows || []) : []) })
