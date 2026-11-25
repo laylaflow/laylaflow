@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import {
@@ -113,9 +113,12 @@ function formatTimeAgo(isoString: string | null): string {
 function AddCredentialDialog({
   open,
   onOpenChange,
+  initialIntegrationKey,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Integration chosen in the marketplace; preselected when the dialog opens. */
+  initialIntegrationKey?: string
 }) {
   const { integrations, addCredential, selectedProjectId } = useAppStore()
   const [integrationId, setIntegrationId] = useState('')
@@ -147,6 +150,17 @@ function AddCredentialDialog({
   const needsManualOAuthFields = authType === 'oauth2' && !hasLaylaFlowOAuth
   const usesClientCredentialPair = inputFields.some(field => field.name === 'clientId' && field.required)
     && inputFields.some(field => field.name === 'clientSecret' && field.required)
+
+  useEffect(() => {
+    if (!open || !initialIntegrationKey) return
+    const target = integrations.find(i => i.key === initialIntegrationKey)
+    if (!target) return
+    setIntegrationId(target.key)
+    setCredentialName(prev => prev || `${target.name} connection`)
+    setExtraFields({})
+    const types = (target.authTypes || []).filter((type): type is AuthType => type in AUTH_TYPE_LABELS)
+    setAuthType(types.length === 1 ? types[0] : (types.includes('oauth2') && target.oauthManaged ? 'oauth2' : ''))
+  }, [open, initialIntegrationKey, integrations])
 
   const resetForm = () => {
     setIntegrationId('')
@@ -505,7 +519,8 @@ function AddCredentialDialog({
 
 export default function CredentialsPage() {
   const { credentials, integrations, removeCredential, testCredential } = useAppStore()
-  const [addOpen, setAddOpen] = useState(false)
+  const connectKey = useAppStore((s) => s.currentPageParams.connect)
+  const [addOpen, setAddOpen] = useState(Boolean(connectKey))
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   // Sort: valid first
@@ -674,7 +689,7 @@ export default function CredentialsPage() {
       )}
 
       {/* Add Credential Dialog */}
-      <AddCredentialDialog open={addOpen} onOpenChange={setAddOpen} />
+      <AddCredentialDialog open={addOpen} onOpenChange={setAddOpen} initialIntegrationKey={connectKey} />
     </div>
   )
 }

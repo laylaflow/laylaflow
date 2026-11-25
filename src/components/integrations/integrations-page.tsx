@@ -114,6 +114,7 @@ function IntegrationDetailDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const navigate = useAppStore((s) => s.navigate)
   if (!integration) return null
   const Icon = CATEGORY_ICON_MAP[integration.category]
   const iconBg = ICON_BG_COLORS[integration.category]
@@ -145,6 +146,13 @@ function IntegrationDetailDialog({
         </DialogHeader>
 
         <div className="space-y-4 mt-2">
+          <Button
+            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+            onClick={() => { onOpenChange(false); navigate('credentials', { connect: integration.key }) }}
+          >
+            {integration.oauthManaged ? 'Connect with OAuth' : 'Connect'}
+          </Button>
+
           {/* Category */}
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">Category:</span>
@@ -405,10 +413,10 @@ export default function IntegrationsPage() {
                           className="text-xs h-7 text-emerald-600 border-emerald-200 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-800 dark:hover:bg-emerald-950"
                           onClick={(e) => {
                             e.stopPropagation()
-                            navigate('credentials')
+                            navigate('credentials', { connect: integration.key })
                           }}
                         >
-                          Manage Credentials
+                          Connect
                         </Button>
                       </div>
                     </CardContent>
