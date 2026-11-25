@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { DataPrivacyCard } from '@/components/settings/data-privacy-card'
 import { TwoFactorCard } from '@/components/settings/two-factor-card'
+import { SystemCheckCard } from '@/components/settings/system-check-card'
 
 export default function ProfilePage() {
   const { user } = useAppStore()
@@ -237,6 +238,8 @@ export default function ProfilePage() {
         <TwoFactorCard />
 
         <DataPrivacyCard />
+
+        <SystemCheckCard />
 
       </motion.div>
     </div>
