@@ -24,6 +24,7 @@ import {
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, readToolIntegration, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
+import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
@@ -430,65 +431,7 @@ function CredentialSelect({
   )
 }
 
-// Event trigger integrations (client-side copy — the provider registry stays
-// server-only). The event field is fixed per integration.
-const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
-  { id: 'gmail', label: 'Gmail — new email', event: 'new_email', defaultConfig: { query: 'is:unread' } },
-  { id: 'google_sheets', label: 'Google Sheets — new row', event: 'new_row', defaultConfig: { spreadsheetId: '', range: 'A:Z', headerRow: true } },
-  { id: 'github', label: 'GitHub — new issue', event: 'new_issue', defaultConfig: { repo: '', labels: '' } },
-  { id: 'telegram', label: 'Telegram Bot — new message', event: 'new_message', defaultConfig: { chatIds: '' } },
-  { id: 'discord', label: 'Discord — new channel message', event: 'new_message', defaultConfig: { channelId: '' } },
-  { id: 'slack', label: 'Slack — new channel message', event: 'new_message', defaultConfig: { channelId: '', includeBots: false } },
-  { id: 'zendesk', label: 'Zendesk — new ticket', event: 'new_ticket', defaultConfig: { subdomain: '' } },
-  { id: 'google_calendar', label: 'Google Calendar — new or updated event', event: 'new_event', defaultConfig: { calendarId: 'primary', includeCancelled: false } },
-  { id: 'sentry', label: 'Sentry — new unresolved issue', event: 'new_unresolved_issue', defaultConfig: { organizationSlug: '', project: '' } },
-  { id: 'monday', label: 'Monday.com — new board item', event: 'new_item', defaultConfig: { boardId: '' } },
-  { id: 'mixpanel', label: 'Mixpanel — new event', event: 'new_event', defaultConfig: { events: '', distinctId: '' } },
-  { id: 'pipedrive', label: 'Pipedrive — new deal', event: 'new_deal', defaultConfig: {} },
-  { id: 'woocommerce', label: 'WooCommerce — new order', event: 'new_order', defaultConfig: {} },
-  { id: 'linear', label: 'Linear — new issue', event: 'new_issue', defaultConfig: {} },
-  { id: 'jira', label: 'Jira — new issue', event: 'new_issue', defaultConfig: { cloudId: '', jql: '' } },
-  { id: 'asana', label: 'Asana — new task', event: 'new_task', defaultConfig: { projectGid: '' } },
-  { id: 'notion', label: 'Notion — new page', event: 'new_page', defaultConfig: { databaseId: '' } },
-  { id: 'clickup', label: 'ClickUp — new task', event: 'new_task', defaultConfig: { listId: '' } },
-  { id: 'trello', label: 'Trello — new card', event: 'new_card', defaultConfig: { listId: '' } },
-  { id: 'mailchimp', label: 'Mailchimp — new subscriber', event: 'new_subscriber', defaultConfig: { listId: '' } },
-  { id: 'klaviyo', label: 'Klaviyo — new profile', event: 'new_profile', defaultConfig: {} },
-  { id: 'convertkit', label: 'ConvertKit — new subscriber', event: 'new_subscriber', defaultConfig: {} },
-  { id: 'intercom', label: 'Intercom — new conversation', event: 'new_conversation', defaultConfig: {} },
-  { id: 'box', label: 'Box — new file in folder', event: 'new_file', defaultConfig: { folderId: '0' } },
-  { id: 'todoist', label: 'Todoist — new task', event: 'new_task', defaultConfig: { projectId: '' } },
-  { id: 'basecamp', label: 'Basecamp — new to-do', event: 'new_todo', defaultConfig: { accountId: '', projectId: '', todolistId: '' } },
-  { id: 'greenhouse', label: 'Greenhouse — new candidate', event: 'new_candidate', defaultConfig: {} },
-  { id: 'lever', label: 'Lever — new candidate', event: 'new_candidate', defaultConfig: {} },
-  { id: 'bamboohr', label: 'BambooHR — new employee', event: 'new_employee', defaultConfig: {} },
-  { id: 'calendly', label: 'Calendly — new invitee', event: 'new_invitee', defaultConfig: {} },
-  { id: 'docusign', label: 'DocuSign — new envelope', event: 'new_envelope', defaultConfig: { accountId: '' } },
-  { id: 'mailgun', label: 'Mailgun — new event (delivered/bounced)', event: 'new_event', defaultConfig: { domain: '', event: '' } },
-  { id: 'postmark', label: 'Postmark — new bounce', event: 'new_bounce', defaultConfig: {} },
-  { id: 'gitlab', label: 'GitLab — new merge request', event: 'new_merge_request', defaultConfig: { projectId: '', state: 'opened' } },
-  { id: 'vercel', label: 'Vercel — new deployment', event: 'new_deployment', defaultConfig: { projectId: '', teamId: '', target: '' } },
-  { id: 'wise', label: 'Wise — new transfer', event: 'new_transfer', defaultConfig: { profile_id: '' } },
-  { id: 'amplitude', label: 'Amplitude — new tracked event (per user)', event: 'new_event', defaultConfig: { eventType: '', userId: '' } },
-  { id: 'miro', label: 'Miro — new board', event: 'new_page', defaultConfig: {} },
-  { id: 'google_analytics_4', label: 'Google Analytics 4 — new report row', event: 'new_report_row', defaultConfig: { propertyId: '', dimensions: [], metrics: [], startDate: '30daysAgo', endDate: 'today' } },
-  { id: 'plaid', label: 'Plaid — new transaction', event: 'new_transaction', defaultConfig: { accessToken: '', startDate: '', endDate: '' } },
-  { id: 'stripe_billing', label: 'Stripe Billing — new subscription', event: 'new_subscription', defaultConfig: {} },
-  { id: 'bigcommerce', label: 'BigCommerce — new order', event: 'new_order', defaultConfig: {} },
-  { id: 'segment', label: 'Segment — new destination connected', event: 'new_destination', defaultConfig: { sourceId: '' } },
-  { id: 'webflow', label: 'Webflow — new CMS collection item', event: 'new_collection_item', defaultConfig: { collectionId: '' } },
-  { id: 'close_crm', label: 'Close CRM — new lead', event: 'new_lead', defaultConfig: {} },
-  { id: 'outreach', label: 'Outreach — new prospect', event: 'new_prospect', defaultConfig: {} },
-  { id: 'mailerlite', label: 'MailerLite — new subscriber', event: 'new_subscriber', defaultConfig: {} },
-  { id: 'customer_io', label: 'Customer.io — new workspace audit activity', event: 'new_event', defaultConfig: {} },
-  { id: 'iterable', label: 'Iterable — new list', event: 'new_list', defaultConfig: {} },
-  { id: 'smartsheet', label: 'Smartsheet — new row', event: 'new_row', defaultConfig: { sheetId: '' } },
-  { id: 'coda', label: 'Coda — new row', event: 'new_row', defaultConfig: { docId: '', tableId: '' } },
-  { id: 'supabase', label: 'Supabase — new row', event: 'new_row', defaultConfig: { table: '' } },
-  { id: 'aircall', label: 'Aircall — new call', event: 'new_call', defaultConfig: {} },
-  { id: 'ringcentral', label: 'RingCentral — new call', event: 'new_call', defaultConfig: {} },
-  { id: 'getresponse', label: 'GetResponse — new subscriber', event: 'new_subscriber', defaultConfig: {} },
-] as const
+
 
 /**
  * Poll interval field. Edits stay in local draft text and are clamped only on

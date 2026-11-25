@@ -39,7 +39,7 @@ import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
 import { SnippetsPanel } from './snippets-panel'
-import { NodePalette } from './node-palette'
+import { NodePicker, OPEN_NODE_PICKER_EVENT } from './node-picker'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
 import { CommandPalette, type PaletteCommand } from './command-palette'
@@ -90,8 +90,7 @@ import {
   Share2,
   History,
   Settings2,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Plus,
   PanelRightOpen,
   ChevronUp,
   ChevronDown,
@@ -242,7 +241,7 @@ function ExecutionLogPanel() {
   )
 }
 
-function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpenPalette?: () => void }) {
+function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const isDirty = useAppStore(s => s.isDirty)
   const saveWorkflow = useAppStore(s => s.saveWorkflow)
   const runWorkflow = useAppStore(s => s.runWorkflow)
@@ -253,8 +252,6 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
   const updateWorkflow = useAppStore(s => s.updateWorkflow)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
-  const leftOpen = useAppStore(s => s.sidebarOpen)
-  const toggleLeft = useAppStore(s => s.toggleSidebar)
 
   const [justSaved, setJustSaved] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
@@ -468,10 +465,12 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
           variant="ghost"
           size="sm"
           className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
-          aria-label={isMobile ? 'Add a node' : leftOpen ? 'Hide node palette' : 'Show node palette'}
-          onClick={isMobile ? onOpenPalette : toggleLeft}
+          aria-label="Add a step"
+          title="Add a step"
+          data-testid="add-step"
+          onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
         >
-          {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+          <Plus className="w-4 h-4" />
         </Button>
         <div className="w-px h-5 bg-slate-200" />
         <Input
@@ -691,6 +690,9 @@ function CanvasArea() {
     return () => query.removeEventListener('change', update)
   }, [])
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // The "add a step" picker. `pickerConnected` is true when the step will hang off an existing step (a port's "+", a dropped connector, a connection).
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerConnected, setPickerConnected] = useState(false)
   // Simple Workflow Wizard — opens from a "Simple mode" button.
   const [wizardOpen, setWizardOpen] = useState(false)
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
@@ -703,15 +705,26 @@ function CanvasArea() {
       return next
     })
   }, [])
+  const openAddPicker = useCallback((connected: boolean) => {
+    setPickerConnected(connected)
+    setPickerOpen(true)
+  }, [])
+  const onPickerOpenChange = useCallback((open: boolean) => {
+    setPickerOpen(open)
+    // The picked step reads where it goes before the picker finishes closing, so clear after that.
+    if (!open) setTimeout(() => { addAfterRef.current = null }, 0)
+  }, [])
   useEffect(() => {
     const onAddNext = (event: Event) => {
       addAfterRef.current = (event as CustomEvent<AddNextDetail>).detail
-      setPaletteOpen(true)
+      openAddPicker(true)
     }
     const onInsert = (event: Event) => {
       addAfterRef.current = (event as CustomEvent<InsertOnEdgeDetail>).detail
-      setPaletteOpen(true)
+      openAddPicker(true)
     }
+    const onOpenPicker = () => { addAfterRef.current = null; openAddPicker(false) }
+    window.addEventListener(OPEN_NODE_PICKER_EVENT, onOpenPicker)
     // "+" under a step's port: add a sub-node, copy the step's current model into it, and plug it in. Nothing runs
     // differently until the person edits the sub-node, because it starts with the values the step already had.
     const onAddSubNode = (event: Event) => {
@@ -747,8 +760,9 @@ function CanvasArea() {
       window.removeEventListener(ADD_SUBNODE_EVENT, onAddSubNode)
       window.removeEventListener(ADD_NEXT_EVENT, onAddNext)
       window.removeEventListener(INSERT_ON_EDGE_EVENT, onInsert)
+      window.removeEventListener(OPEN_NODE_PICKER_EVENT, onOpenPicker)
     }
-  }, [])
+  }, [openAddPicker])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
@@ -996,8 +1010,8 @@ function CanvasArea() {
     if ((event.target as Element | null)?.closest?.('.react-flow__node')) return
     const point = 'changedTouches' in event ? event.changedTouches[0] : event
     addAfterRef.current = { nodeId: state.fromNode.id, handleId: state.fromHandle.id, at: screenToFlowPosition({ x: point.clientX, y: point.clientY - 20 }) }
-    setPaletteOpen(true)
-  }, [screenToFlowPosition])
+    openAddPicker(true)
+  }, [screenToFlowPosition, openAddPicker])
 
   const onReconnectStart = useCallback(() => { reconnectingRef.current = true }, [])
   // The connection-end event can arrive just after this one, so the flag is cleared on the next turn.
@@ -1070,6 +1084,67 @@ function CanvasArea() {
 
   // Commands surfaced in the ⌘K palette. Built once per render with stable
   // callbacks; the palette itself is memoised on this list.
+  // Adds a step (from the picker or the command palette). Where it goes depends on how the picker was opened:
+  // after a port's "+", on a connection, or in the middle of the view.
+  const placeNode = useCallback((type: string, dataPatch: Record<string, unknown> = {}) => {
+    const config = resolveCanvasDropConfig(JSON.stringify({ type }))
+    if (!config) {
+      toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
+      return
+    }
+    const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
+    const centre = pane
+      ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
+      : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+    const definition = useAppStore.getState().workflowDefinition
+    const existing = definition.nodes
+    const pending = addAfterRef.current
+    const after = pending && 'nodeId' in pending ? pending : null
+    const splitEdge = pending && 'edgeId' in pending ? definition.edges.find(edge => edge.id === pending.edgeId) : undefined
+    const origin = after ? existing.find(node => node.id === after.nodeId) : undefined
+    const splitFrom = splitEdge ? existing.find(node => node.id === splitEdge.source) : undefined
+    const splitTo = splitEdge ? existing.find(node => node.id === splitEdge.target) : undefined
+    const newNode: WorkflowNode = {
+      id: `node-${crypto.randomUUID()}`,
+      type: config.type,
+      // From a "+" port: just right of the source node. On a connection: between its two nodes.
+      // Otherwise the centre of the view. Always moved to the nearest free spot so it never covers another node.
+      position: findFreeNodePosition(
+        existing,
+        splitFrom && splitTo
+          ? { x: (splitFrom.position.x + splitTo.position.x) / 2, y: (splitFrom.position.y + splitTo.position.y) / 2 + 110 }
+          : after?.at
+            ? after.at
+          : origin
+            ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
+            : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
+      ),
+      data: { ...structuredClone(config.defaultData), ...dataPatch },
+    }
+    addNode(newNode)
+    if (after && origin) {
+      const connection: Connection = { source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' }
+      const reason = validateCanvasConnection(connection, useAppStore.getState().workflowDefinition)
+      if (reason) toast.error('Node added, but not connected', { description: reason })
+      else addEdge({ id: `e-${crypto.randomUUID()}`, source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' })
+    }
+    if (splitEdge) {
+      // Rewire source -> new -> target, but only if both new links are allowed; otherwise keep the original connection.
+      const first: Connection = { source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle ?? null, targetHandle: 'target-1' }
+      const second: Connection = { source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle ?? null }
+      const current = useAppStore.getState().workflowDefinition
+      const reason = validateCanvasConnection(first, current) ?? validateCanvasConnection(second, current)
+      if (reason) toast.error('Node added, but the connection was kept as it was', { description: reason })
+      else {
+        removeEdge(splitEdge.id)
+        addEdge({ id: `e-${crypto.randomUUID()}`, source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle, targetHandle: 'target-1', label: splitEdge.label })
+        addEdge({ id: `e-${crypto.randomUUID()}`, source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle })
+      }
+    }
+    addAfterRef.current = null
+    setSelectedNode(newNode.id)
+  }, [addNode, addEdge, removeEdge, screenToFlowPosition, setSelectedNode])
+
   const paletteCommands: PaletteCommand[] = useMemo(() => {
     const addNodeCommands: PaletteCommand[] = NODE_CATEGORIES.flatMap(category =>
       category.nodeTypes
@@ -1080,64 +1155,7 @@ function CanvasArea() {
           hint: nt.description,
           group: 'Add Node',
           keywords: `${category.label} ${nt.type}`,
-          perform: () => {
-            const config = resolveCanvasDropConfig(JSON.stringify({ type: nt.type }))
-            if (!config) {
-              toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
-              return
-            }
-            const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
-            const centre = pane
-              ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
-              : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
-            const definition = useAppStore.getState().workflowDefinition
-            const existing = definition.nodes
-            const pending = addAfterRef.current
-            const after = pending && 'nodeId' in pending ? pending : null
-            const splitEdge = pending && 'edgeId' in pending ? definition.edges.find(edge => edge.id === pending.edgeId) : undefined
-            const origin = after ? existing.find(node => node.id === after.nodeId) : undefined
-            const splitFrom = splitEdge ? existing.find(node => node.id === splitEdge.source) : undefined
-            const splitTo = splitEdge ? existing.find(node => node.id === splitEdge.target) : undefined
-            const newNode: WorkflowNode = {
-              id: `node-${crypto.randomUUID()}`,
-              type: config.type,
-              // From a "+" port: just right of the source node. On a connection: between its two nodes.
-              // Otherwise the centre of the view. Always moved to the nearest free spot so it never covers another node.
-              position: findFreeNodePosition(
-                existing,
-                splitFrom && splitTo
-                  ? { x: (splitFrom.position.x + splitTo.position.x) / 2, y: (splitFrom.position.y + splitTo.position.y) / 2 + 110 }
-                  : after?.at
-                    ? after.at
-                  : origin
-                    ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
-                    : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
-              ),
-              data: structuredClone(config.defaultData),
-            }
-            addNode(newNode)
-            if (after && origin) {
-              const connection: Connection = { source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' }
-              const reason = validateCanvasConnection(connection, useAppStore.getState().workflowDefinition)
-              if (reason) toast.error('Node added, but not connected', { description: reason })
-              else addEdge({ id: `e-${crypto.randomUUID()}`, source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' })
-            }
-            if (splitEdge) {
-              // Rewire source -> new -> target, but only if both new links are allowed; otherwise keep the original connection.
-              const first: Connection = { source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle ?? null, targetHandle: 'target-1' }
-              const second: Connection = { source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle ?? null }
-              const current = useAppStore.getState().workflowDefinition
-              const reason = validateCanvasConnection(first, current) ?? validateCanvasConnection(second, current)
-              if (reason) toast.error('Node added, but the connection was kept as it was', { description: reason })
-              else {
-                removeEdge(splitEdge.id)
-                addEdge({ id: `e-${crypto.randomUUID()}`, source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle, targetHandle: 'target-1', label: splitEdge.label })
-                addEdge({ id: `e-${crypto.randomUUID()}`, source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle })
-              }
-            }
-            addAfterRef.current = null
-            setSelectedNode(newNode.id)
-          },
+          perform: () => placeNode(nt.type),
         }))
     )
 
@@ -1187,6 +1205,7 @@ function CanvasArea() {
     setSelectedNode,
     undo,
     workflowDefinition.nodes,
+    placeNode,
   ])
 
   const onDragOver = useCallback((event: React.DragEvent) => {
@@ -1244,6 +1263,7 @@ function CanvasArea() {
       </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
+      <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={placeNode} />
       <BlastRadiusToolbar />
       <BlastRadiusOverlay />
       <SketchLauncher />
@@ -1351,13 +1371,11 @@ export default function CanvasEditor() {
 
 function CanvasEditorInner() {
   const isMobile = useIsMobile()
-  const [paletteSheetOpen, setPaletteSheetOpen] = useState(false)
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const [rightOpen, setRightOpen] = useState(true)
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
   const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
-  const leftOpen = useAppStore(s => s.sidebarOpen)
   const hasUnsavedChanges = useAppStore(s => s.isDirty)
 
   // Warn before a tab close or reload throws away unsaved canvas edits.
@@ -1374,25 +1392,11 @@ function CanvasEditorInner() {
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-white">
       {/* Top bar */}
-      <TopBar isMobile={isMobile} onOpenPalette={() => setPaletteSheetOpen(true)} />
+      <TopBar isMobile={isMobile} />
 
       {isMobile ? (
         <div className="relative flex-1 overflow-hidden">
           <CanvasArea />
-
-          {/* Palette: a left sheet opened from the top bar. Tapping a node adds it. */}
-          <Sheet open={paletteSheetOpen} onOpenChange={setPaletteSheetOpen}>
-            <SheetContent side="left" className="w-[85vw] max-w-sm p-0">
-              <SheetHeader className="sr-only"><SheetTitle>Add a node</SheetTitle></SheetHeader>
-              <div onClickCapture={e => {
-                if ((e.target as HTMLElement).closest('[data-palette-item], button')) {
-                  setTimeout(() => setPaletteSheetOpen(false), 0)
-                }
-              }} className="h-full">
-                <NodePalette className="h-full" />
-              </div>
-            </SheetContent>
-          </Sheet>
 
           {/* Properties: slide-up sheet that only exists while a node is selected. */}
           <Sheet open={!!selectedNodeId} onOpenChange={open => { if (!open) setSelectedNode(null) }}>
@@ -1406,23 +1410,8 @@ function CanvasEditorInner() {
       /* Main content area */
       <div className="flex-1 flex flex-col overflow-hidden relative">
         <ResizablePanelGroup direction="horizontal" className="flex-1">
-          {/* Left sidebar - Node Palette */}
-          {leftOpen && (
-            <>
-              <ResizablePanel
-                defaultSize={18}
-                minSize={15}
-                maxSize={25}
-                className="bg-slate-50/50 border-r border-slate-200"
-              >
-                <NodePalette className="h-full" />
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-            </>
-          )}
-
           {/* Center column: Canvas + Bottom panel */}
-          <ResizablePanel defaultSize={leftOpen ? 58 : 75} minSize={40}>
+          <ResizablePanel defaultSize={75} minSize={40}>
             <ResizablePanelGroup direction="vertical">
               {/* Canvas */}
               <ResizablePanel defaultSize={bottomOpen ? 72 : 100} minSize={30}>

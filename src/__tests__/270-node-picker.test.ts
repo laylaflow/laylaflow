@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { appChoices, groupNodes, pickerApps, pickerGroups, searchPicker } from '@/lib/node-picker'
+import { resolveCanvasDropConfig } from '@/lib/canvas-graph'
+import type { Integration } from '@/lib/types'
+
+const app = (key: string, name: string, ops: string[] = [], extra: Partial<Integration> = {}): Integration => ({
+  id: key, key, name, description: '', category: 'messaging' as Integration['category'], logoUrl: '', isActive: true, isPremium: false, triggers: [],
+  operations: ops.map(o => ({ key: o, name: o.replace('_', ' '), description: '', inputs: {}, outputs: {} })), ...extra,
+})
+
+describe('node picker groups', () => {
+  it('starts an empty workflow with trigger-style groups only', () => {
+    const ids = pickerGroups('trigger').map(g => g.id)
+    expect(ids).toEqual(['trigger', 'apps', 'webhook', 'http', 'ai'])
+  })
+
+  it('offers actions, apps, ai, http, logic and transform after the first step', () => {
+    expect(pickerGroups('next').map(g => g.id)).toEqual(['action', 'apps', 'ai', 'http', 'logic', 'transform'])
+  })
+
+  it('never offers a trigger node in next mode', () => {
+    for (const group of pickerGroups('next')) {
+      for (const node of groupNodes(group, 'next')) expect(node.editor).not.toBe('trigger')
+    }
+  })
+
+  it('never offers hidden legacy nodes', () => {
+    for (const mode of ['trigger', 'next'] as const) {
+      for (const group of pickerGroups(mode)) {
+        for (const node of groupNodes(group, mode)) expect(node.hidden).toBeFalsy()
+      }
+    }
+  })
+
+  it('every offered node resolves through the same check a drop uses', () => {
+    for (const mode of ['trigger', 'next'] as const) {
+      for (const group of pickerGroups(mode)) {
+        for (const node of groupNodes(group, mode)) expect(resolveCanvasDropConfig(JSON.stringify({ type: node.type }))).not.toBeNull()
+      }
+    }
+  })
+})
+
+describe('node picker apps', () => {
+  const apps = [app('slack', 'Slack', ['post_message']), app('shopify', 'Shopify', ['list_orders']), app('nothing', 'Nothing', []), app('off', 'Off', ['x'], { isActive: false })]
+
+  it('lists apps with at least one action, sorted, and skips inactive ones', () => {
+    expect(pickerApps(apps, 'next').map(a => a.key)).toEqual(['shopify', 'slack'])
+  })
+
+  it('lists only apps that have an event trigger in trigger mode', () => {
+    expect(pickerApps(apps, 'trigger').map(a => a.key)).toEqual(['slack'])
+  })
+
+  it('turns an app action into an integration_action choice with the app and operation preset', () => {
+    const [choice] = appChoices(apps[0], 'next')
+    expect(choice.type).toBe('integration_action')
+    expect(choice.dataPatch).toMatchObject({ integration: 'slack', operation: 'post_message', credentialId: '' })
+  })
+
+  it('turns an app trigger into an event_trigger choice with its event', () => {
+    const [choice] = appChoices(apps[0], 'trigger')
+    expect(choice.type).toBe('event_trigger')
+    expect(choice.dataPatch).toMatchObject({ integration: 'slack', event: 'new_message' })
+  })
+
+  it('skips operations marked as not runnable', () => {
+    const slack = app('slack', 'Slack', ['a', 'b'])
+    slack.operations[1].runtimeAvailable = false
+    expect(appChoices(slack, 'next').map(c => c.dataPatch.operation)).toEqual(['a'])
+  })
+})
+
+describe('node picker search', () => {
+  const apps = [app('slack', 'Slack', ['post_message']), app('shopify', 'Shopify', ['list_orders'])]
+
+  it('returns nothing for an empty query', () => {
+    expect(searchPicker('  ', apps, 'next')).toEqual({ nodes: [], apps: [] })
+  })
+
+  it('finds core nodes and apps together', () => {
+    const result = searchPicker('s', apps, 'next')
+    expect(result.apps.map(a => a.key)).toEqual(['shopify', 'slack'])
+    expect(result.nodes.length).toBeGreaterThan(0)
+  })
+
+  it('does not return actions when choosing a trigger', () => {
+    const result = searchPicker('http', apps, 'trigger')
+    expect(result.nodes.every(n => n.editor === 'trigger')).toBe(true)
+  })
+
+  it('does not return trigger nodes after the first step', () => {
+    expect(searchPicker('trigger', apps, 'next').nodes.every(n => n.editor !== 'trigger')).toBe(true)
+  })
+})
+
+describe('canvas wiring', () => {
+  const editor = readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
+
+  it('mounts the single picker and no longer mounts the side palette', () => {
+    expect(editor).toContain('<NodePicker')
+    expect(editor).not.toContain('NodePalette')
+  })
+
+  it('opens the picker from a port plus, a connection plus, a dropped connector and the top bar', () => {
+    expect(editor).toContain('openAddPicker(true)')
+    expect(editor).toContain('OPEN_NODE_PICKER_EVENT')
+    expect(editor).toContain('data-testid="add-step"')
+  })
+})
