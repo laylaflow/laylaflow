@@ -4,6 +4,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { clampPageSize } from './pagination'
 
 /**
  * Bluesky connector — uses a session access token. API: https://atproto.com/
@@ -93,7 +94,7 @@ const blueskyConnector: ConnectorDefinition = {
         const token = session.token
         const actor = String(input.actor || input.handle || ctx.auth.username || '')
         if (!actor) return { data: null, error: 'Bluesky actor (handle or DID) is required' }
-        const limit = Math.min(Math.max(Math.trunc(Number(input.limit)) || 50, 1), 100)
+        const limit = clampPageSize(input.limit, { fallback: 50, max: 100 })
         const url = `${BASE}/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(actor)}&limit=${limit}`
         try {
           const response = await fetchWithoutRedirects(url, {

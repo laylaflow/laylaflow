@@ -4,6 +4,7 @@ import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from '.
 import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
+import { clampPageSize } from './pagination'
 
 /**
  * Google Slides connector. Uses a Google OAuth access token. API: https://developers.google.com/slides/api/
@@ -60,7 +61,7 @@ const google_slidesConnector: ConnectorDefinition = {
         const token = google_slides_token(ctx)
         if (!token) return { data: null, error: 'Google Slides API key is required' }
         // The Docs/Slides APIs have no list call; listing goes through the Drive API (needs a Drive read scope).
-        const pageSize = Math.min(Math.max(Math.trunc(Number(input.page_size)) || 50, 1), 100)
+        const pageSize = clampPageSize(input.page_size, { fallback: 50, max: 100 })
         const url = `https://www.googleapis.com/drive/v3/files?pageSize=${pageSize}&q=${encodeURIComponent("mimeType='application/vnd.google-apps.presentation' and trashed=false")}&fields=${encodeURIComponent('nextPageToken,files(id,name,modifiedTime,webViewLink)')}`
         try {
           const response = await fetchWithoutRedirects(url, {

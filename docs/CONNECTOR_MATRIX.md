@@ -10,17 +10,17 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 
 | Integration | Category | Auth | Ops (rt/inline) | Polling trigger | Webhook triggers | Probe | Premium |
 |---|---|---|---|---|---|---|---|
-| Avalara (`avalara`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Brex (`brex`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Chargebee (`chargebee`) | accounting | basic_auth | 4 (4/0) | — | — | NO |  |
-| Chargify (`chargify`) | accounting | api_key | 3 (3/0) | — | — | NO |  |
+| Avalara (`avalara`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Brex (`brex`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Chargebee (`chargebee`) | accounting | basic_auth | 4 (4/0) | — | — | yes |  |
+| Chargify (`chargify`) | accounting | api_key | 3 (3/0) | — | — | yes |  |
 | Plaid (`plaid`) | accounting | api_key | 8 (8/0) | new_transaction | — | yes |  |
 | QuickBooks (`quickbooks`) | accounting | oauth2 | 6 (6/0) | — | — | yes |  |
 | QuickBooks Extra (`quickbooks_extra`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Ramp (`ramp`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Recurly (`recurly`) | accounting | api_key | 4 (4/0) | — | — | NO |  |
-| Splitwise (`splitwise`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| TaxJar (`taxjar`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Ramp (`ramp`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Recurly (`recurly`) | accounting | api_key | 4 (4/0) | — | — | yes |  |
+| Splitwise (`splitwise`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| TaxJar (`taxjar`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Wise (`wise`) | accounting | api_key | 7 (7/0) | new_transfer | — | yes |  |
 | Xero (`xero`) | accounting | oauth2 | 6 (6/0) | — | — | yes |  |
 | Zoho Books (`zoho_books`) | accounting | bearer_token | 4 (4/0) | — | — | yes |  |
@@ -28,11 +28,11 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | OpenAI (`openai`) | ai | api_key | 4 (3/1: chat_completion) | — | — | yes |  |
 | Amplitude (`amplitude`) | analytics | basic_auth | 5 (5/0) | new_event | — | yes |  |
 | Amplitude Extra (`amplitude_extra`) | analytics | api_key | 2 (2/0) | — | — | NO |  |
-| Datadog (`datadog`) | analytics | api_key | 3 (3/0) | — | — | NO |  |
+| Datadog (`datadog`) | analytics | api_key | 3 (3/0) | — | — | yes |  |
 | Google Analytics 4 (`google_analytics_4`) | analytics | bearer_token | 5 (5/0) | new_report_row | — | yes |  |
 | Mixpanel (`mixpanel`) | analytics | basic_auth | 6 (6/0) | new_event | — | yes |  |
 | Mixpanel Extra (`mixpanel_extra`) | analytics | api_key | 2 (2/0) | — | — | NO |  |
-| New Relic (`new_relic`) | analytics | api_key | 3 (3/0) | — | — | NO |  |
+| New Relic (`new_relic`) | analytics | api_key | 3 (3/0) | — | — | yes |  |
 | PostHog (`posthog`) | analytics | api_key | 10 (10/0) | new_event | — | yes |  |
 | Segment (`segment`) | analytics | bearer_token | 5 (5/0) | new_destination | — | yes |  |
 | Aircall (`aircall`) | communication | basic_auth | 8 (8/0) | new_call | — | yes |  |
@@ -44,7 +44,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Front (`front`) | communication | api_key, bearer_token | 8 (8/0) | new_conversation | — | yes |  |
 | Gmail (`gmail`) | communication | oauth2 | 7 (7/0) | new_email | — | yes |  |
 | Google Calendar (`google_calendar`) | communication | oauth2 | 6 (6/0) | new_event | — | yes |  |
-| Google Meet (`google_meet`) | communication | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
+| Google Meet (`google_meet`) | communication | api_key, bearer_token | 2 (2/0) | — | — | yes |  |
 | Help Scout (`helpscout`) | communication | basic_auth | 2 (2/0) | — | — | yes |  |
 | Microsoft Outlook (`outlook`) | communication | oauth2 | 5 (5/0) | — | — | yes |  |
 | RingCentral (`ringcentral`) | communication | bearer_token | 6 (6/0) | new_call | — | yes |  |
@@ -53,17 +53,17 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Twilio Voice (`twilio_voice`) | communication | basic_auth | 6 (6/0) | — | — | yes |  |
 | Zendesk (`zendesk`) | communication | basic_auth, api_key | 6 (6/0) | new_ticket | — | yes |  |
 | Zoom (`zoom`) | communication | oauth2 | 5 (5/0) | — | — | yes |  |
-| Capsule CRM (`capsule_crm`) | crm | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Capsule CRM (`capsule_crm`) | crm | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Close CRM (`close_crm`) | crm | api_key | 8 (8/0) | new_lead | — | yes |  |
 | Close CRM Extra (`close_crm_extra`) | crm | api_key | 3 (3/0) | — | — | NO |  |
 | Copper CRM (`copper_crm`) | crm | basic_auth | 8 (8/0) | — | — | yes |  |
-| GoHighLevel (`gohighlevel`) | crm | api_key, bearer_token | 4 (4/0) | — | — | NO |  |
+| GoHighLevel (`gohighlevel`) | crm | api_key, bearer_token | 4 (4/0) | — | — | yes |  |
 | HubSpot (`hubspot`) | crm | api_key, oauth2 | 4 (4/0) | — | deal_stage_changed | yes | yes |
 | HubSpot Deals (`hubspot_deals`) | crm | bearer_token | 7 (7/0) | new_deal | — | yes |  |
-| Insightly (`insightly`) | crm | api_key | 3 (3/0) | — | — | NO |  |
+| Insightly (`insightly`) | crm | api_key | 3 (3/0) | — | — | yes |  |
 | Intercom (`intercom`) | crm | oauth2, api_key | 6 (6/0) | new_conversation | — | yes |  |
-| Keap (`keap`) | crm | api_key, bearer_token | 4 (4/0) | — | — | NO |  |
-| Ontraport (`ontraport`) | crm | api_key | 3 (3/0) | — | — | NO |  |
+| Keap (`keap`) | crm | api_key, bearer_token | 4 (4/0) | — | — | yes |  |
+| Ontraport (`ontraport`) | crm | api_key | 3 (3/0) | — | — | yes |  |
 | Outreach (`outreach`) | crm | bearer_token | 8 (8/0) | new_prospect | — | yes |  |
 | Pipedrive (`pipedrive`) | crm | api_key | 7 (7/0) | new_deal | — | yes |  |
 | Pipedrive Extra (`pipedrive_extra`) | crm | api_key | 4 (4/0) | — | — | NO |  |
@@ -76,33 +76,33 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Supabase (`supabase`) | database | api_key | 6 (6/0) | new_row | — | yes |  |
 | Supabase Extra (`supabase_extra`) | database | api_key | 2 (2/0) | — | — | NO |  |
 | Generic API Proxy (`api_proxy`) | developer | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
-| Bitbucket (`bitbucket`) | developer | api_key, bearer_token | 4 (4/0) | — | — | NO |  |
-| CircleCI (`circle_ci`) | developer | api_key | 3 (3/0) | — | — | NO |  |
+| Bitbucket (`bitbucket`) | developer | api_key, bearer_token | 4 (4/0) | — | — | yes |  |
+| CircleCI (`circle_ci`) | developer | api_key | 3 (3/0) | — | — | yes |  |
 | Docker Hub (`docker_hub`) | developer | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | GitHub (`github`) | developer | bearer_token | 6 (6/0) | new_issue | push, pull_request | yes |  |
 | GitLab (`gitlab`) | developer | bearer_token | 8 (8/0) | new_merge_request | — | yes |  |
-| Jenkins (`jenkins`) | developer | basic_auth | 3 (3/0) | — | — | NO |  |
+| Jenkins (`jenkins`) | developer | basic_auth | 3 (3/0) | — | — | yes |  |
 | Jira (`jira`) | developer | basic_auth | 5 (5/0) | new_issue | — | yes |  |
 | Linear (`linear`) | developer | api_key | 5 (5/0) | new_issue | — | yes |  |
-| PagerDuty (`pagerduty`) | developer | api_key | 4 (4/0) | — | — | NO |  |
+| PagerDuty (`pagerduty`) | developer | api_key | 4 (4/0) | — | — | yes |  |
 | Sentry (`sentry`) | developer | api_key | 6 (6/0) | new_unresolved_issue | — | yes |  |
 | Sentry Extra (`sentry_extra`) | developer | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | Split (`split`) | developer | api_key | 7 (7/0) | new_event | — | yes |  |
-| Statuspage (`statuspage`) | developer | api_key | 4 (4/0) | — | — | NO |  |
+| Statuspage (`statuspage`) | developer | api_key | 4 (4/0) | — | — | yes |  |
 | Vercel (`vercel`) | developer | bearer_token | 8 (8/0) | new_deployment | — | yes |  |
 | Vercel Extra (`vercel_extra`) | developer | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | BigCommerce (`bigcommerce`) | ecommerce | bearer_token | 6 (6/0) | new_order | — | yes |  |
-| Etsy (`etsy`) | ecommerce | api_key | 3 (3/0) | — | — | NO |  |
+| Etsy (`etsy`) | ecommerce | api_key | 3 (3/0) | — | — | yes |  |
 | Magento (`magento`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | PayPal (`paypal`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  |
-| Printful (`printful`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Printify (`printify`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Printful (`printful`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Printify (`printify`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Razorpay (`razorpay`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  |
-| Shippo (`shippo`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| ShipStation (`shipstation`) | ecommerce | basic_auth | 3 (3/0) | — | — | NO |  |
+| Shippo (`shippo`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| ShipStation (`shipstation`) | ecommerce | basic_auth | 3 (3/0) | — | — | yes |  |
 | Shopify (`shopify`) | ecommerce | api_key | 7 (7/0) | — | order_created | yes |  |
 | Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | — | — | yes |  |
-| Squarespace (`squarespace`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Squarespace (`squarespace`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Stripe Billing (`stripe_billing`) | ecommerce | bearer_token | 8 (8/0) | new_subscription | — | yes |  |
 | Webflow (`webflow`) | ecommerce | bearer_token | 8 (8/0) | new_collection_item | — | yes |  |
 | WooCommerce (`woocommerce`) | ecommerce | basic_auth | 6 (6/0) | new_order | — | yes |  |
@@ -119,18 +119,18 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Mailchimp Extra (`mailchimp_extra`) | marketing | api_key | 3 (3/0) | — | — | NO |  |
 | MailerLite (`mailerlite`) | marketing | api_key | 6 (6/0) | new_subscriber | — | yes |  |
 | Mailgun (`mailgun`) | marketing | api_key | 5 (5/0) | new_event | — | yes |  |
-| Marketo (`marketo`) | marketing | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Moosend (`moosend`) | marketing | api_key | 3 (3/0) | — | — | NO |  |
+| Marketo (`marketo`) | marketing | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Moosend (`moosend`) | marketing | api_key | 3 (3/0) | — | — | yes |  |
 | Omnisend (`omnisend`) | marketing | api_key | 8 (8/0) | — | — | yes |  |
-| Pardot (`pardot`) | marketing | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
-| Pinterest (`pinterest`) | marketing | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Pardot (`pardot`) | marketing | api_key, bearer_token | 2 (2/0) | — | — | yes |  |
+| Pinterest (`pinterest`) | marketing | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Postmark (`postmark`) | marketing | api_key | 5 (5/0) | new_bounce | — | yes |  |
 | SendGrid (`sendgrid`) | marketing | api_key | 2 (2/0) | — | — | yes |  |
 | Attentive (`attentive`) | messaging | api_key, bearer_token | 3 (3/0) | new_subscriber | — | yes |  |
-| Bluesky (`bluesky`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Bluesky (`bluesky`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Discord (`discord`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
-| Mailchimp Transactional (Mandrill) (`mandrill`) | messaging | api_key | 3 (3/0) | — | — | NO |  |
-| Mastodon (`mastodon`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Mailchimp Transactional (Mandrill) (`mandrill`) | messaging | api_key | 3 (3/0) | — | — | yes |  |
+| Mastodon (`mastodon`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | OneSignal (`onesignal`) | messaging | api_key | 6 (6/0) | — | — | yes |  |
 | Podium (`podium`) | messaging | bearer_token | 10 (10/0) | new_message | — | yes |  |
 | Reddit Extra (`reddit_extra`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
@@ -138,8 +138,8 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Slack (`slack`) | messaging | oauth2 | 8 (7/1: send_message) | new_message | — | yes |  |
 | Microsoft Teams (`teams`) | messaging | oauth2, bearer_token | 5 (5/0) | — | new_message | yes |  |
 | Telegram Bot (`telegram`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
-| Threads (`threads`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Twitch (`twitch`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Threads (`threads`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Twitch (`twitch`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | WhatsApp Business (`whatsapp`) | messaging | api_key | 4 (4/0) | — | — | yes |  |
 | Aha! (`aha`) | productivity | bearer_token | 7 (7/0) | — | — | yes |  |
 | Asana (`asana`) | productivity | api_key | 4 (4/0) | new_task | — | yes |  |
@@ -149,19 +149,19 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | ClickUp (`clickup`) | productivity | api_key | 4 (4/0) | new_task | — | yes |  |
 | ClickUp Extra (`clickup_extra`) | productivity | api_key | 3 (3/0) | — | — | NO |  |
 | Coda (`coda`) | productivity | bearer_token | 7 (7/0) | new_row | — | yes |  |
-| Connecteam (`connecteam`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Connecteam (`connecteam`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Deel (`deel`) | productivity | bearer_token | 7 (7/0) | — | — | yes |  |
-| Deputy (`deputy`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Deputy (`deputy`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | DocuSign (`docusign`) | productivity | bearer_token | 6 (6/0) | new_envelope | — | yes |  |
-| Figma (`figma`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Google Docs (`google_docs`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
-| Google Slides (`google_slides`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
+| Figma (`figma`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Google Docs (`google_docs`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | yes |  |
+| Google Slides (`google_slides`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | yes |  |
 | GoToWebinar (`gotowebinar`) | productivity | bearer_token | 6 (6/0) | — | — | yes |  |
 | Greenhouse (`greenhouse`) | productivity | api_key | 6 (6/0) | new_candidate | — | yes |  |
 | Gusto (`gusto`) | productivity | oauth2 | 7 (7/0) | — | — | yes |  |
-| Harvest (`harvest`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Bob (HiBob) (`hibob`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Homebase (`homebase`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Harvest (`harvest`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Bob (HiBob) (`hibob`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Homebase (`homebase`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Lever (`lever`) | productivity | oauth2 | 6 (6/0) | new_candidate | — | yes |  |
 | Linear Projects (`linear_projects`) | productivity | api_key | 6 (6/0) | new_task | — | yes |  |
 | Miro (`miro`) | productivity | bearer_token | 7 (7/0) | new_page | — | yes |  |
@@ -172,12 +172,12 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | PandaDoc (`pandadoc`) | productivity | api_key | 7 (7/0) | — | — | yes |  |
 | Personio (`personio`) | productivity | api_key | 6 (6/0) | — | — | yes |  |
 | Pocket (`pocket`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
-| Rippling (`rippling`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Rippling (`rippling`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Smartsheet (`smartsheet`) | productivity | bearer_token | 6 (6/0) | new_row | — | yes |  |
 | Smartsheet Extra (`smartsheet_extra`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | Todoist Extra (`todoist_extra`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | Trello (`trello`) | productivity | api_key | 4 (4/0) | new_card | — | yes |  |
-| When I Work (`when_i_work`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| When I Work (`when_i_work`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Workable (`workable`) | productivity | bearer_token | 5 (5/0) | — | — | yes |  |
 | Workday (`workday`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
 | Box (`box`) | storage | oauth2 | 6 (6/0) | new_file | — | yes |  |
@@ -185,10 +185,10 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Cloudinary (`cloudinary`) | storage | basic_auth | 5 (5/0) | — | — | yes |  |
 | Dropbox (`dropbox`) | storage | oauth2 | 4 (4/0) | — | — | yes |  |
 | Google Drive (`google_drive`) | storage | oauth2 | 5 (5/0) | — | — | yes |  |
-| OneDrive (`onedrive`) | storage | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| OneDrive (`onedrive`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | AWS S3 (`s3`) | storage | api_key | 4 (4/0) | — | — | yes |  |
-| Unsplash (`unsplash`) | storage | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
-| Vimeo (`vimeo`) | storage | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Unsplash (`unsplash`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Vimeo (`vimeo`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Calendly (`calendly`) | utility | api_key | 6 (6/0) | new_invitee | invitee_created | yes |  |
 | Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | — | order_placed | yes |  |
 | Facebook Lead Ads (`facebook_lead_ads`) | utility | bearer_token, api_key | 4 (4/0) | — | — | yes |  |
@@ -209,6 +209,6 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Todoist (`todoist`) | utility | api_key | 5 (5/0) | new_task | — | yes |  |
 | Typeform (`typeform`) | utility | api_key | 4 (4/0) | — | form_submitted | yes |  |
 | Webhook Sender (`webhook_sender`) | utility | none | 1 (1/0) | — | — | NO |  |
-| Wufoo (`wufoo`) | utility | api_key | 3 (3/0) | — | — | NO |  |
+| Wufoo (`wufoo`) | utility | api_key | 3 (3/0) | — | — | yes |  |
 | X (Twitter) (`x`) | utility | bearer_token | 4 (4/0) | — | — | yes |  |
 | YouTube (`youtube`) | utility | bearer_token | 4 (4/0) | — | — | yes |  |

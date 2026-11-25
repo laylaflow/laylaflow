@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -96,6 +97,15 @@ const hibobConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_employees` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await hibobConnector.operations.list_employees.execute(ctx, {})
+      if (result.error) { recordProbeFailure('hibob', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('hibob', probeError); return false }
   },
 }
 

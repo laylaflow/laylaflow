@@ -20,7 +20,7 @@ let seq = 0
 const get = (row: Row, path: string) => path.split('.').reduce<any>((a, k) => (a && typeof a === 'object' ? a[k] : undefined), row)
 
 function fakeFrom(table: string) {
-  let rows = tables[table] ? [...tables[table]] : []
+  const rows = tables[table] ? [...tables[table]] : []
   let op: 'select' | 'update' | 'insert' = 'select'
   let patch: Row = {}
   let inserted: Row[] = []

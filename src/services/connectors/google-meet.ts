@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -73,6 +74,15 @@ const google_meetConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Reuses the module's own read-only `list_conferences` call, so endpoint and auth stay in one place.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    try {
+      const result = await google_meetConnector.operations.list_conferences.execute(ctx, {})
+      if (result.error) { recordProbeFailure('google_meet', result.error); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('google_meet', probeError); return false }
   },
 }
 

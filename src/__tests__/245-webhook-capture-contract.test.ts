@@ -246,7 +246,7 @@ describe('POST /api/v1/workflows/{id}/test-node — webhook capture auto-fill', 
   it('imports the webhook-capture service and the db helpers', () => {
     const src = source()
     expect(src).toContain("import { supabaseAdmin, TABLES } from '@/lib/db'")
-    expect(src).toContain("import { getRawWebhookCaptureSnapshot } from '@/services/webhook-capture'")
+    expect(src).toContain("import { getRawWebhookCaptureSnapshot, WebhookCaptureStoreError } from '@/services/webhook-capture'")
   })
 
   it('auto-fills triggerData from the captured webhook snapshot when the caller did not supply one', () => {

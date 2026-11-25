@@ -13,7 +13,12 @@ describe('landing and pricing copy', () => {
     const t = STARTER_TEMPLATES.find(x => x.name === 'Webhook → Slack alert')
     expect(t).toBeDefined()
     expect(JSON.stringify(t)).toContain('human_approval')
-    expect(read('src/app/page.tsx')).toContain('Webhook to Slack alert')
+    // The page shows the same flow: a webhook, a person approving, then Slack.
+    const page = read('src/app/page.tsx')
+    expect(page).toContain('A real starter template')
+    expect(page).toContain('A webhook arrives')
+    expect(page).toContain('A person approves it')
+    expect(page).toContain('It is posted to Slack')
   })
   test('landing links to security and pricing', () => {
     const page = read('src/app/page.tsx')

@@ -65,7 +65,8 @@ describe('connector module adoption contract', () => {
   it('every connector module transports the raw provider status at its failure sites', () => {
     for (const name of ADOPTED_MODULES) {
       const src = fs.readFileSync(`src/services/connectors/${name}.ts`, 'utf8')
-      const sites = src.match(/\.\.\.providerStatusFields\(/g) ?? []
+      // slack-extra carries the fields as `status: providerStatusFields(...)` and spreads them in its fail() helper.
+      const sites = src.match(/(?:\.\.\.|\bstatus: )providerStatusFields\(/g) ?? []
       expect(sites.length).toBeGreaterThanOrEqual(MINIMUM_SITES[name])
     }
   })

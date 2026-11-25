@@ -71,6 +71,7 @@ describe('list operation adoption contract', () => {
     const slack = fs.readFileSync('src/services/connectors/slack-extra.ts', 'utf8')
     expect(slack).toContain('hasMore: nextCursor !== undefined')
     const hubspot = fs.readFileSync('src/services/connectors/hubspot.ts', 'utf8')
-    expect(hubspot).toContain('nextCursor: typeof next.after === \'string\'')
+    // An empty or missing cursor means there is no next page.
+    expect(hubspot).toContain("typeof next.after === 'string' && next.after.length > 0 ? next.after : undefined")
   })
 })

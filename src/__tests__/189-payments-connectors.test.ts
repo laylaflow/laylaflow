@@ -133,7 +133,7 @@ describe('paystack connector operations', () => {
     expect(captured[0]?.url).toBe('https://api.paystack.co/refund')
     expect(captured[0]?.body).toContain('"transaction":"TX1"')
     expect(captured[0]?.body).toContain('"amount":5000')
-    expect(captured[0]?.body).toContain('"note":"customer request"')
+    expect(captured[0]?.body).toContain('"customer_note":"customer request"')
   })
 
   it('create_customer sends a POST to /customer with email and optional fields', async () => {

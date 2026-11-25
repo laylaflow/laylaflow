@@ -151,7 +151,7 @@ describe('delegation through the real run route and real tool broker', () => {
   test('a child reads through the real broker tool, and everything is attributed, budgeted and audited', async () => {
     script = [
       { toolCalls: [{ name: 'delegate_task', args: { task: 'List the Tasks table', tools: [READ] } }] },
-      { toolCalls: [{ name: READ, args: { base_id: 'appBase1', table: 'Tasks' } }] },
+      { toolCalls: [{ name: READ, args: { base_id: 'appBase1234567AB', table: 'Tasks' } }] },
       { text: 'child summary: two records, Alpha and Beta' },
       { text: 'parent done: Alpha and Beta' },
     ]
@@ -165,7 +165,7 @@ describe('delegation through the real run route and real tool broker', () => {
 
     // The child used the real tool with the real, decrypted credential; the secret never reached a model.
     expect(outbound).toHaveLength(1)
-    expect(outbound[0].url).toContain('https://api.airtable.com/v0/appBase1/Tasks')
+    expect(outbound[0].url).toContain('https://api.airtable.com/v0/appBase1234567AB/Tasks')
     expect(outbound[0].auth).toBe(`Bearer ${AIRTABLE_SECRET}`)
     expect(JSON.stringify(providerBodies)).not.toContain(AIRTABLE_SECRET)
 
@@ -268,7 +268,7 @@ describe('delegation through the real run route and real tool broker', () => {
     airtableStatus = 500
     script = [
       { toolCalls: [{ name: 'delegate_task', args: { task: 'List the Tasks table', tools: [READ] } }] },
-      { toolCalls: [{ name: READ, args: { base_id: 'appBase1', table: 'Tasks' } }] },
+      { toolCalls: [{ name: READ, args: { base_id: 'appBase1234567AB', table: 'Tasks' } }] },
       { text: 'child could not read the table' },
       { text: 'parent reports the problem' },
     ]
@@ -382,9 +382,9 @@ describe('organization agent tool policy, enforced by the real run route', () =>
 
   test('the tool-call cap is shared with sub-agents: the child cannot exceed what the parent left', async () => {
     const turns = [
-      { toolCalls: [{ name: READ, args: { base_id: 'appBase1', table: 'Tasks' } }] },
+      { toolCalls: [{ name: READ, args: { base_id: 'appBase1234567AB', table: 'Tasks' } }] },
       { toolCalls: [{ name: 'delegate_task', args: { task: 'read again', tools: [READ] } }] },
-      { toolCalls: [{ name: READ, args: { base_id: 'appBase1', table: 'Tasks' } }] },
+      { toolCalls: [{ name: READ, args: { base_id: 'appBase1234567AB', table: 'Tasks' } }] },
       { text: 'child result' },
       { text: 'parent done' },
     ]

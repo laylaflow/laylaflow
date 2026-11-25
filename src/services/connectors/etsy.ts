@@ -1,4 +1,5 @@
 import { fetchWithoutRedirects } from './http-client'
+import { recordProbeFailure } from './probe-diagnostics'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 
@@ -94,6 +95,21 @@ const etsyConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  // Etsy's documented key-check endpoint takes no shop id, so the probe needs no extra input.
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = etsy_token(ctx)
+    if (!token) { recordProbeFailure('etsy', 'Etsy API key is required'); return false }
+    try {
+      const response = await fetchWithoutRedirects(`${BASE}/application/openapi-ping`, {
+        method: 'GET',
+        headers: etsy_headers(token),
+        signal: ctx.signal ?? AbortSignal.timeout(30000),
+      })
+      if (!response.ok) { recordProbeFailure('etsy', `Etsy API error ${response.status}`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('etsy', probeError); return false }
   },
 }
 
