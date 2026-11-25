@@ -17,6 +17,7 @@
  */
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { validateColumnName, newRowKey } from '@/lib/table-grid'
 
 export const DATA_STORE_MAX_NAME_CHARS = 120
 export const DATA_STORE_MAX_KEY_CHARS = 200
@@ -169,21 +170,7 @@ export async function deleteStoreRows(storeId: string, keys: string[]): Promise<
   return data.length
 }
 
-/** Column names are used as plain object keys: keep them short and readable. */
-export function validateColumnName(column: unknown): { ok: true; column: string } | { ok: false; reason: string } {
-  if (typeof column !== 'string') return { ok: false, reason: 'A column name is required' }
-  const trimmed = column.trim()
-  if (trimmed.length < 1 || trimmed.length > 60) return { ok: false, reason: 'Column names must be 1-60 characters' }
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u.test(trimmed)) {
-    return { ok: false, reason: 'Column names may contain letters, numbers, spaces, dots, dashes and underscores' }
-  }
-  return { ok: true, column: trimmed }
-}
-
-/** A readable, unique-enough key for rows added without one (the table view and "Add row" use it). */
-export function newRowKey(now: number = Date.now(), random: number = Math.random()): string {
-  return `row_${now.toString(36)}_${Math.floor(random * 36 ** 4).toString(36).padStart(4, '0')}`
-}
+export { validateColumnName, newRowKey }
 
 /** Every row of a store, newest-updated first, capped at the store row limit. */
 export async function listAllStoreRows(storeId: string): Promise<DataStoreRow[]> {

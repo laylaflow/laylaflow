@@ -45,6 +45,7 @@ import { ConnectAppPrompt, type ConnectPromptTarget } from './connect-app-prompt
 import { validCredentialsFor } from '@/lib/connect-return'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
+import { TablePanel } from './table-panel'
 import { CommandPalette, type PaletteCommand } from './command-palette'
 import { BlastRadiusOverlay } from './blast-radius-overlay'
 import { BlastRadiusToolbar } from './blast-radius-toolbar'
@@ -1457,15 +1458,17 @@ function CanvasEditorInner() {
                   <ResizablePanel
                     defaultSize={28}
                     minSize={15}
-                    maxSize={40}
+                    maxSize={70}
                   >
                     <Tabs defaultValue="logs" className="flex h-full min-h-0 flex-col gap-0">
                       <TabsList className="h-9 w-full justify-start rounded-none border-b bg-white px-3">
                         <TabsTrigger value="logs" className="text-xs">Execution logs</TabsTrigger>
                         <TabsTrigger value="tests" className="text-xs">Test runner</TabsTrigger>
+                        <TabsTrigger value="table" className="text-xs" data-testid="canvas-table-tab">Table</TabsTrigger>
                       </TabsList>
                       <TabsContent value="logs" className="mt-0 min-h-0 flex-1"><ExecutionLogPanel /></TabsContent>
                       <TabsContent value="tests" className="mt-0 min-h-0 flex-1"><WorkflowTestRunner /></TabsContent>
+                      <TabsContent value="table" className="mt-0 min-h-0 flex-1"><TablePanel /></TabsContent>
                     </Tabs>
                   </ResizablePanel>
                 </>
@@ -1496,9 +1499,9 @@ function CanvasEditorInner() {
           style={{ bottom: bottomOpen ? undefined : 0 }}
         >
           {bottomOpen ? (
-            <><ChevronDown className="w-3 h-3" /> Logs</>
+            <><ChevronDown className="w-3 h-3" /> Logs &amp; Table</>
           ) : (
-            <><ChevronUp className="w-3 h-3" /> Execution Logs</>
+            <><ChevronUp className="w-3 h-3" /> Logs &amp; Table</>
           )}
         </button>
 
