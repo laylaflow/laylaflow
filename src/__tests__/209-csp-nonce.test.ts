@@ -74,3 +74,34 @@ describe('nonce-based CSP', () => {
     expect(config.matcher.length).toBeGreaterThan(0)
   })
 })
+
+// Supabase Realtime is a WebSocket. A connect-src entry of https://host does not cover wss://host,
+// so without the socket origin the browser blocks the connection and presence, live cursors and
+// co-editing never start while ordinary requests keep working.
+describe('connect-src allows the Supabase API and its realtime socket', () => {
+  const savedUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  afterEach(() => {
+    if (savedUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL
+    else process.env.NEXT_PUBLIC_SUPABASE_URL = savedUrl
+  })
+  const connectSrcOf = (csp: string) => (csp.split('; ').find((d) => d.startsWith('connect-src ')) ?? '').split(' ').slice(1)
+
+  it('lists both https and wss for an https Supabase URL', () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://abcdefgh.supabase.co'
+    const sources = connectSrcOf(buildCsp('n'))
+    expect(sources).toContain('https://abcdefgh.supabase.co')
+    expect(sources).toContain('wss://abcdefgh.supabase.co')
+  })
+
+  it('uses ws for a plain-http local Supabase URL', () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321'
+    const sources = connectSrcOf(buildCsp('n'))
+    expect(sources).toContain('http://127.0.0.1:54321')
+    expect(sources).toContain('ws://127.0.0.1:54321')
+  })
+
+  it('adds nothing for a malformed URL and does not throw', () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'not a url'
+    expect(connectSrcOf(buildCsp('n'))).toEqual(["'self'", 'https://api.openai.com', 'https://api.anthropic.com'])
+  })
+})

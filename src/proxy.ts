@@ -34,8 +34,13 @@ export function buildCsp(nonce: string): string {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
   if (supabaseUrl) {
     try {
-      const origin = new URL(supabaseUrl).origin
-      if (!connectSrc.includes(origin)) connectSrc.push(origin)
+      const url = new URL(supabaseUrl)
+      if (!connectSrc.includes(url.origin)) connectSrc.push(url.origin)
+      // Supabase Realtime (presence, live cursors, co-editing) is a WebSocket. A CSP source written
+      // as https://host does not cover wss://host, so without this the browser blocks the socket
+      // and the Virtual Office header stays on "Connecting…" while ordinary requests still work.
+      const socketOrigin = `${url.protocol === 'https:' ? 'wss:' : 'ws:'}//${url.host}`
+      if (!connectSrc.includes(socketOrigin)) connectSrc.push(socketOrigin)
     } catch {
       // Never fail a request over CSP construction; skip malformed env values.
     }
