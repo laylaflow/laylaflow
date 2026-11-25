@@ -150,7 +150,7 @@ function IntegrationDetailDialog({
             className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
             onClick={() => { onOpenChange(false); navigate('credentials', { connect: integration.key }) }}
           >
-            {integration.oauthManaged ? 'Connect with OAuth' : 'Connect'}
+            {integration.oauthManaged ? (integration.oauthConfigured === false ? 'Connect (sign-in not set up yet)' : 'Connect with OAuth') : 'Connect'}
           </Button>
 
           {/* Category */}

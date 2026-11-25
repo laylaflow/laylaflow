@@ -72,14 +72,14 @@ export function ConnectAppPrompt({ target, onClose }: { target: ConnectPromptTar
           <DialogHeader>
             <DialogTitle>Connect {name}</DialogTitle>
             <DialogDescription>
-              This step needs a {name} connection to run. {integration?.oauthManaged ? 'You will sign in with your account, then come straight back to this workflow.' : 'Add the key or token it asks for.'}
+              This step needs a {name} connection to run. {integration?.oauthManaged && integration.oauthConfigured !== false ? 'You will sign in with your account, then come straight back to this workflow.' : 'Add the key or token it asks for.'}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-2">
             <Button variant="ghost" onClick={onClose} disabled={busy}>Not now</Button>
             <Button
               disabled={busy}
-              onClick={() => { if (integration?.oauthManaged) void connectWithOAuth(); else setFormOpen(true) }}
+              onClick={() => { if (integration?.oauthManaged && integration.oauthConfigured !== false) void connectWithOAuth(); else setFormOpen(true) }}
               data-testid="connect-app-button"
             >
               {busy ? 'Opening...' : `Connect ${name}`}

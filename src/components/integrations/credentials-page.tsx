@@ -145,6 +145,8 @@ export function AddCredentialDialog({
   const selectedIntegration = integrations.find(i => i.key === integrationId)
   const inputFields = selectedIntegration?.inputFields ?? []
   const hasLaylaFlowOAuth = selectedIntegration?.oauthManaged === true
+  /** The provider is supported but the server has no client ID/secret for it yet. */
+  const oauthNotSetUp = hasLaylaFlowOAuth && selectedIntegration?.oauthConfigured === false
   const supportedAuthTypes = (selectedIntegration?.authTypes || []).filter((type): type is AuthType => type in AUTH_TYPE_LABELS)
   /** True when this OAuth2 integration needs manual field entry (no LaylaFlow-level OAuth app). */
   const needsManualOAuthFields = authType === 'oauth2' && !hasLaylaFlowOAuth
@@ -362,8 +364,9 @@ export function AddCredentialDialog({
               className="rounded-md border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40 p-3"
             >
               <p className="text-sm text-emerald-700 dark:text-emerald-300">
-                You will be redirected to authorize this integration. No
-                additional credentials are required.
+                {oauthNotSetUp
+                  ? `${selectedIntegration?.name} sign-in is not set up on this server yet. An admin needs to add its OAuth client ID and secret first.`
+                  : 'You will be redirected to authorize this integration. No additional credentials are required.'}
               </p>
             </motion.div>
           )}
@@ -496,9 +499,9 @@ export function AddCredentialDialog({
             <Button
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
               onClick={handleConnectOAuth}
-              disabled={isSaving || !integrationId || !selectedProjectId}
+              disabled={isSaving || !integrationId || !selectedProjectId || oauthNotSetUp}
             >
-              {isSaving ? 'Connecting...' : 'Connect with OAuth'}
+              {isSaving ? 'Connecting...' : oauthNotSetUp ? 'OAuth not set up yet' : 'Connect with OAuth'}
             </Button>
           ) : (
             <Button

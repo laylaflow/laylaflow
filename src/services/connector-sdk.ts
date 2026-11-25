@@ -44,6 +44,8 @@ export interface IntegrationManifest {
   inputFields: InputField[]
   /** True when the platform has OAuth client credentials configured for this provider. */
   oauthManaged?: boolean
+  /** True when the server actually has this provider's client ID and secret set. */
+  oauthConfigured?: boolean
   /** True when users can safely supply their own OAuth app credentials and refresh token. */
   supportsManualOAuth?: boolean
 }
@@ -2272,7 +2274,9 @@ function isOperationRuntimeAvailable(integrationKey: string, operationKey: strin
 }
 
 function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationManifest {
-  const oauthManaged = Boolean(getOAuthProvider(manifest.key))
+  const oauthProvider = getOAuthProvider(manifest.key)
+  const oauthManaged = Boolean(oauthProvider)
+  const oauthConfigured = Boolean(oauthProvider?.config.clientId && oauthProvider.config.clientSecret)
   const hasManualOAuthFields = ['clientId', 'clientSecret'].every(name => manifest.inputFields.some(field => field.name === name))
     && manifest.inputFields.some(field => ['refreshToken', 'accountId'].includes(field.name))
   const authTypes = manifest.authTypes.filter(type => type !== 'oauth2' || oauthManaged || hasManualOAuthFields)
@@ -2281,6 +2285,7 @@ function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationMani
     ...manifest,
     authTypes,
     oauthManaged,
+    oauthConfigured,
     supportsManualOAuth: !oauthManaged && hasManualOAuthFields,
     operations: manifest.operations.map(operation => ({
       ...operation,

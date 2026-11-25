@@ -224,3 +224,13 @@ describe('Virtual Office floor review fixes', () => {
     expect(src('src/services/node-executors/shared.ts')).toContain('/^(gpt-[5-9]|o\\d)/i')
   })
 })
+
+describe('OAuth connect buttons reflect server setup', () => {
+  test('the manifest reports whether the provider has a client id and secret, and the UI blocks the dead end', () => {
+    const sdk = src('src/services/connector-sdk.ts')
+    expect(sdk).toContain('oauthProvider?.config.clientId && oauthProvider.config.clientSecret')
+    expect(sdk).toContain('oauthConfigured,')
+    expect(src('src/components/integrations/credentials-page.tsx')).toContain("oauthNotSetUp ? 'OAuth not set up yet'")
+    expect(src('src/components/canvas/connect-app-prompt.tsx')).toContain('integration.oauthConfigured !== false')
+  })
+})
