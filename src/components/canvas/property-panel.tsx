@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { api } from '@/lib/api-client'
 import { columnsFromRows, columnTemplate } from '@/lib/data-store-columns'
+import { InsertDataBar, isInsertTarget, type TextField } from './insert-data-bar'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { type NodeType } from '@/lib/types'
 import { validateWebhookNodePath } from '@/lib/canvas-graph'
@@ -1812,6 +1813,9 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const removeNode = useAppStore(s => s.removeNode)
+  // The text box the person last clicked in this step: "Insert data" writes into it.
+  const lastField = useRef<TextField | null>(null)
+  const getLastField = useCallback(() => lastField.current, [])
 
   const selectedNode = useMemo(
     () => workflowDefinition.nodes.find(n => n.id === selectedNodeId) || null,
@@ -1875,9 +1879,11 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
         </div>
       </div>
 
+      <InsertDataBar key={selectedNode.id} nodeId={selectedNode.id} getField={getLastField} />
+
       {/* Form fields */}
       <ScrollArea className="flex-1 px-4">
-        <div className="py-3 space-y-4">
+        <div className="py-3 space-y-4" onFocusCapture={event => { if (isInsertTarget(event.target)) lastField.current = event.target }}>
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />

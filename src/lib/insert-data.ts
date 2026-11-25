@@ -1,0 +1,176 @@
+/**
+ * The "Insert data" list: what each earlier step gives, in words, with the reference to put into a field.
+ *
+ * References use the form the engine reads: {{ step-id.field }}. Inside a step set to run once per item,
+ * {{ item.field }} is the current entry. Table (Data Store) steps list their columns by name, so a person
+ * picks "Name" or "Caption" and never writes the reference.
+ *
+ * Pure functions.
+ */
+
+import { deriveEdgeSchema } from '@/lib/edge-schema'
+import { getNodeTypeConfig } from '@/lib/node-config'
+import { isBlockedPathSegment } from '@/services/workflow-template'
+import type { WorkflowDefinition } from '@/lib/types'
+
+export interface InsertItem {
+  /** What the person sees. */
+  label: string
+  /** What is put into the field. */
+  ref: string
+  /** A short example or explanation. */
+  hint?: string
+}
+
+export interface InsertGroup {
+  id: string
+  title: string
+  items: InsertItem[]
+}
+
+const SAFE_STEP_ID = /^[A-Za-z0-9_-]+$/
+// A column name can hold spaces ("Post date"), which a dotted path cannot. Those use the quoted form.
+const PLAIN_PATH_PART = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+export function ref(path: string): string {
+  return `{{ ${path} }}`
+}
+
+/** One path part: a plain word stays as is, anything else goes in quotes. */
+export function pathPart(name: string): string {
+  return PLAIN_PATH_PART.test(name) ? `.${name}` : `["${name}"]`
+}
+
+/** Columns the engine can read back: no quotes or backslashes, and nothing it blocks on purpose (passwords, keys). */
+export function usableColumn(name: string): boolean {
+  return name.length > 0 && !/["'\\\n]/.test(name) && !isBlockedPathSegment(name)
+}
+
+/** Steps that come before `nodeId`, nearest first. Loops in the graph are tolerated. */
+export function upstreamNodeIds(definition: WorkflowDefinition, nodeId: string): string[] {
+  const incoming = new Map<string, string[]>()
+  for (const edge of definition.edges) {
+    const list = incoming.get(edge.target) ?? []
+    list.push(edge.source)
+    incoming.set(edge.target, list)
+  }
+  const order: string[] = []
+  const seen = new Set<string>([nodeId])
+  let frontier = [nodeId]
+  while (frontier.length > 0) {
+    const next: string[] = []
+    for (const id of frontier) {
+      for (const source of incoming.get(id) ?? []) {
+        if (seen.has(source)) continue
+        seen.add(source)
+        order.push(source)
+        next.push(source)
+      }
+    }
+    frontier = next
+  }
+  return order
+}
+
+function sampleText(sample: unknown): string | undefined {
+  if (sample === undefined || sample === null) return undefined
+  const text = typeof sample === 'string' ? sample : JSON.stringify(sample)
+  return text.length > 40 ? `${text.slice(0, 37)}…` : text
+}
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+/** What a table step gives, by operation, with one entry per column. */
+function tableItems(id: string, data: Record<string, unknown>, columns: string[]): InsertItem[] {
+  const op = str(data.operation) || 'get'
+  const col = (prefix: string, label: (name: string) => string) =>
+    columns.filter(usableColumn).map(name => ({ label: label(name), ref: ref(`${id}.${prefix}${pathPart(name)}`) }))
+  if (op === 'find') {
+    return [
+      ...col('first.value', name => `${name} (first match)`),
+      { label: 'Found a match (yes or no)', ref: ref(`${id}.found`) },
+      { label: 'Number of matching rows', ref: ref(`${id}.count`) },
+      { label: 'All matching rows', ref: ref(`${id}.records`), hint: 'Use in "Run once per item"' },
+    ]
+  }
+  if (op === 'add' || op === 'update') {
+    return [
+      ...col('row', name => name),
+      { label: 'Row key', ref: ref(`${id}.key`) },
+    ]
+  }
+  if (op === 'list') {
+    return [
+      { label: 'All rows', ref: ref(`${id}.records`), hint: 'Use in "Run once per item"' },
+      { label: 'Number of rows', ref: ref(`${id}.count`) },
+    ]
+  }
+  return [
+    ...col('value', name => name),
+    { label: 'Found (yes or no)', ref: ref(`${id}.found`) },
+    { label: 'Value', ref: ref(`${id}.value`) },
+  ]
+}
+
+/** The columns of the table a "run once per item" list comes from, when it is a table step's rows. */
+function itemColumns(definition: WorkflowDefinition, forEach: string, columnsByStore: Record<string, string[]>): string[] {
+  const match = /^\s*\{\{\s*([A-Za-z0-9_-]+)\.records\s*\}\}\s*$/.exec(forEach)
+  const source = match ? definition.nodes.find(node => node.id === match[1]) : undefined
+  if (!source || source.type !== 'data_store') return []
+  return columnsByStore[str(source.data?.storeName)] ?? []
+}
+
+export function insertableGroups(
+  definition: WorkflowDefinition,
+  nodeId: string,
+  options: { columnsByStore?: Record<string, string[]> } = {},
+): InsertGroup[] {
+  const columnsByStore = options.columnsByStore ?? {}
+  const groups: InsertGroup[] = []
+  const current = definition.nodes.find(node => node.id === nodeId)
+
+  const forEach = str(current?.data?.forEach).trim()
+  if (current && forEach) {
+    const columns = itemColumns(definition, forEach, columnsByStore)
+    groups.push({
+      id: '__item',
+      title: 'This item (the step runs once for each one)',
+      items: [
+        ...columns.filter(usableColumn).map(name => ({ label: name, ref: ref(`item.value${pathPart(name)}`) })),
+        { label: 'The whole item', ref: ref('item') },
+        { label: 'Item number (starts at 0)', ref: ref('index') },
+        { label: 'Total items', ref: ref('total') },
+      ],
+    })
+  }
+
+  for (const id of upstreamNodeIds(definition, nodeId)) {
+    if (!SAFE_STEP_ID.test(id)) continue
+    const node = definition.nodes.find(candidate => candidate.id === id)
+    if (!node) continue
+    const config = getNodeTypeConfig(node.type)
+    const title = str(node.data?.label) || config?.label || node.type
+    let items: InsertItem[] = []
+    if (node.type === 'data_store') {
+      items = tableItems(id, node.data ?? {}, columnsByStore[str(node.data?.storeName)] ?? [])
+    } else {
+      const schema = deriveEdgeSchema({ source: id }, definition)
+      items = (schema?.fields ?? []).map(field => ({
+        label: field.name,
+        ref: ref(`${id}${pathPart(field.name)}`),
+        hint: field.description ?? sampleText(field.sample),
+      }))
+    }
+    if (items.length > 0) groups.push({ id, title, items })
+  }
+  return groups
+}
+
+/** Text after inserting `text` into `value`, replacing the selection. Returns the new value and caret. */
+export function insertAtCaret(value: string, start: number, end: number, text: string): { value: string; caret: number } {
+  const from = Math.max(0, Math.min(start, value.length))
+  const to = Math.max(from, Math.min(end, value.length))
+  return { value: value.slice(0, from) + text + value.slice(to), caret: from + text.length }
+}

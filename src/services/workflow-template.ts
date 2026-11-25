@@ -3,9 +3,35 @@ const MAX_TEMPLATE_STRING_LENGTH = 200_000
 const BLOCKED_PATH_SEGMENT = /(?:^__proto__$|^constructor$|^prototype$|secret|password|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|credential)/i
 const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url|pinned)$/i
 
+export function isBlockedPathSegment(segment: string): boolean {
+  return BLOCKED_PATH_SEGMENT.test(segment)
+}
+
+/**
+ * Split a template path into its parts. Plain paths split on dots exactly as before. A part that is not a
+ * simple word (a column called "Post date") can be written in quotes and brackets: a.b["Post date"].c
+ */
+export function splitTemplatePath(path: string): string[] | null {
+  const text = path.trim()
+  if (!text.includes('[')) return text.split('.').filter(Boolean)
+  const parts: string[] = []
+  const token = /\s*(?:\.?([^.\[\]"'\s]+)|\[\s*(["'])((?:(?!\2).)*)\2\s*\])/y
+  let at = 0
+  while (at < text.length) {
+    token.lastIndex = at
+    const match = token.exec(text)
+    if (!match || match[0].length === 0) return null
+    // After the first part, a plain word needs its dot: a["b"]d is not a path.
+    if (match[1] !== undefined && parts.length > 0 && !match[0].trimStart().startsWith('.')) return null
+    parts.push(match[1] ?? match[3])
+    at = token.lastIndex
+  }
+  return parts
+}
+
 function lookupPath(path: string, context: Record<string, unknown>): unknown {
-  const segments = path.trim().split('.').filter(Boolean)
-  if (segments.length === 0 || segments.length > 32 || segments.some(segment => BLOCKED_PATH_SEGMENT.test(segment))) return undefined
+  const segments = splitTemplatePath(path)
+  if (!segments || segments.length === 0 || segments.length > 32 || segments.some(segment => BLOCKED_PATH_SEGMENT.test(segment))) return undefined
 
   let value: unknown = context
   if (segments[0] === 'trigger') {
