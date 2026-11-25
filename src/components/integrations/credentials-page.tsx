@@ -110,7 +110,7 @@ function formatTimeAgo(isoString: string | null): string {
 
 // ===== Add Credential Dialog =====
 
-function AddCredentialDialog({
+export function AddCredentialDialog({
   open,
   onOpenChange,
   initialIntegrationKey,

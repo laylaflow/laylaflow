@@ -40,6 +40,8 @@ import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker, OPEN_NODE_PICKER_EVENT } from './node-picker'
+import { ConnectAppPrompt, type ConnectPromptTarget } from './connect-app-prompt'
+import { validCredentialsFor } from '@/lib/connect-return'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
 import { CommandPalette, type PaletteCommand } from './command-palette'
@@ -693,6 +695,8 @@ function CanvasArea() {
   // The "add a step" picker. `pickerConnected` is true when the step will hang off an existing step (a port's "+", a dropped connector, a connection).
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerConnected, setPickerConnected] = useState(false)
+  // Set when a step for an app with no connection yet was just added, to offer connecting it.
+  const [connectTarget, setConnectTarget] = useState<ConnectPromptTarget | null>(null)
   // Simple Workflow Wizard — opens from a "Simple mode" button.
   const [wizardOpen, setWizardOpen] = useState(false)
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
@@ -1086,7 +1090,7 @@ function CanvasArea() {
   // callbacks; the palette itself is memoised on this list.
   // Adds a step (from the picker or the command palette). Where it goes depends on how the picker was opened:
   // after a port's "+", on a connection, or in the middle of the view.
-  const placeNode = useCallback((type: string, dataPatch: Record<string, unknown> = {}) => {
+  const placeNode = useCallback((type: string, dataPatch: Record<string, unknown> = {}): string | undefined => {
     const config = resolveCanvasDropConfig(JSON.stringify({ type }))
     if (!config) {
       toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
@@ -1143,7 +1147,19 @@ function CanvasArea() {
     }
     addAfterRef.current = null
     setSelectedNode(newNode.id)
+    return newNode.id
   }, [addNode, addEdge, removeEdge, screenToFlowPosition, setSelectedNode])
+
+  // A step for an app: attach the project's only valid connection, or offer to connect the app when there is none.
+  const onPickStep = useCallback((type: string, dataPatch: Record<string, unknown>) => {
+    const nodeId = placeNode(type, dataPatch)
+    const integrationKey = typeof dataPatch.integration === 'string' ? dataPatch.integration : ''
+    if (!nodeId || !integrationKey) return
+    const state = useAppStore.getState()
+    const existing = validCredentialsFor(state.credentials, state.selectedProjectId, integrationKey)
+    if (existing.length === 1) state.updateNodeData(nodeId, { credentialId: existing[0].id })
+    else if (existing.length === 0) setConnectTarget({ nodeId, integrationKey })
+  }, [placeNode])
 
   const paletteCommands: PaletteCommand[] = useMemo(() => {
     const addNodeCommands: PaletteCommand[] = NODE_CATEGORIES.flatMap(category =>
@@ -1155,7 +1171,7 @@ function CanvasArea() {
           hint: nt.description,
           group: 'Add Node',
           keywords: `${category.label} ${nt.type}`,
-          perform: () => placeNode(nt.type),
+          perform: () => { placeNode(nt.type) },
         }))
     )
 
@@ -1263,7 +1279,8 @@ function CanvasArea() {
       </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
-      <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={placeNode} />
+      <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={onPickStep} />
+      <ConnectAppPrompt target={connectTarget} onClose={() => setConnectTarget(null)} />
       <BlastRadiusToolbar />
       <BlastRadiusOverlay />
       <SketchLauncher />

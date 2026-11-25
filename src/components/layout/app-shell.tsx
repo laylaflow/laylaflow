@@ -1,7 +1,9 @@
 'use client'
 
 import { EmailVerificationBanner } from '@/components/layout/email-verification-banner'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { toast } from 'sonner'
+import { readPendingConnect, clearPendingConnect } from '@/lib/connect-return'
 import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import dynamic from 'next/dynamic'
@@ -103,8 +105,55 @@ function OAuthReturn() {
   useEffect(() => {
     if (!isAuthenticated || typeof window === 'undefined') return
     const q = new URLSearchParams(window.location.search)
-    if (q.get('oauth') === 'success' || q.get('oauth') === 'error') navigate('credentials')
+    // A sign-in started from a step on the canvas returns to that workflow instead (see ConnectResume).
+    if ((q.get('oauth') === 'success' || q.get('oauth') === 'error') && !readPendingConnect()) navigate('credentials')
   }, [isAuthenticated, navigate])
+  return null
+}
+
+/** Back from a provider's sign-in that was started from a canvas step: reopen that workflow and attach the new connection to the step. */
+function ConnectResume() {
+  const isAuthenticated = useAppStore(st => st.isAuthenticated)
+  const projectCount = useAppStore(st => st.projects.length)
+  const done = useRef(false)
+  useEffect(() => {
+    if (done.current || !isAuthenticated || projectCount === 0 || typeof window === 'undefined') return
+    const q = new URLSearchParams(window.location.search)
+    const outcome = q.get('oauth')
+    if (outcome !== 'success' && outcome !== 'error') return
+    const pending = readPendingConnect()
+    if (!pending) return
+    done.current = true
+    void (async () => {
+      const store = useAppStore.getState()
+      try {
+        if (store.selectedProjectId !== pending.projectId) {
+          if (!store.projects.some(p => p.id === pending.projectId)) { store.navigate('credentials'); return }
+          store.selectProject(pending.projectId)
+        }
+        await Promise.all([useAppStore.getState().fetchWorkflows(pending.projectId), useAppStore.getState().fetchCredentials(pending.projectId)])
+        useAppStore.getState().selectWorkflow(pending.workflowId)
+        await useAppStore.getState().fetchWorkflowDefinition(pending.workflowId)
+        const after = useAppStore.getState()
+        const credentialId = q.get('credential_id')
+        const hasNode = after.workflowDefinition.nodes.some(n => n.id === pending.nodeId)
+        if (outcome === 'success' && credentialId && hasNode) {
+          after.updateNodeData(pending.nodeId, { credentialId })
+          await useAppStore.getState().saveWorkflow()
+          after.setSelectedNode(pending.nodeId)
+          toast.success('Connected. The step now uses your new connection.')
+        } else if (outcome === 'error') {
+          toast.error('The connection was not completed', { description: q.get('message') ?? 'Try connecting again from the step.' })
+        } else {
+          toast.message('Connected', { description: 'Pick the connection in the step to use it.' })
+        }
+        after.navigate('canvas')
+      } finally {
+        clearPendingConnect()
+        window.history.replaceState({}, '', window.location.pathname)
+      }
+    })()
+  }, [isAuthenticated, projectCount])
   return null
 }
 
@@ -247,6 +296,7 @@ export default function AppShell() {
       <McpOAuthReturn />
       <BillingReturn />
       <OAuthReturn />
+      <ConnectResume />
       <Sidebar />
       {/* Mobile backdrop when sidebar is open */}
       {sidebarOpen && (
