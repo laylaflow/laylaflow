@@ -27,7 +27,7 @@ export const LAYLAFLOW_DOCS: DocEntry[] = [
     category: 'getting-started',
     content: `LaylaFlow is a multi-tenant, AI-native workflow automation platform. To get started:
 1. Create a project, then create a workflow inside it.
-2. Drag nodes from the left palette onto the canvas, or use the Simple Workflow Wizard (click "Simple" in the toolbar).
+2. Click the + on the canvas (or on a step) to pick a trigger or action, or use the Simple Workflow Wizard (click "Simple" in the toolbar).
 3. Connect nodes by dragging from one node's output handle to another's input handle.
 4. Click "Run" to test your workflow.
 5. Toggle "Active" to enable webhook and schedule triggers.
@@ -44,7 +44,7 @@ Or browse 40+ premium templates by clicking "Templates" in the toolbar.`,
 - Fuzzy-search any node type and add it instantly
 - Jump to any node on the canvas
 - Run editor actions (undo, redo, auto-layout, fit view)
-- Toggle panels (node palette, execution logs)`,
+- Toggle panels (execution logs)`,
   },
   {
     id: 'inline-editor',

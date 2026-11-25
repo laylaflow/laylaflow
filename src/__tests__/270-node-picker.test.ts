@@ -109,3 +109,22 @@ describe('canvas wiring', () => {
     expect(editor).toContain('data-testid="add-step"')
   })
 })
+
+describe('starting a blank workflow', () => {
+  const welcome = readFileSync('src/components/canvas/welcome-modal.tsx', 'utf8')
+  const editor = readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
+
+  it('opens the picker straight away from Start from scratch', () => {
+    const start = welcome.slice(welcome.indexOf('const handleStartFromScratch'), welcome.indexOf('const handleDescribeInWords'))
+    expect(start).toContain('OPEN_NODE_PICKER_EVENT')
+  })
+
+  it('shows an add-first-step button in the middle of an empty canvas', () => {
+    expect(editor).toContain('data-testid="add-first-step"')
+    expect(editor).toContain('workflowDefinition.nodes.length === 0')
+  })
+
+  it('no longer tells people to use a left palette', () => {
+    expect(welcome).not.toMatch(/left palette/i)
+  })
+})

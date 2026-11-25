@@ -147,7 +147,7 @@ export function NextNodeSuggestions() {
   const handleAccept = (suggestion: NextNodeSuggestion) => {
     const config = resolveCanvasDropConfig(JSON.stringify({ type: suggestion.type }))
     if (!config) {
-      toast.error('Could not add the suggested node', { description: 'Choose a node from the palette instead.' })
+      toast.error('Could not add the suggested node', { description: 'Use the + on a step to choose one instead.' })
       return
     }
     // Place the new node just below and slightly right of the selected

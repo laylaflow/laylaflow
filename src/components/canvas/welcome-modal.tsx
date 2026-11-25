@@ -34,7 +34,7 @@ import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { FilePlus2, LayoutGrid, X, Sparkles } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
-import { OPEN_AI_CHAT_EVENT } from '@/lib/canvas-events'
+import { OPEN_AI_CHAT_EVENT, OPEN_NODE_PICKER_EVENT } from '@/lib/canvas-events'
 
 /** Tiny local store for "dismissed for this workflow" state. Lives
  *  only in memory — the welcome reappears next session, which is the
@@ -121,6 +121,8 @@ export function WelcomeModal() {
 
   const handleStartFromScratch = () => {
     handleClose()
+    // Show where to begin right away, instead of leaving a blank canvas to search.
+    window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))
   }
 
   const handleDescribeInWords = () => {
@@ -198,7 +200,7 @@ export function WelcomeModal() {
               </div>
               <div>
                 <div className="text-sm font-semibold text-slate-800">Start from scratch</div>
-                <div className="text-[11px] text-slate-500 mt-0.5">A blank canvas — drag nodes from the left palette.</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">A blank canvas. Pick your first step and build from there.</div>
               </div>
             </button>
 

@@ -39,7 +39,8 @@ import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
 import { SnippetsPanel } from './snippets-panel'
-import { NodePicker, OPEN_NODE_PICKER_EVENT } from './node-picker'
+import { NodePicker } from './node-picker'
+import { OPEN_NODE_PICKER_EVENT } from '@/lib/canvas-events'
 import { ConnectAppPrompt, type ConnectPromptTarget } from './connect-app-prompt'
 import { validCredentialsFor } from '@/lib/connect-return'
 import { PropertyPanel } from './property-panel'
@@ -1200,7 +1201,6 @@ function CanvasArea() {
     ]
 
     const viewCommands: PaletteCommand[] = [
-      { id: 'view-toggle-left', label: 'Toggle node palette (left panel)', group: 'View', perform: () => useAppStore.getState().toggleSidebar() },
       { id: 'view-toggle-bottom', label: 'Toggle execution logs (bottom panel)', group: 'View', perform: () => useAppStore.getState().toggleCanvasBottomPanel() },
     ]
 
@@ -1301,6 +1301,21 @@ function CanvasArea() {
       <ImportLauncher />
       <SimpleWorkflowWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
       <InlineNodeEditor />
+      {/* A blank workflow: put the way to start in the middle of the canvas, where people look first. */}
+      {workflowDefinition.nodes.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <button
+            type="button"
+            data-testid="add-first-step"
+            onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
+            className="pointer-events-auto flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white/90 px-10 py-8 text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-full border border-current"><Plus className="h-6 w-6" /></span>
+            <span className="text-sm font-semibold">Add your first step</span>
+            <span className="text-xs text-slate-400">Pick what starts this workflow</span>
+          </button>
+        </div>
+      )}
       <ReactFlow
         nodes={nodes}
         edges={edges}

@@ -14,9 +14,6 @@ import { getNodeTypeConfig } from '@/lib/node-config'
 import { appChoices, groupNodes, pickerApps, pickerGroups, searchPicker, type PickerChoice, type PickerGroupId, type PickerMode } from '@/lib/node-picker'
 import type { NodeTypeConfig } from '@/lib/types'
 
-/** Dispatched by the top bar's "Add a step" button; the editor opens the picker. */
-export const OPEN_NODE_PICKER_EVENT = 'laylaflow:open-node-picker'
-
 type View = { kind: 'home' } | { kind: 'group'; id: PickerGroupId } | { kind: 'app'; key: string }
 
 const rowClass = 'flex w-full items-center gap-3 rounded-lg border border-transparent p-2.5 text-left hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40'
