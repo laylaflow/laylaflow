@@ -74,6 +74,7 @@ const LEGACY_CATALOG = [
 export default function AutomationHubPage() {
   const projects = useAppStore(s => s.projects)
   const integrations = useAppStore(s => s.integrations)
+  const navigate = useAppStore(s => s.navigate)
   const fetchProjects = useAppStore(s => s.fetchProjects)
   const user = useAppStore(s => s.user)
   const canManageSchedules = user?.role === 'owner' || user?.role === 'admin'
@@ -198,7 +199,7 @@ export default function AutomationHubPage() {
 
         <TabsContent value="apps" className="space-y-4 mt-4">
           <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><Blocks className="size-4" />Integration Marketplace</CardTitle></CardHeader><CardContent><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {marketplace.map((app:any) => <div key={app.id || app.key} className="rounded-xl border bg-white p-4 flex items-center gap-3"><div className="size-10 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-slate-600">{String(app.name||app.key).slice(0,1)}</div><div className="min-w-0 flex-1"><div className="font-medium truncate">{app.name || app.key}</div><div className="text-xs text-slate-500 capitalize">{app.category || 'utility'}</div></div><Badge variant="outline">Live</Badge></div>)}
+            {marketplace.map((app:any) => <button type="button" key={app.id || app.key} onClick={() => navigate('credentials', { connect: String(app.key || app.id) })} className="rounded-xl border bg-white p-4 flex items-center gap-3 text-left cursor-pointer hover:shadow-md hover:border-emerald-300 transition" aria-label={`Connect ${app.name || app.key}`}><div className="size-10 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-slate-600">{String(app.name||app.key).slice(0,1)}</div><div className="min-w-0 flex-1"><div className="font-medium truncate">{app.name || app.key}</div><div className="text-xs text-slate-500 capitalize">{app.category || 'utility'}</div></div><Badge variant="outline" className="text-emerald-600 border-emerald-200">Connect</Badge></button>)}
           </div></CardContent></Card>
           <Card><CardContent className="p-4 text-sm text-slate-600 flex gap-3"><ShieldCheck className="size-5 text-emerald-600 shrink-0" /><span>LaylaFlow combines first-party connectors with a secure custom REST connector so teams can connect proprietary APIs without waiting for a marketplace release.</span></CardContent></Card>
         </TabsContent>
