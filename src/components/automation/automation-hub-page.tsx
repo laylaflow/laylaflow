@@ -86,6 +86,8 @@ export default function AutomationHubPage() {
   const [savingSchedule, setSavingSchedule] = useState(false)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [appSearch, setAppSearch] = useState('')
+  const [appCategory, setAppCategory] = useState('all')
   const [connectorDialog, setConnectorDialog] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState('')
   const [connector, setConnector] = useState({ name:'', key:'', description:'', baseUrl:'', authType:'none', operationKey:'get', operationName:'Request', method:'GET', path:'/' })
@@ -141,6 +143,13 @@ export default function AutomationHubPage() {
   }
 
   const marketplace = integrations.length ? integrations : LEGACY_CATALOG.map((app) => ({ id: app.key, name: app.name, description: `${app.name} integration`, category: 'utility' as const, logoUrl: '', isPremium: false, operations: [], triggers: [] }))
+
+  const appCategories = useMemo(() => ['all', ...Array.from(new Set(marketplace.map((app: any) => String(app.category || 'utility')))).sort()], [marketplace])
+  const filteredApps = useMemo(() => {
+    const query = appSearch.trim().toLowerCase()
+    return marketplace.filter((app: any) => (appCategory === 'all' || String(app.category || 'utility') === appCategory)
+      && (!query || `${app.name || ''} ${app.key || ''} ${app.description || ''}`.toLowerCase().includes(query)))
+  }, [marketplace, appSearch, appCategory])
 
   const filteredTemplates = useMemo(() => templates.filter(t => `${t.name} ${t.description} ${t.category} ${t.tags.join(' ')}`.toLowerCase().includes(search.toLowerCase())), [templates, search])
 
@@ -198,8 +207,20 @@ export default function AutomationHubPage() {
         </TabsList>
 
         <TabsContent value="apps" className="space-y-4 mt-4">
-          <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><Blocks className="size-4" />Integration Marketplace</CardTitle></CardHeader><CardContent><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {marketplace.map((app:any) => <button type="button" key={app.id || app.key} onClick={() => navigate('credentials', { connect: String(app.key || app.id) })} className="rounded-xl border bg-white p-4 flex items-center gap-3 text-left cursor-pointer hover:shadow-md hover:border-emerald-300 transition" aria-label={`Connect ${app.name || app.key}`}><div className="size-10 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-slate-600">{String(app.name||app.key).slice(0,1)}</div><div className="min-w-0 flex-1"><div className="font-medium truncate">{app.name || app.key}</div><div className="text-xs text-slate-500 capitalize">{app.category || 'utility'}</div></div><Badge variant="outline" className="text-emerald-600 border-emerald-200">Connect</Badge></button>)}
+          <Card><CardHeader><CardTitle className="text-base flex items-center gap-2"><Blocks className="size-4" />Integration Marketplace</CardTitle></CardHeader><CardContent>
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Input id="app-marketplace-search" type="search" value={appSearch} onChange={(e) => setAppSearch(e.target.value)} placeholder="Search apps (Slack, Gmail, Shopify…)" aria-label="Search apps" className="sm:max-w-xs" />
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="App categories">
+                {appCategories.map((category) => (
+                  <button key={category} type="button" onClick={() => setAppCategory(category)} aria-pressed={appCategory === category}
+                    className={`rounded-full border px-3 py-1 text-xs capitalize transition ${appCategory === category ? 'border-emerald-600 bg-emerald-600 text-white' : 'bg-white text-slate-600 hover:border-emerald-300'}`}>{category}</button>
+                ))}
+              </div>
+            </div>
+            <p className="mb-3 text-xs text-slate-500" aria-live="polite">{filteredApps.length} of {marketplace.length} apps</p>
+            {filteredApps.length === 0 && <p className="rounded-lg border border-dashed p-6 text-center text-sm text-slate-500">No apps match. Try another word, or build your own with the custom REST connector.</p>}
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {filteredApps.map((app:any) => <button type="button" key={app.id || app.key} onClick={() => navigate('credentials', { connect: String(app.key || app.id) })} className="rounded-xl border bg-white p-4 flex items-center gap-3 text-left cursor-pointer hover:shadow-md hover:border-emerald-300 transition" aria-label={`Connect ${app.name || app.key}`}><div className="size-10 rounded-lg bg-slate-100 flex items-center justify-center font-bold text-slate-600">{String(app.name||app.key).slice(0,1)}</div><div className="min-w-0 flex-1"><div className="font-medium truncate">{app.name || app.key}</div><div className="text-xs text-slate-500 capitalize">{app.category || 'utility'}</div></div><Badge variant="outline" className="text-emerald-600 border-emerald-200">Connect</Badge></button>)}
           </div></CardContent></Card>
           <Card><CardContent className="p-4 text-sm text-slate-600 flex gap-3"><ShieldCheck className="size-5 text-emerald-600 shrink-0" /><span>LaylaFlow combines first-party connectors with a secure custom REST connector so teams can connect proprietary APIs without waiting for a marketplace release.</span></CardContent></Card>
         </TabsContent>

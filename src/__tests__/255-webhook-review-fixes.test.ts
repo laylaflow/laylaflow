@@ -234,3 +234,12 @@ describe('OAuth connect buttons reflect server setup', () => {
     expect(src('src/components/canvas/connect-app-prompt.tsx')).toContain('integration.oauthConfigured !== false')
   })
 })
+
+describe('Automation Hub marketplace search', () => {
+  test('apps can be searched and filtered by category', () => {
+    const hub = src('src/components/automation/automation-hub-page.tsx')
+    expect(hub).toContain('id="app-marketplace-search"')
+    expect(hub).toContain('filteredApps.map(')
+    expect(hub).toContain("aria-label=\"App categories\"")
+  })
+})
