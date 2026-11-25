@@ -19,6 +19,7 @@ export const metadata: Metadata = {
   description: "Build workflows visually, add AI agents, and keep a person in the loop for anything that matters. Free to start.",
   keywords: ["LaylaFlow", "workflow automation", "AI", "no-code", "integrations", "RAG"],
   authors: [{ name: "LaylaFlow" }],
+  icons: { icon: "/brand/laylaflow-mark.svg", shortcut: "/brand/laylaflow-mark.svg" },
   openGraph: {
     title: "LaylaFlow - AI Workflow Automation",
     description: "Build workflows visually, add AI agents, and approve what matters before it runs.",
