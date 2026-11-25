@@ -28,11 +28,11 @@ export function providerRequestIds(data: Record<string, unknown>, response: Resp
 }
 
 /**
- * OpenAI's reasoning-era models (gpt-5 family, o-series) reject `max_tokens` and any
+ * OpenAI's reasoning-era models (gpt-5 and later families, o-series) reject `max_tokens` and any
  * `temperature` other than the default; they take `max_completion_tokens` instead.
  * Older chat models keep the classic parameters.
  */
 export function openAiSamplingParams(model: string, maxTokens: number, temperature: number): Record<string, number> {
-  if (/^(gpt-5|o\d)/i.test(model.trim())) return { max_completion_tokens: maxTokens }
+  if (/^(gpt-[5-9]|o\d)/i.test(model.trim())) return { max_completion_tokens: maxTokens }
   return { max_tokens: maxTokens, temperature }
 }

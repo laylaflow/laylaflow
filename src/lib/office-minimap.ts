@@ -58,6 +58,9 @@ export interface MiniMapConfig {
   heightPx?: number
   /** Padding inside the minimap, in pixels. Default 4. */
   paddingPx?: number
+  /** Rows to fit into the height. Default is the full 100-row grid; projectOfficeToMiniMap
+   *  fits the rows actually in use so a normal office fills the map instead of its top edge. */
+  rows?: number
 }
 
 /**
@@ -85,7 +88,8 @@ export function projectDeskToMiniMap(
   const innerWidth = widthPx - paddingPx * 2
   const innerHeight = heightPx - paddingPx * 2
   const cellWidth = innerWidth / OFFICE_GRID_COLUMNS
-  const cellHeight = innerHeight / (OFFICE_MAX_ROW + 1)
+  const rowCount = Math.max(1, Math.min(OFFICE_MAX_ROW + 1, Math.trunc(config.rows ?? OFFICE_MAX_ROW + 1)))
+  const cellHeight = innerHeight / rowCount
 
   return {
     key: desk.id,
@@ -111,7 +115,9 @@ export function projectOfficeToMiniMap(
       ? a.positionX - b.positionX
       : a.positionY - b.positionY,
   )
-  return sorted.map(desk => projectDeskToMiniMap(desk, config))
+  // Fit the rows in use (at least 4 so a small office is not stretched), unless the caller chose a row count.
+  const rows = config.rows ?? Math.max(4, ...sorted.map(desk => desk.positionY + 1))
+  return sorted.map(desk => projectDeskToMiniMap(desk, { ...config, rows }))
 }
 
 /** Stable color (Tailwind class) for each mini-map dot, based on the

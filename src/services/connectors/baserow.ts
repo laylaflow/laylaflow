@@ -13,11 +13,17 @@ function baserow_token(ctx: ConnectorContext): string {
   return String(ctx.auth.accessToken || ctx.auth.apiKey || '')
 }
 
-function baserow_headers(token: string, json = false): Record<string, string> {
+function baserow_headers(token: string, json = false, scheme: 'Token' | 'JWT' = 'Token'): Record<string, string> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
+  // Baserow database tokens use "Token <key>" and session JWTs use "JWT <token>"; it does not accept Bearer.
+  if (token) headers.Authorization = `${scheme} ${token}`
   if (json) headers['Content-Type'] = 'application/json'
   return headers
+}
+
+/** A signed-in session token is a JWT; a pasted API key is a database token. */
+function baserow_scheme(ctx: ConnectorContext): 'Token' | 'JWT' {
+  return ctx.auth.accessToken ? 'JWT' : 'Token'
 }
 
 function baserow_error(data: unknown, status: number): string {
@@ -43,7 +49,7 @@ const baserowConnector: ConnectorDefinition = {
         try {
           const response = await fetchToPublicHost(url, {
             method: 'GET',
-            headers: baserow_headers(token),
+            headers: baserow_headers(token, false, baserow_scheme(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -66,7 +72,7 @@ const baserowConnector: ConnectorDefinition = {
         try {
           const response = await fetchToPublicHost(url, {
             method: 'GET',
-            headers: baserow_headers(token),
+            headers: baserow_headers(token, false, baserow_scheme(ctx)),
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })
           const data = await readBoundedJson(response)
@@ -90,7 +96,7 @@ const baserowConnector: ConnectorDefinition = {
           const body = JSON.stringify(input)
           const response = await fetchToPublicHost(url, {
             method: 'POST',
-            headers: baserow_headers(token, true),
+            headers: baserow_headers(token, true, baserow_scheme(ctx)),
             body,
             signal: ctx.signal ?? AbortSignal.timeout(30000),
           })

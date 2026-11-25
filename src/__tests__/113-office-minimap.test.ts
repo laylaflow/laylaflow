@@ -95,3 +95,17 @@ describe('office-minimap — pure layout math', () => {
     expect(a.height).toBe(c.height)
   })
 })
+
+describe('office-minimap — fits the rows in use', () => {
+  it('scales a small office to fill the map height instead of the top 1% of a 100-row grid', () => {
+    const boxes = projectOfficeToMiniMap([desk('a', 0, 0), desk('b', 1, 5)], { widthPx: 180, heightPx: 120, paddingPx: 4 })
+    const last = boxes[boxes.length - 1]
+    expect(last.height).toBeGreaterThan(10)
+    expect(last.top + last.height).toBeLessThanOrEqual(120)
+  })
+  it('honours an explicit row count', () => {
+    const box = projectDeskToMiniMap(desk('a', 0, 0), { heightPx: 120, paddingPx: 4, rows: 8 })
+    expect(box.height).toBeCloseTo(112 / 8, 5)
+  })
+})
+

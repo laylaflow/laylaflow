@@ -204,3 +204,23 @@ describe('Hire Agent runs a role end to end', () => {
     expect(page).toContain('<ApprovalDeskBanner refreshToken={approvalsRefresh} />')
   })
 })
+
+describe('Virtual Office floor review fixes', () => {
+  test('a desk cannot be dropped on an agent desk; the floor sizes rows for agent desks; minimap dots scroll to the desk', () => {
+    const page = src('src/components/virtual-office/virtual-office-page.tsx')
+    expect(page).toContain('deskAtCell(agentDesks, target)')
+    expect(page).toContain('...agentDesks.map(desk => desk.positionY + 2)')
+    expect(page).toContain('<OfficeMiniMap desks={desks} onSelectDesk={showDesk} />')
+  })
+  test('baserow and nocodb send the auth headers those APIs document; magento and nocodb have probes', () => {
+    const baserow = src('src/services/connectors/baserow.ts')
+    expect(baserow).toContain('`${scheme} ${token}`')
+    expect(baserow).not.toContain('`Bearer ${')
+    const nocodb = src('src/services/connectors/nocodb.ts')
+    expect(nocodb).toContain("headers['xc-token'] = token")
+    for (const f of ['nocodb', 'magento']) expect(src(`src/services/connectors/${f}.ts`)).toContain('async testConnection')
+  })
+  test('newer gpt families use max_completion_tokens', () => {
+    expect(src('src/services/node-executors/shared.ts')).toContain('/^(gpt-[5-9]|o\\d)/i')
+  })
+})

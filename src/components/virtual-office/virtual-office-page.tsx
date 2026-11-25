@@ -83,7 +83,7 @@ export default function VirtualOfficePage() {
   const { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate } =
     useCanvasSocket({ officeId: office?.id || null, onDeskUpdate: onRemoteUpdate })
   const presenceByUser = useMemo(() => new Map(presence.map(member => [member.userId, member])), [presence])
-  const rows = Math.max(4, ...desks.map(desk => desk.positionY + 2))
+  const rows = Math.max(4, ...desks.map(desk => desk.positionY + 2), ...agentDesks.map(desk => desk.positionY + 2))
 
   // The server only lets owners, admins and a desk's own member move it, so
   // only offer the move handle (and the workflow picker) where that will work.
@@ -115,8 +115,12 @@ export default function VirtualOfficePage() {
       toast.error(`That spot is taken by ${occupant.memberName}`, { description: 'Choose an empty spot.' })
       return
     }
+    if (deskAtCell(agentDesks, target)) {
+      toast.error('That spot is taken by an agent desk', { description: 'Choose an empty spot.' })
+      return
+    }
     void updateDesk(desk, target.x, target.y)
-  }, [desks, updateDesk])
+  }, [desks, agentDesks, updateDesk])
 
   /** The grid cell under a screen point, from the browser's real layout. */
   const cellAtPoint = useCallback((clientX: number, clientY: number): OfficeCell | null => {
@@ -173,6 +177,12 @@ export default function VirtualOfficePage() {
     }
   }
 
+  /** Mini-map click: bring that desk into view on the floor. */
+  const showDesk = useCallback((deskId: string) => {
+    const target = gridRef.current?.querySelector<HTMLElement>(`[data-desk-id="${CSS.escape(deskId)}"]`)
+    target?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+  }, [])
+
   const openWorkflow = (id: string | null) => {
     if (!id) return toast.message('Assign a workflow to this desk first')
     selectWorkflow(id)
@@ -180,7 +190,7 @@ export default function VirtualOfficePage() {
   }
 
   const draggedDesk = drag ? desks.find(desk => desk.id === drag.deskId) : undefined
-  const targetOccupant = drag && draggedDesk ? deskAtCell(desks, drag.target, draggedDesk.id) : undefined
+  const targetOccupant = drag && draggedDesk ? (deskAtCell(desks, drag.target, draggedDesk.id) ?? deskAtCell(agentDesks, drag.target)) : undefined
   const targetMoved = Boolean(drag && draggedDesk && (drag.target.x !== draggedDesk.positionX || drag.target.y !== draggedDesk.positionY))
 
   const activeAgentCount = agentDesks.filter(d => d.status === 'active').length
@@ -263,7 +273,7 @@ export default function VirtualOfficePage() {
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
-        <OfficeMiniMap desks={desks} />
+        <OfficeMiniMap desks={desks} onSelectDesk={showDesk} />
         <OfficeActivityFeed />
       </main>
     </div>

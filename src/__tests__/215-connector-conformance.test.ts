@@ -49,12 +49,14 @@ const TEST_CONNECTION_EXEMPT = new Set<string>([
   'api_proxy', 'http_poller', 'webhook_sender',
   // Pocket shut down in 2025: there is no service left to probe.
   'pocket',
-  // The remaining connectors only expose reads that need an id (tenant, project,
-  // database, website, namespace) or a provider-specific query, and a write-only
-  // trigger for IFTTT. No input-free read-only endpoint has been verified against
-  // the provider docs, so a guessed probe could report a healthy connection as
-  // broken. Add a probe here only after checking the provider's documentation.
-  'magento', 'workday', 'nocodb', 'baserow', 'crisp', 'docker_hub', 'ifttt',
+  // The remaining connectors only expose reads that need an id (tenant, website,
+  // database, namespace) or a provider-specific query, and a write-only trigger
+  // for IFTTT. No input-free read-only endpoint has been verified against the
+  // provider docs, so a guessed probe could report a healthy connection as broken.
+  // Baserow documents no token-check endpoint (a database token cannot list tables);
+  // Docker Hub personal access tokens must be exchanged for a session token first.
+  // Add a probe here only after checking the provider's documentation.
+  'workday', 'baserow', 'crisp', 'docker_hub', 'ifttt',
 ])
 const isSupplementaryKey = (key: string) => key.endsWith('_extra')
 

@@ -1,6 +1,7 @@
 import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -102,6 +103,22 @@ const magentoConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = magento_token(ctx)
+    const baseUrl = String((ctx.auth as Record<string, unknown>).baseUrl || '')
+    if (!token || !baseUrl) { recordProbeFailure('magento', 'Magento admin token and base URL are required'); return false }
+    try {
+      // Store groups is a documented, input-free read that needs the admin token (anonymous access is restricted since 2.4).
+      const response = await fetchToPublicHost(`${baseUrl}/rest/V1/store/storeGroups`, {
+        method: 'GET',
+        headers: magento_headers(token),
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      if (!response.ok) { recordProbeFailure('magento', `Magento rejected the admin token (HTTP ${response.status})`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('magento', probeError); return false }
   },
 }
 

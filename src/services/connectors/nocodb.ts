@@ -1,6 +1,7 @@
 import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -15,7 +16,8 @@ function nocodb_token(ctx: ConnectorContext): string {
 
 function nocodb_headers(token: string, json = false): Record<string, string> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers.Authorization = `Bearer ${token}`
+  // NocoDB API tokens are sent in the xc-token header (xc-auth is for a signed-in session token).
+  if (token) headers['xc-token'] = token
   if (json) headers['Content-Type'] = 'application/json'
   return headers
 }
@@ -102,6 +104,21 @@ const nocodbConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = nocodb_token(ctx)
+    const baseUrl = String((ctx.auth as Record<string, unknown>).baseUrl || '')
+    if (!token || !baseUrl) { recordProbeFailure('nocodb', 'NocoDB API token and base URL are required'); return false }
+    try {
+      const response = await fetchToPublicHost(`${baseUrl}/api/v1/db/meta/projects/`, {
+        method: 'GET',
+        headers: nocodb_headers(token),
+        signal: ctx.signal ?? AbortSignal.timeout(10000),
+      })
+      if (!response.ok) { recordProbeFailure('nocodb', `NocoDB rejected the API token (HTTP ${response.status})`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('nocodb', probeError); return false }
   },
 }
 
