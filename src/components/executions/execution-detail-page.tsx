@@ -1,5 +1,7 @@
 'use client'
 
+import { explainError } from '@/lib/friendly-error'
+
 import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
@@ -218,16 +220,20 @@ function ErrorBlock({
 }: {
   error: { message: string; code?: string; stack?: string; retryable?: boolean }
 }) {
+  const friendly = explainError(error)
   return (
-    <Card className="border-rose-200 bg-rose-50">
+    <Card className="border-rose-200 bg-rose-50" data-testid="friendly-error">
       <CardContent className="p-4">
         <div className="flex items-start gap-3">
           <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />
           <div className="min-w-0 flex-1">
-            <p className="font-medium text-rose-800">{error.message}</p>
-            {error.code && (
-              <p className="mt-1 font-mono text-sm text-rose-600">
-                Code: {error.code}
+            <p className="font-medium text-rose-800">{friendly.title}</p>
+            <p className="mt-1 text-sm text-rose-700">
+              <span className="font-medium">What to do: </span>{friendly.action}
+            </p>
+            {friendly.checkBeforeRerun && (
+              <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">
+                Check before you run this step again: it may already have gone through.
               </p>
             )}
             {error.retryable && (
@@ -238,6 +244,11 @@ function ErrorBlock({
                 Retryable
               </Badge>
             )}
+            <details className="mt-2 text-xs text-rose-600">
+              <summary className="cursor-pointer select-none">Technical details</summary>
+              <p className="mt-1 break-words font-mono">{error.message}</p>
+              {error.code && <p className="mt-1 font-mono">Code: {error.code}</p>}
+            </details>
           </div>
         </div>
       </CardContent>
