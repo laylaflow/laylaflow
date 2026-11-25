@@ -26,7 +26,7 @@ interface ApprovalItem {
   createdAt: string
 }
 
-export function ApprovalDeskBanner() {
+export function ApprovalDeskBanner({ refreshToken = 0 }: { refreshToken?: number } = {}) {
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [loading, setLoading] = useState(true)
   const [acting, setActing] = useState<string | null>(null)
@@ -43,7 +43,7 @@ export function ApprovalDeskBanner() {
     void refresh().catch(() => setLoading(false))
     const interval = setInterval(() => void refresh().catch(() => {}), 30_000)
     return () => clearInterval(interval)
-  }, [refresh])
+  }, [refresh, refreshToken])
 
   const approve = async (id: string) => {
     setActing(id)

@@ -182,3 +182,25 @@ describe('CircleCI auth header and extra connection tests', () => {
     expect(marketo.slice(marketo.indexOf('async testConnection'))).not.toContain('fetchWithoutRedirects')
   })
 })
+
+describe('Hire Agent runs a role end to end', () => {
+  test('the role-run route is owner/admin only and goes through the governed agent run', () => {
+    const route = src('src/app/api/v1/virtual-office/agents/run/route.ts')
+    expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
+    expect(route).toContain("from '@/app/api/v1/ai/agent/run/route'")
+    expect(route).toContain('getOfficeAgentRole(roleId, ctx.orgId)')
+    expect(route).toContain('buildSystemPrompt(')
+    expect(route).toContain('loadStoredProviderKeys(ctx.orgId)')
+    // The provider key is never returned to the browser.
+    expect(route).not.toMatch(/ok\(\{[^}]*apiKey/)
+  })
+  test('roles in the Hire Agent menu are clickable and start a run; the floor refreshes while an agent works', () => {
+    const button = src('src/components/virtual-office/hire-agent-button.tsx')
+    expect(button).toContain("'/api/v1/virtual-office/agents/run'")
+    expect(button).toContain('onClick={() => { setOpen(false); setHiring(role) }}')
+    const page = src('src/components/virtual-office/virtual-office-page.tsx')
+    expect(page).toContain('<HireAgentButton onRunStateChange={onAgentRunState} />')
+    expect(page).toContain('setInterval(() => void refresh()')
+    expect(page).toContain('<ApprovalDeskBanner refreshToken={approvalsRefresh} />')
+  })
+})

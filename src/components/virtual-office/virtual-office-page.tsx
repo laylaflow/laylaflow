@@ -47,6 +47,8 @@ export default function VirtualOfficePage() {
   const [agentDesksUnavailable, setAgentDesksUnavailable] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<string | null>(null)
+  const [agentRunning, setAgentRunning] = useState(false)
+  const [approvalsRefresh, setApprovalsRefresh] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
 
@@ -63,6 +65,18 @@ export default function VirtualOfficePage() {
     let active = true
     void refresh().catch(() => toast.error('Could not load the virtual office')).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
+  }, [refresh])
+
+  // While a hired agent is working (or any agent desk is active) keep the floor fresh without waiting for a broadcast.
+  const hasActiveAgent = agentRunning || agentDesks.some(d => d.status === 'active')
+  useEffect(() => {
+    if (!hasActiveAgent) return
+    const timer = setInterval(() => void refresh().catch(() => {}), 3000)
+    return () => clearInterval(timer)
+  }, [hasActiveAgent, refresh])
+  const onAgentRunState = useCallback((running: boolean) => {
+    setAgentRunning(running)
+    if (!running) { void refresh().catch(() => {}); setApprovalsRefresh(n => n + 1) }
   }, [refresh])
 
   const onRemoteUpdate = useCallback(() => { void refresh().catch(() => {}) }, [refresh])
@@ -189,11 +203,11 @@ export default function VirtualOfficePage() {
           {connected ? `${presence.length + 1} connected` : 'Connecting…'}
           <button onClick={() => void refresh().catch(() => toast.error('Refresh failed'))} aria-label="Refresh office" className="rounded-lg border border-white/10 p-2"><RefreshCw className="h-4 w-4" /></button>
           <button onClick={() => void changeStatus(status === 'online' ? 'busy' : 'online')} className="rounded-lg border border-white/10 px-3 py-2">Set {status === 'online' ? 'Busy' : 'Online'}</button>
-          <HireAgentButton />
+          <HireAgentButton onRunStateChange={onAgentRunState} />
         </div>
       </header>
       <main className="flex-1 overflow-auto p-6">
-        <ApprovalDeskBanner />
+        <ApprovalDeskBanner refreshToken={approvalsRefresh} />
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
         <div className="mb-5 flex items-center justify-between gap-3">
           <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag a desk by its handle, or focus the handle and use the arrow keys. Agent desks show live AI runs.</p></div>

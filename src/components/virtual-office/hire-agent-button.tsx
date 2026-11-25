@@ -10,9 +10,9 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { Plus, Bot, Package } from 'lucide-react'
+import { Plus, Package, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '@/lib/api-client'
+import { api, ApiClientError } from '@/lib/api-client'
 
 interface AgentRole {
   id: string
@@ -28,7 +28,15 @@ interface OfficePack {
   description: string
 }
 
-export function HireAgentButton() {
+interface AgentRunResult { finalAnswer?: string; runId?: string; actions?: unknown[] }
+
+/** The callback lets the floor refresh live while an agent works and reload approvals when it finishes. */
+export function HireAgentButton({ onRunStateChange }: { onRunStateChange?: (running: boolean) => void } = {}) {
+  const [hiring, setHiring] = useState<AgentRole | null>(null)
+  const [task, setTask] = useState('')
+  const [running, setRunning] = useState(false)
+  const [runError, setRunError] = useState<string | null>(null)
+  const [answer, setAnswer] = useState<string | null>(null)
   const [roles, setRoles] = useState<AgentRole[]>([])
   const [packs, setPacks] = useState<OfficePack[]>([])
   const [open, setOpen] = useState(false)
@@ -66,6 +74,34 @@ export function HireAgentButton() {
     }
   }
 
+  const closeHire = () => {
+    if (running) return
+    setHiring(null); setTask(''); setRunError(null); setAnswer(null)
+  }
+
+  const startRun = async () => {
+    if (!hiring || !task.trim() || running) return
+    setRunning(true); setRunError(null); setAnswer(null)
+    onRunStateChange?.(true)
+    try {
+      const result = await api.post<AgentRunResult>('/api/v1/virtual-office/agents/run', { roleId: hiring.id, task: task.trim() })
+      if (!result.success || !result.data) {
+        setRunError(!result.success ? result.error : 'The agent returned no result')
+      } else {
+        setAnswer(result.data.finalAnswer || 'The agent finished without a written answer.')
+        toast.success(`${hiring.name} finished`, { description: 'Any action that needs your sign-off is waiting in the approvals inbox.' })
+      }
+    } catch (error) {
+      const message = error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : 'Could not start the agent'
+      setRunError(/timed out/i.test(message)
+        ? `${hiring.name} is still working. Watch the desk on the floor; approvals will appear in the inbox when it needs you.`
+        : message)
+    } finally {
+      setRunning(false)
+      onRunStateChange?.(false)
+    }
+  }
+
   return (
     <div className="relative">
       <button
@@ -81,16 +117,23 @@ export function HireAgentButton() {
           <div data-testid="hire-agent-menu" className="absolute right-0 z-20 mt-2 w-80 rounded-xl border border-white/10 bg-slate-900 p-3 shadow-2xl">
             {roles.length > 0 && (
               <>
-                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Your Agents</p>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Your Agents · click to hire</p>
                 <div className="space-y-1">
                   {roles.map((role) => (
-                    <div key={role.id} data-testid="agent-role-option" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-slate-200 hover:bg-slate-800">
+                    <button
+                      key={role.id}
+                      type="button"
+                      data-testid="agent-role-option"
+                      onClick={() => { setOpen(false); setHiring(role) }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-slate-200 hover:bg-slate-800"
+                    >
                       <span className="text-base">{role.avatar || '🤖'}</span>
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <p className="font-medium">{role.name}</p>
                         <p className="text-[9px] capitalize text-slate-500">{role.roleType.replace('_', ' ')}</p>
                       </div>
-                    </div>
+                      <span className="rounded bg-violet-600/30 px-2 py-0.5 text-[10px] text-violet-200">Hire</span>
+                    </button>
                   ))}
                 </div>
               </>
@@ -122,6 +165,38 @@ export function HireAgentButton() {
             )}
           </div>
         </>
+      )}
+      {hiring && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="hire-agent-title" data-testid="hire-agent-dialog">
+          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-slate-900 p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="text-2xl">{hiring.avatar || '🤖'}</span>
+                <div>
+                  <h2 id="hire-agent-title" className="text-sm font-semibold text-white">Hire {hiring.name}</h2>
+                  <p className="text-[11px] capitalize text-slate-400">{hiring.roleType.replace('_', ' ')} · works at its own desk on the floor</p>
+                </div>
+              </div>
+              <button type="button" onClick={closeHire} disabled={running} aria-label="Close" className="rounded p-1 text-slate-400 hover:text-white disabled:opacity-40"><X className="h-4 w-4" /></button>
+            </div>
+            <label htmlFor="hire-agent-task" className="mb-1 mt-4 block text-[11px] text-slate-400">What should {hiring.name} do?</label>
+            <textarea
+              id="hire-agent-task" value={task} onChange={event => setTask(event.target.value)} disabled={running} rows={5} maxLength={20000}
+              placeholder="e.g. Summarize what needs my attention this week and draft replies to anything urgent."
+              className="w-full resize-y rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 disabled:opacity-60"
+            />
+            <p className="mt-2 text-[10px] text-slate-500">Uses your organization&apos;s saved OpenAI or Anthropic key. Anything the agent wants to send or change waits for your sign-off.</p>
+            {runError && <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{runError}</p>}
+            {answer && <div className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100" data-testid="hire-agent-answer">{answer}</div>}
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={closeHire} disabled={running} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">{answer ? 'Done' : 'Cancel'}</button>
+              <button type="button" onClick={() => void startRun()} disabled={running || !task.trim()} data-testid="hire-agent-run"
+                className="flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:opacity-50">
+                {running && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{running ? `${hiring.name} is working…` : answer ? 'Run again' : `Hire ${hiring.name}`}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
