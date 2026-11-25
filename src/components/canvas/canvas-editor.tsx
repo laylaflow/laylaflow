@@ -1407,7 +1407,7 @@ function CanvasEditorInner() {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-white">
+    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white">
       {/* Top bar */}
       <TopBar isMobile={isMobile} />
 

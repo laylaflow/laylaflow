@@ -39,3 +39,17 @@ describe('shared application workspace layout', () => {
     expect(dashboard).not.toContain('<main className=')
   })
 })
+
+describe('canvas pages keep the sidebar', () => {
+  const canvasEditor = fs.readFileSync(path.join(process.cwd(), 'src/components/canvas/canvas-editor.tsx'), 'utf8')
+  test('canvas branch renders the sidebar and offsets the editor on large screens', () => {
+    const branch = appShell.slice(appShell.indexOf('if (isCanvas)'), appShell.indexOf('if (isCanvas)') + 1500)
+    expect(branch).toContain('<Sidebar />')
+    expect(branch).toContain('lg:ml-[260px]')
+    expect(branch).toContain('lg:ml-[68px]')
+  })
+  test('editor root fits beside the sidebar instead of forcing full screen width', () => {
+    expect(canvasEditor).toContain('h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white')
+    expect(canvasEditor).not.toContain('h-screen w-screen flex flex-col')
+  })
+})

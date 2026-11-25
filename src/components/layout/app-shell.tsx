@@ -273,20 +273,33 @@ export default function AppShell() {
   }
 
   if (isCanvas) {
+    // The editor fills the screen, but on computer-size screens the sidebar stays on the left so
+    // people can move between pages without leaving the canvas. On phones there is no room for
+    // both, so the editor keeps the full width as before.
     return (
-      <div className="h-screen w-screen overflow-hidden bg-white">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentPage}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="h-full w-full"
-          >
-            <PageRenderer />
-          </motion.div>
-        </AnimatePresence>
+      <div className="h-screen w-screen overflow-hidden bg-white" data-testid="canvas-shell">
+        <div className="hidden lg:block" data-testid="canvas-sidebar">
+          <Sidebar />
+        </div>
+        <div
+          className={cn(
+            'h-full min-w-0 transition-[margin] duration-200',
+            sidebarOpen ? 'ml-0 lg:ml-[260px]' : 'ml-0 lg:ml-[68px]'
+          )}
+        >
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentPage}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className="h-full w-full"
+            >
+              <PageRenderer />
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
     )
   }
