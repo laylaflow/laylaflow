@@ -667,7 +667,7 @@ console.log('AI Operations incident, repair, and workspace invariants passed.')
 console.log('AI explanation and debugging safety invariants passed.')
 const dashboardOnboarding = read('src/components/dashboard/dashboard-page.tsx')
 if (!dashboardOnboarding.includes("navigate('ai-operations')")) throw new Error('AI Operations is missing from dashboard quick actions')
-for (const required of ['Get your first automation running', 'Connect an integration credential', 'Complete a successful execution']) {
+for (const required of ['Get your first automation running', 'Connect an app you use', 'Complete a successful execution']) {
   if (!dashboardOnboarding.includes(required)) throw new Error(`Guided onboarding step is missing: ${required}`)
 }
 console.log('Guided onboarding invariants passed.')
@@ -1721,7 +1721,7 @@ for (const marker of ['delivery_identity_hash text', 'provider_delivery_id text'
 for (const marker of ["crypto.createHash('sha256').update(idempotencyKey).digest('hex')", "headers.get('x-github-delivery')", "headers.get('x-shopify-webhook-id')", "provider_delivery_id_trust: 'untrusted'", 'providerDeliveryId.length <= 200']) {
   if (!deliveryIdentityHandlerV63.includes(marker)) throw new Error(`Webhook delivery identity handler is missing ${marker}`)
 }
-if (!deliveryIdentityHandlerV63.includes('const idempotencyKey = payloadDeliveryKey') || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-github-delivery')") || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-shopify-webhook-id')")) throw new Error('Unsigned provider delivery headers must never determine replay identity')
+if (!deliveryIdentityHandlerV63.includes('const rawIdempotencyKey = payloadDeliveryKey') || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-github-delivery')") || deliveryIdentityHandlerV63.includes("const idempotencyKey = headers.get('x-shopify-webhook-id')")) throw new Error('Unsigned provider delivery headers must never determine replay identity')
 if (!deliveryIdentityRouteV63.includes(".eq('project_id', String(webhook.project_id))") || !deliveryIdentityRouteV63.includes('delivery_identity_hash')) throw new Error('Webhook delivery history is not project-scoped or identity-aware')
 for (const marker of ['Authenticated identity SHA-256', 'Provider delivery header (unverified)']) {
   if (!deliveryIdentityUiV63.includes(marker)) throw new Error(`Webhook delivery UI is missing ${marker}`)

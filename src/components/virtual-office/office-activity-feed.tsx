@@ -8,7 +8,7 @@
  * this as a collapsible panel below the office grid.
  */
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { Activity as ActivityIcon, ChevronDown, ChevronUp } from 'lucide-react'
 import { api } from '@/lib/api-client'
 
@@ -42,19 +42,20 @@ export function OfficeActivityFeed() {
   const [expanded, setExpanded] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  const refresh = useCallback(async () => {
-    const result = await api.get<{ events: ActivityEvent[]; count: number }>('/api/v1/virtual-office/activity')
-    if (result.success && result.data) {
-      setEvents(result.data.events)
-    }
-    setLoading(false)
-  }, [])
-
   useEffect(() => {
-    void refresh().catch(() => setLoading(false))
-    const interval = setInterval(() => void refresh().catch(() => {}), 15_000)
-    return () => clearInterval(interval)
-  }, [refresh])
+    let active = true
+    const load = () =>
+      api.get<{ events: ActivityEvent[]; count: number }>('/api/v1/virtual-office/activity')
+        .then((result) => {
+          if (!active) return
+          if (result.success && result.data) setEvents(result.data.events)
+          setLoading(false)
+        })
+        .catch(() => { if (active) setLoading(false) })
+    void load()
+    const interval = setInterval(() => void load(), 15_000)
+    return () => { active = false; clearInterval(interval) }
+  }, [])
 
   if (loading && events.length === 0) return null
 
