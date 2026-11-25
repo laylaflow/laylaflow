@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { api } from '@/lib/api-client'
+import { columnsFromRows, columnTemplate } from '@/lib/data-store-columns'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { type NodeType } from '@/lib/types'
 import { validateWebhookNodePath } from '@/lib/canvas-graph'
@@ -1219,6 +1220,18 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
   const [stores, setStores] = useState<Array<{ id: string; name: string; rowCount: number }>>([])
   // Loading starts true: the effect below runs immediately after mount.
   const [storesLoading, setStoresLoading] = useState(true)
+  const [columns, setColumns] = useState<string[]>([])
+  const selectedStore = stores.find(store => store.name === String(data.storeName || ''))
+  const selectedStoreId = selectedStore?.id || ''
+  // Column names come from the rows already in the table, so people pick them instead of typing.
+  useEffect(() => {
+    if (!selectedStoreId) { setColumns([]); return }
+    let active = true
+    api.get<{ rows?: Array<{ value?: unknown }> }>(`/api/v1/data-stores/${encodeURIComponent(selectedStoreId)}/rows?limit=50`)
+      .then(response => { if (active) setColumns(response.success && response.data ? columnsFromRows(response.data.rows || []) : []) })
+      .catch(() => { if (active) setColumns([]) })
+    return () => { active = false }
+  }, [selectedStoreId])
   useEffect(() => {
     let active = true
     api.get<{ dataStores?: Array<{ id: string; name: string; rowCount: number }> }>('/api/v1/data-stores?limit=100&sortBy=name&sort=asc')
@@ -1237,6 +1250,9 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
           <SelectItem value="increment">Increment a number by key (writes)</SelectItem>
           <SelectItem value="delete">Delete a key (writes)</SelectItem>
           <SelectItem value="list">List rows (optionally by prefix)</SelectItem>
+          <SelectItem value="find">Find rows where a column matches</SelectItem>
+          <SelectItem value="add">Add a row (writes)</SelectItem>
+          <SelectItem value="update">Update columns of a row (writes)</SelectItem>
         </SelectContent>
       </Select>
     </FieldWrapper>
@@ -1251,14 +1267,25 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       {storesLoading&&<p className="text-[10px] text-slate-400">Loading stores…</p>}
       {!storesLoading&&stores.length===0&&<p className="text-[10px] text-slate-400">No data stores yet. Create one under Data Stores (owner, admin or member).</p>}
     </FieldWrapper>
-    {operation!=='list' && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><Input value={String(data.key||'')} onChange={e=>set({key:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:{{ trigger.query.user }}" data-testid="data-store-key"/></FieldWrapper>}
+    {columns.length>0 && <p className="text-[10px] text-slate-500" data-testid="data-store-columns">Columns in this table: {columns.join(', ')}</p>}
+    {operation==='find' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">Column</Label>
+        {columns.length>0
+          ? <Select value={String(data.column||'none')} onValueChange={value=>set({column:value==='none'?'':value})}><SelectTrigger size="sm" className="w-full text-xs" data-testid="data-store-column"><SelectValue placeholder="Pick a column"/></SelectTrigger><SelectContent className="max-h-56"><SelectItem value="none">Pick a column</SelectItem>{columns.map(name=><SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select>
+          : <Input value={String(data.column||'')} onChange={e=>set({column:e.target.value})} className="h-8 text-xs" placeholder="Status" data-testid="data-store-column"/>}
+      </FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Equals</Label><Input value={String(data.equals??'')} onChange={e=>set({equals:e.target.value})} className="h-8 text-xs font-mono" placeholder="Approved, or {{ trigger.body.email }}" data-testid="data-store-equals"/><p className="text-[10px] text-slate-400">Capital letters and extra spaces are ignored. Use the output <span className="font-mono">records</span> with a loop step to handle each row.</p></FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
+    </>}
+    {['add','update'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Columns to save (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??{},null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"Name": "{{ trigger.body.name }}", "Status": "New"}' data-testid="data-store-columns-json"/>{columns.length>0&&<button type="button" className="mt-1 text-[11px] text-blue-600 hover:underline" onClick={()=>update({value:JSON.parse(columnTemplate(columns))})} data-testid="data-store-fill-columns">Fill in all {columns.length} columns</button>}{operation==='update'&&<p className="text-[10px] text-slate-400">Only the columns you list change. The other columns keep their values.</p>}</FieldWrapper>}
+    {!['list','add','find'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><Input value={String(data.key||'')} onChange={e=>set({key:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:{{ trigger.query.user }}" data-testid="data-store-key"/></FieldWrapper>}
     {operation==='set' && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??null,null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"lastId": "{{ trigger.body.id }}"}'/></FieldWrapper>}
     {operation==='increment' && <FieldWrapper><Label className="text-xs text-slate-500">Amount</Label><Input type="number" value={Number(data.amount??1)} onChange={e=>set({amount:Number(e.target.value)||0})} className="h-8 text-xs"/></FieldWrapper>}
     {operation==='list' && <>
       <FieldWrapper><Label className="text-xs text-slate-500">Key prefix (optional)</Label><Input value={String(data.prefix||'')} onChange={e=>set({prefix:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:"/></FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
-    {['set','increment','delete'].includes(operation) && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This operation changes stored data. Put a Human Approval step before it when the change matters.</p>}
+    {['set','increment','delete','add','update'].includes(operation) && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This operation changes stored data. Put a Human Approval step before it when the change matters.</p>}
   </>
 }
 

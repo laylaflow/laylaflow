@@ -58,6 +58,7 @@ function makeDb(tables: Record<string, Row[]>) {
     let patch: Row | null = null
     let selected: string[] | null = null
     let limitN: number | null = null
+    let rangeFrom = 0
     let countMode = false
     let head = false
     let deleteMode = false
@@ -67,6 +68,7 @@ function makeDb(tables: Record<string, Row[]>) {
         const prefix = likeFilter.pattern.replace(/%$/, '')
         hit = hit.filter(r => String(r[likeFilter!.field]).startsWith(prefix))
       }
+      if (rangeFrom > 0) hit = hit.slice(rangeFrom)
       if (limitN !== null) hit = hit.slice(0, limitN)
       return hit
     }
@@ -104,6 +106,7 @@ function makeDb(tables: Record<string, Row[]>) {
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
       like(f: string, pattern: string) { likeFilter = { field: f, pattern }; return b },
       order(_f?: string, _o?: unknown) { return b },
+      range(from: number, to: number) { rangeFrom = from; limitN = to - from + 1; return b },
       limit(n?: number) { limitN = typeof n === 'number' ? n : null; return b },
       update(p: Row) { patch = p; return b },
       insert(row: Row) { return b.upsert(row) },
@@ -256,5 +259,86 @@ describe('upsertStoreRow budget', () => {
     const result = await upsertStoreRow('ds-1', 'brand-new-key', '0')
     expect(result.ok).toBe(false)
     expect(result.error?.code).toBe('STORE_FULL')
+  })
+})
+
+describe('table-style operations (add, find, update)', () => {
+  const leads = () => ({
+    [TABLES.data_stores]: [{ id: 'ds-1', org_id: 'o1', name: 'Leads' }],
+    [TABLES.data_store_rows]: [
+      { id: 'r1', store_id: 'ds-1', key: 'a', value: { Name: 'Ada', Status: 'New' } },
+      { id: 'r2', store_id: 'ds-1', key: 'b', value: { Name: 'Tunde', Status: 'approved' } },
+      { id: 'r3', store_id: 'ds-1', key: 'c', value: { Name: 'Ngozi', Status: 'Approved ' } },
+      { id: 'r4', store_id: 'ds-1', key: 'd', value: 'not-a-table-row' },
+      { id: 'r5', store_id: 'ds-2', key: 'e', value: { Name: 'Other store', Status: 'Approved' } },
+    ],
+  })
+
+  it('finds rows where a column matches, ignoring case and spaces, only in this store', async () => {
+    installDb(leads())
+    const result = await runNode({ operation: 'find', storeName: 'Leads', column: 'Status', equals: 'Approved' })
+    expect(result.error).toBeUndefined()
+    expect(result.output.count).toBe(2)
+    expect(result.output.found).toBe(true)
+    expect((result.output.records as Row[]).map(r => r.key).sort()).toEqual(['b', 'c'])
+  })
+
+  it('reports no matches as found:false with a null first row', async () => {
+    installDb(leads())
+    const result = await runNode({ operation: 'find', storeName: 'Leads', column: 'Status', equals: 'Rejected' })
+    expect(result.error).toBeUndefined()
+    expect(result.output.found).toBe(false)
+    expect(result.output.first).toBeNull()
+  })
+
+  it('rejects an unsafe column name when finding', async () => {
+    installDb(leads())
+    const result = await runNode({ operation: 'find', storeName: 'Leads', column: 'a;drop', equals: 'x' })
+    expect(result.error?.code).toBe('COLUMN_INVALID')
+  })
+
+  it('adds a row under a generated key, without needing a key', async () => {
+    const db = installDb(leads())
+    const result = await runNode({ operation: 'add', storeName: 'Leads', value: { Name: 'Bola', Status: 'New' } })
+    expect(result.error).toBeUndefined()
+    expect(String(result.output.key)).toMatch(/^row_/)
+    expect(result.output.created).toBe(true)
+    expect(db.tables[TABLES.data_store_rows].some((r: Row) => r.key === result.output.key && r.store_id === 'ds-1')).toBe(true)
+  })
+
+  it('accepts the fields as JSON text and refuses anything that is not an object', async () => {
+    installDb(leads())
+    const asText = await runNode({ operation: 'add', storeName: 'Leads', value: '{"Name":"Chi"}' })
+    expect(asText.error).toBeUndefined()
+    const bad = await runNode({ operation: 'add', storeName: 'Leads', value: '[1,2]' })
+    expect(bad.error?.code).toBe('VALUE_INVALID')
+  })
+
+  it('updates only the given columns and keeps the rest', async () => {
+    const db = installDb(leads())
+    const result = await runNode({ operation: 'update', storeName: 'Leads', key: 'a', value: { Status: 'Contacted' } })
+    expect(result.error).toBeUndefined()
+    expect(result.output.row).toEqual({ Name: 'Ada', Status: 'Contacted' })
+    expect(db.tables[TABLES.data_store_rows].find((r: Row) => r.key === 'a' && r.store_id === 'ds-1')?.value).toEqual({ Name: 'Ada', Status: 'Contacted' })
+  })
+
+  it('does not create a row when updating a key that does not exist', async () => {
+    const db = installDb(leads())
+    const before = db.tables[TABLES.data_store_rows].length
+    const result = await runNode({ operation: 'update', storeName: 'Leads', key: 'missing', value: { Status: 'x' } })
+    expect(result.error?.code).toBe('ROW_NOT_FOUND')
+    expect(db.tables[TABLES.data_store_rows].length).toBe(before)
+  })
+
+  it('cannot update a row that holds a plain value', async () => {
+    installDb(leads())
+    const result = await runNode({ operation: 'update', storeName: 'Leads', key: 'd', value: { Status: 'x' } })
+    expect(result.error?.code).toBe('ROW_NOT_OBJECT')
+  })
+
+  it('still requires a key for update', async () => {
+    installDb(leads())
+    const result = await runNode({ operation: 'update', storeName: 'Leads', key: ' ', value: { Status: 'x' } })
+    expect(result.error?.code).toBe('KEY_REQUIRED')
   })
 })

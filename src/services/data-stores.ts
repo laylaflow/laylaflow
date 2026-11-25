@@ -168,3 +168,49 @@ export async function deleteStoreRows(storeId: string, keys: string[]): Promise<
   if (error || !data) return 0
   return data.length
 }
+
+/** Column names are used as plain object keys: keep them short and readable. */
+export function validateColumnName(column: unknown): { ok: true; column: string } | { ok: false; reason: string } {
+  if (typeof column !== 'string') return { ok: false, reason: 'A column name is required' }
+  const trimmed = column.trim()
+  if (trimmed.length < 1 || trimmed.length > 60) return { ok: false, reason: 'Column names must be 1-60 characters' }
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} _.-]*$/u.test(trimmed)) {
+    return { ok: false, reason: 'Column names may contain letters, numbers, spaces, dots, dashes and underscores' }
+  }
+  return { ok: true, column: trimmed }
+}
+
+/** A readable, unique-enough key for rows added without one (the table view and "Add row" use it). */
+export function newRowKey(now: number = Date.now(), random: number = Math.random()): string {
+  return `row_${now.toString(36)}_${Math.floor(random * 36 ** 4).toString(36).padStart(4, '0')}`
+}
+
+/** Every row of a store, newest-updated first, capped at the store row limit. */
+export async function listAllStoreRows(storeId: string): Promise<DataStoreRow[]> {
+  const out: DataStoreRow[] = []
+  const pageSize = 500
+  while (out.length < DATA_STORE_MAX_ROWS) {
+    const { data, error } = await supabaseAdmin
+      .from(TABLES.data_store_rows)
+      .select('id, store_id, key, value, created_at, updated_at')
+      .eq('store_id', storeId)
+      .order('updated_at', { ascending: false })
+      .range(out.length, out.length + pageSize - 1)
+    if (error || !data || data.length === 0) break
+    out.push(...(data as unknown as DataStoreRow[]))
+    if (data.length < pageSize) break
+  }
+  return out.slice(0, DATA_STORE_MAX_ROWS)
+}
+
+/** Rows whose value is an object with `column` equal to `equals` (compared as text, trimmed, case-insensitive). */
+export function filterRowsByColumn(rows: DataStoreRow[], column: string, equals: unknown): DataStoreRow[] {
+  const wanted = String(equals ?? '').trim().toLowerCase()
+  return rows.filter((row) => {
+    const value = row.value
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+    const cell = (value as Record<string, unknown>)[column]
+    if (cell === undefined || cell === null) return wanted === ''
+    return String(cell).trim().toLowerCase() === wanted
+  })
+}

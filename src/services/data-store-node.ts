@@ -19,6 +19,10 @@ import {
   resolveStore,
   upsertStoreRow,
   listStoreRows,
+  listAllStoreRows,
+  filterRowsByColumn,
+  newRowKey,
+  validateColumnName,
   deleteStoreRows,
   validateStoreName,
   validateRowKey,
@@ -26,7 +30,7 @@ import {
   DATA_STORE_MAX_ROWS,
 } from './data-stores'
 
-const OPERATIONS = ['get', 'set', 'delete', 'list', 'increment'] as const
+const OPERATIONS = ['get', 'set', 'delete', 'list', 'increment', 'add', 'find', 'update'] as const
 type Operation = typeof OPERATIONS[number]
 
 function isOperation(value: unknown): value is Operation {
@@ -66,7 +70,7 @@ export const dataStoreExecutor: NodeExecutor = {
     }
 
     const keyRaw = str(data.key)
-    const needsKey = operation !== 'list'
+    const needsKey = !['list', 'add', 'find'].includes(operation)
     if (needsKey && !keyRaw.trim()) {
       return fail('A row key is required for this operation. Use {{ }} expressions to build it from earlier steps.', 'KEY_REQUIRED')
     }
@@ -93,6 +97,57 @@ export const dataStoreExecutor: NodeExecutor = {
           count: rows.length,
           store: store.name,
         },
+        durationMs: Date.now() - startedAt,
+      }
+    }
+
+    const asFields = (value: unknown): Record<string, unknown> | null => {
+      if (typeof value === 'string') {
+        try { value = JSON.parse(value) } catch { return null }
+      }
+      return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+    }
+
+    if (operation === 'find') {
+      const columnCheck = validateColumnName(data.column)
+      if (!columnCheck.ok) return fail(`Data store: ${columnCheck.reason}`, 'COLUMN_INVALID')
+      const limitRaw = Number(data.limit)
+      const limit = Number.isSafeInteger(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, 500) : 100
+      const matches = filterRowsByColumn(await listAllStoreRows(store.id), columnCheck.column, data.equals).slice(0, limit)
+      const records = matches.map((row) => ({ key: row.key, value: row.value, updatedAt: row.updated_at }))
+      return {
+        output: { found: records.length > 0, first: records[0] ?? null, records, count: records.length, store: store.name },
+        durationMs: Date.now() - startedAt,
+      }
+    }
+
+    if (operation === 'add' || operation === 'update') {
+      const fields = asFields(data.value)
+      if (!fields) return fail('Fill in the columns to save as a JSON object, for example {"Name": "Ada", "Status": "New"}', 'VALUE_INVALID')
+      const writable = await checkDataStoreWritable(orgId, store.id)
+      if (!writable.allowed) return fail(writable.reason ?? 'This data store is read only on your plan', 'STORE_READ_ONLY')
+      let key: string
+      let merged: Record<string, unknown> = fields
+      if (operation === 'add') {
+        key = newRowKey()
+      } else {
+        const keyCheck = validateRowKey(keyRaw)
+        if (!keyCheck.ok) return fail(`Data store: ${keyCheck.reason}`, 'KEY_INVALID')
+        key = keyCheck.key
+        const current = (await listAllStoreRows(store.id)).find((candidate) => candidate.key === key)
+        if (!current) return fail(`No row with the key "${key}" exists in "${store.name}". Use Find rows first to get its key.`, 'ROW_NOT_FOUND')
+        const existing = asFields(current.value)
+        if (!existing) return fail(`The row "${key}" does not hold columns, so it cannot be updated field by field.`, 'ROW_NOT_OBJECT')
+        merged = { ...existing, ...fields }
+      }
+      const valueCheck = validateRowValue(merged)
+      if (!valueCheck.ok) return fail(`Data store: ${valueCheck.reason}`, 'VALUE_INVALID')
+      const result = await upsertStoreRow(store.id, key, valueCheck.json)
+      if (!result.ok) {
+        return fail(result.error?.message || 'Failed to write the data store', result.error?.code ?? 'STORE_WRITE_FAILED', result.error?.code === 'STORE_READ_FAILED')
+      }
+      return {
+        output: { key, row: result.row?.value ?? merged, created: operation === 'add', updatedAt: result.row?.updated_at ?? null, store: store.name },
         durationMs: Date.now() - startedAt,
       }
     }

@@ -135,7 +135,8 @@ describe('data stores above the Free limit', () => {
   it('the write paths check it and deleting rows stays allowed', async () => {
     const { readFileSync } = await import('node:fs')
     const node = readFileSync('src/services/data-store-node.ts', 'utf8')
-    expect(node.match(/checkDataStoreWritable/g)?.length).toBe(3)
+    // import + set + increment + add/update
+    expect(node.match(/checkDataStoreWritable/g)?.length).toBe(4)
     const route = readFileSync('src/app/api/v1/data-stores/[id]/rows/route.ts', 'utf8')
     const put = route.slice(route.indexOf('async PUT'), route.indexOf('async DELETE'))
     expect(put).toContain('checkDataStoreWritable')
