@@ -106,7 +106,7 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
 
         {desks.map(desk => {
           const [x, y] = point(desk.positionX + .5, desk.positionY + .5, rows)
-          const online = desk.presence === 'online' || desk.presence === 'busy'
+          const presenceTone = desk.presence === 'online' ? '#34d399' : desk.presence === 'busy' ? '#fbbf24' : '#64748b'
           return (
             <g key={desk.id} role="button" tabIndex={0} aria-label={`Open ${desk.memberName}'s workstation, ${desk.role}, ${desk.presence}`} onClick={() => onSelectHuman(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectHuman(desk))} className="cursor-pointer outline-none">
               <ellipse cx={x} cy={y + 12} rx="36" ry="14" fill="#050816" opacity=".55" />
@@ -117,7 +117,7 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
               <polygon points={polygon([[x - 11,y - 19],[x + 9,y - 29],[x + 9,y - 8],[x - 11,y + 2]])} fill="#8b5cf6" fillOpacity=".24" />
               <circle cx={x} cy={y - 35} r="9" fill="#f1d0b7" stroke="#fff" strokeOpacity=".5" />
               <path d={`M ${x - 13} ${y - 22} Q ${x} ${y - 36} ${x + 13} ${y - 22} L ${x + 10} ${y - 8} L ${x - 10} ${y - 8} Z`} fill="#8b5cf6" stroke="#c4b5fd" strokeOpacity=".6" />
-              <circle cx={x + 23} cy={y - 31} r="4" fill={online ? '#34d399' : '#64748b'} stroke="#0f172a" strokeWidth="2" />
+              <circle cx={x + 23} cy={y - 31} r="4" fill={presenceTone} stroke="#0f172a" strokeWidth="2" />
               <text x={x} y={y + 39} textAnchor="middle" fill="#f8fafc" fontSize="10" fontWeight="600">{desk.memberName.slice(0, 17)}</text>
               <text x={x} y={y + 51} textAnchor="middle" fill="#94a3b8" fontSize="8">{desk.role}</text>
             </g>
@@ -129,6 +129,7 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
           const active = desk.status === 'active'
           const failed = desk.status === 'failed'
           const tone = active ? '#34d399' : failed ? '#fb7185' : '#94a3b8'
+          const statusLabel = active ? 'WORKING' : failed ? 'FAILED' : desk.status === 'completed' ? 'COMPLETED' : String(desk.status).toUpperCase()
           return (
             <g key={desk.id} role="button" tabIndex={0} aria-label={`Open AI agent workstation ${desk.model || 'Agent'}, status ${desk.status}`} onClick={() => onSelectAgent(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectAgent(desk))} className="cursor-pointer outline-none">
               <ellipse cx={x} cy={y + 12} rx="34" ry="13" fill="#050816" opacity=".6" />
@@ -141,7 +142,7 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
               <path d={`M ${x - 5} ${y - 18} Q ${x} ${y - 14} ${x + 5} ${y - 18}`} fill="none" stroke={tone} strokeWidth="1.3" />
               {active && <circle cx={x + 21} cy={y - 28} r="5" fill={tone} opacity=".9"><animate attributeName="r" values="4;7;4" dur="1.8s" repeatCount="indefinite" /></circle>}
               <text x={x} y={y + 38} textAnchor="middle" fill="#f8fafc" fontSize="9" fontWeight="600">{(desk.model || 'AI Agent').slice(0, 16)}</text>
-              <text x={x} y={y + 50} textAnchor="middle" fill={tone} fontSize="8">{active ? 'WORKING' : failed ? 'FAILED' : 'IDLE'}</text>
+              <text x={x} y={y + 50} textAnchor="middle" fill={tone} fontSize="8">{statusLabel}</text>
             </g>
           )
         })}
