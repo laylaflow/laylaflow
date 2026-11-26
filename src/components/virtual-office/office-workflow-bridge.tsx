@@ -30,6 +30,7 @@ export function OfficeWorkflowBridge() {
   const selectedWorkflowId = useAppStore(state => state.selectedWorkflowId)
   const selectedProjectId = useAppStore(state => state.selectedProjectId)
   const selectWorkflow = useAppStore(state => state.selectWorkflow)
+  const setSelectedNode = useAppStore(state => state.setSelectedNode)
   const user = useAppStore(state => state.user)
   const canManageTriggers = user?.role === 'owner' || user?.role === 'admin'
   const navigate = useAppStore(state => state.navigate)
@@ -112,6 +113,13 @@ export function OfficeWorkflowBridge() {
     }
   }
 
+  const openConnection = (edge: { source: string; target: string }) => {
+    if (!workflow) return
+    selectWorkflow(workflow.id)
+    setSelectedNode(edge.target)
+    navigate('canvas')
+  }
+
   const openCanvas = () => {
     if (!workflow) {
       toast.message('Create a workflow before opening the canvas.')
@@ -162,12 +170,12 @@ export function OfficeWorkflowBridge() {
                 const sourceName = String(source?.data?.label || source?.data?.name || source?.type || 'Unknown node')
                 const targetName = String(target?.data?.label || target?.data?.name || target?.type || 'Unknown node')
                 return (
-                  <div key={edge.id} className="flex min-w-0 items-center gap-2 text-[10px]">
+                  <button key={edge.id} type="button" onClick={() => openConnection(edge)} aria-label={`Open workflow connection from ${sourceName} to ${targetName}`} title={`Open ${sourceName} → ${targetName} in the workflow canvas`} className="flex w-full min-w-0 items-center gap-2 rounded-md text-left text-[10px] outline-none transition hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-violet-400">
                     <span className="min-w-0 flex-1 truncate rounded-md border border-violet-300/15 bg-violet-300/5 px-2 py-1.5 text-violet-100">{sourceName}</span>
-                    <span className="shrink-0 text-violet-300">→</span>
+                    <span aria-hidden className="shrink-0 text-violet-300">→</span>
                     <span className="min-w-0 flex-1 truncate rounded-md border border-cyan-300/15 bg-cyan-300/5 px-2 py-1.5 text-cyan-100">{targetName}</span>
                     {edge.label && <span className="max-w-16 truncate text-[9px] text-slate-500">{edge.label}</span>}
-                  </div>
+                  </button>
                 )
               })}
             </div>
