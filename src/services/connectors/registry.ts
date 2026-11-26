@@ -37,6 +37,7 @@ import xConnector from './x'
 import linkedinConnector from './linkedin'
 import instagramConnector from './instagram'
 import facebookLeadAdsConnector from './facebook-lead-ads'
+import facebookPagesConnector from './facebook-pages'
 import youtubeConnector from './youtube'
 import tiktokConnector from './tiktok'
 import mailchimpConnector from './mailchimp'
@@ -264,6 +265,7 @@ const connectorList: ConnectorDefinition[] = [
   linkedinConnector,
   instagramConnector,
   facebookLeadAdsConnector,
+  facebookPagesConnector,
   youtubeConnector,
   tiktokConnector,
   mailchimpConnector,
