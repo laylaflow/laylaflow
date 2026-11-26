@@ -147,7 +147,7 @@ export function OfficeWorkflowBridge() {
         )}
         <div className="relative mt-3 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1"><CircleDot className="h-3 w-3 text-emerald-400" /> {workflow?.isActive ? 'Workflow published' : 'Workflow not published'}</span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1"><Cable className="h-3 w-3 text-violet-300" /> {connectedNodes} nodes participating in connections</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1"><Cable className="h-3 w-3 text-violet-300" /> {loadError ? 'Connection status unavailable' : `${connectedNodes} nodes participating in connections`}</span>
           {workflow && <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1">{workflow.isValid ? 'Validation passed' : 'Needs validation'}</span>}
         </div>
       </div>
@@ -171,7 +171,7 @@ export function OfficeWorkflowBridge() {
         </div>
         <div className="mt-4 flex items-center justify-between gap-3">
           <p className="text-[10px] text-slate-500">{loadError ? 'Status unavailable' : `${activeEndpoints.length} active · ${linkedEndpoints.reduce((sum, endpoint) => sum + endpoint.trigger_count, 0)} received events`}</p>
-          <button type="button" onClick={() => navigate('webhooks')} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-300/15">Manage triggers <ArrowUpRight className="h-3 w-3" /></button>
+          <button type="button" onClick={() => { if (workflow) selectWorkflow(workflow.id); navigate('webhooks') }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-300/15">Manage triggers <ArrowUpRight className="h-3 w-3" /></button>
         </div>
       </div>
     </section>
