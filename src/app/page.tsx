@@ -30,10 +30,11 @@ const WHY = [
 ]
 
 const EXAMPLE = [
-  { label: 'A webhook arrives', icon: '📨' },
-  { label: 'The message is formatted', icon: '📝' },
-  { label: 'A person approves it', icon: '✅' },
-  { label: 'It is posted to Slack', icon: '💬' },
+  { label: 'Visitor submits the lead form', icon: '📝' },
+  { label: 'AI extracts intent and details', icon: '🤖' },
+  { label: 'High-intent leads go for approval', icon: '🛡️' },
+  { label: 'Approved replies are sent', icon: '✉️' },
+  { label: 'Lead is logged in your sheet', icon: '📊' },
 ]
 
 const AUDIENCES = [
@@ -115,22 +116,36 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Example workflow section */}
-      <section className="bg-gradient-to-r from-violet-50 to-indigo-50 py-16 dark:from-slate-900 dark:to-violet-950/30">
-        <div className="mx-auto max-w-5xl px-4">
-          <h2 className="text-center text-2xl font-bold tracking-tight sm:text-3xl">A real starter template</h2>
-          <p className="mt-2 text-center text-slate-600 dark:text-slate-400">Webhook arrives → Slack alert, with approval in between</p>
-          <div className="mt-10 flex flex-col items-stretch gap-4 sm:flex-row sm:items-center">
-            {EXAMPLE.map((step, i) => (
-              <div key={step.label} className="flex flex-1 flex-col items-center text-center sm:flex-row">
-                <div className="flex flex-col items-center gap-3 rounded-2xl border border-violet-200 bg-white p-5 shadow-sm dark:border-violet-800/50 dark:bg-slate-900 sm:w-full">
-                  <span className="text-2xl">{step.icon}</span>
-                  <span className="text-sm font-medium">{step.label}</span>
-                </div>
-                {i < EXAMPLE.length - 1 && <span className="mx-auto mt-2 text-violet-400 sm:mx-1 sm:mt-0">→</span>}
-              </div>
-            ))}
+      {/* Featured workflow: the same public-form trigger and connected steps available in the template gallery. */}
+      <section id="lead-workflow" className="bg-gradient-to-r from-violet-50 to-indigo-50 py-16 dark:from-slate-900 dark:to-violet-950/30">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-700 dark:text-violet-300">Featured workflow · Sales</p>
+            <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">Turn every enquiry into a qualified lead</h2>
+            <p className="mt-3 text-slate-600 dark:text-slate-400">
+              Start with a public lead form. LaylaFlow sends each submission through AI qualification, routes high-intent enquiries for human approval, then sends the approved reply and records the lead in Google Sheets.
+            </p>
           </div>
+          <ol className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {EXAMPLE.map((step, i) => (
+              <li key={step.label} className="relative flex min-w-0 items-center gap-3 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm dark:border-violet-800/50 dark:bg-slate-900">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-xl dark:bg-violet-950">{step.icon}</span>
+                <span className="text-sm font-medium leading-snug">{step.label}</span>
+                <span className="absolute -right-2 top-1/2 z-10 hidden -translate-y-1/2 text-violet-500 lg:block" aria-hidden>{i < EXAMPLE.length - 1 ? '→' : ''}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link href="/app" className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 font-semibold text-white shadow-lg shadow-violet-500/20 transition-all hover:from-violet-500 hover:to-indigo-500">
+              Build this workflow
+            </Link>
+            <Link href="/templates#category-sales" className="rounded-xl border border-violet-300 bg-white px-6 py-3 font-medium text-violet-800 transition-colors hover:bg-violet-50 dark:border-violet-800 dark:bg-slate-950 dark:text-violet-200 dark:hover:bg-slate-900">
+              Explore sales templates
+            </Link>
+          </div>
+          <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
+            The template includes a publishable lead form. Connect your AI, WhatsApp, email and Sheets accounts before activating it.
+          </p>
         </div>
       </section>
 
