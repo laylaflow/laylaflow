@@ -53,7 +53,8 @@ export default function VirtualOfficePage() {
   const [approvalsRefresh, setApprovalsRefresh] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [floorView, setFloorView] = useState<'office' | 'arrange'>('office')
-  const [selectedAgentDesk, setSelectedAgentDesk] = useState<AgentDeskData | null>(null)
+  const [selectedAgentDeskId, setSelectedAgentDeskId] = useState<string | null>(null)
+  const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
   const gridRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
@@ -237,11 +238,11 @@ export default function VirtualOfficePage() {
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           floorView === 'office' ? <div className={selectedAgentDesk ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]' : 'block'}>
-            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => openWorkflow(desk.assignedWorkflowId)} onSelectAgent={desk => setSelectedAgentDesk(desk)} />
+            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => openWorkflow(desk.assignedWorkflowId)} onSelectAgent={desk => setSelectedAgentDeskId(desk.id)} />
             {selectedAgentDesk && <aside data-testid="office-agent-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-violet-300">AI workstation</p><h3 className="mt-1 text-base font-semibold text-white">{selectedAgentDesk.model || 'AI Agent'}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedAgentDesk.provider || 'Provider not recorded'}</p></div>
-                <button type="button" onClick={() => setSelectedAgentDesk(null)} aria-label="Close agent inspector" className="rounded-md border border-white/10 px-2 py-1 text-xs text-slate-400 hover:text-white">Close</button>
+                <button type="button" onClick={() => setSelectedAgentDeskId(null)} aria-label="Close agent inspector" className="rounded-md border border-white/10 px-2 py-1 text-xs text-slate-400 hover:text-white">Close</button>
               </div>
               <div className="mt-4 flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
                 <span className={selectedAgentDesk.status === 'active' ? 'h-2 w-2 rounded-full bg-emerald-400' : selectedAgentDesk.status === 'failed' ? 'h-2 w-2 rounded-full bg-rose-400' : 'h-2 w-2 rounded-full bg-slate-400'} />
@@ -301,7 +302,7 @@ export default function VirtualOfficePage() {
               </article>
             })}
             {agentDesks.map(desk => (
-              <AgentDeskCard key={desk.id} desk={desk as unknown as import('@/services/virtual-office-agent-desks').AgentDesk} onClick={() => setSelectedAgentDesk(desk)} />
+              <AgentDeskCard key={desk.id} desk={desk as unknown as import('@/services/virtual-office-agent-desks').AgentDesk} onClick={() => setSelectedAgentDeskId(desk.id)} />
             ))}
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
