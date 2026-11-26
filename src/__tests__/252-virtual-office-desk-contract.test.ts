@@ -37,6 +37,15 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).toContain('generation !== agentRefreshGeneration.current')
   })
 
+  it('loads recorded provider actions and the sanitized decision trace in the agent inspector', () => {
+    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    expect(source).toContain("api.get<AgentRunHistoryRecord[]>('/api/v1/ai/agent/runs')")
+    expect(source).toContain('run.id === runId')
+    expect(source).toContain('agentRunHistory.actions.slice(0, 12)')
+    expect(source).toContain('describeTrace(agentRunHistory.trace)')
+    expect(source).toContain('office-agent-provider-trace')
+  })
+
   it('cancels only through the existing durable orchestration cancellation endpoint', () => {
     const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
     expect(source).toContain('api.delete<{ runId: string; cancellationRequested: boolean }>')
