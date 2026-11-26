@@ -99,6 +99,7 @@ describe('Virtual Office interactive desk contract', () => {
   it('keeps webhook test failures visible inline and identifies the provider event', () => {
     const source = readSource('src/components/virtual-office/office-workflow-bridge.tsx')
     expect(source).toContain('testErrorByEndpoint[endpoint.id]')
+    expect(source).toContain('setTestResultByEndpoint(current => { const next = { ...current }; delete next[endpoint.id]; return next })')
     expect(source).toContain('Test trigger error:')
     expect(source).toContain('setTestErrorByEndpoint(current => ({ ...current, [endpoint.id]: message }))')
     expect(source).toContain('{testResult.provider} / {testResult.eventType}')
