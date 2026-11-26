@@ -31,7 +31,7 @@ describe('Facebook Pages connector', () => {
     const result = await facebookPagesConnector.operations.list_posts.execute(context(), { limit: 25 })
     expect(requested).toContain('/123456789012345/posts?')
     expect(requested).toContain('limit=25')
-    expect(result.data).toMatchObject({ data: [{ id: '123_456', message: 'Hello' }] })
+    expect(result.data).toMatchObject({ posts: [{ id: '123_456', message: 'Hello' }] })
     expect(JSON.stringify(result.data)).not.toContain('page-token')
   })
 
@@ -53,7 +53,7 @@ describe('Facebook Pages connector', () => {
     expect(requested).toContain('/123456789012345/feed')
     expect(requestBody).toContain('message=New+product%3A+50%25+off+%26+free+delivery')
     expect(requestBody).toContain('link=https%3A%2F%2Fexample.com%2Fproduct')
-    expect(result.data).toEqual({ id: '123_789' })
+    expect(result.data).toEqual({ id: '123_789', post: { id: '123_789' } })
   })
 
   it('rejects malformed writes and missing page configuration before network access', async () => {
