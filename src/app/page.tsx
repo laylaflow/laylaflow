@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { OpenAppIfSignedIn } from '@/components/site/open-app-redirect'
 import { SitePage } from '@/components/site/site-chrome'
 import { SITE } from '@/lib/site-config'
+import { FeaturedLeadForm } from '@/components/site/featured-lead-form'
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE.name}: workflow automation with AI that asks before it acts` },
@@ -135,6 +136,7 @@ export default function LandingPage() {
               </li>
             ))}
           </ol>
+          <FeaturedLeadForm />
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link href="/app" className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 font-semibold text-white shadow-lg shadow-violet-500/20 transition-all hover:from-violet-500 hover:to-indigo-500">
               Open workflow builder
