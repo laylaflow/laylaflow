@@ -144,7 +144,7 @@ export default function LandingPage() {
             </Link>
           </div>
           <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
-            The template includes a publishable lead form. Connect your AI, WhatsApp, email and Sheets accounts before activating it.
+            The template includes a public lead form. Connect AI, WhatsApp, email and Sheets, then publish the workflow and activate its webhook endpoint to receive submissions.
           </p>
         </div>
       </section>
