@@ -100,6 +100,7 @@ export function OfficeWorkflowBridge() {
   const sendTestEvent = async (endpoint: WebhookEndpoint) => {
     if (!canManageTriggers || !endpoint.is_active || testingEndpointId) return
     setTestingEndpointId(endpoint.id)
+    setTestResultByEndpoint(current => { const next = { ...current }; delete next[endpoint.id]; return next })
     setTestErrorByEndpoint(current => { const next = { ...current }; delete next[endpoint.id]; return next })
     try {
       const result = await api.post<WebhookTestResult>(`/api/v1/webhooks/${encodeURIComponent(endpoint.id)}/test-event`, {})
