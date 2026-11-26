@@ -222,19 +222,18 @@ export default function VirtualOfficePage() {
         </div>
       </header>
       <main className="flex-1 overflow-auto p-6">
-        <OfficeWorkflowBridge />
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
         
-        <div className="mb-3 flex justify-end">
-          <div className="flex rounded-lg border border-white/10 bg-slate-900 p-1" role="group" aria-label="Office view">
-            <button type="button" onClick={() => setFloorView('office')} aria-pressed={floorView === 'office'} className={floorView === 'office' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>3D Office</button>
-            <button type="button" onClick={() => setFloorView('arrange')} aria-pressed={floorView === 'arrange'} className={floorView === 'arrange' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>Arrange desks</button>
-          </div>
-        </div>
-        <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">{floorView === 'office' ? 'Select a workstation in the isometric office to open its live workspace.' : 'Drag a desk by its handle, or focus the handle and use the arrow keys to arrange the floor.'}</p></div>
-          <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg border border-white/10 bg-slate-900 p-1" role="group" aria-label="Office view">
+              <button type="button" onClick={() => setFloorView('office')} aria-pressed={floorView === 'office'} className={floorView === 'office' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>3D Office</button>
+              <button type="button" onClick={() => setFloorView('arrange')} aria-pressed={floorView === 'arrange'} className={floorView === 'arrange' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>Arrange desks</button>
+            </div>
+            <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
+          </div>
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           floorView === 'office' ? <div className={selectedAgentDesk ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]' : 'block'}>
@@ -307,6 +306,7 @@ export default function VirtualOfficePage() {
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
+        <OfficeWorkflowBridge />
         <OfficeMiniMap desks={desks} onSelectDesk={showDesk} />
         <OfficeActivityFeed />
       </main>
