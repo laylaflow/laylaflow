@@ -67,7 +67,7 @@ type AgentRunHistoryAction = {
   status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null
 }
 type AgentRunHistoryRecord = {
-  id: string; provider: string; model: string; status: string; total_tokens: number
+  id: string; provider: string; model: string; status: string; total_tokens: number | null
   error_code: string | null; trace?: unknown; actions: AgentRunHistoryAction[]
 }
 
@@ -465,7 +465,7 @@ export default function VirtualOfficePage() {
                 {agentRunHistoryLoading && !agentRunHistory ? <p className="text-[10px] text-slate-400">Loading recorded provider and tool activity…</p> :
                   agentRunHistoryError ? <p role="status" className="text-[10px] text-amber-300">{agentRunHistoryError}</p> :
                   agentRunHistory ? <div className="space-y-2">
-                    <p className="text-[9px] text-slate-400">{agentRunHistory.provider} · {agentRunHistory.model} · {agentRunHistory.status} · {agentRunHistory.total_tokens.toLocaleString()} tokens</p>
+                    <p className="text-[9px] text-slate-400">{agentRunHistory.provider} · {agentRunHistory.model} · {agentRunHistory.status} · {Number(agentRunHistory.total_tokens || 0).toLocaleString()} tokens</p>
                     {agentRunHistory.error_code && <p className="text-[9px] text-rose-300">{agentRunHistory.error_code}</p>}
                     {agentRunHistory.actions.length > 0 ? <ol className="space-y-1.5">
                       {agentRunHistory.actions.slice(0, 12).map(action => <li key={action.id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
