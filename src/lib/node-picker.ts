@@ -32,7 +32,7 @@ const GROUPS: PickerGroup[] = [
 ]
 
 const SOCIAL_APP_KEYS = new Set([
-  'facebook_pages', 'facebook_lead_ads', 'instagram', 'tiktok', 'linkedin', 'x',
+  'facebook_pages', 'instagram', 'tiktok', 'linkedin', 'x',
   'youtube', 'pinterest', 'threads', 'reddit', 'bluesky', 'mastodon',
 ])
 const LEAD_GENERATION_APP_KEYS = new Set([
