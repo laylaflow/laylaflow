@@ -231,7 +231,7 @@ export default function VirtualOfficePage() {
           </div>
         </div>
         <div className="mb-5 flex items-center justify-between gap-3">
-          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag a desk by its handle, or focus the handle and use the arrow keys. Agent desks show live AI runs.</p></div>
+          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">{floorView === 'office' ? 'Select a workstation in the isometric office to open its live workspace.' : 'Drag a desk by its handle, or focus the handle and use the arrow keys to arrange the floor.'}</p></div>
           <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
