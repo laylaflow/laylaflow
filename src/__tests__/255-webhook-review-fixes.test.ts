@@ -243,3 +243,13 @@ describe('Automation Hub marketplace search', () => {
     expect(hub).toContain("aria-label=\"App categories\"")
   })
 })
+
+describe('FAQ, social and customer-reply starters use the tables', () => {
+  test('the three starters exist and read or write a Table (data store)', () => {
+    const templates = src('src/lib/starter-templates.ts')
+    for (const id of ['faq-auto-answer', 'social-content-calendar', 'customer-reply-approval']) expect(templates).toContain(`id: '${id}'`)
+    expect(templates).toContain("storeName: 'FAQ'")
+    expect(templates).toContain("storeName: 'Content calendar'")
+    expect(templates).toContain("storeName: 'Support log'")
+  })
+})
