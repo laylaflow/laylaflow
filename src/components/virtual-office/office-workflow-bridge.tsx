@@ -30,6 +30,7 @@ export function OfficeWorkflowBridge() {
   const [detail, setDetail] = useState<WorkflowDetail | null>(null)
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
   const workflow = useMemo(
@@ -47,6 +48,7 @@ export function OfficeWorkflowBridge() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     setDetail(null)
     setEndpoints([])
     const load = async () => {
@@ -62,7 +64,11 @@ export function OfficeWorkflowBridge() {
         }
         await Promise.all(tasks)
       } catch (error) {
-        if (active) toast.error(error instanceof Error ? error.message : 'Could not load workflow connections')
+        if (active) {
+          const message = error instanceof Error ? error.message : 'Could not load workflow connections'
+          setLoadError(message)
+          toast.error(message)
+        }
       } finally {
         if (active) setLoading(false)
       }
@@ -111,11 +117,11 @@ export function OfficeWorkflowBridge() {
           <button type="button" onClick={openCanvas} className="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-500 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-violet-400"><GitBranch className="h-3.5 w-3.5" /> Open node canvas <ArrowUpRight className="h-3.5 w-3.5" /></button>
         </div>
         <div className="relative mt-4 grid grid-cols-3 gap-2">
-          <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading ? '—' : nodes.length}</p><p className="mt-1 text-[10px] text-slate-400">Workflow nodes</p></div>
-          <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading ? '—' : edges.length}</p><p className="mt-1 text-[10px] text-slate-400">Node connections</p></div>
-          <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading ? '—' : webhookNodes.length}</p><p className="mt-1 text-[10px] text-slate-400">Webhook trigger nodes</p></div>
+          <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading || loadError ? '—' : nodes.length}</p><p className="mt-1 text-[10px] text-slate-400">Workflow nodes</p></div>
+          <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading || loadError ? '—' : edges.length}</p><p className="mt-1 text-[10px] text-slate-400">Node connections</p></div>
+          <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading || loadError ? '—' : webhookNodes.length}</p><p className="mt-1 text-[10px] text-slate-400">Webhook trigger nodes</p></div>
         </div>
-        {edges.length > 0 && (
+        {!loading && !loadError && edges.length > 0 && (
           <div className="relative mt-3 rounded-xl border border-violet-300/10 bg-black/15 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Live workflow wiring</span>
@@ -151,7 +157,7 @@ export function OfficeWorkflowBridge() {
         <h3 className="mt-2 text-base font-semibold text-white">External events enter here</h3>
         <p className="mt-1 text-xs leading-5 text-slate-400">Publish a workflow, then register and activate its signed webhook endpoint. A trigger node by itself does not create a public endpoint.</p>
         <div className="mt-4 space-y-2">
-          {linkedEndpoints.length > 0 ? linkedEndpoints.slice(0, 3).map(endpoint => (
+          {loading ? <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-3 text-[10px] text-slate-400">Checking registered webhook endpoints…</div> : loadError ? <div role="status" className="rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-3 text-[10px] text-rose-200">Webhook and workflow status could not be loaded. Refresh to retry.</div> : linkedEndpoints.length > 0 ? linkedEndpoints.slice(0, 3).map(endpoint => (
             <div key={endpoint.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-black/15 px-3 py-2">
               <span className={endpoint.is_active ? 'h-2 w-2 shrink-0 rounded-full bg-emerald-400' : 'h-2 w-2 shrink-0 rounded-full bg-slate-500'} />
               <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-200">/api/webhooks/{endpoint.path}</span>
@@ -164,7 +170,7 @@ export function OfficeWorkflowBridge() {
           )}
         </div>
         <div className="mt-4 flex items-center justify-between gap-3">
-          <p className="text-[10px] text-slate-500">{activeEndpoints.length} active · {linkedEndpoints.reduce((sum, endpoint) => sum + endpoint.trigger_count, 0)} received events</p>
+          <p className="text-[10px] text-slate-500">{loadError ? 'Status unavailable' : `${activeEndpoints.length} active · ${linkedEndpoints.reduce((sum, endpoint) => sum + endpoint.trigger_count, 0)} received events`}</p>
           <button type="button" onClick={() => navigate('webhooks')} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-300/15">Manage triggers <ArrowUpRight className="h-3 w-3" /></button>
         </div>
       </div>
