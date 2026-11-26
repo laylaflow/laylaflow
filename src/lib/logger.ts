@@ -19,7 +19,7 @@ export function errorSuffix(first: unknown): string {
   const e = err as { message?: unknown; code?: unknown }
   const parts = [e.code, e.message].filter((v): v is string => typeof v === 'string' && v.length > 0)
   if (parts.length === 0) return ''
-  return ` (${parts.join(': ').replace(/\s+/g, ' ').slice(0, 300)})`
+  return ` (${redactUrlCredentials(parts.join(': ').replace(/\s+/g, ' ')).slice(0, 300)})`
 }
 
 export function maskSensitive(obj: unknown, depth = 0): unknown {
@@ -46,6 +46,19 @@ const prettyAvailable = (() => {
   try { require.resolve('pino-pretty'); return true } catch { return false }
 })()
 
+/** Hide the password in any scheme://user:password@host text (Redis, Postgres, https...). */
+export function redactUrlCredentials(text: string): string {
+  return text.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)[^\s]*@/gi, '$1***@')
+}
+
+function safeError(error: unknown): unknown {
+  const serialized = pino.stdSerializers.err(error as Error) as unknown as Record<string, unknown>
+  for (const key of ['message', 'stack'] as const) {
+    if (typeof serialized?.[key] === 'string') serialized[key] = redactUrlCredentials(serialized[key] as string)
+  }
+  return serialized
+}
+
 const logger = pino({
   level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
   ...(process.env.NODE_ENV !== 'production' && prettyAvailable
@@ -62,12 +75,13 @@ const logger = pino({
     : {}),
   formatters: { level: label => ({ level: label }) },
   timestamp: pino.stdTimeFunctions.isoTime,
-  serializers: { err: pino.stdSerializers.err, error: pino.stdSerializers.err },
+  serializers: { err: safeError, error: safeError },
   hooks: {
     logMethod(inputArgs, method, _level) {
       if (inputArgs.length >= 1 && typeof inputArgs[0] === 'object' && inputArgs[0] !== null) {
         const suffix = typeof inputArgs[1] === 'string' ? errorSuffix(inputArgs[0]) : ''
         if (suffix) (inputArgs as unknown[])[1] = `${inputArgs[1]}${suffix}`
+        if (typeof inputArgs[1] === 'string') (inputArgs as unknown[])[1] = redactUrlCredentials(inputArgs[1])
         inputArgs[0] = maskSensitive(inputArgs[0])
       }
       return method.apply(this, inputArgs)

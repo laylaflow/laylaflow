@@ -4,6 +4,7 @@ import crypto from 'node:crypto'
 import { Queue, Worker, Job as BullJob } from 'bullmq'
 import type Redis from 'ioredis'
 import { reportError } from '@/lib/error-reporter'
+import { redactUrlCredentials } from '@/lib/logger'
 
 // ── Types ───────────────────────────────────────────────
 
@@ -186,7 +187,7 @@ function createRedisManager(redisUrl: string): QueueManager {
     process.stderr.write(JSON.stringify({
       level: 'error',
       msg: 'Redis connection error',
-      error: err.message,
+      error: redactUrlCredentials(err.message),
       ts: new Date().toISOString(),
     }) + '\n')
   })
