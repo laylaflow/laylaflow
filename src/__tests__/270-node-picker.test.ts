@@ -90,13 +90,19 @@ describe('node picker search', () => {
   const apps = [app('slack', 'Slack', ['post_message']), app('shopify', 'Shopify', ['list_orders'])]
 
   it('returns nothing for an empty query', () => {
-    expect(searchPicker('  ', apps, 'next')).toEqual({ nodes: [], apps: [] })
+    expect(searchPicker('  ', apps, 'next')).toEqual({ nodes: [], apps: [], choices: [] })
   })
 
   it('finds core nodes and apps together', () => {
     const result = searchPicker('s', apps, 'next')
     expect(result.apps.map(a => a.key)).toEqual(['shopify', 'slack'])
     expect(result.nodes.length).toBeGreaterThan(0)
+  })
+
+  it('finds provider operations by module name, not only by app name', () => {
+    const result = searchPicker('post message', apps, 'next')
+    expect(result.choices.map(item => item.choice.label)).toContain('post message')
+    expect(result.choices[0]?.appKey).toBe('slack')
   })
 
   it('does not return actions when choosing a trigger', () => {
