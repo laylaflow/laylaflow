@@ -1,29 +1,43 @@
 'use client'
 
 /**
- * Single "add a step" picker. Opened from the plus buttons; replaces the
- * side palette. First screen: search plus a few groups. Choosing Apps (or
- * searching an app) lists that app's triggers or actions.
+ * Make-style app directory for the canvas add-step flow. The catalog is backed
+ * by the server-provided integration manifests; this component owns only
+ * presentation and a browser-local starred-app preference.
  */
-import { useMemo, useState } from 'react'
-import { ArrowLeft, ChevronRight, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ArrowLeft, ChevronRight, Search, Star, Grid2X2, Sparkles,
+  Share2, Target, Wrench, Zap,
+} from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/lib/store'
 import { getNodeTypeConfig } from '@/lib/node-config'
-import { appChoices, groupNodes, pickerApps, pickerGroups, searchPicker, type PickerChoice, type PickerGroupId, type PickerMode } from '@/lib/node-picker'
-import type { NodeTypeConfig } from '@/lib/types'
+import {
+  appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, searchPicker,
+  type PickerChoice, type PickerGroupId, type PickerMode, type PickerSectionId,
+} from '@/lib/node-picker'
+import type { Integration, NodeTypeConfig } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 type View = { kind: 'home' } | { kind: 'group'; id: PickerGroupId } | { kind: 'app'; key: string }
 
-const rowClass = 'flex w-full items-center gap-3 rounded-lg border border-transparent p-2.5 text-left hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40'
+const STARRED_STORAGE_KEY = 'laylaflow:node-picker:starred:v1'
+const rowClass = 'flex w-full min-w-0 items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:border-slate-700 dark:hover:bg-slate-800'
+const sections: Array<{ id: PickerSectionId; label: string; icon: typeof Star }> = [
+  { id: 'starred', label: 'Starred apps', icon: Star },
+  { id: 'all', label: 'All apps', icon: Grid2X2 },
+  { id: 'popular', label: 'Most popular', icon: Sparkles },
+  { id: 'social', label: 'Social media', icon: Share2 },
+  { id: 'lead_generation', label: 'Lead generation', icon: Target },
+  { id: 'built_in', label: 'Built-in tools', icon: Wrench },
+]
 
 interface NodePickerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** True when the step will be connected to an existing step, so it is never a trigger. */
   connected: boolean
-  /** Add the chosen step. The editor decides where it goes and how it is wired. */
   onPick: (type: string, dataPatch: Record<string, unknown>) => void
 }
 
@@ -35,93 +49,205 @@ export function NodePicker({ open, onOpenChange, connected, onPick }: NodePicker
   )
 }
 
-function PickerBody({ connected, onPick, onClose }: { connected: boolean; onPick: (choice: { type: string; dataPatch: Record<string, unknown> }) => void; onClose: () => void }) {
-  const nodes = useAppStore(s => s.workflowDefinition.nodes)
-  const integrations = useAppStore(s => s.integrations)
+function PickerBody({ connected, onPick, onClose }: {
+  connected: boolean
+  onPick: (choice: { type: string; dataPatch: Record<string, unknown> }) => void
+  onClose: () => void
+}) {
+  const nodes = useAppStore(state => state.workflowDefinition.nodes)
+  const integrations = useAppStore(state => state.integrations)
   const [query, setQuery] = useState('')
   const [view, setView] = useState<View>({ kind: 'home' })
+  const [section, setSection] = useState<PickerSectionId>('all')
+  const [starredKeys, setStarredKeys] = useState<string[]>([])
+  const [starredLoaded, setStarredLoaded] = useState(false)
 
-  const hasTrigger = nodes.some(n => getNodeTypeConfig(n.type)?.editor === 'trigger')
+  const hasTrigger = nodes.some(node => getNodeTypeConfig(node.type)?.editor === 'trigger')
   const mode: PickerMode = connected || hasTrigger ? 'next' : 'trigger'
   const groups = pickerGroups(mode)
   const results = useMemo(() => searchPicker(query, integrations, mode), [query, integrations, mode])
   const apps = useMemo(() => pickerApps(integrations, mode), [integrations, mode])
+  const starredSet = useMemo(() => new Set(starredKeys), [starredKeys])
+  const visibleApps = useMemo(() => pickerAppsForSection(apps, section, starredSet), [apps, section, starredSet])
+  const appIntegration = view.kind === 'app' ? integrations.find(integration => integration.key === view.key) : undefined
+  const selectedGroup = view.kind === 'group' ? groups.find(group => group.id === view.id) : undefined
+  const searching = query.trim().length > 0
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STARRED_STORAGE_KEY)
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw)
+        if (Array.isArray(parsed)) setStarredKeys(parsed.filter((key): key is string => typeof key === 'string' && key.length <= 100).slice(0, 200))
+      }
+    } catch {
+      // Starred apps are a convenience preference; an unavailable/corrupt
+      // browser store must never prevent the workflow picker from opening.
+    } finally {
+      setStarredLoaded(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!starredLoaded) return
+    try {
+      window.localStorage.setItem(STARRED_STORAGE_KEY, JSON.stringify(starredKeys))
+    } catch {
+      // The catalog remains usable when browser storage is disabled or full.
+    }
+  }, [starredKeys, starredLoaded])
 
   function add(type: string, dataPatch: Record<string, unknown> = {}) {
     onPick({ type, dataPatch })
     onClose()
   }
 
+  function toggleStar(key: string) {
+    setStarredKeys(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key].slice(-200))
+  }
+
+  function openApp(key: string) {
+    setQuery('')
+    setView({ kind: 'app', key })
+  }
+
   const NodeRow = ({ config }: { config: NodeTypeConfig }) => (
     <button type="button" className={rowClass} onClick={() => add(config.type)}>
-      <span className="h-8 w-8 shrink-0 rounded-md" style={{ backgroundColor: `${config.color}22`, border: `1px solid ${config.color}55` }} aria-hidden />
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ backgroundColor: `${config.color}22`, border: `1px solid ${config.color}55` }}>
+        <Zap className="h-4 w-4" style={{ color: config.color }} aria-hidden />
+      </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-slate-800">{config.label}</span>
+        <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{config.label}</span>
         <span className="block truncate text-xs text-slate-500">{config.description}</span>
       </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
     </button>
   )
+
   const ChoiceRow = ({ choice }: { choice: PickerChoice }) => (
     <button type="button" className={rowClass} onClick={() => add(choice.type, choice.dataPatch)}>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+        <Zap className="h-4 w-4" aria-hidden />
+      </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-slate-800">{choice.label}</span>
+        <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
         <span className="block truncate text-xs text-slate-500">{choice.description}</span>
       </span>
-    </button>
-  )
-  const AppRow = ({ app }: { app: { key: string; name: string; logoUrl: string } }) => (
-    <button type="button" className={rowClass} onClick={() => { setQuery(''); setView({ kind: 'app', key: app.key }) }}>
-      {app.logoUrl ? <img src={app.logoUrl} alt="" className="h-8 w-8 shrink-0 rounded-md object-contain" /> : <span className="h-8 w-8 shrink-0 rounded-md bg-slate-100" aria-hidden />}
-      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{app.name}</span>
-      <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden />
+      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
     </button>
   )
 
-  const searching = query.trim().length > 0
-  const group = view.kind === 'group' ? groups.find(g => g.id === view.id) : undefined
-  const appIntegration = view.kind === 'app' ? integrations.find(i => i.key === view.key) : undefined
-  const title = view.kind === 'home' || searching ? (mode === 'trigger' ? 'What triggers this workflow?' : 'What happens next?') : view.kind === 'app' ? (appIntegration?.name ?? 'App') : (group?.label ?? '')
+  const AppRow = ({ app }: { app: { key: string; name: string; logoUrl: string; triggerCount: number; actionCount: number } }) => (
+    <div className="group flex min-w-0 items-center gap-1 rounded-lg border border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-slate-700 dark:hover:bg-slate-800">
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40" onClick={() => openApp(app.key)}>
+        {app.logoUrl
+          ? <img src={app.logoUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1" />
+          : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-200">{app.name.slice(0, 1).toUpperCase()}</span>}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{app.name}</span>
+          <span className="block text-xs text-slate-500">{mode === 'trigger' ? `${app.triggerCount} trigger${app.triggerCount === 1 ? '' : 's'}` : `${app.actionCount} available action${app.actionCount === 1 ? '' : 's'}`}</span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+      </button>
+      <button
+        type="button"
+        aria-label={starredSet.has(app.key) ? `Remove ${app.name} from starred apps` : `Star ${app.name}`}
+        aria-pressed={starredSet.has(app.key)}
+        onClick={() => toggleStar(app.key)}
+        className="mr-2 rounded-md p-2 text-slate-400 hover:bg-white hover:text-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:bg-slate-700"
+      >
+        <Star className={cn('h-4 w-4', starredSet.has(app.key) && 'fill-amber-400 text-amber-500')} />
+      </button>
+    </div>
+  )
+
+  const title = view.kind === 'app'
+    ? appIntegration?.name ?? 'Application'
+    : view.kind === 'group'
+      ? selectedGroup?.label ?? 'Built-in tools'
+      : searching ? 'Search results' : sections.find(item => item.id === section)?.label ?? 'All apps'
 
   return (
-    <DialogContent className="max-h-[80vh] gap-3 overflow-hidden p-4 sm:max-w-md" data-testid="node-picker">
-      <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-base">
-          {view.kind !== 'home' && !searching && (
-            <button type="button" aria-label="Back" onClick={() => setView({ kind: 'home' })} className="rounded p-1 hover:bg-slate-100"><ArrowLeft className="h-4 w-4" /></button>
-          )}
-          {title}
-        </DialogTitle>
-        <DialogDescription className="sr-only">Search or choose a step to add to the workflow.</DialogDescription>
+    <DialogContent className="flex h-[min(78vh,650px)] w-[min(94vw,880px)] max-w-[880px] flex-col gap-0 overflow-hidden p-0 sm:flex-row" data-testid="node-picker">
+      <DialogHeader className="sr-only">
+        <DialogTitle>Add a workflow step</DialogTitle>
+        <DialogDescription>Browse apps, social media integrations, lead generation tools and built-in workflow steps.</DialogDescription>
       </DialogHeader>
-      <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
-        <Input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="Search steps and apps" aria-label="Search steps and apps" className="pl-8" />
-      </div>
-      <div className="-mx-1 flex max-h-[55vh] flex-col gap-0.5 overflow-y-auto px-1">
-        {searching ? (
-          <>
-            {results.nodes.map(c => <NodeRow key={c.type} config={c} />)}
-            {results.apps.map(a => <AppRow key={a.key} app={a} />)}
-            {results.nodes.length === 0 && results.apps.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Nothing matches that search.</p>}
-          </>
-        ) : view.kind === 'home' ? (
-          groups.map(g => (
-            <button key={g.id} type="button" className={rowClass} onClick={() => setView({ kind: 'group', id: g.id })}>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-slate-800">{g.label}</span>
-                <span className="block truncate text-xs text-slate-500">{g.description}</span>
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden />
+      <aside className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 sm:w-52 sm:flex-col sm:gap-1 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3 dark:border-slate-800 dark:bg-slate-950" aria-label="Application categories">
+        {sections.map(item => {
+          const Icon = item.icon
+          const active = section === item.id && view.kind !== 'app' && view.kind !== 'group' && !searching
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => { setSection(item.id); setView({ kind: 'home' }); setQuery('') }}
+              aria-current={active ? 'page' : undefined}
+              className={cn('flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors sm:w-full', active ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300' : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900')}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="whitespace-nowrap">{item.label}</span>
+              {item.id === 'starred' && starredKeys.length > 0 && <span className="ml-auto hidden rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] sm:inline dark:bg-slate-800">{starredKeys.length}</span>}
             </button>
-          ))
-        ) : view.kind === 'group' && group ? (
-          group.id === 'apps'
-            ? (apps.length ? apps.map(a => <AppRow key={a.key} app={a} />) : <p className="py-6 text-center text-sm text-slate-500">No apps available yet.</p>)
-            : groupNodes(group, mode).map(c => <NodeRow key={c.type} config={c} />)
-        ) : appIntegration ? (
-          appChoices(appIntegration, mode).map(c => <ChoiceRow key={`${c.type}-${c.dataPatch.operation ?? c.dataPatch.event}`} choice={c} />)
-        ) : null}
-      </div>
+          )
+        })}
+      </aside>
+
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
+        <div className="mb-4 flex items-center gap-2">
+          {(view.kind !== 'home' || searching) && (
+            <button type="button" aria-label="Back to app catalog" onClick={() => { setView({ kind: 'home' }); setQuery('') }} className="rounded-md p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+            <p className="text-xs text-slate-500">{mode === 'trigger' ? 'Choose what starts this workflow' : 'Choose an app and an action to add to your workflow'}</p>
+          </div>
+        </div>
+
+        <div className="relative mb-3">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden />
+          <Input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search all apps or modules" aria-label="Search all apps or modules" className="h-10 pl-9" />
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
+          {searching ? (
+            <>
+              {results.apps.map(app => <AppRow key={app.key} app={app} />)}
+              {results.nodes.map(config => <NodeRow key={config.type} config={config} />)}
+              {results.apps.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
+            </>
+          ) : view.kind === 'app' && appIntegration ? (
+            <>
+              <div className="mb-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                {appIntegration.description || `Choose a ${mode === 'trigger' ? 'trigger' : 'module'} for ${appIntegration.name}.`}
+              </div>
+              {appChoices(appIntegration, mode).map(choice => <ChoiceRow key={`${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} />)}
+              {appChoices(appIntegration, mode).length === 0 && (
+                <p className="py-10 text-center text-sm text-slate-500">This app has no registered {mode === 'trigger' ? 'trigger' : 'runnable actions'} available in this workflow position.</p>
+              )}
+            </>
+          ) : view.kind === 'group' && selectedGroup ? (
+            groupNodes(selectedGroup, mode).map(config => <NodeRow key={config.type} config={config} />)
+          ) : section === 'built_in' ? (
+            groups.filter(group => group.id !== 'apps').map(group => (
+              <button key={group.id} type="button" className={rowClass} onClick={() => setView({ kind: 'group', id: group.id })}>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-slate-800 dark:text-slate-100">{group.label}</span>
+                  <span className="block truncate text-xs text-slate-500">{group.description}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </button>
+            ))
+          ) : (
+            <>
+              {visibleApps.map(app => <AppRow key={app.key} app={app} />)}
+              {visibleApps.length === 0 && <p className="py-10 text-center text-sm text-slate-500">{section === 'starred' ? 'Star apps to keep them here for quick access.' : section === 'popular' ? 'No popular apps are available for this workflow position.' : section === 'social' ? 'No social media triggers are registered for this workflow position yet.' : section === 'lead_generation' ? 'No lead-generation triggers are registered for this workflow position yet.' : 'No apps are available for this workflow position.'}</p>}
+            </>
+          )}
+        </div>
+      </section>
     </DialogContent>
   )
 }
