@@ -92,6 +92,85 @@ const instagramConnector: ConnectorDefinition = {
         }
       },
     },
+    create_media_container: {
+      name: 'Create Image Container',
+      description: 'Create an unpublished Instagram image container from a public HTTPS image URL',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const { token, accountId } = instagramAuth(ctx)
+        if (!token) return { data: null, error: 'Instagram (Meta Graph API) access token is required', code: 'AUTH_MISSING', retryable: false }
+        if (!accountId) return { data: null, error: 'instagram_account_id is required', code: 'INVALID_INPUT', retryable: false }
+        const imageUrl = typeof input.image_url === 'string' ? input.image_url.trim() : ''
+        const caption = typeof input.caption === 'string' ? input.caption : ''
+        if (!/^https:\/\//i.test(imageUrl) || imageUrl.length > 2048) return { data: null, error: 'image_url must be a public HTTPS URL no longer than 2048 characters', code: 'INVALID_INPUT', retryable: false }
+        if (caption.length > 2200) return { data: null, error: 'Instagram caption exceeds 2200 characters', code: 'INVALID_INPUT', retryable: false }
+        try {
+          const response = await fetchWithoutRedirects(`https://graph.facebook.com/v21.0/${encodeURIComponent(accountId)}/media`, {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ image_url: imageUrl, ...(caption ? { caption } : {}), access_token: token }).toString(),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data: null, error: ((data as Record<string, unknown>)?.error as Record<string, unknown>)?.message as string || `Instagram API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          const creationId = (data as Record<string, unknown>).id
+          if (typeof creationId !== 'string' || !creationId) return { data: null, error: 'Instagram did not return a media container ID', code: 'PROVIDER_INVALID_RESPONSE', retryable: false }
+          return { data: { creation_id: creationId, status: 'created' } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Instagram media container request failed', code: 'PROVIDER_REQUEST_FAILED', retryable: false }
+        }
+      },
+    },
+    publish_media_container: {
+      name: 'Publish Image Container',
+      description: 'Publish a previously created Instagram media container',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const { token, accountId } = instagramAuth(ctx)
+        if (!token) return { data: null, error: 'Instagram (Meta Graph API) access token is required', code: 'AUTH_MISSING', retryable: false }
+        if (!accountId) return { data: null, error: 'instagram_account_id is required', code: 'INVALID_INPUT', retryable: false }
+        const creationId = typeof input.creation_id === 'string' ? input.creation_id.trim() : ''
+        if (!/^\d{5,40}$/.test(creationId)) return { data: null, error: 'creation_id must be a valid Instagram media container ID', code: 'INVALID_INPUT', retryable: false }
+        try {
+          const response = await fetchWithoutRedirects(`https://graph.facebook.com/v21.0/${encodeURIComponent(accountId)}/media_publish`, {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ creation_id: creationId, access_token: token }).toString(),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data: null, error: ((data as Record<string, unknown>)?.error as Record<string, unknown>)?.message as string || `Instagram API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          const mediaId = (data as Record<string, unknown>).id
+          if (typeof mediaId !== 'string' || !mediaId) return { data: null, error: 'Instagram did not return the published media ID', code: 'PROVIDER_INVALID_RESPONSE', retryable: false }
+          return { data: { id: mediaId, published: true } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Instagram publish request failed', code: 'PROVIDER_REQUEST_FAILED', retryable: false }
+        }
+      },
+    },
+    reply_to_comment: {
+      name: 'Reply to Comment',
+      description: 'Reply to a comment on an Instagram Business post',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const { token } = instagramAuth(ctx)
+        if (!token) return { data: null, error: 'Instagram (Meta Graph API) access token is required', code: 'AUTH_MISSING', retryable: false }
+        const commentId = typeof input.comment_id === 'string' ? input.comment_id.trim() : ''
+        const message = typeof input.message === 'string' ? input.message.trim() : ''
+        if (!/^\d{5,40}$/.test(commentId)) return { data: null, error: 'comment_id must be a valid Instagram comment ID', code: 'INVALID_INPUT', retryable: false }
+        if (!message || message.length > 1000) return { data: null, error: 'message is required and must be no longer than 1000 characters', code: 'INVALID_INPUT', retryable: false }
+        try {
+          const response = await fetchWithoutRedirects(`https://graph.facebook.com/v21.0/${encodeURIComponent(commentId)}/replies`, {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ message, access_token: token }).toString(),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data: null, error: ((data as Record<string, unknown>)?.error as Record<string, unknown>)?.message as string || `Instagram API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'Instagram comment reply failed', code: 'PROVIDER_REQUEST_FAILED', retryable: false }
+        }
+      },
+    },
     get_comments: {
       name: 'Get Comments',
       description: 'List comments on an Instagram media item (max 100 per page)',
