@@ -129,11 +129,13 @@ export function appChoices(integration: Integration, mode: PickerMode): PickerCh
 export interface SearchResults {
   nodes: NodeTypeConfig[]
   apps: PickerApp[]
+  choices: Array<{ appKey: string; appName: string; choice: PickerChoice }>
 }
 
+/** Search core nodes, apps and provider-specific modules. */
 export function searchPicker(query: string, integrations: Integration[], mode: PickerMode): SearchResults {
   const q = query.trim().toLowerCase()
-  if (!q) return { nodes: [], apps: [] }
+  if (!q) return { nodes: [], apps: [], choices: [] }
   const seen = new Set<string>()
   const nodes: NodeTypeConfig[] = []
   for (const category of NODE_CATEGORIES) {
@@ -147,6 +149,25 @@ export function searchPicker(query: string, integrations: Integration[], mode: P
       }
     }
   }
-  const apps = pickerApps(integrations, mode).filter(app => `${app.name} ${app.key}`.toLowerCase().includes(q))
-  return { nodes, apps }
+  const available = new Set(pickerApps(integrations, mode).map(app => app.key))
+  const apps = integrations
+    .filter(integration => available.has(integration.key) && `${integration.name} ${integration.key}`.toLowerCase().includes(q))
+    .map(integration => ({
+      key: integration.key,
+      name: integration.name,
+      logoUrl: integration.logoUrl,
+      triggerCount: appTriggerOptions(integration.key).length,
+      actionCount: (integration.operations ?? []).filter(operation => operation.runtimeAvailable !== false).length,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  const choices = integrations
+    .filter(integration => available.has(integration.key))
+    .flatMap(integration => appChoices(integration, mode)
+      .filter(choice => `${choice.label} ${choice.description} ${String(choice.dataPatch.operation ?? choice.dataPatch.event ?? '')}`.toLowerCase().includes(q))
+      .map(choice => ({
+        appKey: integration.key,
+        appName: integration.name,
+        choice: { ...choice, description: `${integration.name} · ${choice.description}` },
+      })))
+  return { nodes, apps, choices }
 }
