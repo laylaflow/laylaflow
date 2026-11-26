@@ -527,7 +527,27 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     sampleInput: { name: 'Ana Lopez', email: 'ana@x.com', phone: '+15551234567', message: 'I need a quote for 50 licenses of your team plan', source: 'website_form' },
     definition: {
       nodes: [
-        n('webhook', 'webhook_trigger', 0, 100, { label: 'Lead form webhook', method: 'POST', path: 'lead' }),
+        n('webhook', 'webhook_trigger', 0, 100, {
+          label: 'Lead capture form',
+          method: 'POST',
+          path: 'lead',
+          form: {
+            enabled: true,
+            title: 'Talk to our team',
+            description: 'Tell us what you need. We will review your request and get back to you.',
+            successMessage: 'Thanks for reaching out. Your enquiry has been received.',
+            fields: [
+              { name: 'name', label: 'Full name', type: 'text', required: true },
+              { name: 'email', label: 'Work email', type: 'email', required: true },
+              { name: 'phone', label: 'Phone number (include country code)', type: 'tel', required: false },
+              { name: 'company', label: 'Company', type: 'text', required: false },
+              { name: 'service', label: 'What are you interested in?', type: 'text', required: true },
+              { name: 'budget', label: 'Estimated budget', type: 'text', required: false },
+              { name: 'timeline', label: 'When do you plan to start?', type: 'select', required: true, options: ['Immediately', 'Within 30 days', 'In 1–3 months', 'Just researching'] },
+              { name: 'message', label: 'Tell us a little more', type: 'textarea', required: true },
+            ],
+          },
+        }),
         n('ai', 'ai_agent', 250, 100, { label: 'Extract intent + details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales assistant. Read the incoming lead and reply with ONLY JSON: {"intent": "high" | "general", "name": string, "budget": string, "service": string, "reply": string}. The reply should be a warm 1-2 sentence message acknowledging their request. For high-intent leads (specific pricing, ready to buy, named a product) set intent to "high"; otherwise "general".', userMessage: 'Lead:\n{{ webhook.trigger }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
         n('parse', 'mapper', 500, 100, { label: 'Read AI output', input: aiJson('ai'), mapping: '{"intent": "intent", "name": "name", "budget": "budget", "service": "service", "reply": "reply"}' }),
         n('router', 'router', 750, 100, { label: 'Route by intent', expression: labelIn(`String($["parse"].result.intent)`, ['high', 'general'], 'general'), defaultRoute: 'general', routes: 'high,general' }),
