@@ -35,7 +35,8 @@ const FLOOR_COLUMNS = 12
 const MAX_FLOOR_ROWS = 20
 
 function point(x: number, y: number, rows: number): [number, number] {
-  return [480 + (x - y) * TILE_WIDTH / 2, 112 + (x + y) * TILE_HEIGHT / 2 + Math.max(0, rows - 5) * 7]
+  const offsetX = 480 + (rows - FLOOR_COLUMNS) * TILE_WIDTH / 4
+  return [offsetX + (x - y) * TILE_WIDTH / 2, 90 + (x + y) * TILE_HEIGHT / 2]
 }
 
 function polygon(points: Array<[number, number]>): string {
@@ -56,6 +57,11 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
   const backRight = point(FLOOR_COLUMNS, 0, rows)
   const frontLeft = point(0, rows, rows)
   const frontRight = point(FLOOR_COLUMNS, rows, rows)
+  const collabLabel = point(1.8, 1.1, rows)
+  const operationsLabel = point(5.8, 1.1, rows)
+  const studioLabel = point(10, 1.1, rows)
+  const huddleLabel = point(6, rows - .9, rows)
+  const sceneHeight = Math.max(460, 160 + (FLOOR_COLUMNS + rows) * TILE_HEIGHT / 2 + 100)
 
   return (
     <div data-testid="office-isometric-floor" className="relative overflow-hidden rounded-[28px] border border-violet-200/15 bg-[radial-gradient(ellipse_at_50%_0%,rgba(99,102,241,.22),transparent_58%),linear-gradient(145deg,#15162b,#101827_60%,#111c2b)] p-3 shadow-[0_28px_80px_rgba(0,0,0,.35)] sm:p-5">
@@ -67,15 +73,14 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
         <span className="flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Online / active</span>
         <span className="flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-slate-500" /> Idle</span>
       </div>
-      <svg viewBox="0 0 960 680" role="group" aria-label="Interactive isometric LaylaFlow virtual office floor" className="mt-12 block h-auto w-full min-w-[580px]">
+      <svg viewBox={`0 0 960 ${sceneHeight}`} role="group" aria-label="Interactive isometric LaylaFlow virtual office floor" className="mt-12 block h-auto w-full">
         <defs>
           <linearGradient id="officeFloorTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#293451"/><stop offset="100%" stopColor="#151d31"/></linearGradient>
-          <linearGradient id="officeDeskTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#c4b5fd"/><stop offset="100%" stopColor="#7566ba"/></linearGradient>
           <linearGradient id="officeGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#93c5fd" stopOpacity=".36"/><stop offset="100%" stopColor="#60a5fa" stopOpacity=".06"/></linearGradient>
           <filter id="officeShadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
         </defs>
 
-        <ellipse cx="480" cy="465" rx="385" ry="110" fill="#050816" opacity=".48" filter="url(#officeShadow)" />
+        <ellipse cx={480} cy={90 + (FLOOR_COLUMNS + rows) * TILE_HEIGHT / 4 + 28} rx={Math.min(420, 260 + rows * 6)} ry={Math.min(145, 70 + rows * 3)} fill="#050816" opacity=".48" filter="url(#officeShadow)" />
         <polygon points={polygon(floor)} fill="url(#officeFloorTop)" stroke="#8190ba" strokeOpacity=".45" strokeWidth="2" />
         <polygon points={polygon([frontLeft, frontRight, [frontRight[0], frontRight[1] + 25], [frontLeft[0], frontLeft[1] + 25]])} fill="#10182a" stroke="#566487" strokeOpacity=".55" />
         <polygon points={polygon([backLeft, backRight, [backRight[0], backRight[1] + 16], [backLeft[0], backLeft[1] + 16]])} fill="#293653" opacity=".9" />
@@ -87,9 +92,9 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
           <polygon points={polygon([point(0.4, 0.4, rows), point(3.2, 0.4, rows), point(3.2, 1.8, rows), point(0.4, 1.8, rows)])} fill="#8b5cf6" fillOpacity=".08" stroke="#a78bfa" strokeOpacity=".35" />
           <polygon points={polygon([point(4.1, 0.4, rows), point(7.5, 0.4, rows), point(7.5, 1.8, rows), point(4.1, 1.8, rows)])} fill="#38bdf8" fillOpacity=".07" stroke="#7dd3fc" strokeOpacity=".3" />
           <polygon points={polygon([point(8.4, 0.4, rows), point(11.6, 0.4, rows), point(11.6, 1.8, rows), point(8.4, 1.8, rows)])} fill="#34d399" fillOpacity=".06" stroke="#6ee7b7" strokeOpacity=".3" />
-          <text x="310" y="185" fill="#c4b5fd" fontSize="10" letterSpacing="2" textAnchor="middle">COLLABORATION</text>
-          <text x="480" y="185" fill="#7dd3fc" fontSize="10" letterSpacing="2" textAnchor="middle">OPERATIONS</text>
-          <text x="690" y="185" fill="#6ee7b7" fontSize="10" letterSpacing="2" textAnchor="middle">STUDIO</text>
+          <text x={collabLabel[0]} y={collabLabel[1] + 7} fill="#c4b5fd" fontSize="10" letterSpacing="2" textAnchor="middle">COLLABORATION</text>
+          <text x={operationsLabel[0]} y={operationsLabel[1] + 7} fill="#7dd3fc" fontSize="10" letterSpacing="2" textAnchor="middle">OPERATIONS</text>
+          <text x={studioLabel[0]} y={studioLabel[1] + 7} fill="#6ee7b7" fontSize="10" letterSpacing="2" textAnchor="middle">STUDIO</text>
         </g>
 
         <g aria-hidden>
@@ -142,7 +147,7 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
         })}
         <g aria-hidden>
           <polygon points={polygon([point(4.5, rows - 1.6, rows), point(7.5, rows - 1.6, rows), point(7.5, rows - .4, rows), point(4.5, rows - .4, rows)])} fill="#0ea5e9" fillOpacity=".08" stroke="#7dd3fc" strokeOpacity=".45" strokeDasharray="4 4" />
-          <text x="480" y="535" textAnchor="middle" fill="#7dd3fc" fontSize="9" letterSpacing="2">TEAM HUDDLE</text>
+          <text x={huddleLabel[0]} y={huddleLabel[1] + 4} textAnchor="middle" fill="#7dd3fc" fontSize="9" letterSpacing="2">TEAM HUDDLE</text>
         </g>
       </svg>
       <div className="absolute bottom-4 left-5 right-5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
