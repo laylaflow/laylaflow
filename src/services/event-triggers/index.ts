@@ -32,6 +32,7 @@ import { mailchimpEventTriggerProvider } from './providers/mailchimp'
 import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
+import { instagramEventTriggerProvider } from './providers/instagram'
 import { boxEventTriggerProvider } from './providers/box'
 import { todoistEventTriggerProvider } from './providers/todoist'
 import { basecampEventTriggerProvider } from './providers/basecamp'
@@ -99,6 +100,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   klaviyo: klaviyoEventTriggerProvider,
   convertkit: convertkitEventTriggerProvider,
   intercom: intercomEventTriggerProvider,
+  instagram: instagramEventTriggerProvider,
   box: boxEventTriggerProvider,
   todoist: todoistEventTriggerProvider,
   basecamp: basecampEventTriggerProvider,
@@ -336,6 +338,11 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'instagram') {
+    // Instagram watches the Business Account's 10 most recent posts; no extra config required.
+    return warnings
+  }
+
   if (integration === 'intercom') {
     // Intercom polls all conversations the credential can see; no extra config required.
     return warnings
@@ -558,6 +565,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'klaviyo') return {}
   if (integration === 'convertkit') return {}
   if (integration === 'intercom') return {}
+  if (integration === 'instagram') return {}
   if (integration === 'box') return { folderId: '0' }
   if (integration === 'todoist') return { projectId: '' }
   if (integration === 'basecamp') return { accountId: '', projectId: '', todolistId: '' }

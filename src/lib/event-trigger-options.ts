@@ -24,6 +24,7 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'klaviyo', label: 'Klaviyo — new profile', event: 'new_profile', defaultConfig: {} },
   { id: 'convertkit', label: 'ConvertKit — new subscriber', event: 'new_subscriber', defaultConfig: {} },
   { id: 'intercom', label: 'Intercom — new conversation', event: 'new_conversation', defaultConfig: {} },
+  { id: 'instagram', label: 'Instagram — new comment on a recent post', event: 'new_comment', defaultConfig: {} },
   { id: 'box', label: 'Box — new file in folder', event: 'new_file', defaultConfig: { folderId: '0' } },
   { id: 'todoist', label: 'Todoist — new task', event: 'new_task', defaultConfig: { projectId: '' } },
   { id: 'basecamp', label: 'Basecamp — new to-do', event: 'new_todo', defaultConfig: { accountId: '', projectId: '', todolistId: '' } },
