@@ -521,8 +521,8 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   // #1 — Website Form to Instant WhatsApp & Email Lead Reply
   {
     id: 'instant-lead-responder-whatsapp',
-    name: 'Instant lead reply (WhatsApp + Email)',
-    description: 'Website form or Facebook Lead Ad webhook → AI extracts name, budget and service → routes high-intent leads to WhatsApp + email within 30 seconds, logs to your Leads sheet.',
+    name: 'Lead capture & AI qualification',
+    description: 'A public website lead form or external lead webhook → AI qualifies intent → high-intent replies wait for approval before WhatsApp and email; general enquiries wait for approval before logging. Both routes are recorded in your Leads sheet.',
     category: 'Sales',
     sampleInput: { name: 'Ana Lopez', email: 'ana@x.com', phone: '+15551234567', company: 'Acme Ltd', service: 'Team plan', budget: '5000 USD', timeline: 'Within 30 days', message: 'I need a quote for 50 licenses of your team plan', source: 'website_form' },
     definition: {
@@ -551,9 +551,9 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         n('ai', 'ai_agent', 250, 100, { label: 'Extract intent + details', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a sales assistant. Read the incoming lead and reply with ONLY JSON: {"intent": "high" | "general", "name": string, "budget": string, "service": string, "reply": string}. Use only facts supplied in the lead; never invent pricing, availability or commitments. The reply should be a warm 1-2 sentence message acknowledging their request and asking a clear question if key details are missing. For high-intent leads (specific pricing, ready to buy, named a product) set intent to "high"; otherwise "general".', userMessage: 'Lead:\n{{ webhook.trigger }}', maxTokens: 300, temperature: 0.3, credentialId: '' }),
         n('parse', 'mapper', 500, 100, { label: 'Read AI output', input: aiJson('ai'), mapping: '{"intent": "intent", "name": "name", "budget": "budget", "service": "service", "reply": "reply"}' }),
         n('router', 'router', 750, 100, { label: 'Route by intent', expression: labelIn(`String($["parse"].result.intent)`, ['high', 'general'], 'general'), defaultRoute: 'general', routes: 'high,general' }),
-        n('approval-high', 'human_approval', 1000, 0, { label: 'Approve high-intent reply', message: 'High-intent lead from {{ webhook.trigger.name }} ({{ webhook.trigger.email }}).\n\nService: {{ parse.result.service }}\nBudget: {{ parse.result.budget }}\n\nAI reply: {{ parse.result.reply }}', expiresInMinutes: 60 }),
-        n('whatsapp', 'whatsapp_message', 1250, 0, { label: 'Send WhatsApp reply', to: '{{ webhook.trigger.phone }}', from: '', body: 'Hi {{ parse.result.name }}! {{ parse.result.reply }}', credentialId: '' }),
-        n('email', 'gmail_send', 1250, 150, { label: 'Send email reply', to: '{{ webhook.trigger.email }}', subject: 'Re: Your enquiry about {{ parse.result.service }}', body: 'Hi {{ parse.result.name }},\n\n{{ parse.result.reply }}\n\nBest regards,\nThe Team', credentialId: '' }),
+        n('approval-high', 'human_approval', 1000, 0, { label: 'Approve high-intent reply', message: 'High-intent lead from {{ webhook.trigger.name }} at {{ webhook.trigger.company }} ({{ webhook.trigger.email }}).\n\nService: {{ parse.result.service }}\nBudget: {{ parse.result.budget }}\n\nAI reply: {{ parse.result.reply }}', expiresInMinutes: 60 }),
+        n('whatsapp', 'whatsapp_message', 1250, 0, { label: 'Send WhatsApp reply', to: '{{ webhook.trigger.phone }}', from: '', body: 'Hi {{ webhook.trigger.name }}! {{ parse.result.reply }}', credentialId: '' }),
+        n('email', 'gmail_send', 1250, 150, { label: 'Send email reply', to: '{{ webhook.trigger.email }}', subject: 'Re: Your enquiry about {{ parse.result.service }}', body: 'Hi {{ webhook.trigger.name }},\n\n{{ parse.result.reply }}\n\nBest regards,\nThe Team', credentialId: '' }),
         sheetAppend('log', 1500, 0, 'Log high-intent lead in sheet', 'Leads!A:I', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.company }}', '{{ parse.result.service }}', '{{ parse.result.budget }}', '{{ webhook.trigger.timeline }}', '{{ parse.result.intent }}', 'Contacted']),
         sheetAppend('log-general', 1250, 350, 'Log general lead in sheet', 'Leads!A:I', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.company }}', '{{ webhook.trigger.service }}', '{{ webhook.trigger.budget }}', '{{ webhook.trigger.timeline }}', 'general', 'Needs follow-up']),
         n('set-general', 'set_variable', 1000, 250, { label: 'Mark as general', variableName: 'lead_status', value: 'general_follow_up' }),
