@@ -59,7 +59,8 @@ const facebookPagesConnector: ConnectorDefinition = {
       async execute(ctx, input) {
         const pageId = pageIdFrom(ctx, input)
         if (!pageId) return { data: null, error: 'page_id is required (or configure it on the credential)', code: 'INVALID_INPUT', retryable: false }
-        return graphRequest(ctx, pageId, 'GET', { fields: 'id,name,category,about,fan_count,link' })
+        const result = await graphRequest(ctx, pageId, 'GET', { fields: 'id,name,category,about,fan_count,link' })
+        return result.error ? result : { data: { page: result.data } }
       },
     },
     list_posts: {
@@ -69,10 +70,13 @@ const facebookPagesConnector: ConnectorDefinition = {
         const pageId = pageIdFrom(ctx, input)
         if (!pageId) return { data: null, error: 'page_id is required (or configure it on the credential)', code: 'INVALID_INPUT', retryable: false }
         const limit = clampPageSize(input.limit, { fallback: 25, max: 100 })
-        return graphRequest(ctx, `${pageId}/posts`, 'GET', {
+        const result = await graphRequest(ctx, `${pageId}/posts`, 'GET', {
           fields: 'id,message,created_time,permalink_url,attachments',
           limit: String(limit),
         })
+        if (result.error) return result
+        const body = result.data as Record<string, unknown>
+        return { data: { posts: Array.isArray(body.data) ? body.data : [], paging: body.paging ?? null } }
       },
     },
     get_post: {
@@ -81,7 +85,8 @@ const facebookPagesConnector: ConnectorDefinition = {
       async execute(ctx, input) {
         const postId = String(input.post_id || '').trim()
         if (!postId) return { data: null, error: 'post_id is required', code: 'INVALID_INPUT', retryable: false }
-        return graphRequest(ctx, postId, 'GET', { fields: 'id,message,created_time,permalink_url,attachments,shares' })
+        const result = await graphRequest(ctx, postId, 'GET', { fields: 'id,message,created_time,permalink_url,attachments,shares' })
+        return result.error ? result : { data: { post: result.data } }
       },
     },
     create_post: {
@@ -95,7 +100,10 @@ const facebookPagesConnector: ConnectorDefinition = {
         if (!message) return { data: null, error: 'message is required', code: 'INVALID_INPUT', retryable: false }
         if (message.length > 63206) return { data: null, error: 'message exceeds Facebook Page post length limit', code: 'INVALID_INPUT', retryable: false }
         if (link && (!/^https:\/\//i.test(link) || link.length > 2048)) return { data: null, error: 'link must be a valid HTTPS URL no longer than 2048 characters', code: 'INVALID_INPUT', retryable: false }
-        return graphRequest(ctx, `${pageId}/feed`, 'POST', { message, ...(link ? { link } : {}) })
+        const result = await graphRequest(ctx, `${pageId}/feed`, 'POST', { message, ...(link ? { link } : {}) })
+        if (result.error) return result
+        const body = result.data as Record<string, unknown>
+        return { data: { id: body.id, post: body } }
       },
     },
     list_comments: {
@@ -105,10 +113,13 @@ const facebookPagesConnector: ConnectorDefinition = {
         const postId = String(input.post_id || '').trim()
         if (!postId) return { data: null, error: 'post_id is required', code: 'INVALID_INPUT', retryable: false }
         const limit = clampPageSize(input.limit, { fallback: 25, max: 100 })
-        return graphRequest(ctx, `${postId}/comments`, 'GET', {
+        const result = await graphRequest(ctx, `${postId}/comments`, 'GET', {
           fields: 'id,message,from,created_time,like_count',
           limit: String(limit),
         })
+        if (result.error) return result
+        const body = result.data as Record<string, unknown>
+        return { data: { comments: Array.isArray(body.data) ? body.data : [], paging: body.paging ?? null } }
       },
     },
     reply_to_comment: {
@@ -120,7 +131,10 @@ const facebookPagesConnector: ConnectorDefinition = {
         if (!commentId) return { data: null, error: 'comment_id is required', code: 'INVALID_INPUT', retryable: false }
         if (!message) return { data: null, error: 'message is required', code: 'INVALID_INPUT', retryable: false }
         if (message.length > 8000) return { data: null, error: 'reply exceeds Facebook comment length limit', code: 'INVALID_INPUT', retryable: false }
-        return graphRequest(ctx, `${commentId}/comments`, 'POST', { message })
+        const result = await graphRequest(ctx, `${commentId}/comments`, 'POST', { message })
+        if (result.error) return result
+        const body = result.data as Record<string, unknown>
+        return { data: { id: body.id, comment: body } }
       },
     },
   },
