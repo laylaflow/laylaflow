@@ -46,6 +46,13 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).toContain('office-agent-provider-trace')
   })
 
+  it('shows lease timing and prevents misleading automatic-replay messaging for unknown provider outcomes', () => {
+    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    expect(source).toContain('node.leaseExpiresAt ? new Date(node.leaseExpiresAt).toLocaleTimeString()')
+    expect(source).toContain("node.state === 'provider_outcome_unknown'")
+    expect(source).toContain('fenced from automatic replay to avoid duplicate side effects')
+  })
+
   it('cancels only through the existing durable orchestration cancellation endpoint', () => {
     const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
     expect(source).toContain('api.delete<{ runId: string; cancellationRequested: boolean }>')
