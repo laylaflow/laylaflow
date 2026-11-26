@@ -500,8 +500,10 @@ describe('public lead capture workflow template', () => {
       'name', 'email', 'phone', 'company', 'service', 'budget', 'timeline', 'message',
     ])
     expect(form?.fields.find(field => field.name === 'email')?.type).toBe('email')
+    expect(form?.fields.find(field => field.name === 'phone')?.required).toBe(true)
     expect(form?.fields.find(field => field.name === 'timeline')?.options).toEqual([
       'Immediately', 'Within 30 days', 'In 1–3 months', 'Just researching',
     ])
-  })
+
+    expect(template!.definition.edges.some(edge => edge.source === 'approval-general' && edge.target === 'log-general')).toBe(true)  })
 })
