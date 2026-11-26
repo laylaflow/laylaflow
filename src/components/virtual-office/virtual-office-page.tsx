@@ -91,6 +91,7 @@ export default function VirtualOfficePage() {
   const [agentTreeError, setAgentTreeError] = useState<string | null>(null)
   const [cancellingAgentRunId, setCancellingAgentRunId] = useState<string | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
+  const agentRefreshGeneration = useRef(0)
 
   const refresh = useCallback(async () => {
     const result = await api.get<OfficeResponse>('/api/v1/virtual-office')
@@ -124,11 +125,13 @@ export default function VirtualOfficePage() {
   const refreshAgentOrchestration = useCallback(async () => {
     const runId = selectedAgentDesk?.agentRunId
     if (!runId) {
+      agentRefreshGeneration.current += 1
       setAgentOrchestration([])
       setAgentTree(null)
       setAgentTaskBoard(null)
       return
     }
+    const generation = ++agentRefreshGeneration.current
     setAgentOrchestrationLoading(true)
     setAgentOrchestrationError(null)
     setAgentTreeError(null)
@@ -137,6 +140,7 @@ export default function VirtualOfficePage() {
       api.get<AgentTree>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/tree`),
       api.get<AgentTaskBoard>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/board`),
     ])
+    if (generation !== agentRefreshGeneration.current) return
     if (orchestrationResult.status === 'fulfilled' && orchestrationResult.value.success) {
       setAgentOrchestration((orchestrationResult.value.data || []).filter(node => node.rootRunId === runId || node.runId === runId))
       setAgentOrchestrationError(null)
@@ -180,7 +184,7 @@ export default function VirtualOfficePage() {
     if (!selectedAgentDesk?.agentRunId) { setAgentOrchestration([]); setAgentOrchestrationError(null); setAgentTree(null); setAgentTaskBoard(null); setAgentTreeError(null); return }
     void refreshAgentOrchestration()
     const timer = window.setInterval(() => void refreshAgentOrchestration(), selectedAgentDesk.status === 'active' ? 5000 : 15000)
-    return () => window.clearInterval(timer)
+    return () => { window.clearInterval(timer); agentRefreshGeneration.current += 1 }
   }, [selectedAgentDesk?.agentRunId, selectedAgentDesk?.status, refreshAgentOrchestration])
 
   const presenceByUser = useMemo(() => new Map(presence.map(member => [member.userId, member])), [presence])
