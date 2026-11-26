@@ -33,6 +33,7 @@ import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
 import { instagramEventTriggerProvider } from './providers/instagram'
+import { facebookLeadAdsEventTriggerProvider } from './providers/facebook-lead-ads'
 import { boxEventTriggerProvider } from './providers/box'
 import { todoistEventTriggerProvider } from './providers/todoist'
 import { basecampEventTriggerProvider } from './providers/basecamp'
@@ -101,6 +102,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   convertkit: convertkitEventTriggerProvider,
   intercom: intercomEventTriggerProvider,
   instagram: instagramEventTriggerProvider,
+  facebook_lead_ads: facebookLeadAdsEventTriggerProvider,
   box: boxEventTriggerProvider,
   todoist: todoistEventTriggerProvider,
   basecamp: basecampEventTriggerProvider,
@@ -343,6 +345,14 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'facebook_lead_ads') {
+    const formId = data.formId
+    if (typeof formId !== 'string' || !/^\\d{5,30}$/.test(formId.trim())) {
+      warnings.push('Facebook Lead Ads trigger needs a numeric lead form ID.')
+    }
+    return warnings
+  }
+
   if (integration === 'intercom') {
     // Intercom polls all conversations the credential can see; no extra config required.
     return warnings
@@ -566,6 +576,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'convertkit') return {}
   if (integration === 'intercom') return {}
   if (integration === 'instagram') return {}
+  if (integration === 'facebook_lead_ads') return { formId: '' }
   if (integration === 'box') return { folderId: '0' }
   if (integration === 'todoist') return { projectId: '' }
   if (integration === 'basecamp') return { accountId: '', projectId: '', todolistId: '' }
