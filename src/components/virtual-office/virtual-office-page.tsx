@@ -41,6 +41,25 @@ type AgentOrchestrationSummary = {
   lastErrorCode: string | null; createdAt: string; updatedAt: string
   finishedAt: string | null; canCancel: boolean
 }
+type AgentTreeNode = {
+  runId: string; parentRunId: string | null; depth: number
+  status: 'running' | 'completed' | 'failed' | 'refused'
+  provider: string; model: string; toolCalls: number; totalTokens: number
+  startedAt: string; finishedAt: string | null; childRunIds: string[]
+}
+type AgentTree = {
+  rootRunId: string; root: AgentTreeNode; children: AgentTreeNode[]
+  summary: { totalAgents: number; running: number; completed: number; failed: number; totalToolCalls: number; totalTokens: number }
+}
+type AgentBoardTask = {
+  seq: number; title: string; details: string | null
+  status: 'todo' | 'in_progress' | 'done' | 'blocked'
+  creatorRunId: string; ownerRunId: string | null; result: string | null
+}
+type AgentTaskBoard = {
+  rootRunId: string; tasks: AgentBoardTask[]
+  summary: { total: number; todo: number; inProgress: number; done: number; blocked: number }
+}
 
 /** A desk being dragged with a mouse, finger or pen. */
 type DragState = { deskId: string; pointerId: number; startX: number; startY: number; dx: number; dy: number; target: OfficeCell }
@@ -67,6 +86,9 @@ export default function VirtualOfficePage() {
   const [agentOrchestration, setAgentOrchestration] = useState<AgentOrchestrationSummary[]>([])
   const [agentOrchestrationLoading, setAgentOrchestrationLoading] = useState(false)
   const [agentOrchestrationError, setAgentOrchestrationError] = useState<string | null>(null)
+  const [agentTree, setAgentTree] = useState<AgentTree | null>(null)
+  const [agentTaskBoard, setAgentTaskBoard] = useState<AgentTaskBoard | null>(null)
+  const [agentTreeError, setAgentTreeError] = useState<string | null>(null)
   const [cancellingAgentRunId, setCancellingAgentRunId] = useState<string | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
 
@@ -100,18 +122,41 @@ export default function VirtualOfficePage() {
   const onRemoteUpdate = useCallback(() => { void refresh().catch(() => {}) }, [refresh])
 
   const refreshAgentOrchestration = useCallback(async () => {
-    if (!selectedAgentDesk?.agentRunId) { setAgentOrchestration([]); return }
+    const runId = selectedAgentDesk?.agentRunId
+    if (!runId) {
+      setAgentOrchestration([])
+      setAgentTree(null)
+      setAgentTaskBoard(null)
+      return
+    }
     setAgentOrchestrationLoading(true)
     setAgentOrchestrationError(null)
-    try {
-      const result = await api.get<AgentOrchestrationSummary[]>('/api/v1/ai/agent/orchestration')
-      if (!result.success) throw new Error(result.error)
-      setAgentOrchestration((result.data || []).filter(node => node.rootRunId === selectedAgentDesk.agentRunId || node.runId === selectedAgentDesk.agentRunId))
-    } catch (error) {
-      setAgentOrchestrationError(error instanceof Error ? error.message : 'Could not load execution state')
-    } finally {
-      setAgentOrchestrationLoading(false)
+    setAgentTreeError(null)
+    const [orchestrationResult, treeResult, boardResult] = await Promise.allSettled([
+      api.get<AgentOrchestrationSummary[]>('/api/v1/ai/agent/orchestration'),
+      api.get<AgentTree>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/tree`),
+      api.get<AgentTaskBoard>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/board`),
+    ])
+    if (orchestrationResult.status === 'fulfilled' && orchestrationResult.value.success) {
+      setAgentOrchestration((orchestrationResult.value.data || []).filter(node => node.rootRunId === runId || node.runId === runId))
+      setAgentOrchestrationError(null)
+    } else {
+      setAgentOrchestration([])
+      setAgentOrchestrationError(orchestrationResult.status === 'rejected' ? 'Execution controls are unavailable to this account.' : orchestrationResult.value.success ? null : orchestrationResult.value.error)
     }
+    if (treeResult.status === 'fulfilled' && treeResult.value.success && treeResult.value.data) {
+      setAgentTree(treeResult.value.data)
+      setAgentTreeError(null)
+    } else {
+      setAgentTree(null)
+      setAgentTreeError('The delegation tree is not available for this run.')
+    }
+    if (boardResult.status === 'fulfilled' && boardResult.value.success && boardResult.value.data) {
+      setAgentTaskBoard(boardResult.value.data)
+    } else {
+      setAgentTaskBoard(null)
+    }
+    setAgentOrchestrationLoading(false)
   }, [selectedAgentDesk?.agentRunId])
 
   const cancelAgentOrchestration = useCallback(async (runId: string) => {
@@ -132,11 +177,11 @@ export default function VirtualOfficePage() {
   const { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate } =
     useCanvasSocket({ officeId: office?.id || null, onDeskUpdate: onRemoteUpdate })
   useEffect(() => {
-    if (!selectedAgentDesk?.agentRunId) { setAgentOrchestration([]); setAgentOrchestrationError(null); return }
+    if (!selectedAgentDesk?.agentRunId) { setAgentOrchestration([]); setAgentOrchestrationError(null); setAgentTree(null); setAgentTaskBoard(null); setAgentTreeError(null); return }
     void refreshAgentOrchestration()
-    const timer = window.setInterval(() => void refreshAgentOrchestration(), 5000)
+    const timer = window.setInterval(() => void refreshAgentOrchestration(), selectedAgentDesk.status === 'active' ? 5000 : 15000)
     return () => window.clearInterval(timer)
-  }, [selectedAgentDesk?.agentRunId, refreshAgentOrchestration])
+  }, [selectedAgentDesk?.agentRunId, selectedAgentDesk?.status, refreshAgentOrchestration])
 
   const presenceByUser = useMemo(() => new Map(presence.map(member => [member.userId, member])), [presence])
   const selectedHumanPresence = selectedHumanDesk ? (presenceByUser.get(selectedHumanDesk.userId)?.status || (selectedHumanDesk.userId === user?.id ? status : 'offline')) : 'offline'
@@ -352,6 +397,35 @@ export default function VirtualOfficePage() {
                     </li>)}
                   </ol>}
                 {agentOrchestration.length > 20 && <p className="mt-2 text-[9px] text-slate-500">Showing 20 of {agentOrchestration.length} execution records.</p>}
+              </div>
+
+              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Delegation tree</p><span className="text-[9px] text-slate-500">{agentTree ? `${agentTree.summary.totalAgents} agents` : '—'}</span></div>
+                {agentTreeError ? <p role="status" className="text-[10px] text-slate-400">{agentTreeError}</p> : agentTree ? <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-300/15 bg-violet-300/5 p-2">
+                    <span className="text-[10px] font-medium text-violet-100">{agentTree.root.model || selectedAgentDesk.model} · Root agent</span>
+                    <span className="text-[9px] text-emerald-300">{agentTree.root.status}</span>
+                  </div>
+                  {agentTree.children.map(node => <div key={node.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[.03] p-2" style={{ marginLeft: Math.min(node.depth, 2) * 12 }}>
+                    <span className="min-w-0 text-[10px] text-slate-200">{node.model || 'Sub-agent'} <span className="text-slate-500">· {node.provider}</span></span>
+                    <span className={node.status === 'completed' ? 'text-[9px] text-emerald-300' : node.status === 'failed' || node.status === 'refused' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{node.status}</span>
+                    <span className="w-full text-[9px] text-slate-500">{node.toolCalls} tools · {node.totalTokens.toLocaleString()} tokens</span>
+                  </div>)}
+                  <div className="grid grid-cols-3 gap-1 text-center text-[9px] text-slate-400">
+                    <span className="rounded bg-white/5 p-1.5">{agentTree.summary.running} running</span><span className="rounded bg-white/5 p-1.5">{agentTree.summary.completed} done</span><span className="rounded bg-white/5 p-1.5">{agentTree.summary.failed} failed</span>
+                  </div>
+                </div> : <p className="text-[10px] text-slate-400">{agentOrchestrationLoading ? 'Loading delegation data…' : 'No delegation tree recorded.'}</p>}
+              </div>
+              <div className="mt-3 rounded-xl border border-white/5 bg-black/15 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Shared task board</p><span className="text-[9px] text-slate-500">{agentTaskBoard ? `${agentTaskBoard.summary.done}/${agentTaskBoard.summary.total} done` : '—'}</span></div>
+                {agentTaskBoard?.tasks.length ? <div className="space-y-2">
+                  {agentTaskBoard.tasks.slice(0, 8).map(task => <div key={task.seq} className="rounded-lg border border-white/5 bg-white/[.03] p-2">
+                    <div className="flex items-start justify-between gap-2"><span className="text-[10px] font-medium text-slate-200">{task.seq}. {task.title}</span><span className={task.status === 'done' ? 'shrink-0 text-[9px] text-emerald-300' : task.status === 'blocked' ? 'shrink-0 text-[9px] text-rose-300' : 'shrink-0 text-[9px] text-amber-200'}>{task.status.replaceAll('_', ' ')}</span></div>
+                    {task.details && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-400">{task.details}</p>}
+                    {task.result && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-500">{task.result}</p>}
+                  </div>)}
+                  {agentTaskBoard.tasks.length > 8 && <p className="text-[9px] text-slate-500">Showing 8 of {agentTaskBoard.tasks.length} tasks.</p>}
+                </div> : <p className="text-[10px] text-slate-400">No shared tasks recorded for this run.</p>}
               </div>
               <button type="button" onClick={() => navigate('agent-playground')} className="mt-4 w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400">Open Agent Playground</button>
             </aside>}
