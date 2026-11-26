@@ -103,6 +103,8 @@ interface AppState {
 
   // Integrations (still loaded from the connector-sdk manifest — not user data)
   integrations: Integration[]
+  /** 'error' keeps the failure visible so the app directory can offer a retry. */
+  integrationsStatus: 'idle' | 'loading' | 'ready' | 'error'
   fetchIntegrations: () => Promise<void>
 
   // Credentials
@@ -806,13 +808,20 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // Integrations (loaded from the connector-sdk manifest)
   integrations: [],
+  integrationsStatus: 'idle',
   fetchIntegrations: async () => {
+    set({ integrationsStatus: 'loading' })
     try {
       const res = await api.get<Integration[]>('/api/v1/integrations')
       if (res.success && res.data) {
-        set({ integrations: res.data })
+        set({ integrations: res.data, integrationsStatus: 'ready' })
+      } else {
+        set({ integrationsStatus: 'error' })
       }
-    } catch { /* non-critical */ }
+    } catch (error) {
+      console.error('Failed to load the app catalogue', error)
+      set({ integrationsStatus: 'error' })
+    }
   },
 
   // Credentials

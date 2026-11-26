@@ -7,15 +7,15 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowLeft, ChevronRight, Search, Star, Grid2X2, Sparkles,
-  Share2, Target, Wrench, Zap,
+  ArrowLeft, ChevronRight, Search, Star, Grid2X2, Sparkles, Share2, Target, Wrench, Zap,
+  MessageSquare, Users, Megaphone, ListChecks, Database, Code2, RefreshCw, AlertCircle,
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/lib/store'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import {
-  appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, searchPicker,
+  PICKER_CATEGORIES, appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, searchPicker,
   type PickerChoice, type PickerGroupId, type PickerMode, type PickerSectionId,
 } from '@/lib/node-picker'
 import type { Integration, NodeTypeConfig } from '@/lib/types'
@@ -25,13 +25,15 @@ type View = { kind: 'home' } | { kind: 'group'; id: PickerGroupId } | { kind: 'a
 
 const STARRED_STORAGE_KEY = 'laylaflow:node-picker:starred:v1'
 const rowClass = 'flex w-full min-w-0 items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:border-slate-700 dark:hover:bg-slate-800'
+const CATEGORY_ICONS: Record<string, typeof Star> = {
+  social: Share2, lead_generation: Target, communication: MessageSquare, crm: Users, marketing: Megaphone,
+  productivity: ListChecks, data_storage: Database, developer: Code2, built_in: Wrench,
+}
 const sections: Array<{ id: PickerSectionId; label: string; icon: typeof Star }> = [
   { id: 'starred', label: 'Starred apps', icon: Star },
   { id: 'all', label: 'All apps', icon: Grid2X2 },
   { id: 'popular', label: 'Most popular', icon: Sparkles },
-  { id: 'social', label: 'Social media', icon: Share2 },
-  { id: 'lead_generation', label: 'Lead generation', icon: Target },
-  { id: 'built_in', label: 'Built-in tools', icon: Wrench },
+  ...PICKER_CATEGORIES.map(category => ({ id: category.id as PickerSectionId, label: category.label, icon: CATEGORY_ICONS[category.id] })),
 ]
 
 interface NodePickerProps {
@@ -56,6 +58,8 @@ function PickerBody({ connected, onPick, onClose }: {
 }) {
   const nodes = useAppStore(state => state.workflowDefinition.nodes)
   const integrations = useAppStore(state => state.integrations)
+  const status = useAppStore(state => state.integrationsStatus)
+  const reload = useAppStore(state => state.fetchIntegrations)
   const [query, setQuery] = useState('')
   const [view, setView] = useState<View>({ kind: 'home' })
   const [section, setSection] = useState<PickerSectionId>('all')
@@ -132,6 +136,9 @@ function PickerBody({ connected, onPick, onClose }: {
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
         <span className="block truncate text-xs text-slate-500">{choice.description}</span>
+      </span>
+      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', choice.type === 'event_trigger' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
+        {choice.type === 'event_trigger' ? 'Trigger' : 'Action'}
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
     </button>
@@ -242,9 +249,19 @@ function PickerBody({ connected, onPick, onClose }: {
               </button>
             ))
           ) : (
-            <>
+            status === 'loading' || (status === 'idle' && integrations.length === 0) ? (
+              <p role="status" className="py-10 text-center text-sm text-slate-500">Loading apps…</p>
+            ) : status === 'error' && integrations.length === 0 ? (
+              <div role="alert" className="flex flex-col items-center gap-3 py-10 text-center text-sm text-slate-600">
+                <AlertCircle className="h-5 w-5 text-red-500" aria-hidden />
+                <p>The app directory could not be loaded.</p>
+                <button type="button" onClick={() => void reload()} className="inline-flex items-center gap-2 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden /> Try again
+                </button>
+              </div>
+            ) : <>
               {visibleApps.map(app => <AppRow key={app.key} app={app} />)}
-              {visibleApps.length === 0 && <p className="py-10 text-center text-sm text-slate-500">{section === 'starred' ? 'Star apps to keep them here for quick access.' : section === 'popular' ? 'No popular apps are available for this workflow position.' : section === 'social' ? 'No social media triggers are registered for this workflow position yet.' : section === 'lead_generation' ? 'No lead-generation triggers are registered for this workflow position yet.' : 'No apps are available for this workflow position.'}</p>}
+              {visibleApps.length === 0 && <p className="py-10 text-center text-sm text-slate-500">{section === 'starred' ? 'Star apps to keep them here for quick access.' : `No ${section === 'all' || section === 'popular' ? '' : (sections.find(item => item.id === section)?.label ?? '') + ' '}apps are available for this workflow position.`.replace('No  ', 'No ')}</p>}
             </>
           )}
         </div>

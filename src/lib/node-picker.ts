@@ -11,7 +11,37 @@ import type { Integration, NodeTypeConfig } from '@/lib/types'
 
 export type PickerMode = 'trigger' | 'next'
 export type PickerGroupId = 'trigger' | 'action' | 'webhook' | 'http' | 'ai' | 'logic' | 'transform' | 'apps'
-export type PickerSectionId = 'starred' | 'all' | 'popular' | 'social' | 'lead_generation' | 'built_in'
+export type PickerCategoryId =
+  | 'social' | 'lead_generation' | 'communication' | 'crm' | 'marketing'
+  | 'productivity' | 'data_storage' | 'developer'
+export type PickerSectionId = 'starred' | 'all' | 'popular' | PickerCategoryId | 'built_in'
+
+/** The nine browsable categories, in display order. Core Workflow is `built_in`. */
+export const PICKER_CATEGORIES: Array<{ id: PickerCategoryId | 'built_in'; label: string; description: string }> = [
+  { id: 'social', label: 'Social Media', description: 'Publish and engage on social networks' },
+  { id: 'lead_generation', label: 'Lead Generation', description: 'Capture leads from ads and forms' },
+  { id: 'communication', label: 'Communication', description: 'Email, chat, SMS and support' },
+  { id: 'crm', label: 'CRM', description: 'Contacts, deals and customers' },
+  { id: 'marketing', label: 'Marketing', description: 'Campaigns, email lists and online stores' },
+  { id: 'productivity', label: 'Productivity', description: 'Tasks, documents, calendars and finance' },
+  { id: 'data_storage', label: 'Data and Storage', description: 'Databases, files and analytics' },
+  { id: 'developer', label: 'Developer Tools', description: 'APIs, code hosting, AI and utilities' },
+  { id: 'built_in', label: 'Core Workflow', description: 'Triggers, logic, data tools and approvals' },
+]
+
+const CATEGORY_BY_MANIFEST: Record<string, PickerCategoryId> = {
+  social: 'social', lead_generation: 'lead_generation', communication: 'communication', messaging: 'communication',
+  crm: 'crm', marketing: 'marketing', ecommerce: 'marketing', productivity: 'productivity', accounting: 'productivity',
+  database: 'data_storage', storage: 'data_storage', analytics: 'data_storage',
+  developer: 'developer', ai: 'developer', utility: 'developer',
+}
+// Lead Ads is lead generation even where a catalogue entry says otherwise.
+const CATEGORY_OVERRIDES: Record<string, PickerCategoryId> = { facebook_lead_ads: 'lead_generation' }
+
+/** Each app lives in exactly one category. */
+export function pickerCategoryOf(key: string, manifestCategory: string | undefined): PickerCategoryId {
+  return CATEGORY_OVERRIDES[key] ?? CATEGORY_BY_MANIFEST[manifestCategory ?? ''] ?? 'developer'
+}
 
 export interface PickerGroup {
   id: PickerGroupId
@@ -31,15 +61,6 @@ const GROUPS: PickerGroup[] = [
   { id: 'action', label: 'Actions', description: 'Do something in another system', nodeTypes: ['http_request', 'integration_action', 'gmail_send', 'slack_message', 'whatsapp_message', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'custom_connector', 'mcp_tool'] },
 ]
 
-const SOCIAL_APP_KEYS = new Set([
-  'facebook_pages', 'instagram', 'tiktok', 'linkedin', 'x',
-  'youtube', 'pinterest', 'threads', 'reddit', 'bluesky', 'mastodon',
-])
-const LEAD_GENERATION_APP_KEYS = new Set([
-  'facebook_lead_ads', 'linkedin', 'hubspot', 'salesforce', 'pipedrive',
-  'typeform', 'google_forms', 'activecampaign', 'convertkit', 'mailchimp',
-  'klaviyo', 'gohighlevel', 'keap', 'close_crm',
-])
 const POPULAR_APP_KEYS = new Set([
   'slack', 'gmail', 'google_sheets', 'notion', 'hubspot', 'salesforce',
   'facebook_pages', 'facebook_lead_ads', 'instagram', 'linkedin', 'whatsapp', 'shopify',
@@ -65,6 +86,7 @@ export interface PickerApp {
   logoUrl: string
   triggerCount: number
   actionCount: number
+  category: PickerCategoryId
 }
 
 export function appTriggerOptions(appKey: string) {
@@ -78,7 +100,7 @@ export function pickerApps(integrations: Integration[], mode: PickerMode): Picke
     const actionCount = (integration.operations ?? []).filter(operation => operation.runtimeAvailable !== false).length
     const triggerCount = appTriggerOptions(integration.key).length
     if (mode === 'trigger' ? triggerCount === 0 : actionCount === 0) continue
-    apps.push({ key: integration.key, name: integration.name, logoUrl: integration.logoUrl, triggerCount, actionCount })
+    apps.push({ key: integration.key, name: integration.name, logoUrl: integration.logoUrl, triggerCount, actionCount, category: pickerCategoryOf(integration.key, integration.category) })
   }
   return apps.sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -89,14 +111,12 @@ export function pickerAppsForSection(apps: PickerApp[], section: PickerSectionId
       return apps.filter(app => starredKeys.has(app.key))
     case 'popular':
       return apps.filter(app => POPULAR_APP_KEYS.has(app.key))
-    case 'social':
-      return apps.filter(app => SOCIAL_APP_KEYS.has(app.key))
-    case 'lead_generation':
-      return apps.filter(app => LEAD_GENERATION_APP_KEYS.has(app.key))
     case 'all':
       return apps
     case 'built_in':
       return []
+    default:
+      return apps.filter(app => app.category === section)
   }
 }
 
@@ -158,6 +178,7 @@ export function searchPicker(query: string, integrations: Integration[], mode: P
       logoUrl: integration.logoUrl,
       triggerCount: appTriggerOptions(integration.key).length,
       actionCount: (integration.operations ?? []).filter(operation => operation.runtimeAvailable !== false).length,
+      category: pickerCategoryOf(integration.key, integration.category),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
   const choices = integrations

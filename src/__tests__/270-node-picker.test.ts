@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, searchPicker } from '@/lib/node-picker'
+import { PICKER_CATEGORIES, pickerCategoryOf, appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, searchPicker } from '@/lib/node-picker'
 import { resolveCanvasDropConfig } from '@/lib/canvas-graph'
 import type { Integration } from '@/lib/types'
 
@@ -53,18 +53,33 @@ describe('node picker apps', () => {
     expect(pickerApps(apps, 'trigger').map(a => a.key)).toEqual(['slack'])
   })
 
-  it('filters the app directory into starred, popular, social and lead-generation sections', () => {
+  it('filters the app directory into starred, popular and category sections', () => {
     const directory = [
-      app('instagram', 'Instagram', ['publish_media']),
-      app('facebook_lead_ads', 'Facebook Lead Ads', ['list_leads']),
+      app('instagram', 'Instagram', ['publish_media'], { category: 'social' }),
+      app('facebook_lead_ads', 'Facebook Lead Ads', ['list_leads'], { category: 'social' }),
       app('slack', 'Slack', ['send_message']),
-      app('hubspot', 'HubSpot', ['create_contact']),
+      app('hubspot', 'HubSpot', ['create_contact'], { category: 'crm' }),
     ]
     const all = pickerApps(directory, 'next')
-    expect(pickerAppsForSection(all, 'social', new Set()).map(item => item.key)).toEqual(['instagram'])
-    expect(pickerAppsForSection(all, 'lead_generation', new Set()).map(item => item.key)).toEqual(['facebook_lead_ads', 'hubspot'])
-    expect(pickerAppsForSection(all, 'popular', new Set()).map(item => item.key)).toContain('facebook_lead_ads')
+    const keys = (section: Parameters<typeof pickerAppsForSection>[1]) => pickerAppsForSection(all, section, new Set()).map(item => item.key)
+    expect(keys('social')).toEqual(['instagram'])
+    expect(keys('lead_generation')).toEqual(['facebook_lead_ads'])
+    expect(keys('crm')).toEqual(['hubspot'])
+    expect(keys('communication')).toEqual(['slack'])
+    expect(keys('popular')).toContain('facebook_lead_ads')
     expect(pickerAppsForSection(all, 'starred', new Set(['slack', 'instagram'])).map(item => item.key)).toEqual(['instagram', 'slack'])
+  })
+
+  it('offers the nine required categories and puts every app in exactly one', () => {
+    expect(PICKER_CATEGORIES.map(category => category.label)).toEqual([
+      'Social Media', 'Lead Generation', 'Communication', 'CRM', 'Marketing',
+      'Productivity', 'Data and Storage', 'Developer Tools', 'Core Workflow',
+    ])
+    expect(pickerCategoryOf('facebook_lead_ads', 'social')).toBe('lead_generation')
+    expect(pickerCategoryOf('facebook_pages', 'social')).toBe('social')
+    expect(pickerCategoryOf('supabase', 'database')).toBe('data_storage')
+    expect(pickerCategoryOf('github', 'developer')).toBe('developer')
+    expect(pickerCategoryOf('unknown_app', undefined)).toBe('developer')
   })
 
   it('turns an app action into an integration_action choice with the app and operation preset', () => {
