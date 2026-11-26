@@ -524,7 +524,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     name: 'Instant lead reply (WhatsApp + Email)',
     description: 'Website form or Facebook Lead Ad webhook → AI extracts name, budget and service → routes high-intent leads to WhatsApp + email within 30 seconds, logs to your Leads sheet.',
     category: 'Sales',
-    sampleInput: { name: 'Ana Lopez', email: 'ana@x.com', phone: '+15551234567', message: 'I need a quote for 50 licenses of your team plan', source: 'website_form' },
+    sampleInput: { name: 'Ana Lopez', email: 'ana@x.com', phone: '+15551234567', company: 'Acme Ltd', service: 'Team plan', budget: '5000 USD', timeline: 'Within 30 days', message: 'I need a quote for 50 licenses of your team plan', source: 'website_form' },
     definition: {
       nodes: [
         n('webhook', 'webhook_trigger', 0, 100, {
@@ -554,7 +554,8 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         n('approval-high', 'human_approval', 1000, 0, { label: 'Approve high-intent reply', message: 'High-intent lead from {{ webhook.trigger.name }} ({{ webhook.trigger.email }}).\n\nService: {{ parse.result.service }}\nBudget: {{ parse.result.budget }}\n\nAI reply: {{ parse.result.reply }}', expiresInMinutes: 60 }),
         n('whatsapp', 'whatsapp_message', 1250, 0, { label: 'Send WhatsApp reply', to: '{{ webhook.trigger.phone }}', from: '', body: 'Hi {{ parse.result.name }}! {{ parse.result.reply }}', credentialId: '' }),
         n('email', 'gmail_send', 1250, 150, { label: 'Send email reply', to: '{{ webhook.trigger.email }}', subject: 'Re: Your enquiry about {{ parse.result.service }}', body: 'Hi {{ parse.result.name }},\n\n{{ parse.result.reply }}\n\nBest regards,\nThe Team', credentialId: '' }),
-        sheetAppend('log', 1500, 0, 'Log lead in sheet', 'Leads!A:G', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ parse.result.service }}', '{{ parse.result.budget }}', '{{ parse.result.intent }}', 'Contacted']),
+        sheetAppend('log', 1500, 0, 'Log high-intent lead in sheet', 'Leads!A:I', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.company }}', '{{ parse.result.service }}', '{{ parse.result.budget }}', '{{ webhook.trigger.timeline }}', '{{ parse.result.intent }}', 'Contacted']),
+        sheetAppend('log-general', 1250, 350, 'Log general lead in sheet', 'Leads!A:I', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.company }}', '{{ webhook.trigger.service }}', '{{ webhook.trigger.budget }}', '{{ webhook.trigger.timeline }}', 'general', 'Needs follow-up']),
         n('set-general', 'set_variable', 1000, 250, { label: 'Mark as general', variableName: 'lead_status', value: 'general_follow_up' }),
       ],
       edges: [
@@ -566,6 +567,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         e('e6', 'approval-high', 'email'),
         e('e7', 'whatsapp', 'log'),
         e('e8', 'router', 'set-general', 'general'),
+        e('e9', 'set-general', 'log-general'),
       ],
       variables: [],
     },
