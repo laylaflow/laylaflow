@@ -53,6 +53,14 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).toContain("navigate('webhooks')")
   })
 
+  it('fires test events through the production webhook ingress and restricts the control to active admin-managed endpoints', () => {
+    const source = readSource('src/components/virtual-office/office-workflow-bridge.tsx')
+    expect(source).toContain('/test-event')
+    expect(source).toContain("user?.role === 'owner' || user?.role === 'admin'")
+    expect(source).toContain('!endpoint.is_active')
+    expect(source).toContain('testResult.executionId')
+  })
+
   it('passes the selected workflow into the existing webhook management screen', () => {
     const source = readSource('src/components/webhooks/webhooks-page.tsx')
     expect(source).toContain('const selectedWorkflowId = useAppStore((state) => state.selectedWorkflowId)')
