@@ -14,6 +14,7 @@
  *  - BACKUP_DESTINATION=s3|github (default: s3)
  *  - BACKUP_S3_BUCKET=my-backups
  *  - BACKUP_S3_PREFIX=laylaflow/workflows
+ *  - BACKUP_RETENTION_DAYS=30 (default 30, minimum 7, 0 keeps backups forever; S3 only, see backup-retention.ts)
  *  - AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION (S3 signing)
  *  - BACKUP_GITHUB_REPO=owner/repo
  *  - BACKUP_GITHUB_PATH=backups/workflows
@@ -26,6 +27,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { pruneOldBackups } from './backup-retention'
 
 const DEFAULT_INTERVAL_HOURS = 24
 
@@ -142,6 +144,8 @@ export async function runBackup(): Promise<number> {
   } else {
     logger.info({ backupCount, destination }, 'Backup sweep: completed')
   }
+  // Old backups are removed only after a run in which every organization was written.
+  await pruneOldBackups({ destination, failedCount })
   return backupCount
 }
 

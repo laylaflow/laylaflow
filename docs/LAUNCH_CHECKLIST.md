@@ -60,7 +60,7 @@ Replace `APP` with your `NEXT_PUBLIC_APP_URL`.
 - [ ] **M-Pesa payment:** one test payment.
 - [ ] Break the plan save on purpose (for example, a wrong service role key on the webhook server) and confirm the provider shows the webhook as failed and **retries** it; when fixed, the retry grants the plan.
 - [ ] Audit chain: `GET /api/v1/organizations/<id>/audit-chain` reports an intact chain after a few actions.
-- [ ] Backup: with `BACKUP_ENABLED=true`, wait for one sweep and see the files in the bucket.
+- [ ] Backup: with `BACKUP_ENABLED=true`, wait for one sweep and see the files in the bucket. Old backups are deleted after `BACKUP_RETENTION_DAYS` (default 30; S3 only). Check that the newest backup of each organization is still there after a cleanup.
 - [ ] Run the live trial in `docs/LIVE_TRIAL.md` (Google, Slack, AI).
 
 ## 6. Before you tell customers
