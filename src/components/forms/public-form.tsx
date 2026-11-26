@@ -6,12 +6,13 @@ import type { FormField } from '@/lib/form-trigger'
 interface Props {
   path: string
   form: { title: string; description: string; fields: FormField[] }
+  embedded?: boolean
 }
 
 const INPUT_TYPE: Record<string, string> = { text: 'text', email: 'email', number: 'number', tel: 'tel', url: 'url' }
 
 /** React renders every label and option as text, so nothing an editor types can become markup. */
-export function PublicForm({ path, form }: Props) {
+export function PublicForm({ path, form, embedded = false }: Props) {
   const [values, setValues] = useState<Record<string, string | boolean>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [website, setWebsite] = useState('')
@@ -38,16 +39,19 @@ export function PublicForm({ path, form }: Props) {
     }
   }
 
+  const Wrapper = embedded ? 'div' : 'main'
+  const wrapperClass = embedded ? 'w-full' : 'mx-auto max-w-xl px-4 py-12'
+
   if (state === 'done') {
     return (
-      <main className="mx-auto max-w-xl px-4 py-12">
+      <Wrapper className={wrapperClass}>
         <p role="status" data-testid="form-success" className="rounded-lg border p-6 text-center">{message}</p>
-      </main>
+      </Wrapper>
     )
   }
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-12">
+    <Wrapper className={wrapperClass}>
       {form.title && <h1 className="text-2xl font-semibold">{form.title}</h1>}
       {form.description && <p className="mt-2 text-sm opacity-80">{form.description}</p>}
       <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
@@ -89,6 +93,6 @@ export function PublicForm({ path, form }: Props) {
           {state === 'sending' ? 'Sending...' : 'Submit'}
         </button>
       </form>
-    </main>
+    </Wrapper>
   )
 }
