@@ -53,6 +53,7 @@ export default function VirtualOfficePage() {
   const [approvalsRefresh, setApprovalsRefresh] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [floorView, setFloorView] = useState<'office' | 'arrange'>('office')
+  const [selectedAgentDesk, setSelectedAgentDesk] = useState<AgentDeskData | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
@@ -235,7 +236,27 @@ export default function VirtualOfficePage() {
           <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
-          floorView === 'office' ? <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => openWorkflow(desk.assignedWorkflowId)} onSelectAgent={desk => { toast.message(String(desk.model || 'AI Agent') + ' · ' + desk.status, { description: 'Opening the agent workspace.' }); navigate('agent-playground') }} /> :
+          floorView === 'office' ? <div className={selectedAgentDesk ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]' : 'block'}>
+            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => openWorkflow(desk.assignedWorkflowId)} onSelectAgent={desk => setSelectedAgentDesk(desk)} />
+            {selectedAgentDesk && <aside data-testid="office-agent-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-violet-300">AI workstation</p><h3 className="mt-1 text-base font-semibold text-white">{selectedAgentDesk.model || 'AI Agent'}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedAgentDesk.provider || 'Provider not recorded'}</p></div>
+                <button type="button" onClick={() => setSelectedAgentDesk(null)} aria-label="Close agent inspector" className="rounded-md border border-white/10 px-2 py-1 text-xs text-slate-400 hover:text-white">Close</button>
+              </div>
+              <div className="mt-4 flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
+                <span className={selectedAgentDesk.status === 'active' ? 'h-2 w-2 rounded-full bg-emerald-400' : selectedAgentDesk.status === 'failed' ? 'h-2 w-2 rounded-full bg-rose-400' : 'h-2 w-2 rounded-full bg-slate-400'} />
+                <span className="text-xs capitalize text-slate-200">{selectedAgentDesk.status}</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.toolCalls}</p><p className="text-[10px] text-slate-400">Tool calls</p></div>
+                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.totalTokens.toLocaleString()}</p><p className="text-[10px] text-slate-400">Tokens</p></div>
+                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.childCount}</p><p className="text-[10px] text-slate-400">Child agents</p></div>
+                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.positionX + 1},{selectedAgentDesk.positionY + 1}</p><p className="text-[10px] text-slate-400">Desk position</p></div>
+              </div>
+              <p className="mt-3 break-all rounded-lg bg-black/20 p-2 font-mono text-[9px] text-slate-500">Run {selectedAgentDesk.agentRunId}</p>
+              <button type="button" onClick={() => navigate('agent-playground')} className="mt-4 w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400">Open Agent Playground</button>
+            </aside>}
+          </div> :
           desks.length === 0 && agentDesks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
           <div ref={gridRef} data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_24px_70px_rgba(0,0,0,.3)]"
             style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)`, backgroundImage: 'linear-gradient(30deg,rgba(139,92,246,.10) 12%,transparent 12.5%,transparent 87%,rgba(139,92,246,.10) 87.5%,rgba(139,92,246,.10)),linear-gradient(150deg,rgba(139,92,246,.10) 12%,transparent 12.5%,transparent 87%,rgba(139,92,246,.10) 87.5%,rgba(139,92,246,.10)),radial-gradient(ellipse at 50% 0%,rgba(59,130,246,.12),transparent 65%)', backgroundSize: '56px 32px,56px 32px,100% 100%', backgroundPosition: '0 0,0 0,center' }}
@@ -280,7 +301,7 @@ export default function VirtualOfficePage() {
               </article>
             })}
             {agentDesks.map(desk => (
-              <AgentDeskCard key={desk.id} desk={desk as unknown as import('@/services/virtual-office-agent-desks').AgentDesk} />
+              <AgentDeskCard key={desk.id} desk={desk as unknown as import('@/services/virtual-office-agent-desks').AgentDesk} onClick={() => setSelectedAgentDesk(desk)} />
             ))}
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
