@@ -17,6 +17,7 @@ import { ApprovalDeskBanner } from './approval-desk-banner'
 import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
 import { OfficeWorkflowBridge } from './office-workflow-bridge'
+import { OfficeIsometricFloor } from './office-isometric-floor'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
@@ -51,6 +52,7 @@ export default function VirtualOfficePage() {
   const [agentRunning, setAgentRunning] = useState(false)
   const [approvalsRefresh, setApprovalsRefresh] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
+  const [floorView, setFloorView] = useState<'office' | 'arrange'>('office')
   const gridRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
@@ -221,11 +223,19 @@ export default function VirtualOfficePage() {
         <OfficeWorkflowBridge />
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
+        
+        <div className="mb-3 flex justify-end">
+          <div className="flex rounded-lg border border-white/10 bg-slate-900 p-1" role="group" aria-label="Office view">
+            <button type="button" onClick={() => setFloorView('office')} aria-pressed={floorView === 'office'} className={floorView === 'office' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>3D Office</button>
+            <button type="button" onClick={() => setFloorView('arrange')} aria-pressed={floorView === 'arrange'} className={floorView === 'arrange' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>Arrange desks</button>
+          </div>
+        </div>
         <div className="mb-5 flex items-center justify-between gap-3">
           <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">Drag a desk by its handle, or focus the handle and use the arrow keys. Agent desks show live AI runs.</p></div>
           <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
+          floorView === 'office' ? <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => openWorkflow(desk.assignedWorkflowId)} onSelectAgent={desk => { toast.message(String(desk.model || 'AI Agent') + ' · ' + desk.status, { description: 'Opening the agent workspace.' }); navigate('agent-playground') }} /> :
           desks.length === 0 && agentDesks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
           <div ref={gridRef} data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_24px_70px_rgba(0,0,0,.3)]"
             style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)`, backgroundImage: 'linear-gradient(30deg,rgba(139,92,246,.10) 12%,transparent 12.5%,transparent 87%,rgba(139,92,246,.10) 87.5%,rgba(139,92,246,.10)),linear-gradient(150deg,rgba(139,92,246,.10) 12%,transparent 12.5%,transparent 87%,rgba(139,92,246,.10) 87.5%,rgba(139,92,246,.10)),radial-gradient(ellipse at 50% 0%,rgba(59,130,246,.12),transparent 65%)', backgroundSize: '56px 32px,56px 32px,100% 100%', backgroundPosition: '0 0,0 0,center' }}
