@@ -55,7 +55,7 @@ export function pickerGroups(mode: PickerMode): PickerGroup[] {
 export function groupNodes(group: PickerGroup, mode: PickerMode): NodeTypeConfig[] {
   const configs = group.nodeTypes
     .map(type => getNodeTypeConfig(type))
-    .filter((config): config is NodeTypeConfig => Boolean(config) && !config.hidden)
+    .filter((config): config is NodeTypeConfig => !!config && !config.hidden)
   return mode === 'next' ? configs.filter(config => config.editor !== 'trigger') : configs
 }
 
