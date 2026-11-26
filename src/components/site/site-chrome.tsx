@@ -43,6 +43,9 @@ export function SiteFooter() {
           <Link href="/changelog" className="hover:text-violet-700 dark:hover:text-violet-400">Changelog</Link>
         </nav>
       </div>
+      <p data-testid="site-copyright" className="mx-auto max-w-6xl px-4 pb-8 text-xs text-slate-500">
+        &copy; {new Date().getUTCFullYear()} {SITE.company}. All rights reserved.
+      </p>
     </footer>
   )
 }

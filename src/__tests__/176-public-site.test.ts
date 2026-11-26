@@ -36,6 +36,11 @@ describe('public site', () => {
     expect(terms?.paragraphs.join(' ')).toContain('laws of the Federal Republic of Nigeria')
     expect(terms?.paragraphs.join(' ')).toContain('courts of Lagos State')
   })
+  test('the footer carries a copyright line with the company name and the current year', () => {
+    const footer = readFileSync('src/components/site/site-chrome.tsx', 'utf8')
+    expect(footer).toContain('data-testid="site-copyright"')
+    expect(footer).toContain('&copy; {new Date().getUTCFullYear()} {SITE.company}. All rights reserved.')
+  })
   test('the company name never shows a placeholder, and no address is printed until one is configured', () => {
     expect(SITE.company.startsWith('[')).toBe(false)
     expect(SITE.contactEmail.startsWith('[')).toBe(false)
