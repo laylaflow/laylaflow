@@ -215,8 +215,9 @@ function PickerBody({ connected, onPick, onClose }: {
           {searching ? (
             <>
               {results.apps.map(app => <AppRow key={app.key} app={app} />)}
+              {results.choices.map(({ appKey, choice }) => <ChoiceRow key={`${appKey}-${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} />)}
               {results.nodes.map(config => <NodeRow key={config.type} config={config} />)}
-              {results.apps.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
+              {results.apps.length === 0 && results.choices.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
             </>
           ) : view.kind === 'app' && appIntegration ? (
             <>
