@@ -539,7 +539,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
             fields: [
               { name: 'name', label: 'Full name', type: 'text', required: true },
               { name: 'email', label: 'Work email', type: 'email', required: true },
-              { name: 'phone', label: 'Phone number (include country code)', type: 'tel', required: false },
+              { name: 'phone', label: 'Phone number (include country code)', type: 'tel', required: true },
               { name: 'company', label: 'Company', type: 'text', required: false },
               { name: 'service', label: 'What are you interested in?', type: 'text', required: true },
               { name: 'budget', label: 'Estimated budget', type: 'text', required: false },
