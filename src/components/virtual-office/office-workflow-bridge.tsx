@@ -44,6 +44,7 @@ export function OfficeWorkflowBridge() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [testingEndpointId, setTestingEndpointId] = useState<string | null>(null)
   const [testResultByEndpoint, setTestResultByEndpoint] = useState<Record<string, WebhookTestResult>>({})
+  const [testErrorByEndpoint, setTestErrorByEndpoint] = useState<Record<string, string>>({})
 
   const workflow = useMemo(
     () => workflows.find(item => item.id === selectedWorkflowId) ?? workflows[0] ?? null,
@@ -99,6 +100,7 @@ export function OfficeWorkflowBridge() {
   const sendTestEvent = async (endpoint: WebhookEndpoint) => {
     if (!canManageTriggers || !endpoint.is_active || testingEndpointId) return
     setTestingEndpointId(endpoint.id)
+    setTestErrorByEndpoint(current => { const next = { ...current }; delete next[endpoint.id]; return next })
     try {
       const result = await api.post<WebhookTestResult>(`/api/v1/webhooks/${encodeURIComponent(endpoint.id)}/test-event`, {})
       if (!result.success || !result.data) throw new Error(result.success ? 'Webhook test returned no result' : result.error)
@@ -111,7 +113,9 @@ export function OfficeWorkflowBridge() {
         toast.warning(`Test trigger was not accepted: ${result.data.message}`)
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not send webhook test event')
+      const message = error instanceof Error ? error.message : 'Could not send webhook test event'
+      setTestErrorByEndpoint(current => ({ ...current, [endpoint.id]: message }))
+      toast.error(message)
     } finally {
       setTestingEndpointId(null)
     }
@@ -210,8 +214,9 @@ export function OfficeWorkflowBridge() {
                 <span className="shrink-0 text-right text-[9px] text-slate-400">{endpoint.is_active ? 'Active' : 'Paused'}<br />{endpoint.trigger_count} events</span>
                 {canManageTriggers && testable && <button type="button" disabled={!endpoint.is_active || testingEndpointId !== null} onClick={() => void sendTestEvent(endpoint)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-300/20 bg-cyan-300/10 px-2 py-1.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-300/15 disabled:cursor-not-allowed disabled:opacity-40">{testingEndpointId === endpoint.id ? 'Sending…' : 'Test trigger'}</button>}
               </div>
+              {testErrorByEndpoint[endpoint.id] && <div role="status" className="rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-2 text-[10px] text-rose-200">Test trigger error: {testErrorByEndpoint[endpoint.id]}</div>}
               {testResult && <div role="status" className={testResult.accepted ? 'rounded-lg border border-emerald-300/15 bg-emerald-300/5 px-3 py-2 text-[10px] text-emerald-200' : 'rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-2 text-[10px] text-rose-200'}>
-                <span className="font-semibold">{testResult.accepted ? 'Test event accepted' : 'Test event rejected'}</span> · HTTP {testResult.statusCode} · {testResult.message}
+                <span className="font-semibold">{testResult.accepted ? 'Test event accepted' : 'Test event rejected'}</span> · HTTP {testResult.statusCode} · {testResult.provider} / {testResult.eventType} · {testResult.message}
                 {testResult.executionId && <p className="mt-1 break-all font-mono text-[9px]">Execution {testResult.executionId}</p>}
                 {testResult.executionId && <p className="mt-1 text-[9px]">Execution status: <span className="font-semibold">{execution?.status || 'queued'}</span> · Delivery history: {testResult.recordedInDeliveryHistory ? 'recorded' : 'not recorded'}</p>}
                 {failedNode?.error && <p role="status" className="mt-1 break-words text-[9px] text-rose-200">Node {failedNode.nodeId} error{failedNode.error.code ? ` (${failedNode.error.code})` : ''}: {failedNode.error.message}</p>}
