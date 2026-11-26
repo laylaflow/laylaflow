@@ -21,6 +21,8 @@ type WebhookEndpoint = {
   signature_type?: string
 }
 type WebhookTestResult = { accepted: boolean; message: string; statusCode: number; executionId: string | null; provider: string; eventType: string; recordedInDeliveryHistory: boolean }
+
+const TESTABLE_WEBHOOK_PROVIDERS = new Set(['hmac_sha256', 'stripe', 'github', 'shopify', 'telegram', 'calendly', 'typeform', 'twilio', 'razorpay', 'bigcommerce', 'mailchimp', 'klaviyo', 'intercom', 'webflow', 'meta'])
 type WebhookResponse = { data?: WebhookEndpoint[] }
 
 export function OfficeWorkflowBridge() {
@@ -89,8 +91,6 @@ export function OfficeWorkflowBridge() {
   const connectedNodes = new Set(edges.flatMap(edge => [edge.source, edge.target])).size
   const linkedEndpoints = workflow ? endpoints.filter(endpoint => endpoint.workflow_id === workflow.id) : []
   const activeEndpoints = linkedEndpoints.filter(endpoint => endpoint.is_active)
-
-  const testableProviders = new Set(['hmac_sha256', 'stripe', 'github', 'shopify', 'telegram', 'calendly', 'typeform', 'twilio', 'razorpay', 'bigcommerce', 'mailchimp', 'klaviyo', 'intercom', 'webflow', 'meta'])
 
   const sendTestEvent = async (endpoint: WebhookEndpoint) => {
     if (!canManageTriggers || !endpoint.is_active || testingEndpointId) return
@@ -187,7 +187,7 @@ export function OfficeWorkflowBridge() {
         <div className="mt-4 space-y-2">
           {loading ? <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-3 text-[10px] text-slate-400">Checking registered webhook endpoints…</div> : loadError ? <div role="status" className="rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-3 text-[10px] text-rose-200">Webhook and workflow status could not be loaded. Refresh to retry.</div> : linkedEndpoints.length > 0 ? linkedEndpoints.slice(0, 3).map(endpoint => {
             const provider = endpoint.signature_type || 'hmac_sha256'
-            const testable = testableProviders.has(provider)
+            const testable = TESTABLE_WEBHOOK_PROVIDERS.has(provider)
             const testResult = testResultByEndpoint[endpoint.id]
             return <div key={endpoint.id} className="space-y-1.5">
               <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-black/15 px-3 py-2">
