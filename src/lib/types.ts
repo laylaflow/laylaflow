@@ -198,6 +198,8 @@ export type IntegrationCategory =
   | 'ecommerce'
   | 'accounting'
   | 'productivity'
+  | 'social'
+  | 'lead_generation'
 
 export interface IntegrationInputField {
   name: string
