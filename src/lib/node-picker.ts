@@ -42,7 +42,7 @@ const LEAD_GENERATION_APP_KEYS = new Set([
 ])
 const POPULAR_APP_KEYS = new Set([
   'slack', 'gmail', 'google_sheets', 'notion', 'hubspot', 'salesforce',
-  'facebook_lead_ads', 'instagram', 'linkedin', 'whatsapp', 'shopify',
+  'facebook_pages', 'facebook_lead_ads', 'instagram', 'linkedin', 'whatsapp', 'shopify',
 ])
 
 export function pickerGroups(mode: PickerMode): PickerGroup[] {
