@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ModelTiersCard } from './model-tiers-card'
 
 const errorText = (error: unknown, fallback: string) => (error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : fallback)
 const EMPTY: PolicyForm = { restrict: false, allowed: [], extraAllowed: '', fallbackEnabled: false, fallback: [], ceilingUsd: '', restrictEmbeddings: false, embeddingModels: '' }
@@ -204,6 +205,8 @@ export default function AiModelPolicyPage() {
           <Button variant="outline" disabled={locked || policy === null} onClick={() => void remove()}>Remove policy</Button>
         </div>
       )}
+
+      <ModelTiersCard />
     </div>
   )
 }

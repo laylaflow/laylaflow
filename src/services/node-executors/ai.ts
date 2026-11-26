@@ -1,4 +1,5 @@
 import { gateEmbeddingModel } from '../ai-model-gate'
+import { resolveModelForStep } from '../ai-tier-resolution'
 import { estimateWorkflowAiNodeBudget, extractAiUsageDetails } from '../ai-budget'
 import { defaultAiModelId, normalizeAiModelId, WORKFLOW_AI_PROVIDERS } from '../ai-models'
 import { recallForWorkflowStep } from '../workflow-memory'
@@ -286,7 +287,17 @@ export const aiAgentExecutor: NodeExecutor = {
     let apiKey = ''
     let allowServerPricingScopeFallback = false
     const provider = String(node.data.provider || 'openai')
-    const model = normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
+    const stepModel = normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
+    // A step can ask for a tier (Fast, Balanced, Reasoning) instead of a fixed model. The organization's model for that
+    // tier and this step's provider runs; with no setting, or no organization context, the step keeps its own model.
+    const tierResolution = await resolveModelForStep({
+      orgId, provider, stepModel, tier: node.data.modelTier,
+      estimatedInputTokens: Math.ceil(String(node.data.userMessage || node.data.prompt || '').length / 3) + 1000,
+      maxOutputTokens: Number(maxTokens) || 2048,
+    })
+    if (!tierResolution.ok) return { output: {}, error: { message: tierResolution.message, code: tierResolution.code, retryable: tierResolution.retryable }, durationMs: Date.now() - start }
+    const model = tierResolution.model
+    const tierInfo = tierResolution.tier ? { tier: tierResolution.tier, source: tierResolution.source } : null
     const localTestProvider = provider === 'local' && Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)
     if (!(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(provider) && !localTestProvider) return { output: {}, error: { message: 'Unsupported AI provider', code: 'UNSUPPORTED_AI_PROVIDER', retryable: false }, durationMs: 0 }
     // The model ID becomes part of the Gemini request path, so only plain model IDs are accepted.
@@ -357,7 +368,7 @@ export const aiAgentExecutor: NodeExecutor = {
       if (!loop.ok) return { output: loop.usage ? { usage: { ...loop.usage, allowServerPricingScopeFallback } } : {}, error: { message: loop.message, code: loop.code, retryable: loop.retryable }, durationMs: Date.now() - start }
       return {
         output: {
-          response: loop.answer, model: String(model), provider,
+          response: loop.answer, model: String(model), provider, ...(tierInfo ? { modelTier: tierInfo.tier, modelSource: tierInfo.source } : {}),
           usage: { ...loop.usage, allowServerPricingScopeFallback, trustedPricingRegion: pricing?.trustedPricingRegion, trustedPricingTier: pricing?.trustedPricingTier, trustedPricingRateType: pricing?.trustedPricingRateType },
           toolsUsed: loop.actions, proposalsCreated: loop.proposals, agentRunId: loop.runId,
           ...(recalledMemoryIds.length > 0 ? { memoryIds: recalledMemoryIds } : {}),
@@ -559,6 +570,7 @@ export const aiAgentExecutor: NodeExecutor = {
           response: responseText,
           model: String(model),
           provider,
+          ...(tierInfo ? { modelTier: tierInfo.tier, modelSource: tierInfo.source } : {}),
           usage: { ...usage, providerRequestIds: requestIds, allowServerPricingScopeFallback, trustedPricingRegion: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingRegion, trustedPricingTier: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingTier, trustedPricingRateType: (credentialVault as Record<string, unknown> | undefined)?.trustedPricingRateType },
           ...(toolCalls ? { toolCalls } : {}),
           ...(recalledMemoryIds.length > 0 ? { memoryIds: recalledMemoryIds } : {}),

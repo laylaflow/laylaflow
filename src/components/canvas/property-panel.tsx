@@ -27,6 +27,7 @@ import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, readToolIntegration, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
+import { ModelTierField } from './model-tier-field'
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
@@ -766,8 +767,11 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           The model, credential, temperature and length come from the Chat Model plugged in below this step. Select it to change them, or remove it to use values here again.
         </p>
       )}
+      {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && (
+        <FieldWrapper><ModelTierField provider={provider} value={data.modelTier} onChange={tier => update({ modelTier: tier })} /></FieldWrapper>
+      )}
       {!modelFromSubNode && <FieldWrapper>
-        <Label className="text-xs text-slate-500">Model</Label>
+        <Label className="text-xs text-slate-500">{(nodeType === 'ai_agent' || nodeType === 'chat_model') && data.modelTier ? 'Model (used if the tier has none)' : 'Model'}</Label>
         <Select value={model} onValueChange={value => update({ model: value })}>
           <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
           <SelectContent>

@@ -34,7 +34,7 @@ export const ATTACHMENT_PORTS: Record<string, AttachmentPort[]> = {
 }
 
 /** Values a Chat Model sub-node may set on its step. Anything else in the sub-node is ignored. */
-const CHAT_MODEL_FIELDS = ['provider', 'model', 'credentialId', 'temperature', 'maxTokens'] as const
+const CHAT_MODEL_FIELDS = ['provider', 'model', 'modelTier', 'credentialId', 'temperature', 'maxTokens'] as const
 
 /** Which notes a Memory sub-node may recall. Never private notes: a workflow run is not one person's chat. */
 export type MemoryRecallScopes = 'org' | 'project' | 'both'
