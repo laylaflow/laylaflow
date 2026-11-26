@@ -37,22 +37,21 @@ export function OfficeWorkflowBridge() {
     [workflows, selectedWorkflowId],
   )
 
-  const refresh = useCallback(async () => {
-    if (!selectedProjectId) {
-      setEndpoints([])
-      return
-    }
+  const refresh = useCallback(async (): Promise<WebhookEndpoint[]> => {
+    if (!selectedProjectId) return []
     const result = await api.get<WebhookResponse>('/api/v1/webhooks?pageSize=100')
     if (!result.success) throw new Error(result.error)
-    setEndpoints((result.data?.data ?? []).filter(item => item.project_id === selectedProjectId))
+    return (result.data?.data ?? []).filter(item => item.project_id === selectedProjectId)
   }, [selectedProjectId])
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setDetail(null)
+    setEndpoints([])
     const load = async () => {
       try {
-        const tasks: Promise<unknown>[] = [refresh()]
+        const tasks: Promise<unknown>[] = [refresh().then(rows => { if (active) setEndpoints(rows) })]
         if (workflow) {
           tasks.push(api.get<WorkflowDetail>(`/api/v1/workflows/${encodeURIComponent(workflow.id)}`).then(result => {
             if (!result.success || !result.data) throw new Error(result.success ? 'Workflow details are unavailable' : result.error)
@@ -116,6 +115,30 @@ export function OfficeWorkflowBridge() {
           <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading ? '—' : edges.length}</p><p className="mt-1 text-[10px] text-slate-400">Node connections</p></div>
           <div className="rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xl font-semibold text-white">{loading ? '—' : webhookNodes.length}</p><p className="mt-1 text-[10px] text-slate-400">Webhook trigger nodes</p></div>
         </div>
+        {edges.length > 0 && (
+          <div className="relative mt-3 rounded-xl border border-violet-300/10 bg-black/15 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Live workflow wiring</span>
+              <span className="text-[9px] text-slate-500">Showing {Math.min(edges.length, 4)} of {edges.length} connections</span>
+            </div>
+            <div className="space-y-1.5">
+              {edges.slice(0, 4).map(edge => {
+                const source = nodes.find(node => node.id === edge.source)
+                const target = nodes.find(node => node.id === edge.target)
+                const sourceName = String(source?.data?.label || source?.data?.name || source?.type || 'Unknown node')
+                const targetName = String(target?.data?.label || target?.data?.name || target?.type || 'Unknown node')
+                return (
+                  <div key={edge.id} className="flex min-w-0 items-center gap-2 text-[10px]">
+                    <span className="min-w-0 flex-1 truncate rounded-md border border-violet-300/15 bg-violet-300/5 px-2 py-1.5 text-violet-100">{sourceName}</span>
+                    <span className="shrink-0 text-violet-300">→</span>
+                    <span className="min-w-0 flex-1 truncate rounded-md border border-cyan-300/15 bg-cyan-300/5 px-2 py-1.5 text-cyan-100">{targetName}</span>
+                    {edge.label && <span className="max-w-16 truncate text-[9px] text-slate-500">{edge.label}</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <div className="relative mt-3 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1"><CircleDot className="h-3 w-3 text-emerald-400" /> {workflow?.isActive ? 'Workflow published' : 'Workflow not published'}</span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-1"><Cable className="h-3 w-3 text-violet-300" /> {connectedNodes} nodes participating in connections</span>
