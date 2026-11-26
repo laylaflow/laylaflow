@@ -88,7 +88,7 @@ interface AppState {
   selectedExecutionId: string | null
   nodeExecutions: Record<string, NodeExecution[]>
   selectExecution: (id: string) => void
-  runWorkflow: (workflowId: string, triggerData?: Record<string, unknown>) => Promise<boolean>
+  runWorkflow: (workflowId: string, triggerData?: Record<string, unknown>, options?: { testModels?: boolean }) => Promise<boolean>
   fetchExecutions: (workflowId?: string) => Promise<void>
   fetchExecutionById: (executionId: string) => Promise<void>
   fetchNodeExecutions: (executionId: string) => Promise<void>
@@ -755,11 +755,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     void tick()
   },
 
-  runWorkflow: async (workflowId, triggerData = {}) => {
+  runWorkflow: async (workflowId, triggerData = {}, options) => {
     try {
       const res = await api.post<{ executionId: string }>(`/api/v1/workflows/${workflowId}/execute`, {
         triggerType: 'manual',
         triggerData,
+        ...(options?.testModels ? { testModels: true } : {}),
       })
       if (res.success && res.data) {
         // Poll for status after a short delay

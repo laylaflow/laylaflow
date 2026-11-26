@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { useAppStore } from '@/lib/store'
+import { TEST_MODELS_MARKER } from '@/lib/ai-tier-constants'
 import type { ExecutionStatus, NodeExecutionStatus } from '@/lib/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -391,6 +392,9 @@ function TimelineItem({
                 >
                   <div className="mt-4 space-y-4">
                     <JsonBlock data={nodeExec.input} label="Input" />
+                    {(nodeExec.output as Record<string, unknown> | null)?.modelSource === 'test' && (
+                      <p className="text-xs text-amber-700">Ran on the cheaper test model ({String((nodeExec.output as Record<string, unknown>).model)}).</p>
+                    )}
                     <JsonBlock data={nodeExec.output} label="Output" />
                   </div>
                 </motion.div>
@@ -772,6 +776,14 @@ export default function ExecutionDetailPage() {
     }
   }
 
+  const handleRerunOnRealModels = async () => {
+    if (!execution) return
+    const { [TEST_MODELS_MARKER]: _marker, ...triggerData } = execution.triggerData ?? {}
+    setReplayError('')
+    const started = await useAppStore.getState().runWorkflow(execution.workflowId, triggerData)
+    if (!started) setReplayError('Could not start the run on real models.')
+  }
+
   const handleReplay = async () => {
     const confirmed = window.confirm(
       'This starts a new workflow execution from the saved snapshot. It can repeat external actions such as sending messages, emails, or making API changes. Confirm that repeating those actions is safe before continuing.',
@@ -903,6 +915,14 @@ export default function ExecutionDetailPage() {
       </header>
 
       <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+        {execution.triggerData?.[TEST_MODELS_MARKER] === true && (
+          <div data-testid="test-models-banner" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            <span>This was a test run. AI steps used each provider's Fast model, so answers may be weaker than a real run.</span>
+            <Button size="sm" variant="outline" className="border-amber-300" disabled={isReplaying || isResuming} onClick={() => void handleRerunOnRealModels()}>
+              <Play className="mr-1.5 h-3.5 w-3.5" /> Re-run on real models
+            </Button>
+          </div>
+        )}
         {replayError && <div role="alert" className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{replayError}</div>}
 
         {/* Summary Card */}

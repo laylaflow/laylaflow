@@ -7,10 +7,11 @@
 import { gateAiModel } from './ai-model-gate'
 import { normalizeAiModelId } from './ai-models'
 import { AiTiersUnavailableError, loadTierMapping } from './ai-tier-settings'
-import { isAiTier, resolveStepModel } from './ai-tiers'
+import { isAiTierProvider } from '@/lib/ai-tier-constants'
+import { SUGGESTED_TIER_MAPPING, isAiTier, resolveStepModel } from './ai-tiers'
 
 export type TierResolution =
-  | { ok: true; model: string; tier?: string; source: 'step' | 'tier' }
+  | { ok: true; model: string; tier?: string; source: 'step' | 'tier' | 'test' }
   | { ok: false; code: string; message: string; retryable: boolean }
 
 export async function resolveModelForStep(input: {
@@ -20,7 +21,10 @@ export async function resolveModelForStep(input: {
   tier: unknown
   estimatedInputTokens: number
   maxOutputTokens: number
+  /** A cheaper-model test run: use the provider's Fast model whatever tier the step asks for. */
+  testModels?: boolean
 }): Promise<TierResolution> {
+  if (input.testModels && input.orgId && isAiTierProvider(input.provider)) return resolveTestModel({ ...input, orgId: input.orgId })
   // No tier, or no organization to read settings for: the step keeps its own model.
   if (!isAiTier(input.tier) || !input.orgId) return { ok: true, model: input.stepModel, source: 'step' }
   let mapping
@@ -37,4 +41,26 @@ export async function resolveModelForStep(input: {
     if (!gate.ok) return { ok: false, code: gate.code, message: `${gate.message} (the ${input.tier} tier uses ${model}).`, retryable: false }
   }
   return { ok: true, model, tier: input.tier, source: resolved.source }
+}
+
+/**
+ * A test run swaps in the Fast model: the organization's own Fast setting, or
+ * LaylaFlow's suggested one when none is set. The policy gate still applies, and
+ * a provider with no Fast model (or none allowed) keeps the step's own model so
+ * a test never fails only because it was asked to be cheap.
+ */
+async function resolveTestModel(input: { orgId: string; provider: string; stepModel: string; estimatedInputTokens: number; maxOutputTokens: number }): Promise<TierResolution> {
+  let mapping
+  try { mapping = await loadTierMapping(input.orgId) }
+  catch (error) {
+    if (error instanceof AiTiersUnavailableError) return { ok: false, code: 'AI_TIERS_UNAVAILABLE', message: 'Model tier settings are temporarily unavailable. The step was not run.', retryable: true }
+    throw error
+  }
+  const provider = input.provider as 'openai' | 'anthropic' | 'gemini'
+  const fast = mapping?.[provider]?.fast ?? SUGGESTED_TIER_MAPPING[provider]?.fast
+  if (!fast) return { ok: true, model: input.stepModel, tier: 'fast', source: 'step' }
+  const model = normalizeAiModelId(input.provider, fast)
+  const gate = await gateAiModel({ orgId: input.orgId, provider: input.provider, model, estimatedInputTokens: input.estimatedInputTokens, maxOutputTokens: input.maxOutputTokens, task: 'workflow' })
+  if (!gate.ok) return { ok: true, model: input.stepModel, tier: 'fast', source: 'step' }
+  return { ok: true, model, tier: 'fast', source: 'test' }
 }

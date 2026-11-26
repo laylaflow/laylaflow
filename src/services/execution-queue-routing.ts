@@ -37,6 +37,8 @@ export function normalizeExecutionTriggerData(
   triggerData: Record<string, unknown>,
 ): Record<string, unknown> {
   const normalized = { ...triggerData }
+  // The cheaper-model test marker is set by the execute route for an interactive manual run; no other trigger may carry it.
+  if (triggeredBy !== 'manual') delete normalized.__laylaflow_test_models
   if (triggeredBy !== 'sub_workflow') {
     delete normalized.__laylaflow_subflow_depth
     return normalized

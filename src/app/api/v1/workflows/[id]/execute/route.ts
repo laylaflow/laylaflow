@@ -5,6 +5,7 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { validateInput, ExecuteWorkflowSchema } from '@/lib/validations'
 import { executionGate } from '@/lib/workflow-run-gate'
 import { checkPlanLimit } from '@/lib/plan-limits'
+import { TEST_MODELS_MARKER } from '@/lib/ai-tier-constants'
 
 // Execution-specific rate limit: 20 executions per minute per user
 const EXEC_LIMIT = parseInt(process.env.EXEC_RATE_LIMIT_PER_MIN || '20', 10)
@@ -61,6 +62,11 @@ const handlers = createHandlers({
       return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
     }
 
+    // Cheaper-model test runs are for a signed-in user's manual Run. A caller can never supply the marker through trigger data.
+    const { [TEST_MODELS_MARKER]: _ignored, ...callerTriggerData } = parsed.data.triggerData
+    const testModels = parsed.data.testModels === true && allowInactive
+    if (parsed.data.testModels === true && !allowInactive) return badRequest('Test models can only be used for a manual run from the app')
+
     let executionId: string
     try {
       executionId = await startExecution({
@@ -68,7 +74,7 @@ const handlers = createHandlers({
       projectId: workflow.project_id as string,
       userId: ctx.userId,
       triggeredBy: parsed.data.triggerType,
-      triggerData: parsed.data.triggerData,
+      triggerData: testModels ? { ...callerTriggerData, [TEST_MODELS_MARKER]: true } : callerTriggerData,
       timeoutMs: parsed.data.timeoutMs,
       requireActive: true,
       allowInactive,

@@ -1,5 +1,6 @@
 import { gateEmbeddingModel } from '../ai-model-gate'
 import { resolveModelForStep } from '../ai-tier-resolution'
+import { TEST_MODELS_MARKER } from '@/lib/ai-tier-constants'
 import { estimateWorkflowAiNodeBudget, extractAiUsageDetails } from '../ai-budget'
 import { defaultAiModelId, normalizeAiModelId, WORKFLOW_AI_PROVIDERS } from '../ai-models'
 import { recallForWorkflowStep } from '../workflow-memory'
@@ -294,6 +295,7 @@ export const aiAgentExecutor: NodeExecutor = {
       orgId, provider, stepModel, tier: node.data.modelTier,
       estimatedInputTokens: Math.ceil(String(node.data.userMessage || node.data.prompt || '').length / 3) + 1000,
       maxOutputTokens: Number(maxTokens) || 2048,
+      testModels: (context.triggerData as Record<string, unknown> | undefined)?.[TEST_MODELS_MARKER] === true,
     })
     if (!tierResolution.ok) return { output: {}, error: { message: tierResolution.message, code: tierResolution.code, retryable: tierResolution.retryable }, durationMs: Date.now() - start }
     const model = tierResolution.model

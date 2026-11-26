@@ -364,7 +364,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
     }
   }, [selectedWorkflowId, updateWorkflow])
 
-  const handleRun = useCallback(async () => {
+  const handleRun = useCallback(async (testModels = false) => {
     if (!selectedWorkflowId) {
       toast.error('Select or create a workflow first')
       return
@@ -377,12 +377,12 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
       })
       return
     }
-    const started = await runWorkflow(selectedWorkflowId)
+    const started = await runWorkflow(selectedWorkflowId, {}, testModels ? { testModels: true } : undefined)
     if (!started) return
     // Run is a manual test run and works whether or not the workflow is
     // active. Activation only controls webhooks, schedules and API/MCP runs.
     const stillInactive = !useAppStore.getState().workflows.find((item) => item.id === selectedWorkflowId)?.isActive
-    toast.success('Run started', {
+    toast.success(testModels ? 'Test run started on cheaper models' : 'Run started', {
       description: stillInactive
         ? 'Follow it in the Executions panel. Activate the workflow so webhooks and schedules can trigger it.'
         : 'Follow its progress in the Executions panel.',
@@ -559,13 +559,30 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           )}
         </Button>
 
-        <Button
-          size="sm"
-          className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-          onClick={handleRun}
-        >
-          <Play className="w-3.5 h-3.5" /> Run
-        </Button>
+        <div className="inline-flex">
+          <Button
+            size="sm"
+            className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-r-none"
+            onClick={() => { void handleRun() }}
+          >
+            <Play className="w-3.5 h-3.5" /> Run
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" aria-label="More ways to run" className="h-8 w-7 p-0 rounded-l-none border-l border-emerald-500 bg-emerald-600 hover:bg-emerald-700 text-white">
+                <ChevronDown className="w-3.5 h-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuItem onClick={() => { void handleRun() }}>
+                <div><p className="text-sm">Run</p><p className="text-xs text-slate-500">Uses the models set on each step.</p></div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { void handleRun(true) }}>
+                <div><p className="text-sm">Test with cheaper models</p><p className="text-xs text-slate-500">AI steps use each provider's Fast model. Results may be weaker than a real run.</p></div>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
 
         <Button
           variant="outline"

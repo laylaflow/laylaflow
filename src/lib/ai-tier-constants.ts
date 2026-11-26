@@ -24,3 +24,6 @@ export function isAiTier(value: unknown): value is AiTier {
 export function isAiTierProvider(value: string): value is AiTierProvider {
   return (AI_TIER_PROVIDERS as readonly string[]).includes(value)
 }
+
+/** Reserved run marker: a manual test run asked to use each provider's Fast model. Set only by the execute route. */
+export const TEST_MODELS_MARKER = '__laylaflow_test_models'
