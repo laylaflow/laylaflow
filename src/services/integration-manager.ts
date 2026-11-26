@@ -28,6 +28,8 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   'clientId', 'client_id', 'clientSecret', 'client_secret', 'refreshToken', 'refresh_token',
   'realmId', 'realm_id', 'tenantId', 'tenant_id', 'accountId', 'account_id',
   'shop', 'site', 'shortcode', 'passkey',
+  // Social providers: account/page IDs selected on the credential are forwarded to their runtime adapters.
+  'page_id', 'pageId', 'instagram_account_id', 'instagramAccountId', 'open_id',
   // Field aliases read by the Tier 2/3 connectors
   'account', 'subdomain', 'environment', 'sandbox', 'region', 'dc', 'demo',
   'project_token', 'service_account_id', 'service_account_secret',
