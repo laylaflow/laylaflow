@@ -61,7 +61,7 @@ describe('node picker apps', () => {
       app('hubspot', 'HubSpot', ['create_contact']),
     ]
     const all = pickerApps(directory, 'next')
-    expect(pickerAppsForSection(all, 'social', new Set()).map(item => item.key)).toEqual(['facebook_lead_ads', 'instagram'])
+    expect(pickerAppsForSection(all, 'social', new Set()).map(item => item.key)).toEqual(['instagram'])
     expect(pickerAppsForSection(all, 'lead_generation', new Set()).map(item => item.key)).toEqual(['facebook_lead_ads', 'hubspot'])
     expect(pickerAppsForSection(all, 'popular', new Set()).map(item => item.key)).toContain('facebook_lead_ads')
     expect(pickerAppsForSection(all, 'starred', new Set(['slack', 'instagram'])).map(item => item.key)).toEqual(['instagram', 'slack'])
