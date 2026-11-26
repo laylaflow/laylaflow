@@ -16,6 +16,8 @@ import {
   ShoppingCart,
   Calculator,
   Briefcase,
+  Share2,
+  Target,
   Search,
   X,
   Zap,
@@ -52,6 +54,8 @@ const CATEGORY_ICON_MAP: Record<IntegrationCategory, LucideIcon> = {
   ecommerce: ShoppingCart,
   accounting: Calculator,
   productivity: Briefcase,
+  social: Share2,
+  lead_generation: Target,
 }
 
 const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
@@ -68,6 +72,8 @@ const CATEGORY_COLORS: Record<IntegrationCategory, string> = {
   ecommerce: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   accounting: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
   productivity: 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
+  social: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+  lead_generation: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
 }
 
 const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
@@ -84,6 +90,8 @@ const ICON_BG_COLORS: Record<IntegrationCategory, string> = {
   ecommerce: 'bg-emerald-600',
   accounting: 'bg-indigo-500',
   productivity: 'bg-orange-500',
+  social: 'bg-blue-500',
+  lead_generation: 'bg-violet-500',
 }
 
 const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = [
@@ -101,6 +109,8 @@ const ALL_CATEGORIES: { value: IntegrationCategory | 'all'; label: string }[] = 
   { value: 'ecommerce', label: 'E-Commerce' },
   { value: 'accounting', label: 'Accounting' },
   { value: 'productivity', label: 'Productivity' },
+  { value: 'social', label: 'Social media' },
+  { value: 'lead_generation', label: 'Lead generation' },
 ]
 
 // ===== Detail Dialog =====
