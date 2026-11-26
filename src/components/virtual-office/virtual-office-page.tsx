@@ -57,7 +57,6 @@ export default function VirtualOfficePage() {
   const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
   const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
-  const selectedHumanPresence = selectedHumanDesk ? (presenceByUser.get(selectedHumanDesk.userId)?.status || (selectedHumanDesk.userId === user?.id ? status : 'offline')) : 'offline'
   const gridRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
@@ -91,6 +90,7 @@ export default function VirtualOfficePage() {
   const { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate } =
     useCanvasSocket({ officeId: office?.id || null, onDeskUpdate: onRemoteUpdate })
   const presenceByUser = useMemo(() => new Map(presence.map(member => [member.userId, member])), [presence])
+  const selectedHumanPresence = selectedHumanDesk ? (presenceByUser.get(selectedHumanDesk.userId)?.status || (selectedHumanDesk.userId === user?.id ? status : 'offline')) : 'offline'
   const rows = Math.max(4, ...desks.map(desk => desk.positionY + 2), ...agentDesks.map(desk => desk.positionY + 2))
 
   // The server only lets owners, admins and a desk's own member move it, so
