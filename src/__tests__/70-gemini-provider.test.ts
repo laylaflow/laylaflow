@@ -12,7 +12,7 @@ import { loadIntegrationManifest } from '@/services/connector-sdk'
 // deterministic (same pattern as 59-url-safety-dns.test.ts).
 mock.module('node:dns/promises', () => ({
   lookup: async (host: string) => {
-    if (['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com'].includes(host)) {
+    if (['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'openrouter.ai'].includes(host)) {
       return [{ address: '93.184.216.34', family: 4 }]
     }
     // Delegating fallback (same pattern as provider-test-dns.ts): hosts this

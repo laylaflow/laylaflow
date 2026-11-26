@@ -37,14 +37,20 @@ export function normalizeAiModelId(provider: string, model: string | null | unde
 }
 
 /** Supported provider ids for single-call workflow AI nodes. */
-export const WORKFLOW_AI_PROVIDERS = ['openai', 'anthropic', 'gemini'] as const
+export const WORKFLOW_AI_PROVIDERS = ['openai', 'anthropic', 'gemini', 'openrouter'] as const
 export type WorkflowAiProvider = typeof WORKFLOW_AI_PROVIDERS[number]
 
-const DEFAULT_MODELS: Readonly<Record<WorkflowAiProvider, string>> = Object.freeze({
+const DEFAULT_MODELS: Readonly<Record<Exclude<WorkflowAiProvider, 'openrouter'>, string>> = Object.freeze({
   openai: 'gpt-4o-mini',
   anthropic: 'claude-sonnet-5-5',
   gemini: 'gemini-3.5-flash-lite',
 })
+
+/**
+ * OpenRouter is bring-your-own-key: the customer types the model id and owns the choice. LaylaFlow sets no default,
+ * does not price these models and does not track changes OpenRouter makes to them.
+ */
+export const OPENROUTER_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,127}$/
 
 /** Default model for a provider when a node does not set one. */
 export function defaultAiModelId(provider: string | null | undefined): string {

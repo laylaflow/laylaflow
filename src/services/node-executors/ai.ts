@@ -2,7 +2,7 @@ import { gateEmbeddingModel } from '../ai-model-gate'
 import { resolveModelForStep } from '../ai-tier-resolution'
 import { TEST_MODELS_MARKER } from '@/lib/ai-tier-constants'
 import { estimateWorkflowAiNodeBudget, extractAiUsageDetails } from '../ai-budget'
-import { defaultAiModelId, normalizeAiModelId, WORKFLOW_AI_PROVIDERS } from '../ai-models'
+import { defaultAiModelId, normalizeAiModelId, OPENROUTER_MODEL_PATTERN, WORKFLOW_AI_PROVIDERS } from '../ai-models'
 import { recallForWorkflowStep } from '../workflow-memory'
 import { runWorkflowToolLoop } from '../workflow-tools'
 import { readToolBindings, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
@@ -288,7 +288,7 @@ export const aiAgentExecutor: NodeExecutor = {
     let apiKey = ''
     let allowServerPricingScopeFallback = false
     const provider = String(node.data.provider || 'openai')
-    const stepModel = normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
+    const stepModel = provider === 'openrouter' ? String(modelValue || '').trim() : normalizeAiModelId(provider, String(modelValue || defaultAiModelId(provider)))
     // A step can ask for a tier (Fast, Balanced, Reasoning) instead of a fixed model. The organization's model for that
     // tier and this step's provider runs; with no setting, or no organization context, the step keeps its own model.
     const tierResolution = await resolveModelForStep({
@@ -304,10 +304,12 @@ export const aiAgentExecutor: NodeExecutor = {
     if (!(WORKFLOW_AI_PROVIDERS as readonly string[]).includes(provider) && !localTestProvider) return { output: {}, error: { message: 'Unsupported AI provider', code: 'UNSUPPORTED_AI_PROVIDER', retryable: false }, durationMs: 0 }
     // The model ID becomes part of the Gemini request path, so only plain model IDs are accepted.
     if (provider === 'gemini' && !/^[a-z0-9][a-z0-9._-]{0,79}$/.test(model)) return { output: {}, error: { message: 'Invalid Gemini model ID', code: 'INVALID_AI_MODEL', retryable: false }, durationMs: 0 }
+    // OpenRouter is bring-your-own-key and the model id is the customer's own: refuse an empty or odd one before any request.
+    if (provider === 'openrouter' && !OPENROUTER_MODEL_PATTERN.test(model)) return { output: {}, error: { message: model ? 'The OpenRouter model id is not valid. Copy it from OpenRouter, for example vendor/model-name.' : 'Enter the OpenRouter model id this step should use.', code: 'INVALID_AI_MODEL', retryable: false }, durationMs: Date.now() - start }
     const localProviderUrl = localTestProvider ? assertLoopbackHttpUrl(String(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)) : null
     const baseUrl = localProviderUrl
       ? `${localProviderUrl.origin}${localProviderUrl.pathname.replace(/\/v1\/?$/, '')}`
-      : provider === 'anthropic' ? 'https://api.anthropic.com' : provider === 'gemini' ? 'https://generativelanguage.googleapis.com' : 'https://api.openai.com'
+      : provider === 'anthropic' ? 'https://api.anthropic.com' : provider === 'gemini' ? 'https://generativelanguage.googleapis.com' : provider === 'openrouter' ? 'https://openrouter.ai/api' : 'https://api.openai.com'
 
     if (credentialVault) {
       const vault = credentialVault as Record<string, unknown>
@@ -319,8 +321,9 @@ export const aiAgentExecutor: NodeExecutor = {
       apiKey = String(vault.api_key || vault.apiKey || '')
     }
     if (!apiKey && !node.data.credentialId) {
-      const configuredKey = localTestProvider ? process.env.OPENAI_API_KEY : !platformCredentialsAllowed() ? undefined : provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY
-      const contextKey = provider === 'anthropic' ? (context as Record<string, unknown>)?.ANTHROPIC_API_KEY : provider === 'gemini' ? (context as Record<string, unknown>)?.GEMINI_API_KEY : (context as Record<string, unknown>)?.OPENAI_API_KEY
+      // OpenRouter is bring-your-own-key: LaylaFlow's own provider keys are never sent to it.
+      const configuredKey = provider === 'openrouter' ? undefined : localTestProvider ? process.env.OPENAI_API_KEY : !platformCredentialsAllowed() ? undefined : provider === 'anthropic' ? process.env.ANTHROPIC_API_KEY : provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY
+      const contextKey = provider === 'openrouter' ? undefined : provider === 'anthropic' ? (context as Record<string, unknown>)?.ANTHROPIC_API_KEY : provider === 'gemini' ? (context as Record<string, unknown>)?.GEMINI_API_KEY : (context as Record<string, unknown>)?.OPENAI_API_KEY
       allowServerPricingScopeFallback = !credentialVault && !contextKey && Boolean(configuredKey) && !localTestProvider
       apiKey = String(contextKey || configuredKey || '')
     }
@@ -328,7 +331,7 @@ export const aiAgentExecutor: NodeExecutor = {
     if (!apiKey) {
       return {
         output: {},
-        error: { message: 'AI API key not configured. Attach an OpenAI, Anthropic or Gemini credential to this node.', code: 'MISSING_CREDENTIALS', retryable: false },
+        error: { message: 'AI API key not configured. Attach an OpenAI, Anthropic, Gemini or OpenRouter credential to this node.', code: 'MISSING_CREDENTIALS', retryable: false },
         durationMs: Date.now() - start,
       }
     }

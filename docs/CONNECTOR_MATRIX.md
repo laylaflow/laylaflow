@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **202** · Operations: **904** · Polling-trigger integrations: **65**
+Integrations: **203** · Operations: **904** · Polling-trigger integrations: **65**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -26,6 +26,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Zoho Books (`zoho_books`) | accounting | bearer_token | 4 (4/0) | — | — | yes |  |
 | Anthropic Claude (`anthropic`) | ai | api_key | 1 (0/1: message) | — | — | NO |  |
 | OpenAI (`openai`) | ai | api_key | 4 (3/1: chat_completion) | — | — | yes |  |
+| OpenRouter (your own key) (`openrouter`) | ai | api_key | 0 (0/0) | — | — | NO |  |
 | Amplitude (`amplitude`) | analytics | basic_auth | 5 (5/0) | new_event | — | yes |  |
 | Amplitude Extra (`amplitude_extra`) | analytics | api_key | 2 (2/0) | — | — | NO |  |
 | Datadog (`datadog`) | analytics | api_key | 3 (3/0) | — | — | yes |  |

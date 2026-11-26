@@ -714,7 +714,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   const retiredAnthropicSonnet = ['claude-sonnet-4-20250514', 'claude-sonnet-4-5', 'claude-sonnet-4-5-20250929', 'claude-3-5-sonnet-latest', 'claude-3-5-sonnet-20241022'].includes(storedModel)
   const retiredAnthropicHaiku = ['claude-3-haiku-20240307', 'claude-3-5-haiku-latest', 'claude-3-5-haiku-20241022'].includes(storedModel)
   const retiredAnthropicOpus = ['claude-3-opus-latest', 'claude-3-opus-20240229', 'claude-opus-4-20250514', 'claude-opus-4-5', 'claude-opus-4-5-20251101'].includes(storedModel)
-  const model = provider === 'anthropic' && retiredAnthropicSonnet ? 'claude-sonnet-5-5' : provider === 'anthropic' && retiredAnthropicHaiku ? 'claude-haiku-5-5' : provider === 'anthropic' && retiredAnthropicOpus ? 'claude-opus-5-5' : storedModel || (provider === 'anthropic' ? 'claude-sonnet-5-5' : provider === 'gemini' ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini')
+  const model = provider === 'anthropic' && retiredAnthropicSonnet ? 'claude-sonnet-5-5' : provider === 'anthropic' && retiredAnthropicHaiku ? 'claude-haiku-5-5' : provider === 'anthropic' && retiredAnthropicOpus ? 'claude-opus-5-5' : storedModel || (provider === 'openrouter' ? '' : provider === 'anthropic' ? 'claude-sonnet-5-5' : provider === 'gemini' ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini')
   const temperature = (data.temperature as number) ?? 0.7
   const maxTokens = (data.maxTokens as number) ?? 2048
   const systemPrompt = (data.systemPrompt as string) || ''
@@ -746,9 +746,9 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Provider</Label>
-          <Select value={provider} onValueChange={value => update({ provider: value, model: value === 'anthropic' ? 'claude-sonnet-5-5' : value === 'gemini' ? 'gemini-3.5-flash-lite' : 'gpt-4o-mini', credentialId: '' })}>
+          <Select value={provider} onValueChange={value => update({ provider: value, model: value === 'anthropic' ? 'claude-sonnet-5-5' : value === 'gemini' ? 'gemini-3.5-flash-lite' : value === 'openrouter' ? '' : 'gpt-4o-mini', credentialId: '' })}>
             <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="openai">OpenAI</SelectItem><SelectItem value="anthropic">Anthropic</SelectItem><SelectItem value="gemini">Google Gemini</SelectItem></SelectContent>
+            <SelectContent><SelectItem value="openai">OpenAI</SelectItem><SelectItem value="anthropic">Anthropic</SelectItem><SelectItem value="gemini">Google Gemini</SelectItem><SelectItem value="openrouter">OpenRouter (your own key)</SelectItem></SelectContent>
           </Select>
         </FieldWrapper>
       )}
@@ -768,9 +768,18 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
         </p>
       )}
       {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && (
-        <FieldWrapper><ModelTierField provider={provider} value={data.modelTier} onChange={tier => update({ modelTier: tier })} /></FieldWrapper>
+        <FieldWrapper>{provider === 'openrouter' ? null : <ModelTierField provider={provider} value={data.modelTier} onChange={tier => update({ modelTier: tier })} />}</FieldWrapper>
       )}
-      {!modelFromSubNode && <FieldWrapper>
+      {!modelFromSubNode && provider === 'openrouter' && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">OpenRouter model id</Label>
+          <Input value={storedModel} onChange={e => update({ model: e.target.value })} className="h-8 text-xs" placeholder="vendor/model-name" data-testid="openrouter-model-id" />
+          <p className="mt-1 text-[11px] text-slate-500" data-testid="openrouter-notice">
+            You choose and manage this model and your OpenRouter key. LaylaFlow does not review, price or monitor OpenRouter models, and cannot warn you when OpenRouter changes or retires one. Test the step after any change. Tools work with OpenAI and Anthropic only.
+          </p>
+        </FieldWrapper>
+      )}
+      {!modelFromSubNode && provider !== 'openrouter' && <FieldWrapper>
         <Label className="text-xs text-slate-500">{(nodeType === 'ai_agent' || nodeType === 'chat_model') && data.modelTier ? 'Model (used if the tier has none)' : 'Model'}</Label>
         <Select value={model} onValueChange={value => update({ model: value })}>
           <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
@@ -793,7 +802,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           </SelectContent>
         </Select>
       </FieldWrapper>}
-      {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && <CredentialSelect nodeId={nodeId} data={data} label={`${provider === 'anthropic' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : 'OpenAI'} API credential`} integrationIds={[provider]} authTypes={['api_key']} serverDefault />}
+      {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && <CredentialSelect nodeId={nodeId} data={data} label={`${provider === 'anthropic' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : provider === 'openrouter' ? 'OpenRouter' : 'OpenAI'} API credential`} integrationIds={[provider]} authTypes={['api_key']} serverDefault={provider !== 'openrouter'} />}
       {nodeType === 'rag_query' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
       {nodeType === 'openai_completion' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
 

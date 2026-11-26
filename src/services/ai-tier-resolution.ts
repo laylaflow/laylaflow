@@ -24,7 +24,9 @@ export async function resolveModelForStep(input: {
   /** A cheaper-model test run: use the provider's Fast model whatever tier the step asks for. */
   testModels?: boolean
 }): Promise<TierResolution> {
-  if (input.testModels && input.orgId && isAiTierProvider(input.provider)) return resolveTestModel({ ...input, orgId: input.orgId })
+  // Providers without tiers (OpenRouter, local) always run the step's own model and never read tier settings.
+  if (!isAiTierProvider(input.provider)) return { ok: true, model: input.stepModel, source: 'step' }
+  if (input.testModels && input.orgId) return resolveTestModel({ ...input, orgId: input.orgId })
   // No tier, or no organization to read settings for: the step keeps its own model.
   if (!isAiTier(input.tier) || !input.orgId) return { ok: true, model: input.stepModel, source: 'step' }
   let mapping

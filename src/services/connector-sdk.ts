@@ -329,6 +329,20 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [],
   },
   {
+    // Credential-only, bring-your-own-key: the AI Agent node sends the customer's own OpenRouter key and the model id
+    // the customer typed. LaylaFlow never supplies a key, a model list or a price for these models.
+    key: 'openrouter',
+    name: 'OpenRouter (your own key)',
+    description: 'Use any OpenRouter model you choose in AI Agent workflow nodes. You manage the key and the models.',
+    category: 'ai',
+    logoUrl: '/integrations/custom-api.svg',
+    isPremium: false,
+    authTypes: ['api_key'],
+    operations: [],
+    triggers: [],
+    inputFields: [],
+  },
+  {
     key: 'twilio',
     name: 'Twilio',
     description: 'Send SMS and WhatsApp messages and manage phone calls',
