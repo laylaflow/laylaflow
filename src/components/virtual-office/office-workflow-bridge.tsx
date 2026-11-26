@@ -125,10 +125,10 @@ export function OfficeWorkflowBridge() {
           <div className="relative mt-3 rounded-xl border border-violet-300/10 bg-black/15 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Live workflow wiring</span>
-              <span className="text-[9px] text-slate-500">Showing {Math.min(edges.length, 4)} of {edges.length} connections</span>
+              <span className="text-[9px] text-slate-500">Showing {Math.min(edges.length, 20)} of {edges.length} connections</span>
             </div>
-            <div className="space-y-1.5">
-              {edges.slice(0, 4).map(edge => {
+            <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
+              {edges.slice(0, 20).map(edge => {
                 const source = nodes.find(node => node.id === edge.source)
                 const target = nodes.find(node => node.id === edge.target)
                 const sourceName = String(source?.data?.label || source?.data?.name || source?.type || 'Unknown node')
@@ -161,7 +161,7 @@ export function OfficeWorkflowBridge() {
             <div key={endpoint.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-black/15 px-3 py-2">
               <span className={endpoint.is_active ? 'h-2 w-2 shrink-0 rounded-full bg-emerald-400' : 'h-2 w-2 shrink-0 rounded-full bg-slate-500'} />
               <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-200">/api/webhooks/{endpoint.path}</span>
-              <span className="shrink-0 text-[9px] text-slate-400">{endpoint.is_active ? 'Active' : 'Paused'}</span>
+              <span className="shrink-0 text-right text-[9px] text-slate-400">{endpoint.is_active ? 'Active' : 'Paused'}<br />{endpoint.trigger_count} events</span>
             </div>
           )) : (
             <div className="rounded-lg border border-dashed border-white/15 bg-black/10 px-3 py-3 text-[10px] leading-5 text-slate-400">
