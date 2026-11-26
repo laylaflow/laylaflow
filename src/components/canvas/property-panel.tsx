@@ -331,7 +331,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
                 onChange={e => updateConfig({ formId: e.target.value })}
                 className="h-8 text-xs font-mono"
                 placeholder="Numeric lead form ID"
-                aria-invalid={!/^\\d{5,30}$/.test(String(eventConfig.formId ?? '').trim())}
+                aria-invalid={!/^\d{5,30}$/.test(String(eventConfig.formId ?? '').trim())}
               />
               <p className="text-[10px] text-slate-500">Use a lead form ID from a Facebook Page you can access. The connected credential must have leads retrieval permission.</p>
             </FieldWrapper>
