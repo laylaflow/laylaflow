@@ -137,14 +137,14 @@ export default function LandingPage() {
           </ol>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link href="/app" className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 font-semibold text-white shadow-lg shadow-violet-500/20 transition-all hover:from-violet-500 hover:to-indigo-500">
-              Build this workflow
+              Open workflow builder
             </Link>
             <Link href="/templates#category-sales" className="rounded-xl border border-violet-300 bg-white px-6 py-3 font-medium text-violet-800 transition-colors hover:bg-violet-50 dark:border-violet-800 dark:bg-slate-950 dark:text-violet-200 dark:hover:bg-slate-900">
               Explore sales templates
             </Link>
           </div>
           <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
-            The template includes a public lead form. Connect AI, WhatsApp, email and Sheets, then publish the workflow and activate its webhook endpoint to receive submissions.
+            In the workspace, open Templates and choose “Lead capture & AI qualification”. Connect AI, WhatsApp, email and Sheets, then publish the workflow and activate its webhook endpoint to receive submissions through its public form link.
           </p>
         </div>
       </section>
