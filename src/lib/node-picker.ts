@@ -1,53 +1,62 @@
 /**
  * Pure logic for the single "add a step" picker.
  *
- * One picker replaces the side palette. The first screen shows a handful of
- * groups; choosing "Apps" (or searching an app name) shows that app's triggers
- * and actions. Everything here is data in, data out, so it can be tested
- * without rendering.
+ * The picker catalog is derived from active integrations supplied by the
+ * server. Category membership is presentation metadata only; runtime
+ * availability continues to come from each integration's manifest.
  */
 import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import type { Integration, NodeTypeConfig } from '@/lib/types'
 
 export type PickerMode = 'trigger' | 'next'
-
 export type PickerGroupId = 'trigger' | 'action' | 'webhook' | 'http' | 'ai' | 'logic' | 'transform' | 'apps'
+export type PickerSectionId = 'starred' | 'all' | 'popular' | 'social' | 'lead_generation' | 'built_in'
 
 export interface PickerGroup {
   id: PickerGroupId
   label: string
   description: string
-  /** Core node types shown inside the group. Apps are resolved separately. */
   nodeTypes: string[]
 }
 
 const GROUPS: PickerGroup[] = [
-  { id: 'trigger', label: 'Trigger', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'] },
-  { id: 'apps', label: 'Apps', description: 'Pick an app, then a trigger or action', nodeTypes: [] },
-  { id: 'webhook', label: 'Webhook', description: 'Receive or react to web calls', nodeTypes: ['webhook_trigger'] },
-  { id: 'http', label: 'HTTP', description: 'Call any public API', nodeTypes: ['http_request'] },
-  { id: 'ai', label: 'AI', description: 'Models, agents and knowledge', nodeTypes: ['ai_agent', 'openai_completion', 'rag_query'] },
-  { id: 'logic', label: 'Logic and flow', description: 'Branch, loop, approve, wait', nodeTypes: ['condition', 'router', 'iterator', 'aggregator', 'human_approval', 'data_store', 'sub_workflow', 'delay'] },
-  { id: 'transform', label: 'Transform', description: 'Reshape and compute data', nodeTypes: ['set_variable', 'formula', 'mapper', 'code', 'javascript'] },
-  { id: 'action', label: 'Action', description: 'Do something in another system', nodeTypes: ['http_request', 'integration_action', 'gmail_send', 'slack_message', 'whatsapp_message', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'custom_connector', 'mcp_tool'] },
+  { id: 'trigger', label: 'Triggers', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'] },
+  { id: 'apps', label: 'Apps', description: 'Connect an app, then choose a trigger or action', nodeTypes: [] },
+  { id: 'webhook', label: 'Webhooks', description: 'Receive or react to web calls', nodeTypes: ['webhook_trigger'] },
+  { id: 'http', label: 'HTTP', description: 'Call an external API', nodeTypes: ['http_request'] },
+  { id: 'ai', label: 'AI tools', description: 'Models, agents and knowledge', nodeTypes: ['ai_agent', 'openai_completion', 'rag_query'] },
+  { id: 'logic', label: 'Logic and flow', description: 'Branch, loop, approve and wait', nodeTypes: ['condition', 'router', 'iterator', 'aggregator', 'human_approval', 'data_store', 'sub_workflow', 'delay'] },
+  { id: 'transform', label: 'Data tools', description: 'Reshape and compute data', nodeTypes: ['set_variable', 'formula', 'mapper', 'code', 'javascript'] },
+  { id: 'action', label: 'Actions', description: 'Do something in another system', nodeTypes: ['http_request', 'integration_action', 'gmail_send', 'slack_message', 'whatsapp_message', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'custom_connector', 'mcp_tool'] },
 ]
 
-/** Groups shown on the first screen for the given mode. */
+const SOCIAL_APP_KEYS = new Set([
+  'facebook_pages', 'facebook_lead_ads', 'instagram', 'tiktok', 'linkedin', 'x',
+  'youtube', 'pinterest', 'threads', 'reddit', 'bluesky', 'mastodon',
+])
+const LEAD_GENERATION_APP_KEYS = new Set([
+  'facebook_lead_ads', 'linkedin', 'hubspot', 'salesforce', 'pipedrive',
+  'typeform', 'google_forms', 'activecampaign', 'convertkit', 'mailchimp',
+  'klaviyo', 'gohighlevel', 'keap', 'close_crm',
+])
+const POPULAR_APP_KEYS = new Set([
+  'slack', 'gmail', 'google_sheets', 'notion', 'hubspot', 'salesforce',
+  'facebook_lead_ads', 'instagram', 'linkedin', 'whatsapp', 'shopify',
+])
+
 export function pickerGroups(mode: PickerMode): PickerGroup[] {
   const order: PickerGroupId[] = mode === 'trigger'
     ? ['trigger', 'apps', 'webhook', 'http', 'ai']
     : ['action', 'apps', 'ai', 'http', 'logic', 'transform']
-  return order.map(id => GROUPS.find(g => g.id === id)!).filter(Boolean)
+  return order.map(id => GROUPS.find(group => group.id === id)!).filter(Boolean)
 }
 
-/** Resolve a group's core node configs, dropping hidden and unknown types. */
 export function groupNodes(group: PickerGroup, mode: PickerMode): NodeTypeConfig[] {
   const configs = group.nodeTypes
     .map(type => getNodeTypeConfig(type))
-    .filter((c): c is NodeTypeConfig => !!c && !c.hidden)
-  // A trigger can only start a workflow; after the first step it is never offered.
-  return mode === 'next' ? configs.filter(c => c.editor !== 'trigger') : configs
+    .filter((config): config is NodeTypeConfig => Boolean(config) && !config.hidden)
+  return mode === 'next' ? configs.filter(config => config.editor !== 'trigger') : configs
 }
 
 export interface PickerApp {
@@ -58,17 +67,15 @@ export interface PickerApp {
   actionCount: number
 }
 
-/** The event triggers a given app supports today (the same list the property panel uses). */
 export function appTriggerOptions(appKey: string) {
   return EVENT_TRIGGER_INTEGRATION_OPTIONS.filter(option => option.id === appKey)
 }
 
-/** Apps that can be offered in this mode, with at least one usable entry. */
 export function pickerApps(integrations: Integration[], mode: PickerMode): PickerApp[] {
   const apps: PickerApp[] = []
   for (const integration of integrations) {
     if (integration.isActive === false) continue
-    const actionCount = (integration.operations ?? []).filter(op => op.runtimeAvailable !== false).length
+    const actionCount = (integration.operations ?? []).filter(operation => operation.runtimeAvailable !== false).length
     const triggerCount = appTriggerOptions(integration.key).length
     if (mode === 'trigger' ? triggerCount === 0 : actionCount === 0) continue
     apps.push({ key: integration.key, name: integration.name, logoUrl: integration.logoUrl, triggerCount, actionCount })
@@ -76,32 +83,46 @@ export function pickerApps(integrations: Integration[], mode: PickerMode): Picke
   return apps.sort((a, b) => a.name.localeCompare(b.name))
 }
 
+export function pickerAppsForSection(apps: PickerApp[], section: PickerSectionId, starredKeys: ReadonlySet<string>): PickerApp[] {
+  switch (section) {
+    case 'starred':
+      return apps.filter(app => starredKeys.has(app.key))
+    case 'popular':
+      return apps.filter(app => POPULAR_APP_KEYS.has(app.key))
+    case 'social':
+      return apps.filter(app => SOCIAL_APP_KEYS.has(app.key))
+    case 'lead_generation':
+      return apps.filter(app => LEAD_GENERATION_APP_KEYS.has(app.key))
+    case 'all':
+      return apps
+    case 'built_in':
+      return []
+  }
+}
+
 export interface PickerChoice {
-  /** Node type to add. */
   type: string
   label: string
   description: string
-  /** Data merged over the node's default data. */
   dataPatch: Record<string, unknown>
 }
 
-/** Triggers and actions for one app, as ready-to-add choices. */
 export function appChoices(integration: Integration, mode: PickerMode): PickerChoice[] {
   if (mode === 'trigger') {
     return appTriggerOptions(integration.key).map(option => ({
       type: 'event_trigger',
       label: option.label.includes('—') ? option.label.split('—')[1].trim() : option.label,
-      description: `${integration.name} trigger`,
+      description: option.label,
       dataPatch: { label: option.label, integration: option.id, event: option.event, credentialId: '', config: structuredClone(option.defaultConfig) },
     }))
   }
   return (integration.operations ?? [])
-    .filter(op => op.runtimeAvailable !== false)
-    .map(op => ({
+    .filter(operation => operation.runtimeAvailable !== false)
+    .map(operation => ({
       type: 'integration_action',
-      label: op.name,
-      description: op.description || `${integration.name} action`,
-      dataPatch: { label: `${integration.name}: ${op.name}`, integration: integration.key, operation: op.key, credentialId: '', input: {} },
+      label: operation.name,
+      description: operation.description || `${integration.name} action`,
+      dataPatch: { label: `${integration.name}: ${operation.name}`, integration: integration.key, operation: operation.key, credentialId: '', input: {} },
     }))
 }
 
@@ -110,7 +131,6 @@ export interface SearchResults {
   apps: PickerApp[]
 }
 
-/** Search across core nodes and apps. An empty query returns nothing, the groups are the default view. */
 export function searchPicker(query: string, integrations: Integration[], mode: PickerMode): SearchResults {
   const q = query.trim().toLowerCase()
   if (!q) return { nodes: [], apps: [] }
