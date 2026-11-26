@@ -557,6 +557,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         sheetAppend('log', 1500, 0, 'Log high-intent lead in sheet', 'Leads!A:I', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.company }}', '{{ parse.result.service }}', '{{ parse.result.budget }}', '{{ webhook.trigger.timeline }}', '{{ parse.result.intent }}', 'Contacted']),
         sheetAppend('log-general', 1250, 350, 'Log general lead in sheet', 'Leads!A:I', ['{{ webhook.trigger.name }}', '{{ webhook.trigger.email }}', '{{ webhook.trigger.phone }}', '{{ webhook.trigger.company }}', '{{ webhook.trigger.service }}', '{{ webhook.trigger.budget }}', '{{ webhook.trigger.timeline }}', 'general', 'Needs follow-up']),
         n('set-general', 'set_variable', 1000, 250, { label: 'Mark as general', variableName: 'lead_status', value: 'general_follow_up' }),
+        n('approval-general', 'human_approval', 1000, 400, { label: 'Approve general lead logging', message: 'Approve adding this general enquiry from {{ webhook.trigger.name }} ({{ webhook.trigger.email }}) to the Leads sheet?', expiresInMinutes: 1440 }),
       ],
       edges: [
         e('e1', 'webhook', 'ai'),
@@ -567,7 +568,8 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         e('e6', 'approval-high', 'email'),
         e('e7', 'whatsapp', 'log'),
         e('e8', 'router', 'set-general', 'general'),
-        e('e9', 'set-general', 'log-general'),
+        e('e9', 'set-general', 'approval-general'),
+        e('e10', 'approval-general', 'log-general'),
       ],
       variables: [],
     },
