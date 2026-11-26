@@ -12,6 +12,7 @@ import { resolveWorkflowTemplates } from '@/services/workflow-template'
 import { mergeWorkflowNodeOutput } from '@/services/workflow-context'
 import { referencedNodeIds } from '@/lib/node-references'
 import { foldAttachments, isSubNodeType } from '@/lib/sub-nodes'
+import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
 type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
@@ -482,5 +483,25 @@ describe('built-in templates are wired', () => {
     const t = WORKFLOW_TEMPLATES.find(x => x.id === 'vendor-payment-approval')!
     const into = t.definition.edges.filter(e => e.target === 'pay').map(e => t.definition.nodes.find(n => n.id === e.source)!.type)
     expect(into).toEqual(['human_approval', 'human_approval'])
+  })
+})
+
+describe('public lead capture workflow template', () => {
+  test('publishes a validated lead form on its webhook trigger', () => {
+    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'instant-lead-responder-whatsapp')
+    expect(template).toBeDefined()
+    const trigger = template!.definition.nodes.find(node => node.id === 'webhook')
+    expect(trigger?.type).toBe('webhook_trigger')
+    const form = readFormConfig(trigger?.data)
+    expect(form).not.toBeNull()
+    expect(form?.enabled).toBe(true)
+    expect(validateFormConfig(form!)).toEqual([])
+    expect(form?.fields.map(field => field.name)).toEqual([
+      'name', 'email', 'phone', 'company', 'service', 'budget', 'timeline', 'message',
+    ])
+    expect(form?.fields.find(field => field.name === 'email')?.type).toBe('email')
+    expect(form?.fields.find(field => field.name === 'timeline')?.options).toEqual([
+      'Immediately', 'Within 30 days', 'In 1–3 months', 'Just researching',
+    ])
   })
 })
