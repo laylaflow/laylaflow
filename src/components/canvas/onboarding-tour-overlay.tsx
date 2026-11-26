@@ -29,6 +29,7 @@ import {
   findTourTarget,
   computeTooltipPosition,
   hasSeenOnboardingTour,
+  isDialogOpen,
   markOnboardingTourSeen,
 } from '@/lib/onboarding-tour'
 import { useAppStore } from '@/lib/store'
@@ -43,19 +44,20 @@ export function OnboardingTourOverlay() {
   const [index, setIndex] = useState(0)
   const [, setTick] = useState(0)
 
-  // Auto-show on mount when: not seen + a workflow is selected.
+  // Auto-show when: not seen + a workflow is selected + no dialog is open. While the welcome card or the step picker
+  // is open the tour waits and checks again, so it never covers a button the user needs to press.
   useEffect(() => {
     if (hasSeenOnboardingTour()) return
     if (!selectedWorkflowId) return
-    // Wait a tick so the canvas has rendered the target UI.
-    const timer = setTimeout(() => {
-      const visible = visibleTourSteps()
-      if (visible.length > 0) {
+    const timer = setInterval(() => {
+      if (isDialogOpen()) return
+      if (visibleTourSteps().length > 0) {
+        clearInterval(timer)
         setActive(true)
         setIndex(0)
       }
     }, 600)
-    return () => clearTimeout(timer)
+    return () => clearInterval(timer)
   }, [selectedWorkflowId])
 
   // Re-render on pan/zoom + DOM updates so the spotlight stays aligned.
@@ -175,6 +177,7 @@ export function OnboardingTourOverlay() {
       {/* Tooltip */}
       <div
         role="dialog"
+        data-tour-overlay=""
         aria-label={`Onboarding tour: ${step.title}`}
         data-testid="onboarding-tour-tooltip"
         className="fixed z-[70] rounded-lg border border-slate-200 bg-white p-3 shadow-2xl flex flex-col gap-2 animate-in fade-in-0 zoom-in-95 duration-150"

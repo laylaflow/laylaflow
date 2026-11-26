@@ -35,6 +35,15 @@ export function hasSeenOnboardingTour(): boolean {
   }
 }
 
+/**
+ * True while another dialog (the welcome card, the step picker, templates, chat) is open. The tour must wait for a
+ * clear screen: its overlay would otherwise sit on top of the dialog and block its buttons.
+ */
+export function isDialogOpen(doc: Pick<Document, 'querySelector'> | undefined = typeof document === 'undefined' ? undefined : document): boolean {
+  if (!doc) return false
+  return doc.querySelector('[role="dialog"]:not([data-tour-overlay])') !== null
+}
+
 /** Mark the tour as seen. Silent on failure (e.g. SSR / privacy mode). */
 export function markOnboardingTourSeen(): void {
   try {
