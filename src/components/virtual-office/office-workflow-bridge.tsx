@@ -18,7 +18,9 @@ type WebhookEndpoint = {
   is_active: boolean
   trigger_count: number
   last_triggered_at: string | null
+  signature_type?: string
 }
+type WebhookTestResult = { accepted: boolean; message: string; statusCode: number; executionId: string | null; provider: string; eventType: string; recordedInDeliveryHistory: boolean }
 type WebhookResponse = { data?: WebhookEndpoint[] }
 
 export function OfficeWorkflowBridge() {
@@ -26,12 +28,16 @@ export function OfficeWorkflowBridge() {
   const selectedWorkflowId = useAppStore(state => state.selectedWorkflowId)
   const selectedProjectId = useAppStore(state => state.selectedProjectId)
   const selectWorkflow = useAppStore(state => state.selectWorkflow)
+  const user = useAppStore(state => state.user)
+  const canManageTriggers = user?.role === 'owner' || user?.role === 'admin'
   const navigate = useAppStore(state => state.navigate)
   const [detail, setDetail] = useState<WorkflowDetail | null>(null)
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [testingEndpointId, setTestingEndpointId] = useState<string | null>(null)
+  const [testResultByEndpoint, setTestResultByEndpoint] = useState<Record<string, WebhookTestResult>>({})
 
   const workflow = useMemo(
     () => workflows.find(item => item.id === selectedWorkflowId) ?? workflows[0] ?? null,
@@ -83,6 +89,28 @@ export function OfficeWorkflowBridge() {
   const connectedNodes = new Set(edges.flatMap(edge => [edge.source, edge.target])).size
   const linkedEndpoints = workflow ? endpoints.filter(endpoint => endpoint.workflow_id === workflow.id) : []
   const activeEndpoints = linkedEndpoints.filter(endpoint => endpoint.is_active)
+
+  const testableProviders = new Set(['hmac_sha256', 'stripe', 'github', 'shopify', 'telegram', 'calendly', 'typeform', 'twilio', 'razorpay', 'bigcommerce', 'mailchimp', 'klaviyo', 'intercom', 'webflow', 'meta'])
+
+  const sendTestEvent = async (endpoint: WebhookEndpoint) => {
+    if (!canManageTriggers || !endpoint.is_active || testingEndpointId) return
+    setTestingEndpointId(endpoint.id)
+    try {
+      const result = await api.post<WebhookTestResult>(`/api/v1/webhooks/${encodeURIComponent(endpoint.id)}/test-event`, {})
+      if (!result.success || !result.data) throw new Error(result.success ? 'Webhook test returned no result' : result.error)
+      setTestResultByEndpoint(current => ({ ...current, [endpoint.id]: result.data! }))
+      if (result.data.accepted && result.data.executionId) {
+        toast.success(`Test trigger queued: ${result.data.executionId}`)
+        setRefreshKey(value => value + 1)
+      } else {
+        toast.warning(`Test trigger was not accepted: ${result.data.message}`)
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not send webhook test event')
+    } finally {
+      setTestingEndpointId(null)
+    }
+  }
 
   const openCanvas = () => {
     if (!workflow) {
@@ -157,13 +185,23 @@ export function OfficeWorkflowBridge() {
         <h3 className="mt-2 text-base font-semibold text-white">External events enter here</h3>
         <p className="mt-1 text-xs leading-5 text-slate-400">Publish a workflow, then register and activate its signed webhook endpoint. A trigger node by itself does not create a public endpoint.</p>
         <div className="mt-4 space-y-2">
-          {loading ? <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-3 text-[10px] text-slate-400">Checking registered webhook endpoints…</div> : loadError ? <div role="status" className="rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-3 text-[10px] text-rose-200">Webhook and workflow status could not be loaded. Refresh to retry.</div> : linkedEndpoints.length > 0 ? linkedEndpoints.slice(0, 3).map(endpoint => (
-            <div key={endpoint.id} className="flex min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-black/15 px-3 py-2">
-              <span className={endpoint.is_active ? 'h-2 w-2 shrink-0 rounded-full bg-emerald-400' : 'h-2 w-2 shrink-0 rounded-full bg-slate-500'} />
-              <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-200">/api/webhooks/{endpoint.path}</span>
-              <span className="shrink-0 text-right text-[9px] text-slate-400">{endpoint.is_active ? 'Active' : 'Paused'}<br />{endpoint.trigger_count} events</span>
+          {loading ? <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-3 text-[10px] text-slate-400">Checking registered webhook endpoints…</div> : loadError ? <div role="status" className="rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-3 text-[10px] text-rose-200">Webhook and workflow status could not be loaded. Refresh to retry.</div> : linkedEndpoints.length > 0 ? linkedEndpoints.slice(0, 3).map(endpoint => {
+            const provider = endpoint.signature_type || 'hmac_sha256'
+            const testable = testableProviders.has(provider)
+            const testResult = testResultByEndpoint[endpoint.id]
+            return <div key={endpoint.id} className="space-y-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-black/15 px-3 py-2">
+                <span className={endpoint.is_active ? 'h-2 w-2 shrink-0 rounded-full bg-emerald-400' : 'h-2 w-2 shrink-0 rounded-full bg-slate-500'} />
+                <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-200">/api/webhooks/{endpoint.path}</span>
+                <span className="shrink-0 text-right text-[9px] text-slate-400">{endpoint.is_active ? 'Active' : 'Paused'}<br />{endpoint.trigger_count} events</span>
+                {canManageTriggers && testable && <button type="button" disabled={!endpoint.is_active || testingEndpointId !== null} onClick={() => void sendTestEvent(endpoint)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-300/20 bg-cyan-300/10 px-2 py-1.5 text-[9px] font-semibold text-cyan-200 hover:bg-cyan-300/15 disabled:cursor-not-allowed disabled:opacity-40">{testingEndpointId === endpoint.id ? 'Sending…' : 'Test trigger'}</button>}
+              </div>
+              {testResult && <div role="status" className={testResult.accepted ? 'rounded-lg border border-emerald-300/15 bg-emerald-300/5 px-3 py-2 text-[10px] text-emerald-200' : 'rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-2 text-[10px] text-rose-200'}>
+                <span className="font-semibold">{testResult.accepted ? 'Test event accepted' : 'Test event rejected'}</span> · HTTP {testResult.statusCode} · {testResult.message}
+                {testResult.executionId && <p className="mt-1 break-all font-mono text-[9px]">Execution {testResult.executionId}</p>}
+              </div>}
             </div>
-          )) : (
+          }) : (
             <div className="rounded-lg border border-dashed border-white/15 bg-black/10 px-3 py-3 text-[10px] leading-5 text-slate-400">
               {webhookNodes.length > 0 ? 'This workflow has a webhook trigger node, but no registered endpoint is linked yet.' : 'No webhook endpoint is linked to this workflow yet.'}
             </div>
