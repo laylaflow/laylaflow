@@ -8,12 +8,12 @@ import logger from '@/lib/logger'
 export type WebhookTestProvider =
   | 'hmac_sha256' | 'stripe' | 'github' | 'shopify' | 'telegram'
   | 'calendly' | 'typeform' | 'twilio' | 'razorpay' | 'bigcommerce'
-  | 'mailchimp' | 'klaviyo' | 'intercom' | 'webflow'
+  | 'mailchimp' | 'klaviyo' | 'intercom' | 'webflow' | 'meta'
 
 const SUPPORTED_TEST_PROVIDERS: readonly WebhookTestProvider[] = [
   'hmac_sha256', 'stripe', 'github', 'shopify', 'telegram',
   'calendly', 'typeform', 'twilio', 'razorpay', 'bigcommerce',
-  'mailchimp', 'klaviyo', 'intercom', 'webflow',
+  'mailchimp', 'klaviyo', 'intercom', 'webflow', 'meta',
 ]
 
 const DEFAULT_EVENT_TYPES: Record<WebhookTestProvider, string> = {
@@ -31,6 +31,7 @@ const DEFAULT_EVENT_TYPES: Record<WebhookTestProvider, string> = {
   klaviyo: 'event:klaviyo.email_delivered',
   intercom: 'conversation.created',
   webflow: 'form_submission',
+  meta: 'messages',
 }
 
 function hmac(secret: string, value: string, digest: 'hex' | 'base64' = 'hex', algorithm: 'sha256' | 'sha1' = 'sha256') {
@@ -87,6 +88,8 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
                             app_id: 'laylaflow-test',
                             data: { type: 'notification_event_data', item: { id: unique, type: 'conversation' } },
                           }
+                          : provider === 'meta'
+                            ? { object: 'whatsapp_business_account', entry: [{ id: 'laylaflow-test', changes: [{ field: eventType, value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '15557654321', phone_number_id: 'laylaflow-test' }, contacts: [{ profile: { name: 'LaylaFlow Test' }, wa_id: '15551234567' }], messages: [{ from: '15551234567', id: `wamid.${unique}`, timestamp: String(now), type: 'text', text: { body: 'LaylaFlow test message' } }] } }] }] }
                           : provider === 'webflow'
                             ? { type: eventType, event_type: eventType, triggerType: eventType, payload: { id: unique, siteId: 'laylaflow-test', test: true } }
                             : { id: `test_${unique}`, type: eventType, test: true, event_id: unique, data: { message: 'LaylaFlow webhook test event' } }
@@ -156,6 +159,8 @@ export function buildTestDelivery(provider: WebhookTestProvider, eventType: stri
     headers.set('klaviyo-signature', hmac(secret, body + timestamp))
   } else if (provider === 'intercom') {
     headers.set('x-hub-signature', `sha1=${hmac(secret, body, 'hex', 'sha1')}`)
+  } else if (provider === 'meta') {
+    headers.set('x-hub-signature-256', `sha256=${hmac(secret, body)}`)
   } else if (provider === 'webflow') {
     const timestamp = String(Date.now())
     headers.set('x-webflow-timestamp', timestamp)

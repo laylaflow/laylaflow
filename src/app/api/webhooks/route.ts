@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp as resolveClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
+import { decryptCredentialAsync } from '@/services/credential-vault'
+import { verifyMetaVerifyToken } from '@/services/webhook-signatures'
 import { safeSingle } from '@/lib/safe-single'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkIpRateLimit, checkRateLimit } from '@/services/rate-limiter'
@@ -142,10 +144,44 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false }, { status: 503 })
     }
     const signatureType = String(data?.signature_type || data?.integration_id || '')
+    if (data && signatureType === 'meta') return await metaSubscriptionHandshake(req, String(data.id))
     if (!data || signatureType !== 'mailchimp') return NextResponse.json({ success: false }, { status: 404 })
     return new NextResponse('OK', { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
   } catch (err) {
     logger.error({ err }, 'Mailchimp webhook URL validation failed')
     return NextResponse.json({ success: false }, { status: 500 })
   }
+}
+
+/**
+ * Meta (WhatsApp Cloud / Instagram / Messenger) confirms a callback URL with
+ * GET ?hub.mode=subscribe&hub.verify_token=...&hub.challenge=.... The verify
+ * token is the endpoint's saved app secret; the challenge is echoed back as
+ * plain text only when it matches. Nothing is parsed or executed.
+ */
+async function metaSubscriptionHandshake(req: NextRequest, webhookId: string): Promise<NextResponse> {
+  const params = new URL(req.url).searchParams
+  const challenge = params.get('hub.challenge')
+  if (params.get('hub.mode') !== 'subscribe' || !challenge || challenge.length > 200) {
+    return NextResponse.json({ success: false }, { status: 400 })
+  }
+  const { data } = await safeSingle(
+    supabaseAdmin.from(TABLES.webhooks).select('secret, secret_encrypted').eq('id', webhookId),
+  )
+  let secret = ''
+  try {
+    if (data?.secret_encrypted) {
+      const decrypted = await decryptCredentialAsync(String(data.secret_encrypted))
+      secret = typeof decrypted.value === 'string' ? decrypted.value : ''
+    } else if (data?.secret) {
+      secret = String(data.secret)
+    }
+  } catch (err) {
+    logger.error({ err, webhookId }, 'Meta webhook handshake could not read the endpoint secret')
+    return NextResponse.json({ success: false }, { status: 500 })
+  }
+  if (!verifyMetaVerifyToken(secret, params.get('hub.verify_token'))) {
+    return NextResponse.json({ success: false }, { status: 403 })
+  }
+  return new NextResponse(challenge, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })
 }

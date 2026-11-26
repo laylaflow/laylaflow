@@ -66,6 +66,20 @@ export function verifyGitHubWebhookSignature(secret: string, rawBody: string, si
   return timingSafeHexEqual(signatureHeader.slice('sha256='.length), crypto.createHmac('sha256', secret).update(rawBody).digest())
 }
 
+/**
+ * Verify Meta's X-Hub-Signature-256 header (WhatsApp Cloud, Instagram, Messenger).
+ * Meta signs the raw body with the app secret using the same scheme as GitHub.
+ */
+export function verifyMetaWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  return verifyGitHubWebhookSignature(secret, rawBody, signatureHeader)
+}
+
+/** Constant-time check of the verify token Meta sends in its GET subscription handshake. */
+export function verifyMetaVerifyToken(secret: string, token: string | null): boolean {
+  if (!token || !secret || token.length > 512) return false
+  return constantTimeEquals(token, secret)
+}
+
 /** Verify Telegram's X-Telegram-Bot-Api-Secret-Token shared secret header. */
 export function verifyTelegramWebhookSecretToken(secret: string, header: string | null): boolean {
   if (!header || header.length > 256 || !/^[A-Za-z0-9_-]{1,256}$/.test(header)) return false

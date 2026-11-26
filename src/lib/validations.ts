@@ -185,7 +185,7 @@ export const CreateWebhookSchema = z.object({
     .min(1, 'Path is required')
     .max(200, 'Path too long')
     .regex(/^[a-zA-Z0-9_-]+$/, 'Path must contain only letters, numbers, hyphens, underscores'),
-  provider: z.enum(['generic', 'stripe', 'github', 'shopify', 'telegram', 'paypal']).default('generic'),
+  provider: z.enum(['generic', 'stripe', 'github', 'shopify', 'telegram', 'paypal', 'meta']).default('generic'),
   signingSecret: z.string().min(1).max(500).optional(),
   stripeCredentialId: IdSchema.optional(),
   shopifyCredentialId: IdSchema.optional(),

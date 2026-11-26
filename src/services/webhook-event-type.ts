@@ -33,6 +33,10 @@ export function resolveWebhookEventType(
     return null
   }
 
+  // Meta (WhatsApp Cloud, Instagram, Messenger) identifies the event by the
+  // changed field inside the HMAC-signed body, or by a messaging array.
+  if (provider === 'meta') return resolveMetaEventType(payload)
+
   // Telegram: derive from the update object's type key
   if (provider === 'telegram' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const update = payload as Record<string, unknown>
@@ -112,4 +116,40 @@ export function resolveWebhookEventType(
     if ('form_response' in body) return 'form_response'
   }
   return null
+}
+
+function firstEntry(payload: unknown): Record<string, unknown> | null {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
+  const entry = (payload as Record<string, unknown>).entry
+  const first = Array.isArray(entry) ? entry[0] : null
+  return first && typeof first === 'object' && !Array.isArray(first) ? first as Record<string, unknown> : null
+}
+
+/** "messages" / "comments" / "mentions" (changes[].field) or "messaging" (Messenger/Instagram DMs). */
+export function resolveMetaEventType(payload: unknown): string | null {
+  const entry = firstEntry(payload)
+  if (!entry) return null
+  const change = Array.isArray(entry.changes) ? entry.changes[0] : null
+  const field = change && typeof change === 'object' ? (change as Record<string, unknown>).field : null
+  if (typeof field === 'string' && field.trim()) return field.trim()
+  if (Array.isArray(entry.messaging) && entry.messaging.length > 0) return 'messaging'
+  return null
+}
+
+/** Stable per-delivery key: WhatsApp message id, comment id, or messaging mid. Null when none is present. */
+export function resolveMetaDeliveryKey(payload: unknown): string | null {
+  const entry = firstEntry(payload)
+  if (!entry) return null
+  const change = Array.isArray(entry.changes) ? entry.changes[0] : null
+  const value = change && typeof change === 'object' ? (change as Record<string, unknown>).value as Record<string, unknown> | undefined : undefined
+  const messages = value && Array.isArray(value.messages) ? value.messages[0] : null
+  const candidates: unknown[] = [
+    messages && typeof messages === 'object' ? (messages as Record<string, unknown>).id : null,
+    value?.id,
+  ]
+  const messaging = Array.isArray(entry.messaging) ? entry.messaging[0] : null
+  const message = messaging && typeof messaging === 'object' ? (messaging as Record<string, unknown>).message : null
+  candidates.push(message && typeof message === 'object' ? (message as Record<string, unknown>).mid : null)
+  const id = candidates.find((v): v is string => typeof v === 'string' && v.trim().length > 0)
+  return id ? `meta:${id.trim()}` : null
 }

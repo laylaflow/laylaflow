@@ -90,10 +90,10 @@ export default function WebhooksPage() {
   const [actionId, setActionId] = useState<string | null>(null)
   const [path, setPath] = useState('')
   const [workflowId, setWorkflowId] = useState('')
-  const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal'>('generic')
+  const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' | 'meta'>('generic')
   const [signingSecret, setSigningSecret] = useState('')
   const [eventTypesInput, setEventTypesInput] = useState('')
-  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' } | null>(null)
+  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' | 'meta' } | null>(null)
 
   useEffect(() => {
     if (projects.length === 0) void fetchProjects()
@@ -481,19 +481,20 @@ export default function WebhooksPage() {
                   <span className="block text-xs font-normal text-slate-500">Telegram supports one webhook URL per bot and cannot use getUpdates long polling at the same time. LaylaFlow will not silently replace an existing external webhook.</span>
                 </label>}
                 <label className="space-y-1.5 text-sm font-medium">Provider signature
-                  <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
+                  <select value={provider} onChange={(event) => { setProvider(event.target.value as 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' | 'meta'); setSigningSecret(''); setEventTypesInput(''); setLastCreated(null) }} className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm">
                     <option value="generic">Generic HMAC-SHA256</option>
                     <option value="stripe">Stripe webhook</option>
                     <option value="github">GitHub webhook</option>
                     <option value="shopify">Shopify webhook</option>
                     <option value="telegram">Telegram bot webhook</option>
                     <option value="paypal">PayPal REST webhook</option>
+                    <option value="meta">Meta — WhatsApp / Instagram / Messenger</option>
                   </select>
                 </label>
-                {(provider === 'github' || provider === 'shopify') && <>
-                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : 'Shopify app client secret'}
+                {(provider === 'github' || provider === 'shopify' || provider === 'meta') && <>
+                  <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : provider === 'meta' ? 'Meta app secret' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
-                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : 'Shopify app configuration (the app client secret)'}. LaylaFlow encrypts it and never displays it again.</span>
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : provider === 'meta' ? 'your Meta app (App settings → Basic → App secret). Also paste this same value into Meta\'s "Verify token" field when you add the callback URL' : 'Shopify app configuration (the app client secret)'}. LaylaFlow encrypts it and never displays it again.</span>
                   </label>
                 </>}
                 {provider === 'telegram' && <p className="text-xs text-slate-500 md:col-span-2">LaylaFlow generates a random Telegram secret token, stores it encrypted, and configures it with the bot automatically.</p>}
@@ -544,8 +545,8 @@ export default function WebhooksPage() {
               : <div className="divide-y">{webhooks.map((webhook) => {
                 const endpoint = `${typeof window === 'undefined' ? '' : window.location.origin}/api/webhooks/${encodeURIComponent(webhook.path)}`
                 const providerType = String(webhook.signature_type || webhook.integration_id || 'hmac_sha256')
-                const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : providerType === 'telegram' ? 'Telegram' : providerType === 'paypal' ? 'PayPal' : 'Generic HMAC'
-                const isExternalProvider = ['stripe', 'github', 'shopify', 'telegram', 'paypal'].includes(providerType)
+                const providerLabel = providerType === 'stripe' ? 'Stripe' : providerType === 'github' ? 'GitHub' : providerType === 'shopify' ? 'Shopify' : providerType === 'telegram' ? 'Telegram' : providerType === 'paypal' ? 'PayPal' : providerType === 'meta' ? 'Meta (WhatsApp/Instagram)' : 'Generic HMAC'
+                const isExternalProvider = ['stripe', 'github', 'shopify', 'telegram', 'paypal', 'meta'].includes(providerType)
                 const workflowHealth = webhook.workflow
                   ? { name: webhook.workflow.name, isActive: webhook.workflow.is_active === true, isValid: webhook.workflow.is_valid === true }
                   : workflows.find((workflow) => workflow.id === webhook.workflow_id)

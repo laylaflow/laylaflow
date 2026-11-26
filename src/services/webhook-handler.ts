@@ -7,8 +7,8 @@ import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
-import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyTwilioWebhookSignatureWithBody, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
-import { resolveWebhookEventType } from './webhook-event-type'
+import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyMetaWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyTwilioWebhookSignatureWithBody, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
+import { resolveWebhookEventType, resolveMetaDeliveryKey } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 import { captureWebhookSnapshot } from './webhook-capture'
 import { verifyPayPalWebhookDelivery } from './paypal-webhook-verification'
@@ -171,6 +171,11 @@ export async function handleIncomingWebhook(
       if (!githubSignature) return { success: false, message: 'Missing GitHub signature header (x-hub-signature-256)', statusCode: 401 }
       isValid = verifyGitHubWebhookSignature(signingSecret, body, githubSignature)
       verifiedSignature = isValid ? githubSignature.toLowerCase() : null
+    } else if (signatureType === 'meta') {
+      const metaSignature = headers.get('x-hub-signature-256')
+      if (!metaSignature) return { success: false, message: 'Missing Meta signature header (x-hub-signature-256)', statusCode: 401 }
+      isValid = verifyMetaWebhookSignature(signingSecret, body, metaSignature)
+      verifiedSignature = isValid ? metaSignature.toLowerCase() : null
     } else if (signatureType === 'shopify') {
       const shopifySignature = headers.get('x-shopify-hmac-sha256')
       if (!shopifySignature) return { success: false, message: 'Missing Shopify signature header (x-shopify-hmac-sha256)', statusCode: 401 }
@@ -453,12 +458,15 @@ export async function handleIncomingWebhook(
       : null
     const webflowEventId = [webflowPayload?.id, payloadRecord?.id]
       .find((value): value is string => typeof value === 'string' && value.trim().length > 0)?.trim()
+    const metaDeliveryKey = signatureType === 'meta' ? resolveMetaDeliveryKey(payloadRecord) : null
     const payloadDeliveryKey = signatureType === 'calendly'
       ? (calendlyDeliveryKey || payloadEventId || (verifiedSignature ? 'sig:' + verifiedSignature : null))
       : signatureType === 'bigcommerce'
       ? (providerDeliveryId ? 'bigcommerce:' + providerDeliveryId : null)
       : signatureType === 'webflow'
       ? (payloadEventId || webflowEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))
+      : signatureType === 'meta'
+      ? (metaDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))
       : signatureType === 'mailchimp'
       ? (payloadEventId || mailchimpDeliveryKey || (verifiedSignature ? `sig:${verifiedSignature}` : null))
       : signatureType === 'twilio'

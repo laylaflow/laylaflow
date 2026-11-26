@@ -26,7 +26,7 @@ describe('webhook workflow health visibility', () => {
 
   test('Telegram endpoints are labelled as Telegram rather than generic HMAC', () => {
     const ui = read('src/components/webhooks/webhooks-page.tsx')
-    expect(ui).toContain("providerType === 'telegram' ? 'Telegram' : providerType === 'paypal' ? 'PayPal' : 'Generic HMAC'")
-    expect(ui).toContain("['stripe', 'github', 'shopify', 'telegram', 'paypal'].includes(providerType)")
+    expect(ui).toContain("providerType === 'telegram' ? 'Telegram' : providerType === 'paypal' ? 'PayPal' : providerType === 'meta' ? 'Meta (WhatsApp/Instagram)' : 'Generic HMAC'")
+    expect(ui).toContain("['stripe', 'github', 'shopify', 'telegram', 'paypal', 'meta'].includes(providerType)")
   })
 })
