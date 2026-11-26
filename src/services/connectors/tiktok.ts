@@ -98,6 +98,69 @@ const tiktokConnector: ConnectorDefinition = {
         }
       },
     },
+    publish_video: {
+      name: 'Publish Video',
+      description: 'Publish a video to TikTok by URL pull. The source domain must be verified with TikTok and the token needs video.publish permission.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
+        if (!token) return { data: null, error: 'TikTok access token is required', code: 'AUTH_MISSING', retryable: false }
+        const videoUrl = typeof input.video_url === 'string' ? input.video_url.trim() : ''
+        const title = typeof input.title === 'string' ? input.title : ''
+        const privacy = String(input.privacy_level || 'SELF_ONLY')
+        const privacyLevels = new Set(['PUBLIC_TO_EVERYONE', 'MUTUAL_FOLLOW_FRIENDS', 'FOLLOWER_OF_CREATOR', 'SELF_ONLY'])
+        if (!/^https:\/\//i.test(videoUrl) || videoUrl.length > 2048) return { data: null, error: 'video_url must be a public HTTPS URL no longer than 2048 characters', code: 'INVALID_INPUT', retryable: false }
+        if (title.length > 2200) return { data: null, error: 'TikTok title exceeds 2200 characters', code: 'INVALID_INPUT', retryable: false }
+        if (!privacyLevels.has(privacy)) return { data: null, error: 'privacy_level is not supported', code: 'INVALID_INPUT', retryable: false }
+        try {
+          const response = await fetchWithoutRedirects('https://open.tiktokapis.com/v2/post/publish/video/init/?fields=publish_id,upload_url', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({
+              post_info: {
+                title,
+                privacy_level: privacy,
+                disable_duet: input.disable_duet === true,
+                disable_comment: input.disable_comment === true,
+                disable_stitch: input.disable_stitch === true,
+              },
+              source_info: { source: 'PULL_FROM_URL', video_url: videoUrl },
+            }),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data: null, error: tiktokErrorMessage(data) || `TikTok API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          const payload = getPath(data, 'data')
+          const publishId = getPath(payload, 'publish_id')
+          if (typeof publishId !== 'string' || !publishId) return { data: null, error: 'TikTok did not return a publish_id', code: 'PROVIDER_INVALID_RESPONSE', retryable: false }
+          return { data: { publish_id: publishId, upload_url: getPath(payload, 'upload_url') || null, status: 'processing' } }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'TikTok publish request failed', code: 'PROVIDER_REQUEST_FAILED', retryable: false }
+        }
+      },
+    },
+    get_publish_status: {
+      name: 'Get Publish Status',
+      description: 'Check the processing and publication status of a TikTok video publish request',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || ctx.auth.apiKey || (ctx.auth as Record<string, unknown>).token || '')
+        if (!token) return { data: null, error: 'TikTok access token is required', code: 'AUTH_MISSING', retryable: false }
+        const publishId = typeof input.publish_id === 'string' ? input.publish_id.trim() : ''
+        if (!publishId || publishId.length > 256) return { data: null, error: 'publish_id is required', code: 'INVALID_INPUT', retryable: false }
+        try {
+          const response = await fetchWithoutRedirects('https://open.tiktokapis.com/v2/post/publish/status/fetch/?fields=publish_id,status,fail_reason,publicaly_available_post_id', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ publish_id: publishId }),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data: null, error: tiktokErrorMessage(data) || `TikTok API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data: getPath(data, 'data') || {} }
+        } catch (error) {
+          return { data: null, error: error instanceof Error ? error.message : 'TikTok publish status request failed', code: 'PROVIDER_REQUEST_FAILED', retryable: false }
+        }
+      },
+    },
     get_user_info: {
       name: 'Get User Info',
       description: 'Get the TikTok user info for the access token holder',
