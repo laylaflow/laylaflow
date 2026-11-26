@@ -34,6 +34,13 @@ type OfficeResponse = {
   agentDesks?: AgentDeskData[]
   agentDesksUnavailable?: boolean
 }
+type AgentOrchestrationSummary = {
+  runId: string; rootRunId: string; parentRunId: string | null; depth: number
+  state: string; checkpointSeq: number; checkpointKind: string | null
+  providerCallState: string; attempt: number; leaseExpiresAt: string | null
+  lastErrorCode: string | null; createdAt: string; updatedAt: string
+  finishedAt: string | null; canCancel: boolean
+}
 
 /** A desk being dragged with a mouse, finger or pen. */
 type DragState = { deskId: string; pointerId: number; startX: number; startY: number; dx: number; dy: number; target: OfficeCell }
@@ -57,6 +64,10 @@ export default function VirtualOfficePage() {
   const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
   const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
+  const [agentOrchestration, setAgentOrchestration] = useState<AgentOrchestrationSummary[]>([])
+  const [agentOrchestrationLoading, setAgentOrchestrationLoading] = useState(false)
+  const [agentOrchestrationError, setAgentOrchestrationError] = useState<string | null>(null)
+  const [cancellingAgentRunId, setCancellingAgentRunId] = useState<string | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
@@ -87,8 +98,46 @@ export default function VirtualOfficePage() {
   }, [refresh])
 
   const onRemoteUpdate = useCallback(() => { void refresh().catch(() => {}) }, [refresh])
+
+  const refreshAgentOrchestration = useCallback(async () => {
+    if (!selectedAgentDesk?.agentRunId) { setAgentOrchestration([]); return }
+    setAgentOrchestrationLoading(true)
+    setAgentOrchestrationError(null)
+    try {
+      const result = await api.get<AgentOrchestrationSummary[]>('/api/v1/ai/agent/orchestration')
+      if (!result.success) throw new Error(result.error)
+      setAgentOrchestration((result.data || []).filter(node => node.rootRunId === selectedAgentDesk.agentRunId || node.runId === selectedAgentDesk.agentRunId))
+    } catch (error) {
+      setAgentOrchestrationError(error instanceof Error ? error.message : 'Could not load execution state')
+    } finally {
+      setAgentOrchestrationLoading(false)
+    }
+  }, [selectedAgentDesk?.agentRunId])
+
+  const cancelAgentOrchestration = useCallback(async (runId: string) => {
+    if (cancellingAgentRunId) return
+    setCancellingAgentRunId(runId)
+    try {
+      const result = await api.delete<{ runId: string; cancellationRequested: boolean }>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}`)
+      if (!result.success) throw new Error(result.error)
+      toast.success('Cancellation requested')
+      await refreshAgentOrchestration()
+      await refresh()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not cancel this execution')
+    } finally {
+      setCancellingAgentRunId(null)
+    }
+  }, [cancellingAgentRunId, refresh, refreshAgentOrchestration])
   const { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate } =
     useCanvasSocket({ officeId: office?.id || null, onDeskUpdate: onRemoteUpdate })
+  useEffect(() => {
+    if (!selectedAgentDesk?.agentRunId) { setAgentOrchestration([]); setAgentOrchestrationError(null); return }
+    void refreshAgentOrchestration()
+    const timer = window.setInterval(() => void refreshAgentOrchestration(), 5000)
+    return () => window.clearInterval(timer)
+  }, [selectedAgentDesk?.agentRunId, refreshAgentOrchestration])
+
   const presenceByUser = useMemo(() => new Map(presence.map(member => [member.userId, member])), [presence])
   const selectedHumanPresence = selectedHumanDesk ? (presenceByUser.get(selectedHumanDesk.userId)?.status || (selectedHumanDesk.userId === user?.id ? status : 'offline')) : 'offline'
   const rows = Math.max(4, ...desks.map(desk => desk.positionY + 2), ...agentDesks.map(desk => desk.positionY + 2))
@@ -289,6 +338,21 @@ export default function VirtualOfficePage() {
                 <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.positionX + 1},{selectedAgentDesk.positionY + 1}</p><p className="text-[10px] text-slate-400">Desk position</p></div>
               </div>
               <p className="mt-3 break-all rounded-lg bg-black/20 p-2 font-mono text-[9px] text-slate-500">Run {selectedAgentDesk.agentRunId}</p>
+              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Execution tree</p><button type="button" onClick={() => void refreshAgentOrchestration()} disabled={agentOrchestrationLoading} className="text-[10px] text-violet-300 disabled:opacity-50">{agentOrchestrationLoading ? 'Refreshing…' : 'Refresh'}</button></div>
+                {agentOrchestrationLoading && agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">Loading durable execution state…</p> :
+                  agentOrchestrationError ? <p role="status" className="text-[10px] text-amber-300">Execution details are unavailable to this account or could not be loaded.</p> :
+                  agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">No durable orchestration record was found for this run.</p> :
+                  <ol className="space-y-2">
+                    {agentOrchestration.slice(0, 20).map(node => <li key={node.runId} className="rounded-lg border border-white/5 bg-white/[.03] p-2" style={{ marginLeft: Math.min(node.depth, 3) * 10 }}>
+                      <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-[9px] text-slate-300">{node.runId.slice(0, 12)}{node.depth === 0 ? ' · root' : ` · child ${node.depth}`}</span><span className={node.state === 'completed' ? 'text-[9px] text-emerald-300' : node.state === 'failed' || node.state === 'provider_outcome_unknown' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{node.state.replaceAll('_', ' ')}</span></div>
+                      <p className="mt-1 text-[9px] text-slate-500">Attempt {node.attempt} · checkpoint {node.checkpointSeq}{node.checkpointKind ? ` · ${node.checkpointKind.replaceAll('_', ' ')}` : ''} · provider {node.providerCallState.replaceAll('_', ' ')}</p>
+                      {node.lastErrorCode && <p className="mt-1 text-[9px] text-rose-300">{node.lastErrorCode}</p>}
+                      {node.canCancel && <button type="button" disabled={Boolean(cancellingAgentRunId)} onClick={() => void cancelAgentOrchestration(node.runId)} className="mt-2 rounded-md border border-rose-300/20 bg-rose-300/5 px-2 py-1 text-[9px] text-rose-200 disabled:opacity-50">{cancellingAgentRunId === node.runId ? 'Requesting cancellation…' : 'Cancel execution tree'}</button>}
+                    </li>)}
+                  </ol>}
+                {agentOrchestration.length > 20 && <p className="mt-2 text-[9px] text-slate-500">Showing 20 of {agentOrchestration.length} execution records.</p>}
+              </div>
               <button type="button" onClick={() => navigate('agent-playground')} className="mt-4 w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400">Open Agent Playground</button>
             </aside>}
           </div> :
