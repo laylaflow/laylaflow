@@ -53,6 +53,15 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).toContain("navigate('webhooks')")
   })
 
+  it('makes each workflow connection an accessible action that opens its selected workflow and target node', () => {
+    const source = readSource('src/components/virtual-office/office-workflow-bridge.tsx')
+    expect(source).toContain('const openConnection = (edge: { source: string; target: string })')
+    expect(source).toContain('selectWorkflow(workflow.id)')
+    expect(source).toContain('setSelectedNode(edge.target)')
+    expect(source).toContain('onClick={() => openConnection(edge)}')
+    expect(source).toContain('aria-label={`Open workflow connection from ${sourceName} to ${targetName}`}')
+  })
+
   it('fires test events through the production webhook ingress and restricts the control to active admin-managed endpoints', () => {
     const source = readSource('src/components/virtual-office/office-workflow-bridge.tsx')
     expect(source).toContain('/test-event')
