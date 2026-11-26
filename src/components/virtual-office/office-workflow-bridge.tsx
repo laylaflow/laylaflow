@@ -29,6 +29,9 @@ export function OfficeWorkflowBridge() {
   const workflows = useAppStore(state => state.workflows)
   const selectedWorkflowId = useAppStore(state => state.selectedWorkflowId)
   const selectedProjectId = useAppStore(state => state.selectedProjectId)
+  const executions = useAppStore(state => state.executions)
+  const nodeExecutions = useAppStore(state => state.nodeExecutions)
+  const trackExecution = useAppStore(state => state.trackExecution)
   const selectWorkflow = useAppStore(state => state.selectWorkflow)
   const setSelectedNode = useAppStore(state => state.setSelectedNode)
   const user = useAppStore(state => state.user)
@@ -102,6 +105,7 @@ export function OfficeWorkflowBridge() {
       setTestResultByEndpoint(current => ({ ...current, [endpoint.id]: result.data! }))
       if (result.data.accepted && result.data.executionId) {
         toast.success(`Test trigger queued: ${result.data.executionId}`)
+        trackExecution(result.data.executionId)
         setRefreshKey(value => value + 1)
       } else {
         toast.warning(`Test trigger was not accepted: ${result.data.message}`)
@@ -197,6 +201,8 @@ export function OfficeWorkflowBridge() {
             const provider = endpoint.signature_type || 'hmac_sha256'
             const testable = TESTABLE_WEBHOOK_PROVIDERS.has(provider)
             const testResult = testResultByEndpoint[endpoint.id]
+            const execution = testResult?.executionId ? executions.find(item => item.id === testResult.executionId) : null
+            const failedNode = testResult?.executionId ? (nodeExecutions[testResult.executionId] || []).find(item => item.status === 'error' || item.status === 'timeout') : null
             return <div key={endpoint.id} className="space-y-1.5">
               <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-black/15 px-3 py-2">
                 <span className={endpoint.is_active ? 'h-2 w-2 shrink-0 rounded-full bg-emerald-400' : 'h-2 w-2 shrink-0 rounded-full bg-slate-500'} />
@@ -207,6 +213,8 @@ export function OfficeWorkflowBridge() {
               {testResult && <div role="status" className={testResult.accepted ? 'rounded-lg border border-emerald-300/15 bg-emerald-300/5 px-3 py-2 text-[10px] text-emerald-200' : 'rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-2 text-[10px] text-rose-200'}>
                 <span className="font-semibold">{testResult.accepted ? 'Test event accepted' : 'Test event rejected'}</span> · HTTP {testResult.statusCode} · {testResult.message}
                 {testResult.executionId && <p className="mt-1 break-all font-mono text-[9px]">Execution {testResult.executionId}</p>}
+                {testResult.executionId && <p className="mt-1 text-[9px]">Execution status: <span className="font-semibold">{execution?.status || 'queued'}</span> · Delivery history: {testResult.recordedInDeliveryHistory ? 'recorded' : 'not recorded'}</p>}
+                {failedNode?.error && <p role="status" className="mt-1 break-words text-[9px] text-rose-200">Node {failedNode.nodeId} error{failedNode.error.code ? ` (${failedNode.error.code})` : ''}: {failedNode.error.message}</p>}
               </div>}
             </div>
           }) : (
