@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { appChoices, groupNodes, pickerApps, pickerGroups, searchPicker } from '@/lib/node-picker'
+import { appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, searchPicker } from '@/lib/node-picker'
 import { resolveCanvasDropConfig } from '@/lib/canvas-graph'
 import type { Integration } from '@/lib/types'
 
@@ -51,6 +51,20 @@ describe('node picker apps', () => {
 
   it('lists only apps that have an event trigger in trigger mode', () => {
     expect(pickerApps(apps, 'trigger').map(a => a.key)).toEqual(['slack'])
+  })
+
+  it('filters the app directory into starred, popular, social and lead-generation sections', () => {
+    const directory = [
+      app('instagram', 'Instagram', ['publish_media']),
+      app('facebook_lead_ads', 'Facebook Lead Ads', ['list_leads']),
+      app('slack', 'Slack', ['send_message']),
+      app('hubspot', 'HubSpot', ['create_contact']),
+    ]
+    const all = pickerApps(directory, 'next')
+    expect(pickerAppsForSection(all, 'social', new Set()).map(item => item.key)).toEqual(['facebook_lead_ads', 'instagram'])
+    expect(pickerAppsForSection(all, 'lead_generation', new Set()).map(item => item.key)).toEqual(['facebook_lead_ads', 'hubspot'])
+    expect(pickerAppsForSection(all, 'popular', new Set()).map(item => item.key)).toContain('facebook_lead_ads')
+    expect(pickerAppsForSection(all, 'starred', new Set(['slack', 'instagram'])).map(item => item.key)).toEqual(['instagram', 'slack'])
   })
 
   it('turns an app action into an integration_action choice with the app and operation preset', () => {
