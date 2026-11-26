@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Make-style app directory for the canvas add-step flow. The catalog is backed
+ * LaylaFlow's app directory for the canvas add-step flow. The catalog is backed
  * by the server-provided integration manifests; this component owns only
  * presentation and a browser-local starred-app preference.
  */
