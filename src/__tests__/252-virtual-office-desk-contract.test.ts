@@ -79,6 +79,16 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).toContain('testResult.executionId')
   })
 
+  it('tracks accepted webhook tests against the persisted execution and node-error records', () => {
+    const source = readSource('src/components/virtual-office/office-workflow-bridge.tsx')
+    expect(source).toContain('trackExecution(result.data.executionId)')
+    expect(source).toContain('executions.find(item => item.id === testResult.executionId)')
+    expect(source).toContain('Execution status:')
+    expect(source).toContain('recordedInDeliveryHistory')
+    expect(source).toContain('nodeExecutions[testResult.executionId]')
+    expect(source).toContain('failedNode.error.message')
+  })
+
   it('passes the selected workflow into the existing webhook management screen', () => {
     const source = readSource('src/components/webhooks/webhooks-page.tsx')
     expect(source).toContain('const selectedWorkflowId = useAppStore((state) => state.selectedWorkflowId)')
