@@ -347,7 +347,7 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
 
   if (integration === 'facebook_lead_ads') {
     const formId = data.formId
-    if (typeof formId !== 'string' || !/^\\d{5,30}$/.test(formId.trim())) {
+    if (typeof formId !== 'string' || !/^\d{5,30}$/.test(formId.trim())) {
       warnings.push('Facebook Lead Ads trigger needs a numeric lead form ID.')
     }
     return warnings
