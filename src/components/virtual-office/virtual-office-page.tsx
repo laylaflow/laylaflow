@@ -55,6 +55,9 @@ export default function VirtualOfficePage() {
   const [floorView, setFloorView] = useState<'office' | 'arrange'>('office')
   const [selectedAgentDeskId, setSelectedAgentDeskId] = useState<string | null>(null)
   const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
+  const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
+  const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
+  const selectedHumanPresence = selectedHumanDesk ? (presenceByUser.get(selectedHumanDesk.userId)?.status || (selectedHumanDesk.userId === user?.id ? status : 'offline')) : 'offline'
   const gridRef = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async () => {
@@ -236,8 +239,40 @@ export default function VirtualOfficePage() {
           </div>
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
-          floorView === 'office' ? <div className={selectedAgentDesk ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]' : 'block'}>
-            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => openWorkflow(desk.assignedWorkflowId)} onSelectAgent={desk => setSelectedAgentDeskId(desk.id)} />
+          floorView === 'office' ? <div className={(selectedAgentDesk || selectedHumanDesk) ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : 'block'}>
+            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
+            {selectedHumanDesk && <aside data-testid="office-human-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-cyan-300">Team workstation</p><h3 className="mt-1 text-base font-semibold text-white">{selectedHumanDesk.memberName}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedHumanDesk.role}</p></div>
+                <button type="button" onClick={() => setSelectedHumanDeskId(null)} aria-label="Close team workstation inspector" className="rounded-md border border-white/10 px-2 py-1 text-xs text-slate-400 hover:text-white">Close</button>
+              </div>
+              <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
+                <span className="text-xs text-slate-300">Presence</span>
+                <span className="flex items-center gap-2 text-xs capitalize text-slate-200"><span className={selectedHumanPresence === 'online' ? 'h-2 w-2 rounded-full bg-emerald-400' : selectedHumanPresence === 'busy' ? 'h-2 w-2 rounded-full bg-amber-400' : 'h-2 w-2 rounded-full bg-slate-500'} />{selectedHumanPresence}</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.positionX + 1},{selectedHumanDesk.positionY + 1}</p><p className="text-[10px] text-slate-400">Desk position</p></div>
+                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.revision}</p><p className="text-[10px] text-slate-400">Desk revision</p></div>
+              </div>
+              <div className="mt-4">
+                <label htmlFor="office-inspector-workflow" className="mb-1.5 block text-[10px] font-medium text-slate-400">Assigned workflow</label>
+                <select id="office-inspector-workflow" value={selectedHumanDesk.assignedWorkflowId || ''} disabled={!canEdit(selectedHumanDesk) || saving === selectedHumanDesk.id} onChange={event => void updateDesk(selectedHumanDesk, selectedHumanDesk.positionX, selectedHumanDesk.positionY, event.target.value || null)} className="w-full rounded-lg border border-white/10 bg-[#101426] px-3 py-2.5 text-xs text-white disabled:opacity-50">
+                  <option value="">No workflow assigned</option>
+                  {workflows.map(workflow => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}
+                </select>
+                {!canEdit(selectedHumanDesk) && <p className="mt-1 text-[10px] text-slate-500">Only the desk owner or an office administrator can change this assignment.</p>}
+              </div>
+              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3">
+                <p className="mb-2 text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Workflow health</p>
+                <OfficeDeskHealth assignedWorkflowId={selectedHumanDesk.assignedWorkflowId} />
+                <OfficeDeskActivity assignedWorkflowId={selectedHumanDesk.assignedWorkflowId} maxEvents={4} />
+                {!selectedHumanDesk.assignedWorkflowId && <p className="text-[10px] text-slate-500">Assign a workflow to see execution health and recent activity here.</p>}
+              </div>
+              <div className="mt-4 grid gap-2">
+                <button type="button" disabled={!selectedHumanDesk.assignedWorkflowId} onClick={() => openWorkflow(selectedHumanDesk.assignedWorkflowId)} className="w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-40">Open workflow canvas</button>
+                <WalkOverButton assignedWorkflowId={selectedHumanDesk.assignedWorkflowId} ownerName={selectedHumanDesk.memberName} isSelf={selectedHumanDesk.userId === user?.id} />
+              </div>
+            </aside>}
             {selectedAgentDesk && <aside data-testid="office-agent-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-violet-300">AI workstation</p><h3 className="mt-1 text-base font-semibold text-white">{selectedAgentDesk.model || 'AI Agent'}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedAgentDesk.provider || 'Provider not recorded'}</p></div>
