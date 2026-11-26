@@ -2345,11 +2345,10 @@ const API_KEY_ONLY_CONNECTORS = new Set([
 const CONNECTOR_CATEGORIES: Record<string, IntegrationCategory> = {
   facebook_pages: 'social', facebook_lead_ads: 'lead_generation',
   reddit: 'social', x: 'social', linkedin: 'social', instagram: 'social', youtube: 'social', tiktok: 'social',
-  pinterest: 'social', threads: 'social',
-  pinterest: 'marketing', etsy: 'ecommerce', magento: 'ecommerce', marketo: 'marketing',
+  pinterest: 'social', etsy: 'ecommerce', magento: 'ecommerce', marketo: 'marketing',
   pardot: 'marketing', insightly: 'crm', capsule_crm: 'crm', bitbucket: 'developer',
   circle_ci: 'developer', jenkins: 'developer', docker_hub: 'developer',
-  onedrive: 'storage', threads: 'messaging', bluesky: 'messaging', brex: 'accounting',
+  onedrive: 'storage', threads: 'social', bluesky: 'messaging', brex: 'accounting',
   ramp: 'accounting', hibob: 'productivity', rippling: 'productivity', crisp: 'communication',
   chargebee: 'accounting', recurly: 'accounting', chargify: 'accounting',
   gohighlevel: 'crm', keap: 'crm', ontraport: 'crm', datadog: 'analytics',
