@@ -53,6 +53,7 @@ function getError(error: unknown): string {
 export default function WebhooksPage() {
   const projects = useAppStore((state) => state.projects)
   const selectedProjectId = useAppStore((state) => state.selectedProjectId)
+  const selectedWorkflowId = useAppStore((state) => state.selectedWorkflowId)
   const fetchProjects = useAppStore((state) => state.fetchProjects)
   const user = useAppStore((state) => state.user)
   const canManage = user?.role === 'owner' || user?.role === 'admin'
@@ -155,6 +156,12 @@ export default function WebhooksPage() {
   useEffect(() => { void load() }, [load])
 
   const runnableWorkflows = useMemo(() => workflows.filter((workflow) => workflow.isActive && workflow.isValid), [workflows])
+
+  useEffect(() => {
+    if (!selectedWorkflowId) return
+    const selected = runnableWorkflows.find((workflow) => workflow.id === selectedWorkflowId)
+    if (selected) setWorkflowId(selected.id)
+  }, [selectedWorkflowId, runnableWorkflows])
 
   const createWebhook = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
