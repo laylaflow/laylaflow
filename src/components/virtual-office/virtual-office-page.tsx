@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
+import { describeTrace } from '@/lib/agent-run-trace-view'
 import { cellAfterKey, cellFromPoint, deskAtCell, isDeskMoveKey, parseTrackSizes, type OfficeCell } from '@/lib/virtual-office'
 import { OfficeDeskHealth } from './office-desk-health'
 import { OfficeDeskActivity } from './office-desk-activity'
@@ -61,6 +62,15 @@ type AgentTaskBoard = {
   summary: { total: number; todo: number; inProgress: number; done: number; blocked: number }
 }
 
+type AgentRunHistoryAction = {
+  id: string; tool_name: string; integration_id: string; operation: string
+  status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null
+}
+type AgentRunHistoryRecord = {
+  id: string; provider: string; model: string; status: string; total_tokens: number
+  error_code: string | null; trace?: unknown; actions: AgentRunHistoryAction[]
+}
+
 /** A desk being dragged with a mouse, finger or pen. */
 type DragState = { deskId: string; pointerId: number; startX: number; startY: number; dx: number; dy: number; target: OfficeCell }
 
@@ -88,6 +98,9 @@ export default function VirtualOfficePage() {
   const [agentOrchestrationError, setAgentOrchestrationError] = useState<string | null>(null)
   const [agentTree, setAgentTree] = useState<AgentTree | null>(null)
   const [agentTaskBoard, setAgentTaskBoard] = useState<AgentTaskBoard | null>(null)
+  const [agentRunHistory, setAgentRunHistory] = useState<AgentRunHistoryRecord | null>(null)
+  const [agentRunHistoryLoading, setAgentRunHistoryLoading] = useState(false)
+  const [agentRunHistoryError, setAgentRunHistoryError] = useState<string | null>(null)
   const [agentTreeError, setAgentTreeError] = useState<string | null>(null)
   const [cancellingAgentRunId, setCancellingAgentRunId] = useState<string | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -129,16 +142,22 @@ export default function VirtualOfficePage() {
       setAgentOrchestration([])
       setAgentTree(null)
       setAgentTaskBoard(null)
+      setAgentRunHistory(null)
+      setAgentRunHistoryLoading(false)
+      setAgentRunHistoryError(null)
       return
     }
     const generation = ++agentRefreshGeneration.current
     setAgentOrchestrationLoading(true)
     setAgentOrchestrationError(null)
     setAgentTreeError(null)
-    const [orchestrationResult, treeResult, boardResult] = await Promise.allSettled([
+    setAgentRunHistoryLoading(true)
+    setAgentRunHistoryError(null)
+    const [orchestrationResult, treeResult, boardResult, historyResult] = await Promise.allSettled([
       api.get<AgentOrchestrationSummary[]>('/api/v1/ai/agent/orchestration'),
       api.get<AgentTree>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/tree`),
       api.get<AgentTaskBoard>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/board`),
+      api.get<AgentRunHistoryRecord[]>('/api/v1/ai/agent/runs'),
     ])
     if (generation !== agentRefreshGeneration.current) return
     if (orchestrationResult.status === 'fulfilled' && orchestrationResult.value.success) {
@@ -160,6 +179,15 @@ export default function VirtualOfficePage() {
     } else {
       setAgentTaskBoard(null)
     }
+    if (historyResult.status === 'fulfilled' && historyResult.value.success && historyResult.value.data) {
+      const matchingRun = historyResult.value.data.find(run => run.id === runId)
+      setAgentRunHistory(matchingRun || null)
+      setAgentRunHistoryError(null)
+    } else {
+      setAgentRunHistory(null)
+      setAgentRunHistoryError('Provider and tool history could not be loaded.')
+    }
+    setAgentRunHistoryLoading(false)
     setAgentOrchestrationLoading(false)
   }, [selectedAgentDesk?.agentRunId])
 
@@ -300,6 +328,7 @@ export default function VirtualOfficePage() {
   const targetMoved = Boolean(drag && draggedDesk && (drag.target.x !== draggedDesk.positionX || drag.target.y !== draggedDesk.positionY))
 
   const activeAgentCount = agentDesks.filter(d => d.status === 'active').length
+  const agentTraceView = agentRunHistory ? describeTrace(agentRunHistory.trace) : null
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-950 text-white">
@@ -430,6 +459,23 @@ export default function VirtualOfficePage() {
                   </div>)}
                   {agentTaskBoard.tasks.length > 8 && <p className="text-[9px] text-slate-500">Showing 8 of {agentTaskBoard.tasks.length} tasks.</p>}
                 </div> : <p className="text-[10px] text-slate-400">No shared tasks recorded for this run.</p>}
+              </div>
+              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3" data-testid="office-agent-provider-trace">
+                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Provider &amp; tool call trace</p><span className="text-[9px] text-slate-500">{agentRunHistory ? `${agentRunHistory.actions.length} actions` : '—'}</span></div>
+                {agentRunHistoryLoading && !agentRunHistory ? <p className="text-[10px] text-slate-400">Loading recorded provider and tool activity…</p> :
+                  agentRunHistoryError ? <p role="status" className="text-[10px] text-amber-300">{agentRunHistoryError}</p> :
+                  agentRunHistory ? <div className="space-y-2">
+                    <p className="text-[9px] text-slate-400">{agentRunHistory.provider} · {agentRunHistory.model} · {agentRunHistory.status} · {agentRunHistory.total_tokens.toLocaleString()} tokens</p>
+                    {agentRunHistory.error_code && <p className="text-[9px] text-rose-300">{agentRunHistory.error_code}</p>}
+                    {agentRunHistory.actions.length > 0 ? <ol className="space-y-1.5">
+                      {agentRunHistory.actions.slice(0, 12).map(action => <li key={action.id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-slate-200">{action.tool_name} · {action.integration_id}/{action.operation}</span><span className={action.status === 'succeeded' ? 'text-[9px] text-emerald-300' : action.status === 'failed' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{action.status}</span></div>
+                        <p className="mt-1 text-[9px] text-slate-500">{action.duration_ms === null ? 'Duration unavailable' : `${action.duration_ms} ms`}{action.error_code ? ` · ${action.error_code}` : ''}</p>
+                      </li>)}
+                    </ol> : <p className="text-[10px] text-slate-400">No provider/tool action records for this run.</p>}
+                    {agentTraceView && <div className="space-y-1 rounded-md border border-white/5 bg-black/20 p-2"><p className="text-[9px] font-medium text-slate-300">Decision trail · {agentTraceView.stop.label}</p>{agentTraceView.flags.map(flag => <p key={flag} className="text-[9px] text-amber-200">{flag}</p>)}{agentTraceView.steps.slice(0, 8).map(step => <p key={step.key} className={step.problem ? 'text-[9px] text-rose-300' : 'text-[9px] text-slate-400'}>{step.text}</p>)}{agentTraceView.dropped > 0 && <p className="text-[9px] text-slate-500">{agentTraceView.dropped} additional trace steps omitted</p>}</div>}
+                    {agentRunHistory.actions.length > 12 && <p className="text-[9px] text-slate-500">Showing 12 of {agentRunHistory.actions.length} actions.</p>}
+                  </div> : <p className="text-[10px] text-slate-400">This run is not in the recent 25-run history window, or it has no history record.</p>}
               </div>
               <button type="button" onClick={() => navigate('agent-playground')} className="mt-4 w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400">Open Agent Playground</button>
             </aside>}
