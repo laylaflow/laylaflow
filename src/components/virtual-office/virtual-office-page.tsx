@@ -16,6 +16,7 @@ import { AgentDeskCard } from './agent-desk-card'
 import { ApprovalDeskBanner } from './approval-desk-banner'
 import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
+import { OfficeWorkflowBridge } from './office-workflow-bridge'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
@@ -217,6 +218,7 @@ export default function VirtualOfficePage() {
         </div>
       </header>
       <main className="flex-1 overflow-auto p-6">
+        <OfficeWorkflowBridge />
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
         <div className="mb-5 flex items-center justify-between gap-3">
@@ -225,8 +227,8 @@ export default function VirtualOfficePage() {
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           desks.length === 0 && agentDesks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
-          <div ref={gridRef} data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-white/10 bg-slate-900/40 p-4"
-            style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)` }}
+          <div ref={gridRef} data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_24px_70px_rgba(0,0,0,.3)]"
+            style={{ gridTemplateColumns: 'repeat(12,minmax(120px,1fr))', gridTemplateRows: `repeat(${rows},140px)`, backgroundImage: 'linear-gradient(30deg,rgba(139,92,246,.10) 12%,transparent 12.5%,transparent 87%,rgba(139,92,246,.10) 87.5%,rgba(139,92,246,.10)),linear-gradient(150deg,rgba(139,92,246,.10) 12%,transparent 12.5%,transparent 87%,rgba(139,92,246,.10) 87.5%,rgba(139,92,246,.10)),radial-gradient(ellipse at 50% 0%,rgba(59,130,246,.12),transparent 65%)', backgroundSize: '56px 32px,56px 32px,100% 100%', backgroundPosition: '0 0,0 0,center' }}
             onPointerMove={moveCursor}>
             {drag && targetMoved && <div aria-hidden data-testid="desk-drop-target" data-occupied={targetOccupant ? 'true' : 'false'}
               className={`pointer-events-none rounded-xl border-2 border-dashed ${targetOccupant ? 'border-red-400/70 bg-red-500/10' : 'border-emerald-400/70 bg-emerald-500/10'}`}
