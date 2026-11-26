@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import facebookPagesConnector from '@/services/connectors/facebook-pages'
 import { listConnectors } from '@/services/connectors/registry'
+import { loadIntegrationManifest } from '@/services/connector-sdk'
 import type { ConnectorContext } from '@/services/connectors/types'
 
 describe('Facebook Pages connector', () => {
@@ -17,6 +18,9 @@ describe('Facebook Pages connector', () => {
     expect(Object.keys(facebookPagesConnector.operations)).toEqual([
       'get_page', 'list_posts', 'get_post', 'create_post', 'list_comments', 'reply_to_comment',
     ])
+    const manifest = loadIntegrationManifest('facebook_pages')
+    expect(manifest?.category).toBe('social')
+    expect(manifest?.operations.every(operation => operation.runtimeAvailable === true)).toBe(true)
   })
 
   it('reads page posts using the page configured on the credential', async () => {
