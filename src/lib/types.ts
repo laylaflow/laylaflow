@@ -99,6 +99,8 @@ export interface WorkflowDefinition {
   variables: WorkflowVariable[]
   /** Sticky notes and group frames. Never executed or validated; see src/lib/annotations.ts. */
   annotations?: WorkflowAnnotation[]
+  /** AI agent steps with no tier of their own run on this tier (Fast, Balanced or Reasoning). */
+  defaultModelTier?: 'fast' | 'balanced' | 'reasoning'
 }
 
 export interface WorkflowAnnotation {

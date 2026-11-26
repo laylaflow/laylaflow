@@ -1,5 +1,6 @@
 import { getAiMonthlyUsage, aiMonthlyMessage } from '@/lib/plan-limits'
 import { foldAttachments } from '@/lib/sub-nodes'
+import { applyDefaultModelTier } from '@/lib/ai-tier-constants'
 import { gateAiModel } from './ai-model-gate'
 import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -1288,7 +1289,7 @@ export async function runWorkflowExecution(
   if (!projectId) throw new Error('Execution requires a projectId')
   // Sub-nodes (a Chat Model plugged into an AI step) are never run as steps: their values are folded into the step
   // they plug into, so the model policy, budget and credential rules below apply to them unchanged.
-  const definition = foldAttachments(storedDefinition)
+  const definition = applyDefaultModelTier(foldAttachments(storedDefinition))
 
   // Field-aware write boundary: seal executions.context/error at rest for every
   // caller. Null/undefined keep their semantics (encode passes them through);

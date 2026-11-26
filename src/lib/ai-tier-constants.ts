@@ -27,3 +27,14 @@ export function isAiTierProvider(value: string): value is AiTierProvider {
 
 /** Reserved run marker: a manual test run asked to use each provider's Fast model. Set only by the execute route. */
 export const TEST_MODELS_MARKER = '__laylaflow_test_models'
+
+/**
+ * A workflow-level default: AI agent steps that set no tier of their own run on this one. A step's own tier (set on
+ * the step or its Chat Model) always wins. Pure; returns the same object when there is nothing to change.
+ */
+export function applyDefaultModelTier<T extends { nodes: Array<{ type: string; data: Record<string, unknown> }>; defaultModelTier?: unknown }>(definition: T): T {
+  const tier = definition.defaultModelTier
+  if (!isAiTier(tier)) return definition
+  if (!definition.nodes.some(node => node.type === 'ai_agent' && !isAiTier(node.data.modelTier))) return definition
+  return { ...definition, nodes: definition.nodes.map(node => (node.type === 'ai_agent' && !isAiTier(node.data.modelTier) ? { ...node, data: { ...node.data, modelTier: tier } } : node)) }
+}

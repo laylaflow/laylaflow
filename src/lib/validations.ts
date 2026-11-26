@@ -83,6 +83,7 @@ export const WorkflowDefinitionSchema = z.object({
   edges: z.array(WorkflowEdgeSchema).max(2000, 'A workflow may contain at most 2000 edges').default([]),
   variables: z.array(WorkflowVariableSchema).max(200, 'A workflow may contain at most 200 variables').default([]),
   annotations: z.array(WorkflowAnnotationSchema).max(200, 'A workflow may contain at most 200 notes and groups').optional(),
+  defaultModelTier: z.enum(['fast', 'balanced', 'reasoning']).optional(),
 }).superRefine((definition, ctx) => {
   const bytes = JSON.stringify(definition).length * 2
   if (bytes > 2 * 1024 * 1024) {

@@ -38,6 +38,7 @@ import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instant
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
+import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker } from './node-picker'
 import { OPEN_NODE_PICKER_EVENT } from '@/lib/canvas-events'
@@ -86,6 +87,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -364,6 +369,13 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
     }
   }, [selectedWorkflowId, updateWorkflow])
 
+  const defaultModelTier = useAppStore(state => state.workflowDefinition.defaultModelTier)
+  const setDefaultModelTier = useCallback((tier: AiTier | undefined) => {
+    const { workflowDefinition } = useAppStore.getState()
+    const { defaultModelTier: _previous, ...rest } = workflowDefinition
+    useAppStore.setState({ workflowDefinition: tier ? { ...rest, defaultModelTier: tier } : rest, isDirty: true })
+  }, [])
+
   const handleRun = useCallback(async (testModels = false) => {
     if (!selectedWorkflowId) {
       toast.error('Select or create a workflow first')
@@ -580,6 +592,12 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
               <DropdownMenuItem onClick={() => { void handleRun(true) }}>
                 <div><p className="text-sm">Test with cheaper models</p><p className="text-xs text-slate-500">AI steps use each provider's Fast model. Results may be weaker than a real run.</p></div>
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs text-slate-500">AI steps without their own model tier</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={defaultModelTier ?? 'step'} onValueChange={value => setDefaultModelTier(value === 'step' ? undefined : value as AiTier)}>
+                <DropdownMenuRadioItem value="step" className="text-xs">Use the model set on each step</DropdownMenuRadioItem>
+                {AI_TIERS.map(tier => <DropdownMenuRadioItem key={tier} value={tier} className="text-xs">{AI_TIER_LABELS[tier].label}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
