@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const ROOT = process.cwd()
+
+function readSource(path: string): string {
+  return readFileSync(join(ROOT, path), 'utf8')
+}
+
+describe('Virtual Office interactive desk contract', () => {
+  it('renders an accessible isometric office with human and agent workstation selection', () => {
+    const source = readSource('src/components/virtual-office/office-isometric-floor.tsx')
+    expect(source).toContain('data-testid="office-isometric-floor"')
+    expect(source).toContain('role="button"')
+    expect(source).toContain('tabIndex={0}')
+    expect(source).toContain('onSelectHuman(desk)')
+    expect(source).toContain('onSelectAgent(desk)')
+    expect(source).toContain('handleDeskKey')
+  })
+
+  it('keeps desk placement and workflow assignment backed by the revision-checked API', () => {
+    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    expect(source).toContain("api.patch(`/api/v1/virtual-office/desks/${encodeURIComponent(desk.id)}`")
+    expect(source).toContain('expectedRevision: desk.revision')
+    expect(source).toContain('assignedWorkflowId: workflowId')
+    expect(source).toContain('office-human-inspector')
+    expect(source).toContain('office-agent-inspector')
+  })
+
+  it('loads org-scoped agent delegation tree and shared task board for the selected agent run', () => {
+    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    expect(source).toContain('/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/tree')
+    expect(source).toContain('/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/board')
+    expect(source).toContain('agentTree.children.map')
+    expect(source).toContain('agentTaskBoard.tasks.slice')
+    expect(source).toContain('generation !== agentRefreshGeneration.current')
+  })
+
+  it('cancels only through the existing durable orchestration cancellation endpoint', () => {
+    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    expect(source).toContain('api.delete<{ runId: string; cancellationRequested: boolean }>')
+    expect(source).toContain('/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}')
+    expect(source).toContain('node.canCancel')
+  })
+
+  it('renders actual workflow edges and registered webhook endpoint state', () => {
+    const source = readSource('src/components/virtual-office/office-workflow-bridge.tsx')
+    expect(source).toContain("node.type === 'webhook_trigger'")
+    expect(source).toContain('edges.slice(0, 20).map')
+    expect(source).toContain('endpoint.is_active')
+    expect(source).toContain('endpoint.trigger_count')
+    expect(source).toContain("navigate('webhooks')")
+  })
+
+  it('passes the selected workflow into the existing webhook management screen', () => {
+    const source = readSource('src/components/webhooks/webhooks-page.tsx')
+    expect(source).toContain('const selectedWorkflowId = useAppStore((state) => state.selectedWorkflowId)')
+    expect(source).toContain('if (selected) setWorkflowId(selected.id)')
+  })
+})
