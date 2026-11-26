@@ -505,5 +505,6 @@ describe('public lead capture workflow template', () => {
       'Immediately', 'Within 30 days', 'In 1–3 months', 'Just researching',
     ])
 
-    expect(template!.definition.edges.some(edge => edge.source === 'approval-general' && edge.target === 'log-general')).toBe(true)  })
+    expect(template!.definition.edges.some(edge => edge.source === 'approval-general' && edge.target === 'log-general')).toBe(true)
+  })
 })
