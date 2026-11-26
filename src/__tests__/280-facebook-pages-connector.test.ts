@@ -84,6 +84,6 @@ describe('Facebook Pages connector', () => {
 
     const result = await facebookPagesConnector.operations.get_page.execute(context(), {})
     expect(result.error).toBe('Missing permission')
-    expect(result.code).toBe('PERMISSION_DENIED')
+    expect(result.status).toBe(403)
   })
 })
