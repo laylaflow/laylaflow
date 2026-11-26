@@ -31,6 +31,11 @@ describe('public site', () => {
       expect(text).not.toMatch(/to be confirmed|undefined/)
     }
   })
+  test('the terms name the governing law and where disputes are heard', () => {
+    const terms = LEGAL_DOCS.terms.sections.find(section => section.heading === 'Law and disputes')
+    expect(terms?.paragraphs.join(' ')).toContain('laws of the Federal Republic of Nigeria')
+    expect(terms?.paragraphs.join(' ')).toContain('courts of Lagos State')
+  })
   test('the company name never shows a placeholder, and no address is printed until one is configured', () => {
     expect(SITE.company.startsWith('[')).toBe(false)
     expect(SITE.contactEmail.startsWith('[')).toBe(false)
