@@ -16,6 +16,14 @@ import { foldAttachments, isSubNodeType } from '@/lib/sub-nodes'
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
 type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
 const SCENARIOS: Record<string, Scenario[]> = {
+  'faq-auto-answer': [{ ai: { ai: '{"answer": "Yes, we ship to Canada in 5 to 7 days.", "confident": true}' } }, { ai: { ai: '{"answer": "", "confident": false}' } }],
+  'customer-reply-approval': [
+    { ai: { ai: '{"type": "question", "summary": "Delivery time"}', draft: 'Delivery takes 3 to 5 days.' } },
+    { ai: { ai: '{"type": "question", "summary": "Delivery time"}', draft: 'ESCALATE' } },
+    { ai: { ai: '{"type": "complaint", "summary": "Late order"}' } },
+    { ai: { ai: '{"type": "other", "summary": "Hello"}' } },
+  ],
+  'social-content-calendar': [{ ai: { ai: 'Our new range is here. Come and see it.' } }],
   'outgoing-invoice-approval': [{ ai: { ai: 'Acme Ltd is billed 1200 USD for the November support retainer. Nothing looks unusual.' } }],
   'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],
   'ai-triage-support': [{ ai: { ai: 'URGENT' } }, { ai: { ai: 'normal' } }, { ai: { ai: 'low priority' } }],
@@ -390,6 +398,8 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
     else if (node.type === 'spreadsheet') output = data.operation === 'read_rows'
       ? { rows: [['key', 'value'], ['a', '1']], headers: ['key', 'value'], records: [{ key: 'a', value: '1' }], count: 1, truncated: false, range: String(data.range) }
       : { updatedRange: String(data.range), updatedRows: 1 }
+    else if (node.type === 'data_store' && data.operation === 'find') output = { found: true, first: { key: 'row_1', Post: 'Draft text' }, records: [{ key: 'row_1', Post: 'Draft text' }], count: 1 }
+    else if (node.type === 'data_store' && data.operation === 'list') output = { records: [{ key: 'row_1', Question: 'Do you ship to Canada?', Answer: 'Yes' }], count: 1 }
     else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: [] }
     else if (node.type === 'sub_workflow') output = { childExecutionId: 'c1', status: 'completed', context: { done: true } }
     else output = { ok: true }

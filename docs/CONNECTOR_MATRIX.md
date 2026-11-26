@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **203** · Operations: **904** · Polling-trigger integrations: **65**
+Integrations: **204** · Operations: **915** · Polling-trigger integrations: **67**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -108,6 +108,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Webflow (`webflow`) | ecommerce | bearer_token | 8 (8/0) | new_collection_item | — | yes |  |
 | WooCommerce (`woocommerce`) | ecommerce | basic_auth | 6 (6/0) | new_order | — | yes |  |
 | WooCommerce Extra (`woocommerce_extra`) | ecommerce | basic_auth | 3 (3/0) | — | — | NO |  |
+| Facebook Lead Ads (`facebook_lead_ads`) | lead_generation | bearer_token, api_key | 4 (4/0) | new_lead | — | yes |  |
 | ActiveCampaign (`activecampaign`) | marketing | api_key | 5 (5/0) | — | — | yes |  |
 | Brevo (`brevo`) | marketing | api_key | 6 (6/0) | — | — | yes |  |
 | Constant Contact (`constant_contact`) | marketing | oauth2 | 6 (6/0) | — | — | yes |  |
@@ -124,7 +125,6 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Moosend (`moosend`) | marketing | api_key | 3 (3/0) | — | — | yes |  |
 | Omnisend (`omnisend`) | marketing | api_key | 8 (8/0) | — | — | yes |  |
 | Pardot (`pardot`) | marketing | api_key, bearer_token | 2 (2/0) | — | — | yes |  |
-| Pinterest (`pinterest`) | marketing | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Postmark (`postmark`) | marketing | api_key | 5 (5/0) | new_bounce | — | yes |  |
 | SendGrid (`sendgrid`) | marketing | api_key | 2 (2/0) | — | — | yes |  |
 | Attentive (`attentive`) | messaging | api_key, bearer_token | 3 (3/0) | new_subscriber | — | yes |  |
@@ -139,7 +139,6 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Slack (`slack`) | messaging | oauth2 | 8 (7/1: send_message) | new_message | — | yes |  |
 | Microsoft Teams (`teams`) | messaging | oauth2, bearer_token | 5 (5/0) | — | new_message | yes |  |
 | Telegram Bot (`telegram`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
-| Threads (`threads`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Twitch (`twitch`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | WhatsApp Business (`whatsapp`) | messaging | api_key | 4 (4/0) | — | — | yes |  |
 | Aha! (`aha`) | productivity | bearer_token | 7 (7/0) | — | — | yes |  |
@@ -181,6 +180,15 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | When I Work (`when_i_work`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Workable (`workable`) | productivity | bearer_token | 5 (5/0) | — | — | yes |  |
 | Workday (`workday`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
+| Facebook Pages (`facebook_pages`) | social | bearer_token, api_key | 6 (6/0) | — | — | yes |  |
+| Instagram (`instagram`) | social | bearer_token, api_key | 7 (7/0) | new_comment | — | yes |  |
+| LinkedIn (`linkedin`) | social | bearer_token | 3 (3/0) | — | — | yes |  |
+| Pinterest (`pinterest`) | social | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Reddit (`reddit`) | social | basic_auth | 3 (3/0) | — | — | yes |  |
+| Threads (`threads`) | social | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| TikTok (`tiktok`) | social | bearer_token | 5 (5/0) | — | — | yes |  |
+| X (Twitter) (`x`) | social | bearer_token | 4 (4/0) | — | — | yes |  |
+| YouTube (`youtube`) | social | bearer_token | 4 (4/0) | — | — | yes |  |
 | Box (`box`) | storage | oauth2 | 6 (6/0) | new_file | — | yes |  |
 | Box Extra (`box_extra`) | storage | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
 | Cloudinary (`cloudinary`) | storage | basic_auth | 5 (5/0) | — | — | yes |  |
@@ -192,24 +200,17 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Vimeo (`vimeo`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Calendly (`calendly`) | utility | api_key | 6 (6/0) | new_invitee | invitee_created | yes |  |
 | Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | — | order_placed | yes |  |
-| Facebook Lead Ads (`facebook_lead_ads`) | utility | bearer_token, api_key | 4 (4/0) | — | — | yes |  |
 | Flutterwave (`flutterwave`) | utility | api_key | 6 (6/0) | — | charge_completed | yes |  |
 | Google Forms (`google_forms`) | utility | oauth2 | 3 (3/0) | — | form_submitted | yes |  |
 | HTTP Poller (`http_poller`) | utility | none | 1 (1/0) | — | — | NO |  |
 | HTTP Request (`http_request`) | utility | bearer_token, api_key, basic_auth | 1 (0/1: request) | — | webhook | NO |  |
 | IFTTT (`ifttt`) | utility | api_key, bearer_token | 1 (1/0) | — | — | NO |  |
-| Instagram (`instagram`) | utility | bearer_token, api_key | 4 (4/0) | — | — | yes |  |
-| LinkedIn (`linkedin`) | utility | bearer_token | 3 (3/0) | — | — | yes |  |
 | Luma (`luma`) | utility | api_key | 4 (4/0) | — | — | yes |  |
 | M-Pesa (`mpesa`) | utility | api_key, basic_auth | 4 (4/0) | — | stk_callback | yes |  |
 | Notion (`notion`) | utility | oauth2, bearer_token, api_key | 4 (4/0) | new_page | page_updated | yes |  |
 | Paystack (`paystack`) | utility | api_key | 6 (6/0) | — | charge_success | yes |  |
-| Reddit (`reddit`) | utility | basic_auth | 3 (3/0) | — | — | yes |  |
 | Stripe (`stripe`) | utility | api_key | 4 (4/0) | — | payment_succeeded | yes |  |
-| TikTok (`tiktok`) | utility | bearer_token | 3 (3/0) | — | — | yes |  |
 | Todoist (`todoist`) | utility | api_key | 5 (5/0) | new_task | — | yes |  |
 | Typeform (`typeform`) | utility | api_key | 4 (4/0) | — | form_submitted | yes |  |
 | Webhook Sender (`webhook_sender`) | utility | none | 1 (1/0) | — | — | NO |  |
 | Wufoo (`wufoo`) | utility | api_key | 3 (3/0) | — | — | yes |  |
-| X (Twitter) (`x`) | utility | bearer_token | 4 (4/0) | — | — | yes |  |
-| YouTube (`youtube`) | utility | bearer_token | 4 (4/0) | — | — | yes |  |

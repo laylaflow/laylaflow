@@ -739,7 +739,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'publish_media_container', name: 'Publish Image Container', description: 'Publish a previously created Instagram media container. Writes data — put a Human Approval step before this.', inputs: [{ name: 'creation_id', type: 'string', label: 'Media container ID', required: true }], outputs: { id: 'string', published: 'boolean' } },
       { key: 'reply_to_comment', name: 'Reply to Comment', description: 'Reply to a comment on an Instagram Business post. Writes data — put a Human Approval step before this.', inputs: [{ name: 'comment_id', type: 'string', label: 'Comment ID', required: true }, { name: 'message', type: 'string', label: 'Reply message', required: true }], outputs: { id: 'string' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_comment', name: 'New Comment', description: 'Triggered when a new comment appears on recent media of the connected Instagram Business Account', outputs: { id: 'string', text: 'string', username: 'string', timestamp: 'string', mediaId: 'string', permalink: 'string' } },
+    ],
     inputFields: [{ name: 'instagram_account_id', type: 'string', label: 'Instagram Business Account ID', required: true }],
   },
   {
@@ -775,7 +777,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_leadgen_form', name: 'Get Lead-Gen Form', description: 'Get a single Facebook lead-gen form by id', inputs: [{ name: 'form_id', type: 'string', label: 'Form ID', required: true }], outputs: { form: 'object' } },
       { key: 'list_leadgen_forms', name: 'List Lead-Gen Forms', description: 'List lead-gen forms for a Facebook Page (max 100 per page)', inputs: [{ name: 'page_id', type: 'string', label: 'Page ID', required: true }, { name: 'limit', type: 'number', label: 'Page size (max 100)' }], outputs: { forms: 'array' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_lead', name: 'New Lead', description: 'Triggered when a new lead is submitted to a Facebook lead-gen form', outputs: { id: 'string', created_time: 'string', field_data: 'array', form_id: 'string' } },
+    ],
     inputFields: [{ name: 'page_id', type: 'string', label: 'Facebook Page ID' }],
   },
   {
