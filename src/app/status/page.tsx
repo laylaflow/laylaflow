@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { SitePage } from '@/components/site/site-chrome'
 import { getHealth, type HealthCheck } from '@/lib/health'
-import { SITE } from '@/lib/site-config'
+import { HAS_CONTACT_EMAIL, SITE } from '@/lib/site-config'
 import { latestUpdate, loadIncidents, type Incident } from '@/lib/status-incidents'
 
 export const dynamic = 'force-dynamic'
@@ -111,10 +111,12 @@ export default async function StatusPage() {
         {active.length === 0 && upcoming.length === 0 && past.length === 0 && (
           <p className="mt-8 text-sm text-slate-500">No incidents have been reported.</p>
         )}
+        {HAS_CONTACT_EMAIL && (
         <p className="mt-8 text-sm text-slate-500">
-          Seeing something that this page does not show?{' '}
-          <a className="underline" href={`mailto:${SITE.contactEmail}?subject=${encodeURIComponent(`${SITE.name} problem report`)}&body=${encodeURIComponent('What happened:\n\nWhat you expected:\n\nTime (with timezone):\n\nWorkflow or run ID, if you have one:\n')}`}>Report a problem</a>.
-        </p>
+            Seeing something that this page does not show?{' '}
+            <a className="underline" href={`mailto:${SITE.contactEmail}?subject=${encodeURIComponent(`${SITE.name} problem report`)}&body=${encodeURIComponent('What happened:\n\nWhat you expected:\n\nTime (with timezone):\n\nWorkflow or run ID, if you have one:\n')}`}>Report a problem</a>.
+          </p>
+        )}
       </section>
     </SitePage>
   )

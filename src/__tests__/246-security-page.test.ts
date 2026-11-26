@@ -9,9 +9,9 @@ describe('security page', () => {
     expect(sitemap().some(e => e.url.endsWith('/security'))).toBe(true)
     expect(read('src/components/site/site-chrome.tsx')).toContain('href="/security"')
   })
-  test('is marked draft and states what is not claimed', () => {
+  test('has no draft banner and states what is not claimed', () => {
     const page = read('src/app/security/page.tsx')
-    expect(page).toContain('security-draft-banner')
+    expect(page).not.toMatch(/draft|pending review/i)
     expect(page).toContain('security-not-yet')
     expect(page).toContain('SITE.contactEmail')
     expect(page).not.toMatch(/—|–/)

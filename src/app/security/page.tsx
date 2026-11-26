@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { SitePage } from '@/components/site/site-chrome'
-import { LEGAL_LAST_UPDATED, SITE } from '@/lib/site-config'
+import { HAS_CONTACT_EMAIL, LEGAL_LAST_UPDATED, SITE } from '@/lib/site-config'
 
 export const metadata: Metadata = {
   title: 'Security',
@@ -67,11 +67,9 @@ export default function Page() {
   return (
     <SitePage>
       <article className="mx-auto max-w-3xl px-4 py-16">
-        <div role="note" data-testid="security-draft-banner" className="mb-8 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
-          Draft, pending review. This page describes how the service works today. It is not a contract or a guarantee.
-        </div>
         <h1 className="text-4xl font-semibold tracking-tight">Security at {SITE.name}</h1>
         <p className="mt-2 text-sm text-slate-500">Last updated {LEGAL_LAST_UPDATED}</p>
+        <p className="mt-4 text-slate-700 dark:text-slate-300">This page describes how the service works today. It is not a contract or a guarantee.</p>
         <p className="mt-6 text-slate-700 dark:text-slate-300">
           {SITE.name} connects to your other apps, so protecting those connections comes first. Here is what we do today, and what we do not claim yet.
         </p>
@@ -92,7 +90,9 @@ export default function Page() {
         <section className="mt-10">
           <h2 className="text-xl font-semibold">Report a security problem</h2>
           <p className="mt-3 text-slate-700 dark:text-slate-300">
-            If you think you have found a vulnerability, write to {SITE.contactEmail}. Tell us what you found and how to reproduce it. Please do not access other people&apos;s data or disrupt the service while testing. For service availability, see the <a className="underline" href="/status">status page</a>.
+            {HAS_CONTACT_EMAIL
+              ? <>If you think you have found a vulnerability, write to {SITE.contactEmail}. Tell us what you found and how to reproduce it. </>
+              : null}Please do not access other people&apos;s data or disrupt the service while testing. For service availability, see the <a className="underline" href="/status">status page</a>.
           </p>
         </section>
       </article>

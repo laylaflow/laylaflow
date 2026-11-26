@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { SitePage } from '@/components/site/site-chrome'
 import { PAYSTACK_CURRENCY, PAYSTACK_PLAN_AMOUNTS } from '@/services/billing-paystack'
 import { PLAN_LIMITS, type PlanLimit } from '@/lib/plan-limit-table'
-import { SITE } from '@/lib/site-config'
+import { HAS_CONTACT_EMAIL, SITE } from '@/lib/site-config'
 
 export const metadata: Metadata = {
   title: 'Pricing',
@@ -44,7 +44,7 @@ export default function PricingPage() {
   const plans = [
     { name: 'Free', price: '$0', note: 'No card needed', limits: PLAN_LIMITS.free, cta: 'Start free', href: '/app', featured: false },
     { name: 'Pro', price: proPrice(), note: `${SITE.billingPeriod}, per organisation`, limits: PLAN_LIMITS.pro, cta: 'Start free, upgrade anytime', href: '/app', featured: true },
-    { name: 'Enterprise', price: 'Contact us', note: 'For larger teams', limits: PLAN_LIMITS.enterprise, cta: 'Talk to us', href: SITE.contactEmail.startsWith('[') ? '/app' : `mailto:${SITE.contactEmail}`, featured: false },
+    { name: 'Enterprise', price: 'Contact us', note: 'For larger teams', limits: PLAN_LIMITS.enterprise, cta: 'Talk to us', href: HAS_CONTACT_EMAIL ? `mailto:${SITE.contactEmail}` : '/app', featured: false },
   ]
   return (
     <SitePage>
