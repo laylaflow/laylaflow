@@ -10,7 +10,7 @@
 
 import { deriveEdgeSchema } from '@/lib/edge-schema'
 import { getNodeTypeConfig } from '@/lib/node-config'
-import { isBlockedPathSegment } from '@/services/workflow-template'
+import { isBlockedPathSegment } from '@/lib/template-path'
 import type { WorkflowDefinition } from '@/lib/types'
 
 export interface InsertItem {

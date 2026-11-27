@@ -1,11 +1,9 @@
+import { isBlockedPathSegment } from '@/lib/template-path'
 const MAX_TEMPLATE_DEPTH = 20
 const MAX_TEMPLATE_STRING_LENGTH = 200_000
-const BLOCKED_PATH_SEGMENT = /(?:^__proto__$|^constructor$|^prototype$|secret|password|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|credential)/i
 const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url|pinned)$/i
 
-export function isBlockedPathSegment(segment: string): boolean {
-  return BLOCKED_PATH_SEGMENT.test(segment)
-}
+export { isBlockedPathSegment }
 
 /**
  * Split a template path into its parts. Plain paths split on dots exactly as before. A part that is not a
@@ -31,7 +29,7 @@ export function splitTemplatePath(path: string): string[] | null {
 
 function lookupPath(path: string, context: Record<string, unknown>): unknown {
   const segments = splitTemplatePath(path)
-  if (!segments || segments.length === 0 || segments.length > 32 || segments.some(segment => BLOCKED_PATH_SEGMENT.test(segment))) return undefined
+  if (!segments || segments.length === 0 || segments.length > 32 || segments.some(isBlockedPathSegment)) return undefined
 
   let value: unknown = context
   if (segments[0] === 'trigger') {
