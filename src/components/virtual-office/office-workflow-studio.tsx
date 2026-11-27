@@ -36,6 +36,7 @@ type OfficeRunStep = {
 type OfficeRunDetail = { run: OfficeRun; steps: OfficeRunStep[] }
 type OfficeAgentRole = { id: string; name: string; roleType: string; status: string }
 type OfficeCredential = { id: string; project_id: string; integration_id: string; name: string; auth_type: string; is_valid: boolean }
+type OfficeProject = { id: string; name: string }
 
 type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown> }
 type FlowNode = Node<FlowData, 'officeStep'>
@@ -153,6 +154,8 @@ export function OfficeWorkflowStudio({
   const [newWebhookPath, setNewWebhookPath] = useState<string | null>(null)
   const [officeCredentials, setOfficeCredentials] = useState<OfficeCredential[]>([])
   const [officeCredentialsError, setOfficeCredentialsError] = useState<string | null>(null)
+  const [officeProjects, setOfficeProjects] = useState<OfficeProject[]>([])
+  const [officeProjectsError, setOfficeProjectsError] = useState<string | null>(null)
   const [agentRoles, setAgentRoles] = useState<OfficeAgentRole[]>([])
   const [agentRolesError, setAgentRolesError] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
@@ -219,6 +222,19 @@ export function OfficeWorkflowStudio({
       if (result.success && result.data) setApprovals(result.data.items.filter(item => runs.some(run => run.id === item.run_id)))
     } catch { /* members without approval permission do not see approval items */ }
   }, [runs])
+
+  useEffect(() => {
+    let active = true
+    void api.get<{ data: OfficeProject[] }>('/api/v1/projects?pageSize=100').then(result => {
+      if (!active) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No projects returned' : result.error)
+      setOfficeProjects(result.data.data || [])
+      setOfficeProjectsError(null)
+    }).catch(error => {
+      if (active) setOfficeProjectsError(error instanceof Error ? error.message : 'Could not load projects')
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -534,7 +550,7 @@ export function OfficeWorkflowStudio({
                   {officeCredentialsError && <p role="status" className="text-[9px] text-rose-300">{officeCredentialsError}</p>}
                   <p className="text-[9px] text-slate-500">Credential secrets are resolved by the worker from the encrypted vault and are never stored in this workflow.</p>
                 </div>}
-                {selectedNode.data.officeType === 'ai_agent' && <div className="space-y-1">
+                {selectedNode.data.officeType === 'ai_agent' && <div className="space-y-2 rounded-lg border border-violet-300/10 bg-violet-300/[.03] p-2">
                   <label htmlFor="office-agent-role" className="block pt-1 text-[9px] text-slate-400">Office Agent role</label>
                   <select id="office-agent-role" disabled={!canManage} value={typeof selectedNode.data.config.roleId === 'string' ? selectedNode.data.config.roleId : ''} onChange={event => {
                     const nextConfig = { ...selectedNode.data.config, roleId: event.target.value }
@@ -545,7 +561,36 @@ export function OfficeWorkflowStudio({
                     {agentRoles.map(role => <option key={role.id} value={role.id}>{role.name} · {role.roleType.replaceAll('_',' ')}</option>)}
                   </select>
                   {agentRolesError && <p role="status" className="text-[9px] text-rose-300">{agentRolesError}</p>}
-                  <p className="text-[9px] text-slate-500">Uses stored organization credentials, AI model policy, usage budget and agent audit history.</p>
+                  <label htmlFor="office-agent-project" className="block pt-2 text-[9px] text-slate-400">Project and connected tools</label>
+                  <select id="office-agent-project" disabled={!canManage} value={typeof selectedNode.data.config.projectId === 'string' ? selectedNode.data.config.projectId : ''} onChange={event => {
+                    const nextConfig = { ...selectedNode.data.config, projectId: event.target.value, credentialIds: [] }
+                    setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, config: nextConfig } } : node))
+                    setConfigText(JSON.stringify(nextConfig, null, 2))
+                  }} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">
+                    <option value="">AI-only (no integration tools)</option>
+                    {officeProjects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+                  </select>
+                  {officeProjectsError && <p role="status" className="text-[9px] text-rose-300">{officeProjectsError}</p>}
+                  {typeof selectedNode.data.config.projectId === 'string' && selectedNode.data.config.projectId && <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-white/5 bg-slate-950/60 p-2">
+                    <p className="mb-1 text-[9px] text-slate-400">Select 1–10 credentials for this AI Employee</p>
+                    {officeCredentials.filter(credential => credential.project_id === selectedNode.data.config.projectId).map(credential => {
+                      const selectedIds = Array.isArray(selectedNode.data.config.credentialIds) ? selectedNode.data.config.credentialIds.filter((id): id is string => typeof id === 'string') : []
+                      return <label key={credential.id} className="flex items-center gap-2 py-1 text-[9px] text-slate-300">
+                        <input type="checkbox" disabled={!canManage} checked={selectedIds.includes(credential.id)} onChange={event => {
+                          const nextIds = event.target.checked ? [...selectedIds, credential.id] : selectedIds.filter(id => id !== credential.id)
+                          if (nextIds.length > 10) { toast.error('An AI Employee can use at most 10 saved credentials'); return }
+                          const nextConfig = { ...selectedNode.data.config, credentialIds: nextIds }
+                          setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, config: nextConfig } } : node))
+                          setConfigText(JSON.stringify(nextConfig, null, 2))
+                        }}/>
+                        <span className="min-w-0 flex-1 truncate">{credential.name}</span>
+                        <span className="shrink-0 text-slate-500">{credential.integration_id}</span>
+                      </label>
+                    })}
+                    {officeCredentials.filter(credential => credential.project_id === selectedNode.data.config.projectId).length === 0 && <p className="text-[9px] text-slate-500">No valid credentials are connected to this project.</p>}
+                  </div>}
+                  {officeCredentialsError && <p role="status" className="text-[9px] text-rose-300">{officeCredentialsError}</p>}
+                  <p className="text-[9px] text-slate-500">Tools are role-scoped: autonomous read operations only; writes are submitted as proposals for approval, never executed directly.</p>
                 </div>}
                 <label className="block pt-1 text-[9px] text-slate-400">Configuration (JSON)</label>
                 <textarea rows={10} value={configText} readOnly={!canManage} onChange={event => setConfigText(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[10px] text-slate-200"/>
