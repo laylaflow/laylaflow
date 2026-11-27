@@ -171,7 +171,7 @@ export async function GET(request: NextRequest) {
       }
       logger.info({ integration: integrationKey, projectId, pages: pagesToSave.length, subscriptionFailures, reconnected: Boolean(reconnectCredentialId) }, 'Saved Facebook Page connections')
       return clearStateCookie(NextResponse.redirect(
-        `${appBase(url)}/app?oauth=success&integration=${integrationKey}&credential_id=${firstId}&connections=${pagesToSave.length}${subscriptionFailures ? `&subscription_failed=${subscriptionFailures}` : ''}${reconnectCredentialId ? '&reconnected=1' : ''}`,
+        `${appBase(url)}/app?oauth=success&integration=${integrationKey}&credential_id=${firstId}&project_id=${projectId}&connections=${pagesToSave.length}${subscriptionFailures ? `&subscription_failed=${subscriptionFailures}` : ''}${reconnectCredentialId ? '&reconnected=1' : ''}`,
       ))
     }
 
@@ -240,7 +240,7 @@ export async function GET(request: NextRequest) {
     // Redirect to frontend credentials page with success
     const frontendUrl = appBase(url)
     return clearStateCookie(NextResponse.redirect(
-      `${frontendUrl}/app?oauth=success&integration=${integrationKey}&credential_id=${credentialId}${reconnectCredentialId ? '&reconnected=1' : ''}`,
+      `${frontendUrl}/app?oauth=success&integration=${integrationKey}&credential_id=${credentialId}&project_id=${projectId}${reconnectCredentialId ? '&reconnected=1' : ''}`,
     ))
   } catch (err) {
     if (err instanceof MetaOAuthError) {
