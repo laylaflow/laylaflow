@@ -31,7 +31,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.knowledge_base)
-      .select('id, document_id, project_id, source, source_path, chunk_index, chunk_count, status, created_at', { count: 'exact' })
+      .select('id, document_id, project_id, source, source_path, chunk_index, chunk_count, metadata, status, created_at', { count: 'exact' })
       .in('project_id', projectIds)
       .eq('chunk_index', 0)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
