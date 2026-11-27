@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ token:
   }
 
   const { data: endpoint, error: endpointError } = await supabaseAdmin.from('virtual_office_webhooks')
-    .select('id,org_id,workflow_id,is_active')
+    .select('id,org_id,workflow_id,node_id,is_active')
     .eq('token_hash', tokenHash).eq('is_active', true).maybeSingle()
   if (endpointError) {
     logger.error({ error: endpointError }, 'Virtual Office webhook lookup failed')
@@ -44,22 +44,30 @@ export async function POST(req: NextRequest, context: { params: Promise<{ token:
     return NextResponse.json({ success: false, error: 'Webhook service temporarily unavailable' }, { status: 503 })
   }
   if (!workflow) return NextResponse.json({ success: false, error: 'The office workflow is not active' }, { status: 409 })
-  const nodes = (workflow.definition as { nodes?: Array<{ type?: string }> } | null)?.nodes || []
-  if (!nodes.some(node => node.type === 'webhook_trigger')) {
-    return NextResponse.json({ success: false, error: 'The published workflow no longer contains a Webhook Trigger node' }, { status: 409 })
+  const nodes = (workflow.definition as { nodes?: Array<{ id?: string; type?: string }> } | null)?.nodes || []
+  const triggerNode = nodes.find(node => node.id === endpoint.node_id && node.type === 'webhook_trigger')
+  if (!triggerNode) {
+    return NextResponse.json({ success: false, error: 'This webhook endpoint is no longer bound to a Webhook Trigger node in the published workflow' }, { status: 409 })
   }
 
   const payload = body as Record<string, unknown>
   const suppliedKey = req.headers.get('idempotency-key')
   const payloadId = typeof payload.id === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(payload.id) ? payload.id : null
+  const sourceKey = suppliedKey || payloadId
+  if (sourceKey && sourceKey.length > 256) {
+    return NextResponse.json({ success: false, error: 'Idempotency-Key must not exceed 256 characters' }, { status: 400 })
+  }
+  const namespacedKey = sourceKey
+    ? `webhook:${crypto.createHash('sha256').update(String(endpoint.id) + '\\0' + sourceKey).digest('hex')}`
+    : null
   try {
     const result = await enqueueOfficeWorkflowRun({
       workflow: workflow as unknown as OfficeWorkflowSnapshot,
       orgId: String(endpoint.org_id),
       userId: null,
       triggerType: 'webhook',
-      triggerData: payload,
-      idempotencyKey: suppliedKey || payloadId,
+      triggerData: { ...payload, _officeTrigger: { nodeId: String(endpoint.node_id), webhookId: String(endpoint.id) } },
+      idempotencyKey: namespacedKey,
     })
     if (!result.existing) {
       const { error: counterError } = await supabaseAdmin.rpc('increment_virtual_office_webhook_trigger', {
