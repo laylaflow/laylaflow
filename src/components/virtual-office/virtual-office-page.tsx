@@ -16,6 +16,7 @@ import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
 import { OfficeIsometricFloor } from './office-isometric-floor'
 import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workflow-studio'
+import { OfficeWorkstationInspector } from './office-workstation-inspector'
 import {
   OfficeWorkspaceSidebar, OfficeTriggersWorkspace, OfficeIntegrationsWorkspace,
   OfficeEmployeesWorkspace, OfficeActivityWorkspace, type OfficeArea,
@@ -449,114 +450,165 @@ export default function VirtualOfficePage() {
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           floorView === 'office' ? <div className={(selectedAgentDesk || selectedHumanDesk) ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : 'block'}>
             <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
-            {selectedHumanDesk && <aside data-testid="office-human-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
-              <div className="flex items-start justify-between gap-3">
-                <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-cyan-300">Team workstation</p><h3 className="mt-1 text-base font-semibold text-white">{selectedHumanDesk.memberName}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedHumanDesk.role}</p></div>
-                <button type="button" onClick={() => setSelectedHumanDeskId(null)} aria-label="Close team workstation inspector" className="rounded-md border border-white/10 px-2 py-1 text-xs text-slate-400 hover:text-white">Close</button>
-              </div>
-              <div className="mt-4 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
-                <span className="text-xs text-slate-300">Presence</span>
-                <span className="flex items-center gap-2 text-xs capitalize text-slate-200"><span className={selectedHumanPresence === 'online' ? 'h-2 w-2 rounded-full bg-emerald-400' : selectedHumanPresence === 'busy' ? 'h-2 w-2 rounded-full bg-amber-400' : 'h-2 w-2 rounded-full bg-slate-500'} />{selectedHumanPresence}</span>
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.positionX + 1},{selectedHumanDesk.positionY + 1}</p><p className="text-[10px] text-slate-400">Desk position</p></div>
-                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.revision}</p><p className="text-[10px] text-slate-400">Desk revision</p></div>
-              </div>
-              <div className="mt-4 rounded-xl border border-violet-300/15 bg-violet-300/5 p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-violet-200">Office workspace</p>
-                <p className="mt-2 text-xs leading-5 text-slate-300">This workstation will use Virtual Office nodes, triggers, webhooks and HTTP actions independently of the main workflow canvas.</p>
-                <p className="mt-2 text-[10px] text-slate-500">Office workflow assignment and execution are being moved into the dedicated Office runtime.</p>
-              </div>
-            </aside>}
-            {selectedAgentDesk && <aside data-testid="office-agent-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
-              <div className="flex items-start justify-between gap-3">
-                <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-violet-300">AI workstation</p><h3 className="mt-1 text-base font-semibold text-white">{selectedAgentDesk.model || 'AI Agent'}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedAgentDesk.provider || 'Provider not recorded'}</p></div>
-                <button type="button" onClick={() => setSelectedAgentDeskId(null)} aria-label="Close agent inspector" className="rounded-md border border-white/10 px-2 py-1 text-xs text-slate-400 hover:text-white">Close</button>
-              </div>
-              <div className="mt-4 flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2">
-                <span className={selectedAgentDesk.status === 'active' ? 'h-2 w-2 rounded-full bg-emerald-400' : selectedAgentDesk.status === 'failed' ? 'h-2 w-2 rounded-full bg-rose-400' : 'h-2 w-2 rounded-full bg-slate-400'} />
-                <span className="text-xs capitalize text-slate-200">{selectedAgentDesk.status}</span>
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.toolCalls}</p><p className="text-[10px] text-slate-400">Tool calls</p></div>
-                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.totalTokens.toLocaleString()}</p><p className="text-[10px] text-slate-400">Tokens</p></div>
-                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.childCount}</p><p className="text-[10px] text-slate-400">Child agents</p></div>
-                <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.positionX + 1},{selectedAgentDesk.positionY + 1}</p><p className="text-[10px] text-slate-400">Desk position</p></div>
-              </div>
-              <p className="mt-3 break-all rounded-lg bg-black/20 p-2 font-mono text-[9px] text-slate-500">Run {selectedAgentDesk.agentRunId}</p>
-              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3">
-                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Execution tree</p><button type="button" onClick={() => void refreshAgentOrchestration()} disabled={agentOrchestrationLoading} className="text-[10px] text-violet-300 disabled:opacity-50">{agentOrchestrationLoading ? 'Refreshing…' : 'Refresh'}</button></div>
-                {agentOrchestrationLoading && agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">Loading durable execution state…</p> :
-                  agentOrchestrationError ? <p role="status" className="text-[10px] text-amber-300">Execution details are unavailable to this account or could not be loaded.</p> :
-                  agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">No durable orchestration record was found for this run.</p> :
-                  <ol className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                    {agentOrchestration.map(node => <li key={node.runId} className="rounded-lg border border-white/5 bg-white/[.03] p-2" style={{ marginLeft: Math.min(node.depth, 3) * 10 }}>
-                      <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-[9px] text-slate-300">{node.runId.slice(0, 12)}{node.depth === 0 ? ' · root' : ` · child ${node.depth}`}</span><span className={node.state === 'completed' ? 'text-[9px] text-emerald-300' : node.state === 'failed' || node.state === 'provider_outcome_unknown' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{node.state.replaceAll('_', ' ')}</span></div>
-                      <p className="mt-1 text-[9px] text-slate-500">Attempt {node.attempt} · checkpoint {node.checkpointSeq}{node.checkpointKind ? ` · ${node.checkpointKind.replaceAll('_', ' ')}` : ''} · provider {node.providerCallState.replaceAll('_', ' ')} · lease {node.leaseExpiresAt ? new Date(node.leaseExpiresAt).toLocaleTimeString() : 'none'}</p>
-                      {node.state === 'provider_outcome_unknown' && <p role="status" className="mt-1 text-[9px] text-amber-200">Provider outcome is ambiguous. This run is fenced from automatic replay to avoid duplicate side effects.</p>}
-                      {node.lastErrorCode && <p className="mt-1 text-[9px] text-rose-300">{node.lastErrorCode}</p>}
-                      {node.canCancel && <button type="button" disabled={Boolean(cancellingAgentRunId)} onClick={() => void cancelAgentOrchestration(node.runId)} className="mt-2 rounded-md border border-rose-300/20 bg-rose-300/5 px-2 py-1 text-[9px] text-rose-200 disabled:opacity-50">{cancellingAgentRunId === node.runId ? 'Requesting cancellation…' : 'Cancel execution tree'}</button>}
-                    </li>)}
-                  </ol>}
-              </div>
+            {selectedHumanDesk && <OfficeWorkstationInspector
+              workstationId={selectedHumanDesk.id}
+              eyebrow="Team workstation"
+              title={selectedHumanDesk.memberName}
+              subtitle={selectedHumanDesk.role}
+              tone="cyan"
+              onClose={() => setSelectedHumanDeskId(null)}
+              panels={{
+                overview: <div className="space-y-3">
+                  <div className="flex items-center justify-between rounded-lg border border-white/10 bg-black/20 px-3 py-3">
+                    <span className="text-[10px] text-slate-400">Presence</span>
+                    <span className="flex items-center gap-2 text-[10px] capitalize text-slate-200"><span className={`h-2 w-2 rounded-full ${selectedHumanPresence === 'online' ? 'bg-emerald-400' : selectedHumanPresence === 'busy' ? 'bg-amber-400' : 'bg-slate-500'}`}/>{selectedHumanPresence}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.positionX + 1},{selectedHumanDesk.positionY + 1}</p><p className="text-[9px] text-slate-500">Desk position</p></div>
+                    <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.revision}</p><p className="text-[9px] text-slate-500">Desk revision</p></div>
+                  </div>
+                  <p className="rounded-lg border border-cyan-300/10 bg-cyan-300/5 p-3 text-[10px] leading-4 text-slate-300">This workstation is part of the shared LaylaFlow headquarters. Presence is synchronized across the office.</p>
+                </div>,
+                'assigned-work': <div className="space-y-3">
+                  {selectedHumanDesk.assignedWorkflowId ? (() => {
+                    const assigned = officeWorkflows.find(workflow => workflow.id === selectedHumanDesk.assignedWorkflowId)
+                    return assigned ? <div className="rounded-lg border border-violet-300/15 bg-violet-300/5 p-3">
+                      <p className="text-[9px] uppercase tracking-[.14em] text-violet-200">Assigned Office workflow</p>
+                      <p className="mt-1 text-xs font-semibold text-white">{assigned.name}</p>
+                      <p className="mt-1 text-[9px] text-slate-500">Version {assigned.version} · {assigned.definition.nodes.length} nodes · {assigned.status}</p>
+                      <button type="button" onClick={() => { setSelectedOfficeWorkflowId(assigned.id); setActiveArea('studio') }} className="mt-3 rounded-md border border-violet-300/20 px-2.5 py-1.5 text-[9px] font-semibold text-violet-100">Open assigned workflow</button>
+                    </div> : <p className="text-[10px] text-amber-200">The assigned workflow is not in the current office inventory. Refresh the Office Floor to reload its assignment.</p>
+                  : <p className="rounded-lg border border-dashed border-white/10 p-4 text-[10px] text-slate-500">No Office workflow is assigned to this workstation yet.</p>}
+                  <button type="button" onClick={() => setActiveArea('studio')} className="text-[10px] font-semibold text-violet-300">Browse Office workflows →</button>
+                </div>,
+                workflows: <div className="space-y-2">
+                  {officeWorkflows.length === 0 ? <p className="text-[10px] text-slate-500">No Office workflows have been created.</p> : officeWorkflows.map(workflow => <button key={workflow.id} type="button" onClick={() => { setSelectedOfficeWorkflowId(workflow.id); setActiveArea('studio') }} className="block w-full rounded-lg border border-white/5 bg-black/20 p-3 text-left hover:border-violet-300/20">
+                    <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-semibold text-white">{workflow.name}</span><span className="text-[8px] capitalize text-slate-500">{workflow.status}</span></div>
+                    <p className="mt-1 text-[9px] text-slate-500">v{workflow.version} · {workflow.definition.nodes.length} nodes · {workflow.definition.edges.length} connections</p>
+                  </button>)}
+                </div>,
+                triggers: <div className="space-y-2">
+                  {(() => {
+                    const assigned = officeWorkflows.find(workflow => workflow.id === selectedHumanDesk.assignedWorkflowId)
+                    const nodes = (assigned ? [assigned] : officeWorkflows).flatMap(workflow => workflow.definition.nodes.filter(node => ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)).map(node => ({ workflow, node })))
+                    return nodes.length === 0 ? <p className="text-[10px] text-slate-500">No trigger nodes are configured in the assigned workflow.</p> : nodes.map(({workflow,node}) => <div key={workflow.id + ':' + node.id} className="rounded-lg bg-black/20 p-2.5">
+                      <p className="text-[10px] font-semibold text-slate-200">{node.label}</p><p className="mt-1 text-[9px] text-slate-500">{node.type.replaceAll('_',' ')} · {workflow.name}</p>
+                    </div>)
+                  })()}
+                  <button type="button" onClick={() => setActiveArea('triggers')} className="text-[10px] font-semibold text-violet-300">Open trigger management →</button>
+                </div>,
+                integrations: <div className="space-y-2">
+                  {(() => {
+                    const assigned = officeWorkflows.find(workflow => workflow.id === selectedHumanDesk.assignedWorkflowId)
+                    const nodes = (assigned ? [assigned] : officeWorkflows).flatMap(workflow => workflow.definition.nodes.filter(node => node.type === 'http_request').map(node => ({workflow,node})))
+                    return nodes.length === 0 ? <p className="text-[10px] text-slate-500">No HTTP Request nodes are configured in the assigned workflow.</p> : nodes.map(({workflow,node}) => <div key={workflow.id + ':' + node.id} className="rounded-lg bg-black/20 p-2.5">
+                      <p className="text-[10px] font-semibold text-slate-200">{node.label}</p><p className="mt-1 break-all font-mono text-[9px] text-cyan-200">{String(node.config.method || 'GET').toUpperCase()} · {String(node.config.url || 'URL not configured')}</p>
+                      <button type="button" onClick={() => { setSelectedOfficeWorkflowId(workflow.id); setActiveArea('studio') }} className="mt-2 text-[9px] text-violet-300">Configure node →</button>
+                    </div>)
+                  })()}
+                  <button type="button" onClick={() => setActiveArea('integrations')} className="text-[10px] font-semibold text-violet-300">Open HTTP & integrations →</button>
+                </div>,
+                'ai-employee': <div className="space-y-3">
+                  <p className="text-[10px] leading-4 text-slate-400">AI employee roles are organization-level specialists. Hire one to run a task at its own AI workstation, with the configured tool permission policy and approval boundaries.</p>
+                  <HireAgentButton onRunStateChange={onAgentRunState}/>
+                  <button type="button" onClick={() => setActiveArea('employees')} className="block text-[10px] font-semibold text-violet-300">Manage AI employees →</button>
+                </div>,
+                'execution-history': <div className="space-y-3">
+                  <p className="text-[10px] leading-4 text-slate-400">Workflow runs, node checkpoints, notifications and outcomes are recorded in Office Activity. A human workstation does not own executions directly; its assigned workflow provides the execution scope.</p>
+                  <button type="button" onClick={() => setActiveArea('activity')} className="rounded-lg border border-violet-300/20 bg-violet-300/5 px-3 py-2 text-[10px] font-semibold text-violet-100">Open Office Activity</button>
+                </div>,
+              }}
+            />}
+            {selectedAgentDesk && <OfficeWorkstationInspector
+              workstationId={selectedAgentDesk.id}
+              eyebrow="AI workstation"
+              title={selectedAgentDesk.model || 'AI Employee'}
+              subtitle={`${selectedAgentDesk.provider || 'Provider not recorded'} · ${selectedAgentDesk.status}`}
+              onClose={() => setSelectedAgentDeskId(null)}
+              panels={{
+                overview: <div className="space-y-3">
+                  <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/20 px-3 py-2.5">
+                    <span className={`h-2 w-2 rounded-full ${selectedAgentDesk.status === 'active' ? 'bg-emerald-400' : selectedAgentDesk.status === 'failed' ? 'bg-rose-400' : 'bg-slate-400'}`}/>
+                    <span className="text-[10px] capitalize text-slate-200">{selectedAgentDesk.status}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.toolCalls}</p><p className="text-[9px] text-slate-500">Tool calls</p></div>
+                    <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.totalTokens.toLocaleString()}</p><p className="text-[9px] text-slate-500">Tokens</p></div>
+                    <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.childCount}</p><p className="text-[9px] text-slate-500">Child agents</p></div>
+                    <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.positionX + 1},{selectedAgentDesk.positionY + 1}</p><p className="text-[9px] text-slate-500">Desk position</p></div>
+                  </div>
+                  <p className="break-all rounded-lg bg-black/20 p-2 font-mono text-[9px] text-slate-500">Run {selectedAgentDesk.agentRunId}</p>
+                </div>,
+                'assigned-work': <div className="space-y-2">
+                  <div className="flex items-center justify-between"><p className="text-[10px] font-semibold text-slate-200">Shared task board</p><span className="text-[9px] text-slate-500">{agentTaskBoard ? `${agentTaskBoard.summary.done}/${agentTaskBoard.summary.total} done` : '—'}</span></div>
+                  {agentTaskBoard?.tasks.length ? <>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Shared task completion" aria-valuemin={0} aria-valuemax={agentTaskBoard.summary.total} aria-valuenow={agentTaskBoard.summary.done}><div className="h-full rounded-full bg-emerald-400" style={{width: agentTaskBoard.summary.total ? `${agentTaskBoard.summary.done / agentTaskBoard.summary.total * 100}%` : '0%'}}/></div>
+                    <div className="grid grid-cols-4 gap-1 text-center text-[8px] text-slate-500"><span className="rounded bg-white/5 p-1">{agentTaskBoard.summary.todo} todo</span><span className="rounded bg-white/5 p-1">{agentTaskBoard.summary.inProgress} active</span><span className="rounded bg-white/5 p-1">{agentTaskBoard.summary.done} done</span><span className="rounded bg-white/5 p-1">{agentTaskBoard.summary.blocked} blocked</span></div>
+                    <div className="max-h-80 space-y-2 overflow-y-auto">{agentTaskBoard.tasks.map(task => <article key={task.seq} className="rounded-lg border border-white/5 bg-black/20 p-2">
+                      <div className="flex items-start justify-between gap-2"><span className="text-[10px] font-medium text-slate-200">{task.seq}. {task.title}</span><span className="shrink-0 text-[8px] text-slate-500">{task.status}</span></div>
+                      {task.details && <p className="mt-1 whitespace-pre-wrap text-[9px] text-slate-400">{task.details}</p>}
+                      {task.ownerRunId && <p className="mt-1 break-all font-mono text-[8px] text-slate-600">Owner run {task.ownerRunId}</p>}
+                      {task.result && <p className="mt-1 whitespace-pre-wrap text-[9px] text-slate-500">{task.result}</p>}
+                    </article>)}</div>
+                  </> : <p className="text-[10px] text-slate-500">{agentOrchestrationLoading ? 'Loading task board…' : 'No shared tasks were recorded for this agent run.'}</p>}
+                </div>,
+                workflows: <div className="space-y-2">
+                  <p className="text-[10px] leading-4 text-slate-400">Office workflows are independent of AI agent runs. Open one to inspect the graph, its assigned agent nodes and trigger setup.</p>
+                  {officeWorkflows.map(workflow => <button key={workflow.id} type="button" onClick={() => { setSelectedOfficeWorkflowId(workflow.id); setActiveArea('studio') }} className="block w-full rounded-lg border border-white/5 bg-black/20 p-2.5 text-left">
+                    <p className="text-[10px] font-semibold text-slate-200">{workflow.name}</p><p className="mt-1 text-[9px] text-slate-500">v{workflow.version} · {workflow.definition.nodes.length} nodes · {workflow.status}</p>
+                  </button>)}
+                </div>,
+                triggers: <div className="space-y-3">
+                  <p className="text-[10px] leading-4 text-slate-400">Schedules, incoming webhooks and business events start Office workflow runs. AI employee task runs are launched through the Hire Agent flow.</p>
+                  <button type="button" onClick={() => setActiveArea('triggers')} className="rounded-lg border border-violet-300/20 bg-violet-300/5 px-3 py-2 text-[10px] font-semibold text-violet-100">Manage triggers & webhooks</button>
+                </div>,
+                integrations: <div className="space-y-2">
+                  <p className="text-[10px] text-slate-400">Recorded integration actions for this agent run.</p>
+                  {agentRunHistory?.actions.length ? agentRunHistory.actions.map(action => <div key={action.id} className="rounded-lg bg-black/20 p-2">
+                    <div className="flex items-center justify-between gap-2"><span className="text-[10px] text-slate-200">{action.integration_id} · {action.operation}</span><span className={action.status === 'succeeded' ? 'text-[8px] text-emerald-300' : action.status === 'failed' ? 'text-[8px] text-rose-300' : 'text-[8px] text-amber-300'}>{action.status}</span></div>
+                    <p className="mt-1 text-[8px] text-slate-500">{action.tool_name} · {action.duration_ms === null ? 'Duration unavailable' : `${action.duration_ms} ms`}</p>
+                  </div>) : <p className="text-[10px] text-slate-500">No integration actions are recorded for this run.</p>}
+                  <button type="button" onClick={() => setActiveArea('integrations')} className="text-[10px] font-semibold text-violet-300">Open HTTP & integrations →</button>
+                </div>,
+                'ai-employee': <div className="space-y-3">
+                  <div className="rounded-lg border border-violet-300/10 bg-violet-300/5 p-3"><p className="text-[9px] uppercase tracking-[.14em] text-violet-200">Recorded model</p><p className="mt-1 text-xs font-semibold text-white">{agentRunHistory?.model || selectedAgentDesk.model}</p><p className="mt-1 text-[9px] text-slate-500">{agentRunHistory?.provider || selectedAgentDesk.provider}</p></div>
+                  <p className="text-[10px] leading-4 text-slate-400">Role instructions, knowledge sources and tool permissions are managed in the AI Employees workspace.</p>
+                  <button type="button" onClick={() => setActiveArea('employees')} className="rounded-lg border border-violet-300/20 bg-violet-300/5 px-3 py-2 text-[10px] font-semibold text-violet-100">Configure AI employees</button>
+                  <HireAgentButton onRunStateChange={onAgentRunState}/>
+                </div>,
+                'execution-history': <div className="space-y-3">
+                  <div className="rounded-xl border border-white/5 bg-black/15 p-3">
+                    <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Durable execution tree</p><button type="button" onClick={() => void refreshAgentOrchestration()} disabled={agentOrchestrationLoading} className="text-[9px] text-violet-300 disabled:opacity-50">{agentOrchestrationLoading ? 'Refreshing…' : 'Refresh'}</button></div>
+                    {agentOrchestrationLoading && agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">Loading execution state…</p> : agentOrchestrationError ? <p role="status" className="text-[10px] text-amber-300">Execution details are unavailable or could not be loaded.</p> : agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">No durable orchestration record was found for this run.</p> :
+                      <ol className="space-y-2">{agentOrchestration.map(node => <li key={node.runId} className="rounded-lg border border-white/5 bg-white/[.03] p-2" style={{marginLeft: Math.min(node.depth,3)*8}}>
+                        <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-[8px] text-slate-300">{node.runId.slice(0,12)}{node.depth===0?' · root':` · child ${node.depth}`}</span><span className="text-[8px] text-slate-400">{node.state.replaceAll('_',' ')}</span></div>
+                        <p className="mt-1 text-[8px] text-slate-500">Attempt {node.attempt} · checkpoint {node.checkpointSeq} · provider {node.providerCallState.replaceAll('_',' ')} · lease {node.leaseExpiresAt ? new Date(node.leaseExpiresAt).toLocaleTimeString() : 'none'}</p>
+                        {node.state === 'provider_outcome_unknown' && <p className="mt-1 text-[8px] text-amber-200">Outcome is uncertain; automatic replay is blocked to avoid duplicate side effects.</p>}
+                        {node.lastErrorCode && <p className="mt-1 text-[8px] text-rose-300">{node.lastErrorCode}</p>}
+                        {node.canCancel && <button type="button" disabled={Boolean(cancellingAgentRunId)} onClick={() => void cancelAgentOrchestration(node.runId)} className="mt-2 rounded-md border border-rose-300/20 px-2 py-1 text-[8px] text-rose-200 disabled:opacity-50">{cancellingAgentRunId === node.runId ? 'Requesting cancellation…' : 'Cancel execution tree'}</button>}
+                      </li>)}</ol>}
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-black/15 p-3">
+                    <div className="mb-2 flex items-center justify-between"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Delegation tree</p><span className="text-[8px] text-slate-500">{agentTree ? `${agentTree.summary.totalAgents} agents` : '—'}</span></div>
+                    {agentTreeError ? <p className="text-[10px] text-slate-400">{agentTreeError}</p> : agentTree ? <div className="space-y-2">
+                      <div className="flex items-center justify-between rounded-lg border border-violet-300/15 bg-violet-300/5 p-2"><span className="text-[10px] text-violet-100">{agentTree.root.model || selectedAgentDesk.model} · Root agent</span><span className="text-[8px] text-emerald-300">{agentTree.root.status}</span></div>
+                      {agentTree.children.map(node => <div key={node.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/[.03] p-2" style={{marginLeft:Math.min(node.depth,2)*10}}><span className="text-[9px] text-slate-200">{node.model || 'Sub-agent'} · {node.provider}</span><span className="text-[8px] text-slate-500">{node.status} · {node.toolCalls} tools · {node.totalTokens.toLocaleString()} tokens</span></div>)}
+                    </div> : <p className="text-[10px] text-slate-400">No delegation tree recorded.</p>}
+                  </div>
+                  <div className="rounded-xl border border-white/5 bg-black/15 p-3" data-testid="office-agent-provider-trace">
+                    <div className="mb-2 flex items-center justify-between"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Provider & tool call trace</p><span className="text-[8px] text-slate-500">{agentRunHistory ? `${agentRunHistory.actions.length} actions` : '—'}</span></div>
+                    {agentRunHistoryLoading && !agentRunHistory ? <p className="text-[10px] text-slate-400">Loading provider and tool activity…</p> : agentRunHistoryError ? <p className="text-[10px] text-amber-300">{agentRunHistoryError}</p> : agentRunHistory ? <>
+                      <p className="text-[9px] text-slate-400">{agentRunHistory.provider} · {agentRunHistory.model} · {agentRunHistory.status} · {Number(agentRunHistory.total_tokens || 0).toLocaleString()} tokens</p>
+                      {agentRunHistory.actions.map(action => <div key={action.id} className="mt-1 rounded-md bg-white/[.03] p-2"><div className="flex justify-between gap-2"><span className="text-[9px] text-slate-200">{action.tool_name} · {action.integration_id}/{action.operation}</span><span className="text-[8px] text-slate-400">{action.status}</span></div><p className="mt-1 text-[8px] text-slate-500">{action.duration_ms === null ? 'Duration unavailable' : `${action.duration_ms} ms`}{action.error_code ? ` · ${action.error_code}` : ''}</p></div>)}
+                      {agentTraceView && <div className="mt-2 space-y-1 rounded-md bg-black/20 p-2"><p className="text-[9px] text-slate-300">Decision trail · {agentTraceView.stop.label}</p>{agentTraceView.flags.map(flag => <p key={flag} className="text-[8px] text-amber-200">{flag}</p>)}{agentTraceView.steps.map(step => <p key={step.key} className={step.problem ? 'text-[8px] text-rose-300' : 'text-[8px] text-slate-400'}>{step.text}</p>)}</div>}
+                    </> : <p className="text-[10px] text-slate-400">No recent provider/tool history for this run.</p>}
+                  </div>
+                  <button type="button" onClick={() => navigate('agent-playground')} className="w-full rounded-lg bg-violet-500 px-3 py-2.5 text-[10px] font-semibold text-white hover:bg-violet-400">Open Agent Playground</button>
+                  <button type="button" onClick={() => setActiveArea('activity')} className="w-full rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-300">Open all Office Activity</button>
+                </div>,
+              }}
+            />}
 
-              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3">
-                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Delegation tree</p><span className="text-[9px] text-slate-500">{agentTree ? `${agentTree.summary.totalAgents} agents` : '—'}</span></div>
-                {agentTreeError ? <p role="status" className="text-[10px] text-slate-400">{agentTreeError}</p> : agentTree ? <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-300/15 bg-violet-300/5 p-2">
-                    <span className="text-[10px] font-medium text-violet-100">{agentTree.root.model || selectedAgentDesk.model} · Root agent</span>
-                    <span className="text-[9px] text-emerald-300">{agentTree.root.status}</span>
-                  </div>
-                  {agentTree.children.map(node => <div key={node.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/5 bg-white/[.03] p-2" style={{ marginLeft: Math.min(node.depth, 2) * 12 }}>
-                    <span className="min-w-0 text-[10px] text-slate-200">{node.model || 'Sub-agent'} <span className="text-slate-500">· {node.provider}</span></span>
-                    <span className={node.status === 'completed' ? 'text-[9px] text-emerald-300' : node.status === 'failed' || node.status === 'refused' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{node.status}</span>
-                    <span className="w-full text-[9px] text-slate-500">{node.toolCalls} tools · {node.totalTokens.toLocaleString()} tokens</span>
-                  </div>)}
-                  <div className="grid grid-cols-3 gap-1 text-center text-[9px] text-slate-400">
-                    <span className="rounded bg-white/5 p-1.5">{agentTree.summary.running} running</span><span className="rounded bg-white/5 p-1.5">{agentTree.summary.completed} done</span><span className="rounded bg-white/5 p-1.5">{agentTree.summary.failed} failed</span>
-                  </div>
-                </div> : <p className="text-[10px] text-slate-400">{agentOrchestrationLoading ? 'Loading delegation data…' : 'No delegation tree recorded.'}</p>}
-              </div>
-              <div className="mt-3 rounded-xl border border-white/5 bg-black/15 p-3">
-                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Shared task board</p><span className="text-[9px] text-slate-500">{agentTaskBoard ? `${agentTaskBoard.summary.done}/${agentTaskBoard.summary.total} done` : '—'}</span></div>
-                {agentTaskBoard?.tasks.length ? <div className="space-y-2">
-                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Shared task completion" aria-valuemin={0} aria-valuemax={agentTaskBoard.summary.total} aria-valuenow={agentTaskBoard.summary.done}>
-                    <div className="h-full rounded-full bg-emerald-400 transition-[width]" style={{ width: agentTaskBoard.summary.total > 0 ? `${(agentTaskBoard.summary.done / agentTaskBoard.summary.total) * 100}%` : '0%' }} />
-                  </div>
-                  <div className="grid grid-cols-4 gap-1 text-center text-[9px] text-slate-400">
-                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.todo} todo</span>
-                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.inProgress} active</span>
-                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.done} done</span>
-                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.blocked} blocked</span>
-                  </div>
-                  <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
-                    {agentTaskBoard.tasks.map(task => <div key={task.seq} className="rounded-lg border border-white/5 bg-white/[.03] p-2">
-                      <div className="flex items-start justify-between gap-2"><span className="min-w-0 text-[10px] font-medium text-slate-200">{task.seq}. {task.title}</span><span className={task.status === 'done' ? 'shrink-0 text-[9px] text-emerald-300' : task.status === 'blocked' ? 'shrink-0 text-[9px] text-rose-300' : 'shrink-0 text-[9px] text-amber-200'}>{task.status.replaceAll('_', ' ')}</span></div>
-                      {task.details && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-400">{task.details}</p>}
-                      {task.ownerRunId && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Owner run: {task.ownerRunId}</p>}
-                      {task.result && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-500">{task.result}</p>}
-                    </div>)}
-                  </div>
-                </div> : <p className="text-[10px] text-slate-400">No shared tasks recorded for this run.</p>}
-              </div>
-              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3" data-testid="office-agent-provider-trace">
-                <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Provider &amp; tool call trace</p><span className="text-[9px] text-slate-500">{agentRunHistory ? `${agentRunHistory.actions.length} actions` : '—'}</span></div>
-                {agentRunHistoryLoading && !agentRunHistory ? <p className="text-[10px] text-slate-400">Loading recorded provider and tool activity…</p> :
-                  agentRunHistoryError ? <p role="status" className="text-[10px] text-amber-300">{agentRunHistoryError}</p> :
-                  agentRunHistory ? <div className="space-y-2">
-                    <p className="text-[9px] text-slate-400">{agentRunHistory.provider} · {agentRunHistory.model} · {agentRunHistory.status} · {Number(agentRunHistory.total_tokens || 0).toLocaleString()} tokens</p>
-                    {agentRunHistory.error_code && <p className="text-[9px] text-rose-300">{agentRunHistory.error_code}</p>}
-                    {agentRunHistory.actions.length > 0 ? <ol className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                      {agentRunHistory.actions.map(action => <li key={action.id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-slate-200">{action.tool_name} · {action.integration_id}/{action.operation}</span><span className={action.status === 'succeeded' ? 'text-[9px] text-emerald-300' : action.status === 'failed' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{action.status}</span></div>
-                        <p className="mt-1 text-[9px] text-slate-500">{action.duration_ms === null ? 'Duration unavailable' : `${action.duration_ms} ms`}{action.error_code ? ` · ${action.error_code}` : ''}</p>
-                      </li>)}
-                    </ol> : <p className="text-[10px] text-slate-400">No provider/tool action records for this run.</p>}
-                    {agentTraceView && <div className="space-y-1 rounded-md border border-white/5 bg-black/20 p-2"><p className="text-[9px] font-medium text-slate-300">Decision trail · {agentTraceView.stop.label}</p>{agentTraceView.flags.map(flag => <p key={flag} className="text-[9px] text-amber-200">{flag}</p>)}{agentTraceView.steps.slice(0, 8).map(step => <p key={step.key} className={step.problem ? 'text-[9px] text-rose-300' : 'text-[9px] text-slate-400'}>{step.text}</p>)}{agentTraceView.dropped > 0 && <p className="text-[9px] text-slate-500">{agentTraceView.dropped} additional trace steps omitted</p>}</div>}
-                  </div> : <p className="text-[10px] text-slate-400">This run is not in the recent 25-run history window, or it has no history record.</p>}
-              </div>
-              <button type="button" onClick={() => navigate('agent-playground')} className="mt-4 w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400">Open Agent Playground</button>
-            </aside>}
           </div> :
           desks.length === 0 && agentDesks.length === 0 ? <p className="rounded-xl border border-dashed border-white/15 p-12 text-center text-sm text-slate-400">No active team members found.</p> :
           <div ref={gridRef} data-testid="virtual-office-grid" className="relative grid min-h-[560px] gap-3 overflow-auto rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_24px_70px_rgba(0,0,0,.3)]"
