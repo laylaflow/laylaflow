@@ -13,6 +13,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Plus, Package, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiClientError } from '@/lib/api-client'
+import { useAppStore } from '@/lib/store'
 
 interface AgentRole {
   id: string
@@ -20,6 +21,7 @@ interface AgentRole {
   roleType: string
   avatar: string
   status: string
+  knowledgeBaseIds?: string[]
 }
 
 interface OfficePack {
@@ -41,6 +43,27 @@ export function HireAgentButton({ onRunStateChange }: { onRunStateChange?: (runn
   const [packs, setPacks] = useState<OfficePack[]>([])
   const [open, setOpen] = useState(false)
   const [installing, setInstalling] = useState(false)
+  const projects = useAppStore(state => state.projects)
+  const [savingKnowledge, setSavingKnowledge] = useState(false)
+
+  // Knowledge lives per project (Settings → Knowledge Base); a role uses one project's documents.
+  const attachKnowledge = async (role: AgentRole, projectId: string) => {
+    setSavingKnowledge(true)
+    try {
+      const knowledgeBaseIds = projectId ? [projectId] : []
+      const result = await api.patch<AgentRole>(`/api/v1/office-agent-roles/${encodeURIComponent(role.id)}`, { knowledgeBaseIds })
+      if (result.success) {
+        setHiring(current => current && current.id === role.id ? { ...current, knowledgeBaseIds } : current)
+        setRoles(current => current.map(item => item.id === role.id ? { ...item, knowledgeBaseIds } : item))
+      } else {
+        toast.error(result.error || 'Could not update the agent knowledge')
+      }
+    } catch {
+      toast.error('Could not update the agent knowledge')
+    } finally {
+      setSavingKnowledge(false)
+    }
+  }
 
   const refresh = useCallback(async () => {
     const [rolesResult, packsResult] = await Promise.all([
@@ -185,6 +208,16 @@ export function HireAgentButton({ onRunStateChange }: { onRunStateChange?: (runn
               placeholder="e.g. Summarize what needs my attention this week and draft replies to anything urgent."
               className="w-full resize-y rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 disabled:opacity-60"
             />
+            <label htmlFor="hire-agent-knowledge" className="mb-1 mt-3 block text-[11px] text-slate-400">Knowledge it can use</label>
+            <select
+              id="hire-agent-knowledge" data-testid="hire-agent-knowledge" value={hiring.knowledgeBaseIds?.[0] ?? ''}
+              onChange={event => void attachKnowledge(hiring, event.target.value)} disabled={running || savingKnowledge}
+              className="w-full rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-xs text-slate-100 disabled:opacity-60"
+            >
+              <option value="">None (works from the task only)</option>
+              {projects.map(project => <option key={project.id} value={project.id}>{project.name} — documents in Knowledge Base</option>)}
+            </select>
+            <p className="mt-1 text-[10px] text-slate-500">The agent searches that project&apos;s Knowledge Base for passages relevant to the task (needs your OpenAI key).</p>
             <p className="mt-2 text-[10px] text-slate-500">Uses your organization&apos;s saved OpenAI or Anthropic key. Anything the agent wants to send or change waits for your sign-off.</p>
             {runError && <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{runError}</p>}
             {answer && <div className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100" data-testid="hire-agent-answer">{answer}</div>}

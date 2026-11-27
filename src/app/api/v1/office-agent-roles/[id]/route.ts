@@ -1,4 +1,4 @@
-import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, getOrgProjectIds } from '@/lib/api-handler'
 import { getOfficeAgentRole, updateOfficeAgentRole, deleteOfficeAgentRole, CreateOfficeAgentRoleSchema } from '@/services/office-agent-roles'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
@@ -26,6 +26,11 @@ const handlers = createHandlers({
 
     const parsed = CreateOfficeAgentRoleSchema.partial().safeParse(body)
     if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid role update')
+
+    if (parsed.data.knowledgeBaseIds && parsed.data.knowledgeBaseIds.length > 0) {
+      const orgProjects = new Set(await getOrgProjectIds(ctx.orgId))
+      if (parsed.data.knowledgeBaseIds.some(id => !orgProjects.has(id))) return badRequest('Knowledge must come from a project in this organization')
+    }
 
     const role = await updateOfficeAgentRole({ id: params.id, orgId: ctx.orgId, input: parsed.data })
     if (!role) return serverError('Failed to update agent role')

@@ -5,6 +5,7 @@ import { requestLogger } from '@/lib/logger'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { loadStoredProviderKeys } from '@/services/ai-fallback-credentials'
 import { buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE, getOfficeAgentRole } from '@/services/office-agent-roles'
+import { buildAgentKnowledgeContext } from '@/services/office-agent-knowledge'
 import { POST as runAgent } from '@/app/api/v1/ai/agent/run/route'
 
 /**
@@ -51,11 +52,12 @@ const handlers = createHandlers({
     }
 
     const { data: org } = await supabaseAdmin.from(TABLES.organizations).select('name').eq('id', ctx.orgId).maybeSingle()
+    const knowledge = await buildAgentKnowledgeContext({ orgId: ctx.orgId, knowledgeBaseIds: role.knowledgeBaseIds, task, openaiKey: keys.get('openai') })
     const systemPrompt = buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
       agentName: role.name,
       agentRole: role.roleType.replace(/_/g, ' '),
       workspaceName: String((org as { name?: unknown } | null)?.name || 'your workspace'),
-      injectedKbContext: '(No knowledge base is attached to this agent.)',
+      injectedKbContext: knowledge.context,
       toolPermissions: role.toolPermissions,
     })
 
@@ -74,7 +76,7 @@ const handlers = createHandlers({
     const target = new URL('/api/v1/ai/agent/run', req.url)
     const forwardedRequest = new NextRequest(target, { method: 'POST', headers, body: JSON.stringify(forwarded), signal: req.signal })
     try {
-      log.info({ roleId: role.id, roleName: role.name, provider }, 'Hiring office agent for a task')
+      log.info({ roleId: role.id, roleName: role.name, provider, knowledgePassages: knowledge.used }, 'Hiring office agent for a task')
       return await runAgent(forwardedRequest, { params: Promise.resolve({}) })
     } catch (error) {
       log.error({ error, roleId: role.id }, 'Office agent run failed to start')

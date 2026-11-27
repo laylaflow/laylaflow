@@ -41,7 +41,7 @@ describe('where requests to a model provider can originate', () => {
     expect(callers(/\brunRAGPipeline\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/app/api/v1/ai/rag/query/route.ts', 'src/services/node-executors/ai.ts'])
   })
   test('who calls the embedding entry points', () => {
-    expect(callers(/\b(embedText|embedTextWithUsage)\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/ai-orchestrator.ts', 'src/services/knowledge-base-ingestion.ts'])
+    expect(callers(/\b(embedText|embedTextWithUsage)\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/ai-orchestrator.ts', 'src/services/knowledge-base-ingestion.ts', 'src/services/office-agent-knowledge.ts'])
     expect(callers(/\bingestKnowledgeBaseDocument\b/, [...infrastructure, /^src\/services\/knowledge-base-ingestion\.ts$/])).toEqual(['src/app/api/v1/knowledge-base/route.ts'])
   })
 })
@@ -58,6 +58,7 @@ describe('every caller applies the model policy and the budget', () => {
     ['src/app/api/v1/ai/rag/query/route.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/knowledge-base/route.ts', [EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/node-executors/ai.ts', [EMBED_GATE]],
+    ['src/services/office-agent-knowledge.ts', [EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/node-executors/integrations.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/integration-manager.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/execution-engine.ts', [GATE, RESERVE, FINALIZE]],
