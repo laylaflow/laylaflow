@@ -421,8 +421,8 @@ export default function VirtualOfficePage() {
                 {agentOrchestrationLoading && agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">Loading durable execution state…</p> :
                   agentOrchestrationError ? <p role="status" className="text-[10px] text-amber-300">Execution details are unavailable to this account or could not be loaded.</p> :
                   agentOrchestration.length === 0 ? <p className="text-[10px] text-slate-400">No durable orchestration record was found for this run.</p> :
-                  <ol className="space-y-2">
-                    {agentOrchestration.slice(0, 20).map(node => <li key={node.runId} className="rounded-lg border border-white/5 bg-white/[.03] p-2" style={{ marginLeft: Math.min(node.depth, 3) * 10 }}>
+                  <ol className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                    {agentOrchestration.map(node => <li key={node.runId} className="rounded-lg border border-white/5 bg-white/[.03] p-2" style={{ marginLeft: Math.min(node.depth, 3) * 10 }}>
                       <div className="flex flex-wrap items-center justify-between gap-2"><span className="font-mono text-[9px] text-slate-300">{node.runId.slice(0, 12)}{node.depth === 0 ? ' · root' : ` · child ${node.depth}`}</span><span className={node.state === 'completed' ? 'text-[9px] text-emerald-300' : node.state === 'failed' || node.state === 'provider_outcome_unknown' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{node.state.replaceAll('_', ' ')}</span></div>
                       <p className="mt-1 text-[9px] text-slate-500">Attempt {node.attempt} · checkpoint {node.checkpointSeq}{node.checkpointKind ? ` · ${node.checkpointKind.replaceAll('_', ' ')}` : ''} · provider {node.providerCallState.replaceAll('_', ' ')} · lease {node.leaseExpiresAt ? new Date(node.leaseExpiresAt).toLocaleTimeString() : 'none'}</p>
                       {node.state === 'provider_outcome_unknown' && <p role="status" className="mt-1 text-[9px] text-amber-200">Provider outcome is ambiguous. This run is fenced from automatic replay to avoid duplicate side effects.</p>}
@@ -430,7 +430,6 @@ export default function VirtualOfficePage() {
                       {node.canCancel && <button type="button" disabled={Boolean(cancellingAgentRunId)} onClick={() => void cancelAgentOrchestration(node.runId)} className="mt-2 rounded-md border border-rose-300/20 bg-rose-300/5 px-2 py-1 text-[9px] text-rose-200 disabled:opacity-50">{cancellingAgentRunId === node.runId ? 'Requesting cancellation…' : 'Cancel execution tree'}</button>}
                     </li>)}
                   </ol>}
-                {agentOrchestration.length > 20 && <p className="mt-2 text-[9px] text-slate-500">Showing 20 of {agentOrchestration.length} execution records.</p>}
               </div>
 
               <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3">
@@ -479,14 +478,13 @@ export default function VirtualOfficePage() {
                   agentRunHistory ? <div className="space-y-2">
                     <p className="text-[9px] text-slate-400">{agentRunHistory.provider} · {agentRunHistory.model} · {agentRunHistory.status} · {Number(agentRunHistory.total_tokens || 0).toLocaleString()} tokens</p>
                     {agentRunHistory.error_code && <p className="text-[9px] text-rose-300">{agentRunHistory.error_code}</p>}
-                    {agentRunHistory.actions.length > 0 ? <ol className="space-y-1.5">
-                      {agentRunHistory.actions.slice(0, 12).map(action => <li key={action.id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
+                    {agentRunHistory.actions.length > 0 ? <ol className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
+                      {agentRunHistory.actions.map(action => <li key={action.id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
                         <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-slate-200">{action.tool_name} · {action.integration_id}/{action.operation}</span><span className={action.status === 'succeeded' ? 'text-[9px] text-emerald-300' : action.status === 'failed' ? 'text-[9px] text-rose-300' : 'text-[9px] text-amber-200'}>{action.status}</span></div>
                         <p className="mt-1 text-[9px] text-slate-500">{action.duration_ms === null ? 'Duration unavailable' : `${action.duration_ms} ms`}{action.error_code ? ` · ${action.error_code}` : ''}</p>
                       </li>)}
                     </ol> : <p className="text-[10px] text-slate-400">No provider/tool action records for this run.</p>}
                     {agentTraceView && <div className="space-y-1 rounded-md border border-white/5 bg-black/20 p-2"><p className="text-[9px] font-medium text-slate-300">Decision trail · {agentTraceView.stop.label}</p>{agentTraceView.flags.map(flag => <p key={flag} className="text-[9px] text-amber-200">{flag}</p>)}{agentTraceView.steps.slice(0, 8).map(step => <p key={step.key} className={step.problem ? 'text-[9px] text-rose-300' : 'text-[9px] text-slate-400'}>{step.text}</p>)}{agentTraceView.dropped > 0 && <p className="text-[9px] text-slate-500">{agentTraceView.dropped} additional trace steps omitted</p>}</div>}
-                    {agentRunHistory.actions.length > 12 && <p className="text-[9px] text-slate-500">Showing 12 of {agentRunHistory.actions.length} actions.</p>}
                   </div> : <p className="text-[10px] text-slate-400">This run is not in the recent 25-run history window, or it has no history record.</p>}
               </div>
               <button type="button" onClick={() => navigate('agent-playground')} className="mt-4 w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400">Open Agent Playground</button>
