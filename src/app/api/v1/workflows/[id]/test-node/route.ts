@@ -1,3 +1,6 @@
+import crypto from 'node:crypto'
+import logger from '@/lib/logger'
+import { classifyNodeSideEffect } from '@/services/workflow-side-effects'
 import { createHandlers, badRequest, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { executeNode } from '@/services/execution-engine'
 import { mergeWorkflowNodeOutput } from '@/services/workflow-context'
@@ -5,7 +8,7 @@ import { resolveWorkflowTemplates } from '@/services/workflow-template'
 import { itemContext, readForEachSetting, withoutForEach } from '@/services/for-each'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive, sanitizeErrorMessage } from '@/lib/redaction'
-import { parseNodeTestRequest, testBlockReason, withoutPinned } from '@/lib/node-test'
+import { parseNodeTestRequest, testBlockReason, testRetryGuidance, withoutPinned } from '@/lib/node-test'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { getRawWebhookCaptureSnapshot, WebhookCaptureStoreError } from '@/services/webhook-capture'
@@ -15,7 +18,8 @@ const TEST_TIMEOUT_MS = 15_000
 /**
  * Run ONE node against stand-in upstream data. Stateless: nothing is saved and
  * no execution record is created. Only steps with no outside effect are
- * accepted (see testBlockReason), and no credentials are supplied.
+ * accepted (see testBlockReason), plus read-only app steps, which call the real
+ * connector with the step's own connection (scoped to this workflow's project).
  *
  * When the request body's `triggerData` is empty AND the workflow has a
  * webhook trigger, the route automatically uses the most recent captured
@@ -110,14 +114,34 @@ const handlers = createHandlers({
       nodeData = withoutForEach(nodeData)
     }
     const resolved = { ...node, data: resolveWorkflowTemplates(nodeData, runContext) }
-    const result = await executeNode(resolved, runContext, undefined, TEST_TIMEOUT_MS)
+    // An app step is tested for real, with its own connection, but only when it is a pure read.
+    // Checked again here from the server's own classifier so the browser rule is not the only guard.
+    const isAppAction = node.type === 'integration_action'
+    if (isAppAction && classifyNodeSideEffect(resolved).effect !== 'external_read') {
+      return badRequest('This action can publish or change data in the app, so it only runs in a full workflow run.')
+    }
+    const correlationId = req.headers.get('x-request-id')?.slice(0, 64) || crypto.randomUUID()
+    const startedAt = Date.now()
+    const result = isAppAction
+      ? await executeNode(resolved, runContext, undefined, TEST_TIMEOUT_MS, req.signal, undefined, undefined, ctx.orgId, String(workflow.project_id))
+      : await executeNode(resolved, runContext, undefined, TEST_TIMEOUT_MS)
+    if (isAppAction) {
+      logger.info({
+        correlationId, workflowId: params.id, nodeId: node.id, orgId: ctx.orgId,
+        integration: String(node.data.integration ?? ''), operation: String(node.data.operation ?? ''),
+        status: result.error ? 'error' : 'success', errorCode: result.error?.code, durationMs: Date.now() - startedAt,
+      }, 'App step test run')
+    }
     return ok({
       ...(loop ? { note: 'Tested with the first item only.' } : {}),
       ...(triggerSource === 'webhook-capture' ? { triggerSource: 'webhook-capture', note: 'Used the most recent captured webhook payload as trigger data.' } : {}),
       status: result.error ? 'error' : 'success',
       output: redactSensitive(result.output),
-      error: result.error ? { message: sanitizeErrorMessage(result.error.message), code: result.error.code } : null,
+      error: result.error ? { message: sanitizeErrorMessage(result.error.message), code: result.error.code, retryable: result.error.retryable === true } : null,
+      retryGuidance: testRetryGuidance(result.error ? { message: result.error.message, code: result.error.code, retryable: result.error.retryable } : null),
       durationMs: result.durationMs,
+      correlationId,
+      ...(isAppAction ? { live: true, integration: String(node.data.integration ?? ''), operation: String(node.data.operation ?? '') } : {}),
     })
   },
 })

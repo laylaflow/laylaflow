@@ -14,6 +14,7 @@
  */
 
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
+import { isReadOperationKey } from '@/lib/write-operations'
 
 export const PIN_KEY = 'pinned'
 export const MAX_PIN_BYTES = 50_000
@@ -35,7 +36,32 @@ export function testBlockReason(node: { type: string; data?: Record<string, unkn
     if (data.credentialId || data.credential_id) return 'This request uses a saved credential, so it only runs in a full workflow run.'
     return null
   }
+  if (node.type === 'integration_action') {
+    const operation = String(data.operation ?? '')
+    // An unselected app or operation is reported by the step itself ("Select an app for this step").
+    if (!operation) return null
+    if (!isReadOperationKey(operation)) {
+      return 'This action can publish or change data in the app, so it only runs in a full workflow run. Put a Human Approval step before it.'
+    }
+    return null
+  }
   return 'This step can reach outside services or wait, so it only runs in a full workflow run.'
+}
+
+export interface TestFailure { message: string; code?: string; retryable?: boolean }
+
+/** Plain-language next step for a failed test, from the error code the runtime reported. */
+export function testRetryGuidance(error: TestFailure | null | undefined): string | null {
+  if (!error) return null
+  const code = String(error.code ?? '')
+  if (code === 'INTEGRATION_ACTION_CREDENTIAL_REQUIRED') return 'Choose a connection for this step, then test again.'
+  if (code === 'INTEGRATION_ACTION_CONFIG') return 'Finish choosing the app, operation and connection, then test again.'
+  if (/AUTH|CREDENTIAL|REAUTH|REFRESH|TOKEN|UNAUTHORI[SZ]ED|FORBIDDEN/i.test(code)) return 'The connection was refused. Reconnect the account in Credentials and check it has the permissions this step needs.'
+  if (/RATE|THROTTL|429/i.test(code)) return 'The app is limiting requests. Wait a minute and test again.'
+  if (/TIMEOUT|ABORT/i.test(code)) return 'The app took too long to answer. Test again; if it keeps happening, the app may be down.'
+  if (/INVALID|REQUIRED|VALIDATION|BAD_REQUEST/i.test(code)) return 'Check the highlighted fields for a missing or wrong value, then test again.'
+  if (error.retryable === true) return 'This looks temporary. Test again in a moment.'
+  return 'Check the message above, fix the step, then test again.'
 }
 
 export function getPinned(node: Pick<WorkflowNode, 'data'> | undefined | null): Record<string, unknown> | null {

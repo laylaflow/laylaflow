@@ -11,7 +11,17 @@ import { collectTestOutputs, getPinned, pinOutput, testBlockReason, unpinPatch }
 import { latestNodeExecution, previewJson } from '@/lib/run-flow'
 import type { WorkflowNode } from '@/lib/types'
 
-type TestResult = { status: 'success' | 'error'; output: Record<string, unknown>; error: { message: string; code?: string } | null; durationMs: number }
+type TestResult = {
+  status: 'success' | 'error'
+  output: Record<string, unknown>
+  error: { message: string; code?: string; retryable?: boolean } | null
+  retryGuidance?: string | null
+  durationMs: number
+  correlationId?: string
+  live?: boolean
+  integration?: string
+  operation?: string
+}
 
 /** Test one step with sample data, and pin its output so later steps can be built without re-triggering. */
 export function NodeTestPanel({ node }: { node: WorkflowNode }) {
@@ -80,14 +90,17 @@ export function NodeTestPanel({ node }: { node: WorkflowNode }) {
           <Button size="sm" className="h-7 w-full text-xs" disabled={running} onClick={runTest} data-testid="node-test-run">
             {running ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin" /> : <Play className="mr-1.5 h-3 w-3" />}Test step
           </Button>
-          <p className="text-[10px] leading-snug text-slate-400">Other steps stand in with their pinned output, or their output from the run you are viewing. Nothing is saved or sent.</p>
+          <p className="text-[10px] leading-snug text-slate-400">Other steps stand in with their pinned output, or their output from the run you are viewing. Nothing is saved or sent. App steps that only read run live with their connection.</p>
         </>
       )}
 
       {shown && result && (
         <div data-testid="node-test-result" className="space-y-1.5">
           <div className={`text-[10px] font-medium ${result.error ? 'text-rose-600' : 'text-emerald-700'}`}>{result.error ? 'Failed' : 'Succeeded'} in {result.durationMs} ms</div>
+          {result.live && <p data-testid="node-test-live" className="text-[10px] text-slate-500">Live result from {result.integration}: {result.operation}. Nothing was changed in the app.</p>}
           <pre className="max-h-40 overflow-auto rounded bg-white p-2 text-[10px] leading-snug ring-1 ring-slate-200">{shown.text}{shown.truncated ? '\n…' : ''}</pre>
+          {result.error && result.retryGuidance && <p role="status" data-testid="node-test-guidance" className="rounded bg-rose-50 p-1.5 text-[10px] text-rose-700">{result.retryGuidance}</p>}
+          {result.correlationId && <p className="text-[9px] text-slate-400">Reference for support: <span className="select-all font-mono" data-testid="node-test-correlation">{result.correlationId}</span></p>}
           {!result.error && <Button size="sm" variant="outline" className="h-7 w-full text-xs" onClick={() => pin(result.output)} data-testid="node-test-pin"><Pin className="mr-1.5 h-3 w-3" />Pin this output</Button>}
         </div>
       )}
