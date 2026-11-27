@@ -1,7 +1,7 @@
 import { createHandlers, ok, badRequest, forbidden, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
-import { enqueueOfficeWorkflowRun, OfficeRuntimeError, type OfficeWorkflowSnapshot } from '@/services/virtual-office-runtime'
+import { enqueueOfficeWorkflowRun, OfficeRuntimeError, validateOfficeWorkflowDefinition, type OfficeWorkflowSnapshot } from '@/services/virtual-office-runtime'
 import logger from '@/lib/logger'
 
 const handlers = createHandlers({
@@ -25,6 +25,30 @@ const handlers = createHandlers({
     }
     if (!workflow) return notFound('Office workflow not found')
     if (workflow.status === 'archived') return badRequest('Archived office workflows cannot be run')
+
+    const definition = workflow.definition as OfficeWorkflowSnapshot['definition']
+    const validation = validateOfficeWorkflowDefinition(definition)
+    if (!validation.isValid) return badRequest(validation.errors.join(' '))
+
+    const roleIds = [...new Set(definition.nodes
+      .filter(node => node.type === 'ai_agent')
+      .map(node => typeof node.config?.roleId === 'string' ? node.config.roleId.trim() : '')
+      .filter(Boolean))]
+    if (definition.nodes.some(node => node.type === 'ai_agent' && !roleIds.includes(String(node.config?.roleId || '')))) {
+      return badRequest('Every AI Employee node must select an active Office Agent role.')
+    }
+    if (roleIds.length > 0) {
+      const { data: roles, error: rolesError } = await supabaseAdmin.from('office_agent_roles')
+        .select('id').eq('org_id', ctx.orgId).eq('status', 'active').in('id', roleIds)
+      if (rolesError) {
+        logger.error({ error: rolesError, workflowId: workflow.id }, 'Office Agent role validation failed before run')
+        return serverError('Could not validate Office Agent roles')
+      }
+      const activeRoleIds = new Set((roles || []).map(role => String(role.id)))
+      if (roleIds.some(roleId => !activeRoleIds.has(roleId))) {
+        return badRequest('An AI Employee node refers to a missing or disabled Office Agent role.')
+      }
+    }
 
     try {
       const result = await enqueueOfficeWorkflowRun({
