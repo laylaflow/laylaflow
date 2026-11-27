@@ -892,7 +892,9 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           : node.type === 'webhook_trigger'
             ? row.trigger_type === 'webhook' && triggerNodeId === node.id
             : node.type === 'event_trigger'
-              ? row.trigger_type === 'event' && String(node.config.eventName || '').trim() === String(row.trigger_data.eventName || '').trim()
+              ? row.trigger_type === 'event'
+                && triggerNodeId === node.id
+                && String(node.config.eventName || '').trim() === String(row.trigger_data.eventName || '').trim()
               : false
       if (isTrigger && !triggerMatches || (!isTrigger && incoming.length > 0 && parentEdges.length === 0) || (!isTrigger && incoming.length === 0)) {
         const { error: skippedError } = await supabaseAdmin.from('virtual_office_run_steps').upsert({
