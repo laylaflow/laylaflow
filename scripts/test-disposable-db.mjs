@@ -65,7 +65,7 @@ const sqlTests = [
   'supabase/tests/0158_webhook_reservation_reclaim_guard.sql',
   'supabase/tests/0159_webhook_reconciliation_invoker_security.sql',
   'supabase/tests/0160_webhook_reservation_rpc_invoker_security.sql',
-  'supabase/tests/0176_knowledge_base_tagged_retrieval.sql',
+  'supabase/tests/0179_knowledge_base_tagged_retrieval.sql',
   'supabase/tests/0177_social_post_idempotency.sql',
   'supabase/tests/0178_token_health_and_oauth_reconnect.sql',
 ]
