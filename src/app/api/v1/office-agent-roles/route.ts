@@ -1,8 +1,7 @@
-import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, serverError, requireOrgRole, getOrgProjectIds } from '@/lib/api-handler'
 import { createOfficeAgentRole, listOfficeAgentRoles, CreateOfficeAgentRoleSchema } from '@/services/office-agent-roles'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
-import { getOrgProjectIds } from '@/lib/api-handler'
 
 /**
  * GET  /api/v1/office-agent-roles — list active agent roles for the org.
