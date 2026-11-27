@@ -51,10 +51,21 @@ CREATE INDEX IF NOT EXISTS virtual_office_desks_department_idx
 CREATE INDEX IF NOT EXISTS virtual_office_agent_desks_department_idx
   ON public.virtual_office_agent_desks (org_id, department_id);
 
+CREATE OR REPLACE FUNCTION public.touch_virtual_office_department_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$;
+
 DROP TRIGGER IF EXISTS virtual_office_departments_set_updated_at ON public.virtual_office_departments;
 CREATE TRIGGER virtual_office_departments_set_updated_at
   BEFORE UPDATE ON public.virtual_office_departments
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION public.touch_virtual_office_department_updated_at();
 
 -- Keep existing agent desks aligned when a human workstation changes department.
 CREATE OR REPLACE FUNCTION public.sync_virtual_office_agent_department()
