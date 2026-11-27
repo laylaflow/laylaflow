@@ -27,9 +27,23 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 // classifier — the same list the AI draft review uses to decide which
 // operations are writes, so retry policy and review can never drift.
 import { isWriteOperationKey } from '@/lib/write-operations'
+import { EphemeralMediaError, stageEphemeralMediaSource, type StagedEphemeralMedia } from '@/services/ephemeral-media'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './types'
 
 const isWriteOperation = isWriteOperationKey
+const MEDIA_SOURCE_KEY = /image|video|media|file|attachment|binary|base64|stream/i
+
+function mediaUrlTarget(inputNames: string[], sourceKey: string, mimeType: string, isArray: boolean): string | undefined {
+  if (inputNames.includes(sourceKey) && /_url$/i.test(sourceKey)) return sourceKey
+  if (isArray) {
+    const arrayTarget = ['media_urls', 'image_urls', 'images', 'media'].find(name => inputNames.includes(name))
+    if (arrayTarget) return arrayTarget
+  }
+  const candidates = mimeType.startsWith('video')
+    ? ['video_url', 'media_url', 'file_url', 'url']
+    : ['image_url', 'media_url', 'file_url', 'url']
+  return candidates.find(name => inputNames.includes(name))
+}
 
 const fail = (message: string, code: string, started: number, retryable = false): NodeExecutorOutput => ({
   output: {},
@@ -46,7 +60,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
     type: 'integration_action',
     async execute(input: NodeExecutorInput): Promise<NodeExecutorOutput> {
       const started = Date.now()
-      const { node, orgId, projectId, signal } = input
+      const { node, orgId, projectId, executionId, signal } = input
 
       const integration = String(node.data.integration || '')
       if (!integration) return fail('Select an app for this step', 'INTEGRATION_ACTION_CONFIG', started)
@@ -69,8 +83,43 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       // The input object — already template-resolved by the execution engine.
       const rawInput = node.data.input
       const opInput: Record<string, unknown> = rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)
-        ? rawInput as Record<string, unknown>
+        ? { ...(rawInput as Record<string, unknown>) }
         : {}
+      const stagedMedia: StagedEphemeralMedia[] = []
+      const inputNames = opDef.inputs.map(field => field.name)
+      try {
+        for (const [sourceKey, sourceValue] of Object.entries(opInput)) {
+          if (!MEDIA_SOURCE_KEY.test(sourceKey)) continue
+          if (Array.isArray(sourceValue)) {
+            const stagedItems = await Promise.all(sourceValue.map(value => stageEphemeralMediaSource(value, executionId, sourceKey)))
+            if (!stagedItems.some(Boolean)) continue
+            const mimeType = stagedItems.find(Boolean)?.mimeType || (sourceKey.toLowerCase().includes('video') ? 'video/mp4' : 'image/jpeg')
+            const target = mediaUrlTarget(inputNames, sourceKey, mimeType, true)
+            if (!target) return fail('This social action does not accept staged media URLs. Choose a media-capable action or remove the attachment.', 'SOCIAL_MEDIA_INPUT_UNSUPPORTED', started)
+            const urls = sourceValue.map((value, index) => stagedItems[index]?.url || (typeof value === 'string' ? value : value && typeof value === 'object' && typeof (value as Record<string, unknown>).url === 'string' ? String((value as Record<string, unknown>).url) : ''))
+            if (['media_url', 'image_url', 'video_url', 'file_url', 'url'].includes(target)) {
+              if (urls.length !== 1) return fail('This social action accepts only one media item; use a carousel-capable action for multiple files.', 'SOCIAL_MEDIA_INPUT_UNSUPPORTED', started)
+              opInput[target] = urls[0]
+            } else {
+              opInput[target] = urls
+            }
+            if (target !== sourceKey) delete opInput[sourceKey]
+            stagedItems.forEach(item => { if (item) stagedMedia.push(item) })
+            continue
+          }
+          const staged = await stageEphemeralMediaSource(sourceValue, executionId, sourceKey)
+          if (!staged) continue
+          const target = mediaUrlTarget(inputNames, sourceKey, staged.mimeType, false)
+          if (!target) return fail('This social action does not accept staged media URLs. Choose a media-capable action or remove the attachment.', 'SOCIAL_MEDIA_INPUT_UNSUPPORTED', started)
+          opInput[target] = staged.url
+          if (target !== sourceKey) delete opInput[sourceKey]
+          stagedMedia.push(staged)
+        }
+      } catch (error) {
+        const message = error instanceof EphemeralMediaError ? error.message : 'Temporary media hosting failed. Check the R2 media configuration and try again.'
+        const code = error instanceof EphemeralMediaError ? error.code : 'R2_MEDIA_STAGE_FAILED'
+        return fail(message, code, started)
+      }
 
       // Check required input fields from the manifest.
       for ( const field of opDef.inputs) {
@@ -89,7 +138,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         // Write operations are never retryable, regardless of what the provider says.
         const retryable = isWriteOperation(operation) ? false : result.retryable === true
         return {
-          output: {},
+          output: stagedMedia.length ? { ephemeralMedia: stagedMedia } : {},
           error: { message: result.error, code: result.code || 'INTEGRATION_ACTION_PROVIDER_ERROR', retryable },
           durationMs: Date.now() - started,
         }
@@ -102,7 +151,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       // Spread the data as top-level fields so `{{ node.field }}` works,
       // and also keep the full response under `data` for `{{ node.data }}`.
       return {
-        output: { data, ...data },
+        output: { data, ...data, ...(stagedMedia.length ? { ephemeralMedia: stagedMedia } : {}) },
         durationMs: Date.now() - started,
       }
     },
