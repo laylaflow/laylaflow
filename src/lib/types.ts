@@ -252,6 +252,7 @@ export interface KnowledgeBaseItem {
   chunkIndex: number
   chunkCount: number
   content: string
+  tags: string[]
   status: 'processing' | 'ready' | 'error'
   createdAt: string
 }
