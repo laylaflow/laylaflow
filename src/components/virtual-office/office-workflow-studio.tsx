@@ -157,6 +157,7 @@ export function OfficeWorkflowStudio({
   const [agentRolesError, setAgentRolesError] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [retryingRunId, setRetryingRunId] = useState<string | null>(null)
+  const [cancellingRunId, setCancellingRunId] = useState<string | null>(null)
   const [runDetail, setRunDetail] = useState<OfficeRunDetail | null>(null)
   const [runDetailError, setRunDetailError] = useState<string | null>(null)
   const runDetailGeneration = useRef(0)
@@ -268,6 +269,22 @@ export function OfficeWorkflowStudio({
       if (generation === runDetailGeneration.current) setRunDetailError(error instanceof Error ? error.message : 'Could not load office run detail')
     }
   }, [])
+
+  const cancelOfficeRun = async (runId: string) => {
+    if (cancellingRunId) return
+    setCancellingRunId(runId)
+    try {
+      const result = await api.post<{ runId: string; status: string }>(
+        `/api/v1/virtual-office/runs/${encodeURIComponent(runId)}/cancel`, {},
+      )
+      if (!result.success || !result.data) throw new Error(result.success ? 'Cancellation was not confirmed' : result.error)
+      toast.success('Office run cancelled', { description: result.data.runId })
+      await refreshRuns()
+      await inspectRun(runId)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not cancel office run')
+    } finally { setCancellingRunId(null) }
+  }
 
   const retryOfficeRun = async (runId: string) => {
     if (retryingRunId) return
@@ -574,6 +591,7 @@ export function OfficeWorkflowStudio({
               {!runDetail && !runDetailError && <p className="text-[9px] text-slate-500">Loading node execution details…</p>}
               {runDetail && <div className="space-y-2">
                 {runDetail.run.status === 'failed' && <button type="button" disabled={!canManage || retryingRunId !== null} onClick={() => void retryOfficeRun(runDetail.run.id)} className="w-full rounded-md border border-cyan-300/20 bg-cyan-300/10 px-2 py-2 text-[9px] font-semibold text-cyan-100 disabled:opacity-40">{retryingRunId === runDetail.run.id ? 'Queueing safe retry…' : 'Retry failed run'}</button>}
+                {['queued','running','waiting_approval'].includes(runDetail.run.status) && <button type="button" disabled={!canManage || cancellingRunId !== null} onClick={() => void cancelOfficeRun(runDetail.run.id)} className="w-full rounded-md border border-rose-300/20 bg-rose-300/10 px-2 py-2 text-[9px] font-semibold text-rose-100 disabled:opacity-40">{cancellingRunId === runDetail.run.id ? 'Cancelling…' : 'Cancel office run'}</button>}
                 <div className="max-h-72 space-y-2 overflow-y-auto">
                 {runDetail.steps.map(step => <div key={step.node_id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
                   <div className="flex items-center justify-between gap-2"><span className="text-[9px] font-semibold text-slate-200">{step.node_id}</span><span className={step.status === 'succeeded' ? 'text-[8px] text-emerald-300' : step.status === 'failed' ? 'text-[8px] text-rose-300' : step.status === 'waiting_approval' ? 'text-[8px] text-amber-300' : 'text-[8px] text-slate-400'}>{step.status}</span></div>
