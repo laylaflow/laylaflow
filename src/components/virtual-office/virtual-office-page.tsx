@@ -19,7 +19,7 @@ import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workf
 import { OfficeWorkstationInspector } from './office-workstation-inspector'
 import {
   OfficeWorkspaceSidebar, OfficeTriggersWorkspace, OfficeIntegrationsWorkspace,
-  OfficeEmployeesWorkspace, OfficeActivityWorkspace, type OfficeArea,
+  OfficeEmployeesWorkspace, OfficeActivityWorkspace, OfficeAssignedWorkPanel, type OfficeArea,
 } from './office-workspaces'
 
 type Desk = {
@@ -470,6 +470,7 @@ export default function VirtualOfficePage() {
                   <p className="rounded-lg border border-cyan-300/10 bg-cyan-300/5 p-3 text-[10px] leading-4 text-slate-300">This workstation is part of the shared LaylaFlow headquarters. Presence is synchronized across the office.</p>
                 </div>,
                 'assigned-work': <div className="space-y-3">
+                  <OfficeAssignedWorkPanel assigneeUserId={selectedHumanDesk.userId} workflowId={selectedHumanDesk.assignedWorkflowId} canManage={canManageOffice}/>
                   {selectedHumanDesk.assignedWorkflowId ? (() => {
                     const assigned = officeWorkflows.find(workflow => workflow.id === selectedHumanDesk.assignedWorkflowId)
                     return assigned ? <div className="rounded-lg border border-violet-300/15 bg-violet-300/5 p-3">
