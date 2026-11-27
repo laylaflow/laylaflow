@@ -84,7 +84,7 @@ function buildSocialPostDraft(
     .map(key => input[key])
     .find(value => typeof value === 'string')
   const caption = typeof captionValue === 'string' ? captionValue : ''
-  const mediaUrlValue = ['media_url', 'image_url', 'video_url', 'file_url', 'url']
+  const mediaUrlValue = ['media_url', 'image_url', 'video_url', 'file_url']
     .map(key => input[key])
     .find(value => typeof value === 'string' && value.trim().length > 0)
   const mediaUrl = typeof mediaUrlValue === 'string' ? mediaUrlValue : ''
