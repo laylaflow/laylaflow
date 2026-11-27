@@ -21,7 +21,7 @@ let embeddingDimensions = 1536
 const fake = createFakeDb(tables, {
   rpc: (name, args) => {
     rpcCalls.push({ name, args })
-    if (name === 'match_knowledge_base') return { data: kbRows, error: null }
+    if (name === 'match_knowledge_base' || name === 'match_knowledge_base_by_tags') return { data: kbRows, error: null }
     if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'reserve_ai_run_budget_with_attribution') {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
@@ -201,6 +201,13 @@ describe('retrieval prompt injection (real pipeline, hostile knowledge-base rows
     const call = rpcCalls.find(c => c.name === 'match_knowledge_base')!
     expect(call.args.p_project_id).toBe('proj-a')
     expect(call.args.p_match_count).toBe(50)
+  })
+  test('brand voice retrieval passes a required tag filter to the database', async () => {
+    kbRows = [{ content: 'brand style example', source: 'brand-voice.md', score: 0.9 }]
+    await runRAGPipeline({ projectId: 'proj-a', query: 'write in our brand voice', config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, topK: 5, minScore: 0.1, tags: ['brand-voice'] })
+    const call = rpcCalls.find(c => c.name === 'match_knowledge_base_by_tags')!
+    expect(call.args.p_project_id).toBe('proj-a')
+    expect(call.args.p_required_tags).toEqual(['brand-voice'])
   })
 })
 
