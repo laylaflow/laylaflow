@@ -165,6 +165,9 @@ export function OfficeTriggersWorkspace({
           ['Manual', counts.manual], ['Schedules', counts.schedule], ['Webhooks', counts.webhook], ['Events', counts.event],
         ].map(([label, count]) => <div key={String(label)} className="rounded-xl border border-white/10 bg-[#111827] p-3"><p className="text-xl font-semibold tabular-nums text-white">{count}</p><p className="mt-1 text-[9px] uppercase tracking-[.12em] text-slate-500">{label}</p></div>)}
       </div>
+      <div className="mb-4 rounded-xl border border-white/10 bg-[#111827] p-4">
+        <OfficeAssignedWorkPanel canManage={canManage}/>
+      </div>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {[
           ['all', 'All triggers'], ['manual_trigger', 'Manual'], ['schedule_trigger', 'Schedules'], ['webhook_trigger', 'Webhooks'], ['event_trigger', 'Events'],
@@ -706,9 +709,29 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
             <div className="max-h-[520px] space-y-2 overflow-y-auto">{runs.map(run => <article key={run.id} className="rounded-lg border border-white/5 bg-black/20 p-3">
               <div className="flex items-center justify-between gap-2"><span className="font-mono text-[9px] text-slate-400">{run.id}</span><span className={run.status === 'completed' ? 'text-[9px] text-emerald-300' : run.status === 'failed' || run.status === 'outcome_unknown' ? 'text-[9px] text-rose-300' : run.status === 'waiting_approval' ? 'text-[9px] text-amber-300' : 'text-[9px] text-cyan-300'}>{run.status.replaceAll('_', ' ')}</span></div>
               <p className="mt-1 text-[9px] text-slate-500">{run.trigger_type} · version {run.workflow_version} · attempt {run.attempt} · {new Date(run.created_at).toLocaleString()}</p>
+              <button type="button" onClick={() => void inspectRun(run.id)} className="mt-2 rounded-md border border-violet-300/20 px-2.5 py-1.5 text-[9px] font-semibold text-violet-200">Inspect execution</button>
               {run.current_node_id && <p className="mt-1 text-[9px] text-cyan-200">Current node: {run.current_node_id}</p>}
               {run.error_code && <p className="mt-1 break-words text-[9px] text-rose-300">{run.error_code}: {run.error_message}</p>}
             </article>)}</div>}
+          {selectedRunId && <div className="mt-3 rounded-xl border border-violet-300/15 bg-black/20 p-3" data-testid="office-run-detail">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="text-[9px] font-semibold uppercase tracking-[.14em] text-violet-200">Execution inspector</p><p className="mt-1 font-mono text-[9px] text-slate-500">{selectedRunId}</p></div><button type="button" onClick={() => { setSelectedRunId(null); setSelectedRunDetail(null); setRunDetailError(null); runDetailGeneration.current += 1 }} className="text-[9px] text-slate-500">Close</button></div>
+            {runDetailError && <p role="alert" className="text-[10px] text-rose-300">{runDetailError}</p>}
+            {runDetailLoading && !selectedRunDetail && <p className="text-[10px] text-slate-500">Loading node execution checkpoints…</p>}
+            {selectedRunDetail && <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-slate-300">{selectedRunDetail.run.trigger_type} · workflow version {selectedRunDetail.run.workflow_version} · attempt {selectedRunDetail.run.attempt}</span><span className="text-[9px] text-slate-500">{selectedRunDetail.steps.length} node checkpoints</span></div>
+              {canManage && <div className="flex flex-wrap gap-2">
+                {['queued','running','waiting_approval'].includes(selectedRunDetail.run.status) && <button type="button" onClick={() => void actOnRun(selectedRunId, 'cancel')} disabled={Boolean(runActionId)} className="rounded-md border border-rose-300/20 px-2.5 py-1.5 text-[9px] text-rose-200 disabled:opacity-50">{runActionId === selectedRunId ? 'Working…' : 'Cancel run'}</button>}
+                {selectedRunDetail.run.status === 'failed' && <button type="button" onClick={() => void actOnRun(selectedRunId, 'retry')} disabled={Boolean(runActionId)} className="rounded-md border border-cyan-300/20 bg-cyan-300/5 px-2.5 py-1.5 text-[9px] text-cyan-200 disabled:opacity-50">{runActionId === selectedRunId ? 'Queueing…' : 'Retry safe run'}</button>}
+              </div>}
+              <div className="max-h-[520px] space-y-2 overflow-y-auto">{selectedRunDetail.steps.map(step => <article key={step.node_id} className="rounded-lg border border-white/5 bg-white/[.025] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-semibold text-white">{step.node_type.replaceAll('_',' ')} · {step.node_id}</span><span className={step.status === 'succeeded' ? 'text-[9px] text-emerald-300' : step.status === 'failed' ? 'text-[9px] text-rose-300' : step.status === 'waiting_approval' ? 'text-[9px] text-amber-200' : step.status === 'skipped' ? 'text-[9px] text-slate-500' : 'text-[9px] text-cyan-200'}>{step.status}</span></div>
+                {step.error_code && <p className="mt-2 break-words text-[9px] text-rose-300">{step.error_code}: {step.error_message}</p>}
+                {step.input !== null && step.input !== undefined && <details className="mt-2"><summary className="cursor-pointer text-[9px] text-slate-500">Input payload</summary><pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-[8px] text-slate-400">{JSON.stringify(step.input, null, 2)}</pre></details>}
+                {step.output !== null && step.output !== undefined && <details className="mt-2" open><summary className="cursor-pointer text-[9px] text-slate-500">Recorded output</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-2 text-[8px] text-slate-300">{JSON.stringify(step.output, null, 2)}</pre></details>}
+                <p className="mt-2 text-[8px] text-slate-600">{step.started_at ? new Date(step.started_at).toLocaleString() : 'Not started'}{step.finished_at ? ` · ${new Date(step.finished_at).toLocaleString()}` : ''}</p>
+              </article>)}</div>
+            </div>}
+          </div>
         </div>
         <div className="rounded-xl border border-white/10 bg-[#111827] p-4">
           <div className="mb-3 flex items-center gap-2"><Bot className="h-4 w-4 text-violet-300"/><h3 className="text-xs font-semibold text-white">AI employee activity</h3><span className="ml-auto text-[9px] text-slate-500">{events.length} events</span></div>
