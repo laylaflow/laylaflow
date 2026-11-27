@@ -25,12 +25,32 @@ const DefinitionSchema = z.object({
     if (nodes.has(node.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['nodes', index, 'id'], message: 'Node IDs must be unique' })
     nodes.add(node.id)
   })
+  const nodesById = new Map(definition.nodes.map(node => [node.id, node]))
   const edges = new Set<string>()
   definition.edges.forEach((edge, index) => {
     if (edges.has(edge.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['edges', index, 'id'], message: 'Connection IDs must be unique' })
     edges.add(edge.id)
     if (!nodes.has(edge.source) || !nodes.has(edge.target) || edge.source === edge.target) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['edges', index], message: 'Connection endpoints must reference two different existing nodes' })
+    }
+    const sourceNode = nodesById.get(edge.source)
+    if (sourceNode) {
+      const cases = Array.isArray(sourceNode.config.cases) ? sourceNode.config.cases : []
+      const rules = Array.isArray(sourceNode.config.rules) ? sourceNode.config.rules : []
+      const allowedPorts = sourceNode.type === 'condition' || sourceNode.type === 'decision'
+        ? ['true', 'false']
+        : sourceNode.type === 'switch'
+          ? [...cases.slice(0, 20).map((_item, caseIndex) => `case_${caseIndex + 1}`), 'default']
+          : sourceNode.type === 'classifier'
+            ? [...rules.slice(0, 20).map((_item, ruleIndex) => `case_${ruleIndex + 1}`), 'default']
+            : ['output']
+      const sourcePort = edge.sourcePort || 'output'
+      if (!allowedPorts.includes(sourcePort)) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['edges', index, 'sourcePort'], message: 'Connection uses an output port that does not exist on its source node' })
+      }
+    }
+    if (edge.targetPort && edge.targetPort !== 'input') {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['edges', index, 'targetPort'], message: 'Connection target must use the input port' })
     }
   })
 })
