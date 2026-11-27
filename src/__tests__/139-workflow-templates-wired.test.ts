@@ -514,3 +514,21 @@ describe('public lead capture workflow template', () => {
     expect(template!.definition.edges.some(edge => edge.source === 'approval-general' && edge.target === 'log-general')).toBe(true)
   })
 })
+
+describe('brand voice social templates', () => {
+  test('social publishing and repurposing templates retrieve brand-voice examples before drafting', () => {
+    for (const id of ['social-content-calendar', 'instagram-comment-faq-reply', 'youtube-repurpose-multi-channel', 'multi-channel-content-atomization']) {
+      const template = WORKFLOW_TEMPLATES.find(item => item.id === id)
+      expect(template, `missing template ${id}`).toBeDefined()
+      const voice = template!.definition.nodes.find(node =>
+        node.type === 'rag_query'
+        && Array.isArray(node.data.tags)
+        && node.data.tags.includes('brand-voice')
+      )
+      expect(voice, `${id} must retrieve brand-voice tagged documents`).toBeDefined()
+      expect(template!.definition.nodes.some(node =>
+        node.type === 'ai_agent' && String(node.data.userMessage || '').includes('{{ voice.answer }}')
+      ), `${id} must inject retrieved brand examples into the writer`).toBe(true)
+    }
+  })
+})
