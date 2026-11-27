@@ -98,6 +98,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'integration_action': return 'Puzzle'
     case 'openai_completion': return 'Brain'
     case 'rag_query': return 'Search'
+    case 'format_social': return 'Sparkles'
     case 'set_variable': return 'Variable'
     case 'action': return 'ArrowRight'
     case 'condition': return 'GitBranch'
@@ -175,8 +176,10 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     }
     case 'ai_agent':
     case 'openai_completion':
-    case 'rag_query': {
+    case 'rag_query':
+    case 'format_social': {
       if (nodeType === 'rag_query') return String(data.query || 'Query not set')
+      if (nodeType === 'format_social') return 'Format: ' + (Array.isArray(data.platforms) ? data.platforms.join(', ') : 'X, LinkedIn, Instagram')
       const model = (data.model as string) || ''
       return model || 'No model selected'
     }
@@ -373,7 +376,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const isMerge = type === 'merge'
   // AI nodes surface a worst-case $/run cost chip on the canvas itself.
-  const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query'
+  const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'
   // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
   const definitionForCost = useAppStore(state => (type === 'ai_agent' ? state.workflowDefinition : undefined))
   const effectiveData = useMemo(() => {
@@ -581,6 +584,7 @@ const WhatsappMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props
 const IntegrationActionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="integration_action" />)
 const OpenAICompletionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="openai_completion" />)
 const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rag_query" />)
+const FormatSocialNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="format_social" />)
 const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
 
 export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
@@ -607,6 +611,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   integration_action: IntegrationActionNode,
   openai_completion: OpenAICompletionNode,
   rag_query: RagQueryNode,
+  format_social: FormatSocialNode,
   gmail_send: GmailSendNode,
   router: RouterNode,
   iterator: IteratorNode,
