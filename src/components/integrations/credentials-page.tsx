@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import {
@@ -527,10 +527,15 @@ export function AddCredentialDialog({
 // ===== Main Component =====
 
 export default function CredentialsPage() {
-  const { credentials, integrations, removeCredential, testCredential } = useAppStore()
+  const { credentials, integrations, removeCredential, testCredential, selectedProjectId, selectProject, fetchCredentials, navigate } = useAppStore()
   const connectKey = useAppStore((s) => s.currentPageParams.connect)
+  const reconnectCredentialId = useAppStore((s) => s.currentPageParams.reconnectCredentialId)
+  const reconnectProjectId = useAppStore((s) => s.currentPageParams.reconnectProjectId)
+  const reconnectIntegrationId = useAppStore((s) => s.currentPageParams.reconnectIntegrationId)
   const [addOpen, setAddOpen] = useState(Boolean(connectKey))
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [reconnectingId, setReconnectingId] = useState<string | null>(null)
+  const autoReconnectStarted = useRef<string | null>(null)
 
   // Sort: valid first
   const sorted = useMemo(() => {
@@ -556,6 +561,49 @@ export default function CredentialsPage() {
       setDeletingId(null)
     }
   }
+
+  const handleReconnect = async (cred: Credential) => {
+    const integration = getIntegration(cred.integrationId)
+    if (!integration?.oauthManaged || integration.oauthConfigured === false) {
+      toast.error('This connection does not support LaylaFlow-managed OAuth reconnection')
+      return
+    }
+    const projectId = cred.projectId || selectedProjectId
+    if (!projectId) { toast.error('Select the project that owns this connection'); return }
+    setReconnectingId(cred.id)
+    try {
+      const query = new URLSearchParams({ integration: cred.integrationId, project_id: projectId, credential_id: cred.id })
+      const response = await api.get<{ authorizationUrl: string }>('/api/v1/oauth/authorize?' + query.toString())
+      if (!response.success || !response.data?.authorizationUrl) throw new Error('OAuth authorization URL was not returned')
+      window.location.assign(response.data.authorizationUrl)
+    } catch (err) {
+      toast.error(err instanceof ApiClientError ? err.message : 'Unable to start account reconnection')
+      setReconnectingId(null)
+    }
+  }
+
+  useEffect(() => {
+    if (!reconnectCredentialId || autoReconnectStarted.current === reconnectCredentialId) return
+    const credential = credentials.find(item => item.id === reconnectCredentialId)
+    const projectId = reconnectProjectId || credential?.projectId
+    const integrationId = reconnectIntegrationId || credential?.integrationId
+    if (!projectId || !integrationId) return
+    autoReconnectStarted.current = reconnectCredentialId
+    setReconnectingId(reconnectCredentialId)
+    void (async () => {
+      try {
+        if (selectedProjectId !== projectId) selectProject(projectId)
+        const query = new URLSearchParams({ integration: integrationId, project_id: projectId, credential_id: reconnectCredentialId })
+        const response = await api.get<{ authorizationUrl: string }>('/api/v1/oauth/authorize?' + query.toString())
+        if (!response.success || !response.data?.authorizationUrl) throw new Error('OAuth authorization URL was not returned')
+        window.location.assign(response.data.authorizationUrl)
+      } catch (err) {
+        toast.error(err instanceof ApiClientError ? err.message : 'Unable to start account reconnection')
+        navigate('credentials')
+        setReconnectingId(null)
+      }
+    })()
+  }, [reconnectCredentialId, reconnectProjectId, reconnectIntegrationId, credentials, selectedProjectId, selectProject, navigate])
 
   const handleTest = async (cred: Credential) => {
     try {
@@ -585,6 +633,8 @@ export default function CredentialsPage() {
           Add Credential
         </Button>
       </div>
+
+      {reconnectingId && <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">Starting secure OAuth reconnection for this account…</div>}
 
       {/* Credentials List */}
       {sorted.length === 0 ? (
@@ -655,6 +705,14 @@ export default function CredentialsPage() {
                         <span className="text-[11px] text-muted-foreground">
                           Tested {formatTimeAgo(cred.lastTestedAt)}
                         </span>
+                        {cred.tokenExpiresAt && (() => {
+                          const expiry = Date.parse(cred.tokenExpiresAt)
+                          const remaining = expiry - Date.now()
+                          const label = remaining <= 0 ? 'Token expired' : remaining <= 24 * 60 * 60 * 1000 ? 'Expires within 24h' : remaining <= 7 * 24 * 60 * 60 * 1000 ? 'Expires within 7 days' : 'Token expires ' + new Date(expiry).toLocaleDateString()
+                          const variant = remaining <= 24 * 60 * 60 * 1000 ? 'destructive' : remaining <= 7 * 24 * 60 * 60 * 1000 ? 'warning' : 'secondary'
+                          return <Badge variant={variant as 'destructive' | 'warning' | 'secondary'} className="text-[10px]">{label}</Badge>
+                        })()}
+                        {!cred.tokenExpiresAt && cred.authType === 'oauth2' && !cred.isValid && <Badge variant="destructive" className="text-[10px]">Reconnect required</Badge>}
                       </div>
 
                       {/* Error */}
@@ -666,8 +724,11 @@ export default function CredentialsPage() {
                         </div>
                       )}
 
+                      {cred.tokenRefreshError && <div className="rounded-md border border-amber-200 bg-amber-50 p-2"><p className="text-xs text-amber-800 break-words">Automatic token refresh failed: {cred.tokenRefreshError}</p></div>}
+
                       {/* Actions */}
                       <div className="flex items-center gap-2 mt-auto pt-1">
+                        {cred.authType === 'oauth2' && integration?.oauthManaged && integration.oauthConfigured !== false && (!cred.isValid || Boolean(cred.tokenExpiresAt && Date.parse(cred.tokenExpiresAt) - Date.now() <= 7 * 24 * 60 * 60 * 1000)) && <Button variant="outline" size="sm" className="text-xs h-8 flex-1" onClick={() => handleReconnect(cred)} disabled={reconnectingId === cred.id}>{reconnectingId === cred.id ? 'Connecting…' : 'Reconnect'}</Button>}
                         <Button
                           variant="outline"
                           size="sm"
