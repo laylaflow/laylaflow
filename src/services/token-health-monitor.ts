@@ -14,7 +14,7 @@ const REFRESH_WINDOW_MS = 2 * 24 * 60 * 60 * 1000
 const ALERT_7D_MS = 7 * 24 * 60 * 60 * 1000
 const ALERT_24H_MS = 24 * 60 * 60 * 1000
 const PAGE_SIZE = 500
-const MANUAL_REAUTH_INTEGRATIONS = new Set(['facebook', 'facebook_lead_ads', 'instagram', 'linkedin'])
+const MANUAL_REAUTH_INTEGRATIONS = new Set(['facebook', 'facebook_pages', 'facebook_lead_ads', 'instagram', 'linkedin'])
 const RESEND_URL = 'https://api.resend.com/emails'
 
 type TokenHealthCredential = {
