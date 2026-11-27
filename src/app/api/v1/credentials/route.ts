@@ -8,6 +8,18 @@ import { validateConnectorHostFields } from '@/services/connectors/host-safety'
 import { validateInput, CreateCredentialSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
 
+function tokenExpiryIso(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const milliseconds = value > 1_000_000_000_000 ? value : value > 1_000_000_000 ? value * 1000 : 0
+    return milliseconds > 0 ? new Date(milliseconds).toISOString() : null
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value)
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null
+  }
+  return null
+}
+
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
     const log = requestLogger(req, ctx)
@@ -120,6 +132,7 @@ const handlers = createHandlers({
     let externalSecretPathToStore: string = ''
     let externalFieldMapToStore: Record<string, string> = {}
     let encrypted = ''
+    let tokenExpiresAtToStore: string | null = null
     if (hasExternalStore) {
       const { data: storeRow, error: storeError } = await safeSingle(
         supabaseAdmin
@@ -164,6 +177,7 @@ const handlers = createHandlers({
       // supplied. The validation above guarantees `data` is non-empty
       // in this branch.
       const credentialData = { ...(credData as Record<string, unknown>) }
+      tokenExpiresAtToStore = tokenExpiryIso(credentialData.expires_at)
       const pricingScopeFields = ['trustedPricingRegion', 'trustedPricingTier', 'trustedPricingRateType'] as const
       const hasPricingScope = pricingScopeFields.some((field) => credentialData[field] !== undefined && credentialData[field] !== null && credentialData[field] !== '')
       if (hasPricingScope && (!['openai', 'anthropic', 'gemini'].includes(integrationId) || authType !== 'api_key')) {
@@ -230,6 +244,11 @@ const handlers = createHandlers({
       auth_type: authType,
       encrypted_data: encrypted,
       is_valid: false,
+      token_expires_at: tokenExpiresAtToStore,
+      expiry_alert_sent_7d: false,
+      expiry_alert_sent_24h: false,
+      last_token_refresh_at: null,
+      token_refresh_error: null,
     }
     if (externalStoreIdToStore) {
       insertRow.external_store_id = externalStoreIdToStore
@@ -241,7 +260,7 @@ const handlers = createHandlers({
       supabaseAdmin
         .from(TABLES.credentials)
         .insert(insertRow)
-        .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at'),
+        .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, token_expires_at, expiry_alert_sent_7d, expiry_alert_sent_24h, last_token_refresh_at, token_refresh_error, external_store_id, external_secret_path, created_at'),
     )
 
     if (error || !data) {
