@@ -760,8 +760,9 @@ export async function runRAGPipeline(params: {
   topK?: number
   minScore?: number
   systemPrompt?: string
+  tags?: string[]
 }): Promise<{ answer: string; sources: Array<{ content: string; source: string; score: number }>; totalTokens: { promptTokens: number; completionTokens: number; totalTokens: number; cacheReadInputTokens: number; cacheWrite5mInputTokens: number; cacheWrite1hInputTokens: number; cacheWrite30mInputTokens: number; cacheWrite12hInputTokens: number; usageReported: boolean; embeddingTokens: number | null; embeddingModel: string; providerRequestIds: string[]; pricingRegion?: string | null; pricingTier?: string | null; pricingRateType?: string | null }; durationMs: number }> {
-  const { projectId, query, config, topK = 5, minScore = 0.5, systemPrompt = 'Answer based on the provided context.' } = params
+  const { projectId, query, config, topK = 5, minScore = 0.5, systemPrompt = 'Answer based on the provided context.', tags = [] } = params
 
   // AUDIT-FOLLOWUP fix: this pipeline previously never actually retrieved
   // anything — `sources` was initialized empty and left that way (the
@@ -782,7 +783,7 @@ export async function runRAGPipeline(params: {
   const embeddingModel = config.embeddingModel || 'text-embedding-3-small'
   const embedding = await embedTextWithUsage(query, config)
   const queryEmbedding = embedding.embedding
-  const sources = await vectorSearch(projectId, queryEmbedding, topK, minScore)
+  const sources = await vectorSearch(projectId, queryEmbedding, topK, minScore, tags)
   let remainingContextChars = 32_000
   const contextStr = sources.map((source) => {
     if (remainingContextChars <= 0) return ''
