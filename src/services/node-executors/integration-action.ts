@@ -87,11 +87,12 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         : {}
       const stagedMedia: StagedEphemeralMedia[] = []
       const inputNames = opDef.inputs.map(field => field.name)
+      const mimeTypeHint = typeof opInput.mime_type === 'string' ? opInput.mime_type : typeof opInput.content_type === 'string' ? opInput.content_type : typeof opInput.mimeType === 'string' ? opInput.mimeType : ''
       try {
         for (const [sourceKey, sourceValue] of Object.entries(opInput)) {
           if (!MEDIA_SOURCE_KEY.test(sourceKey)) continue
           if (Array.isArray(sourceValue)) {
-            const stagedItems = await Promise.all(sourceValue.map(value => stageEphemeralMediaSource(value, executionId, sourceKey)))
+            const stagedItems = await Promise.all(sourceValue.map(value => stageEphemeralMediaSource(value, executionId, sourceKey, mimeTypeHint)))
             if (!stagedItems.some(Boolean)) continue
             const mimeType = stagedItems.find(Boolean)?.mimeType || (sourceKey.toLowerCase().includes('video') ? 'video/mp4' : 'image/jpeg')
             const target = mediaUrlTarget(inputNames, sourceKey, mimeType, true)
@@ -107,7 +108,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
             stagedItems.forEach(item => { if (item) stagedMedia.push(item) })
             continue
           }
-          const staged = await stageEphemeralMediaSource(sourceValue, executionId, sourceKey)
+          const staged = await stageEphemeralMediaSource(sourceValue, executionId, sourceKey, mimeTypeHint)
           if (!staged) continue
           const target = mediaUrlTarget(inputNames, sourceKey, staged.mimeType, false)
           if (!target) return fail('This social action does not accept staged media URLs. Choose a media-capable action or remove the attachment.', 'SOCIAL_MEDIA_INPUT_UNSUPPORTED', started)
