@@ -1,0 +1,542 @@
+import crypto from 'node:crypto'
+import { supabaseAdmin } from '@/lib/db'
+import { safeFetch } from '@/lib/safe-fetch'
+import { enqueue, requeue, createWorker, getJobStatus } from '@/services/queue-manager'
+import logger from '@/lib/logger'
+
+export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
+export type OfficeNodeType =
+  | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
+  | 'ai_agent' | 'http_request' | 'condition' | 'transform' | 'approval' | 'notification' | 'output'
+
+export type OfficeNode = {
+  id: string
+  type: OfficeNodeType
+  label: string
+  config: Record<string, unknown>
+  position?: { x: number; y: number }
+}
+export type OfficeEdge = {
+  id: string
+  source: string
+  target: string
+  sourcePort?: string
+  targetPort?: string
+}
+export type OfficeDefinition = { nodes: OfficeNode[]; edges: OfficeEdge[] }
+export type OfficeWorkflowSnapshot = {
+  id: string
+  org_id: string
+  name: string
+  description: string
+  definition: OfficeDefinition
+  version: number
+  status: 'draft' | 'active' | 'archived'
+}
+type OfficeRunJob = { runId: string; orgId: string }
+type OfficeLease = {
+  id: string
+  org_id: string
+  workflow_id: string
+  workflow_version: number
+  workflow_snapshot: OfficeDefinition
+  trigger_type: OfficeTriggerType
+  trigger_data: Record<string, unknown>
+  attempt: number
+  lease_token: string
+  lease_generation: number
+  status: string
+}
+
+const QUEUE = 'virtual-office-executions'
+const WORKER_ID = `office-worker-${process.pid}-${crypto.randomUUID().slice(0, 8)}`
+const LEASE_SECONDS = 60
+const MAX_TRIGGER_BYTES = 256 * 1024
+const MAX_RESULT_BYTES = 128 * 1024
+const MAX_HTTP_RESPONSE_BYTES = 1024 * 1024
+const MAX_NODE_TIMEOUT_MS = 30_000
+const RECOVERY_INTERVAL_MS = 5_000
+const RECOVERY_BATCH = 50
+
+export class OfficeRuntimeError extends Error {
+  constructor(readonly code: string, message: string, readonly retryable = false) {
+    super(message)
+    this.name = 'OfficeRuntimeError'
+  }
+}
+export class OfficeIdempotencyConflictError extends OfficeRuntimeError {
+  constructor() { super('IDEMPOTENCY_CONFLICT', 'This idempotency key was already used with a different request') }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function boundedJson(value: unknown, maxBytes: number, label: string): string {
+  let serialized: string
+  try { serialized = JSON.stringify(value) }
+  catch { throw new OfficeRuntimeError('INVALID_JSON', `${label} must be valid JSON`) }
+  if (Buffer.byteLength(serialized, 'utf8') > maxBytes) throw new OfficeRuntimeError('PAYLOAD_TOO_LARGE', `${label} exceeds the ${maxBytes} byte limit`)
+  return serialized
+}
+
+function validateTriggerData(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new OfficeRuntimeError('INVALID_TRIGGER_DATA', 'Trigger data must be a JSON object')
+  const encoded = boundedJson(value, MAX_TRIGGER_BYTES, 'Trigger data')
+  const parsed = JSON.parse(encoded) as Record<string, unknown>
+  const inspect = (item: unknown, depth: number): void => {
+    if (depth > 12) throw new OfficeRuntimeError('INVALID_TRIGGER_DATA', 'Trigger data nesting is too deep')
+    if (Array.isArray(item)) {
+      if (item.length > 500) throw new OfficeRuntimeError('INVALID_TRIGGER_DATA', 'Trigger data arrays are limited to 500 items')
+      for (const child of item) inspect(child, depth + 1)
+      return
+    }
+    if (!isRecord(item)) return
+    for (const [key, child] of Object.entries(item)) {
+      if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new OfficeRuntimeError('INVALID_TRIGGER_DATA', 'Trigger data contains a forbidden property')
+      inspect(child, depth + 1)
+    }
+  }
+  inspect(parsed, 0)
+  return parsed
+}
+
+export async function enqueueOfficeWorkflowRun(input: {
+  workflow: OfficeWorkflowSnapshot
+  orgId: string
+  userId: string | null
+  triggerType: OfficeTriggerType
+  triggerData: Record<string, unknown>
+  idempotencyKey?: string | null
+}): Promise<{ runId: string; status: string; existing: boolean }> {
+  if (input.workflow.org_id !== input.orgId) throw new OfficeRuntimeError('WORKFLOW_NOT_FOUND', 'Office workflow not found')
+  const triggerData = validateTriggerData(input.triggerData)
+  const snapshot: OfficeDefinition = input.workflow.definition
+  boundedJson(snapshot, MAX_TRIGGER_BYTES, 'Workflow snapshot')
+  const key = input.idempotencyKey?.trim() || null
+  if (key && (key.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(key))) {
+    throw new OfficeRuntimeError('INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must be 1–128 safe characters')
+  }
+  const requestHash = crypto.createHash('sha256').update(boundedJson({
+    workflowId: input.workflow.id,
+    version: input.workflow.version,
+    triggerType: input.triggerType,
+    triggerData,
+  }, MAX_TRIGGER_BYTES, 'Run request')).digest('hex')
+  const runId = `ofr-${crypto.randomUUID()}`
+  const { data: inserted, error } = await supabaseAdmin.from('virtual_office_runs').insert({
+    id: runId,
+    org_id: input.orgId,
+    workflow_id: input.workflow.id,
+    workflow_version: input.workflow.version,
+    workflow_snapshot: snapshot,
+    trigger_type: input.triggerType,
+    trigger_data: triggerData,
+    status: 'queued',
+    idempotency_key: key,
+    request_hash: requestHash,
+    created_by: input.userId,
+  }).select('id,status').maybeSingle()
+
+  let finalId = runId
+  let existing = false
+  if (error?.code === '23505' && key) {
+    const { data: prior, error: lookupError } = await supabaseAdmin.from('virtual_office_runs')
+      .select('id,status,request_hash').eq('org_id', input.orgId).eq('idempotency_key', key).maybeSingle()
+    if (lookupError) throw new OfficeRuntimeError('PERSISTENCE_UNAVAILABLE', 'Could not resolve the existing office run', true)
+    if (!prior) throw new OfficeRuntimeError('PERSISTENCE_UNAVAILABLE', 'Idempotency conflict could not be resolved', true)
+    if (prior.request_hash !== requestHash) throw new OfficeIdempotencyConflictError()
+    finalId = String(prior.id)
+    existing = true
+    if (['completed', 'failed', 'cancelled', 'outcome_unknown'].includes(String(prior.status))) {
+      return { runId: finalId, status: String(prior.status), existing }
+    }
+  } else if (error || !inserted) {
+    logger.error({ error, orgId: input.orgId, workflowId: input.workflow.id }, 'Could not persist Virtual Office run')
+    throw new OfficeRuntimeError('PERSISTENCE_UNAVAILABLE', 'Could not create the office run', true)
+  }
+
+  try {
+    const jobId = `office-${finalId}`
+    const job = await getJobStatus(jobId)
+    if (job && ['active', 'waiting', 'delayed', 'pending'].includes(job.status)) {
+      return { runId: finalId, status: String(inserted?.status || 'queued'), existing }
+    }
+    await requeue(QUEUE, jobId, { runId: finalId, orgId: input.orgId })
+  } catch (error) {
+    // The queued row is the source of truth. The worker recovery sweep will
+    // re-publish it with the same deterministic ID after a transient queue error.
+    logger.error({ error, runId: finalId, orgId: input.orgId }, 'Office run queue publication failed; recovery will retry')
+  }
+  return { runId: finalId, status: 'queued', existing }
+}
+
+function resolvePath(root: unknown, path: string): unknown {
+  const parts = path.split('.').filter(Boolean)
+  let current = root
+  for (const part of parts) {
+    if (['__proto__', 'prototype', 'constructor'].includes(part) || !isRecord(current) && !Array.isArray(current)) return undefined
+    current = (current as Record<string, unknown>)[part]
+  }
+  return current
+}
+
+function interpolate(value: unknown, context: Record<string, unknown>): unknown {
+  if (Array.isArray(value)) return value.map(item => interpolate(item, context))
+  if (isRecord(value)) {
+    const output: Record<string, unknown> = {}
+    for (const [key, child] of Object.entries(value)) {
+      if (['__proto__', 'prototype', 'constructor'].includes(key)) continue
+      output[key] = interpolate(child, context)
+    }
+    return output
+  }
+  if (typeof value !== 'string') return value
+  const match = value.match(/^\s*\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}\s*$/)
+  if (match) return resolvePath(context, match[1])
+  return value.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, (_whole, path: string) => {
+    const resolved = resolvePath(context, path)
+    return resolved === undefined || resolved === null ? '' : typeof resolved === 'object' ? JSON.stringify(resolved) : String(resolved)
+  })
+}
+
+function conditionResult(config: Record<string, unknown>, context: Record<string, unknown>): boolean {
+  const actual = interpolate(config.value, context)
+  const expected = interpolate(config.compareTo, context)
+  switch (String(config.operator || 'equals')) {
+    case 'exists': return actual !== undefined && actual !== null
+    case 'not_exists': return actual === undefined || actual === null
+    case 'not_equals': return actual !== expected
+    case 'contains': return Array.isArray(actual) ? actual.includes(expected) : typeof actual === 'string' && actual.includes(String(expected ?? ''))
+    case 'greater_than': return Number(actual) > Number(expected)
+    case 'less_than': return Number(actual) < Number(expected)
+    case 'equals':
+    default: return actual === expected
+  }
+}
+
+async function readResponseBounded(response: Response, limit: number): Promise<string> {
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > limit) {
+        await reader.cancel('response_too_large')
+        throw new OfficeRuntimeError('HTTP_RESPONSE_TOO_LARGE', 'HTTP response exceeded the 1 MiB office limit')
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+  return new TextDecoder().decode(bytes)
+}
+
+async function executeHttpNode(config: Record<string, unknown>, context: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+  const urlValue = interpolate(config.url, context)
+  if (typeof urlValue !== 'string' || !urlValue.trim()) throw new OfficeRuntimeError('HTTP_URL_REQUIRED', 'HTTP Request node requires a URL')
+  const method = String(config.method || 'GET').toUpperCase()
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new OfficeRuntimeError('HTTP_METHOD_NOT_ALLOWED', 'HTTP Request method is not supported')
+  const headers: Record<string, string> = {}
+  if (config.headers !== undefined && !isRecord(config.headers)) throw new OfficeRuntimeError('HTTP_HEADERS_INVALID', 'HTTP headers must be an object')
+  for (const [name, rawValue] of Object.entries((config.headers || {}) as Record<string, unknown>)) {
+    if (/^(authorization|proxy-authorization|cookie|set-cookie|x-api-key)$/i.test(name)) {
+      throw new OfficeRuntimeError('HTTP_CREDENTIALS_UNSUPPORTED', 'Store authentication in an office credential connection; plaintext secret headers are not accepted')
+    }
+    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,80}$/.test(name) || typeof rawValue !== 'string' || rawValue.length > 2000) {
+      throw new OfficeRuntimeError('HTTP_HEADERS_INVALID', 'HTTP headers contain an invalid name or value')
+    }
+    headers[name] = String(interpolate(rawValue, context))
+  }
+  let body: string | undefined
+  if (method !== 'GET' && method !== 'DELETE' && config.body !== undefined) {
+    const resolved = interpolate(config.body, context)
+    body = typeof resolved === 'string' ? resolved : JSON.stringify(resolved)
+    if (Buffer.byteLength(body, 'utf8') > 128 * 1024) throw new OfficeRuntimeError('HTTP_REQUEST_TOO_LARGE', 'HTTP request body exceeds 128 KiB')
+    if (typeof resolved !== 'string' && !headers['content-type'] && !headers['Content-Type']) headers['content-type'] = 'application/json'
+  }
+  const configuredTimeout = Number(config.timeoutMs ?? 15000)
+  if (!Number.isInteger(configuredTimeout) || configuredTimeout < 1000 || configuredTimeout > MAX_NODE_TIMEOUT_MS) {
+    throw new OfficeRuntimeError('HTTP_TIMEOUT_INVALID', 'HTTP timeout must be between 1,000 and 30,000 milliseconds')
+  }
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(() => controller.abort(new Error('HTTP node timeout')), configuredTimeout)
+  try {
+    const response = await safeFetch(urlValue, { method, headers, body, signal: controller.signal }, { allowHttp: true })
+    const responseText = await readResponseBounded(response, MAX_HTTP_RESPONSE_BYTES)
+    if (response.status >= 300 && response.status < 400) throw new OfficeRuntimeError('HTTP_REDIRECT_BLOCKED', 'HTTP redirects are blocked; use the final HTTPS destination directly')
+    let responseBody: unknown = responseText
+    if ((response.headers.get('content-type') || '').toLowerCase().includes('application/json') && responseText) {
+      try { responseBody = JSON.parse(responseText) } catch { throw new OfficeRuntimeError('HTTP_JSON_INVALID', 'HTTP endpoint returned invalid JSON') }
+    }
+    return { status: response.status, ok: response.ok, headers: Object.fromEntries(response.headers.entries()), body: responseBody }
+  } catch (error) {
+    if (error instanceof OfficeRuntimeError) throw error
+    if (signal.aborted || controller.signal.aborted) throw new OfficeRuntimeError('HTTP_OUTCOME_UNKNOWN', 'HTTP request was interrupted; verify the remote outcome before retrying')
+    throw new OfficeRuntimeError('HTTP_OUTCOME_UNKNOWN', 'HTTP request failed before its remote outcome could be confirmed')
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+function topologicalOrder(definition: OfficeDefinition): OfficeNode[] {
+  if (!Array.isArray(definition.nodes) || !Array.isArray(definition.edges) || definition.nodes.length < 1 || definition.nodes.length > 100 || definition.edges.length > 300) {
+    throw new OfficeRuntimeError('OFFICE_GRAPH_INVALID', 'Office workflow graph is empty or exceeds its node and connection limits')
+  }
+  const byId = new Map<string, OfficeNode>()
+  for (const node of definition.nodes) {
+    if (!node?.id || byId.has(node.id)) throw new OfficeRuntimeError('OFFICE_GRAPH_INVALID', 'Office workflow contains duplicate node IDs')
+    byId.set(node.id, node)
+  }
+  const indegree = new Map<string, number>(definition.nodes.map(node => [node.id, 0]))
+  const outgoing = new Map<string, OfficeEdge[]>()
+  const seenEdges = new Set<string>()
+  for (const edge of definition.edges) {
+    if (!edge?.id || seenEdges.has(edge.id) || !byId.has(edge.source) || !byId.has(edge.target) || edge.source === edge.target) {
+      throw new OfficeRuntimeError('OFFICE_GRAPH_INVALID', 'Office workflow contains an invalid connection')
+    }
+    seenEdges.add(edge.id)
+    indegree.set(edge.target, (indegree.get(edge.target) || 0) + 1)
+    outgoing.set(edge.source, [...(outgoing.get(edge.source) || []), edge])
+  }
+  const queue = definition.nodes.filter(node => indegree.get(node.id) === 0).sort((a, b) => a.id.localeCompare(b.id))
+  const ordered: OfficeNode[] = []
+  while (queue.length) {
+    const node = queue.shift()!
+    ordered.push(node)
+    for (const edge of outgoing.get(node.id) || []) {
+      const next = (indegree.get(edge.target) || 0) - 1
+      indegree.set(edge.target, next)
+      if (next === 0) {
+        const candidate = byId.get(edge.target)!
+        queue.push(candidate)
+        queue.sort((a, b) => a.id.localeCompare(b.id))
+      }
+    }
+  }
+  if (ordered.length !== definition.nodes.length) throw new OfficeRuntimeError('OFFICE_GRAPH_CYCLE', 'Office workflow connections contain a cycle')
+  return ordered
+}
+
+function outputSize(value: unknown): void {
+  boundedJson(value, MAX_RESULT_BYTES, 'Node result')
+}
+
+async function recoverPendingOfficeRuns(): Promise<void> {
+  const { data, error } = await supabaseAdmin.from('virtual_office_runs')
+    .select('id,org_id').eq('status', 'queued').order('created_at', { ascending: true }).limit(RECOVERY_BATCH)
+  if (error) {
+    logger.error({ error }, 'Virtual Office pending-run recovery query failed')
+    return
+  }
+  for (const run of data || []) {
+    const jobId = `office-${String(run.id)}`
+    try {
+      const current = await getJobStatus(jobId)
+      if (current && ['active', 'waiting', 'delayed', 'pending'].includes(current.status)) continue
+      await requeue(QUEUE, jobId, { runId: String(run.id), orgId: String(run.org_id) })
+    } catch (error) {
+      logger.error({ error, runId: run.id }, 'Virtual Office run republish failed')
+    }
+  }
+}
+
+async function handleOfficeRunJob(job: { id: string; data: Record<string, unknown> }): Promise<void> {
+  const runId = typeof job.data.runId === 'string' ? job.data.runId : ''
+  const orgId = typeof job.data.orgId === 'string' ? job.data.orgId : ''
+  if (!runId || !orgId || !/^ofr-[0-9a-f-]{36}$/i.test(runId)) throw new OfficeRuntimeError('INVALID_JOB', 'Office execution job payload is invalid')
+  const { data, error } = await supabaseAdmin.rpc('claim_virtual_office_run', {
+    p_run_id: runId, p_org_id: orgId, p_worker_id: WORKER_ID, p_lease_seconds: LEASE_SECONDS,
+  })
+  if (error) throw new OfficeRuntimeError('LEASE_CLAIM_FAILED', 'Could not claim office execution', true)
+  const row = Array.isArray(data) ? data[0] as OfficeLease | undefined : undefined
+  if (!row) return // duplicate delivery or a terminal execution
+  const leaseToken = row.lease_token
+  const generation = Number(row.lease_generation)
+  if (typeof leaseToken !== 'string' || !Number.isInteger(generation)) throw new OfficeRuntimeError('LEASE_INVALID', 'Office execution lease is invalid')
+  const controller = new AbortController()
+  let heartbeatBusy = false
+  const heartbeat = setInterval(() => {
+    if (heartbeatBusy || controller.signal.aborted) return
+    heartbeatBusy = true
+    void supabaseAdmin.rpc('heartbeat_virtual_office_run', {
+      p_run_id: runId, p_worker_id: WORKER_ID, p_lease_token: leaseToken,
+      p_lease_generation: generation, p_lease_seconds: LEASE_SECONDS,
+    }).then(({ data: active, error: heartbeatError }) => {
+      if (heartbeatError || active !== true) {
+        logger.error({ runId, heartbeatError }, 'Virtual Office execution lease was lost')
+        controller.abort(new Error('OFFICE_LEASE_FENCED'))
+      }
+    }).catch(error => {
+      logger.error({ runId, error }, 'Virtual Office execution heartbeat failed')
+      controller.abort(new Error('OFFICE_LEASE_FENCED'))
+    }).finally(() => { heartbeatBusy = false })
+  }, 15_000)
+  heartbeat.unref?.()
+
+  const fencedUpdate = async (patch: Record<string, unknown>) => {
+    const { data: updated, error: updateError } = await supabaseAdmin.from('virtual_office_runs').update(patch)
+      .eq('id', runId).eq('worker_id', WORKER_ID).eq('lease_token', leaseToken)
+      .eq('lease_generation', generation).eq('status', 'running').select('id').maybeSingle()
+    if (updateError || !updated) throw new OfficeRuntimeError('LEASE_FENCED', 'Office execution no longer owns its lease')
+  }
+
+  try {
+    const definition = row.workflow_snapshot
+    const ordered = topologicalOrder(definition)
+    const { data: priorSteps, error: stepsError } = await supabaseAdmin.from('virtual_office_run_steps')
+      .select('node_id,status,output').eq('run_id', runId).eq('org_id', orgId)
+    if (stepsError) throw new OfficeRuntimeError('STEP_HISTORY_UNAVAILABLE', 'Could not read office node checkpoints', true)
+    const completed = new Map<string, unknown>()
+    for (const step of priorSteps || []) {
+      if (step.status === 'running' || step.status === 'waiting_approval') {
+        await fencedUpdate({ status: 'outcome_unknown', error_code: 'OFFICE_NODE_OUTCOME_UNKNOWN', error_message: 'A worker stopped during a node operation. Verify external effects before running the workflow again.', finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null })
+        return
+      }
+      if (step.status === 'succeeded') completed.set(String(step.node_id), step.output)
+    }
+
+    const nodeOutputs: Record<string, unknown> = Object.fromEntries(completed)
+    const activeNodes = new Set<string>()
+    const activeEdges = new Set<string>()
+    const inbound = new Map<string, OfficeEdge[]>()
+    for (const edge of definition.edges) inbound.set(edge.target, [...(inbound.get(edge.target) || []), edge])
+    const skipped = new Set<string>()
+    const context = { trigger: row.trigger_data, nodes: nodeOutputs }
+
+    for (let position = 0; position < ordered.length; position += 1) {
+      if (controller.signal.aborted) throw new OfficeRuntimeError('LEASE_FENCED', 'Office execution was interrupted')
+      const node = ordered[position]
+      if (completed.has(node.id)) { activeNodes.add(node.id); continue }
+      const incoming = inbound.get(node.id) || []
+      const parentEdges = incoming.filter(edge => activeEdges.has(edge.id))
+      const isTrigger = ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)
+      const triggerMatches = node.type === 'manual_trigger' ? row.trigger_type === 'manual'
+        : node.type === 'schedule_trigger' ? row.trigger_type === 'schedule'
+          : node.type === 'webhook_trigger' ? row.trigger_type === 'webhook'
+            : node.type === 'event_trigger' ? row.trigger_type === 'event' : false
+      if (isTrigger && !triggerMatches || (!isTrigger && incoming.length > 0 && parentEdges.length === 0) || (!isTrigger && incoming.length === 0)) {
+        skipped.add(node.id)
+        await supabaseAdmin.from('virtual_office_run_steps').upsert({
+          run_id: runId, org_id: orgId, node_id: node.id, node_type: node.type,
+          position, status: 'skipped', input: {}, output: null, finished_at: new Date().toISOString(),
+        }, { onConflict: 'run_id,node_id' })
+        continue
+      }
+
+      const resolvedConfig = interpolate(node.config, context) as Record<string, unknown>
+      const input = { trigger: row.trigger_data, upstream: Object.fromEntries(parentEdges.map(edge => [edge.source, nodeOutputs[edge.source]])) }
+      outputSize(input)
+      const { error: beginError } = await supabaseAdmin.from('virtual_office_run_steps').upsert({
+        run_id: runId, org_id: orgId, node_id: node.id, node_type: node.type,
+        position, status: 'running', input, output: null, error_code: null, error_message: null,
+        started_at: new Date().toISOString(), finished_at: null,
+      }, { onConflict: 'run_id,node_id' })
+      if (beginError) throw new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not checkpoint office node before execution', true)
+      await fencedUpdate({ current_node_id: node.id })
+
+      let result: unknown
+      if (isTrigger) {
+        result = row.trigger_data
+      } else if (node.type === 'transform') {
+        const mapping = isRecord(resolvedConfig.mapping) ? resolvedConfig.mapping : { value: resolvedConfig.value }
+        result = Object.fromEntries(Object.entries(mapping).map(([key, value]) => [key, value]))
+      } else if (node.type === 'condition') {
+        const passed = conditionResult(resolvedConfig, context)
+        result = { passed }
+        const branch = passed ? 'true' : 'false'
+        for (const edge of definition.edges.filter(edge => edge.source === node.id)) {
+          if (!edge.sourcePort || edge.sourcePort === branch) activeEdges.add(edge.id)
+        }
+      } else if (node.type === 'http_request') {
+        result = await executeHttpNode(resolvedConfig, context, controller.signal)
+      } else if (node.type === 'output' || node.type === 'notification') {
+        result = interpolate(resolvedConfig.value ?? resolvedConfig.message ?? node.label, context)
+      } else if (node.type === 'approval') {
+        const approvalId = `ofa-${crypto.randomUUID()}`
+        const { error: approvalError } = await supabaseAdmin.from('virtual_office_approvals').insert({
+          id: approvalId, org_id: orgId, run_id: runId, node_id: node.id,
+          title: String(resolvedConfig.title || node.label).slice(0, 200),
+          message: String(resolvedConfig.message || '').slice(0, 4000),
+          requested_by: row.created_by || null,
+        })
+        if (approvalError && approvalError.code !== '23505') throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not create approval request', true)
+        await supabaseAdmin.from('virtual_office_run_steps').update({
+          status: 'waiting_approval', output: { approvalId }, finished_at: null,
+        }).eq('run_id', runId).eq('node_id', node.id)
+        await fencedUpdate({ status: 'waiting_approval', current_node_id: node.id, lease_token: null, lease_expires_at: null })
+        return
+      } else if (node.type === 'ai_agent') {
+        throw new OfficeRuntimeError('OFFICE_AGENT_NODE_REQUIRES_ROLE', 'AI Agent nodes require an assigned Office Agent role; configure the role before running this workflow')
+      } else {
+        throw new OfficeRuntimeError('OFFICE_NODE_UNSUPPORTED', `Node type ${node.type} is not supported by the office runtime`)
+      }
+      outputSize(result)
+      const { error: finishStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
+        status: 'succeeded', output: result, finished_at: new Date().toISOString(),
+      }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', node.id).eq('status', 'running')
+      if (finishStepError) throw new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not persist office node result', true)
+      nodeOutputs[node.id] = result
+      activeNodes.add(node.id)
+      for (const edge of definition.edges) if (edge.source === node.id && node.type !== 'condition') activeEdges.add(edge.id)
+      context.nodes = nodeOutputs
+    }
+    const output = Object.fromEntries(Object.entries(nodeOutputs))
+    outputSize(output)
+    await fencedUpdate({ status: 'completed', output, current_node_id: null, finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null, error_code: null, error_message: null })
+  } catch (error) {
+    const officeError = error instanceof OfficeRuntimeError ? error : new OfficeRuntimeError('OFFICE_EXECUTION_FAILED', 'Office workflow execution failed')
+    logger.error({ error, runId, orgId, code: officeError.code }, 'Virtual Office workflow execution failed')
+    const terminalStatus = officeError.code === 'HTTP_OUTCOME_UNKNOWN' ? 'outcome_unknown' : 'failed'
+    try {
+      await fencedUpdate({
+        status: terminalStatus,
+        error_code: officeError.code,
+        error_message: officeError.message.slice(0, 2000),
+        finished_at: new Date().toISOString(),
+        lease_token: null,
+        lease_expires_at: null,
+      })
+      await supabaseAdmin.from('virtual_office_run_steps').update({
+        status: 'failed', error_code: officeError.code, error_message: officeError.message.slice(0, 2000),
+        finished_at: new Date().toISOString(),
+      }).eq('run_id', runId).eq('org_id', orgId).eq('status', 'running')
+    } catch (persistError) {
+      logger.error({ persistError, runId, orgId }, 'Could not persist Virtual Office run failure')
+    }
+    if (officeError.retryable) throw officeError
+  } finally {
+    clearInterval(heartbeat)
+  }
+}
+
+let recoveryTimer: ReturnType<typeof setInterval> | null = null
+let recoveryBusy = false
+export async function startVirtualOfficeExecutionWorker(): Promise<void> {
+  await createWorker(QUEUE, handleOfficeRunJob, { concurrency: 4 })
+  await recoverPendingOfficeRuns()
+  if (!recoveryTimer) {
+    recoveryTimer = setInterval(() => {
+      if (recoveryBusy) return
+      recoveryBusy = true
+      void recoverPendingOfficeRuns().finally(() => { recoveryBusy = false })
+    }, RECOVERY_INTERVAL_MS)
+    recoveryTimer.unref?.()
+  }
+}
+export function stopVirtualOfficeExecutionWorker(): void {
+  if (recoveryTimer) clearInterval(recoveryTimer)
+  recoveryTimer = null
+}
