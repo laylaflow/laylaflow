@@ -269,24 +269,6 @@ function switchBranch(config: Record<string, unknown>, context: Record<string, u
   return { value, branchPort: 'default' }
 }
 
-function classifierRule(config: Record<string, unknown>, context: Record<string, unknown>): { matched: boolean; label: string; branchPort: string; ruleIndex: number | null } {
-  const rules = requireBoundedArray(config.rules, 'Classifier rules', 20)
-  for (let index = 0; index < rules.length; index += 1) {
-    const rule = rules[index]
-    if (!isRecord(rule) || typeof rule.label !== 'string' || !rule.label.trim()) {
-      throw new OfficeRuntimeError('OFFICE_CLASSIFIER_CONFIG_INVALID', 'Each Classifier rule must have a non-empty label')
-    }
-    const condition = isRecord(rule.condition) ? rule.condition : rule
-    if (conditionResult(condition, context)) {
-      return { matched: true, label: rule.label.trim().slice(0, 120), branchPort: `case_${index + 1}`, ruleIndex: index }
-    }
-  }
-  const fallbackLabel = typeof config.defaultLabel === 'string' && config.defaultLabel.trim()
-    ? config.defaultLabel.trim().slice(0, 120)
-    : 'unclassified'
-  return { matched: false, label: fallbackLabel, branchPort: 'default', ruleIndex: null }
-}
-
 function reportResult(config: Record<string, unknown>, context: Record<string, unknown>): Record<string, unknown> {
   const titleValue = interpolate(config.title ?? 'Office report', context)
   const bodyValue = interpolate(config.body ?? config.content ?? '{{trigger}}', context)
@@ -778,6 +760,19 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
   }
 }
 
+function officeOutputPorts(node: OfficeNode): Set<string> {
+  if (node.type === 'condition' || node.type === 'decision') return new Set(['true', 'false'])
+  if (node.type === 'switch') {
+    const cases = Array.isArray(node.config.cases) ? node.config.cases : []
+    return new Set([...cases.slice(0, 20).map((_item, index) => `case_${index + 1}`), 'default'])
+  }
+  if (node.type === 'classifier') {
+    const rules = Array.isArray(node.config.rules) ? node.config.rules : []
+    return new Set([...rules.slice(0, 20).map((_item, index) => `case_${index + 1}`), 'default'])
+  }
+  return new Set(['output'])
+}
+
 function topologicalOrder(definition: OfficeDefinition): OfficeNode[] {
   if (!Array.isArray(definition.nodes) || !Array.isArray(definition.edges) || definition.nodes.length < 1 || definition.nodes.length > 100 || definition.edges.length > 300) {
     throw new OfficeRuntimeError('OFFICE_GRAPH_INVALID', 'Office workflow graph is empty or exceeds its node and connection limits')
@@ -793,6 +788,14 @@ function topologicalOrder(definition: OfficeDefinition): OfficeNode[] {
   for (const edge of definition.edges) {
     if (!edge?.id || seenEdges.has(edge.id) || !byId.has(edge.source) || !byId.has(edge.target) || edge.source === edge.target) {
       throw new OfficeRuntimeError('OFFICE_GRAPH_INVALID', 'Office workflow contains an invalid connection')
+    }
+    const sourceNode = byId.get(edge.source)!
+    const sourcePort = edge.sourcePort || 'output'
+    if (!officeOutputPorts(sourceNode).has(sourcePort)) {
+      throw new OfficeRuntimeError('OFFICE_GRAPH_PORT_INVALID', `Connection '${edge.id}' uses an output port that does not exist on '${sourceNode.label}'`)
+    }
+    if (edge.targetPort && edge.targetPort !== 'input') {
+      throw new OfficeRuntimeError('OFFICE_GRAPH_PORT_INVALID', `Connection '${edge.id}' targets an unsupported input port`)
     }
     seenEdges.add(edge.id)
     indegree.set(edge.target, (indegree.get(edge.target) || 0) + 1)
