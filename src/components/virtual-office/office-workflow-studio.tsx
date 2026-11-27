@@ -785,12 +785,58 @@ export function OfficeWorkflowStudio({
                 {selectedNode.data.officeType === 'switch' && <div className="space-y-2 rounded-lg border border-amber-300/10 bg-amber-300/[.03] p-2">
                   <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-amber-200">Switch routing</p>
                   <label className="block text-[9px] text-slate-400">Value expression<input value={String(selectedNode.data.config.value || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ value: event.target.value })} placeholder="{{ trigger.status }}" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/></label>
-                  <p className="text-[8px] leading-4 text-slate-500">Configure the cases array in the JSON editor below. Each case requires a value and creates its own output port, plus Default.</p>
+                  <div className="space-y-2">
+                    {((Array.isArray(selectedNode.data.config.cases) ? selectedNode.data.config.cases : []) as unknown[]).map((entry, index) => {
+                      const current = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : {}
+                      return <div key={index} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 rounded-lg bg-black/20 p-2">
+                        <label className="min-w-0 text-[8px] text-slate-500">Port {index + 1}<input value={String(current.label || `Case ${index + 1}`)} disabled={!canManage} onChange={event => {
+                          const cases = [...(Array.isArray(selectedNode.data.config.cases) ? selectedNode.data.config.cases : [])] as Array<Record<string, unknown>>
+                          cases[index] = { ...current, label: event.target.value }
+                          updateSelectedConfig({ cases })
+                        }} className="mt-1 w-full rounded border border-white/10 bg-slate-900 px-2 py-1.5 text-[9px] text-white"/></label>
+                        <label className="min-w-0 text-[8px] text-slate-500">Equals<input value={String(current.value ?? '')} disabled={!canManage} onChange={event => {
+                          const cases = [...(Array.isArray(selectedNode.data.config.cases) ? selectedNode.data.config.cases : [])] as Array<Record<string, unknown>>
+                          cases[index] = { ...current, value: event.target.value }
+                          updateSelectedConfig({ cases })
+                        }} className="mt-1 w-full rounded border border-white/10 bg-slate-900 px-2 py-1.5 font-mono text-[9px] text-white"/></label>
+                        <button type="button" disabled={!canManage} aria-label={`Remove switch case ${index + 1}`} onClick={() => {
+                          const cases = [...(Array.isArray(selectedNode.data.config.cases) ? selectedNode.data.config.cases : [])].filter((_item, itemIndex) => itemIndex !== index)
+                          updateSelectedConfig({ cases })
+                        }} className="self-end rounded border border-rose-300/15 px-2 py-1.5 text-[9px] text-rose-300">×</button>
+                      </div>
+                    })}
+                    <button type="button" disabled={!canManage || (Array.isArray(selectedNode.data.config.cases) ? selectedNode.data.config.cases.length : 0) >= 20} onClick={() => {
+                      const cases = [...(Array.isArray(selectedNode.data.config.cases) ? selectedNode.data.config.cases : []), { label: `Case ${(Array.isArray(selectedNode.data.config.cases) ? selectedNode.data.config.cases.length : 0) + 1}`, value: '' }]
+                      updateSelectedConfig({ cases })
+                    }} className="rounded-md border border-amber-300/20 px-2.5 py-1.5 text-[9px] text-amber-200 disabled:opacity-40">Add switch case</button>
+                  </div>
+                  <p className="text-[8px] text-slate-500">Each row creates a typed case output. Unmatched values use Default.</p>
                 </div>}
                 {selectedNode.data.officeType === 'classifier' && <div className="space-y-2 rounded-lg border border-fuchsia-300/10 bg-fuchsia-300/[.03] p-2">
                   <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-fuchsia-200">AI classification</p>
                   <label className="block text-[9px] text-slate-400">Default label<input maxLength={120} value={String(selectedNode.data.config.defaultLabel || 'unclassified')} disabled={!canManage} onChange={event => updateSelectedConfig({ defaultLabel: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
-                  <p className="text-[8px] leading-4 text-slate-500">Set the allowed rules array in JSON. Every rule requires a label and an optional condition; each rule produces a typed case port. The assigned AI Employee classifies only within this list.</p>
+                  <div className="space-y-2">
+                    {((Array.isArray(selectedNode.data.config.rules) ? selectedNode.data.config.rules : []) as unknown[]).map((entry, index) => {
+                      const current = entry && typeof entry === 'object' && !Array.isArray(entry) ? entry as Record<string, unknown> : {}
+                      return <div key={index} className="flex items-center gap-2 rounded-lg bg-black/20 p-2">
+                        <span className="w-14 shrink-0 text-[8px] text-slate-500">Case {index + 1}</span>
+                        <input aria-label={`Classifier label ${index + 1}`} maxLength={120} value={String(current.label || '')} disabled={!canManage} onChange={event => {
+                          const rules = [...(Array.isArray(selectedNode.data.config.rules) ? selectedNode.data.config.rules : [])] as Array<Record<string, unknown>>
+                          rules[index] = { ...current, label: event.target.value }
+                          updateSelectedConfig({ rules })
+                        }} className="min-w-0 flex-1 rounded border border-white/10 bg-slate-900 px-2 py-1.5 text-[9px] text-white"/>
+                        <button type="button" disabled={!canManage} aria-label={`Remove classifier label ${index + 1}`} onClick={() => {
+                          const rules = [...(Array.isArray(selectedNode.data.config.rules) ? selectedNode.data.config.rules : [])].filter((_item, itemIndex) => itemIndex !== index)
+                          updateSelectedConfig({ rules })
+                        }} className="rounded border border-rose-300/15 px-2 py-1.5 text-[9px] text-rose-300">×</button>
+                      </div>
+                    })}
+                    <button type="button" disabled={!canManage || (Array.isArray(selectedNode.data.config.rules) ? selectedNode.data.config.rules.length : 0) >= 20} onClick={() => {
+                      const rules = [...(Array.isArray(selectedNode.data.config.rules) ? selectedNode.data.config.rules : []), { label: '' }]
+                      updateSelectedConfig({ rules })
+                    }} className="rounded-md border border-fuchsia-300/20 px-2.5 py-1.5 text-[9px] text-fuchsia-200 disabled:opacity-40">Add allowed label</button>
+                  </div>
+                  <p className="text-[8px] leading-4 text-slate-500">The assigned AI Employee may return only one of these labels. Each label creates a typed case output; unrecognized labels fail safely, and unmatched routing uses Default.</p>
                 </div>}
                 {['loop', 'filter'].includes(selectedNode.data.officeType) && <div className="space-y-2 rounded-lg border border-sky-300/10 bg-sky-300/[.03] p-2">
                   <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-sky-200">{selectedNode.data.officeType === 'loop' ? 'Loop over items' : 'Filter array'}</p>
