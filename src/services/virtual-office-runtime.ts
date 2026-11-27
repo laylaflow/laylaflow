@@ -1055,7 +1055,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
             `Allowed labels: ${(resolvedConfig.rules as Array<Record<string, unknown>>).map(rule => String(rule.label)).join(', ')}`,
             'Return one JSON object only: {"label":"one allowed label","confidence":0.0,"reason":"brief reason"}.',
             `Input: ${JSON.stringify(context)}`,
-          ].join('\\n'),
+          ].join('\n'),
         }, context, { orgId, runId, createdBy: row.created_by, signal: controller.signal })
         let parsed: Record<string, unknown>
         try {
@@ -1093,7 +1093,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         result = { items: mapped, count: mapped.length }
       } else if (node.type === 'store') {
         const key = String(interpolate(resolvedConfig.key, context) ?? '').trim()
-        if (!key || key.length > 160 || /[\\u0000-\\u001f\\u007f]/.test(key)) throw new OfficeRuntimeError('OFFICE_STORE_KEY_INVALID', 'Store keys must be 1–160 safe characters')
+        if (!key || key.length > 160 || /[\u0000-\u001f\u007f]/.test(key)) throw new OfficeRuntimeError('OFFICE_STORE_KEY_INVALID', 'Store keys must be 1–160 safe characters')
         const value = interpolate(resolvedConfig.value, context)
         outputSize(value)
         const { error: storeError } = await supabaseAdmin.from('virtual_office_data_store').upsert({
@@ -1104,7 +1104,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         result = { key, stored: true }
       } else if (node.type === 'retrieve') {
         const key = String(interpolate(resolvedConfig.key, context) ?? '').trim()
-        if (!key || key.length > 160 || /[\\u0000-\\u001f\\u007f]/.test(key)) throw new OfficeRuntimeError('OFFICE_STORE_KEY_INVALID', 'Retrieve keys must be 1–160 safe characters')
+        if (!key || key.length > 160 || /[\u0000-\u001f\u007f]/.test(key)) throw new OfficeRuntimeError('OFFICE_STORE_KEY_INVALID', 'Retrieve keys must be 1–160 safe characters')
         const { data: stored, error: retrieveError } = await supabaseAdmin.from('virtual_office_data_store')
           .select('value,updated_at,last_run_id,last_node_id')
           .eq('org_id', orgId).eq('workflow_id', row.workflow_id).eq('store_key', key).maybeSingle()
