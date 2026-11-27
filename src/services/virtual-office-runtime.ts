@@ -429,15 +429,38 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
     if (stepsError) throw new OfficeRuntimeError('STEP_HISTORY_UNAVAILABLE', 'Could not read office node checkpoints', true)
     const completed = new Map<string, unknown>()
     for (const step of priorSteps || []) {
-      if (step.status === 'running' || step.status === 'waiting_approval') {
+      if (step.status === 'running') {
         await fencedUpdate({ status: 'outcome_unknown', error_code: 'OFFICE_NODE_OUTCOME_UNKNOWN', error_message: 'A worker stopped during a node operation. Verify external effects before running the workflow again.', finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null })
         return
+      }
+      if (step.status === 'waiting_approval') {
+        const { data: approval, error: approvalLookupError } = await supabaseAdmin.from('virtual_office_approvals')
+          .select('id,status,resolved_by').eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id).maybeSingle()
+        if (approvalLookupError) throw new OfficeRuntimeError('APPROVAL_LOOKUP_FAILED', 'Could not read the office approval decision', true)
+        if (!approval || approval.status === 'pending') {
+          await fencedUpdate({ status: 'waiting_approval', lease_token: null, lease_expires_at: null })
+          return
+        }
+        if (approval.status !== 'approved') {
+          await supabaseAdmin.from('virtual_office_run_steps').update({
+            status: 'failed', error_code: 'OFFICE_APPROVAL_REJECTED',
+            error_message: 'A required office approval was rejected.', finished_at: new Date().toISOString(),
+          }).eq('run_id', runId).eq('node_id', step.node_id)
+          await fencedUpdate({ status: 'failed', error_code: 'OFFICE_APPROVAL_REJECTED', error_message: 'A required office approval was rejected.', finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null })
+          return
+        }
+        const approvalOutput = { approved: true, approvalId: String(approval.id), resolvedBy: approval.resolved_by ? String(approval.resolved_by) : null }
+        const { error: approvalStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
+          status: 'succeeded', output: approvalOutput, finished_at: new Date().toISOString(),
+        }).eq('run_id', runId).eq('node_id', step.node_id).eq('status', 'waiting_approval')
+        if (approvalStepError) throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not checkpoint the approval decision', true)
+        completed.set(String(step.node_id), approvalOutput)
+        continue
       }
       if (step.status === 'succeeded') completed.set(String(step.node_id), step.output)
     }
 
     const nodeOutputs: Record<string, unknown> = Object.fromEntries(completed)
-    const activeNodes = new Set<string>()
     const activeEdges = new Set<string>()
     const inbound = new Map<string, OfficeEdge[]>()
     for (const edge of definition.edges) inbound.set(edge.target, [...(inbound.get(edge.target) || []), edge])
@@ -446,7 +469,19 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
     for (let position = 0; position < ordered.length; position += 1) {
       if (controller.signal.aborted) throw new OfficeRuntimeError('LEASE_FENCED', 'Office execution was interrupted')
       const node = ordered[position]
-      if (completed.has(node.id)) continue
+      if (completed.has(node.id)) {
+        const priorOutput = nodeOutputs[node.id]
+        if (node.type === 'condition') {
+          const passed = isRecord(priorOutput) && priorOutput.passed === true
+          const branch = passed ? 'true' : 'false'
+          for (const edge of definition.edges.filter(edge => edge.source === node.id)) {
+            if (edge.sourcePort === branch) activeEdges.add(edge.id)
+          }
+        } else {
+          for (const edge of definition.edges) if (edge.source === node.id) activeEdges.add(edge.id)
+        }
+        continue
+      }
       const incoming = inbound.get(node.id) || []
       const parentEdges = incoming.filter(edge => activeEdges.has(edge.id))
       const isTrigger = ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)
@@ -500,9 +535,10 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           requested_by: row.created_by || null,
         })
         if (approvalError && approvalError.code !== '23505') throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not create approval request', true)
-        await supabaseAdmin.from('virtual_office_run_steps').update({
+        const { error: approvalStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
           status: 'waiting_approval', output: { approvalId }, finished_at: null,
         }).eq('run_id', runId).eq('node_id', node.id)
+        if (approvalStepError) throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not checkpoint the office approval request', true)
         await fencedUpdate({ status: 'waiting_approval', current_node_id: node.id, lease_token: null, lease_expires_at: null })
         return
       } else if (node.type === 'ai_agent') {
