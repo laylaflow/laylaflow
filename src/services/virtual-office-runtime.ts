@@ -500,7 +500,7 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
         }
       }
       if (node.type === 'http_request' && typeof node.config.url !== 'string') errors.push(`HTTP Request '${node.label}' needs a URL.`)
-      if (node.type === 'ai_agent') errors.push(`AI Agent '${node.label}' must be assigned an enabled Office Agent role before publishing.`)
+      if (node.type === 'ai_agent' && (typeof node.config.roleId !== 'string' || !node.config.roleId.trim())) errors.push(`AI Employee '${node.label}' must be assigned an Office Agent role before publishing.`)
     }
     return { isValid: errors.length === 0, errors }
   } catch (error) {
@@ -754,13 +754,13 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
   } catch (error) {
     const officeError = error instanceof OfficeRuntimeError ? error : new OfficeRuntimeError('OFFICE_EXECUTION_FAILED', 'Office workflow execution failed')
     logger.error({ error, runId, orgId, code: officeError.code }, 'Virtual Office workflow execution failed')
-    const terminalStatus = officeError.code === 'HTTP_OUTCOME_UNKNOWN' ? 'outcome_unknown' : 'failed'
+    const terminalStatus = officeError.code === 'HTTP_OUTCOME_UNKNOWN' || officeError.code === 'OFFICE_AGENT_OUTCOME_UNKNOWN' ? 'outcome_unknown' : officeError.retryable ? 'queued' : 'failed'
     try {
       await fencedUpdate({
         status: terminalStatus,
         error_code: officeError.code,
         error_message: officeError.message.slice(0, 2000),
-        finished_at: new Date().toISOString(),
+        finished_at: terminalStatus === 'queued' ? null : new Date().toISOString(),
         lease_token: null,
         lease_expires_at: null,
       })
