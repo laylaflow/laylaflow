@@ -1,4 +1,4 @@
-import { applyFieldMapping } from '@/lib/field-mapper'
+import { applyFieldMapping, readMappedValue } from '@/lib/field-mapper'
 import { safeEval, SafeEvalError } from '../safe-evaluator'
 import { runJsSandbox } from '../js-sandbox'
 import type { NodeExecutor } from './types'
@@ -234,14 +234,39 @@ export const mapperExecutor: NodeExecutor = {
   async execute({ node, context }) {
     const mappingRaw = node.data.mapping
     let mapping: Record<string, unknown> = {}
-    try { mapping = typeof mappingRaw === 'string' ? JSON.parse(mappingRaw) : (mappingRaw as Record<string, unknown>) || {} } catch { return { output: {}, error: { message: 'Mapping must be valid JSON', code: 'MAPPING_INVALID', retryable: false }, durationMs: 0 } }
+    try {
+      mapping = typeof mappingRaw === 'string' ? JSON.parse(mappingRaw) : (mappingRaw as Record<string, unknown>) || {}
+    } catch {
+      return { output: {}, error: { message: 'This mapping is not valid. Rebuild the field mapping in the step editor and test it again.', code: 'MAPPING_INVALID', retryable: false }, durationMs: 0 }
+    }
     let input: unknown
-    try { input = node.data.input ? (typeof node.data.input === 'string' ? safeEval(String(node.data.input), context) : node.data.input) : context } catch (error) { return { output:{}, error:{message:error instanceof Error?error.message:'Invalid mapper input',code:'MAPPER_INPUT',retryable:false},durationMs:0 } }
+    try {
+      input = node.data.input ? (typeof node.data.input === 'string' ? safeEval(String(node.data.input), context) : node.data.input) : context
+    } catch {
+      return { output: {}, error: { message: 'Could not read the source data for this mapping. Check that the previous step returned the expected field.', code: 'MAPPER_INPUT', retryable: false }, durationMs: 0 }
+    }
     try {
       const result = applyFieldMapping(input, mapping)
+      const requiredFields = Array.isArray(node.data.requiredFields)
+        ? node.data.requiredFields.filter((field): field is string => typeof field === 'string' && field.trim().length > 0).slice(0, 50)
+        : []
+      const fieldLabels = node.data.fieldLabels && typeof node.data.fieldLabels === 'object' && !Array.isArray(node.data.fieldLabels)
+        ? node.data.fieldLabels as Record<string, unknown>
+        : {}
+      for (const field of requiredFields) {
+        const value = readMappedValue(result, field)
+        const labelValue = fieldLabels[field]
+        const label = typeof labelValue === 'string' && labelValue.trim() ? labelValue.trim().slice(0, 100) : field.replace(/[._]/g, ' ')
+        if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
+          return { output: {}, error: { message: `Expected text for ${label}, but received an empty cell. Check the upstream field or mapping.`, code: 'MAPPING_REQUIRED_FIELD_EMPTY', retryable: false }, durationMs: 0 }
+        }
+        if (typeof value !== 'string') {
+          return { output: {}, error: { message: `Expected text for ${label}, but received a non-text value. Convert the source to text in the mapping.`, code: 'MAPPING_REQUIRED_FIELD_TYPE', retryable: false }, durationMs: 0 }
+        }
+      }
       return { output: { result }, durationMs: 0 }
-    } catch (error) {
-      return { output: {}, error: { message: error instanceof Error ? error.message : 'Field mapping failed', code: 'MAPPING_INVALID', retryable: false }, durationMs: 0 }
+    } catch {
+      return { output: {}, error: { message: 'Could not map the expected fields. Check the source and destination field names in this step.', code: 'MAPPING_INVALID', retryable: false }, durationMs: 0 }
     }
   },
 }
