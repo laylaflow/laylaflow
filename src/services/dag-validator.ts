@@ -4,6 +4,7 @@ import { getNodeRuntimeSupport, getNodeTypeConfig } from '@/lib/node-config'
 import { foldAttachments, normalizeToolBinding, readAttachments, readToolBindings } from '@/lib/sub-nodes'
 import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
+import { findMappingsToLaterSteps } from '@/lib/node-references'
 
 interface DAGValidationResult {
   isValid: boolean
@@ -272,6 +273,13 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (!sourcesOfEdges.has(node.id)) {
       warnings.push(`Node '${node.id}' has no outgoing edges — it is a dead end`)
     }
+  }
+
+  // A step that reads data from a step that does not run before it would get an empty value. A warning, not an
+  // error, so workflows saved before this check keep running exactly as they did.
+  const labelOf = (id: string) => String(nodes.find(n => n.id === id)?.data?.label || id)
+  for (const problem of findMappingsToLaterSteps(nodes, edges)) {
+    warnings.push(`Step '${labelOf(problem.nodeId)}' uses data from '${labelOf(problem.sourceId)}', which does not run before it, so the value will be empty. Connect them in order or choose a different source.`)
   }
 
   return {

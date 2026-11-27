@@ -60,3 +60,42 @@ export function remapNodeReferences<T extends Record<string, unknown>>(data: T, 
     return next
   }) as T
 }
+
+export interface MappingProblem {
+  nodeId: string
+  /** The step whose data is read. */
+  sourceId: string
+}
+
+/**
+ * Steps that read the output of a step that does not run before them. In a real run such a
+ * reference is empty, so the value would be silently missing; flagging it lets the editor say so
+ * before the run. Edges are followed backwards to find what runs earlier.
+ */
+export function findMappingsToLaterSteps(
+  nodes: ReadonlyArray<{ id: string; data?: Record<string, unknown> }>,
+  edges: ReadonlyArray<{ source: string; target: string }>,
+): MappingProblem[] {
+  const known = new Set(nodes.map(node => node.id))
+  const parents = new Map<string, string[]>()
+  for (const edge of edges) parents.set(edge.target, [...(parents.get(edge.target) ?? []), edge.source])
+  const upstreamOf = (id: string): Set<string> => {
+    const seen = new Set<string>()
+    const stack = [...(parents.get(id) ?? [])]
+    while (stack.length > 0) {
+      const next = stack.pop() as string
+      if (seen.has(next)) continue
+      seen.add(next)
+      stack.push(...(parents.get(next) ?? []))
+    }
+    return seen
+  }
+  const problems: MappingProblem[] = []
+  for (const node of nodes) {
+    const upstream = upstreamOf(node.id)
+    for (const sourceId of referencedNodeIds(node.data ?? {}, known)) {
+      if (sourceId !== node.id && !upstream.has(sourceId)) problems.push({ nodeId: node.id, sourceId })
+    }
+  }
+  return problems
+}
