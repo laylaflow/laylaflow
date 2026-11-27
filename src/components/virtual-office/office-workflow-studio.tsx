@@ -253,7 +253,7 @@ export function OfficeWorkflowStudio({
       return
     }
     try {
-      const result = await api.get<{ items: Approval[] }>(`/api/v1/virtual-office/approvals?workflowId=${encodeURIComponent(workflow.id)}`)
+      const result = await api.get<{ items: Approval[] }>(`/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/approvals`)
       if (!result.success || !result.data) throw new Error(result.success ? 'No office approvals returned' : result.error)
       setApprovals(result.data.items)
     } catch (error) {
