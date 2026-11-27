@@ -39,6 +39,7 @@ type TokenHealthAlert = {
 }
 
 let sweepTimer: ReturnType<typeof setInterval> | undefined
+let sweepPromise: Promise<{ checked: number; refreshed: number; alerted: number }> | null = null
 
 export function parseCredentialExpiry(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -235,7 +236,7 @@ async function refreshCredentialToken(credential: TokenHealthCredential, orgId: 
   }
 }
 
-export async function runTokenHealthSweep(): Promise<{ checked: number; refreshed: number; alerted: number }> {
+async function runTokenHealthSweepInternal(): Promise<{ checked: number; refreshed: number; alerted: number }> {
   let checked = 0
   let refreshed = 0
   let alerted = 0
@@ -320,6 +321,12 @@ export async function runTokenHealthSweep(): Promise<{ checked: number; refreshe
     if (credentials.length < PAGE_SIZE) break
   }
   return { checked, refreshed, alerted }
+}
+
+export function runTokenHealthSweep(): Promise<{ checked: number; refreshed: number; alerted: number }> {
+  if (sweepPromise) return sweepPromise
+  sweepPromise = runTokenHealthSweepInternal().finally(() => { sweepPromise = null })
+  return sweepPromise
 }
 
 export function startTokenHealthSweep(): void {
