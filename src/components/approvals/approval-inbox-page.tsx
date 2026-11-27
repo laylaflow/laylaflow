@@ -19,13 +19,14 @@ import { McpRunRequestsCard } from '@/components/approvals/mcp-run-requests-card
 
 type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'
 type ApprovalActionPreview = { nodeId: string; type: string; label: string; operation?: string; method?: string; argumentsPreview?: string; argumentsTruncated?: boolean }
+type ApprovalSocialPreview = { approval_id: string; run_id: string; node_id: string; platform: string; account_handle: string; editable_fields: { caption: string; media_url?: string }; constraints: { max_chars: number; aspect_ratio_valid: boolean } }
 type Approval = {
   id: string
   execution_id: string
   node_id: string
   status: ApprovalStatus
   message: string
-  request_data?: { downstreamActions?: ApprovalActionPreview[]; [key: string]: unknown }
+  request_data?: { downstreamActions?: ApprovalActionPreview[]; preview_metadata?: ApprovalSocialPreview; [key: string]: unknown }
   requested_by: string | null
   approver_id: string | null
   self_approved?: boolean
@@ -71,6 +72,7 @@ export default function ApprovalInboxPage() {
   const [selected, setSelected] = useState<Approval | null>(null)
   const [decision, setDecision] = useState<Decision>('approved')
   const [comment, setComment] = useState('')
+  const [socialCaption, setSocialCaption] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async (quiet = false) => {
@@ -109,15 +111,22 @@ export default function ApprovalInboxPage() {
     setSelected(approval)
     setDecision(nextDecision)
     setComment('')
+    setSocialCaption(approval.request_data?.preview_metadata?.editable_fields?.caption || '')
   }
 
   const resolve = async () => {
     if (!selected || submitting) return
+    const preview = selected.request_data?.preview_metadata
+    if (preview && !socialCaption.trim()) { toast.error('Post text cannot be empty'); return }
+    if (preview && socialCaption.length > preview.constraints.max_chars) { toast.error(`Caption exceeds the ${preview.constraints.max_chars} character limit`); return }
+    const responseData: Record<string, unknown> = {}
+    if (preview) responseData.caption = socialCaption
+    if (comment.trim()) responseData.comment = comment.trim().slice(0, preview ? 500 : 4000)
     setSubmitting(true)
     try {
       const response = await api.patch<{ approval: Approval; resumed: boolean; resumePendingRecovery?: boolean }>(
         `/api/v1/approvals/${encodeURIComponent(selected.id)}`,
-        { status: decision, responseData: comment.trim() ? { comment: comment.trim() } : {} },
+        { status: decision, responseData },
       )
       if (!response.success) throw new Error(response.error)
       if (decision === 'rejected') {
@@ -137,6 +146,7 @@ export default function ApprovalInboxPage() {
   }
 
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
+  const selectedPreview = selected?.request_data?.preview_metadata
 
   if (!isAdmin) {
     return <Alert variant="destructive"><ShieldCheck className="size-4" /><AlertTitle>Approval access restricted</AlertTitle><AlertDescription>Only organization owners and admins can review and resolve workflow approvals.</AlertDescription></Alert>
@@ -199,7 +209,7 @@ export default function ApprovalInboxPage() {
       </Tabs>
 
       <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !submitting) setSelected(null) }}>
-        <DialogContent>
+        <DialogContent className={selectedPreview ? 'max-w-xl' : undefined}>
           <DialogHeader>
             <DialogTitle>{decision === 'approved' ? 'Approve workflow action?' : 'Reject and stop workflow?'}</DialogTitle>
             <DialogDescription>
@@ -208,7 +218,13 @@ export default function ApprovalInboxPage() {
                 : 'Rejection is terminal for this execution. Downstream actions will not run.'}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2"><label htmlFor="approval-comment" className="text-sm font-medium">Decision note (optional)</label><Textarea id="approval-comment" value={comment} onChange={event => setComment(event.target.value)} maxLength={4000} placeholder="Add context for the audit trail…" /></div>
+          {selectedPreview && <div className="rounded-xl border bg-white p-4 shadow-sm" data-testid="social-approval-preview">
+            <div className="mb-3 flex items-center justify-between gap-3"><div className="min-w-0"><p className="text-sm font-semibold text-slate-900">{selectedPreview.account_handle || 'Connected social account'}</p><p className="text-xs text-slate-500">Post preview · {selectedPreview.platform.toUpperCase()}</p></div><Badge variant="outline">{selectedPreview.constraints.aspect_ratio_valid ? 'Media check passed' : 'Check media ratio'}</Badge></div>
+            {selectedPreview.editable_fields.media_url?.startsWith('https://') && <img src={selectedPreview.editable_fields.media_url} alt="Attached social media" className="mb-3 max-h-64 w-full rounded-lg object-contain" />}
+            <Textarea aria-label="Edit social post caption" value={socialCaption} onChange={event => setSocialCaption(event.target.value)} maxLength={selectedPreview.constraints.max_chars} rows={6} />
+            <div className="mt-2 flex justify-end text-xs tabular-nums text-slate-500">{socialCaption.length} / {selectedPreview.constraints.max_chars} characters</div>
+          </div>}
+          <div className="space-y-2"><label htmlFor="approval-comment" className="text-sm font-medium">Decision note (optional)</label><Textarea id="approval-comment" value={comment} onChange={event => setComment(event.target.value)} maxLength={selectedPreview ? 500 : 4000} placeholder="Add context for the audit trail…" /></div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSelected(null)} disabled={submitting}>Cancel</Button>
             <Button variant={decision === 'rejected' ? 'destructive' : 'default'} onClick={() => void resolve()} disabled={submitting}>
