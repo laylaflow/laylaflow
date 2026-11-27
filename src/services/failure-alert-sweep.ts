@@ -267,7 +267,7 @@ async function findSlackCredential(projectId: string): Promise<{ token: string; 
 }
 
 /** Send a Slack message via the chat.postMessage API. */
-async function sendSlackAlert(token: string, channel: string, text: string): Promise<boolean> {
+export async function sendSlackAlert(token: string, channel: string, text: string): Promise<boolean> {
   try {
     const res = await fetch('https://slack.com/api/chat.postMessage', {
       method: 'POST',
