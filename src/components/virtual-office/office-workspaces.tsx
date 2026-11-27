@@ -432,18 +432,23 @@ type OfficeRole = {
   status: string
   updatedAt: string
 }
+type OfficeKnowledgeProject = { id: string; name: string }
 
 type RoleDraft = {
   name: string
   roleType: string
   avatar: string
   systemPromptTemplate: string
+  knowledgeBaseIds: string[]
   toolPermissionsJson: string
+  escalationRulesJson: string
 }
 
 const blankRoleDraft = (): RoleDraft => ({
   name: '', roleType: 'custom', avatar: '🤖', systemPromptTemplate: '',
+  knowledgeBaseIds: [],
   toolPermissionsJson: JSON.stringify({}, null, 2),
+  escalationRulesJson: JSON.stringify({ notifyVia: ['in_app'], timeoutHours: 24, onTimeout: 'pause_and_remind' }, null, 2),
 })
 
 export function OfficeEmployeesWorkspace({
@@ -454,6 +459,8 @@ export function OfficeEmployeesWorkspace({
   onRunStateChange?: (running: boolean) => void
 }) {
   const [roles, setRoles] = useState<OfficeRole[]>([])
+  const [projects, setProjects] = useState<OfficeKnowledgeProject[]>([])
+  const [projectsError, setProjectsError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<RoleDraft>(blankRoleDraft)
@@ -475,13 +482,28 @@ export function OfficeEmployeesWorkspace({
 
   useEffect(() => { void refresh() }, [refresh])
 
+  useEffect(() => {
+    let active = true
+    void api.get<{ data: OfficeKnowledgeProject[] }>('/api/v1/projects?pageSize=100').then(result => {
+      if (!active) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No organization projects returned' : result.error)
+      setProjects(result.data.data || [])
+      setProjectsError(null)
+    }).catch(cause => {
+      if (active) setProjectsError(cause instanceof Error ? cause.message : 'Could not load knowledge projects')
+    })
+    return () => { active = false }
+  }, [])
+
   const startCreate = () => { setEditingId(null); setDraft(blankRoleDraft()); setEditorOpen(true) }
   const startEdit = (role: OfficeRole) => {
     setEditingId(role.id)
     setDraft({
       name: role.name, roleType: role.roleType, avatar: role.avatar,
       systemPromptTemplate: role.systemPromptTemplate,
+      knowledgeBaseIds: [...(role.knowledgeBaseIds || [])],
       toolPermissionsJson: JSON.stringify(role.toolPermissions || {}, null, 2),
+      escalationRulesJson: JSON.stringify(role.escalationRules || {}, null, 2),
     })
     setEditorOpen(true)
   }
@@ -500,12 +522,38 @@ export function OfficeEmployeesWorkspace({
       toast.error(cause instanceof Error ? cause.message : 'Invalid tool permission matrix')
       return
     }
+    let escalationRules: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(draft.escalationRulesJson)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Escalation rules must be a JSON object')
+      escalationRules = parsed as Record<string, unknown>
+      const notifyVia = escalationRules.notifyVia
+      if (notifyVia !== undefined && (!Array.isArray(notifyVia) || notifyVia.length > 5 || notifyVia.some(item => typeof item !== 'string' || item.length > 50))) {
+        throw new Error('notifyVia must be an array of up to 5 channel names')
+      }
+      const timeoutHours = escalationRules.timeoutHours
+      if (timeoutHours !== undefined && (!Number.isInteger(timeoutHours) || Number(timeoutHours) < 1 || Number(timeoutHours) > 168)) {
+        throw new Error('timeoutHours must be a whole number between 1 and 168')
+      }
+      const onTimeout = escalationRules.onTimeout
+      if (onTimeout !== undefined && !['pause_and_remind', 'auto_fail', 'auto_approve'].includes(String(onTimeout))) {
+        throw new Error('onTimeout must be pause_and_remind, auto_fail or auto_approve')
+      }
+      if (draft.knowledgeBaseIds.length > 50) throw new Error('Select no more than 50 knowledge sources')
+      const availableProjects = new Set(projects.map(project => project.id))
+      if (draft.knowledgeBaseIds.some(id => !availableProjects.has(id))) throw new Error('A selected knowledge source is not available in this organization')
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Invalid escalation rules')
+      return
+    }
     setSaving(true)
     try {
       const payload = {
         name: draft.name.trim(), roleType: draft.roleType.trim() || 'custom',
         avatar: draft.avatar, systemPromptTemplate: draft.systemPromptTemplate,
+        knowledgeBaseIds: draft.knowledgeBaseIds,
         toolPermissions,
+        escalationRules,
       }
       const result = editingId
         ? await api.patch<OfficeRole>(`/api/v1/office-agent-roles/${encodeURIComponent(editingId)}`, payload)
@@ -566,8 +614,20 @@ export function OfficeEmployeesWorkspace({
           </div>
           <label className="mt-3 block text-[10px] text-slate-400">Role type<input maxLength={60} value={draft.roleType} onChange={event => setDraft(current => ({ ...current, roleType: event.target.value }))} placeholder="sales, support, operations…" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white"/></label>
           <label className="mt-3 block text-[10px] text-slate-400">Operating instructions<textarea maxLength={10000} rows={7} value={draft.systemPromptTemplate} onChange={event => setDraft(current => ({ ...current, systemPromptTemplate: event.target.value }))} placeholder="Define this employee's responsibilities, boundaries and escalation rules…" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 font-mono text-[10px] leading-4 text-white"/></label>
+          <div className="mt-3 rounded-xl border border-white/10 bg-black/15 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2"><div><p className="text-[10px] font-semibold text-slate-200">Knowledge sources</p><p className="mt-1 text-[9px] text-slate-500">Select organization projects whose knowledge may be injected into this employee's instructions.</p></div><span className="text-[9px] tabular-nums text-slate-500">{draft.knowledgeBaseIds.length}/50</span></div>
+            {projectsError && <p role="status" className="mb-2 text-[9px] text-rose-300">{projectsError}</p>}
+            {projects.length === 0 ? <p className="text-[9px] text-slate-500">No projects available. Create a project and add its knowledge sources before linking them to this role.</p> :
+              <div className="max-h-36 space-y-1 overflow-y-auto">{projects.map(project => <label key={project.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[9px] text-slate-300 hover:bg-white/[.03]">
+                <input type="checkbox" checked={draft.knowledgeBaseIds.includes(project.id)} onChange={event => setDraft(current => ({ ...current, knowledgeBaseIds: event.target.checked ? [...current.knowledgeBaseIds, project.id] : current.knowledgeBaseIds.filter(id => id !== project.id) }))} disabled={saving || (!draft.knowledgeBaseIds.includes(project.id) && draft.knowledgeBaseIds.length >= 50)} />
+                <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                <span className="font-mono text-[8px] text-slate-600">{project.id.slice(0, 8)}</span>
+              </label>)}</div>}
+          </div>
           <label className="mt-3 block text-[10px] text-slate-400">Tool permission matrix (JSON)<textarea rows={6} value={draft.toolPermissionsJson} onChange={event => setDraft(current => ({ ...current, toolPermissionsJson: event.target.value }))} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 font-mono text-[10px] leading-4 text-white"/></label>
           <p className="mt-1 text-[9px] leading-4 text-slate-500">Permission values: autonomous, require_approval or forbidden. Unknown tools default to require_approval in the agent runtime.</p>
+          <label className="mt-3 block text-[10px] text-slate-400">Escalation policy (JSON)<textarea rows={5} value={draft.escalationRulesJson} onChange={event => setDraft(current => ({ ...current, escalationRulesJson: event.target.value }))} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 font-mono text-[10px] leading-4 text-white"/></label>
+          <p className="mt-1 text-[9px] leading-4 text-slate-500">Supported fields: notifyVia (up to five channels), timeoutHours (1–168), onTimeout (pause_and_remind, auto_fail or auto_approve).</p>
           <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-300">Cancel</button><button type="submit" disabled={saving || !draft.name.trim()} className="rounded-lg bg-violet-600 px-4 py-2 text-[10px] font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : editingId ? 'Save employee' : 'Create employee'}</button></div>
         </form>
       </div>}
