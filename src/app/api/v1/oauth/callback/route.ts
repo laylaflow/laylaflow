@@ -52,6 +52,7 @@ export async function GET(request: NextRequest) {
   const projectId = String(oauthState.project_id || '')
   const userId = String(oauthState.user_id || '')
   const orgId = String(oauthState.org_id || '')
+  const reconnectCredentialId = typeof oauthState.reconnect_credential_id === 'string' ? oauthState.reconnect_credential_id : ''
 
   // Revalidate the authorization relationship at the sensitive credential
   // persistence boundary. Membership/project access may have changed while
@@ -92,6 +93,24 @@ export async function GET(request: NextRequest) {
           ? 'No Facebook Page with a linked Instagram professional account was found for this login.'
           : 'No Facebook Pages were found for this login. Make sure you selected at least one Page when asked.')
       }
+      let pagesToSave = pages
+      if (reconnectCredentialId) {
+        const { data: reconnectCredential, error: reconnectError } = await supabaseAdmin
+          .from(TABLES.credentials)
+          .select('id, encrypted_data')
+          .eq('id', reconnectCredentialId)
+          .eq('project_id', projectId)
+          .eq('integration_id', integrationKey)
+          .maybeSingle()
+        if (reconnectError || !reconnectCredential || typeof reconnectCredential.encrypted_data !== 'string') {
+          return redirectWithError(url, 'The selected Meta account could not be found for reconnection.')
+        }
+        const priorData = await decryptCredentialAsync(reconnectCredential.encrypted_data)
+        const priorPageId = typeof priorData.page_id === 'string' ? priorData.page_id : ''
+        const priorInstagramId = typeof priorData.instagram_account_id === 'string' ? priorData.instagram_account_id : ''
+        pagesToSave = pages.filter(page => page.id === priorPageId || Boolean(priorInstagramId && page.instagramAccountId === priorInstagramId))
+        if (pagesToSave.length === 0) return redirectWithError(url, 'The provider did not return the same Page/account. Select the original account and reconnect again.')
+      }
       const { data: existing, error: existingError } = await supabaseAdmin
         .from(TABLES.credentials).select('id, encrypted_data')
         .eq('project_id', projectId).eq('integration_id', integrationKey)
@@ -106,18 +125,30 @@ export async function GET(request: NextRequest) {
         }
       }
       let firstId = ''
-      for (const page of pages) {
-        const data = encryptCredential(pageCredentialData(integrationKey, page, tokens.scopes))
+      for (const page of pagesToSave) {
+        const pageData = pageCredentialData(integrationKey, page, tokens.scopes)
+        const data = encryptCredential(pageData)
+        const tokenExpiresAt = tokenExpiryIso(pageData.expires_at)
         const existingId = byPage.get(page.id)
+        if (reconnectCredentialId && existingId !== reconnectCredentialId) {
+          return redirectWithError(url, 'The selected Meta account could not be matched safely. Reconnect the original Page/account.')
+        }
         const id = existingId ?? `cred-${crypto.randomUUID()}`
+        const healthReset = {
+          token_expires_at: tokenExpiresAt,
+          expiry_alert_sent_7d: false,
+          expiry_alert_sent_24h: false,
+          last_token_refresh_at: new Date().toISOString(),
+          token_refresh_error: null,
+        }
         const write = existingId
           ? supabaseAdmin.from(TABLES.credentials).update({
               encrypted_data: data, name: pageConnectionName(integrationKey, page), is_valid: true,
-              last_tested_at: new Date().toISOString(), last_error: null,
+              last_tested_at: new Date().toISOString(), last_error: null, ...healthReset,
             }).eq('id', existingId).eq('project_id', projectId)
           : supabaseAdmin.from(TABLES.credentials).insert({
               id, project_id: projectId, integration_id: integrationKey, name: pageConnectionName(integrationKey, page),
-              auth_type: 'oauth2', encrypted_data: data, is_valid: true, last_tested_at: new Date().toISOString(),
+              auth_type: 'oauth2', encrypted_data: data, is_valid: true, last_tested_at: new Date().toISOString(), ...healthReset,
             })
         const { error: writeError } = await write
         if (writeError) {
@@ -138,9 +169,9 @@ export async function GET(request: NextRequest) {
           }
         }
       }
-      logger.info({ integration: integrationKey, projectId, pages: pages.length, subscriptionFailures }, 'Saved Facebook Page connections')
+      logger.info({ integration: integrationKey, projectId, pages: pagesToSave.length, subscriptionFailures, reconnected: Boolean(reconnectCredentialId) }, 'Saved Facebook Page connections')
       return clearStateCookie(NextResponse.redirect(
-        `${appBase(url)}/app?oauth=success&integration=${integrationKey}&credential_id=${firstId}&connections=${pages.length}${subscriptionFailures ? `&subscription_failed=${subscriptionFailures}` : ''}`,
+        `${appBase(url)}/app?oauth=success&integration=${integrationKey}&credential_id=${firstId}&connections=${pagesToSave.length}${subscriptionFailures ? `&subscription_failed=${subscriptionFailures}` : ''}${reconnectCredentialId ? '&reconnected=1' : ''}`,
       ))
     }
 
@@ -154,35 +185,62 @@ export async function GET(request: NextRequest) {
     }
 
     const encrypted = encryptCredential(credentialData)
-    // AUDIT-FOLLOWUP fix: same Date.now()-collision issue as
-    // credentials/route.ts — add a random suffix.
-    const credentialId = `cred-${crypto.randomUUID()}`
+    const tokenExpiresAt = tokenExpiryIso(credentialData.expires_at)
+    const credentialId = reconnectCredentialId || `cred-${crypto.randomUUID()}`
+    const healthReset = {
+      token_expires_at: tokenExpiresAt,
+      expiry_alert_sent_7d: false,
+      expiry_alert_sent_24h: false,
+      last_token_refresh_at: new Date().toISOString(),
+      token_refresh_error: null,
+    }
 
-    const { error: insertError } = await safeSingle(
-      supabaseAdmin
+    if (reconnectCredentialId) {
+      const { data: existing, error: existingError } = await supabaseAdmin
         .from(TABLES.credentials)
-        .insert({
-          id: credentialId,
-          project_id: projectId,
-          integration_id: integrationKey,
-          name: `${provider.name} OAuth Connection`,
-          auth_type: 'oauth2',
-          encrypted_data: encrypted,
-          is_valid: true,
-          last_tested_at: new Date().toISOString(),
-        })
-        .select('id'),
-    )
-
-    if (insertError) {
-      logger.error({ err: insertError }, 'Failed to save OAuth credential')
-      return redirectWithError(url, 'Failed to save connection. Please try again.')
+        .select('id')
+        .eq('id', reconnectCredentialId)
+        .eq('project_id', projectId)
+        .eq('integration_id', integrationKey)
+        .eq('auth_type', 'oauth2')
+        .maybeSingle()
+      if (existingError || !existing) return redirectWithError(url, 'The OAuth credential selected for reconnection could not be found.')
+      const { error: updateError } = await supabaseAdmin
+        .from(TABLES.credentials)
+        .update({ encrypted_data: encrypted, is_valid: true, last_error: null, last_tested_at: new Date().toISOString(), ...healthReset })
+        .eq('id', reconnectCredentialId)
+        .eq('project_id', projectId)
+      if (updateError) {
+        logger.error({ err: updateError }, 'Failed to update reconnected OAuth credential')
+        return redirectWithError(url, 'Failed to reconnect the account. Please try again.')
+      }
+    } else {
+      const { error: insertError } = await safeSingle(
+        supabaseAdmin
+          .from(TABLES.credentials)
+          .insert({
+            id: credentialId,
+            project_id: projectId,
+            integration_id: integrationKey,
+            name: `${provider.name} OAuth Connection`,
+            auth_type: 'oauth2',
+            encrypted_data: encrypted,
+            is_valid: true,
+            last_tested_at: new Date().toISOString(),
+            ...healthReset,
+          })
+          .select('id'),
+      )
+      if (insertError) {
+        logger.error({ err: insertError }, 'Failed to save OAuth credential')
+        return redirectWithError(url, 'Failed to save connection. Please try again.')
+      }
     }
 
     // Redirect to frontend credentials page with success
     const frontendUrl = appBase(url)
     return clearStateCookie(NextResponse.redirect(
-      `${frontendUrl}/app?oauth=success&integration=${integrationKey}&credential_id=${credentialId}`,
+      `${frontendUrl}/app?oauth=success&integration=${integrationKey}&credential_id=${credentialId}${reconnectCredentialId ? '&reconnected=1' : ''}`,
     ))
   } catch (err) {
     if (err instanceof MetaOAuthError) {
@@ -192,6 +250,20 @@ export async function GET(request: NextRequest) {
     logger.error({ err }, 'OAuth token exchange failed')
     return redirectWithError(url, 'OAuth token exchange failed')
   }
+}
+
+function tokenExpiryIso(value: unknown): string | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const milliseconds = value > 1_000_000_000_000 ? value : value > 1_000_000_000 ? value * 1000 : 0
+    return milliseconds > 0 ? new Date(milliseconds).toISOString() : null
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const numeric = Number(value)
+    if (Number.isFinite(numeric)) return tokenExpiryIso(numeric)
+    const parsed = Date.parse(value)
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null
+  }
+  return null
 }
 
 /** Public app origin; falls back to this request's origin (as mcp-oauth/callback does) so an unset env var never yields a relative redirect that NextResponse.redirect rejects. */
