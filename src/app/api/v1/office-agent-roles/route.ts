@@ -2,6 +2,7 @@ import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/l
 import { createOfficeAgentRole, listOfficeAgentRoles, CreateOfficeAgentRoleSchema } from '@/services/office-agent-roles'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
+import { getOrgProjectIds } from '@/lib/api-handler'
 
 /**
  * GET  /api/v1/office-agent-roles — list active agent roles for the org.
@@ -26,6 +27,13 @@ const handlers = createHandlers({
 
     const parsed = CreateOfficeAgentRoleSchema.safeParse(body)
     if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid role definition')
+
+    if (parsed.data.knowledgeBaseIds.length > 0) {
+      const orgProjects = new Set(await getOrgProjectIds(ctx.orgId))
+      if (parsed.data.knowledgeBaseIds.some(id => !orgProjects.has(id))) {
+        return badRequest('Knowledge must come from a project in this organization')
+      }
+    }
 
     const role = await createOfficeAgentRole({ orgId: ctx.orgId, userId: ctx.userId, input: parsed.data })
     if (!role) return serverError('Failed to create agent role (a role with this name may already exist)')
