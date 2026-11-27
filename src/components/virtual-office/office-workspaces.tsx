@@ -604,26 +604,40 @@ export function OfficeAssignedWorkPanel({
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null)
   const [results, setResults] = useState<Record<string, string>>({})
   const [refreshing, setRefreshing] = useState(false)
+  const refreshGeneration = useRef(0)
 
   const refresh = useCallback(async () => {
+    const generation = ++refreshGeneration.current
     setRefreshing(true)
     try {
       const query = new URLSearchParams({ limit: '100' })
       if (assigneeUserId) query.set('assigneeUserId', assigneeUserId)
       if (workflowId) query.set('workflowId', workflowId)
       const response = await api.get<{ items: OfficeAssignedTask[] }>(`/api/v1/virtual-office/tasks?${query.toString()}`)
+      if (generation !== refreshGeneration.current) return
       if (!response.success || !response.data) throw new Error(response.success ? 'No assigned work was returned' : response.error)
       setTasks(response.data.items)
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load assigned office work')
+      if (generation === refreshGeneration.current) setError(cause instanceof Error ? cause.message : 'Could not load assigned office work')
     } finally {
-      setLoading(false)
-      setRefreshing(false)
+      if (generation === refreshGeneration.current) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }, [assigneeUserId, workflowId])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    let active = true
+    void refresh()
+    const timer = window.setInterval(() => { if (active) void refresh() }, 10000)
+    return () => {
+      active = false
+      refreshGeneration.current += 1
+      window.clearInterval(timer)
+    }
+  }, [refresh])
 
   const updateTask = async (task: OfficeAssignedTask, status: 'in_progress' | 'completed' | 'cancelled') => {
     if (busyTaskId) return
