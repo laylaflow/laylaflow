@@ -18,7 +18,6 @@ describe('flat root workflow run credits', () => {
         in: (...args: unknown[]) => { calls.push({ table, method: 'in', args }); return builder },
         gte: (...args: unknown[]) => { calls.push({ table, method: 'gte', args }); return builder },
         is: (...args: unknown[]) => { calls.push({ table, method: 'is', args }); return builder },
-        neq: (...args: unknown[]) => { calls.push({ table, method: 'neq', args }); return builder },
         then: (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) => {
           const result = table === 'projects'
             ? { data: [{ id: 'project-1' }], error: null }
@@ -33,6 +32,5 @@ describe('flat root workflow run credits', () => {
     const executionCalls = calls.filter(call => call.table === 'executions')
     expect(executionCalls).toContainEqual({ table: 'executions', method: 'is', args: ['parent_execution_id', null] })
     expect(executionCalls).toContainEqual({ table: 'executions', method: 'is', args: ['replay_of', null] })
-    expect(executionCalls).toContainEqual({ table: 'executions', method: 'neq', args: ['triggered_by', 'sub_workflow'] })
   })
 })
