@@ -19,21 +19,25 @@ import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workf
 import { OfficeWorkstationInspector } from './office-workstation-inspector'
 import {
   OfficeWorkspaceSidebar, OfficeTriggersWorkspace, OfficeIntegrationsWorkspace,
-  OfficeEmployeesWorkspace, OfficeActivityWorkspace, OfficeAssignedWorkPanel, type OfficeArea,
+  OfficeEmployeesWorkspace, OfficeActivityWorkspace, OfficeAssignedWorkPanel,
+  OfficeDepartmentsPanel, type OfficeDepartment, type OfficeArea,
 } from './office-workspaces'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
   positionX: number; positionY: number; revision: number; assignedWorkflowId: string | null
+  departmentId: string | null; departmentName: string | null; departmentColor: string | null
 }
 type AgentDeskData = {
   id: string; agentRunId: string; memberId: string; model: string; provider: string
   positionX: number; positionY: number; status: string; toolCalls: number
   totalTokens: number; childCount: number
+  departmentId: string | null; departmentName: string | null; departmentColor: string | null
 }
 type OfficeResponse = {
   office: { id: string; org_id: string; name: string }
   desks: Desk[]
+  departments: OfficeDepartment[]
   agentDesks?: AgentDeskData[]
   agentDesksUnavailable?: boolean
 }
@@ -83,6 +87,8 @@ export default function VirtualOfficePage() {
   const canManageOffice = user?.role === 'owner' || user?.role === 'admin'
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
+  const [officeDepartments, setOfficeDepartments] = useState<OfficeDepartment[]>([])
+  const [departmentSavingId, setDepartmentSavingId] = useState<string | null>(null)
   const [agentDesks, setAgentDesks] = useState<AgentDeskData[]>([])
   const [agentDesksUnavailable, setAgentDesksUnavailable] = useState(false)
   const [officeWorkflows, setOfficeWorkflows] = useState<OfficeWorkflowSummary[]>([])
@@ -132,6 +138,7 @@ export default function VirtualOfficePage() {
     if (!result.success || !result.data) throw new Error(result.success ? 'Empty office response' : result.error)
     setOffice(result.data.office)
     setDesks(result.data.desks)
+    setOfficeDepartments(result.data.departments || [])
     setAgentDesks(result.data.agentDesks || [])
     setAgentDesksUnavailable(Boolean(result.data.agentDesksUnavailable))
   }, [])
@@ -141,6 +148,23 @@ export default function VirtualOfficePage() {
     void refresh().catch(() => toast.error('Could not load the virtual office')).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [refresh])
+
+  const assignDeskDepartment = useCallback(async (desk: Desk, departmentId: string | null) => {
+    if (!canManageOffice || departmentSavingId) return
+    setDepartmentSavingId(desk.id)
+    try {
+      const result = await api.patch<{ id: string; departmentId: string | null; revision: number }>(
+        `/api/v1/virtual-office/desks/${encodeURIComponent(desk.id)}/department`,
+        { expectedRevision: desk.revision, departmentId },
+      )
+      if (!result.success || !result.data) throw new Error(result.success ? 'Department assignment was not confirmed' : result.error)
+      toast.success(departmentId ? 'Desk moved to department' : 'Desk removed from department')
+      await refresh()
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Could not assign desk department')
+      await refresh().catch(() => undefined)
+    } finally { setDepartmentSavingId(null) }
+  }, [canManageOffice, departmentSavingId, refresh])
 
   const refreshOfficeWorkflows = useCallback(async () => {
     const result = await api.get<{ items: OfficeWorkflowSummary[] }>('/api/v1/virtual-office/workflows?limit=100')
@@ -435,6 +459,13 @@ export default function VirtualOfficePage() {
           {activeArea === 'floor' && <>
 
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
+        <OfficeDepartmentsPanel
+          departments={officeDepartments}
+          desks={desks}
+          agentDesks={agentDesks}
+          canManage={canManageOffice}
+          onChanged={refresh}
+        />
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
         
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -467,6 +498,14 @@ export default function VirtualOfficePage() {
                     <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.positionX + 1},{selectedHumanDesk.positionY + 1}</p><p className="text-[9px] text-slate-500">Desk position</p></div>
                     <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.revision}</p><p className="text-[9px] text-slate-500">Desk revision</p></div>
                   </div>
+                  <label className="block rounded-lg border border-white/10 bg-black/20 p-3 text-[10px] text-slate-400">Department
+                    <select value={selectedHumanDesk.departmentId || ''} disabled={!canManageOffice || departmentSavingId === selectedHumanDesk.id} onChange={event => void assignDeskDepartment(selectedHumanDesk, event.target.value || null)} className="mt-2 w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-white disabled:opacity-50">
+                      <option value="">Unassigned</option>
+                      {officeDepartments.filter(department => department.status === 'active').map(department => <option key={department.id} value={department.id}>{department.name}</option>)}
+                    </select>
+                    {departmentSavingId === selectedHumanDesk.id && <span className="mt-1 block text-[8px] text-violet-300">Saving department…</span>}
+                    {!canManageOffice && <span className="mt-1 block text-[8px] text-slate-600">Only office managers can change department assignments.</span>}
+                  </label>
                   <p className="rounded-lg border border-cyan-300/10 bg-cyan-300/5 p-3 text-[10px] leading-4 text-slate-300">This workstation is part of the shared LaylaFlow headquarters. Presence is synchronized across the office.</p>
                 </div>,
                 'assigned-work': <div className="space-y-3">
@@ -538,6 +577,7 @@ export default function VirtualOfficePage() {
                     <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.childCount}</p><p className="text-[9px] text-slate-500">Child agents</p></div>
                     <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedAgentDesk.positionX + 1},{selectedAgentDesk.positionY + 1}</p><p className="text-[9px] text-slate-500">Desk position</p></div>
                   </div>
+                  <div className="rounded-lg bg-white/5 p-3"><p className="text-[9px] text-slate-500">Department</p><p className="mt-1 text-[10px] font-semibold text-white">{selectedAgentDesk.departmentName || 'Unassigned'}</p><p className="mt-1 text-[8px] text-slate-600">Inherited from the member who launched this AI run.</p></div>
                   <p className="break-all rounded-lg bg-black/20 p-2 font-mono text-[9px] text-slate-500">Run {selectedAgentDesk.agentRunId}</p>
                 </div>,
                 'assigned-work': <div className="space-y-2">
