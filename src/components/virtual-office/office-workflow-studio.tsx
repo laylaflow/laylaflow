@@ -146,7 +146,8 @@ export function OfficeWorkflowStudio({
   const [runsError, setRunsError] = useState<string | null>(null)
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [webhookName, setWebhookName] = useState('Office webhook')
-  const [webhooks, setWebhooks] = useState<Array<{ id: string; name: string; ingressPath?: string; trigger_count: number; last_triggered_at: string | null }>>([])
+  const [webhooks, setWebhooks] = useState<Array<{ id: string; name: string; is_active: boolean; trigger_count: number; last_triggered_at: string | null }>>([])
+  const [webhookUpdatingId, setWebhookUpdatingId] = useState<string | null>(null)
   const [newWebhookPath, setNewWebhookPath] = useState<string | null>(null)
   const [officeCredentials, setOfficeCredentials] = useState<OfficeCredential[]>([])
   const [officeCredentialsError, setOfficeCredentialsError] = useState<string | null>(null)
@@ -187,10 +188,26 @@ export function OfficeWorkflowStudio({
 
   const refreshWebhooks = useCallback(async () => {
     try {
-      const result = await api.get<{ items: Array<{ id: string; name: string; trigger_count: number; last_triggered_at: string | null }> }>(`/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/webhooks`)
+      const result = await api.get<{ items: Array<{ id: string; name: string; is_active: boolean; trigger_count: number; last_triggered_at: string | null }> }>(`/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/webhooks`)
       if (result.success && result.data) setWebhooks(result.data.items)
     } catch { /* the endpoint status is separately shown as unavailable by the run panel */ }
   }, [workflow.id])
+
+  const setWebhookActive = async (webhookId: string, isActive: boolean) => {
+    if (webhookUpdatingId) return
+    setWebhookUpdatingId(webhookId)
+    try {
+      const result = await api.patch<{ id: string; is_active: boolean }>(
+        `/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/webhooks/${encodeURIComponent(webhookId)}`,
+        { isActive },
+      )
+      if (!result.success || !result.data) throw new Error(result.success ? 'No webhook state returned' : result.error)
+      setWebhooks(current => current.map(webhook => webhook.id === webhookId ? { ...webhook, is_active: result.data!.is_active } : webhook))
+      toast.success(isActive ? 'Office webhook resumed' : 'Office webhook paused')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update office webhook')
+    } finally { setWebhookUpdatingId(null) }
+  }
 
   const refreshApprovals = useCallback(async () => {
     try {
@@ -507,7 +524,13 @@ export function OfficeWorkflowStudio({
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-cyan-200"><Webhook className="h-3.5 w-3.5"/>Webhook triggers</div>
             <div className="flex gap-2"><input value={webhookName} onChange={event => setWebhookName(event.target.value)} maxLength={120} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/><button type="button" onClick={() => void createWebhook()} disabled={busy !== null || workflow.status !== 'active'} className="rounded-lg bg-cyan-700 px-2.5 text-[10px] font-semibold text-white disabled:opacity-40">Create</button></div>
             {newWebhookPath && <div className="mt-2 break-all rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-[9px] text-amber-100"><p className="mb-1 font-semibold">Copy this secret URL now</p>{newWebhookPath}<button type="button" onClick={() => { void navigator.clipboard.writeText(new URL(newWebhookPath, window.location.origin).toString()).then(() => toast.success('Webhook URL copied')).catch(() => toast.error('Clipboard access was denied')) }} className="mt-2 block rounded-md bg-amber-300/10 px-2 py-1 text-[9px]">Copy URL</button></div>}
-            {webhooks.map(webhook => <div key={webhook.id} className="mt-2 flex justify-between gap-2 text-[9px] text-slate-400"><span className="truncate">{webhook.name}</span><span>{webhook.trigger_count} events</span></div>)}
+            {webhooks.map(webhook => <div key={webhook.id} className="mt-2 flex items-center gap-2 rounded-md border border-white/5 bg-white/[.03] px-2 py-1.5 text-[9px] text-slate-400">
+              <span className={webhook.is_active ? 'h-1.5 w-1.5 rounded-full bg-emerald-400' : 'h-1.5 w-1.5 rounded-full bg-slate-500'} />
+              <span className="min-w-0 flex-1 truncate">{webhook.name}</span>
+              <span className="shrink-0">{webhook.trigger_count} events</span>
+              <span className="shrink-0 text-slate-500">{webhook.is_active ? 'Active' : 'Paused'}</span>
+              <button type="button" disabled={webhookUpdatingId !== null || workflow.status !== 'active'} onClick={() => void setWebhookActive(webhook.id, !webhook.is_active)} className="shrink-0 rounded border border-white/10 px-2 py-1 text-slate-300 disabled:opacity-40">{webhookUpdatingId === webhook.id ? 'Saving…' : webhook.is_active ? 'Pause' : 'Resume'}</button>
+            </div>)}
           </div>
 
           {nodes.some(node => node.data.officeType === 'event_trigger') && <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
