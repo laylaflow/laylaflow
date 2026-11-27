@@ -447,6 +447,19 @@ export function OfficeWorkflowStudio({
                 <label className="block text-[9px] text-slate-400">Node label</label>
                 <input value={selectedNode.data.label} onChange={event => setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} maxLength={120} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/>
                 <p className="text-[9px] text-slate-500">{selectedNode.data.officeType.replaceAll('_',' ')} · {selectedNode.id}</p>
+                {selectedNode.data.officeType === 'ai_agent' && <div className="space-y-1">
+                  <label htmlFor="office-agent-role" className="block pt-1 text-[9px] text-slate-400">Office Agent role</label>
+                  <select id="office-agent-role" value={typeof selectedNode.data.config.roleId === 'string' ? selectedNode.data.config.roleId : ''} onChange={event => {
+                    const nextConfig = { ...selectedNode.data.config, roleId: event.target.value }
+                    setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, config: nextConfig } } : node))
+                    setConfigText(JSON.stringify(nextConfig, null, 2))
+                  }} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">
+                    <option value="">Choose an active Office Agent</option>
+                    {agentRoles.map(role => <option key={role.id} value={role.id}>{role.name} · {role.roleType.replaceAll('_',' ')}</option>)}
+                  </select>
+                  {agentRolesError && <p role="status" className="text-[9px] text-rose-300">{agentRolesError}</p>}
+                  <p className="text-[9px] text-slate-500">Uses stored organization credentials, AI model policy, usage budget and agent audit history.</p>
+                </div>}
                 <label className="block pt-1 text-[9px] text-slate-400">Configuration (JSON)</label>
                 <textarea rows={10} value={configText} onChange={event => setConfigText(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[10px] text-slate-200"/>
                 {configError && <p role="alert" className="text-[9px] text-rose-300">{configError}</p>}
@@ -463,6 +476,12 @@ export function OfficeWorkflowStudio({
             {webhooks.map(webhook => <div key={webhook.id} className="mt-2 flex justify-between gap-2 text-[9px] text-slate-400"><span className="truncate">{webhook.name}</span><span>{webhook.trigger_count} events</span></div>)}
           </div>
 
+          {nodes.some(node => node.data.officeType === 'event_trigger') && <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-cyan-200"><Activity className="h-3.5 w-3.5"/>Event trigger test</div>
+            <p className="mb-2 text-[9px] text-slate-400">Dispatches the configured Event Trigger node in this published Office workflow.</p>
+            <textarea rows={3} value={eventPayload} onChange={event => setEventPayload(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[9px] text-slate-200"/>
+            <button type="button" onClick={() => void dispatchEvent()} disabled={eventBusy || workflow.status !== 'active'} className="mt-2 w-full rounded-lg bg-cyan-700 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-40">{eventBusy ? 'Dispatching…' : 'Dispatch event'}</button>
+          </div>}
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-emerald-200"><Clock3 className="h-3.5 w-3.5"/>Manual trigger payload</div>
             <textarea rows={4} value={runPayload} onChange={event => setRunPayload(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[9px] text-slate-200"/>
@@ -472,7 +491,20 @@ export function OfficeWorkflowStudio({
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-200"><Activity className="h-3.5 w-3.5"/>Execution history</div><button type="button" onClick={() => void refreshRuns()} className="text-[9px] text-violet-300">Refresh</button></div>
             {runsError && <p role="status" className="mb-2 text-[9px] text-rose-300">{runsError}</p>}
-            {runs.length === 0 ? <p className="text-[9px] text-slate-500">No office runs yet.</p> : <div className="max-h-44 space-y-1.5 overflow-y-auto">{runs.map(run => <div key={run.id} className="rounded-lg border border-white/5 bg-white/[.03] p-2"><div className="flex items-center justify-between gap-2"><span className="font-mono text-[8px] text-slate-400">{run.id.slice(0,18)}</span><span className={run.status === 'completed' ? 'text-[9px] text-emerald-300' : run.status === 'failed' || run.status === 'outcome_unknown' ? 'text-[9px] text-rose-300' : run.status === 'waiting_approval' ? 'text-[9px] text-amber-300' : 'text-[9px] text-cyan-300'}>{run.status.replaceAll('_',' ')}</span></div><p className="mt-1 text-[8px] text-slate-500">{run.trigger_type} · attempt {run.attempt} · {new Date(run.created_at).toLocaleString()}</p>{run.error_code && <p className="mt-1 text-[8px] text-rose-300">{run.error_code}: {run.error_message}</p>}</div>)}</div>}
+            {runs.length === 0 ? <p className="text-[9px] text-slate-500">No office runs yet.</p> : <div className="max-h-44 space-y-1.5 overflow-y-auto">{runs.map(run => <button type="button" key={run.id} onClick={() => void inspectRun(run.id)} aria-pressed={selectedRunId === run.id} className={`block w-full rounded-lg border p-2 text-left ${selectedRunId === run.id ? 'border-violet-300/30 bg-violet-300/10' : 'border-white/5 bg-white/[.03]'}`}><div className="flex items-center justify-between gap-2"><span className="font-mono text-[8px] text-slate-400">{run.id.slice(0,18)}</span><span className={run.status === 'completed' ? 'text-[9px] text-emerald-300' : run.status === 'failed' || run.status === 'outcome_unknown' ? 'text-[9px] text-rose-300' : run.status === 'waiting_approval' ? 'text-[9px] text-amber-300' : 'text-[9px] text-cyan-300'}>{run.status.replaceAll('_',' ')}</span></div><p className="mt-1 text-[8px] text-slate-500">{run.trigger_type} · attempt {run.attempt} · {new Date(run.created_at).toLocaleString()}</p>{run.error_code && <p className="mt-1 text-[8px] text-rose-300">{run.error_code}: {run.error_message}</p>}</button>)}</div>}
+            {selectedRunId && <div className="mt-3 rounded-lg border border-violet-300/15 bg-black/20 p-2">
+              <div className="mb-2 flex items-center justify-between"><span className="text-[9px] font-semibold text-violet-200">Run detail · {selectedRunId.slice(0,16)}</span><button type="button" onClick={() => { setSelectedRunId(null); setRunDetail(null); setRunDetailError(null); runDetailGeneration.current += 1 }} className="text-[9px] text-slate-500">Close</button></div>
+              {runDetailError && <p role="status" className="text-[9px] text-rose-300">{runDetailError}</p>}
+              {!runDetail && !runDetailError && <p className="text-[9px] text-slate-500">Loading node execution details…</p>}
+              {runDetail && <div className="max-h-72 space-y-2 overflow-y-auto">
+                {runDetail.steps.map(step => <div key={step.node_id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
+                  <div className="flex items-center justify-between gap-2"><span className="text-[9px] font-semibold text-slate-200">{step.node_id}</span><span className={step.status === 'succeeded' ? 'text-[8px] text-emerald-300' : step.status === 'failed' ? 'text-[8px] text-rose-300' : step.status === 'waiting_approval' ? 'text-[8px] text-amber-300' : 'text-[8px] text-slate-400'}>{step.status}</span></div>
+                  <p className="mt-1 text-[8px] text-slate-500">{step.node_type} · position {step.position + 1}</p>
+                  {step.error_code && <p className="mt-1 break-words text-[8px] text-rose-300">{step.error_code}: {step.error_message}</p>}
+                  {step.output !== null && step.output !== undefined && <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded bg-black/20 p-1.5 text-[8px] text-slate-400">{JSON.stringify(step.output, null, 2)}</pre>}
+                </div>)}
+              </div>}
+            </div>}
           </div>
 
           {approvals.length > 0 && <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3">
