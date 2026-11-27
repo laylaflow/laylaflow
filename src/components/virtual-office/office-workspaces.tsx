@@ -787,7 +787,7 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
   const refresh = useCallback(async () => {
     setRefreshing(true)
     try {
-      const [runResult, notificationResult, eventResult, approvalResult] = await Promise.all([
+      const [runResults, approvalResult] = await Promise.all([
         Promise.allSettled([
           api.get<{ items: OfficeRun[] }>('/api/v1/virtual-office/runs?limit=100'),
           api.get<{ items: OfficeNotification[] }>('/api/v1/virtual-office/notifications?limit=100'),
@@ -801,11 +801,11 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
           : Promise.resolve(null),
       ])
       const nextErrors: string[] = []
-      if (runResult[0].status === 'fulfilled' && runResult[0].value.success && runResult[0].value.data) setRuns(runResult[0].value.data.items)
+      if (runResults[0].status === 'fulfilled' && runResults[0].value.success && runResults[0].value.data) setRuns(runResults[0].value.data.items)
       else nextErrors.push('execution history')
-      if (runResult[1].status === 'fulfilled' && runResult[1].value.success && runResult[1].value.data) setNotifications(runResult[1].value.data.items)
+      if (runResults[1].status === 'fulfilled' && runResults[1].value.success && runResults[1].value.data) setNotifications(runResults[1].value.data.items)
       else nextErrors.push('notifications')
-      if (runResult[2].status === 'fulfilled' && runResult[2].value.success && runResult[2].value.data) setEvents(runResult[2].value.data.events)
+      if (runResults[2].status === 'fulfilled' && runResults[2].value.success && runResults[2].value.data) setEvents(runResults[2].value.data.events)
       else nextErrors.push('agent activity')
       if (canManage && approvalResult?.status === 'fulfilled' && approvalResult.value.success && approvalResult.value.data) {
         setApprovals(approvalResult.value.data.items)
