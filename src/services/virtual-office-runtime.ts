@@ -32,7 +32,7 @@ export type OfficeNodeType =
   | 'http_request'
   | 'condition' | 'decision' | 'switch' | 'loop'
   | 'transform' | 'filter' | 'store' | 'retrieve'
-  | 'approval' | 'assignment' | 'notification'
+  | 'approval' | 'notification'
   | 'output' | 'report' | 'external_api_response'
 
 export type OfficeNode = {
@@ -1076,8 +1076,8 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         result = { items: filtered, count: filtered.length, removed: values.length - filtered.length }
       } else if (node.type === 'loop') {
         const values = requireBoundedArray(interpolate(resolvedConfig.items, context), 'Loop items', 200)
-        const mapping = isRecord(resolvedConfig.mapping) ? resolvedConfig.mapping : { value: '{{loop.item}}' }
-        const mapped = values.map((item, index) => interpolate(mapping, { ...context, loop: { item, index } }))
+        const rawMapping = isRecord(node.config.mapping) ? node.config.mapping : { value: '{{loop.item}}' }
+        const mapped = values.map((item, index) => interpolate(rawMapping, { ...context, loop: { item, index } }))
         result = { items: mapped, count: mapped.length }
       } else if (node.type === 'store') {
         const key = String(interpolate(resolvedConfig.key, context) ?? '').trim()
