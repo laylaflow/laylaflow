@@ -74,7 +74,7 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
         <span className="flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Online / active</span>
         <span className="flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-slate-500" /> Idle</span>
       </div>
-      <svg viewBox={`0 0 960 ${sceneHeight}`} role="group" aria-label="Interactive isometric LaylaFlow virtual office floor" className="mt-12 block h-auto w-full">
+      <div className="mt-12 overflow-x-auto overscroll-x-contain rounded-xl" role="region" aria-label="Scrollable virtual office floor"><svg viewBox={`0 0 960 ${sceneHeight}`} role="group" aria-label="Interactive isometric LaylaFlow virtual office floor" className="block h-auto min-w-[720px] w-full sm:min-w-0">
         <defs>
           <linearGradient id="officeFloorTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#293451"/><stop offset="100%" stopColor="#151d31"/></linearGradient>
           <linearGradient id="officeGlass" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#93c5fd" stopOpacity=".36"/><stop offset="100%" stopColor="#60a5fa" stopOpacity=".06"/></linearGradient>
@@ -153,7 +153,7 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
           <polygon points={polygon([point(4.5, rows - 1.6, rows), point(7.5, rows - 1.6, rows), point(7.5, rows - .4, rows), point(4.5, rows - .4, rows)])} fill="#0ea5e9" fillOpacity=".08" stroke="#7dd3fc" strokeOpacity=".45" strokeDasharray="4 4" />
           <text x={huddleLabel[0]} y={huddleLabel[1] + 4} textAnchor="middle" fill="#7dd3fc" fontSize="9" letterSpacing="2">TEAM HUDDLE</text>
         </g>
-      </svg>
+      </svg></div>
       <div className="absolute bottom-4 left-5 right-5 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
         <span>{desks.length} team workstations · {agentDesks.length} AI workstations</span>
         <span className="text-violet-300">Select a desk to inspect its live workspace</span>
