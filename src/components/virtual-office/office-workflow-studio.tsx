@@ -154,6 +154,7 @@ export function OfficeWorkflowStudio({
   const [webhookName, setWebhookName] = useState('Office webhook')
   const [webhookNodeId, setWebhookNodeId] = useState(initialWorkflow.definition.nodes.find(node => node.type === 'webhook_trigger')?.id || '')
   const webhookTriggerNodes = useMemo(() => nodes.filter(node => node.data.officeType === 'webhook_trigger'), [nodes])
+  const eventTriggerNodes = useMemo(() => nodes.filter(node => node.data.officeType === 'event_trigger'), [nodes])
   const [webhooks, setWebhooks] = useState<Array<{ id: string; name: string; node_id: string | null; is_active: boolean; trigger_count: number; last_triggered_at: string | null }>>([])
   const [webhookUpdatingId, setWebhookUpdatingId] = useState<string | null>(null)
   const [newWebhookPath, setNewWebhookPath] = useState<string | null>(null)
@@ -169,6 +170,7 @@ export function OfficeWorkflowStudio({
   const [runDetail, setRunDetail] = useState<OfficeRunDetail | null>(null)
   const [runDetailError, setRunDetailError] = useState<string | null>(null)
   const runDetailGeneration = useRef(0)
+  const [eventNodeId, setEventNodeId] = useState(initialWorkflow.definition.nodes.find(node => node.type === 'event_trigger')?.id || '')
   const [eventPayload, setEventPayload] = useState('{}')
   const [eventBusy, setEventBusy] = useState(false)
 
@@ -184,6 +186,12 @@ export function OfficeWorkflowStudio({
       setWebhookNodeId(webhookTriggerNodes[0]?.id || '')
     }
   }, [webhookTriggerNodes, webhookNodeId])
+
+  useEffect(() => {
+    if (!eventTriggerNodes.some(node => node.id === eventNodeId)) {
+      setEventNodeId(eventTriggerNodes[0]?.id || '')
+    }
+  }, [eventTriggerNodes, eventNodeId])
 
   const selectedNode = useMemo(() => nodes.find(node => node.id === selectedNodeId) ?? null, [nodes, selectedNodeId])
 
@@ -358,10 +366,10 @@ export function OfficeWorkflowStudio({
 
   const dispatchEvent = async () => {
     if (eventBusy || workflow.status !== 'active') return
-    const eventNode = nodes.find(node => node.data.officeType === 'event_trigger')
+    const eventNode = eventTriggerNodes.find(node => node.id === eventNodeId)
     const eventName = eventNode && typeof eventNode.data.config.eventName === 'string' ? eventNode.data.config.eventName.trim() : ''
     if (!eventName) {
-      toast.error('Add an Event Trigger node and configure its eventName first')
+      toast.error('Select an Event Trigger node with a configured eventName first')
       return
     }
     let payload: unknown
@@ -650,15 +658,19 @@ export function OfficeWorkflowStudio({
             {newWebhookPath && <div className="mt-2 break-all rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-[9px] text-amber-100"><p className="mb-1 font-semibold">Copy this secret URL now</p>{newWebhookPath}<button type="button" onClick={() => { void navigator.clipboard.writeText(new URL(newWebhookPath, window.location.origin).toString()).then(() => toast.success('Webhook URL copied')).catch(() => toast.error('Clipboard access was denied')) }} className="mt-2 block rounded-md bg-amber-300/10 px-2 py-1 text-[9px]">Copy URL</button></div>}
             {webhooks.map(webhook => <div key={webhook.id} className="mt-2 flex items-center gap-2 rounded-md border border-white/5 bg-white/[.03] px-2 py-1.5 text-[9px] text-slate-400">
               <span className={webhook.is_active ? 'h-1.5 w-1.5 rounded-full bg-emerald-400' : 'h-1.5 w-1.5 rounded-full bg-slate-500'} />
-              <span className="min-w-0 flex-1 truncate">{webhook.name}</span>
+              <span className="min-w-0 flex-1 truncate">{webhook.name}<span className="ml-1 text-slate-600">· {webhookTriggerNodes.find(node => node.id === webhook.node_id)?.data.label || webhook.node_id || 'unbound trigger'}</span></span>
               <span className="shrink-0">{webhook.trigger_count} events</span>
               <span className="shrink-0 text-slate-500">{webhook.is_active ? 'Active' : 'Paused'}</span>
               <button type="button" disabled={!canManage || webhookUpdatingId !== null || workflow.status !== 'active'} onClick={() => void setWebhookActive(webhook.id, !webhook.is_active)} className="shrink-0 rounded border border-white/10 px-2 py-1 text-slate-300 disabled:opacity-40">{webhookUpdatingId === webhook.id ? 'Saving…' : webhook.is_active ? 'Pause' : 'Resume'}</button>
             </div>)}
           </div>
 
-          {nodes.some(node => node.data.officeType === 'event_trigger') && <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
+          {eventTriggerNodes.length > 0 && <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-cyan-200"><Activity className="h-3.5 w-3.5"/>Event trigger test</div>
+            <label htmlFor="office-event-trigger-node" className="mb-1 block text-[9px] text-slate-400">Event Trigger node</label>
+            <select id="office-event-trigger-node" value={eventNodeId} onChange={event => setEventNodeId(event.target.value)} disabled={!canManage} className="mb-2 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">
+              {eventTriggerNodes.map(node => <option key={node.id} value={node.id}>{node.data.label} · {String(node.data.config.eventName || 'unnamed event')}</option>)}
+            </select>
             <p className="mb-2 text-[9px] text-slate-400">Dispatches the configured Event Trigger node in this published Office workflow.</p>
             <textarea rows={3} value={eventPayload} onChange={event => setEventPayload(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[9px] text-slate-200"/>
             <button type="button" onClick={() => void dispatchEvent()} disabled={!canManage || eventBusy || workflow.status !== 'active'} className="mt-2 w-full rounded-lg bg-cyan-700 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-40">{eventBusy ? 'Dispatching…' : 'Dispatch event'}</button>
