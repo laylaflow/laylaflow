@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
-import { Building2, Circle, ExternalLink, GripVertical, Loader2, RefreshCw, Users, Wifi, WifiOff } from 'lucide-react'
+import { Building2, Circle, GripVertical, Loader2, RefreshCw, Users, Wifi, WifiOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
