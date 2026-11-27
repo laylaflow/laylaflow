@@ -42,7 +42,6 @@ type OfficeAgentRole = { id: string; name: string; roleType: string; status: str
 type OfficeCredential = { id: string; project_id: string; integration_id: string; name: string; auth_type: string; is_valid: boolean }
 type OfficeProject = { id: string; name: string }
 type OfficeMember = { userId: string | null; email: string; displayName: string; role: string; status: string }
-type OfficeMember = { userId: string | null; email: string; displayName: string; role: string; status: string }
 
 type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown> }
 type FlowNode = Node<FlowData, 'officeStep'>
@@ -225,8 +224,6 @@ export function OfficeWorkflowStudio({
   const [officeProjectsError, setOfficeProjectsError] = useState<string | null>(null)
   const [officeMembers, setOfficeMembers] = useState<OfficeMember[]>([])
   const [officeMembersError, setOfficeMembersError] = useState<string | null>(null)
-  const [officeMembers, setOfficeMembers] = useState<OfficeMember[]>([])
-  const [officeMembersError, setOfficeMembersError] = useState<string | null>(null)
   const [agentRoles, setAgentRoles] = useState<OfficeAgentRole[]>([])
   const [agentRolesError, setAgentRolesError] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
@@ -341,19 +338,6 @@ export function OfficeWorkflowStudio({
       setOfficeProjectsError(null)
     }).catch(error => {
       if (active) setOfficeProjectsError(error instanceof Error ? error.message : 'Could not load projects')
-    })
-    return () => { active = false }
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    void api.get<{ data: OfficeMember[] }>('/api/v1/organizations/members?pageSize=100').then(result => {
-      if (!active) return
-      if (!result.success || !result.data) throw new Error(result.success ? 'No organization members returned' : result.error)
-      setOfficeMembers((result.data.data || []).filter(member => member.userId && member.status === 'active'))
-      setOfficeMembersError(null)
-    }).catch(error => {
-      if (active) setOfficeMembersError(error instanceof Error ? error.message : 'Could not load organization members')
     })
     return () => { active = false }
   }, [])
