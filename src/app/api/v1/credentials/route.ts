@@ -25,7 +25,7 @@ const handlers = createHandlers({
 
     let query = supabaseAdmin
       .from(TABLES.credentials)
-      .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at', { count: 'exact' })
+      .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, token_expires_at, expiry_alert_sent_7d, expiry_alert_sent_24h, last_token_refresh_at, token_refresh_error, external_store_id, external_secret_path, created_at', { count: 'exact' })
       .in('project_id', projectIds)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
