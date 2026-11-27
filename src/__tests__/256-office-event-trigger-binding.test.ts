@@ -35,4 +35,12 @@ describe('Virtual Office exact Event Trigger binding', () => {
     expect(runtime).toContain('interpolate(child, context, depth + 1)')
   })
 
+  it('expires office database leases before BullMQ stalled-job redelivery', () => {
+    const runtime = read('src/services/virtual-office-runtime.ts')
+    expect(runtime).toContain('const LEASE_SECONDS = 20')
+    expect(runtime).toContain('BullMQ\'s default 30s stalled-job lock')
+    expect(runtime).toContain('const heartbeat = setInterval(')
+    expect(runtime).toContain('}, 5_000)')
+  })
+
 })
