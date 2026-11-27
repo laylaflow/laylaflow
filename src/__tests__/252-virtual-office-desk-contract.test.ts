@@ -273,4 +273,30 @@ describe('Virtual Office interactive desk contract', () => {
     expect(retry).toContain('external side effect')
   })
 
+  it('routes webhook, schedule and event deliveries only to their configured trigger nodes', () => {
+    const runtime = readSource('src/services/virtual-office-runtime.ts')
+    const webhookMigration = readSource('supabase/migrations/0173_virtual_office_webhook_node_binding.sql')
+    const webhookCreate = readSource('src/app/api/v1/virtual-office/workflows/[workflowId]/webhooks/route.ts')
+    const webhookIngress = readSource('src/app/api/office-hooks/[token]/route.ts')
+    const manualRun = readSource('src/app/api/v1/virtual-office/workflows/[workflowId]/run/route.ts')
+    const studio = readSource('src/components/virtual-office/office-workflow-studio.tsx')
+    expect(webhookMigration).toContain('ADD COLUMN IF NOT EXISTS node_id text')
+    expect(webhookCreate).toContain("node.type === 'webhook_trigger'")
+    expect(webhookCreate).toContain('node_id: nodeId')
+    expect(webhookIngress).toContain('endpoint.node_id')
+    expect(webhookIngress).toContain('namespacedKey')
+    expect(runtime).toContain("row.trigger_type === 'schedule' && triggerNodeId === node.id")
+    expect(runtime).toContain("row.trigger_type === 'webhook' && triggerNodeId === node.id")
+    expect(runtime).toContain("row.trigger_type === 'event' && String(node.config.eventName")
+    expect(manualRun).toContain("node.type === 'manual_trigger'")
+    expect(studio).toContain('office-webhook-trigger-node')
+    expect(studio).toContain('office-event-trigger-node')
+  })
+
+  it('clears credential caches for each nested AI Employee run', () => {
+    const runtime = readSource('src/services/virtual-office-runtime.ts')
+    expect(runtime).toContain('clearExecutionCredentialCache(agentRunId)')
+    expect(runtime).toContain('clearExecutionCredentialCache(runId)')
+  })
+
 })
