@@ -100,7 +100,17 @@ const handlers = createHandlers({
         const newEncrypted = encryptCredential(updatedData)
         const { error: persistError } = await supabaseAdmin
           .from(TABLES.credentials)
-          .update({ encrypted_data: newEncrypted, is_valid: true, last_tested_at: new Date().toISOString(), last_error: null })
+          .update({
+            encrypted_data: newEncrypted,
+            is_valid: true,
+            last_tested_at: new Date().toISOString(),
+            last_error: null,
+            token_expires_at: new Date(updatedData.expires_at as number).toISOString(),
+            expiry_alert_sent_7d: false,
+            expiry_alert_sent_24h: false,
+            last_token_refresh_at: new Date().toISOString(),
+            token_refresh_error: null,
+          })
           .eq('id', id)
           .eq('project_id', projectScope.project_id)
         if (persistError) throw persistError
