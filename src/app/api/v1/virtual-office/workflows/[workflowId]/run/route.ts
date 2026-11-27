@@ -13,7 +13,10 @@ const handlers = createHandlers({
     try { body = await readBoundedRequestJson(req, 256 * 1024) }
     catch { return badRequest('Invalid or oversized JSON body') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Request body must be an object')
-    const triggerData = (body as Record<string, unknown>).triggerData ?? {}
+    const requestBody = body as Record<string, unknown>
+    const triggerNodeId = typeof requestBody.triggerNodeId === 'string' ? requestBody.triggerNodeId.trim() : ''
+    const triggerData = requestBody.triggerData ?? {}
+    if (!triggerNodeId || triggerNodeId.length > 80) return badRequest('triggerNodeId is required and must be at most 80 characters')
     if (!triggerData || typeof triggerData !== 'object' || Array.isArray(triggerData)) return badRequest('triggerData must be a JSON object')
 
     const { data: workflow, error } = await supabaseAdmin.from('virtual_office_workflows')
@@ -27,7 +30,8 @@ const handlers = createHandlers({
     if (workflow.status === 'archived') return badRequest('Archived office workflows cannot be run')
 
     const definition = workflow.definition as OfficeWorkflowSnapshot['definition']
-    if (!definition.nodes.some(node => node.type === 'manual_trigger')) return badRequest('Add a Manual Trigger node before starting this workflow manually.')
+    const manualTriggerNode = definition.nodes.find(node => node.id === triggerNodeId && node.type === 'manual_trigger')
+    if (!manualTriggerNode) return badRequest('The selected node is not a Manual Trigger in this office workflow.')
     const validation = validateOfficeWorkflowDefinition(definition)
     if (!validation.isValid) return badRequest(validation.errors.join(' '))
 
@@ -57,7 +61,7 @@ const handlers = createHandlers({
         orgId: ctx.orgId,
         userId: ctx.userId,
         triggerType: 'manual',
-        triggerData: triggerData as Record<string, unknown>,
+        triggerData: { ...(triggerData as Record<string, unknown>), _officeTrigger: { nodeId: triggerNodeId } },
         idempotencyKey: req.headers.get('idempotency-key'),
       })
       return ok(result, 202)
