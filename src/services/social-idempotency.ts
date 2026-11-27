@@ -73,3 +73,8 @@ export function startSocialPostLockSweep(): void {
   }, 6 * 60 * 60 * 1000)
   sweepTimer.unref?.()
 }
+
+export function stopSocialPostLockSweep(): void {
+  if (sweepTimer) clearInterval(sweepTimer)
+  sweepTimer = undefined
+}
