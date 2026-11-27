@@ -26,7 +26,7 @@ ALTER TABLE public.virtual_office_desks
 ALTER TABLE public.virtual_office_agent_desks
   ADD COLUMN IF NOT EXISTS department_id text;
 
-DO $
+DO $dept_constraints$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'virtual_office_desks_department_fk'
@@ -44,7 +44,7 @@ BEGIN
       FOREIGN KEY (org_id, department_id)
       REFERENCES public.virtual_office_departments(org_id, id) ON DELETE RESTRICT;
   END IF;
-END $;
+END $dept_constraints$;
 
 CREATE INDEX IF NOT EXISTS virtual_office_desks_department_idx
   ON public.virtual_office_desks (org_id, department_id);
