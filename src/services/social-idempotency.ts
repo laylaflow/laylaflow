@@ -20,13 +20,13 @@ export interface SocialPostLockResult {
 let sweepTimer: ReturnType<typeof setInterval> | undefined
 
 export function createSocialPostHash(input: Pick<SocialPostLockInput, 'workspaceId' | 'platform' | 'accountId' | 'text' | 'mediaIdentity'>): string {
-  const raw = [
+  const raw = JSON.stringify([
     input.workspaceId,
     input.platform.toLowerCase(),
     input.accountId,
     input.text.trim(),
     input.mediaIdentity,
-  ].join(':')
+  ])
   return createHash('sha256').update(raw, 'utf8').digest('hex')
 }
 
