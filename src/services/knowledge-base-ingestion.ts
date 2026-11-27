@@ -88,7 +88,7 @@ export async function ingestKnowledgeBaseDocument(params: {
   const { data, error } = await supabaseAdmin
     .from(TABLES.knowledge_base)
     .insert(rows)
-    .select('id, document_id, project_id, source, source_path, chunk_index, chunk_count, content, status, created_at')
+    .select('id, document_id, project_id, source, source_path, chunk_index, chunk_count, content, metadata, status, created_at')
 
   if (error || !data) {
     logger.error({ error, projectId: params.projectId, source: params.source }, 'Knowledge-base persistence failed')
