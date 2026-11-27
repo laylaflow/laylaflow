@@ -1,7 +1,8 @@
 import crypto from 'node:crypto'
 import { supabaseAdmin } from '@/lib/db'
 import { safeFetch } from '@/lib/safe-fetch'
-import { enqueue, requeue, createWorker, getJobStatus } from '@/services/queue-manager'
+import { UnsafeUrlError } from '@/lib/url-safety'
+import { requeue, createWorker, getJobStatus } from '@/services/queue-manager'
 import logger from '@/lib/logger'
 
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
@@ -33,7 +34,6 @@ export type OfficeWorkflowSnapshot = {
   version: number
   status: 'draft' | 'active' | 'archived'
 }
-type OfficeRunJob = { runId: string; orgId: string }
 type OfficeLease = {
   id: string
   org_id: string
@@ -46,6 +46,7 @@ type OfficeLease = {
   lease_token: string
   lease_generation: number
   status: string
+  created_by: string | null
 }
 
 const QUEUE = 'virtual-office-executions'
@@ -248,7 +249,7 @@ async function executeHttpNode(config: Record<string, unknown>, context: Record<
   const headers: Record<string, string> = {}
   if (config.headers !== undefined && !isRecord(config.headers)) throw new OfficeRuntimeError('HTTP_HEADERS_INVALID', 'HTTP headers must be an object')
   for (const [name, rawValue] of Object.entries((config.headers || {}) as Record<string, unknown>)) {
-    if (/^(authorization|proxy-authorization|cookie|set-cookie|x-api-key)$/i.test(name)) {
+    if (/^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|auth-token|access-token)$/i.test(name)) {
       throw new OfficeRuntimeError('HTTP_CREDENTIALS_UNSUPPORTED', 'Store authentication in an office credential connection; plaintext secret headers are not accepted')
     }
     if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,80}$/.test(name) || typeof rawValue !== 'string' || rawValue.length > 2000) {
@@ -280,14 +281,40 @@ async function executeHttpNode(config: Record<string, unknown>, context: Record<
     if ((response.headers.get('content-type') || '').toLowerCase().includes('application/json') && responseText) {
       try { responseBody = JSON.parse(responseText) } catch { throw new OfficeRuntimeError('HTTP_JSON_INVALID', 'HTTP endpoint returned invalid JSON') }
     }
-    return { status: response.status, ok: response.ok, headers: Object.fromEntries(response.headers.entries()), body: responseBody }
+    const safeHeaders = Object.fromEntries([...response.headers.entries()].filter(([key]) => !['set-cookie', 'www-authenticate', 'proxy-authenticate'].includes(key.toLowerCase())))
+    return { status: response.status, ok: response.ok, headers: safeHeaders, body: responseBody }
   } catch (error) {
     if (error instanceof OfficeRuntimeError) throw error
+    if (error instanceof UnsafeUrlError) throw new OfficeRuntimeError('HTTP_URL_UNSAFE', error.message)
     if (signal.aborted || controller.signal.aborted) throw new OfficeRuntimeError('HTTP_OUTCOME_UNKNOWN', 'HTTP request was interrupted; verify the remote outcome before retrying')
     throw new OfficeRuntimeError('HTTP_OUTCOME_UNKNOWN', 'HTTP request failed before its remote outcome could be confirmed')
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', abort)
+  }
+}
+
+export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): { isValid: boolean; errors: string[] } {
+  try {
+    const ordered = topologicalOrder(definition)
+    const triggerTypes = new Set(['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'])
+    const triggers = ordered.filter(node => triggerTypes.has(node.type))
+    if (triggers.length === 0) return { isValid: false, errors: ['Add at least one manual, schedule, webhook or event trigger.'] }
+    const errors: string[] = []
+    for (const node of ordered) {
+      if (node.type === 'condition') {
+        for (const edge of definition.edges.filter(item => item.source === node.id)) {
+          if (edge.sourcePort !== 'true' && edge.sourcePort !== 'false') {
+            errors.push(`Condition connection '${edge.id}' must use a true or false output port.`)
+          }
+        }
+      }
+      if (node.type === 'http_request' && typeof node.config.url !== 'string') errors.push(`HTTP Request '${node.label}' needs a URL.`)
+      if (node.type === 'ai_agent') errors.push(`AI Agent '${node.label}' must be assigned an enabled Office Agent role before publishing.`)
+    }
+    return { isValid: errors.length === 0, errors }
+  } catch (error) {
+    return { isValid: false, errors: [error instanceof Error ? error.message : 'Office workflow graph is invalid'] }
   }
 }
 
@@ -413,13 +440,12 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
     const activeEdges = new Set<string>()
     const inbound = new Map<string, OfficeEdge[]>()
     for (const edge of definition.edges) inbound.set(edge.target, [...(inbound.get(edge.target) || []), edge])
-    const skipped = new Set<string>()
     const context = { trigger: row.trigger_data, nodes: nodeOutputs }
 
     for (let position = 0; position < ordered.length; position += 1) {
       if (controller.signal.aborted) throw new OfficeRuntimeError('LEASE_FENCED', 'Office execution was interrupted')
       const node = ordered[position]
-      if (completed.has(node.id)) { activeNodes.add(node.id); continue }
+      if (completed.has(node.id)) continue
       const incoming = inbound.get(node.id) || []
       const parentEdges = incoming.filter(edge => activeEdges.has(edge.id))
       const isTrigger = ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)
@@ -428,11 +454,11 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           : node.type === 'webhook_trigger' ? row.trigger_type === 'webhook'
             : node.type === 'event_trigger' ? row.trigger_type === 'event' : false
       if (isTrigger && !triggerMatches || (!isTrigger && incoming.length > 0 && parentEdges.length === 0) || (!isTrigger && incoming.length === 0)) {
-        skipped.add(node.id)
-        await supabaseAdmin.from('virtual_office_run_steps').upsert({
+        const { error: skippedError } = await supabaseAdmin.from('virtual_office_run_steps').upsert({
           run_id: runId, org_id: orgId, node_id: node.id, node_type: node.type,
           position, status: 'skipped', input: {}, output: null, finished_at: new Date().toISOString(),
         }, { onConflict: 'run_id,node_id' })
+        if (skippedError) throw new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not record a skipped office node', true)
         continue
       }
 
