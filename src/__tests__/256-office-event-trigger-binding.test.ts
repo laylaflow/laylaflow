@@ -52,4 +52,20 @@ describe('Virtual Office exact Event Trigger binding', () => {
     expect(runtime).toContain('Resolved credential headers must not contain line breaks')
   })
 
+  it('keeps the Office page Agent Playground action typed and connected to app navigation', () => {
+    const page = read('src/components/virtual-office/virtual-office-page.tsx')
+    expect(page).toContain("const navigate = useAppStore(s => s.navigate)")
+    expect(page).toContain("navigate('agent-playground')")
+  })
+
+  it('imports AI runtime types from their exporting module and handles Supabase thenables safely', () => {
+    const runtime = read('src/services/virtual-office-runtime.ts')
+    expect(runtime).toContain("import { createAgentRun } from '@/services/agent-service'")
+    expect(runtime).toContain("import type { LLMConfig, ReActResult, ToolDef } from '@/services/ai-orchestrator'")
+    expect(runtime).not.toContain("createAgentRun, type LLMConfig, type ReActResult")
+    expect(runtime).toContain('void (async () => {')
+    expect(runtime).toContain("await supabaseAdmin.rpc('heartbeat_virtual_office_run'")
+    expect(runtime).not.toContain(".catch(error => {\n      logger.error({ runId, error }, 'Virtual Office execution heartbeat failed')")
+  })
+
 })
