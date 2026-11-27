@@ -197,6 +197,21 @@ describe('integration_action write operations are never retryable', () => {
     globalThis.fetch = original.fetch
   })
 
+  test('duplicate social post is logged and skipped before the provider write', async () => {
+    store('linkedin', 'oauth2', { access_token: 'test-token' })
+    let providerCalled = false
+    let claimInput: Record<string, unknown> | undefined
+    const guardedExecutor = createIntegrationActionExecutor({
+      run: (async () => { providerCalled = true; return { data: { id: 'post-1' }, error: null, retryable: false } }) as never,
+      claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'a'.repeat(64) } }) as never,
+    })
+    const result = await guardedExecutor.execute({ ...makeInput('linkedin', 'post_share', { text: 'Duplicate caption' }), executionId: 'run-1' })
+    expect(result.error).toBeUndefined()
+    expect(result.output.duplicateGuard).toMatchObject({ skipped: true, reason: 'Skipped: Duplicate content detected' })
+    expect(providerCalled).toBe(false)
+    expect(claimInput).toMatchObject({ workspaceId: 'p1', platform: 'linkedin', accountId: 'cred-1', text: 'Duplicate caption', runId: 'run-1', nodeId: 'n1' })
+  })
+
   test('list_teams (read) → retryable follows the provider response', async () => {
     store('linear', 'api_key', { api_key: 'lin_key' })
     globalThis.fetch = (async () => new Response(JSON.stringify({ errors: [{ message: 'Rate limited' }] }), { status: 429, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
