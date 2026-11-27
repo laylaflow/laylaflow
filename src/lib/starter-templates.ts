@@ -1136,7 +1136,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         n('voice', 'rag_query', 750, 0, { label: 'Retrieve brand voice examples', query: 'Brand style guide and top five example social posts. Match tone, sentence length, and formatting.', tags: ['brand-voice'], topK: 5, minScore: 0.25 }),
         n('ai', 'ai_agent', 1000, 0, { label: 'Polish the post', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a natural LinkedIn post for the workspace brand. Match the tone, sentence length, and formatting of the real brand examples supplied in the user message. Do not use clichés or buzzwords such as delve, game-changer, unlock, or skyrocket. Use at most 2 relevant hashtags at the very end. Keep under 1,200 characters and reply with ONLY the post text.', userMessage: 'Brand voice examples retrieved from the brand-voice Knowledge Base tag:\n{{ voice.answer }}\n\nDraft:\n{{ find.first.value.Post }}', temperature: 0.5, maxTokens: 500 }),
         n('approval', 'human_approval', 1250, 0, { label: 'Approve post', message: 'Post this to LinkedIn?\n\n{{ ai.response }}', expiresInMinutes: 480 }),
-        n('linkedin', 'integration_action', 1500, 0, { label: 'Post to LinkedIn', integration: 'linkedin', operation: 'post_share', credentialId: '', input: { text: '{{ ai.response }}' } }),
+        n('linkedin', 'integration_action', 1500, 0, { label: 'Post to LinkedIn', integration: 'linkedin', operation: 'post_share', credentialId: '', input: { text: '{{ approval.response.caption }}' } }),
         n('mark', 'data_store', 1750, 0, { label: 'Mark row Posted', operation: 'update', storeName: 'Content calendar', key: '{{ find.first.key }}', value: { Status: 'Posted' } }),
       ],
       edges: [
@@ -1168,7 +1168,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         n('parse', 'mapper', 1000, 100, { label: 'Read AI reply', input: aiJson('ai'), mapping: '{"reply": "reply", "confident": "confident"}' }),
         n('cond', 'condition', 1250, 100, { label: 'FAQ covers it?', condition: 'String($["parse"].result.confident) === "true"' }),
         n('approval', 'human_approval', 1500, 0, { label: 'Approve reply', message: '@{{ event.payload.username }} commented: {{ event.payload.text }}\n{{ event.payload.permalink }}\n\nProposed reply:\n{{ parse.result.reply }}', expiresInMinutes: 240 }),
-        n('reply', 'integration_action', 1750, 0, { label: 'Reply on Instagram', integration: 'instagram', operation: 'reply_to_comment', credentialId: '', input: { comment_id: '{{ event.payload.id }}', message: '{{ parse.result.reply }}' } }),
+        n('reply', 'integration_action', 1750, 0, { label: 'Reply on Instagram', integration: 'instagram', operation: 'reply_to_comment', credentialId: '', input: { comment_id: '{{ event.payload.id }}', message: '{{ approval.response.caption }}' } }),
         n('unanswered', 'data_store', 1500, 200, { label: 'Save unanswered comment', operation: 'add', storeName: 'Unanswered questions', value: { Question: '{{ event.payload.text }}', Customer: '@{{ event.payload.username }}', Status: 'Needs answer' } }),
       ],
       edges: [
