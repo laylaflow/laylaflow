@@ -101,6 +101,11 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'OpenAI Completion', model: 'gpt-4o-mini', prompt: '', maxTokens: 2048, temperature: 0.2 }, inputs: ['prompt'], outputs: ['text', 'usage'],
       },
       {
+        type: 'format_social', editor: 'ai', label: 'Format for Social', description: 'Generate validated X, LinkedIn, and Instagram variants from one master draft', icon: 'Sparkles', color: '#8b5cf6',
+        defaultData: { label: 'Format for Social', input: '', platforms: ['x', 'linkedin', 'instagram'], model: 'gpt-4o-mini', maxTokens: 2048, temperature: 0.2, credentialId: '', mediaAspectRatio: '' },
+        inputs: ['input', 'platforms', 'mediaAspectRatio'], outputs: ['x_post', 'linkedin_post', 'instagram_caption', 'aspect_ratio_warning', 'warnings'],
+      },
+      {
         type: 'rag_query', editor: 'ai', label: 'Knowledge Base Query', description: 'Retrieve relevant project knowledge and answer with source context', icon: 'Search', color: '#8b5cf6',
         defaultData: { label: 'Knowledge Base Query', query: '', topK: 5, minScore: 0.5, model: 'gpt-4o-mini' }, inputs: ['query'], outputs: ['answer', 'sources', 'usage'],
       },
