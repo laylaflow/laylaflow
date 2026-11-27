@@ -1,8 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import {
-  Activity, ArrowUpRight, Bot, CheckCircle2, Clock3, Database, Globe2,
+  Activity, ArrowUpRight, Bot, CheckCircle2, Clock3, Database,
   Loader2, Plug, RefreshCw, ShieldCheck, Webhook, Workflow, XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -74,7 +75,7 @@ function AreaHeading({ eyebrow, title, description, action }: {
   eyebrow: string
   title: string
   description: string
-  action?: React.ReactNode
+  action?: ReactNode
 }) {
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
@@ -225,13 +226,13 @@ export function OfficeIntegrationsWorkspace({
     setLoading(true)
     const [projectResult, credentialResult, integrationResult] = await Promise.allSettled([
       api.get<{ data: OfficeProject[] }>('/api/v1/projects?pageSize=100'),
-      api.get<{ data: { data: OfficeCredential[] } }>('/api/v1/credentials?pageSize=100'),
+      api.get<{ data: OfficeCredential[] }>('/api/v1/credentials?pageSize=100'),
       api.get<IntegrationManifest[]>('/api/v1/integrations'),
     ])
     const errors: string[] = []
     if (projectResult.status === 'fulfilled' && projectResult.value.success && projectResult.value.data) setProjects(projectResult.value.data.data || [])
     else errors.push('projects')
-    if (credentialResult.status === 'fulfilled' && credentialResult.value.success && credentialResult.value.data) setCredentials(credentialResult.value.data.data?.data || [])
+    if (credentialResult.status === 'fulfilled' && credentialResult.value.success && credentialResult.value.data) setCredentials(credentialResult.value.data.data || [])
     else errors.push('credentials')
     if (integrationResult.status === 'fulfilled' && integrationResult.value.success && integrationResult.value.data) setIntegrations(integrationResult.value.data)
     else errors.push('integration catalog')
@@ -368,7 +369,7 @@ export function OfficeEmployeesWorkspace({
     setEditorOpen(true)
   }
 
-  const saveRole = async (event: React.FormEvent<HTMLFormElement>) => {
+  const saveRole = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!canManage || saving) return
     let toolPermissions: Record<string, string>
