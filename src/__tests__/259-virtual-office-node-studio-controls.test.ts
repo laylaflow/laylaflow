@@ -37,7 +37,7 @@ describe('Virtual Office Node Studio configuration and safe execution', () => {
     expect(runtime).toContain('OFFICE_CLASSIFIER_LABEL_INVALID')
     expect(runtime).toContain('OFFICE_CLASSIFIER_OUTPUT_INVALID')
     expect(runtime).toContain('const branchPort')
-    expect(runtime).toContain('officeOutputPorts(node)')
+    expect(runtime).toContain('function officeOutputPorts(node: OfficeNode)')
     expect(studio).toContain('Add allowed label')
     expect(studio).toContain('id={route.id}')
   })
