@@ -15,6 +15,7 @@ import { ApprovalDeskBanner } from './approval-desk-banner'
 import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
 import { OfficeIsometricFloor } from './office-isometric-floor'
+import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workflow-studio'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
@@ -58,8 +59,6 @@ type AgentTaskBoard = {
   summary: { total: number; todo: number; inProgress: number; done: number; blocked: number }
 }
 
-type OfficeWorkflowSummary = { id: string; name: string; description: string; version: number; status: 'draft' | 'active' | 'archived'; definition: { nodes: Array<{ id: string; type: string; label: string }>; edges: Array<{ id: string; source: string; target: string }> }; updated_at: string }
-
 type AgentRunHistoryAction = {
   id: string; tool_name: string; integration_id: string; operation: string
   status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null
@@ -83,6 +82,7 @@ export default function VirtualOfficePage() {
   const [officeWorkflowName, setOfficeWorkflowName] = useState('')
   const [officeWorkflowSaving, setOfficeWorkflowSaving] = useState(false)
   const [officeWorkflowError, setOfficeWorkflowError] = useState<string | null>(null)
+  const [selectedOfficeWorkflowId, setSelectedOfficeWorkflowId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<string | null>(null)
   const [agentRunning, setAgentRunning] = useState(false)
@@ -93,6 +93,7 @@ export default function VirtualOfficePage() {
   const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
   const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
+  const selectedOfficeWorkflow = selectedOfficeWorkflowId ? officeWorkflows.find(item => item.id === selectedOfficeWorkflowId) ?? null : null
 
   // A remote delete or a completed agent disappearing from the office must
   // not leave a dead inspector selection that can unexpectedly reopen later.
@@ -165,6 +166,7 @@ export default function VirtualOfficePage() {
       })
       if (!result.success || !result.data) throw new Error(result.success ? 'Office workflow was not returned' : result.error)
       setOfficeWorkflows(current => [result.data!, ...current.filter(item => item.id !== result.data!.id)])
+      setSelectedOfficeWorkflowId(result.data.id)
       setOfficeWorkflowName('')
       toast.success('Office workflow created')
     } catch (error) {
@@ -587,12 +589,18 @@ export default function VirtualOfficePage() {
           </form>
           {officeWorkflowError && <p role="alert" className="mt-3 text-xs text-rose-300">{officeWorkflowError}</p>}
           {officeWorkflowsLoading ? <p className="mt-4 text-xs text-slate-400">Loading office workflows…</p> : officeWorkflows.length === 0 ? <p className="mt-4 rounded-lg border border-dashed border-white/10 p-5 text-center text-xs text-slate-500">No office workflows yet. Create one to start building the office's independent automation library.</p> :
-            <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{officeWorkflows.map(workflow => <article key={workflow.id} className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
+            <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{officeWorkflows.map(workflow => <button key={workflow.id} type="button" onClick={() => setSelectedOfficeWorkflowId(workflow.id)} aria-pressed={selectedOfficeWorkflowId === workflow.id} className={`rounded-xl border p-3 text-left transition ${selectedOfficeWorkflowId === workflow.id ? 'border-violet-300/50 bg-violet-300/10' : 'border-white/10 bg-slate-950/60 hover:border-white/20'}`}>
               <div className="flex items-start justify-between gap-2"><h3 className="text-xs font-semibold text-white">{workflow.name}</h3><span className="rounded-md bg-white/5 px-2 py-1 text-[9px] capitalize text-slate-400">{workflow.status}</span></div>
               <p className="mt-2 text-[10px] text-slate-400">Version {workflow.version} · {workflow.definition.nodes.length} nodes · {workflow.definition.edges.length} connections</p>
               <p className="mt-1 text-[9px] text-slate-500">Updated {new Date(workflow.updated_at).toLocaleString()}</p>
-            </article>)}</div>}
+              <span className="mt-3 inline-block text-[10px] font-semibold text-violet-300">Open Office Node Studio →</span>
+            </button>)}</div>}
         </section>
+        {selectedOfficeWorkflow && <OfficeWorkflowStudio
+          workflow={selectedOfficeWorkflow}
+          onUpdated={updated => setOfficeWorkflows(current => current.map(item => item.id === updated.id ? updated : item))}
+          onClose={() => setSelectedOfficeWorkflowId(null)}
+        />}
         <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
         <OfficeActivityFeed />
       </main>
