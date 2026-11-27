@@ -606,7 +606,8 @@ async function executeHttpNode(config: Record<string, unknown>, context: Record<
   }
   if (config.headers !== undefined && !isRecord(config.headers)) throw new OfficeRuntimeError('HTTP_HEADERS_INVALID', 'HTTP headers must be an object')
   for (const [name, rawValue] of Object.entries((config.headers || {}) as Record<string, unknown>)) {
-    if (/^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|auth-token|access-token)$/i.test(name)) {
+    const normalizedHeaderName = name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/_/g, '-')
+    if (/(^|-)(authorization|proxy-authorization|cookie|set-cookie|api-key|api-token|auth-token|access-token|refresh-token|client-secret|secret|password|token)(-|$)/.test(normalizedHeaderName)) {
       throw new OfficeRuntimeError('HTTP_CREDENTIALS_UNSUPPORTED', 'Store authentication in an office credential connection; plaintext secret headers are not accepted')
     }
     if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,80}$/.test(name) || typeof rawValue !== 'string' || rawValue.length > 2000) {
