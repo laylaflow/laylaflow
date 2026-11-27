@@ -53,7 +53,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
       },
       {
         type: 'integration_action', editor: 'integration', label: 'App Action', description: 'Call any connected app (Shopify, Linear, Jira, Dropbox, QuickBooks, ...). Pick the app and operation, then connect a credential.', icon: 'Puzzle', color: '#6366f1',
-        defaultData: { label: 'App Action', integration: '', operation: '', credentialId: '', input: {} }, inputs: [], outputs: ['data'],
+        defaultData: { label: 'App Action', integration: '', operation: '', credentialId: '', input: {}, safePacing: false, dailyCap: 25 }, inputs: [], outputs: ['data'],
       },
       {
         type: 'spreadsheet', editor: 'advanced', label: 'Spreadsheet (Google Sheets)', description: 'Read rows from, or append rows to, a Google Sheet. Appending writes data: put a Human Approval step before it when the rows matter', icon: 'Table2', color: '#16a34a',

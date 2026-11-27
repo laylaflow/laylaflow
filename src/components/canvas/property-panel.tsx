@@ -1707,6 +1707,9 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
 const WRITE_PREFIXES = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_']
 const isWriteOp = (op: string) => WRITE_PREFIXES.some(p => op.startsWith(p))
 
+const SOCIAL_PACING_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'])
+const SOCIAL_PACING_OPERATIONS = new Set(['create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video', 'publish_media', 'publish_media_container', 'reply_to_comment', 'create_comment', 'post_comment', 'send_reply', 'publish'])
+
 function normalizeInputs(inputs: unknown): Array<{ name: string; type: string; label: string; required?: boolean; options?: string[]; placeholder?: string; description?: string }> {
   if (Array.isArray(inputs)) return inputs.map(f => ({ name: String(f.name || ''), type: String(f.type || 'string'), label: String(f.label || f.name || ''), required: Boolean(f.required), options: Array.isArray(f.options) ? f.options : undefined, placeholder: f.placeholder ? String(f.placeholder) : undefined, description: f.description ? String(f.description) : undefined }))
   if (inputs && typeof inputs === 'object') return Object.entries(inputs as Record<string, string>).map(([name, type]) => ({ name, type, label: name, required: false }))
@@ -1743,6 +1746,7 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
   const opDef = operations.find(op => op.key === selectedOperation)
   const opInputs = normalizeInputs(opDef?.inputs)
   const opIsWrite = isWriteOp(selectedOperation)
+  const socialPacingEligible = SOCIAL_PACING_PLATFORMS.has(selectedIntegration) && SOCIAL_PACING_OPERATIONS.has(selectedOperation.toLowerCase())
   const missing = selectedOperation ? missingRequiredInputs(opInputs, data.input) : []
   const unavailable = Boolean(opDef) && opDef?.runtimeAvailable === false
 
@@ -1832,6 +1836,22 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
           {missing.includes(field.name) && <p role="alert" className="mt-0.5 text-[10px] text-rose-600">{field.label} is required.</p>}
         </FieldWrapper>
       ))}
+
+      {socialPacingEligible && (
+        <div className="space-y-2 rounded-md border border-slate-200 p-2.5" data-testid="social-safe-pacing">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs text-slate-600">Safe Pacing</Label>
+            <Switch checked={data.safePacing === true} onCheckedChange={enabled => update({ safePacing: enabled })} aria-label="Safe Pacing" />
+          </div>
+          {data.safePacing === true && (
+            <>
+              <Label className="text-xs text-slate-500">Daily cap per account</Label>
+              <Input type="number" min={1} max={200} step={1} value={String(data.dailyCap ?? 25)} onChange={e => update({ dailyCap: e.target.value === '' ? '' : Number(e.target.value) })} className="h-8 text-xs" data-testid="social-safe-pacing-cap" />
+              <p className="text-[10px] text-slate-500">LaylaFlow waits 2–7 minutes before publishing and enforces this UTC daily limit. If the cap is already reached, the workflow waits for the next daily reset.</p>
+            </>
+          )}
+        </div>
+      )}
 
       {selectedIntegration && (
         <CredentialSelect nodeId={nodeId} data={data} label="Connection" integrationIds={[selectedIntegration]} />

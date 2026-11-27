@@ -32,6 +32,7 @@ import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
 import { emitExecutionTerminalEvent } from './event-emitter'
+import { injectSocialPacingDelays } from './social-safe-pacing'
 
 export { clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 export { executeNode, executeNodeWithSafeRetries } from './execution-node-runner'
@@ -1348,24 +1349,14 @@ export async function runWorkflowExecution(
   if (projectRecordError || !projectRecord?.org_id) throw projectRecordError || new Error('Execution project organization could not be resolved')
   const executionOrgId = String(projectRecord.org_id)
 
-  const { nodes, edges } = definition
-  const nodeById = new Map(nodes.map(node => [node.id, node] as const))
+  let nodes = definition.nodes
+  let edges = definition.edges
+  let nodeById = new Map(nodes.map(node => [node.id, node] as const))
   const adjList: Map<string, WorkflowDefinition['edges']> = new Map()
   const remainingPredecessors = new Map<string, number>()
   const activePredecessors = new Map<string, number>()
   const queued = new Set<string>()
   const completedOrSkipped = new Set<string>()
-
-  for (const node of nodes) {
-    adjList.set(node.id, [])
-    remainingPredecessors.set(node.id, 0)
-    activePredecessors.set(node.id, 0)
-  }
-
-  for (const edge of edges) {
-    adjList.get(edge.source)?.push(edge)
-    remainingPredecessors.set(edge.target, (remainingPredecessors.get(edge.target) || 0) + 1)
-  }
 
   // Resume from durable checkpoints after a worker restart. Successful and
   // skipped nodes are never executed again; their stored outputs are replayed
@@ -1403,6 +1394,26 @@ export async function runWorkflowExecution(
     context = { ...context, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
   } else if (typeof persistedDepth !== 'number' || !Number.isSafeInteger(persistedDepth) || persistedDepth < 0 || persistedDepth > 3 || persistedDepth !== inheritedSubworkflowDepth) {
     throw new Error('Persisted execution context has an invalid sub-workflow nesting depth')
+  }
+
+  // Safe Pacing inserts a deterministic durable delay node immediately before
+  // each enabled social publish action. The existing delay checkpoint releases
+  // the worker lease and resumes without replaying completed side effects.
+  const pacedDefinition = await injectSocialPacingDelays({ ...definition, nodes, edges }, projectId, context)
+  nodes = pacedDefinition.nodes
+  edges = pacedDefinition.edges
+  nodeById = new Map(nodes.map(node => [node.id, node] as const))
+  adjList.clear()
+  remainingPredecessors.clear()
+  activePredecessors.clear()
+  for (const node of nodes) {
+    adjList.set(node.id, [])
+    remainingPredecessors.set(node.id, 0)
+    activePredecessors.set(node.id, 0)
+  }
+  for (const edge of edges) {
+    adjList.get(edge.source)?.push(edge)
+    remainingPredecessors.set(edge.target, (remainingPredecessors.get(edge.target) || 0) + 1)
   }
 
   const { data: persistedNodes, error: persistedNodesError } = await supabaseAdmin

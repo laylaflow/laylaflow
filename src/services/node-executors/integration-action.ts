@@ -29,6 +29,7 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 import { isReadOperationKey, isWriteOperationKey } from '@/lib/write-operations'
 import { EphemeralMediaError, stageEphemeralMediaSource, type StagedEphemeralMedia } from '@/services/ephemeral-media'
 import { claimSocialPostLock } from '@/services/social-idempotency'
+import { reserveSocialDailyPost } from '@/services/social-safe-pacing'
 import logger from '@/lib/logger'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './types'
 
@@ -125,6 +126,7 @@ const fail = (message: string, code: string, started: number, retryable = false)
 export interface IntegrationActionDeps {
   run: typeof executeIntegrationOperation
   claimSocialPost?: typeof claimSocialPostLock
+  reserveDailyPost?: typeof reserveSocialDailyPost
 }
 
 export function createIntegrationActionExecutor(deps: IntegrationActionDeps): NodeExecutor {
@@ -232,6 +234,29 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         } catch (error) {
           const message = error instanceof Error ? error.message : 'Duplicate guard could not verify this social publish.'
           return fail(message, 'SOCIAL_IDEMPOTENCY_UNAVAILABLE', started)
+        }
+
+        if (node.data.safePacing === true) {
+          const dailyCap = Number(node.data.dailyCap ?? 25)
+          if (!Number.isInteger(dailyCap) || dailyCap < 1 || dailyCap > 200) {
+            return fail('Safe Pacing daily cap must be an integer from 1 to 200.', 'SOCIAL_SAFE_PACING_CAP_INVALID', started)
+          }
+          try {
+            const reserved = await (deps.reserveDailyPost || reserveSocialDailyPost)({
+              projectId,
+              platform: socialDraft.platform,
+              accountId: socialDraft.accountId,
+              dailyCap,
+              executionId,
+              nodeId: node.id,
+            })
+            if (!reserved) {
+              return fail('The account daily safe cap was reached before publishing. No post was sent; retry after the UTC daily reset.', 'SOCIAL_DAILY_CAP_REACHED', started)
+            }
+          } catch (error) {
+            logger.warn({ executionId, nodeId: node.id, error: error instanceof Error ? error.message : 'unknown' }, 'Social safe pacing cap could not be reserved')
+            return fail('Safe Pacing could not verify the account daily cap. Publishing was blocked.', 'SOCIAL_SAFE_PACING_UNAVAILABLE', started)
+          }
         }
       }
 
