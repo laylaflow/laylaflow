@@ -584,6 +584,22 @@ async function readResponseBounded(response: Response, limit: number): Promise<s
   return new TextDecoder().decode(bytes)
 }
 
+async function waitForOfficeHttpRetry(delayMs: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) throw new OfficeRuntimeError('HTTP_OUTCOME_UNKNOWN', 'HTTP request was interrupted before its retry')
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', onAbort)
+      reject(new OfficeRuntimeError('HTTP_OUTCOME_UNKNOWN', 'HTTP request was interrupted before its retry'))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, delayMs)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 async function executeHttpNode(config: Record<string, unknown>, context: Record<string, unknown>, signal: AbortSignal, scope: { orgId: string; runId: string }): Promise<Record<string, unknown>> {
   const urlValue = interpolate(config.url, context)
   if (typeof urlValue !== 'string' || !urlValue.trim() || urlValue.length > 2048) throw new OfficeRuntimeError('HTTP_URL_REQUIRED', 'HTTP Request node requires a URL up to 2,048 characters')
@@ -667,13 +683,41 @@ async function executeHttpNode(config: Record<string, unknown>, context: Record<
   if (!Number.isInteger(configuredTimeout) || configuredTimeout < 1000 || configuredTimeout > MAX_NODE_TIMEOUT_MS) {
     throw new OfficeRuntimeError('HTTP_TIMEOUT_INVALID', 'HTTP timeout must be between 1,000 and 30,000 milliseconds')
   }
+  const retryAttempts = Number(config.retryAttempts ?? 3)
+  if (!Number.isInteger(retryAttempts) || retryAttempts < 1 || retryAttempts > 4) {
+    throw new OfficeRuntimeError('HTTP_RETRY_ATTEMPTS_INVALID', 'HTTP retry attempts must be between 1 and 4')
+  }
+  // Automatic retries are enabled only for idempotent GET requests. Side-effecting
+  // methods are never replayed after a provider may have accepted the request.
+  const maxAttempts = method === 'GET' ? retryAttempts : 1
   const controller = new AbortController()
   const abort = () => controller.abort(signal.reason)
   if (signal.aborted) abort()
   else signal.addEventListener('abort', abort, { once: true })
   const timer = setTimeout(() => controller.abort(new Error('HTTP node timeout')), configuredTimeout)
   try {
-    const response = await safeFetch(urlValue, { method, headers, body, signal: controller.signal, redirect: 'manual' }, { allowHttp: allowInsecureHttp })
+    let response: Response | null = null
+    const retryableHttpStatuses = new Set([408, 425, 429, 500, 502, 503, 504])
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      response = await safeFetch(urlValue, { method, headers, body, signal: controller.signal, redirect: 'manual' }, { allowHttp: allowInsecureHttp })
+      if (method !== 'GET' || !retryableHttpStatuses.has(response.status) || attempt === maxAttempts) break
+
+      const retryAfterHeader = response.headers.get('retry-after')
+      let retryAfterMs = 0
+      if (retryAfterHeader) {
+        const seconds = Number(retryAfterHeader)
+        retryAfterMs = Number.isFinite(seconds)
+          ? Math.max(0, seconds * 1000)
+          : Math.max(0, Date.parse(retryAfterHeader) - Date.now())
+      }
+      // Drain before retrying so response resources are released. The response is
+      // still bounded to protect the worker from a hostile upstream.
+      await readResponseBounded(response, MAX_HTTP_RESPONSE_BYTES)
+      const exponentialBackoff = Math.min(2000, 250 * (2 ** (attempt - 1)))
+      const delay = Math.min(2500, Math.max(exponentialBackoff, Math.min(retryAfterMs, 2500))) + Math.floor(Math.random() * 100)
+      await waitForOfficeHttpRetry(delay, controller.signal)
+    }
+    if (!response) throw new OfficeRuntimeError('HTTP_OUTCOME_UNKNOWN', 'HTTP request did not return a response')
     const responseText = await readResponseBounded(response, MAX_HTTP_RESPONSE_BYTES)
     if (response.status >= 300 && response.status < 400) throw new OfficeRuntimeError('HTTP_REDIRECT_BLOCKED', 'HTTP redirects are blocked; use the final HTTPS destination directly')
     let responseBody: unknown = responseText
