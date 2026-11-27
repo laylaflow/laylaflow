@@ -27,6 +27,7 @@ const handlers = createHandlers({
     if (workflow.status === 'archived') return badRequest('Archived office workflows cannot be run')
 
     const definition = workflow.definition as OfficeWorkflowSnapshot['definition']
+    if (!definition.nodes.some(node => node.type === 'manual_trigger')) return badRequest('Add a Manual Trigger node before starting this workflow manually.')
     const validation = validateOfficeWorkflowDefinition(definition)
     if (!validation.isValid) return badRequest(validation.errors.join(' '))
 
