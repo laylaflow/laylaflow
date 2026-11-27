@@ -614,12 +614,12 @@ async function executeHttpNode(config: Record<string, unknown>, context: Record<
       throw new OfficeRuntimeError('HTTP_HEADERS_INVALID', 'HTTP headers contain an invalid name or value')
     }
     const resolvedHeaderValue = String(interpolate(rawValue, context))
-    if (/[\\r\\n]/.test(resolvedHeaderValue)) {
+    if (/[\r\n]/.test(resolvedHeaderValue)) {
       throw new OfficeRuntimeError('HTTP_HEADERS_INVALID', 'HTTP header values must not contain line breaks')
     }
     headers[name] = resolvedHeaderValue
   }
-  if (Object.values(headers).some(value => /[\\r\\n]/.test(value))) {
+  if (Object.values(headers).some(value => /[\r\n]/.test(value))) {
     throw new OfficeRuntimeError('HTTP_CREDENTIAL_INVALID', 'Resolved credential headers must not contain line breaks')
   }
   let body: string | undefined
