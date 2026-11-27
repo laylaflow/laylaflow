@@ -67,6 +67,7 @@ const sqlTests = [
   'supabase/tests/0160_webhook_reservation_rpc_invoker_security.sql',
   'supabase/tests/0176_knowledge_base_tagged_retrieval.sql',
   'supabase/tests/0177_social_post_idempotency.sql',
+  'supabase/tests/0178_token_health_and_oauth_reconnect.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {
