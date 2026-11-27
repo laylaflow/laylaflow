@@ -11,6 +11,7 @@ type OfficeDeskRow = {
   position_y: number
   revision: number
   assigned_workflow_id: string | null
+  department_id: string | null
   organization_members: { id: string; user_id: string | null; email: string | null; role: string | null } | null
 }
 
@@ -30,7 +31,7 @@ const handlers = createHandlers({
 
       const { data: rows, error: desksError } = await supabaseAdmin
         .from('virtual_office_desks')
-        .select('id, member_id, position_x, position_y, revision, assigned_workflow_id, organization_members!inner(id, user_id, email, role)')
+        .select('id, member_id, position_x, position_y, revision, assigned_workflow_id, department_id, organization_members!inner(id, user_id, email, role)')
         .eq('office_id', office.id)
         .eq('org_id', ctx.orgId)
         .eq('organization_members.status', 'active')
@@ -50,9 +51,22 @@ const handlers = createHandlers({
       const profilesByUser = new Map<string, OfficeProfileRow>()
       for (const profile of profiles) profilesByUser.set(profile.id, profile)
 
+      const { data: rawDepartments, error: departmentsError } = await supabaseAdmin.from('virtual_office_departments')
+        .select('id,name,description,color,sort_order,status')
+        .eq('org_id', ctx.orgId)
+        .order('sort_order', { ascending: true })
+        .order('name', { ascending: true })
+        .limit(100)
+      if (departmentsError) throw departmentsError
+      const departmentById = new Map((rawDepartments || []).map(item => [String(item.id), {
+        id: String(item.id), name: String(item.name), description: String(item.description || ''),
+        color: String(item.color), sortOrder: Number(item.sort_order), status: String(item.status),
+      }]))
+
       const desks = typedRows.map(row => {
         const member = row.organization_members
         const profile = profilesByUser.get(String(member?.user_id || ''))
+        const department = row.department_id ? departmentById.get(String(row.department_id)) : undefined
         return {
           id: String(row.id),
           memberId: String(row.member_id),
@@ -63,6 +77,9 @@ const handlers = createHandlers({
           positionY: Number(row.position_y),
           revision: Number(row.revision),
           assignedWorkflowId: row.assigned_workflow_id ? String(row.assigned_workflow_id) : null,
+          departmentId: department?.id || null,
+          departmentName: department?.name || null,
+          departmentColor: department?.color || null,
         }
       })
 
@@ -70,9 +87,12 @@ const handlers = createHandlers({
       // active AI agent runs on the same grid.
       // A failed agent-desk read must not look like "no agents": flag it so the page can say so.
       let agentDesksUnavailable = false
-      const agentDesks = await listAgentDesks(ctx.orgId, office.id, () => { agentDesksUnavailable = true })
+      const agentDesks = (await listAgentDesks(ctx.orgId, office.id, () => { agentDesksUnavailable = true })).map(desk => {
+        const department = desk.departmentId ? departmentById.get(desk.departmentId) : undefined
+        return { ...desk, departmentName: department?.name || null, departmentColor: department?.color || null }
+      })
 
-      return ok({ office, desks, agentDesks, agentDesksUnavailable })
+      return ok({ office, desks, departments: [...departmentById.values()], agentDesks, agentDesksUnavailable })
     } catch (error) {
       logger.error({ error, orgId: ctx.orgId }, 'Failed to load virtual office')
       return serverError('Failed to load virtual office')
