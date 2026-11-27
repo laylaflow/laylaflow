@@ -42,6 +42,7 @@ type OfficeAgentRole = { id: string; name: string; roleType: string; status: str
 type OfficeCredential = { id: string; project_id: string; integration_id: string; name: string; auth_type: string; is_valid: boolean }
 type OfficeProject = { id: string; name: string }
 type OfficeMember = { userId: string | null; email: string; displayName: string; role: string; status: string }
+type OfficeMember = { userId: string | null; email: string; displayName: string; role: string; status: string }
 
 type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown> }
 type FlowNode = Node<FlowData, 'officeStep'>
@@ -224,6 +225,8 @@ export function OfficeWorkflowStudio({
   const [officeProjectsError, setOfficeProjectsError] = useState<string | null>(null)
   const [officeMembers, setOfficeMembers] = useState<OfficeMember[]>([])
   const [officeMembersError, setOfficeMembersError] = useState<string | null>(null)
+  const [officeMembers, setOfficeMembers] = useState<OfficeMember[]>([])
+  const [officeMembersError, setOfficeMembersError] = useState<string | null>(null)
   const [agentRoles, setAgentRoles] = useState<OfficeAgentRole[]>([])
   const [agentRolesError, setAgentRolesError] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
@@ -338,6 +341,19 @@ export function OfficeWorkflowStudio({
       setOfficeProjectsError(null)
     }).catch(error => {
       if (active) setOfficeProjectsError(error instanceof Error ? error.message : 'Could not load projects')
+    })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void api.get<{ data: OfficeMember[] }>('/api/v1/organizations/members?pageSize=100').then(result => {
+      if (!active) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No organization members returned' : result.error)
+      setOfficeMembers((result.data.data || []).filter(member => member.userId && member.status === 'active'))
+      setOfficeMembersError(null)
+    }).catch(error => {
+      if (active) setOfficeMembersError(error instanceof Error ? error.message : 'Could not load organization members')
     })
     return () => { active = false }
   }, [])
@@ -680,7 +696,7 @@ export function OfficeWorkflowStudio({
                 <label className="block text-[9px] text-slate-400">Node label</label>
                 <input value={selectedNode.data.label} readOnly={!canManage} onChange={event => setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} maxLength={120} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/>
                 <p className="text-[9px] text-slate-500">{selectedNode.data.officeType.replaceAll('_',' ')} · {selectedNode.id}</p>
-                {(selectedNode.data.officeType === 'http_request' || selectedNode.data.officeType === 'email') && <div className="space-y-1">
+                {selectedNode.data.officeType === 'http_request' && <div className="space-y-1">
                   <label htmlFor="office-http-credential" className="block pt-1 text-[9px] text-slate-400">Saved API credential</label>
                   <select id="office-http-credential" disabled={!canManage} value={typeof selectedNode.data.config.credentialId === 'string' ? selectedNode.data.config.credentialId : ''} onChange={event => {
                     const credential = officeCredentials.find(item => item.id === event.target.value)
