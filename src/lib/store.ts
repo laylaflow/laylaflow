@@ -174,6 +174,11 @@ function mapCredentialRow(c: Record<string, unknown>): Credential {
     lastTestedAt: c.last_tested_at as string | null,
     lastError: c.last_error as string | null,
     createdAt: c.created_at as string,
+    tokenExpiresAt: c.token_expires_at as string | null,
+    expiryAlertSent7d: Boolean(c.expiry_alert_sent_7d),
+    expiryAlertSent24h: Boolean(c.expiry_alert_sent_24h),
+    lastTokenRefreshAt: c.last_token_refresh_at as string | null,
+    tokenRefreshError: c.token_refresh_error as string | null,
   }
 }
 
