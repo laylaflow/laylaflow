@@ -248,11 +248,18 @@ export function OfficeWorkflowStudio({
   }
 
   const refreshApprovals = useCallback(async () => {
+    if (!canManage) {
+      setApprovals([])
+      return
+    }
     try {
-      const result = await api.get<{ items: Approval[] }>('/api/v1/virtual-office/approvals')
-      if (result.success && result.data) setApprovals(result.data.items.filter(item => runs.some(run => run.id === item.run_id)))
-    } catch { /* members without approval permission do not see approval items */ }
-  }, [runs])
+      const result = await api.get<{ items: Approval[] }>(`/api/v1/virtual-office/approvals?workflowId=${encodeURIComponent(workflow.id)}`)
+      if (!result.success || !result.data) throw new Error(result.success ? 'No office approvals returned' : result.error)
+      setApprovals(result.data.items)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not load office approvals')
+    }
+  }, [canManage, workflow.id])
 
   useEffect(() => {
     let active = true
