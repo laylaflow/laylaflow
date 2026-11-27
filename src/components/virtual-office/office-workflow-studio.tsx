@@ -22,6 +22,7 @@ export type OfficeWorkflowSummary = {
   definition: OfficeDefinition
   updated_at: string
 }
+type OfficeNotification = { id: string; title: string; message: string; severity: 'info' | 'success' | 'warning' | 'error'; run_id: string; created_at: string }
 type OfficeRun = {
   id: string; status: string; trigger_type: string; error_code: string | null
   error_message: string | null; created_at: string; finished_at: string | null; attempt: number
@@ -146,6 +147,8 @@ export function OfficeWorkflowStudio({
   const [busy, setBusy] = useState<'save' | 'publish' | 'run' | 'webhook' | null>(null)
   const [runPayload, setRunPayload] = useState('{}')
   const [runs, setRuns] = useState<OfficeRun[]>([])
+  const [officeNotifications, setOfficeNotifications] = useState<OfficeNotification[]>([])
+  const [officeNotificationsError, setOfficeNotificationsError] = useState<string | null>(null)
   const [runsError, setRunsError] = useState<string | null>(null)
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [webhookName, setWebhookName] = useState('Office webhook')
@@ -192,6 +195,18 @@ export function OfficeWorkflowStudio({
       setRunsError(error instanceof Error ? error.message : 'Could not load office run history')
     }
   }, [workflow.id])
+
+  const refreshOfficeNotifications = useCallback(async () => {
+    if (!canManage) return
+    try {
+      const result = await api.get<{ items: OfficeNotification[] }>(`/api/v1/virtual-office/notifications?workflowId=${encodeURIComponent(workflow.id)}&limit=20`)
+      if (!result.success || !result.data) throw new Error(result.success ? 'No office notifications returned' : result.error)
+      setOfficeNotifications(result.data.items)
+      setOfficeNotificationsError(null)
+    } catch (error) {
+      setOfficeNotificationsError(error instanceof Error ? error.message : 'Could not load office notifications')
+    }
+  }, [canManage, workflow.id])
 
   const refreshWebhooks = useCallback(async () => {
     try {
@@ -265,9 +280,14 @@ export function OfficeWorkflowStudio({
   useEffect(() => {
     void refreshRuns()
     void refreshWebhooks()
-    const timer = window.setInterval(() => { void refreshRuns(); void refreshWebhooks() }, 5000)
+    void refreshOfficeNotifications()
+    const timer = window.setInterval(() => {
+      void refreshRuns()
+      void refreshWebhooks()
+      void refreshOfficeNotifications()
+    }, 5000)
     return () => window.clearInterval(timer)
-  }, [refreshRuns, refreshWebhooks])
+  }, [refreshRuns, refreshWebhooks, refreshOfficeNotifications])
 
   useEffect(() => { void refreshApprovals() }, [refreshApprovals])
 
@@ -626,6 +646,17 @@ export function OfficeWorkflowStudio({
             <p className="mt-1 text-[9px] text-slate-500">JSON object passed to the manual trigger and available to downstream nodes as {'{{trigger}}'}.</p>
           </div>
 
+          {canManage && <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-amber-200"><Activity className="h-3.5 w-3.5"/>Office notifications</div><button type="button" onClick={() => void refreshOfficeNotifications()} className="text-[9px] text-violet-300">Refresh</button></div>
+            {officeNotificationsError && <p role="status" className="mb-2 text-[9px] text-rose-300">{officeNotificationsError}</p>}
+            {officeNotifications.length === 0 ? <p className="text-[9px] text-slate-500">No office notifications recorded for this workflow.</p> : <div className="max-h-52 space-y-1.5 overflow-y-auto">
+              {officeNotifications.map(notification => <article key={notification.id} className="rounded-lg border border-white/5 bg-white/[.03] p-2">
+                <div className="flex items-center justify-between gap-2"><span className="min-w-0 flex-1 truncate text-[10px] font-semibold text-slate-200">{notification.title}</span><span className={notification.severity === 'error' ? 'text-[8px] text-rose-300' : notification.severity === 'warning' ? 'text-[8px] text-amber-300' : notification.severity === 'success' ? 'text-[8px] text-emerald-300' : 'text-[8px] text-cyan-300'}>{notification.severity}</span></div>
+                {notification.message && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-400">{notification.message}</p>}
+                <p className="mt-1 text-[8px] text-slate-600">{new Date(notification.created_at).toLocaleString()} · {notification.run_id.slice(0, 14)}</p>
+              </article>)}
+            </div>}
+          </div>}
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-200"><Activity className="h-3.5 w-3.5"/>Execution history</div><button type="button" onClick={() => void refreshRuns()} className="text-[9px] text-violet-300">Refresh</button></div>
             {runsError && <p role="status" className="mb-2 text-[9px] text-rose-300">{runsError}</p>}
