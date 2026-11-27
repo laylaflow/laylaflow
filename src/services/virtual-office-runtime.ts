@@ -71,7 +71,10 @@ type OfficeLease = {
 
 const QUEUE = 'virtual-office-executions'
 const WORKER_ID = `office-worker-${process.pid}-${crypto.randomUUID().slice(0, 8)}`
-const LEASE_SECONDS = 60
+// Keep the database lease shorter than BullMQ's default 30s stalled-job lock.
+// A redelivered job can then reclaim an expired DB lease instead of being
+// acknowledged as a duplicate while the previous lease is still live.
+const LEASE_SECONDS = 20
 const MAX_TRIGGER_BYTES = 256 * 1024
 const MAX_RESULT_BYTES = 128 * 1024
 const MAX_HTTP_RESPONSE_BYTES = 96 * 1024
