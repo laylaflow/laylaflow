@@ -7,7 +7,7 @@
  * own copy / paste / delete code and one Undo restores any of them.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Copy, CopyPlus, Pencil, SquarePen, Trash2, Unlink } from 'lucide-react'
+import { Copy, CopyPlus, Pencil, SquarePen, StickyNote, Trash2, Unlink } from 'lucide-react'
 import { clampMenuPosition } from '@/lib/canvas-context-menu'
 
 export type CanvasContextMenuState =
@@ -21,13 +21,14 @@ export interface CanvasContextMenuProps {
   onRename: (nodeId: string, label: string) => void
   onDuplicate: (nodeId: string) => void
   onCopy: (nodeId: string) => void
+  onAddNote: (nodeId: string) => void
   onDeleteNode: (nodeId: string) => void
   onDeleteEdge: (edgeId: string) => void
 }
 
 const ITEM = 'flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none'
 
-export function CanvasContextMenu({ menu, onClose, onEdit, onRename, onDuplicate, onCopy, onDeleteNode, onDeleteEdge }: CanvasContextMenuProps) {
+export function CanvasContextMenu({ menu, onClose, onEdit, onRename, onDuplicate, onCopy, onAddNote, onDeleteNode, onDeleteEdge }: CanvasContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -96,6 +97,7 @@ export function CanvasContextMenu({ menu, onClose, onEdit, onRename, onDuplicate
           <div className="my-1 h-px bg-slate-100" />
           <button type="button" role="menuitem" data-testid="context-duplicate" className={ITEM} onClick={run(() => onDuplicate(menu.id))}><CopyPlus className="h-3.5 w-3.5" />Duplicate</button>
           <button type="button" role="menuitem" data-testid="context-copy" className={ITEM} onClick={run(() => onCopy(menu.id))}><Copy className="h-3.5 w-3.5" />Copy</button>
+          <button type="button" role="menuitem" data-testid="context-add-note" className={ITEM} onClick={run(() => onAddNote(menu.id))}><StickyNote className="h-3.5 w-3.5" />Add note</button>
           <div className="my-1 h-px bg-slate-100" />
           <button type="button" role="menuitem" data-testid="context-delete" className={`${ITEM} text-red-600 hover:bg-red-50`} onClick={run(() => onDeleteNode(menu.id))}><Trash2 className="h-3.5 w-3.5" />Delete</button>
         </>

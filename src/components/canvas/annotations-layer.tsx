@@ -47,6 +47,19 @@ export function useAnnotationActions() {
     })
   }, [centre])
 
+  /** A note beside one step (right-click → Add note), in the nearest free spot to its right. */
+  const addNoteNextTo = useCallback((nodeId: string) => {
+    const list = annotationsOf(useAppStore.getState().workflowDefinition)
+    if (list.length >= MAX_ANNOTATIONS) { toast.error(`A workflow can hold up to ${MAX_ANNOTATIONS} notes and groups`); return }
+    const target = getNodes().find(node => node.id === nodeId)
+    if (!target) return
+    const start = { x: target.position.x + (target.measured?.width ?? 180) + 40, y: target.position.y }
+    commit(def => {
+      const obstacles = [...def.nodes, ...annotationsOf(def).filter(a => a.kind === 'note').map(a => ({ position: { x: a.x, y: a.y } }))]
+      return addAnnotation(def, makeNote(findFreeNodePosition(obstacles, start), annotationsOf(def)))
+    })
+  }, [getNodes])
+
   /** Wrap the selected steps in a frame, or drop an empty frame in the middle of the view. */
   const addGroup = useCallback(() => {
     const list = annotationsOf(useAppStore.getState().workflowDefinition)
@@ -58,7 +71,7 @@ export function useAnnotationActions() {
     commit(def => addAnnotation(def, makeFrame(around ?? { x: at.x - 190, y: at.y - 130, width: 380, height: 260 }, annotationsOf(def))))
   }, [centre, getNodes])
 
-  return { addNote, addGroup }
+  return { addNote, addGroup, addNoteNextTo }
 }
 
 type Gesture = { mode: 'move' | 'resize'; startX: number; startY: number; dx: number; dy: number; members: string[]; base: Record<string, { x: number; y: number }> }

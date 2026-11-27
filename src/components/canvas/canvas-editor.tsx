@@ -957,7 +957,7 @@ function CanvasArea() {
     useAppStore.getState().updateNodeData(nodeId, { label })
   }, [])
 
-  const { addNote, addGroup } = useAnnotationActions()
+  const { addNote, addGroup, addNoteNextTo } = useAnnotationActions()
   const [snippetsOpen, setSnippetsOpen] = useState(false)
 
   const layout = useCallback(() => {
@@ -1377,6 +1377,7 @@ function CanvasArea() {
         onRename={renameNode}
         onDuplicate={duplicateNode}
         onCopy={nodeId => copyNodeIds([nodeId])}
+        onAddNote={addNoteNextTo}
         onDeleteNode={nodeId => {
           removeNode(nodeId)
           toast.success('Step deleted', { action: { label: 'Undo', onClick: undo } })

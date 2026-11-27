@@ -16,7 +16,7 @@ describe('canvas right-click menu', () => {
 
   it('offers the step and connection actions', () => {
     const menu = read('src/components/canvas/canvas-context-menu.tsx')
-    for (const id of ['context-edit', 'context-rename', 'context-duplicate', 'context-copy', 'context-delete', 'context-delete-edge']) expect(menu).toContain(`data-testid="${id}"`)
+    for (const id of ['context-edit', 'context-rename', 'context-duplicate', 'context-copy', 'context-add-note', 'context-delete', 'context-delete-edge']) expect(menu).toContain(`data-testid="${id}"`)
     expect(menu).toContain("event.key === 'Escape'")
   })
 
@@ -26,6 +26,7 @@ describe('canvas right-click menu', () => {
     expect(canvas).toContain('onEdgeContextMenu={onEdgeContextMenu}')
     expect(canvas).toContain('<CanvasContextMenu')
     expect(canvas).toContain('copyNodeIds([nodeId])')
+    expect(canvas).toContain('onAddNote={addNoteNextTo}')
     // Delete offers Undo, and the toolbar Copy still copies the selection.
     expect(canvas).toContain("toast.success('Step deleted', { action: { label: 'Undo', onClick: undo } })")
     expect(canvas).toContain('copyNodeIds(nodes.filter(node => node.selected).map(node => node.id))')
