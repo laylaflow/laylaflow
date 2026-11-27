@@ -36,10 +36,10 @@ const handlers = createHandlers({
     if (!validation.isValid) return badRequest(validation.errors.join(' '))
 
     const roleIds = [...new Set(definition.nodes
-      .filter(node => node.type === 'ai_agent')
+      .filter(node => ['ai_agent', 'ai_assistant', 'classifier'].includes(node.type))
       .map(node => typeof node.config?.roleId === 'string' ? node.config.roleId.trim() : '')
       .filter(Boolean))]
-    if (definition.nodes.some(node => node.type === 'ai_agent' && !roleIds.includes(String(node.config?.roleId || '')))) {
+    if (definition.nodes.some(node => ['ai_agent', 'ai_assistant', 'classifier'].includes(node.type) && !roleIds.includes(String(node.config?.roleId || '')))) {
       return badRequest('Every AI Employee node must select an active Office Agent role.')
     }
     if (roleIds.length > 0) {
