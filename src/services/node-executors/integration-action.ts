@@ -98,7 +98,7 @@ function buildSocialPostDraft(
   return { platform, accountId, caption, mediaUrl, mediaIdentity }
 }
 
-function duplicateSkipResult(contentHash: string, started: number, executionId: string, nodeId: string): NodeExecutorResult {
+function duplicateSkipResult(contentHash: string, started: number, executionId: string, nodeId: string): NodeExecutorOutput {
   const reason = 'Skipped: Duplicate content detected'
   logger.info({ executionId, nodeId, contentHash }, reason)
   return { output: { duplicateGuard: { skipped: true, reason, contentHash } }, durationMs: Date.now() - started }
@@ -194,6 +194,17 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         return fail(message, code, started)
       }
 
+
+      // Check required input fields from the manifest.
+      for ( const field of opDef.inputs) {
+        if (field.required) {
+          const value = opInput[field.name]
+          if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
+            return fail(`Missing required input: ${field.label}`, 'INTEGRATION_ACTION_MISSING_INPUT', started)
+          }
+        }
+      }
+
       const platform = normalizeSocialPlatform(integration)
       const isSocialPlatform = SOCIAL_PLATFORMS.has(integration) || SOCIAL_PLATFORMS.has(platform)
       const normalizedOperation = operation.toLowerCase()
@@ -225,16 +236,6 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       const containerDraft = isSocialPlatform && normalizedOperation === 'create_media_container'
         ? buildSocialPostDraft(platform, credentialId, opInput, stagedMedia)
         : undefined
-
-      // Check required input fields from the manifest.
-      for ( const field of opDef.inputs) {
-        if (field.required) {
-          const value = opInput[field.name]
-          if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
-            return fail(`Missing required input: ${field.label}`, 'INTEGRATION_ACTION_MISSING_INPUT', started)
-          }
-        }
-      }
 
       const scope = { projectId, integrationId: integration, requireValid: true, orgId }
       const result = await deps.run(credentialId, operation, opInput, signal, scope)
