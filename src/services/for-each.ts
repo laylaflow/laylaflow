@@ -20,7 +20,7 @@ export const FOR_EACH_HARD_MAX = 200
 /** AI steps spend tokens on every item, so their list is capped lower. */
 export const FOR_EACH_AI_DEFAULT_MAX = 20
 export const FOR_EACH_AI_HARD_MAX = 50
-export const FOR_EACH_AI_TYPES: ReadonlySet<string> = new Set(['openai_completion', 'ai_agent', 'rag_query'])
+export const FOR_EACH_AI_TYPES: ReadonlySet<string> = new Set(['openai_completion', 'ai_agent', 'rag_query', 'format_social'])
 
 export function forEachLimits(nodeType?: string): { defaultMax: number; hardMax: number } {
   return nodeType && FOR_EACH_AI_TYPES.has(nodeType)
