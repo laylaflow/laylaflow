@@ -68,4 +68,21 @@ describe('Virtual Office exact Event Trigger binding', () => {
     expect(runtime).not.toContain(".catch(error => {\n      logger.error({ runId, error }, 'Virtual Office execution heartbeat failed')")
   })
 
+  it('requires one selected Manual Trigger from the studio through the API and worker', () => {
+    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const dispatch = studio.slice(studio.indexOf('const runWorkflow'), studio.indexOf('const createWebhook'))
+    expect(studio).toContain('const manualTriggerNodes = useMemo')
+    expect(studio).toContain('id="office-manual-trigger-node"')
+    expect(dispatch).toContain('const manualNode = manualTriggerNodes.find(node => node.id === manualNodeId)')
+    expect(dispatch).toContain('triggerNodeId: manualNode.id')
+
+    const route = read('src/app/api/v1/virtual-office/workflows/[workflowId]/run/route.ts')
+    expect(route).toContain("const triggerNodeId = typeof requestBody.triggerNodeId === 'string'")
+    expect(route).toContain("node.id === triggerNodeId && node.type === 'manual_trigger'")
+    expect(route).toContain('_officeTrigger: { nodeId: triggerNodeId }')
+
+    const runtime = read('src/services/virtual-office-runtime.ts')
+    expect(runtime).toContain("row.trigger_type === 'manual' && (triggerNodeId ? triggerNodeId === node.id : node.id === legacyManualTriggerId)")
+  })
+
 })
