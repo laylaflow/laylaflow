@@ -63,7 +63,7 @@ describe('disabled steps', () => {
     expect(nodes).toContain('data-testid="node-disabled-mark"')
     expect(nodes).toContain('isStepDisabled(')
     const canvas = readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
-    expect(canvas).toContain('canDisable: canDisableStep(nodeType)')
+    expect(canvas).toContain('canDisableStep(nodeType)')
     expect(canvas).toContain('updateNodeData(nodeId, { disabled })')
   })
 })

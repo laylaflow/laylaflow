@@ -56,7 +56,7 @@ import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
 import { InlineNodeEditor } from './inline-node-editor'
-import { canDisableStep, isStepDisabled } from '@/lib/disabled-steps'
+import { canDisableStep, isStepDisabled, nextDisabledState, setStepsDisabled } from '@/lib/disabled-steps'
 import { CanvasContextMenu, type CanvasContextMenuState } from './canvas-context-menu'
 import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { NextNodeSuggestions } from './next-node-suggestions'
@@ -986,10 +986,18 @@ function CanvasArea() {
       else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
       else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
       else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); void pasteSelection() }
+      else if (!mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
+        // D turns the selected steps off or on, as in n8n. Steps that can never be disabled are ignored.
+        const state = nextDisabledState(getNodes().filter(node => node.selected).map(node => ({ id: node.id, type: String(node.type ?? ''), data: node.data })))
+        if (!state) return
+        event.preventDefault()
+        useAppStore.getState().applyWorkflowDraft(setStepsDisabled(useAppStore.getState().workflowDefinition, state.ids, state.disabled))
+        toast.success(state.disabled ? 'Disabled. Press D to enable.' : 'Enabled', { action: { label: 'Undo', onClick: undo } })
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [undo, redo, copySelection, pasteSelection])
+  }, [undo, redo, copySelection, pasteSelection, getNodes])
 
   // Sync from store → React Flow (when nodes/edges change externally)
   // Keep React Flow's own per-node state (selection, measured size) across
@@ -1033,11 +1041,20 @@ function CanvasArea() {
   // actions and the properties panel always refer to the same step.
   const onNodeContextMenu = useCallback((event: React.MouseEvent, node: Node) => {
     event.preventDefault()
-    setNodes(existing => existing.map(item => (item.selected === (item.id === node.id) ? item : { ...item, selected: item.id === node.id })))
-    setSelectedNode(node.id)
+    // Right-clicking a step that is part of a multi-selection keeps the selection and acts on all of it.
+    const inSelection = Boolean(node.selected) && getNodes().filter(item => item.selected).length > 1
+    if (!inSelection) setNodes(existing => existing.map(item => (item.selected === (item.id === node.id) ? item : { ...item, selected: item.id === node.id })))
+    if (!inSelection) setSelectedNode(node.id)
+    const picked = inSelection ? getNodes().filter(item => item.selected) : [node]
+    const asStep = (item: Node) => ({ id: item.id, type: String(item.type ?? ''), data: item.data })
+    const state = nextDisabledState(picked.map(asStep))
     const nodeType = String(node.type ?? '')
-    setContextMenu({ kind: 'node', id: node.id, label: String((node.data as { label?: unknown } | undefined)?.label ?? ''), x: event.clientX, y: event.clientY, canDisable: canDisableStep(nodeType), disabled: isStepDisabled({ type: nodeType, data: node.data as Record<string, unknown> }) })
-  }, [setNodes, setSelectedNode])
+    setContextMenu({
+      kind: 'node', id: node.id, ids: picked.map(item => item.id), label: String((node.data as { label?: unknown } | undefined)?.label ?? ''), x: event.clientX, y: event.clientY,
+      canDisable: inSelection ? state !== null : canDisableStep(nodeType),
+      disabled: inSelection ? state !== null && !state.disabled : isStepDisabled({ type: nodeType, data: node.data as Record<string, unknown> }),
+    })
+  }, [getNodes, setNodes, setSelectedNode])
   const onEdgeContextMenu = useCallback((event: React.MouseEvent, edge: { id: string }) => {
     event.preventDefault()
     setContextMenu({ kind: 'edge', id: edge.id, x: event.clientX, y: event.clientY })
@@ -1405,6 +1422,25 @@ function CanvasArea() {
         onToggleDisabled={(nodeId, disabled) => {
           useAppStore.getState().updateNodeData(nodeId, { disabled })
           toast.success(disabled ? 'Step disabled. It is skipped when the workflow runs.' : 'Step enabled', { action: { label: 'Undo', onClick: undo } })
+        }}
+        onBulk={(action, ids) => {
+          if (action === 'copy') { copyNodeIds(ids); return }
+          if (action === 'delete') {
+            ids.forEach(id => removeNode(id))
+            toast.success(`${ids.length} steps deleted`, { action: { label: 'Undo', onClick: undo } })
+            return
+          }
+          if (action === 'duplicate') {
+            const current = useAppStore.getState().workflowDefinition
+            const cloned = instantiateCanvasClipboard(createCanvasClipboard(current, ids, useAppStore.getState().selectedWorkflowId ?? undefined))
+            useAppStore.getState().applyWorkflowDraft({ ...current, nodes: [...current.nodes, ...cloned.nodes], edges: [...current.edges, ...cloned.edges] })
+            setNodes(existing => existing.map(node => ({ ...node, selected: false })).concat(cloned.nodes.map(toFlowNode).map(node => ({ ...node, selected: true }))))
+            toast.success(`${ids.length} steps duplicated`)
+            return
+          }
+          const disabled = action === 'disable'
+          useAppStore.getState().applyWorkflowDraft(setStepsDisabled(useAppStore.getState().workflowDefinition, ids, disabled))
+          toast.success(disabled ? 'Steps disabled. They are skipped when the workflow runs.' : 'Steps enabled', { action: { label: 'Undo', onClick: undo } })
         }}
         onDeleteNode={nodeId => {
           removeNode(nodeId)

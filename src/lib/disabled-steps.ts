@@ -60,3 +60,25 @@ export function bypassDisabledSteps<T extends Pick<WorkflowDefinition, 'nodes' |
   const removed = new Set(disabledIds)
   return { ...definition, nodes: definition.nodes.filter(node => !removed.has(node.id)), edges }
 }
+
+/** What a "disable / enable" action should do to a group of steps: turn them all off unless every one that can be is already off. */
+export function nextDisabledState(nodes: Array<{ id: string; type: string; data?: unknown }>): { ids: string[]; disabled: boolean } | null {
+  const eligible = nodes.filter(node => canDisableStep(node.type))
+  if (!eligible.length) return null
+  return { ids: eligible.map(node => node.id), disabled: !eligible.every(node => isStepDisabled(node)) }
+}
+
+/** Set or clear `disabled` on the named steps in one change, so a single Undo restores them all. Steps that can never be disabled are left alone. */
+export function setStepsDisabled<T extends Pick<WorkflowDefinition, 'nodes'>>(definition: T, ids: string[], disabled: boolean): T {
+  const wanted = new Set(ids)
+  return {
+    ...definition,
+    nodes: definition.nodes.map(node => {
+      if (!wanted.has(node.id) || !canDisableStep(node.type)) return node
+      const data = { ...(node.data as Record<string, unknown> | undefined) }
+      if (disabled) data.disabled = true
+      else delete data.disabled
+      return { ...node, data } as typeof node
+    }),
+  }
+}

@@ -11,7 +11,7 @@ import { ClipboardPaste, Copy, CopyPlus, Maximize2, Pencil, Plus, Power, PowerOf
 import { clampMenuPosition } from '@/lib/canvas-context-menu'
 
 export type CanvasContextMenuState =
-  | { kind: 'node'; id: string; label: string; x: number; y: number; canDisable: boolean; disabled: boolean }
+  | { kind: 'node'; id: string; label: string; x: number; y: number; canDisable: boolean; disabled: boolean; ids: string[] }
   | { kind: 'edge'; id: string; x: number; y: number }
   | { kind: 'pane'; x: number; y: number; canPaste: boolean }
 
@@ -24,6 +24,8 @@ export interface CanvasContextMenuProps {
   onCopy: (nodeId: string) => void
   onAddNote: (nodeId: string) => void
   onToggleDisabled: (nodeId: string, disabled: boolean) => void
+  /** Right-click on one of several selected steps: act on the whole selection. */
+  onBulk: (action: 'duplicate' | 'copy' | 'delete' | 'disable' | 'enable', ids: string[]) => void
   onPaneAddStep: (at: { x: number; y: number }) => void
   onPaneAddNote: (at: { x: number; y: number }) => void
   onPanePaste: () => void
@@ -36,7 +38,7 @@ export interface CanvasContextMenuProps {
 
 const ITEM = 'flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-slate-700 hover:bg-slate-100 focus:bg-slate-100 focus:outline-none'
 
-export function CanvasContextMenu({ menu, onClose, onEdit, onRename, onDuplicate, onCopy, onAddNote, onToggleDisabled, onPaneAddStep, onPaneAddNote, onPanePaste, onPaneFitView, toFlowPosition, onDeleteNode, onDeleteEdge }: CanvasContextMenuProps) {
+export function CanvasContextMenu({ menu, onClose, onEdit, onRename, onDuplicate, onCopy, onAddNote, onToggleDisabled, onBulk, onPaneAddStep, onPaneAddNote, onPanePaste, onPaneFitView, toFlowPosition, onDeleteNode, onDeleteEdge }: CanvasContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -106,6 +108,19 @@ export function CanvasContextMenu({ menu, onClose, onEdit, onRename, onDuplicate
           />
           <p className="mt-1 text-[10px] text-slate-400">Enter to save, Esc to cancel</p>
         </form>
+      ) : menu.ids.length > 1 ? (
+        <>
+          <p className="px-2.5 py-1 text-[10px] font-medium text-slate-400" data-testid="context-multi-count">{menu.ids.length} steps selected</p>
+          <button type="button" role="menuitem" data-testid="context-multi-duplicate" className={ITEM} onClick={run(() => onBulk('duplicate', menu.ids))}><CopyPlus className="h-3.5 w-3.5" />Duplicate {menu.ids.length} steps</button>
+          <button type="button" role="menuitem" data-testid="context-multi-copy" className={ITEM} onClick={run(() => onBulk('copy', menu.ids))}><Copy className="h-3.5 w-3.5" />Copy {menu.ids.length} steps</button>
+          {menu.canDisable && (
+            <button type="button" role="menuitem" data-testid="context-multi-toggle-disabled" className={ITEM} onClick={run(() => onBulk(menu.disabled ? 'enable' : 'disable', menu.ids))}>
+              {menu.disabled ? <Power className="h-3.5 w-3.5" /> : <PowerOff className="h-3.5 w-3.5" />}{menu.disabled ? 'Enable' : 'Disable'} {menu.ids.length} steps
+            </button>
+          )}
+          <div className="my-1 h-px bg-slate-100" />
+          <button type="button" role="menuitem" data-testid="context-multi-delete" className={`${ITEM} text-red-600 hover:bg-red-50`} onClick={run(() => onBulk('delete', menu.ids))}><Trash2 className="h-3.5 w-3.5" />Delete {menu.ids.length} steps</button>
+        </>
       ) : (
         <>
           <button type="button" role="menuitem" data-testid="context-edit" className={ITEM} onClick={run(() => onEdit(menu.id))}><SquarePen className="h-3.5 w-3.5" />Edit settings</button>
