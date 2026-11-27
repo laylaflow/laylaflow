@@ -28,7 +28,12 @@ import type { LLMConfig, ReActResult, ToolDef } from '@/services/ai-orchestrator
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
   | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
-  | 'ai_agent' | 'http_request' | 'condition' | 'transform' | 'approval' | 'notification' | 'output'
+  | 'ai_agent' | 'ai_assistant' | 'classifier'
+  | 'http_request'
+  | 'condition' | 'decision' | 'switch' | 'loop'
+  | 'transform' | 'filter' | 'store' | 'retrieve'
+  | 'approval' | 'assignment' | 'notification'
+  | 'output' | 'report' | 'external_api_response'
 
 export type OfficeNode = {
   id: string
@@ -243,6 +248,53 @@ function conditionResult(config: Record<string, unknown>, context: Record<string
     case 'equals':
     default: return actual === expected
   }
+}
+
+function requireBoundedArray(value: unknown, label: string, maximum: number): unknown[] {
+  if (!Array.isArray(value)) throw new OfficeRuntimeError('OFFICE_NODE_ARRAY_REQUIRED', `${label} must resolve to an array`)
+  if (value.length > maximum) throw new OfficeRuntimeError('OFFICE_NODE_ARRAY_TOO_LARGE', `${label} is limited to ${maximum} items`)
+  return value
+}
+
+function switchBranch(config: Record<string, unknown>, context: Record<string, unknown>): { value: unknown; branchPort: string } {
+  const value = interpolate(config.value, context)
+  const cases = requireBoundedArray(config.cases, 'Switch cases', 20)
+  for (let index = 0; index < cases.length; index += 1) {
+    const entry = cases[index]
+    if (!isRecord(entry) || !Object.prototype.hasOwnProperty.call(entry, 'value')) {
+      throw new OfficeRuntimeError('OFFICE_SWITCH_CONFIG_INVALID', 'Each Switch case must be an object with a value')
+    }
+    if (value === interpolate(entry.value, context)) return { value, branchPort: `case_${index + 1}` }
+  }
+  return { value, branchPort: 'default' }
+}
+
+function classifierRule(config: Record<string, unknown>, context: Record<string, unknown>): { matched: boolean; label: string; branchPort: string; ruleIndex: number | null } {
+  const rules = requireBoundedArray(config.rules, 'Classifier rules', 20)
+  for (let index = 0; index < rules.length; index += 1) {
+    const rule = rules[index]
+    if (!isRecord(rule) || typeof rule.label !== 'string' || !rule.label.trim()) {
+      throw new OfficeRuntimeError('OFFICE_CLASSIFIER_CONFIG_INVALID', 'Each Classifier rule must have a non-empty label')
+    }
+    const condition = isRecord(rule.condition) ? rule.condition : rule
+    if (conditionResult(condition, context)) {
+      return { matched: true, label: rule.label.trim().slice(0, 120), branchPort: `case_${index + 1}`, ruleIndex: index }
+    }
+  }
+  const fallbackLabel = typeof config.defaultLabel === 'string' && config.defaultLabel.trim()
+    ? config.defaultLabel.trim().slice(0, 120)
+    : 'unclassified'
+  return { matched: false, label: fallbackLabel, branchPort: 'default', ruleIndex: null }
+}
+
+function reportResult(config: Record<string, unknown>, context: Record<string, unknown>): Record<string, unknown> {
+  const titleValue = interpolate(config.title ?? 'Office report', context)
+  const bodyValue = interpolate(config.body ?? config.content ?? '{{trigger}}', context)
+  const title = String(titleValue ?? 'Office report').trim().slice(0, 200) || 'Office report'
+  const format = config.format === 'markdown' ? 'markdown' : 'plain'
+  const body = typeof bodyValue === 'string' ? bodyValue : JSON.stringify(bodyValue, null, 2)
+  if (Buffer.byteLength(body, 'utf8') > 64 * 1024) throw new OfficeRuntimeError('OFFICE_REPORT_TOO_LARGE', 'Office report content is limited to 64 KiB')
+  return { title, format, body, generatedAt: new Date().toISOString() }
 }
 
 const OFFICE_READ_PERMISSION_KEYS: Record<string, string> = {
@@ -667,12 +719,40 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
     if (triggers.length === 0) return { isValid: false, errors: ['Add at least one manual, schedule, webhook or event trigger.'] }
     const errors: string[] = []
     for (const node of ordered) {
-      if (node.type === 'condition') {
+      if (node.type === 'condition' || node.type === 'decision') {
         for (const edge of definition.edges.filter(item => item.source === node.id)) {
           if (edge.sourcePort !== 'true' && edge.sourcePort !== 'false') {
-            errors.push(`Condition connection '${edge.id}' must use a true or false output port.`)
+            errors.push(`${node.label} connection '${edge.id}' must use a true or false output port.`)
           }
         }
+      }
+      if (node.type === 'switch') {
+        const cases = Array.isArray(node.config.cases) ? node.config.cases : []
+        if (cases.length < 1 || cases.length > 20) errors.push(`Switch '${node.label}' needs between 1 and 20 cases.`)
+        if (cases.some(item => !isRecord(item) || !Object.prototype.hasOwnProperty.call(item, 'value'))) errors.push(`Every Switch case in '${node.label}' needs a value.`)
+        const ports = new Set(cases.map((_item, index) => `case_${index + 1}`).concat('default'))
+        for (const edge of definition.edges.filter(item => item.source === node.id)) {
+          if (!edge.sourcePort || !ports.has(edge.sourcePort)) errors.push(`Switch connection '${edge.id}' must use a configured case or default output port.`)
+        }
+      }
+      if (node.type === 'classifier') {
+        const rules = Array.isArray(node.config.rules) ? node.config.rules : []
+        if (rules.length < 1 || rules.length > 20) errors.push(`Classifier '${node.label}' needs between 1 and 20 rules.`)
+        if (rules.some(item => !isRecord(item) || typeof item.label !== 'string' || !item.label.trim())) errors.push(`Every Classifier rule in '${node.label}' needs a label.`)
+        const ports = new Set(rules.map((_item, index) => `case_${index + 1}`).concat('default'))
+        for (const edge of definition.edges.filter(item => item.source === node.id)) {
+          if (!edge.sourcePort || !ports.has(edge.sourcePort)) errors.push(`Classifier connection '${edge.id}' must use a configured rule or default output port.`)
+        }
+      }
+      if (node.type === 'loop' || node.type === 'filter') {
+        if (typeof node.config.items !== 'string' || !node.config.items.trim()) errors.push(`${node.label} needs an array path in its items setting.`)
+      }
+      if (node.type === 'store' || node.type === 'retrieve') {
+        if (typeof node.config.key !== 'string' || !node.config.key.trim()) errors.push(`${node.label} needs a storage key.`)
+        if (node.type === 'store' && node.config.value === undefined) errors.push(`Store '${node.label}' needs a value to persist.`)
+      }
+      if (node.type === 'ai_agent' || node.type === 'ai_assistant' || node.type === 'classifier') {
+        if (typeof node.config.roleId !== 'string' || !node.config.roleId.trim()) errors.push(`${node.label} must be assigned an active Office Agent role.`)
       }
       if (node.type === 'http_request' && typeof node.config.url !== 'string') errors.push(`HTTP Request '${node.label}' needs a URL.`)
       if (node.type === 'http_request' && typeof node.config.url === 'string' && !node.config.url.includes('{{')) {
@@ -690,7 +770,7 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
         errors.push(`Event Trigger '${node.label}' needs an eventName.`)
       }
 
-      if (node.type === 'ai_agent' && (typeof node.config.roleId !== 'string' || !node.config.roleId.trim())) errors.push(`AI Employee '${node.label}' must be assigned an Office Agent role before publishing.`)
+
     }
     return { isValid: errors.length === 0, errors }
   } catch (error) {
@@ -888,12 +968,13 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       const node = ordered[position]
       if (completed.has(node.id)) {
         const priorOutput = nodeOutputs[node.id]
-        if (node.type === 'condition') {
-          const passed = isRecord(priorOutput) && priorOutput.passed === true
-          const branch = passed ? 'true' : 'false'
-          for (const edge of definition.edges.filter(edge => edge.source === node.id)) {
-            if (edge.sourcePort === branch) activeEdges.add(edge.id)
-          }
+        if (node.type === 'condition' || node.type === 'decision' || node.type === 'switch' || node.type === 'classifier') {
+          const branch = isRecord(priorOutput) && typeof priorOutput.branchPort === 'string'
+            ? priorOutput.branchPort
+            : isRecord(priorOutput) && typeof priorOutput.passed === 'boolean'
+              ? (priorOutput.passed ? 'true' : 'false')
+              : null
+          for (const edge of definition.edges.filter(edge => edge.source === node.id && edge.sourcePort === branch)) activeEdges.add(edge.id)
         } else {
           for (const edge of definition.edges) if (edge.source === node.id) activeEdges.add(edge.id)
         }
@@ -945,13 +1026,81 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       } else if (node.type === 'transform') {
         const mapping = isRecord(resolvedConfig.mapping) ? resolvedConfig.mapping : { value: resolvedConfig.value }
         result = Object.fromEntries(Object.entries(mapping).map(([key, value]) => [key, value]))
-      } else if (node.type === 'condition') {
+      } else if (node.type === 'condition' || node.type === 'decision') {
         const passed = conditionResult(resolvedConfig, context)
-        result = { passed }
-        const branch = passed ? 'true' : 'false'
-        for (const edge of definition.edges.filter(edge => edge.source === node.id)) {
-          if (!edge.sourcePort || edge.sourcePort === branch) activeEdges.add(edge.id)
+        const branchPort = passed ? 'true' : 'false'
+        result = { passed, branchPort }
+        for (const edge of definition.edges.filter(edge => edge.source === node.id && edge.sourcePort === branchPort)) activeEdges.add(edge.id)
+      } else if (node.type === 'switch') {
+        const selected = switchBranch(resolvedConfig, context)
+        result = selected
+        for (const edge of definition.edges.filter(edge => edge.source === node.id && edge.sourcePort === selected.branchPort)) activeEdges.add(edge.id)
+      } else if (node.type === 'classifier') {
+        const classification = await executeOfficeAgentNode({
+          ...resolvedConfig,
+          task: [
+            'Classify the provided office event using the allowed labels.',
+            `Allowed labels: ${(resolvedConfig.rules as Array<Record<string, unknown>>).map(rule => String(rule.label)).join(', ')}`,
+            'Return one JSON object only: {"label":"one allowed label","confidence":0.0,"reason":"brief reason"}.',
+            `Input: ${JSON.stringify(context)}`,
+          ].join('\\n'),
+        }, context, { orgId, runId, createdBy: row.created_by, signal: controller.signal })
+        let parsed: Record<string, unknown>
+        try {
+          const jsonMatch = classification.finalAnswer.match(/\\{[\\s\\S]*\\}/)
+          parsed = jsonMatch ? JSON.parse(jsonMatch[0]) as Record<string, unknown> : {}
+        } catch {
+          throw new OfficeRuntimeError('OFFICE_CLASSIFIER_OUTPUT_INVALID', 'Classifier returned invalid JSON')
         }
+        const rules = resolvedConfig.rules as Array<Record<string, unknown>>
+        const matchedIndex = rules.findIndex(rule => rule.label === parsed.label)
+        if (matchedIndex < 0) throw new OfficeRuntimeError('OFFICE_CLASSIFIER_LABEL_INVALID', 'Classifier returned a label that is not in the configured list')
+        const confidence = Number(parsed.confidence)
+        result = {
+          label: String(parsed.label),
+          confidence: Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)) : null,
+          reason: typeof parsed.reason === 'string' ? parsed.reason.slice(0, 1000) : '',
+          agentRunId: classification.runId,
+          provider: classification.provider,
+          model: classification.model,
+          branchPort: `case_${matchedIndex + 1}`,
+        }
+        for (const edge of definition.edges.filter(edge => edge.source === node.id && edge.sourcePort === (result as Record<string, unknown>).branchPort)) activeEdges.add(edge.id)
+      } else if (node.type === 'filter') {
+        const values = requireBoundedArray(interpolate(resolvedConfig.items, context), 'Filter items', 500)
+        const filtered = values.filter(item => conditionResult({
+          value: resolvedConfig.valuePath ? resolvePath(item, String(resolvedConfig.valuePath)) : item,
+          operator: String(resolvedConfig.operator || 'equals'),
+          compareTo: resolvedConfig.compareTo,
+        }, context))
+        result = { items: filtered, count: filtered.length, removed: values.length - filtered.length }
+      } else if (node.type === 'loop') {
+        const values = requireBoundedArray(interpolate(resolvedConfig.items, context), 'Loop items', 200)
+        const mapping = isRecord(resolvedConfig.mapping) ? resolvedConfig.mapping : { value: '{{loop.item}}' }
+        const mapped = values.map((item, index) => interpolate(mapping, { ...context, loop: { item, index } }))
+        result = { items: mapped, count: mapped.length }
+      } else if (node.type === 'store') {
+        const key = String(interpolate(resolvedConfig.key, context) ?? '').trim()
+        if (!key || key.length > 160 || /[\\u0000-\\u001f\\u007f]/.test(key)) throw new OfficeRuntimeError('OFFICE_STORE_KEY_INVALID', 'Store keys must be 1–160 safe characters')
+        const value = interpolate(resolvedConfig.value, context)
+        outputSize(value)
+        const { error: storeError } = await supabaseAdmin.from('virtual_office_data_store').upsert({
+          org_id: orgId, workflow_id: row.workflow_id, store_key: key, value,
+          last_run_id: runId, last_node_id: node.id, updated_at: new Date().toISOString(),
+        }, { onConflict: 'org_id,workflow_id,store_key' })
+        if (storeError) throw new OfficeRuntimeError('OFFICE_STORE_PERSISTENCE_FAILED', 'Could not persist the office workflow value', true)
+        result = { key, stored: true }
+      } else if (node.type === 'retrieve') {
+        const key = String(interpolate(resolvedConfig.key, context) ?? '').trim()
+        if (!key || key.length > 160 || /[\\u0000-\\u001f\\u007f]/.test(key)) throw new OfficeRuntimeError('OFFICE_STORE_KEY_INVALID', 'Retrieve keys must be 1–160 safe characters')
+        const { data: stored, error: retrieveError } = await supabaseAdmin.from('virtual_office_data_store')
+          .select('value,updated_at,last_run_id,last_node_id')
+          .eq('org_id', orgId).eq('workflow_id', row.workflow_id).eq('store_key', key).maybeSingle()
+        if (retrieveError) throw new OfficeRuntimeError('OFFICE_STORE_LOOKUP_FAILED', 'Could not retrieve the office workflow value', true)
+        result = stored ? { key, found: true, value: stored.value, updatedAt: stored.updated_at } : { key, found: false, value: null }
+      } else if (node.type === 'transform') {
+        const mapping = isRecord(resolvedConfig.mapping) ? resolvedConfig.mapping : { value: resolvedConfig.value }
+        result = Object.fromEntries(Object.entries(mapping).map(([key, value]) => [key, interpolate(value, context)]))
       } else if (node.type === 'http_request') {
         result = await executeHttpNode(resolvedConfig, context, controller.signal, { orgId, runId })
       } else if (node.type === 'notification') {
@@ -969,8 +1118,14 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           .select('id').single()
         if (notificationError || !notification) throw new OfficeRuntimeError('OFFICE_NOTIFICATION_PERSISTENCE_FAILED', 'Could not save the office notification', true)
         result = { notificationId, title, message, severity }
-      } else if (node.type === 'output') {
-        result = interpolate(resolvedConfig.value ?? resolvedConfig.message ?? node.label, context)
+      } else if (node.type === 'output' || node.type === 'external_api_response') {
+        result = {
+          status: Number(interpolate(resolvedConfig.status ?? 200, context)),
+          body: interpolate(resolvedConfig.value ?? resolvedConfig.body ?? resolvedConfig.message ?? node.label, context),
+          headers: isRecord(interpolate(resolvedConfig.headers ?? {}, context)) ? interpolate(resolvedConfig.headers ?? {}, context) : {},
+        }
+      } else if (node.type === 'report') {
+        result = reportResult(resolvedConfig, context)
       } else if (node.type === 'approval') {
         const proposedApprovalId = `ofa-${crypto.randomUUID()}`
         const { error: approvalError } = await supabaseAdmin.from('virtual_office_approvals').insert({
@@ -996,7 +1151,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         if (approvalStepError) throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not checkpoint the office approval request', true)
         await fencedUpdate({ status: 'waiting_approval', current_node_id: node.id, lease_token: null, lease_expires_at: null })
         return
-      } else if (node.type === 'ai_agent') {
+      } else if (node.type === 'ai_agent' || node.type === 'ai_assistant') {
         result = await executeOfficeAgentNode(resolvedConfig, {
           trigger: row.trigger_data,
           input,
@@ -1015,7 +1170,10 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         ? new OfficeRuntimeError('OFFICE_AGENT_RESULT_PERSISTENCE_UNKNOWN', 'The AI Employee finished, but its result could not be checkpointed. Verify the agent run before replaying this workflow.')
         : new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not persist office node result', true)
       nodeOutputs[node.id] = result
-      for (const edge of definition.edges) if (edge.source === node.id && node.type !== 'condition') activeEdges.add(edge.id)
+      const isBranchedNode = ['condition', 'decision', 'switch', 'classifier'].includes(node.type)
+      if (!isBranchedNode) {
+        for (const edge of definition.edges) if (edge.source === node.id) activeEdges.add(edge.id)
+      }
       context.nodes = nodeOutputs
     }
     const outputNodeIds = new Set(ordered.filter(node => node.type === 'output').map(node => node.id))
