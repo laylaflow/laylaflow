@@ -217,6 +217,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
           return fail('Could not verify the caption or media for the duplicate guard. Provide the post text or media before publishing.', 'SOCIAL_IDEMPOTENCY_INPUT_MISSING', started)
         }
         if (!executionId) return fail('A workflow run ID is required to guard this social publish.', 'SOCIAL_IDEMPOTENCY_RUN_ID_MISSING', started)
+        if (!projectId) return fail('A workspace is required to guard this social publish.', 'SOCIAL_IDEMPOTENCY_WORKSPACE_MISSING', started)
         try {
           const claim = await (deps.claimSocialPost || claimSocialPostLock)({
             workspaceId: projectId,
