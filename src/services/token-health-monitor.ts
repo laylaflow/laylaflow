@@ -78,9 +78,9 @@ export function buildTokenHealthAlert(params: {
     '',
     action,
     '',
-    'LaylaFlow will refresh supported OAuth tokens automatically. This account requires manual re-authentication.',
+    'LaylaFlow will refresh supported OAuth tokens automatically. If automatic refresh cannot recover this token, reconnect the account.',
   ].join('\n')
-  const html = '<p>The <strong>' + escapeHtml(params.integrationName) + '</strong> connection "<strong>' + escapeHtml(params.credentialName) + '</strong>" expires at ' + escapeHtml(params.expiresAt) + '.</p><p>' + (params.reconnectUrl ? '<a href="' + escapeHtml(params.reconnectUrl) + '">Reconnect account</a>' : 'Open LaylaFlow → Credentials and reconnect this account.') + '</p><p>LaylaFlow will refresh supported OAuth tokens automatically. This account requires manual re-authentication.</p>'
+  const html = '<p>The <strong>' + escapeHtml(params.integrationName) + '</strong> connection "<strong>' + escapeHtml(params.credentialName) + '</strong>" expires at ' + escapeHtml(params.expiresAt) + '.</p><p>' + (params.reconnectUrl ? '<a href="' + escapeHtml(params.reconnectUrl) + '">Reconnect account</a>' : 'Open LaylaFlow → Credentials and reconnect this account.') + '</p><p>LaylaFlow will refresh supported OAuth tokens automatically. If automatic refresh cannot recover this token, reconnect the account.</p>'
   return { subject, text, html }
 }
 
