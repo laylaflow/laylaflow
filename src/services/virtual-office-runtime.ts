@@ -32,7 +32,7 @@ export type OfficeNodeType =
   | 'http_request'
   | 'condition' | 'decision' | 'switch' | 'loop'
   | 'transform' | 'filter' | 'store' | 'retrieve'
-  | 'approval' | 'notification'
+  | 'approval' | 'assignment' | 'notification' | 'email'
   | 'output' | 'report' | 'external_api_response'
 
 export type OfficeNode = {
@@ -736,6 +736,15 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
       if (node.type === 'ai_agent' || node.type === 'ai_assistant' || node.type === 'classifier') {
         if (typeof node.config.roleId !== 'string' || !node.config.roleId.trim()) errors.push(`${node.label} must be assigned an active Office Agent role.`)
       }
+      if (node.type === 'assignment' && (typeof node.config.assignedToUserId !== 'string' || !node.config.assignedToUserId.trim())) {
+        errors.push(`Assignment '${node.label}' must select an active organization member.`)
+      }
+      if (node.type === 'email') {
+        for (const field of ['provider', 'projectId', 'credentialId', 'from', 'to', 'subject']) {
+          if (typeof node.config[field] !== 'string' || !String(node.config[field]).trim()) errors.push(`Email '${node.label}' needs ${field}.`)
+        }
+        if (!['resend', 'sendgrid', 'postmark'].includes(String(node.config.provider))) errors.push(`Email '${node.label}' must use Resend, SendGrid or Postmark.`)
+      }
       if (node.type === 'http_request' && typeof node.config.url !== 'string') errors.push(`HTTP Request '${node.label}' needs a URL.`)
       if (node.type === 'http_request' && typeof node.config.url === 'string' && !node.config.url.includes('{{')) {
         try {
@@ -1106,6 +1115,84 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         result = Object.fromEntries(Object.entries(mapping).map(([key, value]) => [key, interpolate(value, context)]))
       } else if (node.type === 'http_request') {
         result = await executeHttpNode(resolvedConfig, context, controller.signal, { orgId, runId })
+      } else if (node.type === 'email') {
+        const provider = String(resolvedConfig.provider || '')
+        const toRaw = resolvedConfig.to
+        const recipients = Array.isArray(toRaw) ? toRaw.map(String) : [String(toRaw || '')]
+        const from = String(resolvedConfig.from || '').trim()
+        const subject = String(resolvedConfig.subject || '').trim()
+        const textBody = typeof resolvedConfig.text === 'string' ? resolvedConfig.text : ''
+        const htmlBody = typeof resolvedConfig.html === 'string' ? resolvedConfig.html : ''
+        const safeEmail = /^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/
+        if (!safeEmail.test(from) || recipients.length < 1 || recipients.length > 20 || recipients.some(email => !safeEmail.test(email.trim()))) {
+          throw new OfficeRuntimeError('OFFICE_EMAIL_ADDRESS_INVALID', 'Enter a valid sender address and between 1 and 20 recipient email addresses')
+        }
+        if (!subject || subject.length > 200 || (!textBody && !htmlBody) || textBody.length > 20000 || htmlBody.length > 50000) {
+          throw new OfficeRuntimeError('OFFICE_EMAIL_CONTENT_INVALID', 'Email subject and a text or HTML body are required within the supported size limits')
+        }
+        const emailConfig: Record<string, unknown> = {
+          method: 'POST',
+          projectId: resolvedConfig.projectId,
+          credentialId: resolvedConfig.credentialId,
+          timeoutMs: resolvedConfig.timeoutMs ?? 15000,
+          headers: { 'content-type': 'application/json' },
+        }
+        if (provider === 'resend') {
+          emailConfig.url = 'https://api.resend.com/emails'
+          emailConfig.authHeaderName = 'Authorization'
+          emailConfig.authPrefix = 'Bearer'
+          emailConfig.body = { from, to: recipients, subject, ...(textBody ? { text: textBody } : {}), ...(htmlBody ? { html: htmlBody } : {}) }
+        } else if (provider === 'sendgrid') {
+          emailConfig.url = 'https://api.sendgrid.com/v3/mail/send'
+          emailConfig.authHeaderName = 'Authorization'
+          emailConfig.authPrefix = 'Bearer'
+          emailConfig.body = {
+            personalizations: [{ to: recipients.map(email => ({ email })) }],
+            from: { email: from }, subject,
+            content: [
+              ...(textBody ? [{ type: 'text/plain', value: textBody }] : []),
+              ...(htmlBody ? [{ type: 'text/html', value: htmlBody }] : []),
+            ],
+          }
+        } else if (provider === 'postmark') {
+          emailConfig.url = 'https://api.postmarkapp.com/email'
+          emailConfig.authHeaderName = 'X-Postmark-Server-Token'
+          emailConfig.authPrefix = ''
+          emailConfig.body = { From: from, To: recipients.join(','), Subject: subject, ...(textBody ? { TextBody: textBody } : {}), ...(htmlBody ? { HtmlBody: htmlBody } : {}) }
+        } else {
+          throw new OfficeRuntimeError('OFFICE_EMAIL_PROVIDER_UNSUPPORTED', 'Email provider is not supported')
+        }
+        const delivery = await executeHttpNode(emailConfig, context, controller.signal, { orgId, runId })
+        if (delivery.ok !== true) throw new OfficeRuntimeError('OFFICE_EMAIL_PROVIDER_REJECTED', `Email provider rejected the message (HTTP ${String(delivery.status)})`)
+        const providerBody = isRecord(delivery.body) ? delivery.body : {}
+        result = { provider, accepted: true, status: delivery.status, messageId: providerBody.id || providerBody.messageId || providerBody.MessageID || null, recipientCount: recipients.length }
+      } else if (node.type === 'assignment') {
+        const assigneeUserId = String(resolvedConfig.assignedToUserId || '').trim()
+        const { data: assignee, error: assigneeError } = await supabaseAdmin.from('organization_members')
+          .select('user_id').eq('org_id', orgId).eq('user_id', assigneeUserId).eq('status', 'active').maybeSingle()
+        if (assigneeError) throw new OfficeRuntimeError('OFFICE_ASSIGNMENT_MEMBER_LOOKUP_FAILED', 'Could not verify the assigned organization member', true)
+        if (!assignee) throw new OfficeRuntimeError('OFFICE_ASSIGNMENT_MEMBER_UNAVAILABLE', 'The selected assignee is no longer an active organization member')
+        const title = String(interpolate(resolvedConfig.title || node.label, context)).trim().slice(0, 200) || node.label
+        const descriptionValue = interpolate(resolvedConfig.description ?? resolvedConfig.details ?? '', context)
+        const description = (typeof descriptionValue === 'string' ? descriptionValue : JSON.stringify(descriptionValue)).slice(0, 8000)
+        const proposedTaskId = `oft-${crypto.randomUUID()}`
+        const { data: createdTask, error: taskInsertError } = await supabaseAdmin.from('virtual_office_tasks').insert({
+          id: proposedTaskId, org_id: orgId, workflow_id: row.workflow_id, run_id: runId,
+          node_id: node.id, assignee_user_id: assigneeUserId, title, description,
+          status: 'open', created_by: row.created_by || null,
+        }).select('id,status').maybeSingle()
+        let taskId = proposedTaskId
+        if (taskInsertError?.code === '23505') {
+          const { data: existingTask, error: existingTaskError } = await supabaseAdmin.from('virtual_office_tasks')
+            .select('id,status,assignee_user_id').eq('org_id', orgId).eq('run_id', runId).eq('node_id', node.id).maybeSingle()
+          if (existingTaskError || !existingTask || String(existingTask.assignee_user_id) !== assigneeUserId) {
+            throw new OfficeRuntimeError('OFFICE_ASSIGNMENT_PERSISTENCE_FAILED', 'Could not safely recover the existing assigned task', true)
+          }
+          taskId = String(existingTask.id)
+        } else if (taskInsertError || !createdTask) {
+          throw new OfficeRuntimeError('OFFICE_ASSIGNMENT_PERSISTENCE_FAILED', 'Could not create the assigned office task', true)
+        }
+        result = { taskId, assigneeUserId, title, status: 'open' }
       } else if (node.type === 'notification') {
         const title = String(interpolate(resolvedConfig.title || node.label, context)).trim().slice(0, 200) || node.label
         const messageValue = interpolate(resolvedConfig.message ?? resolvedConfig.value ?? '', context)
