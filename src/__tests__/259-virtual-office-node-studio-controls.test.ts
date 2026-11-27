@@ -42,6 +42,16 @@ describe('Virtual Office Node Studio configuration and safe execution', () => {
     expect(studio).toContain('id={route.id}')
   })
 
+  it('overlays persisted run-step status onto the corresponding Studio node', () => {
+    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    expect(studio).toContain('const executionNodes = useMemo')
+    expect(studio).toContain('new Map((runDetail?.steps || []).map(step => [step.node_id, step.status]))')
+    expect(studio).toContain('executionStatus: statusByNode.get(node.id)')
+    expect(studio).toContain('nodes={executionNodes}')
+    expect(studio).toContain('data.executionStatus')
+    expect(studio).toContain("data.executionStatus === 'waiting_approval'")
+  })
+
   it('uses corrected email validation and blocks controls in persisted store keys', () => {
     const runtime = read('src/services/virtual-office-runtime.ts')
     expect(runtime).toContain('const safeEmail = /^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/')
