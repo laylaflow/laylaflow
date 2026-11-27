@@ -82,9 +82,9 @@ const world = (members: Array<{ user: string; role: string; status?: string }>, 
   return tables
 }
 const approval = (requestedBy: string | null, status = 'pending'): Row => ({ id: 'apr-1', execution_id: 'e1', node_id: 'n1', org_id: 'org-a', status, requested_by: requestedBy, message: '', request_data: {}, created_at: '2026-01-01T00:00:00Z' })
-const patch = async (userId: string, status: 'approved' | 'rejected') => {
+const patch = async (userId: string, status: 'approved' | 'rejected', responseData: Record<string, unknown> = {}) => {
   const { PATCH } = await import('@/app/api/v1/approvals/[id]/route')
-  const req = new NextRequest('https://app.test/api/v1/approvals/apr-1', { method: 'PATCH', headers: { authorization: `Bearer ${await sign(userId)}`, 'content-type': 'application/json' }, body: JSON.stringify({ status, responseData: {} }) })
+  const req = new NextRequest('https://app.test/api/v1/approvals/apr-1', { method: 'PATCH', headers: { authorization: `Bearer ${await sign(userId)}`, 'content-type': 'application/json' }, body: JSON.stringify({ status, responseData }) })
   const res: Response = await PATCH(req, { params: Promise.resolve({ id: 'apr-1' }) })
   return { status: res.status, body: await res.json() }
 }
@@ -111,6 +111,14 @@ describe('workflow approvals: different reviewer', () => {
   test('the only active owner or admin can approve their own run', async () => {
     world([{ user: 'u1', role: 'admin' }, { user: 'u2', role: 'owner', status: 'removed' }], [approval('u1')])
     await patch('u1', 'approved'); expect(rpcCalls).toHaveLength(1)
+  })
+  test('social approval rejects captions that exceed the stored platform limit before resume', async () => {
+    const social = approval(null)
+    social.request_data = { preview_metadata: { editable_fields: { caption: 'draft' }, constraints: { max_chars: 5 } } }
+    world([{ user: 'u1', role: 'admin' }], [social])
+    const r = await patch('u1', 'approved', { caption: 'caption too long' })
+    expect(r.status).toBe(400)
+    expect(rpcCalls).toHaveLength(0)
   })
   test('the list tells the screen what the caller started and whether they are the only reviewer', async () => {
     const seed = (t: Record<string, Row[]>) => {
