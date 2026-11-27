@@ -1763,6 +1763,16 @@ export async function runWorkflowExecution(
       const approvalId = `apr-${crypto.randomUUID()}`
       const nodeExecId = `ne-${crypto.randomUUID()}`
       const downstreamActions = buildDownstreamApprovalActions(nodes, edges, nodeId, context)
+      const socialAction = downstreamActions.find(action => action.socialPreview)?.socialPreview
+      const previewMetadata = socialAction ? {
+        approval_id: approvalId,
+        run_id: executionId,
+        node_id: socialAction.nodeId,
+        platform: socialAction.platform,
+        account_handle: socialAction.accountHandle,
+        editable_fields: { caption: socialAction.caption, media_url: socialAction.mediaUrl },
+        constraints: { max_chars: socialAction.maxChars, aspect_ratio_valid: socialAction.aspectRatioValid },
+      } : undefined
       const { data: pauseResult, error: pauseError } = await supabaseAdmin.rpc('pause_execution_for_approval', {
         p_execution_id: executionId,
         p_node_execution_id: nodeExecId,
@@ -1772,7 +1782,7 @@ export async function runWorkflowExecution(
         p_org_id: executionOrgId,
         p_requested_by: executionCreatedById,
         p_message: String(resolvedNode.data.message || 'Approval required').slice(0, 2000),
-        p_request_data: { nodeId, executionId, downstreamActions },
+        p_request_data: { nodeId, executionId, downstreamActions, ...(previewMetadata ? { preview_metadata: previewMetadata } : {}) },
         p_expires_at: new Date(Date.now() + expiresMinutes * 60_000).toISOString(),
         p_worker_id: workerLeaseId || null,
       })
