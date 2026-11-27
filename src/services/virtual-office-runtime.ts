@@ -656,6 +656,17 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
         }
       }
       if (node.type === 'http_request' && typeof node.config.url !== 'string') errors.push(`HTTP Request '${node.label}' needs a URL.`)
+      if (node.type === 'http_request' && typeof node.config.url === 'string' && !node.config.url.includes('{{')) {
+        try {
+          const endpoint = new URL(node.config.url)
+          if (endpoint.username || endpoint.password) errors.push(`HTTP Request '${node.label}' must not embed credentials in its URL.`)
+          else if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && node.config.allowInsecureHttp === true && !node.config.credentialId)) {
+            errors.push(`HTTP Request '${node.label}' must use HTTPS unless a public HTTP endpoint is explicitly allowed.`)
+          }
+        } catch {
+          errors.push(`HTTP Request '${node.label}' has an invalid URL.`)
+        }
+      }
       if (node.type === 'ai_agent' && (typeof node.config.roleId !== 'string' || !node.config.roleId.trim())) errors.push(`AI Employee '${node.label}' must be assigned an Office Agent role before publishing.`)
     }
     return { isValid: errors.length === 0, errors }
