@@ -43,7 +43,7 @@ type OfficeCredential = { id: string; project_id: string; integration_id: string
 type OfficeProject = { id: string; name: string }
 type OfficeMember = { userId: string | null; email: string; displayName: string; role: string; status: string }
 
-type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown> }
+type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown>; executionStatus?: string }
 type FlowNode = Node<FlowData, 'officeStep'>
 
 const PALETTE: Array<{ type: OfficeNodeType; label: string; group: string }> = [
@@ -100,6 +100,12 @@ const NODE_COLORS: Record<OfficeNodeType, string> = {
 
 function OfficeFlowNode({ data, selected }: NodeProps<FlowNode>) {
   const isBinaryBranch = data.officeType === 'condition' || data.officeType === 'decision'
+  const executionTone = data.executionStatus === 'succeeded' ? 'border-emerald-400 ring-1 ring-emerald-400/30'
+    : data.executionStatus === 'running' ? 'border-cyan-300 ring-2 ring-cyan-300/40 shadow-cyan-950/40'
+    : data.executionStatus === 'failed' ? 'border-rose-400 ring-2 ring-rose-400/30 shadow-rose-950/40'
+    : data.executionStatus === 'waiting_approval' ? 'border-amber-300 ring-2 ring-amber-300/30'
+    : data.executionStatus === 'skipped' ? 'border-slate-500 opacity-60'
+    : ''
   const isSwitch = data.officeType === 'switch'
   const isClassifier = data.officeType === 'classifier'
   const routes = isSwitch
@@ -112,9 +118,9 @@ function OfficeFlowNode({ data, selected }: NodeProps<FlowNode>) {
       }))
       : []
   return (
-    <div className={`min-w-[190px] rounded-xl border px-3 py-2.5 shadow-xl ${NODE_COLORS[data.officeType]} ${selected ? 'ring-2 ring-violet-300 shadow-violet-950/40' : ''}`}>
+    <div className={`min-w-[190px] rounded-xl border px-3 py-2.5 shadow-xl ${NODE_COLORS[data.officeType]} ${executionTone} ${selected ? 'ring-2 ring-violet-300 shadow-violet-950/40' : ''}`}>
       <Handle type="target" position={Position.Top} id="input" title="Input" className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-cyan-300" />
-      <p className="text-[9px] font-semibold uppercase tracking-[.14em] text-slate-400">{data.officeType.replaceAll('_', ' ')}</p>
+      <div className="flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.14em] text-slate-400">{data.officeType.replaceAll('_', ' ')}</p>{data.executionStatus && <span className={`rounded px-1.5 py-0.5 text-[8px] uppercase tracking-[.1em] ${data.executionStatus === 'succeeded' ? 'bg-emerald-300/15 text-emerald-200' : data.executionStatus === 'failed' ? 'bg-rose-300/15 text-rose-200' : data.executionStatus === 'waiting_approval' ? 'bg-amber-300/15 text-amber-200' : data.executionStatus === 'running' ? 'bg-cyan-300/15 text-cyan-100' : 'bg-slate-700 text-slate-300'}`}>{data.executionStatus.replaceAll('_',' ')}</span>}</div>
       <p className="mt-1 text-xs font-semibold text-white">{data.label}</p>
       {isBinaryBranch ? (
         <div className="relative mt-3 h-6 text-[9px]">
@@ -262,6 +268,13 @@ export function OfficeWorkflowStudio({
   }, [eventTriggerNodes, eventNodeId])
 
   const selectedNode = useMemo(() => nodes.find(node => node.id === selectedNodeId) ?? null, [nodes, selectedNodeId])
+  const executionNodes = useMemo(() => {
+    const statusByNode = new Map((runDetail?.steps || []).map(step => [step.node_id, step.status]))
+    return nodes.map(node => ({
+      ...node,
+      data: { ...node.data, executionStatus: statusByNode.get(node.id) },
+    }))
+  }, [nodes, runDetail])
 
   useEffect(() => {
     if (!selectedNode) { setConfigText('{}'); setConfigError(null); return }
@@ -664,7 +677,7 @@ export function OfficeWorkflowStudio({
             <span className="ml-auto text-[9px] text-slate-500">Drag nodes · connect output ports to input ports · select a node to configure it</span>
           </div>
           <div className="min-h-[520px] flex-1" data-testid="office-flow-editor">
-            <ReactFlow nodes={nodes} edges={edges} nodeTypes={officeNodeTypes} nodesDraggable={canManage} nodesConnectable={canManage} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={canManage ? onConnect : undefined} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView fitViewOptions={{ padding: 0.25 }} deleteKeyCode={canManage ? ['Backspace','Delete'] : []} proOptions={{ hideAttribution: true }}>
+            <ReactFlow nodes={executionNodes} edges={edges} nodeTypes={officeNodeTypes} nodesDraggable={canManage} nodesConnectable={canManage} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={canManage ? onConnect : undefined} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView fitViewOptions={{ padding: 0.25 }} deleteKeyCode={canManage ? ['Backspace','Delete'] : []} proOptions={{ hideAttribution: true }}>
               <Background color="#29344b" gap={24} size={1}/>
               <MiniMap pannable zoomable nodeColor={node => NODE_COLORS[(node.data as FlowData).officeType]?.includes('emerald') ? '#10b981' : '#8b5cf6'} maskColor="rgba(3,7,18,.65)"/>
               <Controls/>
