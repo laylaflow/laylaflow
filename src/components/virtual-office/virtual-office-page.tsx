@@ -16,6 +16,10 @@ import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
 import { OfficeIsometricFloor } from './office-isometric-floor'
 import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workflow-studio'
+import {
+  OfficeWorkspaceSidebar, OfficeTriggersWorkspace, OfficeIntegrationsWorkspace,
+  OfficeEmployeesWorkspace, OfficeActivityWorkspace, type OfficeArea,
+} from './office-workspaces'
 
 type Desk = {
   id: string; memberId: string; userId: string; memberName: string; role: string
@@ -74,6 +78,7 @@ type DragState = { deskId: string; pointerId: number; startX: number; startY: nu
 export default function VirtualOfficePage() {
   const user = useAppStore(s => s.user)
   const navigate = useAppStore(s => s.navigate)
+  const [activeArea, setActiveArea] = useState<OfficeArea>('floor')
   const canManageOffice = user?.role === 'owner' || user?.role === 'admin'
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
@@ -413,7 +418,21 @@ export default function VirtualOfficePage() {
           <HireAgentButton onRunStateChange={onAgentRunState} />
         </div>
       </header>
-      <main className="flex-1 overflow-auto p-6">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <OfficeWorkspaceSidebar
+          active={activeArea}
+          onSelect={setActiveArea}
+          counts={{
+            workflows: officeWorkflows.length,
+            triggers: officeWorkflows.reduce((total, workflow) => total + workflow.definition.nodes.filter(node => ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)).length, 0),
+            agents: agentDesks.length,
+            running: activeAgentCount,
+            approvals: 0,
+          }}
+        />
+        <main className="min-w-0 flex-1 overflow-auto p-4 lg:p-6">
+          {activeArea === 'floor' && <>
+
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
         
@@ -580,6 +599,11 @@ export default function VirtualOfficePage() {
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
+        <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
+        <OfficeActivityFeed />
+
+          </>}
+          {activeArea === 'studio' && <>
         <section data-testid="office-workflows" className="mt-6 rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-cyan-300">Independent office runtime</p><h2 className="mt-1 text-sm font-semibold text-white">Office workflows</h2><p className="mt-1 max-w-2xl text-xs text-slate-400">Create workflows that belong to this office. Their nodes, triggers and execution are stored separately from the main workflow canvas.</p></div>
@@ -604,9 +628,14 @@ export default function VirtualOfficePage() {
           onUpdated={updated => setOfficeWorkflows(current => current.map(item => item.id === updated.id ? updated : item))}
           onClose={() => setSelectedOfficeWorkflowId(null)}
         />}
-        <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
-        <OfficeActivityFeed />
-      </main>
+
+          </>}
+          {activeArea === 'triggers' && <OfficeTriggersWorkspace onOpenWorkflow={workflowId => { setSelectedOfficeWorkflowId(workflowId); setActiveArea('studio') }} />}
+          {activeArea === 'integrations' && <OfficeIntegrationsWorkspace workflows={officeWorkflows} onOpenWorkflow={workflowId => { setSelectedOfficeWorkflowId(workflowId); setActiveArea('studio') }} />}
+          {activeArea === 'employees' && <OfficeEmployeesWorkspace canManage={canManageOffice} onRunStateChange={onAgentRunState} />}
+          {activeArea === 'activity' && <OfficeActivityWorkspace />}
+        </main>
+      </div>
     </div>
   )
 }
