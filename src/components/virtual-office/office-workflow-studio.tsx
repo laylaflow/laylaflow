@@ -1,0 +1,413 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  ReactFlow, Background, Controls, MiniMap, Handle, Position, addEdge,
+  useNodesState, useEdgesState, type Node, type Edge, type Connection, type NodeProps,
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import { Activity, Check, ChevronDown, Clock3, Copy, GitBranch, Loader2, Play, Plus, Save, ShieldCheck, Webhook, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { api } from '@/lib/api-client'
+
+type OfficeNodeType =
+  | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
+  | 'ai_agent' | 'http_request' | 'condition' | 'transform' | 'approval' | 'notification' | 'output'
+type DefinitionNode = { id: string; type: OfficeNodeType; label: string; config: Record<string, unknown>; position?: { x: number; y: number } }
+type DefinitionEdge = { id: string; source: string; target: string; sourcePort?: string; targetPort?: string }
+type OfficeDefinition = { nodes: DefinitionNode[]; edges: DefinitionEdge[] }
+export type OfficeWorkflowSummary = {
+  id: string; name: string; description: string; version: number
+  status: 'draft' | 'active' | 'archived'
+  definition: OfficeDefinition
+  updated_at: string
+}
+type OfficeRun = {
+  id: string; status: string; trigger_type: string; error_code: string | null
+  error_message: string | null; created_at: string; finished_at: string | null; attempt: number
+}
+type Approval = { id: string; run_id: string; node_id: string; title: string; message: string; created_at: string }
+
+type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown> }
+type FlowNode = Node<FlowData, 'officeStep'>
+
+const PALETTE: Array<{ type: OfficeNodeType; label: string; group: string }> = [
+  { type: 'manual_trigger', label: 'Manual trigger', group: 'Triggers' },
+  { type: 'schedule_trigger', label: 'Schedule trigger', group: 'Triggers' },
+  { type: 'webhook_trigger', label: 'Webhook trigger', group: 'Triggers' },
+  { type: 'event_trigger', label: 'Event trigger', group: 'Triggers' },
+  { type: 'ai_agent', label: 'AI employee', group: 'AI & people' },
+  { type: 'http_request', label: 'HTTP request', group: 'Actions' },
+  { type: 'condition', label: 'Condition', group: 'Logic' },
+  { type: 'transform', label: 'Transform data', group: 'Data' },
+  { type: 'approval', label: 'Human approval', group: 'Human' },
+  { type: 'notification', label: 'Notification', group: 'Output' },
+  { type: 'output', label: 'Workflow result', group: 'Output' },
+]
+
+const NODE_COLORS: Record<OfficeNodeType, string> = {
+  manual_trigger: 'border-emerald-400/50 bg-emerald-400/10',
+  schedule_trigger: 'border-emerald-400/50 bg-emerald-400/10',
+  webhook_trigger: 'border-emerald-400/50 bg-emerald-400/10',
+  event_trigger: 'border-emerald-400/50 bg-emerald-400/10',
+  ai_agent: 'border-violet-400/60 bg-violet-400/10',
+  http_request: 'border-cyan-400/60 bg-cyan-400/10',
+  condition: 'border-amber-400/60 bg-amber-400/10',
+  transform: 'border-sky-400/60 bg-sky-400/10',
+  approval: 'border-orange-400/60 bg-orange-400/10',
+  notification: 'border-pink-400/60 bg-pink-400/10',
+  output: 'border-slate-400/50 bg-slate-400/10',
+}
+
+function OfficeFlowNode({ data, selected }: NodeProps<FlowNode>) {
+  const isCondition = data.officeType === 'condition'
+  return (
+    <div className={`min-w-[190px] rounded-xl border px-3 py-2.5 shadow-xl ${NODE_COLORS[data.officeType]} ${selected ? 'ring-2 ring-violet-300 shadow-violet-950/40' : ''}`}>
+      <Handle type="target" position={Position.Top} id="input" className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-cyan-300" />
+      <p className="text-[9px] font-semibold uppercase tracking-[.14em] text-slate-400">{data.officeType.replaceAll('_', ' ')}</p>
+      <p className="mt-1 text-xs font-semibold text-white">{data.label}</p>
+      {isCondition ? (
+        <div className="mt-3 flex justify-between text-[9px]">
+          <span className="text-emerald-300">True</span><span className="text-rose-300">False</span>
+          <Handle type="source" position={Position.Bottom} id="true" style={{ left: '25%' }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-emerald-300" />
+          <Handle type="source" position={Position.Bottom} id="false" style={{ left: '75%' }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-rose-300" />
+        </div>
+      ) : (
+        <Handle type="source" position={Position.Bottom} id="output" className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-violet-300" />
+      )}
+    </div>
+  )
+}
+
+const officeNodeTypes = { officeStep: OfficeFlowNode }
+
+function defaultConfig(type: OfficeNodeType): Record<string, unknown> {
+  switch (type) {
+    case 'schedule_trigger': return { cron: '0 9 * * 1-5', timezone: 'Africa/Lagos' }
+    case 'event_trigger': return { eventName: 'customer.created' }
+    case 'ai_agent': return { roleId: '', task: '{{ trigger.task }}' }
+    case 'http_request': return { method: 'GET', url: 'https://api.example.com/resource', timeoutMs: 15000 }
+    case 'condition': return { value: '{{ trigger.status }}', operator: 'equals', compareTo: 'approved' }
+    case 'transform': return { mapping: { source: '{{ trigger.source }}' } }
+    case 'approval': return { title: 'Approval required', message: 'Review this action before it continues.' }
+    case 'notification': return { message: 'Office task completed' }
+    case 'output': return { value: '{{ trigger }}' }
+    default: return {}
+  }
+}
+
+function toFlowNodes(definition: OfficeDefinition): FlowNode[] {
+  return definition.nodes.map((node, index) => ({
+    id: node.id,
+    type: 'officeStep',
+    position: node.position || { x: 80 + (index % 3) * 280, y: 80 + Math.floor(index / 3) * 180 },
+    data: { label: node.label, officeType: node.type, config: node.config || {} },
+  }))
+}
+
+function toFlowEdges(definition: OfficeDefinition): Edge[] {
+  return definition.edges.map(edge => ({
+    id: edge.id, source: edge.source, target: edge.target,
+    sourceHandle: edge.sourcePort, targetHandle: edge.targetPort,
+    label: edge.sourcePort === 'true' ? 'True' : edge.sourcePort === 'false' ? 'False' : undefined,
+    animated: false,
+    style: { stroke: '#8b5cf6', strokeWidth: 1.5 },
+  }))
+}
+
+export function OfficeWorkflowStudio({
+  workflow: initialWorkflow,
+  onUpdated,
+  onClose,
+}: {
+  workflow: OfficeWorkflowSummary
+  onUpdated: (workflow: OfficeWorkflowSummary) => void
+  onClose: () => void
+}) {
+  const [workflow, setWorkflow] = useState(initialWorkflow)
+  const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(toFlowNodes(initialWorkflow.definition))
+  const [edges, setEdges, onEdgesChange] = useEdgesState(toFlowEdges(initialWorkflow.definition))
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
+  const [configText, setConfigText] = useState('{}')
+  const [configError, setConfigError] = useState<string | null>(null)
+  const [nodeType, setNodeType] = useState<OfficeNodeType>('http_request')
+  const [busy, setBusy] = useState<'save' | 'publish' | 'run' | 'webhook' | null>(null)
+  const [runPayload, setRunPayload] = useState('{}')
+  const [runs, setRuns] = useState<OfficeRun[]>([])
+  const [runsError, setRunsError] = useState<string | null>(null)
+  const [approvals, setApprovals] = useState<Approval[]>([])
+  const [webhookName, setWebhookName] = useState('Office webhook')
+  const [webhooks, setWebhooks] = useState<Array<{ id: string; name: string; ingressPath?: string; trigger_count: number; last_triggered_at: string | null }>>([])
+  const [newWebhookPath, setNewWebhookPath] = useState<string | null>(null)
+
+  useEffect(() => {
+    setWorkflow(initialWorkflow)
+    setNodes(toFlowNodes(initialWorkflow.definition))
+    setEdges(toFlowEdges(initialWorkflow.definition))
+    setSelectedNodeId(null)
+  }, [initialWorkflow.id, initialWorkflow.version, setNodes, setEdges])
+
+  const selectedNode = useMemo(() => nodes.find(node => node.id === selectedNodeId) ?? null, [nodes, selectedNodeId])
+
+  useEffect(() => {
+    if (!selectedNode) { setConfigText('{}'); setConfigError(null); return }
+    setConfigText(JSON.stringify(selectedNode.data.config, null, 2))
+    setConfigError(null)
+  }, [selectedNode?.id])
+
+  const refreshRuns = useCallback(async () => {
+    try {
+      const result = await api.get<{ items: OfficeRun[] }>(`/api/v1/virtual-office/runs?workflowId=${encodeURIComponent(workflow.id)}&limit=20`)
+      if (!result.success || !result.data) throw new Error(result.success ? 'No office run history returned' : result.error)
+      setRuns(result.data.items)
+      setRunsError(null)
+    } catch (error) {
+      setRunsError(error instanceof Error ? error.message : 'Could not load office run history')
+    }
+  }, [workflow.id])
+
+  const refreshWebhooks = useCallback(async () => {
+    try {
+      const result = await api.get<{ items: Array<{ id: string; name: string; trigger_count: number; last_triggered_at: string | null }> }>(`/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/webhooks`)
+      if (result.success && result.data) setWebhooks(result.data.items)
+    } catch { /* the endpoint status is separately shown as unavailable by the run panel */ }
+  }, [workflow.id])
+
+  const refreshApprovals = useCallback(async () => {
+    try {
+      const result = await api.get<{ items: Approval[] }>('/api/v1/virtual-office/approvals')
+      if (result.success && result.data) setApprovals(result.data.items.filter(item => runs.some(run => run.id === item.run_id)))
+    } catch { /* members without approval permission do not see approval items */ }
+  }, [runs])
+
+  useEffect(() => {
+    void refreshRuns()
+    void refreshWebhooks()
+    const timer = window.setInterval(() => { void refreshRuns(); void refreshWebhooks() }, 5000)
+    return () => window.clearInterval(timer)
+  }, [refreshRuns, refreshWebhooks])
+
+  useEffect(() => { void refreshApprovals() }, [refreshApprovals])
+
+  const onConnect = useCallback((connection: Connection) => {
+    if (!connection.source || !connection.target || connection.source === connection.target) return
+    setEdges(current => addEdge({
+      ...connection,
+      id: `ofe-${crypto.randomUUID()}`,
+      style: { stroke: '#8b5cf6', strokeWidth: 1.5 },
+      animated: false,
+    }, current))
+  }, [setEdges])
+
+  const addNode = () => {
+    const selected = PALETTE.find(item => item.type === nodeType)
+    if (!selected) return
+    const id = `ofn-${crypto.randomUUID()}`
+    setNodes(current => [...current, {
+      id, type: 'officeStep',
+      position: { x: 120 + (current.length % 3) * 260, y: 120 + Math.floor(current.length / 3) * 180 },
+      data: { label: selected.label, officeType: selected.type, config: defaultConfig(selected.type) },
+    }])
+    setSelectedNodeId(id)
+  }
+
+  const applyConfig = () => {
+    if (!selectedNode) return
+    try {
+      const config = JSON.parse(configText)
+      if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Configuration must be a JSON object')
+      setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, config } } : node))
+      setConfigError(null)
+      toast.success('Node configuration applied')
+    } catch (error) {
+      setConfigError(error instanceof Error ? error.message : 'Invalid JSON configuration')
+    }
+  }
+
+  const buildDefinition = (): OfficeDefinition => ({
+    nodes: nodes.map(node => ({
+      id: node.id,
+      type: node.data.officeType,
+      label: node.data.label,
+      config: node.data.config,
+      position: { x: node.position.x, y: node.position.y },
+    })),
+    edges: edges.map(edge => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      ...(edge.sourceHandle ? { sourcePort: edge.sourceHandle } : {}),
+      ...(edge.targetHandle ? { targetPort: edge.targetHandle } : {}),
+    })),
+  })
+
+  const saveChanges = async (): Promise<OfficeWorkflowSummary | null> => {
+    if (busy) return null
+    setBusy('save')
+    try {
+      const result = await api.patch<OfficeWorkflowSummary>(`/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}`, {
+        expectedVersion: workflow.version,
+        name: workflow.name,
+        description: workflow.description,
+        definition: buildDefinition(),
+      })
+      if (!result.success || !result.data) throw new Error(result.success ? 'Office workflow save returned no record' : result.error)
+      setWorkflow(result.data)
+      onUpdated(result.data)
+      toast.success('Office workflow saved')
+      return result.data
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save office workflow')
+      return null
+    } finally { setBusy(null) }
+  }
+
+  const publishWorkflow = async () => {
+    const saved = await saveChanges()
+    if (!saved) return
+    setBusy('publish')
+    try {
+      const result = await api.post<OfficeWorkflowSummary>(`/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/publish`, { expectedVersion: saved.version })
+      if (!result.success || !result.data) throw new Error(result.success ? 'Publish returned no workflow' : result.error)
+      const next = { ...saved, ...result.data, status: 'active' as const }
+      setWorkflow(next)
+      onUpdated(next)
+      toast.success('Office workflow published')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not publish office workflow')
+    } finally { setBusy(null) }
+  }
+
+  const runWorkflow = async () => {
+    if (busy) return
+    let triggerData: unknown
+    try {
+      triggerData = JSON.parse(runPayload)
+      if (!triggerData || typeof triggerData !== 'object' || Array.isArray(triggerData)) throw new Error('Trigger payload must be a JSON object')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Invalid trigger payload')
+      return
+    }
+    setBusy('run')
+    try {
+      const result = await api.post<{ runId: string; status: string }>(
+        `/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/run`,
+        { triggerData },
+        { headers: { 'Idempotency-Key': `manual-${crypto.randomUUID()}` } },
+      )
+      if (!result.success || !result.data) throw new Error(result.success ? 'Office run was not queued' : result.error)
+      toast.success('Office run queued', { description: result.data.runId })
+      void refreshRuns()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not start office run')
+    } finally { setBusy(null) }
+  }
+
+  const createWebhook = async () => {
+    if (busy || workflow.status !== 'active') return
+    setBusy('webhook')
+    try {
+      const result = await api.post<{ ingressPath: string; token: string }>(
+        `/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/webhooks`,
+        { name: webhookName },
+      )
+      if (!result.success || !result.data) throw new Error(result.success ? 'Webhook was not created' : result.error)
+      setNewWebhookPath(result.data.ingressPath)
+      toast.success('Office webhook created. Copy its URL now; the secret is only displayed once.')
+      void refreshWebhooks()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not create office webhook')
+    } finally { setBusy(null) }
+  }
+
+  const resolveApproval = async (approvalId: string, decision: 'approved' | 'rejected') => {
+    try {
+      const result = await api.post(`/api/v1/virtual-office/approvals/${encodeURIComponent(approvalId)}`, { decision })
+      if (!result.success) throw new Error(result.error)
+      toast.success(decision === 'approved' ? 'Office approval granted' : 'Office approval rejected')
+      void refreshApprovals()
+      void refreshRuns()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not resolve office approval')
+    }
+  }
+
+  return (
+    <section data-testid="office-workflow-studio" className="mt-5 overflow-hidden rounded-2xl border border-violet-300/20 bg-[#0e1626]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-slate-900/80 px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-[9px] font-semibold uppercase tracking-[.18em] text-cyan-300">Office Node Studio</p>
+          <h3 className="truncate text-sm font-semibold text-white">{workflow.name}</h3>
+          <p className="mt-0.5 text-[10px] text-slate-500">Version {workflow.version} · {nodes.length} nodes · {edges.length} connections</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void saveChanges()} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-200 disabled:opacity-50"><Save className="h-3.5 w-3.5"/>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+          <button type="button" onClick={() => void publishWorkflow()} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600/90 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Check className="h-3.5 w-3.5"/>{busy === 'publish' ? 'Publishing…' : workflow.status === 'active' ? 'Republish' : 'Publish'}</button>
+          <button type="button" onClick={() => void runWorkflow()} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Play className="h-3.5 w-3.5"/>{busy === 'run' ? 'Queueing…' : 'Run now'}</button>
+          <button type="button" onClick={onClose} aria-label="Close Office Node Studio" className="rounded-lg border border-white/10 p-2 text-slate-400 hover:text-white"><X className="h-3.5 w-3.5"/></button>
+        </div>
+      </div>
+
+      <div className="grid min-h-[620px] xl:grid-cols-[minmax(0,1fr)_310px]">
+        <div className="flex min-h-[620px] flex-col border-b border-white/10 xl:border-b-0 xl:border-r">
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950/60 px-3 py-2">
+            <select value={nodeType} onChange={event => setNodeType(event.target.value as OfficeNodeType)} aria-label="Node type to add" className="min-w-[180px] rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-slate-200">
+              {['Triggers','AI & people','Actions','Logic','Data','Human','Output'].map(group => <optgroup key={group} label={group}>{PALETTE.filter(item => item.group === group).map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</optgroup>)}
+            </select>
+            <button type="button" onClick={addNode} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100"><Plus className="h-3 w-3"/>Add node</button>
+            <span className="ml-auto text-[9px] text-slate-500">Drag nodes · connect output ports to input ports · select a node to configure it</span>
+          </div>
+          <div className="min-h-[520px] flex-1" data-testid="office-flow-editor">
+            <ReactFlow nodes={nodes} edges={edges} nodeTypes={officeNodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView fitViewOptions={{ padding: 0.25 }} deleteKeyCode={['Backspace','Delete']} proOptions={{ hideAttribution: true }}>
+              <Background color="#29344b" gap={24} size={1}/>
+              <MiniMap pannable zoomable nodeColor={node => NODE_COLORS[(node.data as FlowData).officeType]?.includes('emerald') ? '#10b981' : '#8b5cf6'} maskColor="rgba(3,7,18,.65)"/>
+              <Controls/>
+            </ReactFlow>
+          </div>
+        </div>
+
+        <aside className="min-h-[620px] space-y-4 overflow-y-auto p-4">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-violet-200"><GitBranch className="h-3.5 w-3.5"/>Node configuration</div>
+            {selectedNode ? (
+              <div className="space-y-2 rounded-xl border border-white/10 bg-slate-950/70 p-3">
+                <label className="block text-[9px] text-slate-400">Node label</label>
+                <input value={selectedNode.data.label} onChange={event => setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} maxLength={120} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/>
+                <p className="text-[9px] text-slate-500">{selectedNode.data.officeType.replaceAll('_',' ')} · {selectedNode.id}</p>
+                <label className="block pt-1 text-[9px] text-slate-400">Configuration (JSON)</label>
+                <textarea rows={10} value={configText} onChange={event => setConfigText(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[10px] text-slate-200"/>
+                {configError && <p role="alert" className="text-[9px] text-rose-300">{configError}</p>}
+                <button type="button" onClick={applyConfig} className="w-full rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100">Apply configuration</button>
+                <button type="button" onClick={() => { setNodes(current => current.filter(node => node.id !== selectedNode.id)); setEdges(current => current.filter(edge => edge.source !== selectedNode.id && edge.target !== selectedNode.id)); setSelectedNodeId(null) }} className="w-full rounded-lg border border-rose-300/20 px-3 py-2 text-[10px] text-rose-200">Remove node</button>
+              </div>
+            ) : <p className="rounded-xl border border-dashed border-white/10 p-4 text-[10px] text-slate-500">Select a node to edit its label and configuration.</p>}
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-cyan-200"><Webhook className="h-3.5 w-3.5"/>Webhook triggers</div>
+            <div className="flex gap-2"><input value={webhookName} onChange={event => setWebhookName(event.target.value)} maxLength={120} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/><button type="button" onClick={() => void createWebhook()} disabled={busy !== null || workflow.status !== 'active'} className="rounded-lg bg-cyan-700 px-2.5 text-[10px] font-semibold text-white disabled:opacity-40">Create</button></div>
+            {newWebhookPath && <div className="mt-2 break-all rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-[9px] text-amber-100"><p className="mb-1 font-semibold">Copy this secret URL now</p>{newWebhookPath}<button type="button" onClick={() => { void navigator.clipboard.writeText(new URL(newWebhookPath, window.location.origin).toString()).then(() => toast.success('Webhook URL copied')).catch(() => toast.error('Clipboard access was denied')) }} className="mt-2 block rounded-md bg-amber-300/10 px-2 py-1 text-[9px]">Copy URL</button></div>}
+            {webhooks.map(webhook => <div key={webhook.id} className="mt-2 flex justify-between gap-2 text-[9px] text-slate-400"><span className="truncate">{webhook.name}</span><span>{webhook.trigger_count} events</span></div>)}
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-emerald-200"><Clock3 className="h-3.5 w-3.5"/>Manual trigger payload</div>
+            <textarea rows={4} value={runPayload} onChange={event => setRunPayload(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[9px] text-slate-200"/>
+            <p className="mt-1 text-[9px] text-slate-500">JSON object passed to the manual trigger and available to downstream nodes as {{trigger}}.</p>
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-slate-200"><Activity className="h-3.5 w-3.5"/>Execution history</div><button type="button" onClick={() => void refreshRuns()} className="text-[9px] text-violet-300">Refresh</button></div>
+            {runsError && <p role="status" className="mb-2 text-[9px] text-rose-300">{runsError}</p>}
+            {runs.length === 0 ? <p className="text-[9px] text-slate-500">No office runs yet.</p> : <div className="max-h-44 space-y-1.5 overflow-y-auto">{runs.map(run => <div key={run.id} className="rounded-lg border border-white/5 bg-white/[.03] p-2"><div className="flex items-center justify-between gap-2"><span className="font-mono text-[8px] text-slate-400">{run.id.slice(0,18)}</span><span className={run.status === 'completed' ? 'text-[9px] text-emerald-300' : run.status === 'failed' || run.status === 'outcome_unknown' ? 'text-[9px] text-rose-300' : run.status === 'waiting_approval' ? 'text-[9px] text-amber-300' : 'text-[9px] text-cyan-300'}>{run.status.replaceAll('_',' ')}</span></div><p className="mt-1 text-[8px] text-slate-500">{run.trigger_type} · attempt {run.attempt} · {new Date(run.created_at).toLocaleString()}</p>{run.error_code && <p className="mt-1 text-[8px] text-rose-300">{run.error_code}: {run.error_message}</p>}</div>)}</div>}
+          </div>
+
+          {approvals.length > 0 && <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3">
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-amber-200"><ShieldCheck className="h-3.5 w-3.5"/>Pending office approvals</div>
+            {approvals.map(approval => <div key={approval.id} className="mb-2 rounded-lg border border-amber-300/10 bg-black/20 p-2"><p className="text-[10px] font-semibold text-white">{approval.title}</p><p className="mt-1 text-[9px] text-slate-400">{approval.message}</p><p className="mt-1 font-mono text-[8px] text-slate-500">{approval.run_id}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => void resolveApproval(approval.id, 'approved')} className="rounded-md bg-emerald-700 px-2 py-1 text-[9px] text-white">Approve</button><button type="button" onClick={() => void resolveApproval(approval.id, 'rejected')} className="rounded-md bg-rose-900 px-2 py-1 text-[9px] text-white">Reject</button></div></div>)}
+          </div>}
+        </aside>
+      </div>
+    </section>
+  )
+}
