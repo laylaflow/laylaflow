@@ -201,8 +201,8 @@ export function OfficeWorkflowBridge() {
         <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.2em] text-cyan-300"><Webhook className="h-3.5 w-3.5" /> Incoming webhook triggers</div>
         <h3 className="mt-2 text-base font-semibold text-white">External events enter here</h3>
         <p className="mt-1 text-xs leading-5 text-slate-400">Publish a workflow, then register and activate its signed webhook endpoint. A trigger node by itself does not create a public endpoint.</p>
-        <div className="mt-4 space-y-2">
-          {loading ? <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-3 text-[10px] text-slate-400">Checking registered webhook endpoints…</div> : loadError ? <div role="status" className="rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-3 text-[10px] text-rose-200">Webhook and workflow status could not be loaded. Refresh to retry.</div> : linkedEndpoints.length > 0 ? linkedEndpoints.slice(0, 3).map(endpoint => {
+        <div className="mt-4 max-h-80 space-y-2 overflow-y-auto pr-1">
+          {loading ? <div className="rounded-lg border border-white/10 bg-black/10 px-3 py-3 text-[10px] text-slate-400">Checking registered webhook endpoints…</div> : loadError ? <div role="status" className="rounded-lg border border-rose-300/15 bg-rose-300/5 px-3 py-3 text-[10px] text-rose-200">Webhook and workflow status could not be loaded. Refresh to retry.</div> : linkedEndpoints.length > 0 ? linkedEndpoints.map(endpoint => {
             const provider = endpoint.signature_type || 'hmac_sha256'
             const testable = TESTABLE_WEBHOOK_PROVIDERS.has(provider)
             const testResult = testResultByEndpoint[endpoint.id]
