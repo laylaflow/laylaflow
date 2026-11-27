@@ -10,6 +10,8 @@ export interface IsometricHumanDesk {
   positionY: number
   assignedWorkflowId: string | null
   presence: string
+  departmentName?: string | null
+  departmentColor?: string | null
 }
 
 export interface IsometricAgentDesk {
@@ -20,6 +22,8 @@ export interface IsometricAgentDesk {
   positionY: number
   status: string
   toolCalls: number
+  departmentName?: string | null
+  departmentColor?: string | null
 }
 
 interface OfficeIsometricFloorProps {
@@ -120,8 +124,9 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
               <circle cx={x} cy={y - 35} r="9" fill="#f1d0b7" stroke="#fff" strokeOpacity=".5" />
               <path d={`M ${x - 13} ${y - 22} Q ${x} ${y - 36} ${x + 13} ${y - 22} L ${x + 10} ${y - 8} L ${x - 10} ${y - 8} Z`} fill="#8b5cf6" stroke="#c4b5fd" strokeOpacity=".6" />
               <circle cx={x + 23} cy={y - 31} r="4" fill={presenceTone} stroke="#0f172a" strokeWidth="2" />
-              <text x={x} y={y + 39} textAnchor="middle" fill="#f8fafc" fontSize="10" fontWeight="600">{desk.memberName.slice(0, 17)}</text>
-              <text x={x} y={y + 51} textAnchor="middle" fill="#94a3b8" fontSize="8">{desk.role}</text>
+              <text x={x} y={y + 38} textAnchor="middle" fill="#f8fafc" fontSize="10" fontWeight="600">{desk.memberName.slice(0, 17)}</text>
+              <text x={x} y={y + 49} textAnchor="middle" fill="#94a3b8" fontSize="8">{desk.role}</text>
+              {desk.departmentName && <text x={x} y={y + 60} textAnchor="middle" fill={desk.departmentColor || '#a78bfa'} fontSize="7">{desk.departmentName.slice(0, 18)}</text>}
             </g>
           )
         })}
@@ -144,8 +149,9 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
               <circle cx={x + 4} cy={y - 23} r="1.7" fill={tone} />
               <path d={`M ${x - 5} ${y - 18} Q ${x} ${y - 14} ${x + 5} ${y - 18}`} fill="none" stroke={tone} strokeWidth="1.3" />
               {active && <circle cx={x + 21} cy={y - 28} r="5" fill={tone} opacity=".9"><animate attributeName="r" values="4;7;4" dur="1.8s" repeatCount="indefinite" /></circle>}
-              <text x={x} y={y + 38} textAnchor="middle" fill="#f8fafc" fontSize="9" fontWeight="600">{(desk.model || 'AI Agent').slice(0, 16)}</text>
-              <text x={x} y={y + 50} textAnchor="middle" fill={tone} fontSize="8">{statusLabel}</text>
+              <text x={x} y={y + 36} textAnchor="middle" fill="#f8fafc" fontSize="9" fontWeight="600">{(desk.model || 'AI Agent').slice(0, 16)}</text>
+              <text x={x} y={y + 47} textAnchor="middle" fill={tone} fontSize="8">{statusLabel}</text>
+              {desk.departmentName && <text x={x} y={y + 58} textAnchor="middle" fill={desk.departmentColor || '#a78bfa'} fontSize="7">{desk.departmentName.slice(0, 18)}</text>}
             </g>
           )
         })}
