@@ -77,9 +77,12 @@ export async function POST(req: NextRequest, context: { params: Promise<{ token:
     }
     return NextResponse.json({ success: true, data: { runId: result.runId, status: result.status, duplicate: result.existing } }, { status: 202 })
   } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : ''
     const message = error instanceof Error ? error.message : 'Could not queue office webhook'
-    const status = error && typeof error === 'object' && 'code' in error && String((error as { code: unknown }).code).startsWith('INVALID_') ? 400 : 503
-    logger.error({ error, webhookId: endpoint.id, orgId: endpoint.org_id }, 'Virtual Office webhook delivery could not be queued')
-    return NextResponse.json({ success: false, error: message }, { status })
+    const status = code === 'IDEMPOTENCY_CONFLICT' ? 409
+      : code === 'PAYLOAD_TOO_LARGE' ? 413
+        : code.startsWith('INVALID_') ? 400 : 503
+    logger.error({ error, code, webhookId: endpoint.id, orgId: endpoint.org_id }, 'Virtual Office webhook delivery could not be queued')
+    return NextResponse.json({ success: false, error: message, code: code || 'OFFICE_WEBHOOK_UNAVAILABLE' }, { status })
   }
 }
