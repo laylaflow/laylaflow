@@ -7,7 +7,7 @@ import { encryptCredential } from '@/services/credential-vault'
 import { safeSingle } from '@/lib/safe-single'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import {
-  isMetaOAuthKey, exchangeForLongLivedToken, fetchMetaPages, pagesForIntegration,
+  isMetaOAuthKey, exchangeForLongLivedTokenWithExpiry, fetchMetaPages, pagesForIntegration,
   pageCredentialData, pageConnectionName, subscribePageToLeadgen, MetaOAuthError,
 } from '@/services/meta-oauth'
 import { oauthStateCookieOptions, oauthStateMatchesCookie, OAUTH_STATE_COOKIE } from '@/lib/oauth-state-cookie'
