@@ -19,7 +19,7 @@ export type SocialFormatPlatform = typeof SOCIAL_FORMAT_PLATFORMS[number]
 export function readSocialPlatforms(value: unknown): SocialFormatPlatform[] {
   if (!Array.isArray(value)) return [...SOCIAL_FORMAT_PLATFORMS]
   const selected = value.filter((item): item is SocialFormatPlatform => typeof item === 'string' && SOCIAL_FORMAT_PLATFORMS.includes(item as SocialFormatPlatform))
-  return selected.length > 0 ? [...new Set(selected)] : [...SOCIAL_FORMAT_PLATFORMS]
+  return [...new Set(selected)]
 }
 
 export function truncateXPost(value: string): { text: string; hardCapped: boolean; targetCapped: boolean } {
@@ -124,6 +124,7 @@ export const formatSocialExecutor: NodeExecutor = {
     }
 
     const platforms = readSocialPlatforms(node.data.platforms)
+    if (platforms.length === 0) return { output: {}, error: { message: 'Enable at least one social platform in the Format for Social node.', code: 'FORMAT_SOCIAL_PLATFORM_REQUIRED', retryable: false }, durationMs: 0 }
     const ratio = findMediaAspectRatio(node.data as Record<string, unknown>, context)
     const prompt = buildSocialPrompt(masterDraft, platforms, ratio)
     const aiNode = {
@@ -178,9 +179,9 @@ export const formatSocialExecutor: NodeExecutor = {
       xTruncatedTo270: platforms.includes('x') && x.targetCapped,
       xHashtagCountExceeded: platforms.includes('x') && hashtagCounts.x > 1,
       linkedinTruncatedTo1200: platforms.includes('linkedin') && linkedin.truncated,
-      linkedinLengthBelow600: platforms.includes('linkedin') && linkedinPost.length > 0 && linkedinPost.length < 600,
-      linkedinHashtagCountOutOfRange: platforms.includes('linkedin') && hashtagCounts.linkedin > 0 && (hashtagCounts.linkedin < 2 || hashtagCounts.linkedin > 3),
-      instagramHashtagCountOutOfRange: platforms.includes('instagram') && hashtagCounts.instagram > 0 && (hashtagCounts.instagram < 3 || hashtagCounts.instagram > 5),
+      linkedinLengthBelow600: platforms.includes('linkedin') && linkedinPost.length < 600,
+      linkedinHashtagCountOutOfRange: platforms.includes('linkedin') && (hashtagCounts.linkedin < 2 || hashtagCounts.linkedin > 3),
+      instagramHashtagCountOutOfRange: platforms.includes('instagram') && (hashtagCounts.instagram < 3 || hashtagCounts.instagram > 5),
       aspectRatioPlatforms,
     }
 
