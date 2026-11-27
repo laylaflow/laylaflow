@@ -117,7 +117,7 @@ interface AppState {
   // Knowledge Base
   knowledgeBaseItems: KnowledgeBaseItem[]
   fetchKnowledgeBase: (projectId?: string) => Promise<void>
-  uploadDocument: (projectId: string, name: string, content: string) => Promise<boolean>
+  uploadDocument: (projectId: string, name: string, content: string, tags?: string[]) => Promise<boolean>
   removeDocument: (id: string) => Promise<boolean>
 
   // Sidebar
@@ -186,6 +186,7 @@ function mapKbRow(kb: Record<string, unknown>): KnowledgeBaseItem {
     chunkIndex: (kb.chunk_index as number) || 0,
     chunkCount: (kb.chunk_count as number) || 0,
     content: (kb.content as string) || '',
+    tags: Array.isArray((kb.metadata as Record<string, unknown> | undefined)?.tags) ? ((kb.metadata as Record<string, unknown>).tags as unknown[]).filter((tag): tag is string => typeof tag === 'string') : [],
     status: (kb.status as KnowledgeBaseItem['status']) || 'processing',
     createdAt: kb.created_at as string,
   }
@@ -897,13 +898,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch { /* non-critical */ }
   },
-  uploadDocument: async (projectId, name, content) => {
+  uploadDocument: async (projectId, name, content, tags = []) => {
     try {
       const res = await api.post<Record<string, unknown>>('/api/v1/knowledge-base', {
         projectId,
         source: 'upload',
         sourcePath: name,
         content,
+        tags,
         chunkIndex: 0,
         chunkCount: 0,
       })
