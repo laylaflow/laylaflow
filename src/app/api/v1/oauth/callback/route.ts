@@ -86,8 +86,9 @@ export async function GET(request: NextRequest) {
 
     // Facebook: save one connection per managed Page (each with its own Page token).
     if (isMetaOAuthKey(integrationKey)) {
-      const longLived = await exchangeForLongLivedToken(provider, tokens.accessToken)
-      const pages = pagesForIntegration(integrationKey, await fetchMetaPages(longLived))
+      const longLived = await exchangeForLongLivedTokenWithExpiry(provider, tokens.accessToken)
+      const longLivedExpiry = longLived.expiresIn ? Date.now() + longLived.expiresIn * 1000 : null
+      const pages = pagesForIntegration(integrationKey, await fetchMetaPages(longLived.accessToken))
       if (pages.length === 0) {
         return redirectWithError(url, integrationKey === 'instagram'
           ? 'No Facebook Page with a linked Instagram professional account was found for this login.'
@@ -126,7 +127,7 @@ export async function GET(request: NextRequest) {
       }
       let firstId = ''
       for (const page of pagesToSave) {
-        const pageData = pageCredentialData(integrationKey, page, tokens.scopes)
+        const pageData = pageCredentialData(integrationKey, page, tokens.scopes, longLivedExpiry)
         const data = encryptCredential(pageData)
         const tokenExpiresAt = tokenExpiryIso(pageData.expires_at)
         const existingId = byPage.get(page.id)
