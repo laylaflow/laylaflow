@@ -731,6 +731,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   const query = (data.query as string) || ''
 
   const nodeType = String(data.__nodeType || '')
+  const isFormatSocial = nodeType === 'format_social'
   const isRag = nodeType === 'rag_query' || data.knowledgeBaseId !== undefined
   const isAgent = nodeType === 'ai_agent' || (data.systemPrompt !== undefined && !isRag)
   // A step with a Chat Model plugged in takes its model from that sub-node (src/lib/sub-nodes.ts), so the step hides its own.
@@ -750,6 +751,29 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           placeholder="Node label"
         />
       </FieldWrapper>
+
+      {isFormatSocial && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Master draft</Label>
+            <Textarea value={String(data.input || '')} onChange={e => update({ input: e.target.value })} className="text-xs min-h-[110px]" placeholder="Paste a draft or map text, for example {{steps.ai_draft.text}}" data-testid="format-social-input" />
+            <p className="text-[10px] text-slate-500">The input is resolved from workflow data before the formatter runs. Connect the output fields to the matching social publish actions.</p>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Platforms</Label>
+            {(['x', 'linkedin', 'instagram'] as const).map(platform => {
+              const selected = Array.isArray(data.platforms) ? data.platforms as string[] : ['x', 'linkedin', 'instagram']
+              return <label key={platform} className="flex items-center justify-between rounded-md border border-slate-200 px-2 py-1.5 text-xs capitalize"><span>{platform === 'x' ? 'X' : platform}</span><Switch checked={selected.includes(platform)} onCheckedChange={checked => update({ platforms: checked ? [...selected, platform] : selected.filter(item => item !== platform) })} aria-label={'Enable ' + platform} /></label>
+            })}
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Media aspect ratio (optional)</Label>
+            <Input value={String(data.mediaAspectRatio || '')} onChange={e => update({ mediaAspectRatio: e.target.value })} className="h-8 text-xs" placeholder="16:9 or 1.91" />
+            <p className="text-[10px] text-slate-500">Set this when the media dimensions are not already present in upstream context. The node flags incompatible ratios.</p>
+          </FieldWrapper>
+          <div className="rounded-md border border-violet-200 bg-violet-50 p-2 text-[10px] leading-relaxed text-violet-900">Uses OpenAI Structured Outputs when supported. X is capped at 270 characters; LinkedIn is checked for 600–1200 characters and 2–3 hashtags; Instagram is checked for 3–5 hashtags.</div>
+        </>
+      )}
 
       {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && (
         <FieldWrapper>
@@ -812,7 +836,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       </FieldWrapper>}
       {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && <CredentialSelect nodeId={nodeId} data={data} label={`${provider === 'anthropic' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : provider === 'openrouter' ? 'OpenRouter' : 'OpenAI'} API credential`} integrationIds={[provider]} authTypes={['api_key']} serverDefault={provider !== 'openrouter'} />}
       {nodeType === 'rag_query' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
-      {nodeType === 'openai_completion' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
+      {(nodeType === 'openai_completion' || nodeType === 'format_social') && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
 
       {isAgent && (
         <FieldWrapper>
@@ -838,7 +862,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
         </FieldWrapper>
       )}
 
-      {!isRag && !isAgent && !isChatModel && (
+      {!isRag && !isAgent && !isChatModel && !isFormatSocial && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Prompt</Label>
           <Textarea
