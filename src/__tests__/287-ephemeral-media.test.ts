@@ -47,6 +47,15 @@ describe('24-hour ephemeral social media hosting', () => {
     expect(requests[1].headers.get('authorization')).toContain('AWS4-HMAC-SHA256')
   })
 
+  test('collects private media streams and stages the resulting video bytes', async () => {
+    async function* chunks() { yield new Uint8Array([1, 2]); yield new Uint8Array([3, 4]) }
+    const staged = await stageEphemeralMediaSource({ stream: chunks(), mimeType: 'video/mp4', filename: 'clip.mp4' }, 'run_123', 'video')
+    expect(staged?.mimeType).toBe('video/mp4')
+    expect(staged?.sizeBytes).toBe(4)
+    expect(staged?.key).toMatch(/\\.mp4$/)
+    expect(requests).toHaveLength(2)
+  })
+
   test('leaves existing public media URLs unchanged without requiring R2 configuration', async () => {
     for (const key of envKeys) delete process.env[key]
     const result = await stageEphemeralMediaSource('https://cdn.example.test/photo.jpg', 'run_123', 'image_url')
