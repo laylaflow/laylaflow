@@ -25,7 +25,7 @@ begin
     raise exception 'FAIL: social_post_locks needs an expiry index';
   end if;
 
-  v_signature := to_regprocedure('public.claim_social_post_lock(text, uuid, text, text, uuid, text)');
+  v_signature := to_regprocedure('public.claim_social_post_lock(text, text, text, text, text, text)');
   if v_signature is null then
     raise exception 'FAIL: claim_social_post_lock RPC is missing';
   end if;
