@@ -331,8 +331,9 @@ export function runTokenHealthSweep(): Promise<{ checked: number; refreshed: num
 
 export function startTokenHealthSweep(): void {
   if (sweepTimer) return
-  void runTokenHealthSweep()
-  sweepTimer = setInterval(() => { void runTokenHealthSweep() }, SWEEP_INTERVAL_MS)
+  const run = () => { void runTokenHealthSweep().catch(error => logger.warn({ error: error instanceof Error ? sanitizeErrorMessage(error.message) : 'unknown' }, 'Token health sweep failed')) }
+  run()
+  sweepTimer = setInterval(run, SWEEP_INTERVAL_MS)
   sweepTimer.unref?.()
 }
 
