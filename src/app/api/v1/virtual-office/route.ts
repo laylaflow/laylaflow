@@ -52,7 +52,7 @@ const handlers = createHandlers({
       for (const profile of profiles) profilesByUser.set(profile.id, profile)
 
       const { data: rawDepartments, error: departmentsError } = await supabaseAdmin.from('virtual_office_departments')
-        .select('id,name,description,color,sort_order,status')
+        .select('id,name,description,color,sort_order,status,created_at,updated_at')
         .eq('org_id', ctx.orgId)
         .order('sort_order', { ascending: true })
         .order('name', { ascending: true })
@@ -61,6 +61,7 @@ const handlers = createHandlers({
       const departmentById = new Map((rawDepartments || []).map(item => [String(item.id), {
         id: String(item.id), name: String(item.name), description: String(item.description || ''),
         color: String(item.color), sortOrder: Number(item.sort_order), status: String(item.status),
+        createdAt: String(item.created_at), updatedAt: String(item.updated_at),
       }]))
 
       const desks = typedRows.map(row => {
