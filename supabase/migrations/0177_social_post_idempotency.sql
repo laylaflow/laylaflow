@@ -57,4 +57,4 @@ end;
 $$;
 
 revoke all on function public.claim_social_post_lock(text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function public.claim_social_post_lock(text, uuid, text, text, uuid, text) to service_role;
+grant execute on function public.claim_social_post_lock(text, text, text, text, text, text) to service_role;
