@@ -99,6 +99,7 @@ describe('24-hour ephemeral social media hosting', () => {
     expect(staged?.url).toMatch(/^https:\/\/media\.laylaflow\.test\/temp\/run_123\//)
     expect(captured?.image).toBeUndefined()
     expect(result.output.ephemeralMedia).toBeDefined()
+    expect(result.output.socialPostDraft).toMatchObject({ platform: 'instagram', caption: 'Caption', accountId: 'cred-1' })
     expect(requests).toHaveLength(2)
   })
 })
