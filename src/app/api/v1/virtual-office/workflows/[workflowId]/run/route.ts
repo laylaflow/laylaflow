@@ -1,0 +1,51 @@
+import { createHandlers, ok, badRequest, forbidden, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
+import { supabaseAdmin } from '@/lib/db'
+import { readBoundedRequestJson } from '@/services/http-utils'
+import { enqueueOfficeWorkflowRun, OfficeRuntimeError, type OfficeWorkflowSnapshot } from '@/services/virtual-office-runtime'
+import logger from '@/lib/logger'
+
+const handlers = createHandlers({
+  async POST(req, ctx, params) {
+    if (ctx.apiTokenId) return forbidden('Office workflow runs require an interactive user session')
+    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    if (denied) return denied
+    let body: unknown = {}
+    try { body = await readBoundedRequestJson(req, 256 * 1024) }
+    catch { return badRequest('Invalid or oversized JSON body') }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Request body must be an object')
+    const triggerData = (body as Record<string, unknown>).triggerData ?? {}
+    if (!triggerData || typeof triggerData !== 'object' || Array.isArray(triggerData)) return badRequest('triggerData must be a JSON object')
+
+    const { data: workflow, error } = await supabaseAdmin.from('virtual_office_workflows')
+      .select('id,org_id,name,description,definition,version,status')
+      .eq('id', params.workflowId).eq('org_id', ctx.orgId).maybeSingle()
+    if (error) {
+      logger.error({ error, workflowId: params.workflowId, orgId: ctx.orgId }, 'Office workflow lookup failed before manual run')
+      return serverError('Could not load office workflow')
+    }
+    if (!workflow) return notFound('Office workflow not found')
+    if (workflow.status === 'archived') return badRequest('Archived office workflows cannot be run')
+
+    try {
+      const result = await enqueueOfficeWorkflowRun({
+        workflow: workflow as unknown as OfficeWorkflowSnapshot,
+        orgId: ctx.orgId,
+        userId: ctx.userId,
+        triggerType: 'manual',
+        triggerData: triggerData as Record<string, unknown>,
+        idempotencyKey: req.headers.get('idempotency-key'),
+      })
+      return ok(result, 202)
+    } catch (error) {
+      if (error instanceof OfficeRuntimeError) {
+        if (error.code === 'IDEMPOTENCY_CONFLICT') return badRequest(error.message)
+        if (error.code === 'PAYLOAD_TOO_LARGE' || error.code.startsWith('INVALID_')) return badRequest(error.message)
+        return serverError(error.message)
+      }
+      logger.error({ error, workflowId: params.workflowId, orgId: ctx.orgId }, 'Office workflow run submission failed')
+      return serverError('Could not queue office workflow run')
+    }
+  },
+})
+
+export const { POST } = handlers
