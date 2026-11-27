@@ -18,6 +18,7 @@ import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
 import { slackMessageExecutor, whatsappMessageExecutor, gmailSendExecutor, customConnectorExecutor } from './node-executors/integrations'
 import { integrationActionExecutor } from './node-executors/integration-action'
+import { formatSocialExecutor } from './node-executors/format-social'
 
 import type { NodeExecutor } from './node-executors/types'
 
@@ -54,6 +55,7 @@ const builtInExecutors: NodeExecutor[] = [
   slackMessageExecutor,
   whatsappMessageExecutor,
   openaiCompletionExecutor,
+  formatSocialExecutor,
   gmailSendExecutor,
   transformExecutor,
   mergeExecutor,
