@@ -148,19 +148,8 @@ async function deliverTokenHealthAlert(credential: TokenHealthCredential, orgId:
   return channels
 }
 
-function decodeCredentialData(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== 'string' || !value) return null
-  try {
-    const decoded = decryptCredentialAsync(value)
-    // decryptCredentialAsync is async; this helper is intentionally not used.
-    void decoded
-    return null
-  } catch {
-    return null
-  }
-}
 
-async function refreshCredentialToken(credential: TokenHealthCredential, orgId: string, data: Record<string, unknown>, refreshToken: string): Promise<number | null> {
+async function refreshCredentialToken(credential: TokenHealthCredential, orgId: string, refreshToken: string): Promise<number | null> {
   const provider = getOAuthProvider(credential.integration_id)
   if (!provider || isManualReauthIntegration(credential.integration_id)) return null
 
@@ -233,10 +222,14 @@ async function refreshCredentialToken(credential: TokenHealthCredential, orgId: 
     logger.warn({ credentialId: credential.id, integrationId: credential.integration_id, error: message }, 'OAuth token proactive refresh failed')
     return null
   } finally {
-    await supabaseAdmin.rpc('release_credential_refresh_lock', {
-      p_credential_id: credential.id,
-      p_owner_id: ownerId,
-    }).catch(() => undefined)
+    try {
+      await supabaseAdmin.rpc('release_credential_refresh_lock', {
+        p_credential_id: credential.id,
+        p_owner_id: ownerId,
+      })
+    } catch {
+      // The lock expires automatically if release cannot reach the database.
+    }
   }
 }
 
@@ -261,8 +254,8 @@ export async function runTokenHealthSweep(): Promise<{ checked: number; refreshe
       checked += 1
       if (typeof row.encrypted_data !== 'string' || !row.encrypted_data) continue
       try {
-        let data = await decryptCredentialAsync(row.encrypted_data) as Record<string, unknown>
-        let expiresAt = parseCredentialExpiry(row.token_expires_at ?? data.expires_at)
+        const data = await decryptCredentialAsync(row.encrypted_data) as Record<string, unknown>
+        let expiresAt = parseCredentialExpiry(row.token_expires_at) ?? parseCredentialExpiry(data.expires_at)
         if (!expiresAt) continue
 
         if (!row.token_expires_at || parseCredentialExpiry(row.token_expires_at) !== expiresAt) {
@@ -283,16 +276,15 @@ export async function runTokenHealthSweep(): Promise<{ checked: number; refreshe
         if (!orgId) continue
 
         if (expiresAt <= Date.now() + REFRESH_WINDOW_MS && refreshToken && !isManualReauthIntegration(row.integration_id)) {
-          const refreshedExpiry = await refreshCredentialToken(row, orgId, data, refreshToken)
+          const refreshedExpiry = await refreshCredentialToken(row, orgId, refreshToken)
           if (refreshedExpiry) {
             expiresAt = refreshedExpiry
             refreshed += 1
             const { data: updated } = await supabaseAdmin
               .from(TABLES.credentials)
-              .select('encrypted_data, token_expires_at, expiry_alert_sent_7d, expiry_alert_sent_24h')
+              .select('token_expires_at, expiry_alert_sent_7d, expiry_alert_sent_24h')
               .eq('id', row.id)
               .maybeSingle()
-            if (typeof updated?.encrypted_data === 'string') data = await decryptCredentialAsync(updated.encrypted_data) as Record<string, unknown>
             row.token_expires_at = typeof updated?.token_expires_at === 'string' ? updated.token_expires_at : new Date(expiresAt).toISOString()
             row.expiry_alert_sent_7d = Boolean(updated?.expiry_alert_sent_7d)
             row.expiry_alert_sent_24h = Boolean(updated?.expiry_alert_sent_24h)
