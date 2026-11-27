@@ -18,6 +18,7 @@ export interface StagedEphemeralMedia {
   expiresAt: string
   sizeBytes: number
   mimeType: string
+  contentHash: string
 }
 
 interface R2Config {
@@ -311,6 +312,7 @@ export async function stageEphemeralMediaSource(
     expiresAt: new Date(Date.now() + EPHEMERAL_MEDIA_TTL_MS).toISOString(),
     sizeBytes: prepared.buffer.length,
     mimeType: prepared.mimeType,
+    contentHash: sha256Hex(prepared.buffer),
   }
 }
 
