@@ -241,6 +241,11 @@ export interface Credential {
   lastTestedAt: string | null
   lastError: string | null
   createdAt: string
+  tokenExpiresAt?: string | null
+  expiryAlertSent7d?: boolean
+  expiryAlertSent24h?: boolean
+  lastTokenRefreshAt?: string | null
+  tokenRefreshError?: string | null
 }
 
 // ===== Knowledge Base Types =====
