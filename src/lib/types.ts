@@ -62,6 +62,7 @@ export type NodeType =
   | 'slack_message'
   | 'openai_completion'
   | 'rag_query'
+  | 'format_social'
   | 'gmail_send'
   | 'spreadsheet'
   | 'github'
