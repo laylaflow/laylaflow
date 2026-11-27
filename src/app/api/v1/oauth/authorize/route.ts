@@ -20,6 +20,7 @@ const handlers = createHandlers({
     if (denied) return denied
     const integrationKey = url.searchParams.get('integration')
     const projectId = url.searchParams.get('project_id')
+    const reconnectCredentialId = url.searchParams.get('credential_id')
 
     if (!integrationKey) return badRequest('integration parameter is required')
     if (!projectId) return badRequest('project_id parameter is required')
@@ -28,6 +29,19 @@ const handlers = createHandlers({
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
     if (!orgProjectIds.includes(projectId)) {
       return badRequest('Project not found in your organization')
+    }
+
+    if (reconnectCredentialId) {
+      const { data: existing, error: credentialError } = await supabaseAdmin
+        .from(TABLES.credentials)
+        .select('id, project_id, integration_id, auth_type')
+        .eq('id', reconnectCredentialId)
+        .eq('project_id', projectId)
+        .eq('integration_id', integrationKey)
+        .maybeSingle()
+      if (credentialError || !existing || existing.auth_type !== 'oauth2') {
+        return badRequest('The OAuth credential selected for reconnection was not found in this project')
+      }
     }
 
     const provider = getOAuthProvider(integrationKey)
@@ -52,6 +66,7 @@ const handlers = createHandlers({
       project_id: projectId,
       user_id: ctx.userId,
       org_id: ctx.orgId,
+      reconnect_credential_id: reconnectCredentialId,
       expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
     })
     if (stateInsertError) return badRequest('Unable to start OAuth authorization')
