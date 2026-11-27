@@ -64,7 +64,7 @@ function buildSocialPreview(candidate: DefinitionNode, context: Record<string, u
     caption: captionValue.slice(0, 16_000),
     mediaUrl: typeof mediaValue === 'string' ? mediaValue.slice(0, 2_000) : '',
     maxChars: SOCIAL_MAX_CHARS[normalizedPlatform],
-    aspectRatioValid: resolved.aspectRatioValid !== false,
+    aspectRatioValid: resolved.aspectRatioValid === true,
   }
 }
 
@@ -78,13 +78,16 @@ export function buildDownstreamApprovalActions(
     .filter(edge => edge.source === approvalNodeId)
     .map(edge => nodes.find(candidate => candidate.id === edge.target))
     .filter((candidate): candidate is DefinitionNode => Boolean(candidate))
-    .map(candidate => ({
-      nodeId: candidate.id,
-      type: candidate.type,
-      label: String(candidate.data.label || candidate.type).slice(0, 120),
-      operation: typeof candidate.data.operation === 'string' ? candidate.data.operation.slice(0, 120) : undefined,
-      method: typeof candidate.data.method === 'string' ? candidate.data.method.slice(0, 12) : undefined,
-      ...(candidate.type === 'mcp_tool' ? buildMcpApprovalArguments(resolveWorkflowTemplates(candidate.data, context).arguments) : {}),
-      ...(buildSocialPreview(candidate, context) ? { socialPreview: buildSocialPreview(candidate, context) } : {}),
-    }))
+    .map(candidate => {
+      const socialPreview = buildSocialPreview(candidate, context)
+      return {
+        nodeId: candidate.id,
+        type: candidate.type,
+        label: String(candidate.data.label || candidate.type).slice(0, 120),
+        operation: typeof candidate.data.operation === 'string' ? candidate.data.operation.slice(0, 120) : undefined,
+        method: typeof candidate.data.method === 'string' ? candidate.data.method.slice(0, 12) : undefined,
+        ...(candidate.type === 'mcp_tool' ? buildMcpApprovalArguments(resolveWorkflowTemplates(candidate.data, context).arguments) : {}),
+        ...(socialPreview ? { socialPreview } : {}),
+      }
+    })
 }
