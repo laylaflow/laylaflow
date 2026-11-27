@@ -649,7 +649,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       logger.error({ runId, error }, 'Virtual Office execution heartbeat failed')
       controller.abort(new Error('OFFICE_LEASE_FENCED'))
     }).finally(() => { heartbeatBusy = false })
-  }, 15_000)
+  }, 5_000)
   heartbeat.unref?.()
 
   const fencedUpdate = async (patch: Record<string, unknown>) => {
