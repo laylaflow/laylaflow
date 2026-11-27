@@ -1182,6 +1182,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           status: 'open', created_by: row.created_by || null,
         }).select('id,status').maybeSingle()
         let taskId = proposedTaskId
+        let taskStatus = 'open'
         if (taskInsertError?.code === '23505') {
           const { data: existingTask, error: existingTaskError } = await supabaseAdmin.from('virtual_office_tasks')
             .select('id,status,assignee_user_id').eq('org_id', orgId).eq('run_id', runId).eq('node_id', node.id).maybeSingle()
@@ -1189,10 +1190,11 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
             throw new OfficeRuntimeError('OFFICE_ASSIGNMENT_PERSISTENCE_FAILED', 'Could not safely recover the existing assigned task', true)
           }
           taskId = String(existingTask.id)
+          taskStatus = String(existingTask.status)
         } else if (taskInsertError || !createdTask) {
           throw new OfficeRuntimeError('OFFICE_ASSIGNMENT_PERSISTENCE_FAILED', 'Could not create the assigned office task', true)
         }
-        result = { taskId, assigneeUserId, title, status: 'open' }
+        result = { taskId, assigneeUserId, title, status: taskStatus }
       } else if (node.type === 'notification') {
         const title = String(interpolate(resolvedConfig.title || node.label, context)).trim().slice(0, 200) || node.label
         const messageValue = interpolate(resolvedConfig.message ?? resolvedConfig.value ?? '', context)
@@ -1266,7 +1268,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       }
       context.nodes = nodeOutputs
     }
-    const outputNodeIds = new Set(ordered.filter(node => node.type === 'output').map(node => node.id))
+    const outputNodeIds = new Set(ordered.filter(node => ['output', 'report', 'external_api_response'].includes(node.type)).map(node => node.id))
     const output = outputNodeIds.size > 0
       ? Object.fromEntries(Object.entries(nodeOutputs).filter(([nodeId]) => outputNodeIds.has(nodeId)))
       : {}
