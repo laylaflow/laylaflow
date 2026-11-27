@@ -58,6 +58,8 @@ type AgentTaskBoard = {
   summary: { total: number; todo: number; inProgress: number; done: number; blocked: number }
 }
 
+type OfficeWorkflowSummary = { id: string; name: string; description: string; version: number; status: 'draft' | 'active' | 'archived'; definition: { nodes: Array<{ id: string; type: string; label: string }>; edges: Array<{ id: string; source: string; target: string }> }; updated_at: string }
+
 type AgentRunHistoryAction = {
   id: string; tool_name: string; integration_id: string; operation: string
   status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null
@@ -76,6 +78,11 @@ export default function VirtualOfficePage() {
   const [desks, setDesks] = useState<Desk[]>([])
   const [agentDesks, setAgentDesks] = useState<AgentDeskData[]>([])
   const [agentDesksUnavailable, setAgentDesksUnavailable] = useState(false)
+  const [officeWorkflows, setOfficeWorkflows] = useState<OfficeWorkflowSummary[]>([])
+  const [officeWorkflowsLoading, setOfficeWorkflowsLoading] = useState(true)
+  const [officeWorkflowName, setOfficeWorkflowName] = useState('')
+  const [officeWorkflowSaving, setOfficeWorkflowSaving] = useState(false)
+  const [officeWorkflowError, setOfficeWorkflowError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState<string | null>(null)
   const [agentRunning, setAgentRunning] = useState(false)
@@ -125,6 +132,47 @@ export default function VirtualOfficePage() {
     void refresh().catch(() => toast.error('Could not load the virtual office')).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [refresh])
+
+  const refreshOfficeWorkflows = useCallback(async () => {
+    const result = await api.get<{ items: OfficeWorkflowSummary[] }>('/api/v1/virtual-office/workflows?limit=100')
+    if (!result.success || !result.data) throw new Error(result.success ? 'Empty office workflow response' : result.error)
+    setOfficeWorkflows(result.data.items)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void refreshOfficeWorkflows()
+      .catch(error => { if (active) setOfficeWorkflowError(error instanceof Error ? error.message : 'Could not load office workflows') })
+      .finally(() => { if (active) setOfficeWorkflowsLoading(false) })
+    return () => { active = false }
+  }, [refreshOfficeWorkflows])
+
+  const createOfficeWorkflow = useCallback(async () => {
+    const name = officeWorkflowName.trim()
+    if (!name || officeWorkflowSaving) return
+    setOfficeWorkflowSaving(true)
+    setOfficeWorkflowError(null)
+    try {
+      const result = await api.post<OfficeWorkflowSummary>('/api/v1/virtual-office/workflows', {
+        name, description: '',
+        definition: {
+          nodes: [
+            { id: 'office-manual-trigger', type: 'manual_trigger', label: 'Manual trigger', config: {} },
+            { id: 'office-output', type: 'output', label: 'Office result', config: {} },
+          ],
+          edges: [{ id: 'office-start-to-output', source: 'office-manual-trigger', target: 'office-output' }],
+        },
+      })
+      if (!result.success || !result.data) throw new Error(result.success ? 'Office workflow was not returned' : result.error)
+      setOfficeWorkflows(current => [result.data!, ...current.filter(item => item.id !== result.data!.id)])
+      setOfficeWorkflowName('')
+      toast.success('Office workflow created')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not create office workflow'
+      setOfficeWorkflowError(message)
+      toast.error(message)
+    } finally { setOfficeWorkflowSaving(false) }
+  }, [officeWorkflowName, officeWorkflowSaving])
 
   // While a hired agent is working (or any agent desk is active) keep the floor fresh without waiting for a broadcast.
   const hasActiveAgent = agentRunning || agentDesks.some(d => d.status === 'active')
@@ -528,6 +576,23 @@ export default function VirtualOfficePage() {
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
+        <section data-testid="office-workflows" className="mt-6 rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-cyan-300">Independent office runtime</p><h2 className="mt-1 text-sm font-semibold text-white">Office workflows</h2><p className="mt-1 max-w-2xl text-xs text-slate-400">Create workflows that belong to this office. Their nodes, triggers and execution are stored separately from the main workflow canvas.</p></div>
+            <span className="rounded-full border border-emerald-300/20 bg-emerald-300/5 px-3 py-1 text-[10px] text-emerald-200">Canvas independent</span>
+          </div>
+          <form className="mt-4 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); void createOfficeWorkflow() }}>
+            <input aria-label="New office workflow name" value={officeWorkflowName} onChange={event => setOfficeWorkflowName(event.target.value)} maxLength={120} placeholder="Name your office workflow" className="min-w-[220px] flex-1 rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white outline-none focus:border-violet-400" />
+            <button type="submit" disabled={!officeWorkflowName.trim() || officeWorkflowSaving} className="rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50">{officeWorkflowSaving ? 'Creating…' : 'Create office workflow'}</button>
+          </form>
+          {officeWorkflowError && <p role="alert" className="mt-3 text-xs text-rose-300">{officeWorkflowError}</p>}
+          {officeWorkflowsLoading ? <p className="mt-4 text-xs text-slate-400">Loading office workflows…</p> : officeWorkflows.length === 0 ? <p className="mt-4 rounded-lg border border-dashed border-white/10 p-5 text-center text-xs text-slate-500">No office workflows yet. Create one to start building the office's independent automation library.</p> :
+            <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{officeWorkflows.map(workflow => <article key={workflow.id} className="rounded-xl border border-white/10 bg-slate-950/60 p-3">
+              <div className="flex items-start justify-between gap-2"><h3 className="text-xs font-semibold text-white">{workflow.name}</h3><span className="rounded-md bg-white/5 px-2 py-1 text-[9px] capitalize text-slate-400">{workflow.status}</span></div>
+              <p className="mt-2 text-[10px] text-slate-400">Version {workflow.version} · {workflow.definition.nodes.length} nodes · {workflow.definition.edges.length} connections</p>
+              <p className="mt-1 text-[9px] text-slate-500">Updated {new Date(workflow.updated_at).toLocaleString()}</p>
+            </article>)}</div>}
+        </section>
         <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
         <OfficeActivityFeed />
       </main>
