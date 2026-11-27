@@ -201,6 +201,13 @@ export async function emitExecutionTerminalEvent(input: ExecutionTerminalEventIn
         ...(completed ? {} : { errorMessage: sanitizeErrorMessage(context.errorMessage ?? 'Execution failed') }),
       },
     })
+    if (status === 'failed' || status === 'timeout') {
+      // Send the failure alert immediately after the terminal state is
+      // persisted; the worker's periodic sweep remains the recovery backstop.
+      void import('./failure-alert-sweep')
+        .then(({ sweepFailedExecutions }) => sweepFailedExecutions(input.executionId))
+        .catch(error => reportError(error instanceof Error ? error : new Error(String(error)), { service: 'event-emitter:failure-alert', executionId: input.executionId }))
+    }
   } catch (error) {
     reportError(error instanceof Error ? error : new Error(String(error)), {
       service: 'event-emitter:execution',
