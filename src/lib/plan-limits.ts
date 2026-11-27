@@ -352,7 +352,6 @@ export async function countExecutionsThisMonth(orgId: string): Promise<number> {
     // failed-run replays (including continue-from-step) are not new credits.
     .is('parent_execution_id', null)
     .is('replay_of', null)
-    .neq('triggered_by', 'sub_workflow')
   if (error || count === null) return 0
   return count
 }
