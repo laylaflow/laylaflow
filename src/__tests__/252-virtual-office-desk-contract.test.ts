@@ -109,4 +109,13 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).not.toContain("navigate('canvas')")
   })
 
+  it('saves office workflow edits with optimistic version fencing', () => {
+    const route = readSource('src/app/api/v1/virtual-office/workflows/[workflowId]/route.ts')
+    expect(route).toContain(".eq('org_id', ctx.orgId)")
+    expect(route).toContain(".eq('version', expectedVersion)")
+    expect(route).toContain('version: expectedVersion + 1')
+    expect(route).toContain('Office workflow changed in another session')
+    expect(route).toContain('Only office administrators can edit office workflows')
+  })
+
 })
