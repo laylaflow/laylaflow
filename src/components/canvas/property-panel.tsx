@@ -1694,6 +1694,8 @@ function normalizeInputs(inputs: unknown): Array<{ name: string; type: string; l
   return []
 }
 
+import { missingRequiredInputs, runnableOperations } from '@/lib/integration-action-validation'
+
 function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const integrations = useAppStore(s => s.integrations)
@@ -1703,7 +1705,7 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
   const selectedOperation = String(data.operation || '')
 
   // Only show integrations that have operations.
-  const availableIntegrations = useMemo(() => integrations.filter(i => i.operations && i.operations.length > 0), [integrations])
+  const availableIntegrations = useMemo(() => integrations.filter(i => i.operations && runnableOperations(i.operations, i.key === selectedIntegration ? selectedOperation : '').length > 0), [integrations, selectedIntegration, selectedOperation])
 
   // Group by category for the dropdown.
   const grouped = useMemo(() => {
@@ -1718,10 +1720,12 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
 
   // Get the selected integration's operations.
   const integrationObj = availableIntegrations.find(i => i.key === selectedIntegration)
-  const operations = integrationObj?.operations || []
+  const operations = runnableOperations(integrationObj?.operations || [], selectedOperation)
   const opDef = operations.find(op => op.key === selectedOperation)
   const opInputs = normalizeInputs(opDef?.inputs)
   const opIsWrite = isWriteOp(selectedOperation)
+  const missing = selectedOperation ? missingRequiredInputs(opInputs, data.input) : []
+  const unavailable = Boolean(opDef) && opDef?.runtimeAvailable === false
 
   // When the app changes, clear operation, inputs, and connection.
   const handleIntegrationChange = (key: string) => {
@@ -1776,6 +1780,10 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
         </div>
       )}
 
+      {unavailable && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-2 text-[10px] text-red-700">This operation can no longer be run. Choose another operation.</p>
+      )}
+
       {opInputs.length > 0 && opInputs.map(field => (
         <FieldWrapper key={field.name}>
           <Label className="text-xs text-slate-500">{field.label}{field.required && <span className="ml-1 text-rose-500">*</span>}</Label>
@@ -1802,6 +1810,7 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
             <Input type="text" value={String((data.input as Record<string, unknown>)?.[field.name] ?? '')} onChange={e => setInputField(field.name, e.target.value)} className="h-8 text-xs" placeholder={field.placeholder || field.label} />
           )}
           {field.description && <p className="text-[10px] text-slate-400 mt-0.5">{field.description}</p>}
+          {missing.includes(field.name) && <p role="alert" className="mt-0.5 text-[10px] text-rose-600">{field.label} is required.</p>}
         </FieldWrapper>
       ))}
 
