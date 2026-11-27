@@ -5,7 +5,7 @@ import { requestLogger } from '@/lib/logger'
 
 const SAFE_RETRY_NODE_TYPES = new Set([
   'manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger',
-  'condition', 'transform', 'output',
+  'condition', 'transform', 'output', 'notification',
 ])
 
 const handlers = createHandlers({
