@@ -137,8 +137,8 @@ async function configureLifecycle(config: R2Config): Promise<void> {
   }
 }
 
-function mimeFromField(fieldName: string, mimeHint = ''): string {
-  if (/^(image|video)\\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
+  if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
+  if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
   if (/video/i.test(fieldName)) return 'video/mp4'
   if (/image|photo|picture/i.test(fieldName)) return 'image/jpeg'
   return ''
@@ -217,8 +217,8 @@ async function collectStream(stream: AsyncIterable<unknown> | ReadableStream<Uin
   return ensureSize(Buffer.concat(chunks))
 }
 
-async function prepareMedia(source: unknown, fieldName: string, mimeHint = ''): Promise<PreparedMedia | null> {
-  const fallbackMime = mimeFromField(fieldName, mimeHint)
+  if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
+  if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
   if (typeof source === 'string') {
     const dataUrl = /^data:(image\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(source)
     if (!dataUrl) {
