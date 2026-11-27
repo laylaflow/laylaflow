@@ -202,13 +202,19 @@ function resolvePath(root: unknown, path: string): unknown {
   return current
 }
 
-function interpolate(value: unknown, context: Record<string, unknown>): unknown {
-  if (Array.isArray(value)) return value.map(item => interpolate(item, context))
+function interpolate(value: unknown, context: Record<string, unknown>, depth = 0): unknown {
+  // A saved workflow definition can be authored independently of trigger-data
+  // validation. Bound recursive template expansion so adversarial JSON nesting
+  // fails the node with a typed error instead of exhausting the worker stack.
+  if (depth > 24) {
+    throw new OfficeRuntimeError('OFFICE_TEMPLATE_DEPTH_EXCEEDED', 'Office node configuration exceeds the maximum template nesting depth')
+  }
+  if (Array.isArray(value)) return value.map(item => interpolate(item, context, depth + 1))
   if (isRecord(value)) {
     const output: Record<string, unknown> = {}
     for (const [key, child] of Object.entries(value)) {
       if (['__proto__', 'prototype', 'constructor'].includes(key)) continue
-      output[key] = interpolate(child, context)
+      output[key] = interpolate(child, context, depth + 1)
     }
     return output
   }
