@@ -29,9 +29,14 @@ import { decryptCredentialAsync } from './credential-vault'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { parseFailureSettings } from './error-workflow-sweep'
 import logger from '@/lib/logger'
+import { sanitizeErrorMessage } from '@/lib/redaction'
 
-const SWEEP_INTERVAL_MS = 5 * 60 * 1000 // every 5 minutes
+const SWEEP_INTERVAL_MS = 60 * 1000 // immediate terminal hook plus 1-minute recovery sweep
+const FAILURE_LOOKBACK_MS = 24 * 60 * 60 * 1000 // recover alerts missed during worker restarts
 const FAILURE_STATUSES = ['failed', 'timeout']
+const RESEND_URL = 'https://api.resend.com/emails'
+const alertingExecutionIds = new Set<string>()
+const SAFE_EMAIL = /^[^\\s<>\"',;\\\\\\u0000-\\u001F]{1,64}@[\\^\\s<>\"',;\\\\\\u0000-\\u001F]{1,255}$/
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null
 
@@ -57,17 +62,19 @@ export function stopFailureAlertSweep(): void {
  * Find recently-failed executions that haven't been alerted yet, and
  * send a Slack alert for each. Exposed for testing.
  */
-export async function sweepFailedExecutions(): Promise<number> {
-  // Query executions that failed in the last interval window.
-  const cutoff = new Date(Date.now() - SWEEP_INTERVAL_MS).toISOString()
-
-  const { data: failedExecs, error } = await supabaseAdmin
+export async function sweepFailedExecutions(executionId?: string): Promise<number> {
+  // The terminal-event hook may target one execution; the periodic sweep is
+  // a 24-hour recovery backstop for worker restarts and missed notifications.
+  const cutoff = new Date(Date.now() - FAILURE_LOOKBACK_MS).toISOString()
+  let query = supabaseAdmin
     .from(TABLES.executions)
-    .select('id, workflow_id, project_id, status, error, started_at, finished_at, context, created_at')
+    .select('id, workflow_id, project_id, created_by, current_node_id, workflow_definition, status, error, finished_at, context, created_at')
     .in('status', FAILURE_STATUSES)
     .gte('finished_at', cutoff)
+  if (executionId) query = query.eq('id', executionId)
+  const { data: failedExecs, error } = await query
     .order('finished_at', { ascending: false })
-    .limit(50)
+    .limit(executionId ? 1 : 50)
 
   if (error || !failedExecs || failedExecs.length === 0) {
     return 0
@@ -75,59 +82,106 @@ export async function sweepFailedExecutions(): Promise<number> {
 
   let alertCount = 0
   for (const exec of failedExecs) {
-    // The persisted context/error are sealed at rest; decode before use.
-    const context = (decodeSensitiveField('executions', 'context', exec.context) ?? {}) as Record<string, unknown>
-    if (context.failure_alert_sent === true) continue
+    const execId = String(exec.id)
+    if (alertingExecutionIds.has(execId)) continue
+    alertingExecutionIds.add(execId)
+    try {
+      const context = (decodeSensitiveField('executions', 'context', exec.context) ?? {}) as Record<string, unknown>
+      if (context.failure_alert_sent === true) continue
 
-    // Look up the workflow name and failure settings. A workflow can opt out
-    // of the org-level Slack alert per workflow (notifySlack: false) — for
-    // example when an error workflow already reacts to its failures.
-    const { data: workflow } = await supabaseAdmin
-      .from(TABLES.workflows)
-      .select('name, settings')
-      .eq('id', exec.workflow_id)
-      .maybeSingle()
+      const { data: workflow } = await supabaseAdmin
+        .from(TABLES.workflows)
+        .select('name, settings')
+        .eq('id', exec.workflow_id)
+        .maybeSingle()
+      const workflowName = workflow?.name ?? exec.workflow_id
+      const { notifySlackDisabled } = parseFailureSettings(workflow?.settings)
 
-    const workflowName = workflow?.name ?? exec.workflow_id
-    const { notifySlackDisabled } = parseFailureSettings(workflow?.settings)
-    if (notifySlackDisabled) continue
+      const { data: project } = await supabaseAdmin
+        .from(TABLES.projects)
+        .select('org_id')
+        .eq('id', exec.project_id)
+        .maybeSingle()
+      if (!project?.org_id) continue
 
-    // Look up the org_id via the project.
-    const { data: project } = await supabaseAdmin
-      .from(TABLES.projects)
-      .select('org_id')
-      .eq('id', exec.project_id)
-      .maybeSingle()
+      const { data: failedNode } = await supabaseAdmin
+        .from(TABLES.node_executions)
+        .select('node_id, created_at')
+        .eq('execution_id', exec.id)
+        .in('status', ['error', 'failed'])
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      const failedStepId = String(exec.current_node_id || failedNode?.node_id || '')
+      const definition = exec.workflow_definition && typeof exec.workflow_definition === 'object'
+        ? exec.workflow_definition as { nodes?: Array<{ id?: string; data?: Record<string, unknown> }> }
+        : {}
+      const failedStep = definition.nodes?.find(node => node.id === failedStepId)
+      const failedStepName = String(failedStep?.data?.label || failedStepId || 'Unknown step')
+      const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\\/+$/, '')
+      const resumeUrl = appUrl
+        ? `${appUrl}/workspaces/${encodeURIComponent(String(exec.project_id))}/runs/${encodeURIComponent(execId)}${failedStepId ? `?focusStep=${encodeURIComponent(failedStepId)}` : ''}`
+        : ''
 
-    if (!project?.org_id) continue
-
-    // Find the org's Slack credential.
-    const slackCredential = await findSlackCredential(exec.project_id)
-    if (!slackCredential) continue // no Slack configured — skip silently
-
-    // Build and send the alert.
-    const decodedError = decodeSensitiveField('executions', 'error', exec.error)
-    const errorMessage = (decodedError as Record<string, unknown> | null | undefined)?.message ?? 'Unknown error'
-    const alertText = formatAlertMessage({
-      workflowName,
-      executionId: exec.id,
-      status: exec.status,
-      errorMessage: String(errorMessage),
-      finishedAt: exec.finished_at,
-    })
-
-    const sent = await sendSlackAlert(slackCredential.token, slackCredential.channel, alertText)
-    if (!sent) continue
-
-    // Mark the execution as alerted.
-    await supabaseAdmin
-      .from(TABLES.executions)
-      .update({
-        context: encodeSensitiveField('executions', 'context', { ...context, failure_alert_sent: true, failure_alert_sent_at: new Date().toISOString() }),
+      const decodedError = decodeSensitiveField('executions', 'error', exec.error)
+      const rawError = decodedError && typeof decodedError === 'object' && !Array.isArray(decodedError)
+        ? (decodedError as Record<string, unknown>).message
+        : decodedError
+      const errorMessage = sanitizeErrorMessage(typeof rawError === 'string' ? rawError : 'Unknown error')
+      const alertText = formatAlertMessage({
+        workflowName,
+        executionId: execId,
+        status: exec.status,
+        errorMessage,
+        finishedAt: exec.finished_at,
+        resumeUrl,
       })
-      .eq('id', exec.id)
 
-    alertCount += 1
+      const channels: string[] = []
+      const ownerId = typeof exec.created_by === 'string' ? exec.created_by : ''
+      if (ownerId && process.env.RESEND_API_KEY && process.env.NOTIFICATION_FROM_EMAIL && appUrl) {
+        const { data: owner } = await supabaseAdmin
+          .from(TABLES.profiles)
+          .select('email')
+          .eq('id', ownerId)
+          .maybeSingle()
+        const email = typeof owner?.email === 'string' ? owner.email : ''
+        if (SAFE_EMAIL.test(email)) {
+          const message = buildFailureAlertEmail({
+            to: email,
+            workflowName: String(workflowName),
+            failedStepName,
+            errorMessage,
+            resumeUrl,
+          })
+          if (await sendFailureEmail(message)) channels.push('email')
+        }
+      }
+
+      if (!notifySlackDisabled) {
+        const slackCredential = await findSlackCredential(String(exec.project_id))
+        if (slackCredential && await sendSlackAlert(slackCredential.token, slackCredential.channel, alertText)) channels.push('slack')
+      }
+
+      if (channels.length === 0) continue
+      const { error: markError } = await supabaseAdmin
+        .from(TABLES.executions)
+        .update({
+          context: encodeSensitiveField('executions', 'context', {
+            ...context,
+            failure_alert_sent: true,
+            failure_alert_sent_at: new Date().toISOString(),
+            failure_alert_channels: channels,
+          }),
+        })
+        .eq('id', exec.id)
+      if (markError) logger.warn({ executionId: execId, error: markError }, 'Failure alert sent but could not be marked as delivered')
+      alertCount += 1
+    } catch (error) {
+      logger.warn({ executionId: execId, error: error instanceof Error ? error.message : 'unknown' }, 'Failure alert delivery failed')
+    } finally {
+      alertingExecutionIds.delete(execId)
+    }
   }
 
   if (alertCount > 0) {
@@ -135,6 +189,56 @@ export async function sweepFailedExecutions(): Promise<number> {
   }
 
   return alertCount
+}
+
+export interface FailureAlertEmail {
+  to: string
+  subject: string
+  text: string
+  html: string
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
+export function buildFailureAlertEmail(params: {
+  to: string
+  workflowName: string
+  failedStepName: string
+  errorMessage: string
+  resumeUrl: string
+}): FailureAlertEmail {
+  const subject = `[LaylaFlow] Action needed: "${params.workflowName}" paused on step "${params.failedStepName}"`
+  const text = [
+    `Workflow "${params.workflowName}" failed on step "${params.failedStepName}".`,
+    `Error: ${params.errorMessage}`,
+    '',
+    'Previous steps were saved. Fix the issue and resume without duplicate actions:',
+    params.resumeUrl,
+  ].join('\\n')
+  const html = `<p>Workflow "<strong>${escapeHtml(params.workflowName)}</strong>" failed on step "<strong>${escapeHtml(params.failedStepName)}</strong>".</p><p>Error: ${escapeHtml(params.errorMessage)}</p><p>Previous steps were saved. Fix the issue and resume without duplicate actions:</p><p><a href="${escapeHtml(params.resumeUrl)}">Continue from failed step</a></p>`
+  return { to: params.to, subject, text, html }
+}
+
+async function sendFailureEmail(email: FailureAlertEmail): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY
+  const from = process.env.NOTIFICATION_FROM_EMAIL
+  if (!apiKey || !from || !email.resumeUrl) return false
+  try {
+    const response = await fetch(RESEND_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: [email.to], subject: email.subject, text: email.text, html: email.html }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(10_000),
+    })
+    await response.body?.cancel().catch(() => undefined)
+    return response.ok
+  } catch (error) {
+    logger.warn({ error: error instanceof Error ? error.message : 'unknown' }, 'Failure alert email could not be sent')
+    return false
+  }
 }
 
 /** Find the project's Slack credential and extract the bot token +
@@ -193,6 +297,7 @@ export function formatAlertMessage(params: {
   status: string
   errorMessage: string
   finishedAt: string | null
+  resumeUrl?: string
 }): string {
   const time = params.finishedAt
     ? new Date(params.finishedAt).toISOString()
