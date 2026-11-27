@@ -164,7 +164,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         for (const [sourceKey, sourceValue] of Object.entries(opInput)) {
           if (!MEDIA_SOURCE_KEY.test(sourceKey)) continue
           if (Array.isArray(sourceValue)) {
-            const stagedItems = await Promise.all(sourceValue.map(value => stageEphemeralMediaSource(value, executionId, sourceKey, mimeTypeHint)))
+            const stagedItems = await Promise.all(sourceValue.map(value => stageEphemeralMediaSource(value, executionId || '', sourceKey, mimeTypeHint)))
             if (!stagedItems.some(Boolean)) continue
             const mimeType = stagedItems.find(Boolean)?.mimeType || (sourceKey.toLowerCase().includes('video') ? 'video/mp4' : 'image/jpeg')
             const target = mediaUrlTarget(inputNames, sourceKey, mimeType, true)
@@ -180,7 +180,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
             stagedItems.forEach(item => { if (item) stagedMedia.push(item) })
             continue
           }
-          const staged = await stageEphemeralMediaSource(sourceValue, executionId, sourceKey, mimeTypeHint)
+          const staged = await stageEphemeralMediaSource(sourceValue, executionId || '', sourceKey, mimeTypeHint)
           if (!staged) continue
           const target = mediaUrlTarget(inputNames, sourceKey, staged.mimeType, false)
           if (!target) return fail('This social action does not accept staged media URLs. Choose a media-capable action or remove the attachment.', 'SOCIAL_MEDIA_INPUT_UNSUPPORTED', started)
@@ -216,6 +216,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         if (!socialDraft) {
           return fail('Could not verify the caption or media for the duplicate guard. Provide the post text or media before publishing.', 'SOCIAL_IDEMPOTENCY_INPUT_MISSING', started)
         }
+        if (!executionId) return fail('A workflow run ID is required to guard this social publish.', 'SOCIAL_IDEMPOTENCY_RUN_ID_MISSING', started)
         try {
           const claim = await (deps.claimSocialPost || claimSocialPostLock)({
             workspaceId: projectId,
