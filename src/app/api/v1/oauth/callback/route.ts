@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
       // connection (scheduled polling still delivers leads) but is reported so it can be fixed.
       let subscriptionFailures = 0
       if (integrationKey === 'facebook_lead_ads') {
-        for (const page of pages) {
+        for (const page of pagesToSave) {
           const reason = await subscribePageToLeadgen(page)
           if (reason) {
             subscriptionFailures += 1
