@@ -22,7 +22,7 @@ export function canDisableStep(type: string): boolean {
   return !NEVER_DISABLED.has(type)
 }
 
-export function isStepDisabled(node: Pick<WorkflowNode, 'type' | 'data'>): boolean {
+export function isStepDisabled(node: { type: string; data?: unknown }): boolean {
   return canDisableStep(node.type) && (node.data as Record<string, unknown> | undefined)?.disabled === true
 }
 
