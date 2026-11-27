@@ -58,6 +58,6 @@ describe('Format for Social node', () => {
     const config = getNodeTypeConfig('format_social')
     expect(config?.label).toBe('Format for Social')
     expect(getNodeExecutor('format_social')?.type).toBe('format_social')
-    expect(estimateWorkflowAiNodeTokenEstimate('format_social', { input: 'draft', maxTokens: 2048 }, {}).maxOutputTokens).toBeGreaterThan(0)
+    expect(estimateWorkflowAiNodeTokenEstimate('format_social', { input: 'draft', maxTokens: 2048 }, {})?.maxOutputTokens ?? 0).toBeGreaterThan(0)
   })
 })
