@@ -138,9 +138,15 @@ export default function VirtualOfficePage() {
   const refreshAgentOrchestration = useCallback(async () => {
     const runId = selectedAgentDesk?.agentRunId
     if (!runId) {
+      // Invalidate any in-flight response before clearing the inspector state.
+      // This also prevents a closed/switched inspector from leaving its loading
+      // indicators active after the previous request is discarded.
       agentRefreshGeneration.current += 1
       setAgentOrchestration([])
+      setAgentOrchestrationLoading(false)
+      setAgentOrchestrationError(null)
       setAgentTree(null)
+      setAgentTreeError(null)
       setAgentTaskBoard(null)
       setAgentRunHistory(null)
       setAgentRunHistoryLoading(false)
@@ -209,7 +215,12 @@ export default function VirtualOfficePage() {
   const { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate } =
     useCanvasSocket({ officeId: office?.id || null, onDeskUpdate: onRemoteUpdate })
   useEffect(() => {
-    if (!selectedAgentDesk?.agentRunId) { setAgentOrchestration([]); setAgentOrchestrationError(null); setAgentTree(null); setAgentTaskBoard(null); setAgentTreeError(null); return }
+    if (!selectedAgentDesk?.agentRunId) {
+      // Clear synchronously on selection close; the callback also fences
+      // responses from the previously selected run.
+      void refreshAgentOrchestration()
+      return
+    }
     void refreshAgentOrchestration()
     const timer = window.setInterval(() => void refreshAgentOrchestration(), selectedAgentDesk.status === 'active' ? 5000 : 15000)
     return () => { window.clearInterval(timer); agentRefreshGeneration.current += 1 }
