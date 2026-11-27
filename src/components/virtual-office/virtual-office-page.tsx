@@ -453,12 +453,23 @@ export default function VirtualOfficePage() {
               <div className="mt-3 rounded-xl border border-white/5 bg-black/15 p-3">
                 <div className="mb-2 flex items-center justify-between gap-2"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Shared task board</p><span className="text-[9px] text-slate-500">{agentTaskBoard ? `${agentTaskBoard.summary.done}/${agentTaskBoard.summary.total} done` : '—'}</span></div>
                 {agentTaskBoard?.tasks.length ? <div className="space-y-2">
-                  {agentTaskBoard.tasks.slice(0, 8).map(task => <div key={task.seq} className="rounded-lg border border-white/5 bg-white/[.03] p-2">
-                    <div className="flex items-start justify-between gap-2"><span className="text-[10px] font-medium text-slate-200">{task.seq}. {task.title}</span><span className={task.status === 'done' ? 'shrink-0 text-[9px] text-emerald-300' : task.status === 'blocked' ? 'shrink-0 text-[9px] text-rose-300' : 'shrink-0 text-[9px] text-amber-200'}>{task.status.replaceAll('_', ' ')}</span></div>
-                    {task.details && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-400">{task.details}</p>}
-                    {task.result && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-500">{task.result}</p>}
-                  </div>)}
-                  {agentTaskBoard.tasks.length > 8 && <p className="text-[9px] text-slate-500">Showing 8 of {agentTaskBoard.tasks.length} tasks.</p>}
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label="Shared task completion" aria-valuemin={0} aria-valuemax={agentTaskBoard.summary.total} aria-valuenow={agentTaskBoard.summary.done}>
+                    <div className="h-full rounded-full bg-emerald-400 transition-[width]" style={{ width: agentTaskBoard.summary.total > 0 ? `${(agentTaskBoard.summary.done / agentTaskBoard.summary.total) * 100}%` : '0%' }} />
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 text-center text-[9px] text-slate-400">
+                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.todo} todo</span>
+                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.inProgress} active</span>
+                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.done} done</span>
+                    <span className="rounded bg-white/5 p-1.5">{agentTaskBoard.summary.blocked} blocked</span>
+                  </div>
+                  <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                    {agentTaskBoard.tasks.map(task => <div key={task.seq} className="rounded-lg border border-white/5 bg-white/[.03] p-2">
+                      <div className="flex items-start justify-between gap-2"><span className="min-w-0 text-[10px] font-medium text-slate-200">{task.seq}. {task.title}</span><span className={task.status === 'done' ? 'shrink-0 text-[9px] text-emerald-300' : task.status === 'blocked' ? 'shrink-0 text-[9px] text-rose-300' : 'shrink-0 text-[9px] text-amber-200'}>{task.status.replaceAll('_', ' ')}</span></div>
+                      {task.details && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-400">{task.details}</p>}
+                      {task.ownerRunId && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Owner run: {task.ownerRunId}</p>}
+                      {task.result && <p className="mt-1 whitespace-pre-wrap break-words text-[9px] text-slate-500">{task.result}</p>}
+                    </div>)}
+                  </div>
                 </div> : <p className="text-[10px] text-slate-400">No shared tasks recorded for this run.</p>}
               </div>
               <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3" data-testid="office-agent-provider-trace">
