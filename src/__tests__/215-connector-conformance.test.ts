@@ -53,10 +53,10 @@ const TEST_CONNECTION_EXEMPT = new Set<string>([
   // database, namespace) or a provider-specific query, and a write-only trigger
   // for IFTTT. No input-free read-only endpoint has been verified against the
   // provider docs, so a guessed probe could report a healthy connection as broken.
-  // Baserow documents no token-check endpoint (a database token cannot list tables);
-  // Docker Hub personal access tokens must be exchanged for a session token first.
+  // Baserow (GET /api/database/tokens/check/) and Docker Hub (token exchange via POST /v2/auth/token)
+  // now have probes, both taken from the providers' documentation.
   // Add a probe here only after checking the provider's documentation.
-  'workday', 'baserow', 'crisp', 'docker_hub', 'ifttt',
+  'workday', 'crisp', 'ifttt',
 ])
 const isSupplementaryKey = (key: string) => key.endsWith('_extra')
 

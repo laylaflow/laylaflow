@@ -71,7 +71,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Salesforce (`salesforce`) | crm | oauth2 | 4 (4/0) | — | record_created | yes | yes |
 | Zoho CRM (`zoho_crm`) | crm | oauth2 | 6 (6/0) | — | — | yes |  |
 | Airtable (`airtable`) | database | api_key | 4 (4/0) | — | record_created | yes |  |
-| Baserow (`baserow`) | database | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Baserow (`baserow`) | database | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Google Sheets (`google_sheets`) | database | oauth2 | 4 (4/0) | new_row | row_updated | yes |  |
 | NocoDB (`nocodb`) | database | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Supabase (`supabase`) | database | api_key | 6 (6/0) | new_row | — | yes |  |
@@ -79,7 +79,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Generic API Proxy (`api_proxy`) | developer | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
 | Bitbucket (`bitbucket`) | developer | api_key, bearer_token | 4 (4/0) | — | — | yes |  |
 | CircleCI (`circle_ci`) | developer | api_key | 3 (3/0) | — | — | yes |  |
-| Docker Hub (`docker_hub`) | developer | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
+| Docker Hub (`docker_hub`) | developer | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | GitHub (`github`) | developer | bearer_token | 6 (6/0) | new_issue | push, pull_request | yes |  |
 | GitLab (`gitlab`) | developer | bearer_token | 8 (8/0) | new_merge_request | — | yes |  |
 | Jenkins (`jenkins`) | developer | basic_auth | 3 (3/0) | — | — | yes |  |

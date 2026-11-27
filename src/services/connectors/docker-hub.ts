@@ -1,6 +1,7 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -9,8 +10,35 @@ import { readBoundedJson } from '@/services/http-utils'
  */
 const BASE = 'https://hub.docker.com/v2'
 
-function docker_hub_token(ctx: ConnectorContext): string {
+function docker_hub_secret(ctx: ConnectorContext): string {
   return String(ctx.auth.accessToken || ctx.auth.apiKey || '')
+}
+
+/**
+ * Docker Hub's API takes a short-lived bearer token, not the personal access token itself. With a username
+ * saved, the access token is exchanged (POST /v2/auth/token, identifier + secret). Without one the saved value
+ * is used as-is, which keeps working for someone who pasted a ready-made bearer token.
+ * Returns the token, or an error message when Docker Hub rejects the exchange.
+ */
+async function docker_hub_bearer(ctx: ConnectorContext): Promise<{ token: string; error?: undefined } | { token?: undefined; error: string; status?: number }> {
+  const secret = docker_hub_secret(ctx)
+  if (!secret) return { error: 'Docker Hub API key is required' }
+  const identifier = String(ctx.auth.username || ctx.auth.identifier || '').trim()
+  if (!identifier) return { token: secret }
+  try {
+    const response = await fetchWithoutRedirects(`${BASE.replace('/v2', '')}/v2/auth/token`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, secret }),
+      signal: ctx.signal ?? AbortSignal.timeout(15000),
+    })
+    const data = await readBoundedJson<Record<string, unknown>>(response)
+    const accessToken = typeof data?.access_token === 'string' ? data.access_token : ''
+    if (!response.ok || !accessToken) return { error: `Docker Hub rejected the username or access token (HTTP ${response.status})`, status: response.status }
+    return { token: accessToken }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Docker Hub sign-in failed' }
+  }
 }
 
 function docker_hub_headers(token: string, json = false): Record<string, string> {
@@ -35,8 +63,9 @@ const docker_hubConnector: ConnectorDefinition = {
       name: 'List Repositories',
       description: 'List repositories for the authenticated user',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = docker_hub_token(ctx)
-        if (!token) return { data: null, error: 'Docker Hub API key is required' }
+        const bearer = await docker_hub_bearer(ctx)
+        if (bearer.error !== undefined) return { data: null, error: bearer.error, ...(bearer.status ? providerStatusFields(bearer.status, null) : {}) }
+        const token = bearer.token
         const url = `${BASE}/repositories/${String(input.namespace)}`
         try {
           const response = await fetchWithoutRedirects(url, {
@@ -56,8 +85,9 @@ const docker_hubConnector: ConnectorDefinition = {
       name: 'Get Repository',
       description: 'Get details of a specific repository',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = docker_hub_token(ctx)
-        if (!token) return { data: null, error: 'Docker Hub API key is required' }
+        const bearer = await docker_hub_bearer(ctx)
+        if (bearer.error !== undefined) return { data: null, error: bearer.error, ...(bearer.status ? providerStatusFields(bearer.status, null) : {}) }
+        const token = bearer.token
         const url = `${BASE}/repositories/${String(input.namespace)}/${String(input.repository)}`
         try {
           const response = await fetchWithoutRedirects(url, {
@@ -77,8 +107,9 @@ const docker_hubConnector: ConnectorDefinition = {
       name: 'List Tags',
       description: 'List tags for a repository',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const token = docker_hub_token(ctx)
-        if (!token) return { data: null, error: 'Docker Hub API key is required' }
+        const bearer = await docker_hub_bearer(ctx)
+        if (bearer.error !== undefined) return { data: null, error: bearer.error, ...(bearer.status ? providerStatusFields(bearer.status, null) : {}) }
+        const token = bearer.token
         const url = `${BASE}/repositories/${String(input.namespace)}/${String(input.repository)}/tags`
         try {
           const response = await fetchWithoutRedirects(url, {
@@ -94,6 +125,18 @@ const docker_hubConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    // Docker Hub validates the username + access token when it issues the bearer token, so a successful
+    // exchange is the check. A bare token cannot be checked without a namespace, so a username is needed.
+    if (!String(ctx.auth.username || ctx.auth.identifier || '').trim()) {
+      recordProbeFailure('docker_hub', 'Save your Docker Hub username with the access token so the connection can be checked')
+      return false
+    }
+    const bearer = await docker_hub_bearer(ctx)
+    if (bearer.error !== undefined) { recordProbeFailure('docker_hub', bearer.error); return false }
+    return true
   },
 }
 

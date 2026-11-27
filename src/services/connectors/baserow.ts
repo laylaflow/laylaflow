@@ -1,6 +1,7 @@
 import { fetchToPublicHost } from './http-client'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
+import { recordProbeFailure } from './probe-diagnostics'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -108,6 +109,20 @@ const baserowConnector: ConnectorDefinition = {
         }
       },
     },
+  },
+
+  async testConnection(ctx: ConnectorContext): Promise<boolean> {
+    const token = baserow_token(ctx)
+    const baseUrl = String((ctx.auth as Record<string, unknown>).baseUrl || '').replace(/\/+$/, '')
+    if (!token || !baseUrl) { recordProbeFailure('baserow', 'Baserow token and base URL are required'); return false }
+    const scheme = baserow_scheme(ctx)
+    // A database token has a documented check route (200 valid, 403 not); a JWT is checked by listing workspaces.
+    const path = scheme === 'Token' ? '/api/database/tokens/check/' : '/api/workspaces/'
+    try {
+      const response = await fetchToPublicHost(`${baseUrl}${path}`, { method: 'GET', headers: baserow_headers(token, false, scheme), signal: ctx.signal ?? AbortSignal.timeout(10000) })
+      if (!response.ok) { recordProbeFailure('baserow', `Baserow rejected the ${scheme === 'Token' ? 'database token' : 'JWT'} (HTTP ${response.status})`); return false }
+      return true
+    } catch (probeError) { recordProbeFailure('baserow', probeError); return false }
   },
 }
 
