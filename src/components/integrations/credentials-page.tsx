@@ -527,7 +527,7 @@ export function AddCredentialDialog({
 // ===== Main Component =====
 
 export default function CredentialsPage() {
-  const { credentials, integrations, removeCredential, testCredential, selectedProjectId, selectProject, fetchCredentials, navigate } = useAppStore()
+  const { credentials, integrations, removeCredential, testCredential, selectedProjectId, selectProject, navigate } = useAppStore()
   const connectKey = useAppStore((s) => s.currentPageParams.connect)
   const reconnectCredentialId = useAppStore((s) => s.currentPageParams.reconnectCredentialId)
   const reconnectProjectId = useAppStore((s) => s.currentPageParams.reconnectProjectId)
@@ -709,8 +709,9 @@ export default function CredentialsPage() {
                           const expiry = Date.parse(cred.tokenExpiresAt)
                           const remaining = expiry - Date.now()
                           const label = remaining <= 0 ? 'Token expired' : remaining <= 24 * 60 * 60 * 1000 ? 'Expires within 24h' : remaining <= 7 * 24 * 60 * 60 * 1000 ? 'Expires within 7 days' : 'Token expires ' + new Date(expiry).toLocaleDateString()
-                          const variant = remaining <= 24 * 60 * 60 * 1000 ? 'destructive' : remaining <= 7 * 24 * 60 * 60 * 1000 ? 'warning' : 'secondary'
-                          return <Badge variant={variant as 'destructive' | 'warning' | 'secondary'} className="text-[10px]">{label}</Badge>
+                          const variant = remaining <= 24 * 60 * 60 * 1000 ? 'destructive' : 'secondary'
+                          const badgeClass = remaining > 24 * 60 * 60 * 1000 && remaining <= 7 * 24 * 60 * 60 * 1000 ? 'text-[10px] border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300' : 'text-[10px]'
+                          return <Badge variant={variant} className={badgeClass}>{label}</Badge>
                         })()}
                         {!cred.tokenExpiresAt && cred.authType === 'oauth2' && !cred.isValid && <Badge variant="destructive" className="text-[10px]">Reconnect required</Badge>}
                       </div>
