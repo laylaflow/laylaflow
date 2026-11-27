@@ -1879,10 +1879,10 @@ export async function runWorkflowExecution(
     const aiReservationTokens = estimateWorkflowAiNodeBudget(resolvedNode.type, resolvedNode.data, context)
     const aiReservationId = `${executionId}:${nodeExecId}`
     const localAiTestProvider = Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL)
-      && ['openai_completion', 'rag_query'].includes(aiReservationType)
+      && ['openai_completion', 'rag_query', 'format_social'].includes(aiReservationType)
     const aiReservationProvider = aiReservationType === 'ai_agent'
       ? String(resolvedNode.data.provider || 'openai')
-      : ['openai_completion', 'rag_query'].includes(aiReservationType) ? (localAiTestProvider ? 'local' : 'openai') : null
+      : ['openai_completion', 'rag_query', 'format_social'].includes(aiReservationType) ? (localAiTestProvider ? 'local' : 'openai') : null
     const aiReservationModel = normalizeAiModelId(aiReservationProvider || 'openai', String(resolvedNode.data.model || defaultAiModelId(aiReservationProvider)))
     let result: { output: Record<string, unknown>; error?: { message: string; code?: string; stack?: string; retryable?: boolean }; durationMs: number; retryCount?: number }
     let aiBudgetReserved = false
