@@ -946,7 +946,7 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
                 <p className="mt-2 text-[8px] text-slate-600">{step.started_at ? new Date(step.started_at).toLocaleString() : 'Not started'}{step.finished_at ? ` · ${new Date(step.finished_at).toLocaleString()}` : ''}</p>
               </article>)}</div>
             </div>}
-          </div>
+          </div>}
         </div>
         <div className="rounded-xl border border-white/10 bg-[#111827] p-4">
           <div className="mb-3 flex items-center gap-2"><Bot className="h-4 w-4 text-violet-300"/><h3 className="text-xs font-semibold text-white">AI employee activity</h3><span className="ml-auto text-[9px] text-slate-500">{events.length} events</span></div>
