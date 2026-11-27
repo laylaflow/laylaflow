@@ -70,12 +70,12 @@ function graphMessage(body: Record<string, unknown>, status: number): string {
   return typeof message === 'string' && message ? message.slice(0, 300) : `Facebook returned status ${status}`
 }
 
-/** Swap the short-lived token from the sign-in for a long-lived one (about 60 days). */
-export async function exchangeForLongLivedToken(
+/** Swap the short-lived token from sign-in for a long-lived token and retain its expiry. */
+export async function exchangeForLongLivedTokenWithExpiry(
   provider: OAuthProviderConfig,
   shortLivedToken: string,
   fetcher: Fetcher = fetchWithoutRedirects,
-): Promise<string> {
+): Promise<{ accessToken: string; expiresIn: number | null }> {
   const response = await fetcher(`${GRAPH}/oauth/access_token`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -92,7 +92,18 @@ export async function exchangeForLongLivedToken(
   if (typeof body.access_token !== 'string' || !body.access_token) {
     throw new MetaOAuthError('Facebook returned an invalid long-lived token', response.status, 'META_BAD_RESPONSE')
   }
-  return body.access_token
+  const expiresInRaw = typeof body.expires_in === 'number' ? body.expires_in : Number(body.expires_in)
+  const expiresIn = Number.isFinite(expiresInRaw) && expiresInRaw > 0 ? expiresInRaw : null
+  return { accessToken: body.access_token, expiresIn }
+}
+
+export async function exchangeForLongLivedToken(
+  provider: OAuthProviderConfig,
+  shortLivedToken: string,
+  fetcher: Fetcher = fetchWithoutRedirects,
+): Promise<string> {
+  const result = await exchangeForLongLivedTokenWithExpiry(provider, shortLivedToken, fetcher)
+  return result.accessToken
 }
 
 export interface MetaPage {
@@ -145,11 +156,12 @@ export function pagesForIntegration(key: MetaOAuthKey, pages: MetaPage[]): MetaP
 }
 
 /** What is stored (encrypted) for one connected Page. */
-export function pageCredentialData(key: MetaOAuthKey, page: MetaPage, scopes: string | null): Record<string, unknown> {
+export function pageCredentialData(key: MetaOAuthKey, page: MetaPage, scopes: string | null, expiresAt: number | null = null): Record<string, unknown> {
   return {
     access_token: page.accessToken,
     refresh_token: null,
-    never_expires: true,
+    expires_at: expiresAt,
+    never_expires: expiresAt === null,
     scopes: scopes ?? META_SCOPES[key].join(','),
     page_id: page.id,
     page_name: page.name,
