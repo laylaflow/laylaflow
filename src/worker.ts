@@ -8,6 +8,7 @@ import { startAgentOrchestrationExecutor, stopAgentOrchestrationExecutor } from 
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
+import { startSocialPostLockSweep, stopSocialPostLockSweep } from '@/services/social-idempotency'
 import { startErrorWorkflowSweep, stopErrorWorkflowSweep } from '@/services/error-workflow-sweep'
 import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webhook-health-sweep'
 import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
@@ -31,6 +32,7 @@ startAgentOrchestrationExecutor()
 startReviewDigestSweep()
 startExecutionRetentionSweep()
 startFailureAlertSweep()
+startSocialPostLockSweep()
 startErrorWorkflowSweep()
 startWebhookHealthSweep()
 startBackupSweep()
@@ -65,6 +67,7 @@ const shutdown = (): Promise<void> => {
       stopReviewDigestSweep()
       stopExecutionRetentionSweep()
       stopFailureAlertSweep()
+      stopSocialPostLockSweep()
       stopErrorWorkflowSweep()
       stopWebhookHealthSweep()
       stopBackupSweep()
