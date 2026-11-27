@@ -25,7 +25,18 @@ export const { PATCH } = createHandlers({
     // only active owner or admin. Rejecting is always allowed. The database enforces it too (0072);
     // this check just gives a clear message first and fails closed.
     if (parsed.data.status === 'approved') {
-      const { data: existing } = await supabaseAdmin.from(TABLES.human_approvals).select('requested_by').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+      const { data: existing } = await supabaseAdmin.from(TABLES.human_approvals).select('requested_by,request_data').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+      const requestData = existing?.request_data && typeof existing.request_data === 'object' ? existing.request_data as Record<string, unknown> : {}
+      const preview = requestData.preview_metadata && typeof requestData.preview_metadata === 'object' ? requestData.preview_metadata as Record<string, unknown> : null
+      if (preview) {
+        const editable = preview.editable_fields && typeof preview.editable_fields === 'object' ? preview.editable_fields as Record<string, unknown> : {}
+        const constraints = preview.constraints && typeof preview.constraints === 'object' ? preview.constraints as Record<string, unknown> : {}
+        const caption = parsed.data.responseData.caption
+        const maxChars = Number(constraints.max_chars)
+        if (typeof caption !== 'string' || !caption.trim()) return badRequest('Social post caption is required')
+        if (!Number.isInteger(maxChars) || maxChars < 1 || caption.length > maxChars) return badRequest('Social post caption exceeds the platform character limit')
+        if (typeof editable.caption !== 'string') return badRequest('Social preview metadata is invalid')
+      }
       if (existing?.requested_by && String(existing.requested_by) === ctx.userId) {
         let others: boolean
         try { others = await otherReviewerExists(ctx.orgId, ctx.userId) } catch { return serverError('Failed to check reviewers') }
