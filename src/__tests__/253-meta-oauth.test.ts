@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
-  exchangeForLongLivedToken, fetchMetaPages, metaOAuthProviders, pageConnectionName, pageCredentialData,
+  exchangeForLongLivedToken, exchangeForLongLivedTokenWithExpiry, fetchMetaPages, metaOAuthProviders, pageConnectionName, pageCredentialData,
   pagesForIntegration, MetaOAuthError, META_OAUTH_KEYS,
 } from '@/services/meta-oauth'
 import { buildAuthorizationUrl, getOAuthProvider } from '@/services/connectors/oauth-providers'
@@ -33,6 +33,11 @@ describe('Facebook sign-in for Pages, Instagram and Lead Ads', () => {
     expect(url).not.toContain('secret-1')
     expect(body).toContain('grant_type=fb_exchange_token')
     expect(body).toContain('fb_exchange_token=short')
+  })
+
+  it('retains the long-lived Meta token expiry for token health alerts', async () => {
+    const result = await exchangeForLongLivedTokenWithExpiry(provider.facebook_pages, 'short', async () => json({ access_token: 'long', expires_in: 5_184_000 }))
+    expect(result).toEqual({ accessToken: 'long', expiresIn: 5_184_000 })
   })
 
   it('reports Facebook errors as typed errors and never echoes tokens', async () => {
@@ -76,6 +81,12 @@ describe('Facebook sign-in for Pages, Instagram and Lead Ads', () => {
     ]
     expect(pagesForIntegration('instagram', pages).map(page => page.id)).toEqual(['1'])
     expect(pagesForIntegration('facebook_pages', pages)).toHaveLength(2)
+  })
+
+  it('stores a 60-day expiry when Meta returns an expiring long-lived token', () => {
+    const page = { id: '1', name: 'Shop', accessToken: 'tok', instagramAccountId: '9', instagramUsername: 'shop_ig' }
+    const expiresAt = Date.now() + 5_184_000 * 1000
+    expect(pageCredentialData('facebook_pages', page, null, expiresAt)).toMatchObject({ expires_at: expiresAt, never_expires: false })
   })
 
   it('stores a never-expiring Page connection that matches what the connectors read', () => {
