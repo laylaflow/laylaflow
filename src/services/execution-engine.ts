@@ -15,7 +15,7 @@ import { validateWorkflowDAG } from './dag-validator'
 import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { resolveWorkflowTemplates } from './workflow-template'
-import { buildDownstreamApprovalActions } from './approval-actions'
+import { applyApprovedSocialCaption, buildDownstreamApprovalActions } from './approval-actions'
 import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, extractAiUsageDetails, finalizeAiRunBudget, peekAiBudgetRemaining, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { mergeWorkflowNodeOutput } from './workflow-context'
@@ -1748,7 +1748,8 @@ export async function runWorkflowExecution(
     // A step set to run once per item is resolved per item (so {{ item.x }} works), not once here.
     const forEachSetting = readForEachSetting(node.data, node.type)
     const forEachBlocked = Boolean(forEachSetting) && !FOR_EACH_ALLOWED_TYPES.has(node.type)
-    const resolvedNode = { ...node, data: forEachSetting ? node.data : resolveWorkflowTemplates(node.data, context) }
+    const resolvedData = forEachSetting ? node.data : resolveWorkflowTemplates(node.data, context)
+    const resolvedNode = { ...node, data: applyApprovedSocialCaption(node, resolvedData, nodes, edges, context) }
 
     const nodeExecId = `ne-${crypto.randomUUID()}`
     const nodeStart = Date.now()
