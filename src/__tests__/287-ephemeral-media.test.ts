@@ -52,7 +52,7 @@ describe('24-hour ephemeral social media hosting', () => {
     const staged = await stageEphemeralMediaSource({ stream: chunks(), mimeType: 'video/mp4', filename: 'clip.mp4' }, 'run_123', 'video')
     expect(staged?.mimeType).toBe('video/mp4')
     expect(staged?.sizeBytes).toBe(4)
-    expect(staged?.key).toMatch(/\\.mp4$/)
+    expect(staged?.key).toMatch(/\.mp4$/)
     expect(requests).toHaveLength(2)
   })
 
