@@ -599,6 +599,12 @@ export function OfficeEmployeesWorkspace({
               {(['autonomous', 'require_approval', 'forbidden'] as const).map(permission => <div key={permission} className="rounded-lg bg-black/20 p-2 text-center"><p className="text-sm font-semibold tabular-nums text-white">{Object.values(role.toolPermissions || {}).filter(value => value === permission).length}</p><p className="mt-1 text-[8px] text-slate-500">{permission.replace('_', ' ')}</p></div>)}
             </div>
             <p className="mt-3 line-clamp-3 min-h-10 text-[10px] leading-4 text-slate-400">{role.systemPromptTemplate || 'Using the standard Virtual Office operating instructions.'}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[9px] text-slate-500">
+              <span className="rounded-md bg-black/20 px-2 py-1">{role.knowledgeBaseIds.length} knowledge sources</span>
+              <span className="rounded-md bg-black/20 px-2 py-1">{Array.isArray(role.escalationRules.notifyVia) ? role.escalationRules.notifyVia.length : 0} escalation channels</span>
+              {typeof role.escalationRules.timeoutHours === 'number' && <span className="rounded-md bg-black/20 px-2 py-1">{role.escalationRules.timeoutHours}h timeout</span>}
+              {typeof role.escalationRules.onTimeout === 'string' && <span className="rounded-md bg-black/20 px-2 py-1">{role.escalationRules.onTimeout.replaceAll('_', ' ')}</span>}
+            </div>
             <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-3">
               <span className="text-[8px] text-slate-600">Updated {new Date(role.updatedAt).toLocaleDateString()}</span>
               {canManage && <div className="flex gap-2"><button type="button" onClick={() => startEdit(role)} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[9px] text-slate-300">Configure</button><button type="button" onClick={() => void deleteRole(role)} disabled={Boolean(deletingId)} className="rounded-md border border-rose-300/15 px-2.5 py-1.5 text-[9px] text-rose-300 disabled:opacity-50">{deletingId === role.id ? 'Deleting…' : 'Delete'}</button></div>}
