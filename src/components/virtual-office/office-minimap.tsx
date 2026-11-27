@@ -80,6 +80,8 @@ export function OfficeMiniMap({ desks, agentDesks = [], config, onSelectDesk, on
     [agentDesks],
   )
   const allDesks = useMemo(() => [...enriched, ...enrichedAgents], [enriched, enrichedAgents])
+  const desksById = useMemo(() => new Map(allDesks.map(desk => [desk.id, desk])), [allDesks])
+  const agentDeskIds = useMemo(() => new Set(enrichedAgents.map(desk => desk.id)), [enrichedAgents])
 
   // Memoize the projection so it only re-runs when the office floor changes.
   const boxes = useMemo(
@@ -105,8 +107,8 @@ export function OfficeMiniMap({ desks, agentDesks = [], config, onSelectDesk, on
       >
         {boxes.map(box => {
           // Find the original desk for hover hint + click target.
-          const desk = allDesks.find(d => d.id === box.key)
-          const isAgent = enrichedAgents.some(d => d.id === box.key)
+          const desk = desksById.get(box.key)
+          const isAgent = agentDeskIds.has(box.key)
           return (
             <button
               key={box.key}
