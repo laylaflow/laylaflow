@@ -23,10 +23,21 @@ CREATE INDEX IF NOT EXISTS virtual_office_tasks_assignee_idx
 CREATE INDEX IF NOT EXISTS virtual_office_tasks_workflow_idx
   ON public.virtual_office_tasks (org_id, workflow_id, created_at DESC);
 
+CREATE OR REPLACE FUNCTION public.touch_virtual_office_task_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$;
+
 DROP TRIGGER IF EXISTS virtual_office_tasks_set_updated_at ON public.virtual_office_tasks;
 CREATE TRIGGER virtual_office_tasks_set_updated_at
   BEFORE UPDATE ON public.virtual_office_tasks
-  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION public.touch_virtual_office_task_updated_at();
 
 ALTER TABLE public.virtual_office_tasks ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.virtual_office_tasks FROM PUBLIC, anon, authenticated;
