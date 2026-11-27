@@ -667,6 +667,10 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
           errors.push(`HTTP Request '${node.label}' has an invalid URL.`)
         }
       }
+      if (node.type === 'event_trigger' && (typeof node.config.eventName !== 'string' || !node.config.eventName.trim())) {
+        errors.push(`Event Trigger '${node.label}' needs an eventName.`)
+      }
+
       if (node.type === 'ai_agent' && (typeof node.config.roleId !== 'string' || !node.config.roleId.trim())) errors.push(`AI Employee '${node.label}' must be assigned an Office Agent role before publishing.`)
     }
     return { isValid: errors.length === 0, errors }
@@ -874,10 +878,20 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       const incoming = inbound.get(node.id) || []
       const parentEdges = incoming.filter(edge => activeEdges.has(edge.id))
       const isTrigger = ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)
-      const triggerMatches = node.type === 'manual_trigger' ? row.trigger_type === 'manual'
-        : node.type === 'schedule_trigger' ? row.trigger_type === 'schedule'
-          : node.type === 'webhook_trigger' ? row.trigger_type === 'webhook'
-            : node.type === 'event_trigger' ? row.trigger_type === 'event' : false
+      const triggerNodeId = typeof row.trigger_data._officeTrigger === 'object'
+        && row.trigger_data._officeTrigger !== null
+        && typeof (row.trigger_data._officeTrigger as Record<string, unknown>).nodeId === 'string'
+        ? String((row.trigger_data._officeTrigger as Record<string, unknown>).nodeId)
+        : typeof row.trigger_data.nodeId === 'string' ? row.trigger_data.nodeId : null
+      const triggerMatches = node.type === 'manual_trigger'
+        ? row.trigger_type === 'manual'
+        : node.type === 'schedule_trigger'
+          ? row.trigger_type === 'schedule' && triggerNodeId === node.id
+          : node.type === 'webhook_trigger'
+            ? row.trigger_type === 'webhook' && triggerNodeId === node.id
+            : node.type === 'event_trigger'
+              ? row.trigger_type === 'event' && String(node.config.eventName || '').trim() === String(row.trigger_data.eventName || '').trim()
+              : false
       if (isTrigger && !triggerMatches || (!isTrigger && incoming.length > 0 && parentEdges.length === 0) || (!isTrigger && incoming.length === 0)) {
         const { error: skippedError } = await supabaseAdmin.from('virtual_office_run_steps').upsert({
           run_id: runId, org_id: orgId, node_id: node.id, node_type: node.type,
