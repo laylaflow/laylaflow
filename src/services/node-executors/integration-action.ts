@@ -28,7 +28,7 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 // operations are writes, so retry policy and review can never drift.
 import { isWriteOperationKey } from '@/lib/write-operations'
 import { EphemeralMediaError, stageEphemeralMediaSource, type StagedEphemeralMedia } from '@/services/ephemeral-media'
-import { claimSocialPostLock, type SocialPostLockResult } from '@/services/social-idempotency'
+import { claimSocialPostLock } from '@/services/social-idempotency'
 import logger from '@/lib/logger'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './types'
 
@@ -73,13 +73,6 @@ function findSocialPostDraft(context: Record<string, unknown>): SocialPostDraft 
   return undefined
 }
 
-function hasDuplicateSkip(context: Record<string, unknown>): boolean {
-  return Object.values(context).some(value => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-    const guard = (value as Record<string, unknown>).duplicateGuard
-    return Boolean(guard && typeof guard === 'object' && !Array.isArray(guard) && (guard as Record<string, unknown>).skipped === true)
-  })
-}
 
 function buildSocialPostDraft(
   platform: string,
@@ -204,10 +197,6 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       const platform = normalizeSocialPlatform(integration)
       const isSocialPlatform = SOCIAL_PLATFORMS.has(integration) || SOCIAL_PLATFORMS.has(platform)
       const normalizedOperation = operation.toLowerCase()
-      if (isSocialPlatform && normalizedOperation === 'publish_media_container' && hasDuplicateSkip(context)) {
-        return duplicateSkipResult('already-skipped', started, executionId, node.id)
-      }
-
       let socialDraft: SocialPostDraft | undefined
       const isSocialPublish = isSocialPlatform && SOCIAL_PUBLISH_OPERATIONS.has(normalizedOperation)
       if (isSocialPublish) {
