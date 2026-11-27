@@ -73,6 +73,7 @@ type DragState = { deskId: string; pointerId: number; startX: number; startY: nu
 
 export default function VirtualOfficePage() {
   const user = useAppStore(s => s.user)
+  const canManageOffice = user?.role === 'owner' || user?.role === 'admin'
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
   const [agentDesks, setAgentDesks] = useState<AgentDeskData[]>([])
@@ -585,7 +586,7 @@ export default function VirtualOfficePage() {
           </div>
           <form className="mt-4 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); void createOfficeWorkflow() }}>
             <input aria-label="New office workflow name" value={officeWorkflowName} onChange={event => setOfficeWorkflowName(event.target.value)} maxLength={120} placeholder="Name your office workflow" className="min-w-[220px] flex-1 rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white outline-none focus:border-violet-400" />
-            <button type="submit" disabled={!officeWorkflowName.trim() || officeWorkflowSaving} className="rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50">{officeWorkflowSaving ? 'Creating…' : 'Create office workflow'}</button>
+            <button type="submit" disabled={!canManageOffice || !officeWorkflowName.trim() || officeWorkflowSaving} className="rounded-lg bg-violet-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50">{officeWorkflowSaving ? 'Creating…' : 'Create office workflow'}</button>
           </form>
           {officeWorkflowError && <p role="alert" className="mt-3 text-xs text-rose-300">{officeWorkflowError}</p>}
           {officeWorkflowsLoading ? <p className="mt-4 text-xs text-slate-400">Loading office workflows…</p> : officeWorkflows.length === 0 ? <p className="mt-4 rounded-lg border border-dashed border-white/10 p-5 text-center text-xs text-slate-500">No office workflows yet. Create one to start building the office's independent automation library.</p> :
@@ -597,6 +598,7 @@ export default function VirtualOfficePage() {
             </button>)}</div>}
         </section>
         {selectedOfficeWorkflow && <OfficeWorkflowStudio
+          canManage={canManageOffice}
           workflow={selectedOfficeWorkflow}
           onUpdated={updated => setOfficeWorkflows(current => current.map(item => item.id === updated.id ? updated : item))}
           onClose={() => setSelectedOfficeWorkflowId(null)}
