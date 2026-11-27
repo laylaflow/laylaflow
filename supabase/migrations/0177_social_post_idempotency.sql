@@ -1,10 +1,10 @@
 -- Idempotent social publish guard: one content fingerprint is reserved for 7 days.
 create table if not exists public.social_post_locks (
   content_hash text primary key check (content_hash ~ '^[a-f0-9]{64}$'),
-  workspace_id uuid not null references public.projects(id) on delete cascade,
+  workspace_id text not null references public.projects(id) on delete cascade,
   platform varchar(32) not null,
   account_id varchar(128) not null,
-  run_id uuid not null references public.executions(id) on delete cascade,
+  run_id text not null references public.executions(id) on delete cascade,
   node_id varchar(128) not null,
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default now() + interval '7 days'
@@ -19,10 +19,10 @@ grant select, insert, update, delete on table public.social_post_locks to servic
 
 create or replace function public.claim_social_post_lock(
   p_content_hash text,
-  p_workspace_id uuid,
+  p_workspace_id text,
   p_platform text,
   p_account_id text,
-  p_run_id uuid,
+  p_run_id text,
   p_node_id text
 )
 returns boolean
@@ -56,5 +56,5 @@ begin
 end;
 $$;
 
-revoke all on function public.claim_social_post_lock(text, uuid, text, text, uuid, text) from public, anon, authenticated;
+revoke all on function public.claim_social_post_lock(text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.claim_social_post_lock(text, uuid, text, text, uuid, text) to service_role;
