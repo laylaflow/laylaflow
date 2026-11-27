@@ -126,10 +126,12 @@ function toFlowEdges(definition: OfficeDefinition): Edge[] {
 
 export function OfficeWorkflowStudio({
   workflow: initialWorkflow,
+  canManage,
   onUpdated,
   onClose,
 }: {
   workflow: OfficeWorkflowSummary
+  canManage: boolean
   onUpdated: (workflow: OfficeWorkflowSummary) => void
   onClose: () => void
 }) {
@@ -464,9 +466,9 @@ export function OfficeWorkflowStudio({
           <p className="mt-0.5 text-[10px] text-slate-500">Version {workflow.version} · {nodes.length} nodes · {edges.length} connections</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => void saveChanges()} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-200 disabled:opacity-50"><Save className="h-3.5 w-3.5"/>{busy === 'save' ? 'Saving…' : 'Save'}</button>
-          <button type="button" onClick={() => void publishWorkflow()} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600/90 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Check className="h-3.5 w-3.5"/>{busy === 'publish' ? 'Publishing…' : workflow.status === 'active' ? 'Republish' : 'Publish'}</button>
-          <button type="button" onClick={() => void runWorkflow()} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Play className="h-3.5 w-3.5"/>{busy === 'run' ? 'Queueing…' : 'Run now'}</button>
+          <button type="button" onClick={() => void saveChanges()} disabled={!canManage || busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-200 disabled:opacity-50"><Save className="h-3.5 w-3.5"/>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+          <button type="button" onClick={() => void publishWorkflow()} disabled={!canManage || busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600/90 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Check className="h-3.5 w-3.5"/>{busy === 'publish' ? 'Publishing…' : workflow.status === 'active' ? 'Republish' : 'Publish'}</button>
+          <button type="button" onClick={() => void runWorkflow()} disabled={!canManage || busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Play className="h-3.5 w-3.5"/>{busy === 'run' ? 'Queueing…' : 'Run now'}</button>
           <button type="button" onClick={onClose} aria-label="Close Office Node Studio" className="rounded-lg border border-white/10 p-2 text-slate-400 hover:text-white"><X className="h-3.5 w-3.5"/></button>
         </div>
       </div>
@@ -477,11 +479,11 @@ export function OfficeWorkflowStudio({
             <select value={nodeType} onChange={event => setNodeType(event.target.value as OfficeNodeType)} aria-label="Node type to add" className="min-w-[180px] rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-slate-200">
               {['Triggers','AI & people','Actions','Logic','Data','Human','Output'].map(group => <optgroup key={group} label={group}>{PALETTE.filter(item => item.group === group).map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</optgroup>)}
             </select>
-            <button type="button" onClick={addNode} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100"><Plus className="h-3 w-3"/>Add node</button>
+            <button type="button" onClick={addNode} disabled={!canManage} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100"><Plus className="h-3 w-3"/>Add node</button>
             <span className="ml-auto text-[9px] text-slate-500">Drag nodes · connect output ports to input ports · select a node to configure it</span>
           </div>
           <div className="min-h-[520px] flex-1" data-testid="office-flow-editor">
-            <ReactFlow nodes={nodes} edges={edges} nodeTypes={officeNodeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView fitViewOptions={{ padding: 0.25 }} deleteKeyCode={['Backspace','Delete']} proOptions={{ hideAttribution: true }}>
+            <ReactFlow nodes={nodes} edges={edges} nodeTypes={officeNodeTypes} nodesDraggable={canManage} nodesConnectable={canManage} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={canManage ? onConnect : undefined} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView fitViewOptions={{ padding: 0.25 }} deleteKeyCode={['Backspace','Delete']} proOptions={{ hideAttribution: true }}>
               <Background color="#29344b" gap={24} size={1}/>
               <MiniMap pannable zoomable nodeColor={node => NODE_COLORS[(node.data as FlowData).officeType]?.includes('emerald') ? '#10b981' : '#8b5cf6'} maskColor="rgba(3,7,18,.65)"/>
               <Controls/>
@@ -495,7 +497,7 @@ export function OfficeWorkflowStudio({
             {selectedNode ? (
               <div className="space-y-2 rounded-xl border border-white/10 bg-slate-950/70 p-3">
                 <label className="block text-[9px] text-slate-400">Node label</label>
-                <input value={selectedNode.data.label} onChange={event => setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} maxLength={120} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/>
+                <input value={selectedNode.data.label} readOnly={!canManage} onChange={event => setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} maxLength={120} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/>
                 <p className="text-[9px] text-slate-500">{selectedNode.data.officeType.replaceAll('_',' ')} · {selectedNode.id}</p>
                 {selectedNode.data.officeType === 'http_request' && <div className="space-y-1">
                   <label htmlFor="office-http-credential" className="block pt-1 text-[9px] text-slate-400">Saved API credential</label>
@@ -529,9 +531,9 @@ export function OfficeWorkflowStudio({
                   <p className="text-[9px] text-slate-500">Uses stored organization credentials, AI model policy, usage budget and agent audit history.</p>
                 </div>}
                 <label className="block pt-1 text-[9px] text-slate-400">Configuration (JSON)</label>
-                <textarea rows={10} value={configText} onChange={event => setConfigText(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[10px] text-slate-200"/>
+                <textarea rows={10} value={configText} readOnly={!canManage} onChange={event => setConfigText(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[10px] text-slate-200"/>
                 {configError && <p role="alert" className="text-[9px] text-rose-300">{configError}</p>}
-                <button type="button" onClick={applyConfig} className="w-full rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100">Apply configuration</button>
+                <button type="button" onClick={applyConfig} disabled={!canManage} className="w-full rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100">Apply configuration</button>
                 <button type="button" onClick={() => { setNodes(current => current.filter(node => node.id !== selectedNode.id)); setEdges(current => current.filter(edge => edge.source !== selectedNode.id && edge.target !== selectedNode.id)); setSelectedNodeId(null) }} className="w-full rounded-lg border border-rose-300/20 px-3 py-2 text-[10px] text-rose-200">Remove node</button>
               </div>
             ) : <p className="rounded-xl border border-dashed border-white/10 p-4 text-[10px] text-slate-500">Select a node to edit its label and configuration.</p>}
@@ -539,14 +541,14 @@ export function OfficeWorkflowStudio({
 
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-cyan-200"><Webhook className="h-3.5 w-3.5"/>Webhook triggers</div>
-            <div className="flex gap-2"><input value={webhookName} onChange={event => setWebhookName(event.target.value)} maxLength={120} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/><button type="button" onClick={() => void createWebhook()} disabled={busy !== null || workflow.status !== 'active'} className="rounded-lg bg-cyan-700 px-2.5 text-[10px] font-semibold text-white disabled:opacity-40">Create</button></div>
+            <div className="flex gap-2"><input value={webhookName} onChange={event => setWebhookName(event.target.value)} maxLength={120} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/><button type="button" onClick={() => void createWebhook()} disabled={!canManage || busy !== null || workflow.status !== 'active'} className="rounded-lg bg-cyan-700 px-2.5 text-[10px] font-semibold text-white disabled:opacity-40">Create</button></div>
             {newWebhookPath && <div className="mt-2 break-all rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-[9px] text-amber-100"><p className="mb-1 font-semibold">Copy this secret URL now</p>{newWebhookPath}<button type="button" onClick={() => { void navigator.clipboard.writeText(new URL(newWebhookPath, window.location.origin).toString()).then(() => toast.success('Webhook URL copied')).catch(() => toast.error('Clipboard access was denied')) }} className="mt-2 block rounded-md bg-amber-300/10 px-2 py-1 text-[9px]">Copy URL</button></div>}
             {webhooks.map(webhook => <div key={webhook.id} className="mt-2 flex items-center gap-2 rounded-md border border-white/5 bg-white/[.03] px-2 py-1.5 text-[9px] text-slate-400">
               <span className={webhook.is_active ? 'h-1.5 w-1.5 rounded-full bg-emerald-400' : 'h-1.5 w-1.5 rounded-full bg-slate-500'} />
               <span className="min-w-0 flex-1 truncate">{webhook.name}</span>
               <span className="shrink-0">{webhook.trigger_count} events</span>
               <span className="shrink-0 text-slate-500">{webhook.is_active ? 'Active' : 'Paused'}</span>
-              <button type="button" disabled={webhookUpdatingId !== null || workflow.status !== 'active'} onClick={() => void setWebhookActive(webhook.id, !webhook.is_active)} className="shrink-0 rounded border border-white/10 px-2 py-1 text-slate-300 disabled:opacity-40">{webhookUpdatingId === webhook.id ? 'Saving…' : webhook.is_active ? 'Pause' : 'Resume'}</button>
+              <button type="button" disabled={!canManage || webhookUpdatingId !== null || workflow.status !== 'active'} onClick={() => void setWebhookActive(webhook.id, !webhook.is_active)} className="shrink-0 rounded border border-white/10 px-2 py-1 text-slate-300 disabled:opacity-40">{webhookUpdatingId === webhook.id ? 'Saving…' : webhook.is_active ? 'Pause' : 'Resume'}</button>
             </div>)}
           </div>
 
@@ -554,7 +556,7 @@ export function OfficeWorkflowStudio({
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-cyan-200"><Activity className="h-3.5 w-3.5"/>Event trigger test</div>
             <p className="mb-2 text-[9px] text-slate-400">Dispatches the configured Event Trigger node in this published Office workflow.</p>
             <textarea rows={3} value={eventPayload} onChange={event => setEventPayload(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[9px] text-slate-200"/>
-            <button type="button" onClick={() => void dispatchEvent()} disabled={eventBusy || workflow.status !== 'active'} className="mt-2 w-full rounded-lg bg-cyan-700 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-40">{eventBusy ? 'Dispatching…' : 'Dispatch event'}</button>
+            <button type="button" onClick={() => void dispatchEvent()} disabled={!canManage || eventBusy || workflow.status !== 'active'} className="mt-2 w-full rounded-lg bg-cyan-700 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-40">{eventBusy ? 'Dispatching…' : 'Dispatch event'}</button>
           </div>}
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-emerald-200"><Clock3 className="h-3.5 w-3.5"/>Manual trigger payload</div>
@@ -571,7 +573,7 @@ export function OfficeWorkflowStudio({
               {runDetailError && <p role="status" className="text-[9px] text-rose-300">{runDetailError}</p>}
               {!runDetail && !runDetailError && <p className="text-[9px] text-slate-500">Loading node execution details…</p>}
               {runDetail && <div className="space-y-2">
-                {runDetail.run.status === 'failed' && <button type="button" disabled={retryingRunId !== null} onClick={() => void retryOfficeRun(runDetail.run.id)} className="w-full rounded-md border border-cyan-300/20 bg-cyan-300/10 px-2 py-2 text-[9px] font-semibold text-cyan-100 disabled:opacity-40">{retryingRunId === runDetail.run.id ? 'Queueing safe retry…' : 'Retry failed run'}</button>}
+                {runDetail.run.status === 'failed' && <button type="button" disabled={!canManage || retryingRunId !== null} onClick={() => void retryOfficeRun(runDetail.run.id)} className="w-full rounded-md border border-cyan-300/20 bg-cyan-300/10 px-2 py-2 text-[9px] font-semibold text-cyan-100 disabled:opacity-40">{retryingRunId === runDetail.run.id ? 'Queueing safe retry…' : 'Retry failed run'}</button>}
                 <div className="max-h-72 space-y-2 overflow-y-auto">
                 {runDetail.steps.map(step => <div key={step.node_id} className="rounded-md border border-white/5 bg-white/[.03] p-2">
                   <div className="flex items-center justify-between gap-2"><span className="text-[9px] font-semibold text-slate-200">{step.node_id}</span><span className={step.status === 'succeeded' ? 'text-[8px] text-emerald-300' : step.status === 'failed' ? 'text-[8px] text-rose-300' : step.status === 'waiting_approval' ? 'text-[8px] text-amber-300' : 'text-[8px] text-slate-400'}>{step.status}</span></div>
@@ -586,7 +588,7 @@ export function OfficeWorkflowStudio({
 
           {approvals.length > 0 && <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-amber-200"><ShieldCheck className="h-3.5 w-3.5"/>Pending office approvals</div>
-            {approvals.map(approval => <div key={approval.id} className="mb-2 rounded-lg border border-amber-300/10 bg-black/20 p-2"><p className="text-[10px] font-semibold text-white">{approval.title}</p><p className="mt-1 text-[9px] text-slate-400">{approval.message}</p><p className="mt-1 font-mono text-[8px] text-slate-500">{approval.run_id}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => void resolveApproval(approval.id, 'approved')} className="rounded-md bg-emerald-700 px-2 py-1 text-[9px] text-white">Approve</button><button type="button" onClick={() => void resolveApproval(approval.id, 'rejected')} className="rounded-md bg-rose-900 px-2 py-1 text-[9px] text-white">Reject</button></div></div>)}
+            {approvals.map(approval => <div key={approval.id} className="mb-2 rounded-lg border border-amber-300/10 bg-black/20 p-2"><p className="text-[10px] font-semibold text-white">{approval.title}</p><p className="mt-1 text-[9px] text-slate-400">{approval.message}</p><p className="mt-1 font-mono text-[8px] text-slate-500">{approval.run_id}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => void resolveApproval(approval.id, 'approved')} disabled={!canManage} className="rounded-md bg-emerald-700 px-2 py-1 text-[9px] text-white">Approve</button><button type="button" onClick={() => void resolveApproval(approval.id, 'rejected')} disabled={!canManage} className="rounded-md bg-rose-900 px-2 py-1 text-[9px] text-white">Reject</button></div></div>)}
           </div>}
         </aside>
       </div>
