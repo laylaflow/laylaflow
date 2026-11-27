@@ -10,6 +10,7 @@ const DefinitionSchema = z.object({
     type: z.enum(['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'ai_agent', 'http_request', 'condition', 'transform', 'approval', 'notification', 'output']),
     label: z.string().trim().min(1).max(120),
     config: z.record(z.string(), z.unknown()).default({}),
+    position: z.object({ x: z.number().finite().min(-100000).max(100000), y: z.number().finite().min(-100000).max(100000) }).strict().default({ x: 0, y: 0 }),
   }).strict()).max(100),
   edges: z.array(z.object({
     id: z.string().min(1).max(100).regex(/^[A-Za-z0-9_-]+$/),
