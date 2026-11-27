@@ -166,6 +166,7 @@ export async function vectorSearch(
   queryEmbedding: number[],
   topK = 5,
   minScore = 0.5,
+  tags: string[] = [],
 ): Promise<Array<{ content: string; source: string; score: number }>> {
   if (queryEmbedding.length === 0) return []
   assertKnowledgeBaseEmbedding(queryEmbedding)
@@ -173,11 +174,13 @@ export async function vectorSearch(
   minScore = Math.max(0, Math.min(1, minScore))
 
   try {
-    const { data, error } = await supabaseAdmin.rpc('match_knowledge_base', {
+    const requiredTags = [...new Set(tags.map(tag => tag.trim().toLowerCase()).filter(tag => /^[a-z0-9][a-z0-9-]{0,63}$/.test(tag)))].slice(0, 20)
+    const { data, error } = await supabaseAdmin.rpc(requiredTags.length ? 'match_knowledge_base_by_tags' : 'match_knowledge_base', {
       p_project_id: projectId,
       p_query_embedding: queryEmbedding,
       p_match_count: topK,
       p_min_score: minScore,
+      ...(requiredTags.length ? { p_required_tags: requiredTags } : {}),
     })
 
     if (error) {
