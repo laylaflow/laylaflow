@@ -1,12 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow, Background, Controls, MiniMap, Handle, Position, addEdge,
   useNodesState, useEdgesState, type Node, type Edge, type Connection, type NodeProps,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Activity, Check, ChevronDown, Clock3, Copy, GitBranch, Loader2, Play, Plus, Save, ShieldCheck, Webhook, X } from 'lucide-react'
+import { Activity, Check, Clock3, GitBranch, Play, Plus, Save, ShieldCheck, Webhook, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api-client'
 
@@ -27,6 +27,14 @@ type OfficeRun = {
   error_message: string | null; created_at: string; finished_at: string | null; attempt: number
 }
 type Approval = { id: string; run_id: string; node_id: string; title: string; message: string; created_at: string }
+type OfficeRunStep = {
+  node_id: string; node_type: string; position: number; status: string
+  input: Record<string, unknown>; output: unknown
+  error_code: string | null; error_message: string | null
+  started_at: string; finished_at: string | null
+}
+type OfficeRunDetail = { run: OfficeRun; steps: OfficeRunStep[] }
+type OfficeAgentRole = { id: string; name: string; roleType: string; status: string }
 
 type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown> }
 type FlowNode = Node<FlowData, 'officeStep'>
@@ -139,6 +147,14 @@ export function OfficeWorkflowStudio({
   const [webhookName, setWebhookName] = useState('Office webhook')
   const [webhooks, setWebhooks] = useState<Array<{ id: string; name: string; ingressPath?: string; trigger_count: number; last_triggered_at: string | null }>>([])
   const [newWebhookPath, setNewWebhookPath] = useState<string | null>(null)
+  const [agentRoles, setAgentRoles] = useState<OfficeAgentRole[]>([])
+  const [agentRolesError, setAgentRolesError] = useState<string | null>(null)
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const [runDetail, setRunDetail] = useState<OfficeRunDetail | null>(null)
+  const [runDetailError, setRunDetailError] = useState<string | null>(null)
+  const runDetailGeneration = useRef(0)
+  const [eventPayload, setEventPayload] = useState('{}')
+  const [eventBusy, setEventBusy] = useState(false)
 
   useEffect(() => {
     setWorkflow(initialWorkflow)
@@ -179,6 +195,19 @@ export function OfficeWorkflowStudio({
       if (result.success && result.data) setApprovals(result.data.items.filter(item => runs.some(run => run.id === item.run_id)))
     } catch { /* members without approval permission do not see approval items */ }
   }, [runs])
+
+  useEffect(() => {
+    let active = true
+    void api.get<OfficeAgentRole[]>('/api/v1/office-agent-roles').then(result => {
+      if (!active) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No Office Agent roles returned' : result.error)
+      setAgentRoles(result.data.filter(role => role.status === 'active'))
+      setAgentRolesError(null)
+    }).catch(error => {
+      if (active) setAgentRolesError(error instanceof Error ? error.message : 'Could not load Office Agent roles')
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     void refreshRuns()
@@ -393,7 +422,7 @@ export function OfficeWorkflowStudio({
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-emerald-200"><Clock3 className="h-3.5 w-3.5"/>Manual trigger payload</div>
             <textarea rows={4} value={runPayload} onChange={event => setRunPayload(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[9px] text-slate-200"/>
-            <p className="mt-1 text-[9px] text-slate-500">JSON object passed to the manual trigger and available to downstream nodes as {{trigger}}.</p>
+            <p className="mt-1 text-[9px] text-slate-500">JSON object passed to the manual trigger and available to downstream nodes as {'{{trigger}}'}.</p>
           </div>
 
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
