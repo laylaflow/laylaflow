@@ -9,7 +9,7 @@ const handlers = createHandlers({
     if (!resource) return notFound('Credential not found')
     const { data, error } = await supabaseAdmin
       .from(TABLES.credentials)
-      .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, external_field_map, created_at, updated_at')
+      .select('id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, token_expires_at, expiry_alert_sent_7d, expiry_alert_sent_24h, last_token_refresh_at, token_refresh_error, external_store_id, external_secret_path, external_field_map, created_at, updated_at')
       .eq('id', id)
       // Defense in depth: the gate above already proved org access; scope the
       // read to the gated resource's project so a re-keyed row can never be
