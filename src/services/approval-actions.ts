@@ -68,6 +68,43 @@ function buildSocialPreview(candidate: DefinitionNode, context: Record<string, u
   }
 }
 
+/**
+ * Apply the caption edited in an immediately preceding approval to the actual
+ * social action input. This keeps custom workflows safe even when their node
+ * mapping still points at the original AI draft.
+ */
+export function applyApprovedSocialCaption(
+  node: DefinitionNode,
+  resolvedData: Record<string, unknown>,
+  nodes: readonly DefinitionNode[],
+  edges: readonly DefinitionEdge[],
+  context: Record<string, unknown>,
+): Record<string, unknown> {
+  if (node.type !== 'integration_action') return resolvedData
+  const integration = String(node.data.integration || '').trim().toLowerCase()
+  if (!['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'].includes(integration)) return resolvedData
+
+  const approvalParents = edges
+    .filter(edge => edge.target === node.id)
+    .map(edge => nodes.find(candidate => candidate.id === edge.source))
+    .filter((candidate): candidate is DefinitionNode => candidate?.type === 'human_approval')
+  for (const approval of approvalParents) {
+    const approvalOutput = context[approval.id]
+    if (!approvalOutput || typeof approvalOutput !== 'object' || Array.isArray(approvalOutput)) continue
+    const response = (approvalOutput as Record<string, unknown>).response
+    if (!response || typeof response !== 'object' || Array.isArray(response)) continue
+    const caption = (response as Record<string, unknown>).caption
+    if (typeof caption !== 'string' || !caption.trim()) continue
+
+    const currentInput = resolvedData.input && typeof resolvedData.input === 'object' && !Array.isArray(resolvedData.input)
+      ? resolvedData.input as Record<string, unknown>
+      : {}
+    const field = (['text', 'caption', 'message'] as const).find(key => typeof currentInput[key] === 'string') || 'text'
+    return { ...resolvedData, input: { ...currentInput, [field]: caption } }
+  }
+  return resolvedData
+}
+
 export function buildDownstreamApprovalActions(
   nodes: readonly DefinitionNode[],
   edges: readonly DefinitionEdge[],
