@@ -47,7 +47,6 @@ const handlers = createHandlers({
     const workflows = workflowResult.data || []
     const webhooks = webhookResult.data || []
     const schedules = scheduleResult.data || []
-    const workflowById = new Map(workflows.map(workflow => [String(workflow.id), workflow]))
     const webhookByNode = new Map<string, typeof webhooks>()
     for (const webhook of webhooks) {
       const key = String(webhook.workflow_id) + ':' + String(webhook.node_id || '')
