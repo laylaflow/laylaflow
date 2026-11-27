@@ -28,6 +28,14 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).toContain('office-agent-inspector')
   })
 
+  it('clears inspector selections when a workstation disappears from the refreshed office', () => {
+    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    expect(source).toContain('!desks.some(desk => desk.id === selectedHumanDeskId)')
+    expect(source).toContain('!agentDesks.some(desk => desk.id === selectedAgentDeskId)')
+    expect(source).toContain('setSelectedHumanDeskId(null)')
+    expect(source).toContain('setSelectedAgentDeskId(null)')
+  })
+
   it('loads org-scoped agent delegation tree and shared task board for the selected agent run', () => {
     const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
     expect(source).toContain('/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/tree')
