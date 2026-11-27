@@ -12,6 +12,11 @@ const envSpecs: EnvSpec[] = [
   { key: 'JWT_SECRET', required: false, description: 'Not currently used: tokens are verified only against the Supabase JWKS endpoint' },
   { key: 'REDIS_URL', required: process.env.NODE_ENV === 'production', description: 'Redis URL for durable BullMQ queues and distributed rate limiting' },
   { key: 'NEXT_PUBLIC_APP_URL', required: process.env.NODE_ENV === 'production', description: 'Canonical public application URL' },
+  { key: 'R2_ENDPOINT', required: false, description: 'S3-compatible Cloudflare R2 endpoint for 24-hour social media hosting' },
+  { key: 'R2_ACCESS_KEY', required: false, description: 'Server-only Cloudflare R2 access key' },
+  { key: 'R2_SECRET_KEY', required: false, description: 'Server-only Cloudflare R2 secret key' },
+  { key: 'R2_PUBLIC_BASE_URL', required: false, description: 'HTTPS public media domain for staged social media files' },
+  { key: 'R2_BUCKET_NAME', required: false, description: 'R2 temporary media bucket (defaults to laylaflow-ephemeral-media)' },
   { key: 'TRUSTED_PROXY_HOPS', required: false, description: 'Number of trusted reverse proxies in front of the app (default 1). Controls which X-Forwarded-For entry is believed' },
   { key: 'RATE_LIMIT_PER_MIN', required: false, description: 'Rate limit per user per minute (default: 100)' },
 ] as const
@@ -26,6 +31,12 @@ export function validateEnv(): { valid: boolean; missing: string[] } {
     if (spec.required && !process.env[spec.key]) {
       missing.push(spec.key)
     }
+  }
+
+  const r2Keys = ['R2_ENDPOINT', 'R2_ACCESS_KEY', 'R2_SECRET_KEY', 'R2_PUBLIC_BASE_URL']
+  const r2Configured = r2Keys.some(key => Boolean(process.env[key]))
+  if (r2Configured) {
+    for (const key of r2Keys) if (!process.env[key]) missing.push(key)
   }
 
   if (missing.length === 0) {
