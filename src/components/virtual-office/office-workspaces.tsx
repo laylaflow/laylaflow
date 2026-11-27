@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import {
   Activity, ArrowUpRight, Bot, CheckCircle2, Clock3, ClipboardList, Database,
@@ -571,7 +571,7 @@ type OfficeNotification = { id: string; workflow_id: string; run_id: string; nod
 type OfficeActivityEvent = { id: string; timestamp: string; kind: string; agentRunId: string; agentModel: string; summary: string; tone: string }
 type RuntimeApproval = { id: string; runId: string; nodeId: string; title: string; message: string; createdAt: string; workflowId: string; workflowName: string; triggerType: string }
 
-export function OfficeActivityWorkspace() {
+export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boolean }) {
   const [runs, setRuns] = useState<OfficeRun[]>([])
   const [notifications, setNotifications] = useState<OfficeNotification[]>([])
   const [events, setEvents] = useState<OfficeActivityEvent[]>([])
@@ -579,6 +579,12 @@ export function OfficeActivityWorkspace() {
   const [loading, setLoading] = useState(true)
   const [errors, setErrors] = useState<string[]>([])
   const [actingApprovalId, setActingApprovalId] = useState<string | null>(null)
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
+  const [selectedRunDetail, setSelectedRunDetail] = useState<{ run: OfficeRun; steps: Array<{ node_id: string; node_type: string; position: number; status: string; input: unknown; output: unknown; error_code: string | null; error_message: string | null; started_at: string | null; finished_at: string | null }> } | null>(null)
+  const [runDetailError, setRunDetailError] = useState<string | null>(null)
+  const [runDetailLoading, setRunDetailLoading] = useState(false)
+  const [runActionId, setRunActionId] = useState<string | null>(null)
+  const runDetailGeneration = useRef(0)
   const [refreshing, setRefreshing] = useState(false)
 
   const refresh = useCallback(async () => {
@@ -609,6 +615,48 @@ export function OfficeActivityWorkspace() {
     const timer = window.setInterval(() => { if (active) void refresh() }, 10000)
     return () => { active = false; window.clearInterval(timer) }
   }, [refresh])
+
+  const inspectRun = useCallback(async (runId: string) => {
+    const generation = ++runDetailGeneration.current
+    setSelectedRunId(runId)
+    setSelectedRunDetail(null)
+    setRunDetailError(null)
+    setRunDetailLoading(true)
+    try {
+      const response = await api.get<{ run: OfficeRun; steps: Array<{ node_id: string; node_type: string; position: number; status: string; input: unknown; output: unknown; error_code: string | null; error_message: string | null; started_at: string | null; finished_at: string | null }> }>(`/api/v1/virtual-office/runs/${encodeURIComponent(runId)}`)
+      if (generation !== runDetailGeneration.current) return
+      if (!response.success || !response.data) throw new Error(response.success ? 'No run details were returned' : response.error)
+      setSelectedRunDetail(response.data)
+    } catch (cause) {
+      if (generation === runDetailGeneration.current) setRunDetailError(cause instanceof Error ? cause.message : 'Could not load the run details')
+    } finally {
+      if (generation === runDetailGeneration.current) setRunDetailLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!selectedRunId) return
+    void inspectRun(selectedRunId)
+    const timer = window.setInterval(() => { void inspectRun(selectedRunId) }, 5000)
+    return () => {
+      window.clearInterval(timer)
+      runDetailGeneration.current += 1
+    }
+  }, [selectedRunId, inspectRun])
+
+  const actOnRun = async (runId: string, action: 'cancel' | 'retry') => {
+    if (!canManage || runActionId) return
+    setRunActionId(runId)
+    try {
+      const response = await api.post(`/api/v1/virtual-office/runs/${encodeURIComponent(runId)}/${action}`, {})
+      if (!response.success) throw new Error(response.error)
+      toast.success(action === 'cancel' ? 'Office run cancelled' : 'Office run retry queued')
+      await refresh()
+      await inspectRun(runId)
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : `Could not ${action} office run`)
+    } finally { setRunActionId(null) }
+  }
 
   const resolveApproval = async (approval: RuntimeApproval, decision: 'approved' | 'rejected') => {
     if (actingApprovalId) return
