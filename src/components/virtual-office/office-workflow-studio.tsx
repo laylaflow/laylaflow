@@ -15,7 +15,7 @@ type OfficeNodeType =
   | 'ai_agent' | 'ai_assistant' | 'classifier' | 'http_request'
   | 'condition' | 'decision' | 'switch' | 'loop'
   | 'transform' | 'filter' | 'store' | 'retrieve'
-  | 'approval' | 'notification' | 'output' | 'report' | 'external_api_response'
+  | 'approval' | 'assignment' | 'notification' | 'email' | 'output' | 'report' | 'external_api_response'
 type DefinitionNode = { id: string; type: OfficeNodeType; label: string; config: Record<string, unknown>; position?: { x: number; y: number } }
 type DefinitionEdge = { id: string; source: string; target: string; sourcePort?: string; targetPort?: string }
 type OfficeDefinition = { nodes: DefinitionNode[]; edges: DefinitionEdge[] }
@@ -63,7 +63,9 @@ const PALETTE: Array<{ type: OfficeNodeType; label: string; group: string }> = [
   { type: 'store', label: 'Store value', group: 'Data' },
   { type: 'retrieve', label: 'Retrieve value', group: 'Data' },
   { type: 'approval', label: 'Human approval', group: 'Human' },
+  { type: 'assignment', label: 'Assign task', group: 'Human' },
   { type: 'notification', label: 'Notification', group: 'Human' },
+  { type: 'email', label: 'Send email', group: 'HTTP' },
   { type: 'output', label: 'Workflow output', group: 'Output' },
   { type: 'report', label: 'Generate report', group: 'Output' },
   { type: 'external_api_response', label: 'External API response', group: 'Output' },
@@ -87,7 +89,9 @@ const NODE_COLORS: Record<OfficeNodeType, string> = {
   store: 'border-sky-400/60 bg-sky-400/10',
   retrieve: 'border-sky-400/60 bg-sky-400/10',
   approval: 'border-orange-400/60 bg-orange-400/10',
+  assignment: 'border-orange-400/60 bg-orange-400/10',
   notification: 'border-orange-400/60 bg-orange-400/10',
+  email: 'border-cyan-400/60 bg-cyan-400/10',
   output: 'border-slate-400/50 bg-slate-400/10',
   report: 'border-slate-400/50 bg-slate-400/10',
   external_api_response: 'border-slate-400/50 bg-slate-400/10',
@@ -150,7 +154,9 @@ function defaultConfig(type: OfficeNodeType): Record<string, unknown> {
     case 'store': return { key: 'customer:{{ trigger.customerId }}', value: '{{ trigger }}' }
     case 'retrieve': return { key: 'customer:{{ trigger.customerId }}' }
     case 'approval': return { title: 'Approval required', message: 'Review this action before it continues.' }
+    case 'assignment': return { assignedToUserId: '', title: 'Follow up with customer', description: '{{ trigger.summary }}' }
     case 'notification': return { message: 'Office task completed' }
+    case 'email': return { provider: 'resend', projectId: '', credentialId: '', from: '', to: '{{ trigger.email }}', subject: 'Your enquiry', text: '{{ trigger.message }}' }
     case 'output': return { value: '{{ trigger }}' }
     case 'report': return { title: 'Office report', format: 'markdown', body: '## Summary\\n\\n{{ trigger.summary }}' }
     case 'external_api_response': return { status: 200, body: '{{ nodes.http_request }}', headers: { 'content-type': 'application/json' } }
