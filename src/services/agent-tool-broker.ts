@@ -234,6 +234,7 @@ export async function buildAgentActionProposalTools(params: {
   runId: string
   allowedIntegrations?: string[] | null
   allowedResources?: AllowedResources
+  allowedProposalOperations?: Record<string, string[]>
 }): Promise<ToolDef[]> {
   const { orgId, userId, projectId, runId, allowedResources } = params
   const credentialIds = [...new Set(params.credentialIds)]
@@ -259,7 +260,9 @@ export async function buildAgentActionProposalTools(params: {
     const credentialId = String(rawCredential.id)
     const integrationId = String(rawCredential.integration_id || '')
     const manifest = loadIntegrationManifest(integrationId)
-    const allowedOperations = SAFE_AGENT_PROPOSAL_OPERATIONS[integrationId] || []
+    const allowedOperations = params.allowedProposalOperations
+      ? (params.allowedProposalOperations[integrationId] || [])
+      : (SAFE_AGENT_PROPOSAL_OPERATIONS[integrationId] || [])
     if (!manifest || !allowedOperations.length) continue
     const registered = new Set(listOperations(integrationId))
     const operations = allowedOperations.flatMap(key => {
