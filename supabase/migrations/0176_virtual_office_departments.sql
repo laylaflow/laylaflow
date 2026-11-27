@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS public.virtual_office_departments (
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
   created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (org_id, id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS virtual_office_departments_active_name_idx
@@ -25,23 +26,25 @@ ALTER TABLE public.virtual_office_desks
 ALTER TABLE public.virtual_office_agent_desks
   ADD COLUMN IF NOT EXISTS department_id text;
 
-DO $$
+DO $
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'virtual_office_desks_department_fk'
   ) THEN
     ALTER TABLE public.virtual_office_desks
       ADD CONSTRAINT virtual_office_desks_department_fk
-      FOREIGN KEY (department_id) REFERENCES public.virtual_office_departments(id) ON DELETE SET NULL;
+      FOREIGN KEY (org_id, department_id)
+      REFERENCES public.virtual_office_departments(org_id, id) ON DELETE RESTRICT;
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'virtual_office_agent_desks_department_fk'
   ) THEN
     ALTER TABLE public.virtual_office_agent_desks
       ADD CONSTRAINT virtual_office_agent_desks_department_fk
-      FOREIGN KEY (department_id) REFERENCES public.virtual_office_departments(id) ON DELETE SET NULL;
+      FOREIGN KEY (org_id, department_id)
+      REFERENCES public.virtual_office_departments(org_id, id) ON DELETE RESTRICT;
   END IF;
-END $$;
+END $;
 
 CREATE INDEX IF NOT EXISTS virtual_office_desks_department_idx
   ON public.virtual_office_desks (org_id, department_id);
@@ -62,9 +65,13 @@ SET search_path = public, pg_temp
 AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    SELECT department_id INTO NEW.department_id
-    FROM public.virtual_office_desks
-    WHERE office_id = NEW.office_id AND member_id = NEW.member_id AND org_id = NEW.org_id;
+    IF NEW.department_id IS NULL THEN
+      SELECT human.department_id INTO NEW.department_id
+      FROM public.virtual_office_desks AS human
+      WHERE human.office_id = NEW.office_id
+        AND human.member_id = NEW.member_id
+        AND human.org_id = NEW.org_id;
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -88,6 +95,16 @@ DROP TRIGGER IF EXISTS virtual_office_human_department_sync ON public.virtual_of
 CREATE TRIGGER virtual_office_human_department_sync
   AFTER UPDATE OF department_id ON public.virtual_office_desks
   FOR EACH ROW EXECUTE FUNCTION public.sync_virtual_office_agent_department();
+
+-- Existing AI workstations inherit the current department of their launcher.
+UPDATE public.virtual_office_agent_desks AS agent
+SET department_id = human.department_id
+FROM public.virtual_office_desks AS human
+WHERE agent.office_id = human.office_id
+  AND agent.org_id = human.org_id
+  AND agent.member_id = human.member_id
+  AND agent.department_id IS NULL
+  AND human.department_id IS NOT NULL;
 
 ALTER TABLE public.virtual_office_departments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.virtual_office_departments FROM PUBLIC, anon, authenticated;
