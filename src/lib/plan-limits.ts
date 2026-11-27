@@ -348,6 +348,11 @@ export async function countExecutionsThisMonth(orgId: string): Promise<number> {
     .select('id', { count: 'exact', head: true })
     .in('project_id', projectIds)
     .gte('created_at', startOfMonth)
+    // One root workflow start consumes one run credit. Child workflows and
+    // failed-run replays (including continue-from-step) are not new credits.
+    .is('parent_execution_id', null)
+    .is('replay_of', null)
+    .neq('triggered_by', 'sub_workflow')
   if (error || count === null) return 0
   return count
 }
