@@ -118,6 +118,12 @@ export default function VirtualOfficePage() {
     }
   }, [departmentFilterId, officeDepartments])
 
+  useEffect(() => {
+    if (!departmentFilterId) return
+    if (selectedHumanDeskId && !floorDesks.some(desk => desk.id === selectedHumanDeskId)) setSelectedHumanDeskId(null)
+    if (selectedAgentDeskId && !floorAgentDesks.some(desk => desk.id === selectedAgentDeskId)) setSelectedAgentDeskId(null)
+  }, [departmentFilterId, floorDesks, floorAgentDesks, selectedHumanDeskId, selectedAgentDeskId])
+
   // A remote delete or a completed agent disappearing from the office must
   // not leave a dead inspector selection that can unexpectedly reopen later.
   useEffect(() => {
@@ -705,7 +711,7 @@ export default function VirtualOfficePage() {
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
-        <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
+        <OfficeMiniMap desks={floorDesks} agentDesks={floorAgentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
         <OfficeActivityFeed />
 
           </>}
