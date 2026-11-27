@@ -29,12 +29,16 @@ export function OfficeDepartmentsPanel({
   desks,
   agentDesks,
   canManage,
+  selectedDepartmentId,
+  onSelectDepartment,
   onChanged,
 }: {
   departments: OfficeDepartment[]
   desks: Array<{ departmentId: string | null }>
   agentDesks: Array<{ departmentId: string | null }>
   canManage: boolean
+  selectedDepartmentId: string | null
+  onSelectDepartment: (departmentId: string | null) => void
   onChanged: () => Promise<void>
 }) {
   const [name, setName] = useState('')
@@ -85,6 +89,14 @@ export function OfficeDepartmentsPanel({
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-violet-300">Organization structure</p><h3 className="mt-1 text-xs font-semibold text-white">Departments</h3><p className="mt-1 text-[9px] text-slate-500">Departments group human and AI workstations. An AI workstation inherits the department of the member who launched it.</p></div>
         <span className="rounded-md bg-white/5 px-2 py-1 text-[9px] text-slate-400">{activeDepartments.length} active</span>
+      </div>
+      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter office floor by department">
+        <button type="button" onClick={() => onSelectDepartment(null)} aria-pressed={selectedDepartmentId === null}
+          className={`rounded-lg border px-2.5 py-1.5 text-[9px] ${selectedDepartmentId === null ? 'border-violet-300/30 bg-violet-300/10 text-violet-100' : 'border-white/10 text-slate-400'}`}>All departments</button>
+        {activeDepartments.map(department => <button key={department.id} type="button" onClick={() => onSelectDepartment(department.id)} aria-pressed={selectedDepartmentId === department.id}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[9px] ${selectedDepartmentId === department.id ? 'border-violet-300/30 bg-violet-300/10 text-violet-100' : 'border-white/10 text-slate-400'}`}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{backgroundColor:department.color}}/>{department.name}
+        </button>)}
       </div>
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {departments.map(department => {
