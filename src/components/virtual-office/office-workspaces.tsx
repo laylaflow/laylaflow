@@ -592,25 +592,36 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
 
   const refresh = useCallback(async () => {
     setRefreshing(true)
-    const results = await Promise.allSettled([
-      api.get<{ items: OfficeRun[] }>('/api/v1/virtual-office/runs?limit=100'),
-      api.get<{ items: OfficeNotification[] }>('/api/v1/virtual-office/notifications?limit=100'),
-      api.get<{ events: OfficeActivityEvent[] }>('/api/v1/virtual-office/activity'),
-      api.get<{ items: RuntimeApproval[] }>('/api/v1/virtual-office/runtime-approvals?limit=100'),
-    ])
-    const nextErrors: string[] = []
-    if (results[0].status === 'fulfilled' && results[0].value.success && results[0].value.data) setRuns(results[0].value.data.items)
-    else nextErrors.push('execution history')
-    if (results[1].status === 'fulfilled' && results[1].value.success && results[1].value.data) setNotifications(results[1].value.data.items)
-    else nextErrors.push('notifications')
-    if (results[2].status === 'fulfilled' && results[2].value.success && results[2].value.data) setEvents(results[2].value.data.events)
-    else nextErrors.push('agent activity')
-    if (results[3].status === 'fulfilled' && results[3].value.success && results[3].value.data) setApprovals(results[3].value.data.items)
-    else nextErrors.push('workflow approvals')
-    setErrors(nextErrors)
-    setLoading(false)
-    setRefreshing(false)
-  }, [])
+    try {
+      const requests = [
+        api.get<{ items: OfficeRun[] }>('/api/v1/virtual-office/runs?limit=100'),
+        api.get<{ items: OfficeNotification[] }>('/api/v1/virtual-office/notifications?limit=100'),
+        api.get<{ events: OfficeActivityEvent[] }>('/api/v1/virtual-office/activity'),
+        ...(canManage ? [api.get<{ items: RuntimeApproval[] }>('/api/v1/virtual-office/runtime-approvals?limit=100')] : []),
+      ]
+      const results = await Promise.allSettled(requests)
+      const nextErrors: string[] = []
+      if (results[0].status === 'fulfilled' && results[0].value.success && results[0].value.data) setRuns(results[0].value.data.items)
+      else nextErrors.push('execution history')
+      if (results[1].status === 'fulfilled' && results[1].value.success && results[1].value.data) setNotifications(results[1].value.data.items)
+      else nextErrors.push('notifications')
+      if (results[2].status === 'fulfilled' && results[2].value.success && results[2].value.data) setEvents(results[2].value.data.events)
+      else nextErrors.push('agent activity')
+      if (canManage) {
+        const approvalsResult = results[3]
+        if (approvalsResult?.status === 'fulfilled' && approvalsResult.value.success && approvalsResult.value.data) setApprovals(approvalsResult.value.data.items)
+        else nextErrors.push('workflow approvals')
+      } else {
+        setApprovals([])
+      }
+      setErrors(nextErrors)
+    } catch (cause) {
+      setErrors([cause instanceof Error ? cause.message : 'Office activity refresh failed'])
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [canManage])
 
   useEffect(() => {
     let active = true
