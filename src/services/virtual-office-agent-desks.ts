@@ -33,6 +33,7 @@ export interface AgentDesk {
   orgId: string
   agentRunId: string
   memberId: string
+  departmentId: string | null
   model: string
   provider: string
   positionX: number
@@ -55,7 +56,7 @@ export interface ProvisionResult {
   error?: string
 }
 
-const AGENT_DESK_SELECT = 'id, office_id, org_id, agent_run_id, member_id, model, provider, position_x, position_y, revision, status, tool_calls, total_tokens, child_count, created_at, updated_at'
+const AGENT_DESK_SELECT = 'id, office_id, org_id, agent_run_id, member_id, department_id, model, provider, position_x, position_y, revision, status, tool_calls, total_tokens, child_count, created_at, updated_at'
 
 /**
  * Provision an agent desk for a root agent run. Atomically places the
@@ -177,6 +178,7 @@ function rowToAgentDesk(row: Record<string, unknown>): AgentDesk {
     orgId: String(row.org_id),
     agentRunId: String(row.agent_run_id),
     memberId: String(row.member_id),
+    departmentId: row.department_id ? String(row.department_id) : null,
     model: String(row.model || ''),
     provider: String(row.provider || ''),
     positionX: Number(row.position_x),
