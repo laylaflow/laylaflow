@@ -511,6 +511,8 @@ async function executeOfficeAgentNode(
     if (error instanceof OfficeRuntimeError) throw error
     if (code === 'PROVIDER_OUTCOME_UNKNOWN') throw new OfficeRuntimeError('OFFICE_AGENT_OUTCOME_UNKNOWN', 'AI provider outcome is unknown. Check provider usage before retrying this office run.')
     throw new OfficeRuntimeError('OFFICE_AGENT_EXECUTION_FAILED', 'AI Employee execution failed')
+  } finally {
+    clearExecutionCredentialCache(agentRunId)
   }
 }
 
