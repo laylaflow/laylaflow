@@ -138,6 +138,11 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Human Approval', message: 'Please review this action.', expiresInMinutes: 1440 }, inputs: ['message'], outputs: ['status', 'response'],
       },
       {
+        type: 'manual_handoff', editor: 'advanced', label: 'Manual Hand-off', description: 'Pause for an unsupported social action; complete it in the platform and mark it posted', icon: 'Smartphone', color: '#ef4444',
+        defaultData: { label: 'Manual Hand-off', platform: 'instagram', action: 'Finish this action manually', recipient: '', instructions: '', accountHandle: '', caption: '', mediaUrl: '', expiresInMinutes: 1440 },
+        inputs: ['recipient', 'instructions', 'caption', 'mediaUrl'], outputs: ['status', 'response'],
+      },
+      {
         type: 'data_store', editor: 'advanced', label: 'Data Store', description: 'Read or write a persistent key/value store: cursors, dedup lists, counters, lookup tables. Set and increment change data: put a Human Approval step before them when the write matters', icon: 'Database', color: '#0ea5e9',
         defaultData: { label: 'Data Store', operation: 'get', storeName: '', key: '', value: null, amount: 1, prefix: '', limit: 100 }, inputs: ['key', 'value'], outputs: ['value', 'records', 'count'],
       },
@@ -250,6 +255,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   iterator: 'executor',
   aggregator: 'executor',
   human_approval: 'orchestrated',
+  manual_handoff: 'orchestrated',
   loop: 'unsupported',
   wait: 'adapter',
   sub_workflow: 'orchestrated',

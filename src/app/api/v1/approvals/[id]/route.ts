@@ -10,7 +10,13 @@ const RUN_STARTER_MESSAGE = 'You started this run, so another owner or admin mus
 
 export const { PATCH } = createHandlers({
   async PATCH(req, ctx, params) {
-    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    const { data: approvalMeta, error: approvalMetaError } = await supabaseAdmin.from(TABLES.human_approvals).select('requested_by,request_data').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+    if (approvalMetaError) return serverError('Failed to load approval')
+    if (!approvalMeta) return notFound('Approval not found')
+    const requestDataMeta = approvalMeta.request_data && typeof approvalMeta.request_data === 'object' ? approvalMeta.request_data as Record<string, unknown> : {}
+    const handoffMeta = requestDataMeta.manual_handoff && typeof requestDataMeta.manual_handoff === 'object' ? requestDataMeta.manual_handoff as Record<string, unknown> : {}
+    const isManualHandoff = handoffMeta.type === 'social'
+    const denied = requireOrgRole(ctx, isManualHandoff ? ['owner', 'admin', 'editor', 'member'] : ['owner', 'admin'])
     if (denied) return denied
 
     let body: unknown
@@ -25,8 +31,8 @@ export const { PATCH } = createHandlers({
     // only active owner or admin. Rejecting is always allowed. The database enforces it too (0072);
     // this check just gives a clear message first and fails closed.
     if (parsed.data.status === 'approved') {
-      const { data: existing } = await supabaseAdmin.from(TABLES.human_approvals).select('requested_by,request_data').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
-      const requestData = existing?.request_data && typeof existing.request_data === 'object' ? existing.request_data as Record<string, unknown> : {}
+      const existing = approvalMeta
+      const requestData = existing.request_data && typeof existing.request_data === 'object' ? existing.request_data as Record<string, unknown> : {}
       const preview = requestData.preview_metadata && typeof requestData.preview_metadata === 'object' ? requestData.preview_metadata as Record<string, unknown> : null
       if (preview) {
         const editable = preview.editable_fields && typeof preview.editable_fields === 'object' ? preview.editable_fields as Record<string, unknown> : {}

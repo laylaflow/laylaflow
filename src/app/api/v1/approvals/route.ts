@@ -6,7 +6,8 @@ const APPROVAL_STATUSES = new Set(['pending', 'approved', 'rejected', 'expired',
 
 export const { GET } = createHandlers({
   async GET(req, ctx) {
-    const denied = requireOrgRole(ctx, ['owner', 'admin'])
+    const canReviewAll = ctx.role === 'owner' || ctx.role === 'admin'
+    const denied = requireOrgRole(ctx, ['owner', 'admin', 'editor', 'member'])
     if (denied) return denied
 
     const status = new URL(req.url).searchParams.get('status')
@@ -22,9 +23,14 @@ export const { GET } = createHandlers({
 
     const { data: approvals, error } = await query
     if (error) return serverError('Failed to fetch approvals')
-    if (!approvals?.length) return ok([])
+    const visibleApprovals = canReviewAll ? (approvals || []) : (approvals || []).filter(row => {
+      const requestData = row.request_data && typeof row.request_data === 'object' ? row.request_data as Record<string, unknown> : {}
+      const handoff = requestData.manual_handoff && typeof requestData.manual_handoff === 'object' ? requestData.manual_handoff as Record<string, unknown> : {}
+      return handoff.type === 'social'
+    })
+    if (!visibleApprovals.length) return ok([])
 
-    const executionIds = [...new Set(approvals.map(row => String(row.execution_id)))]
+    const executionIds = [...new Set(visibleApprovals.map(row => String(row.execution_id)))]
     const { data: executions, error: executionError } = await supabaseAdmin
       .from(TABLES.executions)
       .select('id,workflow_id,project_id,created_at,triggered_by,status,current_node_id')
@@ -63,13 +69,13 @@ export const { GET } = createHandlers({
 
     // Hints for the screen only (the server enforces the rule): which waiting approvals the caller
     // started, and whether they are the only reviewer, in which case they may approve them.
-    const startedByYou = approvals.some(row => row.status === 'pending' && row.requested_by && String(row.requested_by) === ctx.userId)
+    const startedByYou = visibleApprovals.some(row => row.status === 'pending' && row.requested_by && String(row.requested_by) === ctx.userId)
     let soleReviewer = false
     if (startedByYou) {
       try { soleReviewer = !(await otherReviewerExists(ctx.orgId, ctx.userId)) } catch { return serverError('Failed to check reviewers') }
     }
 
-    return ok(approvals
+    return ok(visibleApprovals
       .filter(row => executionMap.has(String(row.execution_id)))
       .map(row => ({ ...row, requestedByYou: Boolean(row.requested_by && String(row.requested_by) === ctx.userId), soleReviewer, execution: executionMap.get(String(row.execution_id)) })))
   },

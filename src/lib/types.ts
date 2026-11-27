@@ -77,6 +77,7 @@ export type NodeType =
   | 'formula'
   | 'mapper'
   | 'human_approval'
+  | 'manual_handoff'
   | 'custom_connector'
   | 'mcp_tool'
   | 'chat_model'

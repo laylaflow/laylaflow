@@ -98,6 +98,20 @@ function McpOAuthReturn() {
   return null
 }
 
+/** Open the authenticated, single-use approval for a manual social hand-off. */
+function ManualHandoffReturn() {
+  const isAuthenticated = useAppStore(st => st.isAuthenticated)
+  const navigate = useAppStore(st => st.navigate)
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') return
+    const handoffId = new URLSearchParams(window.location.search).get('handoff')
+    if (!handoffId || !/^apr-[0-9a-f-]{36}$/i.test(handoffId)) return
+    navigate('approval-inbox', { handoffId })
+    window.history.replaceState({}, '', window.location.pathname)
+  }, [isAuthenticated, navigate])
+  return null
+}
+
 /** Back from a provider's OAuth sign-in: open Credentials, where the new connection appears. */
 function OAuthReturn() {
   const isAuthenticated = useAppStore(st => st.isAuthenticated)
@@ -323,6 +337,7 @@ export default function AppShell() {
   return (
     <div className="min-h-screen bg-slate-50 flex">
       <McpOAuthReturn />
+      <ManualHandoffReturn />
       <BillingReturn />
       <OAuthReturn />
       <ConnectResume />

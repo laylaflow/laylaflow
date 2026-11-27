@@ -16,7 +16,7 @@ import { validateWorkflowDAG } from './dag-validator'
 import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { resolveWorkflowTemplates } from './workflow-template'
-import { applyApprovedSocialCaption, buildDownstreamApprovalActions } from './approval-actions'
+import { applyApprovedSocialCaption, buildDownstreamApprovalActions, buildManualHandoffPreview } from './approval-actions'
 import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, extractAiUsageDetails, finalizeAiRunBudget, peekAiBudgetRemaining, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { mergeWorkflowNodeOutput } from './workflow-context'
@@ -1399,7 +1399,8 @@ export async function runWorkflowExecution(
   // Safe Pacing inserts a deterministic durable delay node immediately before
   // each enabled social publish action. The existing delay checkpoint releases
   // the worker lease and resumes without replaying completed side effects.
-  const pacedDefinition = await injectSocialPacingDelays({ ...definition, nodes, edges }, projectId, context)
+  const handoffDefinition = rewriteUnsupportedSocialActions({ ...definition, nodes, edges }, context)
+  const pacedDefinition = await injectSocialPacingDelays(handoffDefinition, projectId, context)
   nodes = pacedDefinition.nodes
   edges = pacedDefinition.edges
   nodeById = new Map(nodes.map(node => [node.id, node] as const))
@@ -1766,18 +1767,19 @@ export async function runWorkflowExecution(
     const nodeExecId = `ne-${crypto.randomUUID()}`
     const nodeStart = Date.now()
 
-    if (node.type === 'human_approval') {
-      // Approval creation has its own transactional RPC, which validates the
-      // lease and current_node_id before persisting the pause.
+    if (node.type === 'human_approval' || node.type === 'manual_handoff') {
+      const isManualHandoff = node.type === 'manual_handoff'
       const { data: currentNode, error: currentNodeError } = await updateExecution({ current_node_id: nodeId }).select('id').maybeSingle()
       if (currentNodeError) throw currentNodeError
       if (workerLeaseId && !currentNode) { clearExecutionCredentialCache(executionId); return }
-      const expiresMinutes = Math.max(5, Math.min(Number(resolvedNode.data.expiresInMinutes || 1440), 10080))
-      const approvalId = `apr-${crypto.randomUUID()}`
-      const nodeExecId = `ne-${crypto.randomUUID()}`
-      const downstreamActions = buildDownstreamApprovalActions(nodes, edges, nodeId, context)
-      const socialAction = downstreamActions.find(action => action.socialPreview)?.socialPreview
-      const previewMetadata = socialAction ? {
+      const expiresRaw = Number(resolvedNode.data.expiresInMinutes || 1440)
+      const expiresMinutes = Number.isFinite(expiresRaw) ? Math.max(5, Math.min(Math.trunc(expiresRaw), 10080)) : 1440
+      const approvalId = 'apr-' + crypto.randomUUID()
+      const nodeExecId = 'ne-' + crypto.randomUUID()
+      const downstreamActions = isManualHandoff ? [] : buildDownstreamApprovalActions(nodes, edges, nodeId, context)
+      const manualPreview = isManualHandoff ? buildManualHandoffPreview(resolvedNode, context) : undefined
+      const socialAction = manualPreview || downstreamActions.find(action => action.socialPreview)?.socialPreview
+      const previewMetadata = socialAction && socialAction.caption.trim() ? {
         approval_id: approvalId,
         run_id: executionId,
         node_id: socialAction.nodeId,
@@ -1786,6 +1788,20 @@ export async function runWorkflowExecution(
         editable_fields: { caption: socialAction.caption, media_url: socialAction.mediaUrl },
         constraints: { max_chars: socialAction.maxChars, aspect_ratio_valid: socialAction.aspectRatioValid },
       } : undefined
+      const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '')
+      const approvalUrl = appUrl ? appUrl + '/app?handoff=' + encodeURIComponent(approvalId) : ''
+      const manualHandoffData = manualPreview ? {
+        type: 'social',
+        platform: manualPreview.platform,
+        action: manualPreview.action || '',
+        recipient: manualPreview.recipient || '',
+        instructions: manualPreview.instructions || '',
+        account_handle: manualPreview.accountHandle || '',
+        caption: manualPreview.caption || '',
+        media_url: manualPreview.mediaUrl || '',
+        deep_link: manualPreview.deepLink || '',
+        approval_url: approvalUrl,
+      } : undefined
       const { data: pauseResult, error: pauseError } = await supabaseAdmin.rpc('pause_execution_for_approval', {
         p_execution_id: executionId,
         p_node_execution_id: nodeExecId,
@@ -1793,9 +1809,11 @@ export async function runWorkflowExecution(
         p_node_input: encodeSensitiveField('node_executions', 'input', resolvedNode.data),
         p_approval_id: approvalId,
         p_org_id: executionOrgId,
-        p_requested_by: executionCreatedById,
-        p_message: String(resolvedNode.data.message || 'Approval required').slice(0, 2000),
-        p_request_data: { nodeId, executionId, downstreamActions, ...(previewMetadata ? { preview_metadata: previewMetadata } : {}) },
+        p_requested_by: isManualHandoff ? null : executionCreatedById,
+        p_message: isManualHandoff
+          ? ('Manual hand-off: ' + String(manualPreview?.action || 'Complete this social action') + ' on ' + String(manualPreview?.platform || 'social') + '. Complete it in the platform, then mark it as posted to resume.')
+          : String(resolvedNode.data.message || 'Approval required').slice(0, 2000),
+        p_request_data: { nodeId, executionId, downstreamActions, ...(previewMetadata ? { preview_metadata: previewMetadata } : {}), ...(manualHandoffData ? { manual_handoff: manualHandoffData } : {}) },
         p_expires_at: new Date(Date.now() + expiresMinutes * 60_000).toISOString(),
         p_worker_id: workerLeaseId || null,
       })
@@ -1804,12 +1822,31 @@ export async function runWorkflowExecution(
         const reason = pauseResult && typeof pauseResult === 'object' && 'error' in pauseResult
           ? String(pauseResult.error)
           : 'unknown_error'
-        throw new Error(`Could not pause execution for human approval: ${reason}`)
+        throw new Error('Could not pause execution for human approval: ' + reason)
       }
       clearExecutionCredentialCache(executionId)
+      if (manualPreview && approvalUrl && executionCreatedById) {
+        const { data: creator } = await supabaseAdmin.from(TABLES.profiles).select('email').eq('id', executionCreatedById).maybeSingle()
+        const recipient = typeof creator?.email === 'string' ? creator.email : ''
+        if (recipient) {
+          const sent = await sendManualHandoffEmail({
+            to: recipient,
+            platform: manualPreview.platform,
+            action: manualPreview.action || '',
+            recipient: manualPreview.recipient || '',
+            instructions: manualPreview.instructions || '',
+            accountHandle: manualPreview.accountHandle || '',
+            caption: manualPreview.caption || '',
+            mediaUrl: manualPreview.mediaUrl || '',
+            deepLink: manualPreview.deepLink || '',
+            approvalUrl,
+            expiresMinutes,
+          })
+          if (!sent) logger.warn({ executionId, nodeId }, 'Manual hand-off email was not delivered; the pending item remains in the approval inbox')
+        }
+      }
       return
     }
-
     if (node.type === 'delay') {
       // A delay above the in-process threshold becomes a durable wait: the
       // transactional pause RPC validates the lease and current_node_id

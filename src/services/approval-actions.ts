@@ -1,18 +1,23 @@
 import type { WorkflowDefinition } from '@/lib/types'
 import { buildMcpApprovalArguments } from './mcp-server-registry'
 import { resolveWorkflowTemplates } from './workflow-template'
+import { buildPlatformDeepLink, normalizeSocialPlatform } from './manual-handoff'
 
 type DefinitionNode = WorkflowDefinition['nodes'][number]
 type DefinitionEdge = WorkflowDefinition['edges'][number]
 
 export interface ApprovalSocialPreview {
   nodeId: string
-  platform: 'x' | 'linkedin' | 'instagram' | 'tiktok'
+  platform: 'x' | 'linkedin' | 'instagram' | 'tiktok' | 'facebook' | 'threads'
   accountHandle: string
   caption: string
   mediaUrl: string
   maxChars: number
   aspectRatioValid: boolean
+  action?: string
+  instructions?: string
+  recipient?: string
+  deepLink?: string
 }
 
 export interface ApprovalActionPreview {
@@ -38,6 +43,33 @@ const SOCIAL_MAX_CHARS: Record<ApprovalSocialPreview['platform'], number> = {
   linkedin: 3000,
   instagram: 2200,
   tiktok: 2200,
+  facebook: 5000,
+  threads: 500,
+}
+
+export function buildManualHandoffPreview(candidate: DefinitionNode, context: Record<string, unknown>): ApprovalSocialPreview {
+  if (candidate.type !== 'manual_handoff') throw new Error('Manual hand-off preview requires a manual_handoff node')
+  const resolved = resolveWorkflowTemplates(candidate.data, context)
+  const platform = normalizeSocialPlatform(String(resolved.platform || ''))
+  if (!['x', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'].includes(platform)) throw new Error('Manual hand-off platform is not supported')
+  const captionValue = resolved.caption ?? resolved.text ?? resolved.message
+  const caption = typeof captionValue === 'string' ? captionValue.trim() : ''
+  const mediaValue = resolved.mediaUrl ?? resolved.media_url
+  const mediaUrl = typeof mediaValue === 'string' && /^https:\/\//i.test(mediaValue) ? mediaValue.slice(0, 2000) : ''
+  const maxChars = SOCIAL_MAX_CHARS[platform as ApprovalSocialPreview['platform']]
+  return {
+    nodeId: candidate.id,
+    platform: platform as ApprovalSocialPreview['platform'],
+    accountHandle: typeof resolved.accountHandle === 'string' ? resolved.accountHandle.slice(0, 120) : '',
+    caption: caption.slice(0, maxChars + 1),
+    mediaUrl,
+    maxChars,
+    aspectRatioValid: resolved.aspectRatioValid !== false,
+    action: String(resolved.action || 'Complete this action manually').slice(0, 300),
+    instructions: String(resolved.instructions || '').slice(0, 2000),
+    recipient: String(resolved.recipient || '').slice(0, 300),
+    deepLink: buildPlatformDeepLink(platform),
+  }
 }
 
 function buildSocialPreview(candidate: DefinitionNode, context: Record<string, unknown>): ApprovalSocialPreview | undefined {
