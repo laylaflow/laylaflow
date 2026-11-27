@@ -30,6 +30,8 @@ type TokenHealthCredential = {
   expiry_alert_sent_24h: boolean
 }
 
+type TokenRefreshResult = { expiresAt: number; refreshed: boolean }
+
 type TokenHealthAlert = {
   subject: string
   text: string
@@ -149,7 +151,7 @@ async function deliverTokenHealthAlert(credential: TokenHealthCredential, orgId:
 }
 
 
-async function refreshCredentialToken(credential: TokenHealthCredential, orgId: string, refreshToken: string): Promise<number | null> {
+async function refreshCredentialToken(credential: TokenHealthCredential, orgId: string, refreshToken: string): Promise<TokenRefreshResult | null> {
   const provider = getOAuthProvider(credential.integration_id)
   if (!provider || isManualReauthIntegration(credential.integration_id)) return null
 
@@ -172,7 +174,7 @@ async function refreshCredentialToken(credential: TokenHealthCredential, orgId: 
 
     const freshData = await decryptCredentialAsync(current.encrypted_data) as Record<string, unknown>
     const currentExpiry = parseCredentialExpiry(current.token_expires_at ?? freshData.expires_at)
-    if (currentExpiry && currentExpiry > Date.now() + REFRESH_WINDOW_MS) return currentExpiry
+    if (currentExpiry && currentExpiry > Date.now() + REFRESH_WINDOW_MS) return { expiresAt: currentExpiry, refreshed: false }
 
     const freshRefreshToken = typeof freshData.refresh_token === 'string'
       ? freshData.refresh_token
@@ -211,7 +213,7 @@ async function refreshCredentialToken(credential: TokenHealthCredential, orgId: 
       integrationId: credential.integration_id,
     })
     logger.info({ credentialId: credential.id, integrationId: credential.integration_id }, 'OAuth token proactively refreshed')
-    return nextExpiry
+    return { expiresAt: nextExpiry, refreshed: true }
   } catch (error) {
     const message = sanitizeErrorMessage(error instanceof Error ? error.message : 'OAuth token refresh failed').slice(0, 500)
     await supabaseAdmin
@@ -276,10 +278,10 @@ export async function runTokenHealthSweep(): Promise<{ checked: number; refreshe
         if (!orgId) continue
 
         if (expiresAt <= Date.now() + REFRESH_WINDOW_MS && refreshToken && !isManualReauthIntegration(row.integration_id)) {
-          const refreshedExpiry = await refreshCredentialToken(row, orgId, refreshToken)
-          if (refreshedExpiry) {
-            expiresAt = refreshedExpiry
-            refreshed += 1
+          const refreshResult = await refreshCredentialToken(row, orgId, refreshToken)
+          if (refreshResult) {
+            expiresAt = refreshResult.expiresAt
+            if (refreshResult.refreshed) refreshed += 1
             const { data: updated } = await supabaseAdmin
               .from(TABLES.credentials)
               .select('token_expires_at, expiry_alert_sent_7d, expiry_alert_sent_24h')
