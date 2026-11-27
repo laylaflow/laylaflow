@@ -230,8 +230,10 @@ type TriggerItem = {
 
 export function OfficeTriggersWorkspace({
   onOpenWorkflow,
+  canManage,
 }: {
   onOpenWorkflow: (workflowId: string) => void
+  canManage: boolean
 }) {
   const [items, setItems] = useState<TriggerItem[]>([])
   const [loading, setLoading] = useState(true)

@@ -243,7 +243,7 @@ async function sendFailureEmail(email: FailureAlertEmail): Promise<boolean> {
 
 /** Find the project's Slack credential and extract the bot token +
  *  default channel. Returns null if no Slack credential exists. */
-async function findSlackCredential(projectId: string): Promise<{ token: string; channel: string } | null> {
+export async function findSlackCredential(projectId: string): Promise<{ token: string; channel: string } | null> {
   const { data: credential, error } = await supabaseAdmin
     .from(TABLES.credentials)
     .select('encrypted_data, integration_id')

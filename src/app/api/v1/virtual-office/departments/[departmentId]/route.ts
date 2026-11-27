@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NextResponse } from 'next/server'
 import { createHandlers, ok, badRequest, forbidden, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -34,7 +35,7 @@ const handlers = createHandlers({
     const { data, error } = await supabaseAdmin.from('virtual_office_departments').update(patch)
       .eq('id', params.departmentId).eq('org_id', ctx.orgId)
       .select('id,name,description,color,sort_order,status,created_at,updated_at').maybeSingle()
-    if (error?.code === '23505') return new Response(JSON.stringify({ success: false, error: 'An active department with this name already exists' }), { status: 409, headers: { 'content-type': 'application/json' } })
+    if (error?.code === '23505') return NextResponse.json({ success: false, error: 'An active department with this name already exists' }, { status: 409 })
     if (error) {
       log.error({ error, departmentId: params.departmentId }, 'Virtual Office department update failed')
       return serverError('Could not update office department')

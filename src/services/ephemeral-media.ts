@@ -296,7 +296,7 @@ export async function stageEphemeralMediaSource(
   const response = await fetch(url, {
     method: 'PUT',
     headers: signed.headers,
-    body: prepared.buffer,
+    body: new Uint8Array(prepared.buffer),
     redirect: 'error',
     signal: AbortSignal.timeout(120_000),
   })

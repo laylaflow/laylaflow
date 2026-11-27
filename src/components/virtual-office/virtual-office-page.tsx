@@ -742,7 +742,7 @@ export default function VirtualOfficePage() {
         />}
 
           </>}
-          {activeArea === 'triggers' && <OfficeTriggersWorkspace onOpenWorkflow={workflowId => { setSelectedOfficeWorkflowId(workflowId); setActiveArea('studio') }} />}
+          {activeArea === 'triggers' && <OfficeTriggersWorkspace canManage={canManageOffice} onOpenWorkflow={workflowId => { setSelectedOfficeWorkflowId(workflowId); setActiveArea('studio') }} />}
           {activeArea === 'integrations' && <OfficeIntegrationsWorkspace workflows={officeWorkflows} onOpenWorkflow={workflowId => { setSelectedOfficeWorkflowId(workflowId); setActiveArea('studio') }} />}
           {activeArea === 'employees' && <OfficeEmployeesWorkspace canManage={canManageOffice} onRunStateChange={onAgentRunState} />}
           {activeArea === 'activity' && <OfficeActivityWorkspace canManage={canManageOffice} />}

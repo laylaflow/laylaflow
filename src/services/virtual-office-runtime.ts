@@ -1103,7 +1103,8 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         }, context, { orgId, runId, createdBy: row.created_by, signal: controller.signal })
         let parsed: Record<string, unknown>
         try {
-          const jsonMatch = classification.finalAnswer.match(/\{[\s\S]*\}/)
+          const answerText = typeof classification.finalAnswer === 'string' ? classification.finalAnswer : JSON.stringify(classification.finalAnswer ?? '')
+          const jsonMatch = answerText.match(/\{[\s\S]*\}/)
           parsed = jsonMatch ? JSON.parse(jsonMatch[0]) as Record<string, unknown> : {}
         } catch {
           throw new OfficeRuntimeError('OFFICE_CLASSIFIER_OUTPUT_INVALID', 'Classifier returned invalid JSON')
@@ -1154,9 +1155,6 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           .eq('org_id', orgId).eq('workflow_id', row.workflow_id).eq('store_key', key).maybeSingle()
         if (retrieveError) throw new OfficeRuntimeError('OFFICE_STORE_LOOKUP_FAILED', 'Could not retrieve the office workflow value', true)
         result = stored ? { key, found: true, value: stored.value, updatedAt: stored.updated_at } : { key, found: false, value: null }
-      } else if (node.type === 'transform') {
-        const mapping = isRecord(resolvedConfig.mapping) ? resolvedConfig.mapping : { value: resolvedConfig.value }
-        result = Object.fromEntries(Object.entries(mapping).map(([key, value]) => [key, interpolate(value, context)]))
       } else if (node.type === 'http_request') {
         result = await executeHttpNode(resolvedConfig, context, controller.signal, { orgId, runId })
       } else if (node.type === 'email') {

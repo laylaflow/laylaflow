@@ -132,7 +132,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
     type: 'integration_action',
     async execute(input: NodeExecutorInput): Promise<NodeExecutorOutput> {
       const started = Date.now()
-      const { node, orgId, projectId, executionId, signal } = input
+      const { node, context, orgId, projectId, executionId, signal } = input
 
       const integration = String(node.data.integration || '')
       if (!integration) return fail('Select an app for this step', 'INTEGRATION_ACTION_CONFIG', started)

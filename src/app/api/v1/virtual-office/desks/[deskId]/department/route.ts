@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NextResponse } from 'next/server'
 import { createHandlers, ok, badRequest, forbidden, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -28,7 +29,7 @@ const handlers = createHandlers({
       p_department_id: parsed.data.departmentId,
     })
     if (error?.code === 'P0002') return notFound('Office desk not found')
-    if (error?.code === '40001') return new Response(JSON.stringify({ success: false, error: 'The desk changed in another session. Refresh before reassigning it.', code: 'DESK_CHANGED' }), { status: 409, headers: { 'content-type': 'application/json' } })
+    if (error?.code === '40001') return NextResponse.json({ success: false, error: 'The desk changed in another session. Refresh before reassigning it.', code: 'DESK_CHANGED' }, { status: 409 })
     if (error?.code === '42501') return forbidden('The selected department is not active in this organization')
     if (error) {
       log.error({ error, deskId: params.deskId, orgId: ctx.orgId }, 'Virtual Office department assignment failed')
