@@ -218,6 +218,50 @@ export function OfficeWorkflowStudio({
 
   useEffect(() => { void refreshApprovals() }, [refreshApprovals])
 
+  const inspectRun = useCallback(async (runId: string) => {
+    const generation = ++runDetailGeneration.current
+    setSelectedRunId(runId)
+    setRunDetail(null)
+    setRunDetailError(null)
+    try {
+      const result = await api.get<OfficeRunDetail>(`/api/v1/virtual-office/runs/${encodeURIComponent(runId)}`)
+      if (generation !== runDetailGeneration.current) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No office run detail returned' : result.error)
+      setRunDetail(result.data)
+    } catch (error) {
+      if (generation === runDetailGeneration.current) setRunDetailError(error instanceof Error ? error.message : 'Could not load office run detail')
+    }
+  }, [])
+
+  const dispatchEvent = async () => {
+    if (eventBusy || workflow.status !== 'active') return
+    const eventNode = nodes.find(node => node.data.officeType === 'event_trigger')
+    const eventName = eventNode && typeof eventNode.data.config.eventName === 'string' ? eventNode.data.config.eventName.trim() : ''
+    if (!eventName) {
+      toast.error('Add an Event Trigger node and configure its eventName first')
+      return
+    }
+    let payload: unknown
+    try {
+      payload = JSON.parse(eventPayload)
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Event payload must be a JSON object')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Invalid event payload')
+      return
+    }
+    setEventBusy(true)
+    try {
+      const result = await api.post<{ runId: string; status: string }>('/api/v1/virtual-office/events', {
+        workflowId: workflow.id, eventName, payload,
+      }, { headers: { 'Idempotency-Key': `event-${crypto.randomUUID()}` } })
+      if (!result.success || !result.data) throw new Error(result.success ? 'Office event was not queued' : result.error)
+      toast.success('Office event queued', { description: result.data.runId })
+      void refreshRuns()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not dispatch office event')
+    } finally { setEventBusy(false) }
+  }
+
   const onConnect = useCallback((connection: Connection) => {
     if (!connection.source || !connection.target || connection.source === connection.target) return
     setEdges(current => addEdge({
