@@ -26,7 +26,7 @@ export interface WorkflowAiNodeTokenEstimate {
 /** Estimate the per-call prompt and aggregate output for an AI node. */
 export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: Record<string, unknown>, context: Record<string, unknown>): WorkflowAiNodeTokenEstimate | null {
   const normalizedType = nodeType === 'ai_agent' && nodeData.knowledgeBaseId !== undefined ? 'rag_query' : nodeType
-  if (!['ai_agent', 'openai_completion', 'rag_query'].includes(normalizedType)) return null
+  if (!['ai_agent', 'openai_completion', 'rag_query', 'format_social'].includes(normalizedType)) return null
 
   // A step with Tool sub-nodes runs a loop: each round re-sends the prompt and the tool definitions.
   const toolCount = normalizedType === 'ai_agent' ? readToolBindings(nodeData.toolBindings).length : 0
@@ -36,8 +36,11 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
   try {
     const input = normalizedType === 'rag_query'
       ? { query: nodeData.query ?? nodeData.userMessage ?? nodeData.prompt ?? '', systemPrompt: nodeData.systemPrompt ?? '', context }
-      : { systemPrompt: nodeData.systemPrompt ?? '', prompt: nodeData.prompt ?? nodeData.userMessage ?? '', context }
+      : normalizedType === 'format_social'
+        ? { prompt: nodeData.input ?? nodeData.prompt ?? '', context, structuredSocialSchema: 'x_post, linkedin_post, instagram_caption, aspect_ratio_warning' }
+        : { systemPrompt: nodeData.systemPrompt ?? '', prompt: nodeData.prompt ?? nodeData.userMessage ?? '', context }
     inputChars = JSON.stringify(input).length
+    if (normalizedType === 'format_social') inputChars += 6_000
     // A plugged-in Memory adds recalled notes (and a fixed note) to the prompt; reserve room for them.
     if (nodeData.memoryRecall && normalizedType === 'ai_agent') inputChars += MEMORY_RECALL_BUDGET_CHARS
     inputChars += toolCount * TOOL_BUDGET_CHARS_EACH
