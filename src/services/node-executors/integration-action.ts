@@ -26,7 +26,7 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 // WRITE_PREFIXES is the canonical mutation list from the side-effect
 // classifier — the same list the AI draft review uses to decide which
 // operations are writes, so retry policy and review can never drift.
-import { isWriteOperationKey } from '@/lib/write-operations'
+import { isReadOperationKey, isWriteOperationKey } from '@/lib/write-operations'
 import { EphemeralMediaError, stageEphemeralMediaSource, type StagedEphemeralMedia } from '@/services/ephemeral-media'
 import { claimSocialPostLock } from '@/services/social-idempotency'
 import logger from '@/lib/logger'
@@ -243,8 +243,10 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       const result = await deps.run(credentialId, operation, opInput, signal, scope)
 
       if (result.error) {
-        // Write operations are never retryable, regardless of what the provider says.
-        const retryable = isWriteOperation(operation) ? false : result.retryable === true
+        // Only clearly read-shaped operations may be retried. Writes are never retryable, and neither is an
+        // operation whose name does not say it only reads (publish_media, reply_to_comment, ...): repeating it
+        // could post twice, so the provider's own "retryable" hint is ignored for those.
+        const retryable = !isWriteOperation(operation) && isReadOperationKey(operation) ? result.retryable === true : false
         return {
           output: stagedMedia.length ? { ephemeralMedia: stagedMedia } : {},
           error: { message: result.error, code: result.code || 'INTEGRATION_ACTION_PROVIDER_ERROR', retryable },

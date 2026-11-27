@@ -212,6 +212,21 @@ describe('integration_action write operations are never retryable', () => {
     expect(claimInput).toMatchObject({ workspaceId: 'p1', platform: 'linkedin', accountId: 'cred-1', text: 'Duplicate caption', runId: 'run-1', nodeId: 'n1' })
   })
 
+  test('publishing operations without a write prefix are never retryable either', async () => {
+    store('instagram', 'bearer_token', { access_token: 'ig-token', instagram_account_id: '1784' })
+    const retryingProvider = createIntegrationActionExecutor({
+      run: (async () => ({ data: null, error: 'Temporarily unavailable', code: 'PROVIDER_UNAVAILABLE', retryable: true })) as never,
+      claimSocialPost: (async () => ({ allowed: true, contentHash: 'b'.repeat(64) })) as never,
+    })
+    for (const [integration, operation, input] of [
+      ['instagram', 'reply_to_comment', { comment_id: '1', message: 'Thanks' }],
+      ['instagram', 'publish_media_container', { creation_id: '99' }],
+    ] as const) {
+      const result = await retryingProvider.execute({ ...makeInput(integration, operation, { ...input }), executionId: 'run-1' })
+      expect(result.error?.retryable).toBe(false)
+    }
+  })
+
   test('list_teams (read) → retryable follows the provider response', async () => {
     store('linear', 'api_key', { api_key: 'lin_key' })
     globalThis.fetch = (async () => new Response(JSON.stringify({ errors: [{ message: 'Rate limited' }] }), { status: 429, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
