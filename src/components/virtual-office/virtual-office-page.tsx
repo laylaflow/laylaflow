@@ -540,7 +540,7 @@ export default function VirtualOfficePage() {
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
         <OfficeWorkflowBridge />
-        <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={showDesk} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
+        <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
         <OfficeActivityFeed />
       </main>
     </div>
