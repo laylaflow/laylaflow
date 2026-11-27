@@ -149,7 +149,7 @@ export default function BillingPage() {
         {/* Usage bar */}
         <div className="mt-4">
           <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
-            <span>Executions this month</span>
+            <span>Root workflow runs (1 credit each)</span>
             <span>
               {billing.usage.executionsThisMonth}
               {billing.usage.maxExecutionsPerMonth !== null && (
@@ -214,7 +214,7 @@ export default function BillingPage() {
           name="Pro"
           price="$20/mo"
           icon={Zap}
-          features={['10,000 executions/mo', '2M AI tokens/mo', '50 active workflows', '25 members', 'Workflow Doctor AI', 'AI next-node suggestions', 'Premium templates']}
+          features={['10,000 root runs/mo', '2M AI tokens/mo', '50 active workflows', '25 members', 'Workflow Doctor AI', 'AI next-node suggestions', 'Premium templates']}
           onUpgrade={() => handleUpgrade('pro')}
           upgrading={upgrading === 'pro'}
           current={billing.plan === 'pro'}
@@ -223,7 +223,7 @@ export default function BillingPage() {
           name="Enterprise"
           price="$200/mo"
           icon={Crown}
-          features={['Unlimited executions', 'Unlimited AI tokens', 'Unlimited active workflows', 'Unlimited members', 'All Pro features', 'Priority support', 'SSO / SAML']}
+          features={['Unlimited root runs', 'Unlimited AI tokens', 'Unlimited active workflows', 'Unlimited members', 'All Pro features', 'Priority support', 'SSO / SAML']}
           onUpgrade={() => handleUpgrade('enterprise')}
           upgrading={upgrading === 'enterprise'}
           current={billing.plan === 'enterprise'}
