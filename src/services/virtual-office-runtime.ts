@@ -526,7 +526,7 @@ async function readResponseBounded(response: Response, limit: number): Promise<s
       total += value.byteLength
       if (total > limit) {
         await reader.cancel('response_too_large')
-        throw new OfficeRuntimeError('HTTP_RESPONSE_TOO_LARGE', 'HTTP response exceeded the 1 MiB office limit')
+        throw new OfficeRuntimeError('HTTP_RESPONSE_TOO_LARGE', 'HTTP response exceeded the 96 KiB office limit')
       }
       chunks.push(value)
     }
@@ -627,7 +627,7 @@ async function executeHttpNode(config: Record<string, unknown>, context: Record<
     if ((response.headers.get('content-type') || '').toLowerCase().includes('application/json') && responseText) {
       try { responseBody = JSON.parse(responseText) } catch { throw new OfficeRuntimeError('HTTP_JSON_INVALID', 'HTTP endpoint returned invalid JSON') }
     }
-    const safeHeaders = Object.fromEntries([...response.headers.entries()].filter(([key]) => !['set-cookie', 'www-authenticate', 'proxy-authenticate'].includes(key.toLowerCase())))
+    const safeHeaders = Object.fromEntries([...response.headers.entries()].filter(([key]) => ['content-type', 'content-length', 'date', 'retry-after'].includes(key.toLowerCase())))
     return { status: response.status, ok: response.ok, headers: safeHeaders, body: responseBody }
   } catch (error) {
     if (error instanceof OfficeRuntimeError) throw error
