@@ -153,8 +153,10 @@ export function OfficeWorkflowStudio({
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [webhookName, setWebhookName] = useState('Office webhook')
   const [webhookNodeId, setWebhookNodeId] = useState(initialWorkflow.definition.nodes.find(node => node.type === 'webhook_trigger')?.id || '')
+  const manualTriggerNodes = useMemo(() => nodes.filter(node => node.data.officeType === 'manual_trigger'), [nodes])
   const webhookTriggerNodes = useMemo(() => nodes.filter(node => node.data.officeType === 'webhook_trigger'), [nodes])
   const eventTriggerNodes = useMemo(() => nodes.filter(node => node.data.officeType === 'event_trigger'), [nodes])
+  const [manualNodeId, setManualNodeId] = useState(initialWorkflow.definition.nodes.find(node => node.type === 'manual_trigger')?.id || '')
   const [webhooks, setWebhooks] = useState<Array<{ id: string; name: string; node_id: string | null; is_active: boolean; trigger_count: number; last_triggered_at: string | null }>>([])
   const [webhookUpdatingId, setWebhookUpdatingId] = useState<string | null>(null)
   const [newWebhookPath, setNewWebhookPath] = useState<string | null>(null)
@@ -180,6 +182,12 @@ export function OfficeWorkflowStudio({
     setEdges(toFlowEdges(initialWorkflow.definition))
     setSelectedNodeId(null)
   }, [initialWorkflow.id, initialWorkflow.version, setNodes, setEdges])
+
+  useEffect(() => {
+    if (!manualTriggerNodes.some(node => node.id === manualNodeId)) {
+      setManualNodeId(manualTriggerNodes[0]?.id || '')
+    }
+  }, [manualTriggerNodes, manualNodeId])
 
   useEffect(() => {
     if (!webhookTriggerNodes.some(node => node.id === webhookNodeId)) {
@@ -491,6 +499,11 @@ export function OfficeWorkflowStudio({
 
   const runWorkflow = async () => {
     if (busy) return
+    const manualNode = manualTriggerNodes.find(node => node.id === manualNodeId)
+    if (!manualNode) {
+      toast.error('Select a Manual Trigger node before starting this workflow')
+      return
+    }
     let triggerData: unknown
     try {
       triggerData = JSON.parse(runPayload)
@@ -503,7 +516,7 @@ export function OfficeWorkflowStudio({
     try {
       const result = await api.post<{ runId: string; status: string }>(
         `/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/run`,
-        { triggerData },
+        { triggerNodeId: manualNode.id, triggerData },
         { headers: { 'Idempotency-Key': `manual-${crypto.randomUUID()}` } },
       )
       if (!result.success || !result.data) throw new Error(result.success ? 'Office run was not queued' : result.error)
@@ -683,9 +696,13 @@ export function OfficeWorkflowStudio({
             <button type="button" onClick={() => void dispatchEvent()} disabled={!canManage || eventBusy || workflow.status !== 'active'} className="mt-2 w-full rounded-lg bg-cyan-700 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-40">{eventBusy ? 'Dispatching…' : 'Dispatch event'}</button>
           </div>}
           <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
-            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-emerald-200"><Clock3 className="h-3.5 w-3.5"/>Manual trigger payload</div>
+            <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-emerald-200"><Clock3 className="h-3.5 w-3.5"/>Manual trigger</div>
+            <label htmlFor="office-manual-trigger-node" className="mb-1 block text-[9px] text-slate-400">Manual Trigger node</label>
+            <select id="office-manual-trigger-node" value={manualNodeId} onChange={event => setManualNodeId(event.target.value)} disabled={!canManage || manualTriggerNodes.length === 0} className="mb-2 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white disabled:opacity-40">
+              {manualTriggerNodes.length === 0 ? <option value="">Add a Manual Trigger node first</option> : manualTriggerNodes.map(node => <option key={node.id} value={node.id}>{node.data.label}</option>)}
+            </select>
             <textarea rows={4} value={runPayload} onChange={event => setRunPayload(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[9px] text-slate-200"/>
-            <p className="mt-1 text-[9px] text-slate-500">JSON object passed to the manual trigger and available to downstream nodes as {'{{trigger}}'}.</p>
+            <p className="mt-1 text-[9px] text-slate-500">JSON object passed only to the selected Manual Trigger and available to downstream nodes as {'{{trigger}}'}.</p>
           </div>
 
           {canManage && <div className="rounded-xl border border-white/10 bg-slate-950/70 p-3">
