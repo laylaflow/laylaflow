@@ -73,6 +73,7 @@ type DragState = { deskId: string; pointerId: number; startX: number; startY: nu
 
 export default function VirtualOfficePage() {
   const user = useAppStore(s => s.user)
+  const navigate = useAppStore(s => s.navigate)
   const canManageOffice = user?.role === 'owner' || user?.role === 'admin'
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
