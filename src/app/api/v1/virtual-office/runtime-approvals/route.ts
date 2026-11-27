@@ -1,4 +1,4 @@
-import { createHandlers, ok, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 
@@ -10,9 +10,7 @@ const handlers = createHandlers({
     const url = new URL(req.url)
     const limit = Number(url.searchParams.get('limit') ?? 100)
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-      return new Response(JSON.stringify({ success: false, error: 'limit must be between 1 and 100' }), {
-        status: 400, headers: { 'content-type': 'application/json' },
-      })
+      return badRequest('limit must be between 1 and 100')
     }
 
     const { data: approvals, error } = await supabaseAdmin.from('virtual_office_approvals')
