@@ -493,14 +493,14 @@ export function OfficeWorkflowStudio({
       <div className="grid min-h-[620px] xl:grid-cols-[minmax(0,1fr)_310px]">
         <div className="flex min-h-[620px] flex-col border-b border-white/10 xl:border-b-0 xl:border-r">
           <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950/60 px-3 py-2">
-            <select value={nodeType} onChange={event => setNodeType(event.target.value as OfficeNodeType)} aria-label="Node type to add" className="min-w-[180px] rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-slate-200">
+            <select value={nodeType} disabled={!canManage} onChange={event => setNodeType(event.target.value as OfficeNodeType)} aria-label="Node type to add" className="min-w-[180px] rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-slate-200">
               {['Triggers','AI & people','Actions','Logic','Data','Human','Output'].map(group => <optgroup key={group} label={group}>{PALETTE.filter(item => item.group === group).map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</optgroup>)}
             </select>
             <button type="button" onClick={addNode} disabled={!canManage} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100"><Plus className="h-3 w-3"/>Add node</button>
             <span className="ml-auto text-[9px] text-slate-500">Drag nodes · connect output ports to input ports · select a node to configure it</span>
           </div>
           <div className="min-h-[520px] flex-1" data-testid="office-flow-editor">
-            <ReactFlow nodes={nodes} edges={edges} nodeTypes={officeNodeTypes} nodesDraggable={canManage} nodesConnectable={canManage} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={canManage ? onConnect : undefined} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView fitViewOptions={{ padding: 0.25 }} deleteKeyCode={['Backspace','Delete']} proOptions={{ hideAttribution: true }}>
+            <ReactFlow nodes={nodes} edges={edges} nodeTypes={officeNodeTypes} nodesDraggable={canManage} nodesConnectable={canManage} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={canManage ? onConnect : undefined} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView fitViewOptions={{ padding: 0.25 }} deleteKeyCode={canManage ? ['Backspace','Delete'] : []} proOptions={{ hideAttribution: true }}>
               <Background color="#29344b" gap={24} size={1}/>
               <MiniMap pannable zoomable nodeColor={node => NODE_COLORS[(node.data as FlowData).officeType]?.includes('emerald') ? '#10b981' : '#8b5cf6'} maskColor="rgba(3,7,18,.65)"/>
               <Controls/>
@@ -518,7 +518,7 @@ export function OfficeWorkflowStudio({
                 <p className="text-[9px] text-slate-500">{selectedNode.data.officeType.replaceAll('_',' ')} · {selectedNode.id}</p>
                 {selectedNode.data.officeType === 'http_request' && <div className="space-y-1">
                   <label htmlFor="office-http-credential" className="block pt-1 text-[9px] text-slate-400">Saved API credential</label>
-                  <select id="office-http-credential" value={typeof selectedNode.data.config.credentialId === 'string' ? selectedNode.data.config.credentialId : ''} onChange={event => {
+                  <select id="office-http-credential" disabled={!canManage} value={typeof selectedNode.data.config.credentialId === 'string' ? selectedNode.data.config.credentialId : ''} onChange={event => {
                     const credential = officeCredentials.find(item => item.id === event.target.value)
                     const nextConfig = {
                       ...selectedNode.data.config,
@@ -536,7 +536,7 @@ export function OfficeWorkflowStudio({
                 </div>}
                 {selectedNode.data.officeType === 'ai_agent' && <div className="space-y-1">
                   <label htmlFor="office-agent-role" className="block pt-1 text-[9px] text-slate-400">Office Agent role</label>
-                  <select id="office-agent-role" value={typeof selectedNode.data.config.roleId === 'string' ? selectedNode.data.config.roleId : ''} onChange={event => {
+                  <select id="office-agent-role" disabled={!canManage} value={typeof selectedNode.data.config.roleId === 'string' ? selectedNode.data.config.roleId : ''} onChange={event => {
                     const nextConfig = { ...selectedNode.data.config, roleId: event.target.value }
                     setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, config: nextConfig } } : node))
                     setConfigText(JSON.stringify(nextConfig, null, 2))
