@@ -11,6 +11,7 @@ import {
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { get as getNodeExecutor } from '@/services/node-executor-registry'
 import { estimateWorkflowAiNodeTokenEstimate } from '@/services/ai-budget'
+import { classifyNodeSideEffect } from '@/services/workflow-side-effects'
 
 describe('Format for Social node', () => {
   test('uses a strict schema with every platform variant required', () => {
@@ -59,5 +60,8 @@ describe('Format for Social node', () => {
     expect(config?.label).toBe('Format for Social')
     expect(getNodeExecutor('format_social')?.type).toBe('format_social')
     expect(estimateWorkflowAiNodeTokenEstimate('format_social', { input: 'draft', maxTokens: 2048 }, {})?.maxOutputTokens ?? 0).toBeGreaterThan(0)
+    const sideEffect = classifyNodeSideEffect({ type: 'format_social', data: { input: 'draft' } })
+    expect(sideEffect.effect).toBe('external_transfer')
+    expect(sideEffect.requiresApproval).toBe(false)
   })
 })

@@ -172,6 +172,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   // provider-state mutation). Review-visible; not approval-gated (matching
   // the generator's established insertion behavior).
   openai_completion: { effect: 'external_transfer', riskTier: MEDIUM, categories: ['ai_processing'], requiresApproval: false, summary: 'Sends workflow data to the configured model provider' },
+  format_social: { effect: 'external_transfer', riskTier: MEDIUM, categories: ['ai_processing'], requiresApproval: false, summary: 'Sends a master social draft to OpenAI for structured platform-specific formatting' },
   ai_agent: { effect: 'external_transfer', riskTier: MEDIUM, categories: ['ai_processing'], requiresApproval: false, summary: 'Runs an AI agent over workflow data and its allowed tools' },
   rag_query: { effect: 'external_transfer', riskTier: MEDIUM, categories: ['ai_processing'], requiresApproval: false, summary: 'Queries a knowledge base through the model provider' },
   mcp_tool: { effect: 'external_transfer', riskTier: MEDIUM, categories: ['external_http'], requiresApproval: false, summary: 'Calls an MCP tool server with workflow data' },
