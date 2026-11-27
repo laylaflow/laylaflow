@@ -24,6 +24,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { ai: '{"type": "complaint", "summary": "Late order"}' } },
     { ai: { ai: '{"type": "other", "summary": "Hello"}' } },
   ],
+  'instagram-comment-faq-reply': [{ ai: { ai: '{"reply": "Yes, we ship to Canada in 5 to 7 days.", "confident": true}' } }, { ai: { ai: '{"reply": "", "confident": false}' } }],
   'social-content-calendar': [{ ai: { ai: 'Our new range is here. Come and see it.' } }],
   'outgoing-invoice-approval': [{ ai: { ai: 'Acme Ltd is billed 1200 USD for the November support retainer. Nothing looks unusual.' } }],
   'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],

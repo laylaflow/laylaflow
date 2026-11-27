@@ -1148,6 +1148,37 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 
+  // Instagram: a new comment on a recent post starts the workflow (polling trigger).
+  {
+    id: 'instagram-comment-faq-reply',
+    name: 'Instagram comment → FAQ reply (with approval)',
+    description: 'A new comment on one of your recent Instagram posts starts this workflow. The AI answers only from your FAQ table (columns Question and Answer); a person approves the reply, then it is posted under the comment. Comments it cannot answer are saved to an "Unanswered questions" table. Connect your Instagram credential on the trigger and the reply step.',
+    category: 'Marketing',
+    sampleInput: { id: '17900000000000001', text: 'Do you ship to Canada?', username: 'jane_doe', timestamp: '2026-11-27T10:00:00Z', mediaId: '17800000000000001', permalink: 'https://www.instagram.com/p/example/' },
+    definition: {
+      nodes: [
+        n('event', 'event_trigger', 0, 100, { label: 'New Instagram comment', integration: 'instagram', event: 'new_comment', credentialId: '', config: {} }),
+        n('faq', 'data_store', 250, 100, { label: 'Read FAQ table', operation: 'list', storeName: 'FAQ', limit: 200 }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Answer from the FAQ', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You reply to Instagram comments using ONLY the FAQ rows provided (each row has Question and Answer columns). Reply with ONLY JSON: {"reply": string, "confident": true | false}. Keep the reply under 300 characters, friendly, no hashtags. If the comment is not a question or the FAQ does not clearly cover it, set confident to false and leave reply empty. Never invent policies, prices or dates.', userMessage: 'FAQ rows:\n{{ faq.records }}\n\nComment from @{{ event.payload.username }}: {{ event.payload.text }}', temperature: 0.2, maxTokens: 300 }),
+        n('parse', 'mapper', 750, 100, { label: 'Read AI reply', input: aiJson('ai'), mapping: '{"reply": "reply", "confident": "confident"}' }),
+        n('cond', 'condition', 1000, 100, { label: 'FAQ covers it?', condition: 'String($["parse"].result.confident) === "true"' }),
+        n('approval', 'human_approval', 1250, 0, { label: 'Approve reply', message: '@{{ event.payload.username }} commented: {{ event.payload.text }}\n{{ event.payload.permalink }}\n\nProposed reply:\n{{ parse.result.reply }}', expiresInMinutes: 240 }),
+        n('reply', 'integration_action', 1500, 0, { label: 'Reply on Instagram', integration: 'instagram', operation: 'reply_to_comment', credentialId: '', input: { comment_id: '{{ event.payload.id }}', message: '{{ parse.result.reply }}' } }),
+        n('unanswered', 'data_store', 1250, 200, { label: 'Save unanswered comment', operation: 'add', storeName: 'Unanswered questions', value: { Question: '{{ event.payload.text }}', Customer: '@{{ event.payload.username }}', Status: 'Needs answer' } }),
+      ],
+      edges: [
+        e('e1', 'event', 'faq'),
+        e('e2', 'faq', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'cond'),
+        e('e5', 'cond', 'approval', 'true'),
+        e('e6', 'approval', 'reply'),
+        e('e7', 'cond', 'unanswered', 'false'),
+      ],
+      variables: [],
+    },
+  },
+
   // Tables + customer messages: classify, answer from the FAQ, escalate complaints.
   {
     id: 'customer-reply-approval',

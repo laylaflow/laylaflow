@@ -210,7 +210,7 @@ describe('Virtual Office floor review fixes', () => {
     const page = src('src/components/virtual-office/virtual-office-page.tsx')
     expect(page).toContain('deskAtCell(agentDesks, target)')
     expect(page).toContain('...agentDesks.map(desk => desk.positionY + 2)')
-    expect(page).toContain('<OfficeMiniMap desks={desks} onSelectDesk={showDesk} />')
+    expect(page).toContain('<OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === \'arrange\') { showDesk(deskId); return }')
   })
   test('baserow and nocodb send the auth headers those APIs document; magento and nocodb have probes', () => {
     const baserow = src('src/services/connectors/baserow.ts')
@@ -251,5 +251,19 @@ describe('FAQ, social and customer-reply starters use the tables', () => {
     expect(templates).toContain("storeName: 'FAQ'")
     expect(templates).toContain("storeName: 'Content calendar'")
     expect(templates).toContain("storeName: 'Support log'")
+  })
+})
+
+describe('Instagram comment reply starter', () => {
+  test('is wired to the polling trigger and the reply operation, with approval in between', () => {
+    const templates = src('src/lib/starter-templates.ts')
+    const start = templates.indexOf("id: 'instagram-comment-faq-reply'")
+    expect(start).toBeGreaterThan(-1)
+    const block = templates.slice(start, templates.indexOf("id: 'customer-reply-approval'"))
+    expect(block).toContain("integration: 'instagram', event: 'new_comment'")
+    expect(block).toContain("operation: 'reply_to_comment'")
+    expect(block).toContain("comment_id: '{{ event.payload.id }}'")
+    expect(block.indexOf("'human_approval'")).toBeGreaterThan(-1)
+    expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'integration_action'"))
   })
 })
