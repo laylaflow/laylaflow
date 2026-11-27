@@ -88,6 +88,7 @@ export default function VirtualOfficePage() {
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
   const [officeDepartments, setOfficeDepartments] = useState<OfficeDepartment[]>([])
+  const [departmentFilterId, setDepartmentFilterId] = useState<string | null>(null)
   const [departmentSavingId, setDepartmentSavingId] = useState<string | null>(null)
   const [agentDesks, setAgentDesks] = useState<AgentDeskData[]>([])
   const [agentDesksUnavailable, setAgentDesksUnavailable] = useState(false)
@@ -108,6 +109,14 @@ export default function VirtualOfficePage() {
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
   const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
   const selectedOfficeWorkflow = selectedOfficeWorkflowId ? officeWorkflows.find(item => item.id === selectedOfficeWorkflowId) ?? null : null
+  const floorDesks = useMemo(() => departmentFilterId ? desks.filter(desk => desk.departmentId === departmentFilterId) : desks, [desks, departmentFilterId])
+  const floorAgentDesks = useMemo(() => departmentFilterId ? agentDesks.filter(desk => desk.departmentId === departmentFilterId) : agentDesks, [agentDesks, departmentFilterId])
+
+  useEffect(() => {
+    if (departmentFilterId && !officeDepartments.some(department => department.id === departmentFilterId && department.status === 'active')) {
+      setDepartmentFilterId(null)
+    }
+  }, [departmentFilterId, officeDepartments])
 
   // A remote delete or a completed agent disappearing from the office must
   // not leave a dead inspector selection that can unexpectedly reopen later.
@@ -464,6 +473,8 @@ export default function VirtualOfficePage() {
           desks={desks}
           agentDesks={agentDesks}
           canManage={canManageOffice}
+          selectedDepartmentId={departmentFilterId}
+          onSelectDepartment={setDepartmentFilterId}
           onChanged={refresh}
         />
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
@@ -480,7 +491,7 @@ export default function VirtualOfficePage() {
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           floorView === 'office' ? <div className={(selectedAgentDesk || selectedHumanDesk) ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : 'block'}>
-            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
+            <OfficeIsometricFloor desks={floorDesks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={floorAgentDesks} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
             {selectedHumanDesk && <OfficeWorkstationInspector
               workstationId={selectedHumanDesk.id}
               eyebrow="Team workstation"
