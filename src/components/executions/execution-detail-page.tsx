@@ -200,11 +200,21 @@ function JsonBlock({
   label: string
 }) {
   const isEmpty = Object.keys(data).length === 0
+  const ephemeralMedia = Array.isArray(data.ephemeralMedia)
+    ? data.ephemeralMedia.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    : []
   return (
     <div>
       <p className="mb-1.5 text-xs font-medium uppercase tracking-wider text-slate-400">
         {label}
       </p>
+      {ephemeralMedia.length > 0 && <div className="mb-2 space-y-2">{ephemeralMedia.map((media, index) => {
+        const url = typeof media.url === 'string' && media.url.startsWith('https://') ? media.url : ''
+        const expiresAt = typeof media.expiresAt === 'string' ? media.expiresAt : ''
+        const mimeType = typeof media.mimeType === 'string' ? media.mimeType : 'media'
+        const sizeBytes = Number(media.sizeBytes) || 0
+        return <div key={String(media.key || index)} className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900"><p className="font-medium">Temporary media · {mimeType} · {Math.ceil(sizeBytes / 1024)} KB</p>{url && <a href={url} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">Open staged media</a>}{expiresAt && <p className="mt-1 text-sky-700">Expires {new Date(expiresAt).toLocaleString()}</p>}</div>
+      })}</div>}
       <pre className="max-h-48 overflow-auto rounded-lg bg-slate-800 p-3 text-xs leading-relaxed text-slate-200">
         <code className="font-mono">
           {isEmpty
