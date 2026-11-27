@@ -31,7 +31,7 @@ export function safePacingDelaySeconds(random: () => number = Math.random): numb
 
 export function secondsUntilNextUtcDay(now: Date = new Date()): number {
   const nextMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
-  return Math.min(86_400, Math.max(60, Math.ceil((nextMidnight - now.getTime()) / 1000)))
+  return Math.min(86_400, Math.max(1, Math.ceil((nextMidnight - now.getTime()) / 1000)))
 }
 
 function utcDateKey(now: Date = new Date()): string {
