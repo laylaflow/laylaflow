@@ -902,7 +902,22 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         }
       } else if (node.type === 'http_request') {
         result = await executeHttpNode(resolvedConfig, context, controller.signal, { orgId, runId })
-      } else if (node.type === 'output' || node.type === 'notification') {
+      } else if (node.type === 'notification') {
+        const title = String(interpolate(resolvedConfig.title || node.label, context)).trim().slice(0, 200) || node.label
+        const messageValue = interpolate(resolvedConfig.message ?? resolvedConfig.value ?? '', context)
+        const message = (typeof messageValue === 'string' ? messageValue : JSON.stringify(messageValue)).slice(0, 4000)
+        const severityValue = String(resolvedConfig.severity || 'info')
+        const severity = ['info', 'success', 'warning', 'error'].includes(severityValue) ? severityValue : 'info'
+        const notificationId = `ovn-${crypto.createHash('sha256').update(runId + ':' + node.id).digest('hex').slice(0, 32)}`
+        const { data: notification, error: notificationError } = await supabaseAdmin.from('virtual_office_notifications')
+          .upsert({
+            id: notificationId, org_id: orgId, run_id: runId,
+            workflow_id: row.workflow_id, node_id: node.id, title, message, severity,
+          }, { onConflict: 'run_id,node_id' })
+          .select('id').single()
+        if (notificationError || !notification) throw new OfficeRuntimeError('OFFICE_NOTIFICATION_PERSISTENCE_FAILED', 'Could not save the office notification', true)
+        result = { notificationId, title, message, severity }
+      } else if (node.type === 'output') {
         result = interpolate(resolvedConfig.value ?? resolvedConfig.message ?? node.label, context)
       } else if (node.type === 'approval') {
         const proposedApprovalId = `ofa-${crypto.randomUUID()}`
