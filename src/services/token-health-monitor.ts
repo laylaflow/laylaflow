@@ -173,7 +173,7 @@ async function refreshCredentialToken(credential: TokenHealthCredential, orgId: 
     if (readError || typeof current?.encrypted_data !== 'string') return null
 
     const freshData = await decryptCredentialAsync(current.encrypted_data) as Record<string, unknown>
-    const currentExpiry = parseCredentialExpiry(current.token_expires_at ?? freshData.expires_at)
+    const currentExpiry = parseCredentialExpiry(current.token_expires_at) ?? parseCredentialExpiry(freshData.expires_at)
     if (currentExpiry && currentExpiry > Date.now() + REFRESH_WINDOW_MS) return { expiresAt: currentExpiry, refreshed: false }
 
     const freshRefreshToken = typeof freshData.refresh_token === 'string'
