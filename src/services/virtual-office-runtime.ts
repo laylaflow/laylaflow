@@ -770,10 +770,42 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
     const definition = row.workflow_snapshot
     const ordered = topologicalOrder(definition)
     const { data: priorSteps, error: stepsError } = await supabaseAdmin.from('virtual_office_run_steps')
-      .select('node_id,status,output').eq('run_id', runId).eq('org_id', orgId)
+      .select('node_id,node_type,status,output').eq('run_id', runId).eq('org_id', orgId)
     if (stepsError) throw new OfficeRuntimeError('STEP_HISTORY_UNAVAILABLE', 'Could not read office node checkpoints', true)
     const completed = new Map<string, unknown>()
     for (const step of priorSteps || []) {
+      if (step.status === 'running' && step.node_type === 'approval') {
+        const { data: approval, error: approvalLookupError } = await supabaseAdmin.from('virtual_office_approvals')
+          .select('id,status,resolved_by').eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id).maybeSingle()
+        if (approvalLookupError) throw new OfficeRuntimeError('APPROVAL_LOOKUP_FAILED', 'Could not recover the office approval checkpoint', true)
+        if (!approval) {
+          await fencedUpdate({ status: 'outcome_unknown', error_code: 'OFFICE_APPROVAL_CHECKPOINT_MISSING', error_message: 'The approval checkpoint could not be recovered safely.', finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null })
+          return
+        }
+        if (approval.status === 'pending') {
+          const { error: recoverStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
+            status: 'waiting_approval', output: { approvalId: String(approval.id) }, finished_at: null,
+          }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id).eq('status', 'running')
+          if (recoverStepError) throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not recover the pending office approval checkpoint', true)
+          await fencedUpdate({ status: 'waiting_approval', current_node_id: String(step.node_id), lease_token: null, lease_expires_at: null })
+          return
+        }
+        if (approval.status === 'approved') {
+          const approvalOutput = { approved: true, approvalId: String(approval.id), resolvedBy: approval.resolved_by ? String(approval.resolved_by) : null }
+          const { error: recoverStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
+            status: 'succeeded', output: approvalOutput, finished_at: new Date().toISOString(),
+          }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id).eq('status', 'running')
+          if (recoverStepError) throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not recover the approved office checkpoint', true)
+          completed.set(String(step.node_id), approvalOutput)
+          continue
+        }
+        await supabaseAdmin.from('virtual_office_run_steps').update({
+          status: 'failed', error_code: 'OFFICE_APPROVAL_REJECTED',
+          error_message: 'A required office approval was rejected.', finished_at: new Date().toISOString(),
+        }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id).eq('status', 'running')
+        await fencedUpdate({ status: 'failed', error_code: 'OFFICE_APPROVAL_REJECTED', error_message: 'A required office approval was rejected.', finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null })
+        return
+      }
       if (step.status === 'running') {
         await fencedUpdate({ status: 'outcome_unknown', error_code: 'OFFICE_NODE_OUTCOME_UNKNOWN', error_message: 'A worker stopped during a node operation. Verify external effects before running the workflow again.', finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null })
         return
