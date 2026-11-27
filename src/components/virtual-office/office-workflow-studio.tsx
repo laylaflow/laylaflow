@@ -368,7 +368,7 @@ export function OfficeWorkflowStudio({
     if (eventBusy || workflow.status !== 'active') return
     const eventNode = eventTriggerNodes.find(node => node.id === eventNodeId)
     const eventName = eventNode && typeof eventNode.data.config.eventName === 'string' ? eventNode.data.config.eventName.trim() : ''
-    if (!eventName) {
+    if (!eventNode || !eventName) {
       toast.error('Select an Event Trigger node with a configured eventName first')
       return
     }
@@ -383,7 +383,7 @@ export function OfficeWorkflowStudio({
     setEventBusy(true)
     try {
       const result = await api.post<{ runId: string; status: string }>('/api/v1/virtual-office/events', {
-        workflowId: workflow.id, eventName, payload,
+        workflowId: workflow.id, eventNodeId: eventNode.id, eventName, payload,
       }, { headers: { 'Idempotency-Key': `event-${crypto.randomUUID()}` } })
       if (!result.success || !result.data) throw new Error(result.success ? 'Office event was not queued' : result.error)
       toast.success('Office event queued', { description: result.data.runId })
