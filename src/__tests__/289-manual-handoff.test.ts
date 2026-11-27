@@ -40,12 +40,12 @@ describe('manual social hand-off', () => {
     expect(preview.recipient).toBe('@brand')
   })
 
-  it('emails the text and authenticated one-time approval link with escaped HTML', () => {
+  it('emails the text and secure single-use hand-off link with escaped HTML', () => {
     const email = buildManualHandoffEmail({
       to: 'owner@example.com', platform: 'instagram', action: 'Add poll sticker', recipient: '@brand',
       instructions: 'Use <two> options', accountHandle: '@brand', caption: '<script>not code</script>',
       mediaUrl: 'https://media.example.com/post.jpg', deepLink: 'instagram://',
-      approvalUrl: 'https://laylaflow.com/app?handoff=apr-01234567-89ab-cdef-0123-456789abcdef', expiresMinutes: 1440,
+      handoffUrl: 'https://laylaflow.com/handoff/apr-01234567-89ab-cdef-0123-456789abcdef', expiresMinutes: 1440,
     })
     expect(email.text).toContain('not code')
     expect(email.text).toContain('https://laylaflow.com/app?handoff=')

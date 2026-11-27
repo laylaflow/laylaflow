@@ -1791,6 +1791,7 @@ export async function runWorkflowExecution(
       } : undefined
       const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '')
       const approvalUrl = appUrl ? appUrl + '/app?handoff=' + encodeURIComponent(approvalId) : ''
+      const handoffUrl = appUrl ? appUrl + '/handoff/' + encodeURIComponent(approvalId) : approvalUrl
       const manualHandoffData = manualPreview ? {
         type: 'social',
         platform: manualPreview.platform,
@@ -1826,7 +1827,7 @@ export async function runWorkflowExecution(
         throw new Error('Could not pause execution for human approval: ' + reason)
       }
       clearExecutionCredentialCache(executionId)
-      if (manualPreview && approvalUrl && executionCreatedById) {
+      if (manualPreview && handoffUrl && executionCreatedById) {
         const { data: creator } = await supabaseAdmin.from(TABLES.profiles).select('email').eq('id', executionCreatedById).maybeSingle()
         const recipient = typeof creator?.email === 'string' ? creator.email : ''
         if (recipient) {
@@ -1840,7 +1841,7 @@ export async function runWorkflowExecution(
             caption: manualPreview.caption || '',
             mediaUrl: manualPreview.mediaUrl || '',
             deepLink: manualPreview.deepLink || '',
-            approvalUrl,
+            handoffUrl,
             expiresMinutes,
           })
           if (!sent) logger.warn({ executionId, nodeId }, 'Manual hand-off email was not delivered; the pending item remains in the approval inbox')

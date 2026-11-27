@@ -66,7 +66,7 @@ export function rewriteUnsupportedSocialActions(definition: WorkflowDefinition, 
 
 export interface ManualHandoffEmail {
   to: string; platform: string; action: string; recipient: string; instructions: string; accountHandle: string;
-  caption: string; mediaUrl: string; deepLink: string; approvalUrl: string; expiresMinutes: number
+  caption: string; mediaUrl: string; deepLink: string; handoffUrl: string; expiresMinutes: number
 }
 export interface ManualHandoffEmailContent { to: string; subject: string; text: string; html: string }
 
@@ -80,7 +80,7 @@ export function buildManualHandoffEmail(params: ManualHandoffEmail): ManualHando
   const caption = params.caption.slice(0, 5000)
   const mediaUrl = /^https:\/\//i.test(params.mediaUrl) ? params.mediaUrl.slice(0, 2000) : ''
   const deepLink = buildPlatformDeepLink(params.platform)
-  const approvalUrl = /^https:\/\//i.test(params.approvalUrl) ? params.approvalUrl.slice(0, 2000) : ''
+  const handoffUrl = /^https:\/\//i.test(params.handoffUrl) ? params.handoffUrl.slice(0, 2000) : ''
   const lines = [
     'Your LaylaFlow workflow is paused for a manual social action.',
     'Platform: ' + platform, 'Action: ' + action,
@@ -90,8 +90,8 @@ export function buildManualHandoffEmail(params: ManualHandoffEmail): ManualHando
     caption ? 'Text to copy:\n' + caption : '',
     mediaUrl ? 'Download media: ' + mediaUrl : '',
     'Open the platform: ' + deepLink,
-    'After completing the action, mark it as posted to resume the workflow: ' + approvalUrl,
-    'This authenticated hand-off link expires in ' + params.expiresMinutes + ' minutes and can be resolved only once.',
+    'After completing the action, mark it as posted to resume the workflow: ' + handoffUrl,
+    'This secure single-use hand-off link expires in ' + params.expiresMinutes + ' minutes. Do not forward it.',
   ].filter(Boolean)
   const text = lines.join('\n\n')
   const html = '<p>Your LaylaFlow workflow is paused for a manual social action.</p>' +
@@ -102,13 +102,13 @@ export function buildManualHandoffEmail(params: ManualHandoffEmail): ManualHando
     (caption ? '<p><strong>Text to copy</strong></p><pre style="white-space:pre-wrap">' + escapeHtml(caption) + '</pre>' : '') +
     (mediaUrl ? '<p><a href="' + escapeHtml(mediaUrl) + '">Download media</a></p>' : '') +
     '<p><a href="' + escapeHtml(deepLink) + '">Open ' + escapeHtml(platform) + '</a></p>' +
-    '<p><a href="' + escapeHtml(approvalUrl) + '">Mark as Posted</a></p>' +
-    '<p style="font-size:12px;color:#64748b">This authenticated hand-off link expires in ' + params.expiresMinutes + ' minutes and can be resolved only once.</p>'
+    '<p><a href="' + escapeHtml(handoffUrl) + '">Mark as Posted</a></p>' +
+    '<p style="font-size:12px;color:#64748b">This secure single-use hand-off link expires in ' + params.expiresMinutes + ' minutes. Do not forward it.</p>'
   return { to: params.to, subject: '[LaylaFlow] Manual hand-off: ' + action, text, html }
 }
 
 export async function sendManualHandoffEmail(params: ManualHandoffEmail): Promise<boolean> {
-  if (!SAFE_EMAIL.test(params.to) || !/^https:\/\//i.test(params.approvalUrl)) return false
+  if (!SAFE_EMAIL.test(params.to) || !/^https:\/\//i.test(params.handoffUrl)) return false
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.NOTIFICATION_FROM_EMAIL
   if (!apiKey || !from) return false
