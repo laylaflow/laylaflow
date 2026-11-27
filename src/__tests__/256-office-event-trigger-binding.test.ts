@@ -27,4 +27,12 @@ describe('Virtual Office exact Event Trigger binding', () => {
     expect(runtime).toContain("row.trigger_type === 'event'")
     expect(runtime).toContain("String(node.config.eventName || '').trim() === String(row.trigger_data.eventName || '').trim()")
   })
+  it('bounds recursive template expansion from persisted node configurations', () => {
+    const runtime = read('src/services/virtual-office-runtime.ts')
+    expect(runtime).toContain('depth = 0')
+    expect(runtime).toContain('if (depth > 24)')
+    expect(runtime).toContain('OFFICE_TEMPLATE_DEPTH_EXCEEDED')
+    expect(runtime).toContain('interpolate(child, context, depth + 1)')
+  })
+
 })
