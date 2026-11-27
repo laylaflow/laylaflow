@@ -1179,6 +1179,45 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 
+  // WhatsApp Cloud API: Meta posts a nested payload, so the first steps pull the sender and text out of it.
+  {
+    id: 'whatsapp-inbound-faq-reply',
+    name: 'WhatsApp message → FAQ reply (with approval)',
+    description: 'Receives real WhatsApp Cloud messages from Meta (create a "Meta — WhatsApp / Instagram / Messenger" endpoint in Webhooks and use its URL as your callback). Delivery receipts are ignored; text messages are answered by the AI only from your FAQ table (columns Question and Answer), a person approves, then the reply is sent on WhatsApp. Unanswered questions are saved to "Unanswered questions".',
+    category: 'AI',
+    sampleInput: { object: 'whatsapp_business_account', entry: [{ id: '100', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', contacts: [{ profile: { name: 'Ana' }, wa_id: '15551234567' }], messages: [{ from: '15551234567', id: 'wamid.HBgL', type: 'text', text: { body: 'Do you deliver on Sundays?' } }] } }] }] },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'WhatsApp message (Meta)', method: 'POST', path: 'whatsapp-inbox' }),
+        n('text', 'set_variable', 250, 100, { label: 'Message text', variableName: 'message_text', value: '{{ webhook.trigger.entry.0.changes.0.value.messages.0.text.body }}' }),
+        n('from', 'set_variable', 500, 100, { label: 'Sender number', variableName: 'sender', value: '{{ webhook.trigger.entry.0.changes.0.value.messages.0.from }}' }),
+        n('name', 'set_variable', 750, 100, { label: 'Sender name', variableName: 'sender_name', value: '{{ webhook.trigger.entry.0.changes.0.value.contacts.0.profile.name }}' }),
+        n('has-text', 'condition', 1000, 100, { label: 'Is it a text message?', condition: 'String($["text"].value).trim().length > 0' }),
+        n('faq', 'data_store', 1250, 0, { label: 'Read FAQ table', operation: 'list', storeName: 'FAQ', limit: 200 }),
+        n('ai', 'ai_agent', 1500, 0, { label: 'Answer from the FAQ', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You answer WhatsApp customer messages using ONLY the FAQ rows provided (each row has Question and Answer columns). Reply with ONLY JSON: {"reply": string, "confident": true | false}. Keep the reply short and friendly. If the FAQ does not clearly cover the message, set confident to false and leave reply empty. Never invent policies, prices or dates.', userMessage: 'FAQ rows:\n{{ faq.records }}\n\nCustomer message: {{ text.value }}', temperature: 0.2, maxTokens: 300 }),
+        n('parse', 'mapper', 1750, 0, { label: 'Read AI reply', input: aiJson('ai'), mapping: '{"reply": "reply", "confident": "confident"}' }),
+        n('cond', 'condition', 2000, 0, { label: 'FAQ covers it?', condition: 'String($["parse"].result.confident) === "true"' }),
+        n('approval', 'human_approval', 2250, -60, { label: 'Approve reply', message: '{{ name.value }} ({{ from.value }}) wrote: {{ text.value }}\n\nProposed reply:\n{{ parse.result.reply }}', expiresInMinutes: 240 }),
+        n('whatsapp', 'whatsapp_message', 2500, -60, { label: 'Send WhatsApp reply', to: '{{ from.value }}', from: '', body: '{{ parse.result.reply }}', credentialId: '' }),
+        n('unanswered', 'data_store', 2250, 120, { label: 'Save unanswered question', operation: 'add', storeName: 'Unanswered questions', value: { Question: '{{ text.value }}', Customer: '{{ name.value }} ({{ from.value }})', Status: 'Needs answer' } }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'text'),
+        e('e2', 'text', 'from'),
+        e('e3', 'from', 'name'),
+        e('e4', 'name', 'has-text'),
+        e('e5', 'has-text', 'faq', 'true'),
+        e('e6', 'faq', 'ai'),
+        e('e7', 'ai', 'parse'),
+        e('e8', 'parse', 'cond'),
+        e('e9', 'cond', 'approval', 'true'),
+        e('e10', 'approval', 'whatsapp'),
+        e('e11', 'cond', 'unanswered', 'false'),
+      ],
+      variables: [],
+    },
+  },
+
   // Tables + customer messages: classify, answer from the FAQ, escalate complaints.
   {
     id: 'customer-reply-approval',

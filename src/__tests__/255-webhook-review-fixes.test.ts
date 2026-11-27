@@ -267,3 +267,16 @@ describe('Instagram comment reply starter', () => {
     expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'integration_action'"))
   })
 })
+
+describe('WhatsApp inbound starter', () => {
+  test('reads the nested Meta payload and ignores delivery receipts', () => {
+    const templates = src('src/lib/starter-templates.ts')
+    const start = templates.indexOf("id: 'whatsapp-inbound-faq-reply'")
+    expect(start).toBeGreaterThan(-1)
+    const block = templates.slice(start, templates.indexOf("id: 'customer-reply-approval'"))
+    expect(block).toContain('webhook.trigger.entry.0.changes.0.value.messages.0.text.body')
+    expect(block).toContain('webhook.trigger.entry.0.changes.0.value.messages.0.from')
+    expect(block).toContain("label: 'Is it a text message?'")
+    expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'whatsapp_message'"))
+  })
+})
