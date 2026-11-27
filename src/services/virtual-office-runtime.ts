@@ -1059,7 +1059,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         }, context, { orgId, runId, createdBy: row.created_by, signal: controller.signal })
         let parsed: Record<string, unknown>
         try {
-          const jsonMatch = classification.finalAnswer.match(/\\{[\\s\\S]*\\}/)
+          const jsonMatch = classification.finalAnswer.match(/\{[\s\S]*\}/)
           parsed = jsonMatch ? JSON.parse(jsonMatch[0]) as Record<string, unknown> : {}
         } catch {
           throw new OfficeRuntimeError('OFFICE_CLASSIFIER_OUTPUT_INVALID', 'Classifier returned invalid JSON')
@@ -1123,7 +1123,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         const subject = String(resolvedConfig.subject || '').trim()
         const textBody = typeof resolvedConfig.text === 'string' ? resolvedConfig.text : ''
         const htmlBody = typeof resolvedConfig.html === 'string' ? resolvedConfig.html : ''
-        const safeEmail = /^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/
+        const safeEmail = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
         if (!safeEmail.test(from) || recipients.length < 1 || recipients.length > 20 || recipients.some(email => !safeEmail.test(email.trim()))) {
           throw new OfficeRuntimeError('OFFICE_EMAIL_ADDRESS_INVALID', 'Enter a valid sender address and between 1 and 20 recipient email addresses')
         }
