@@ -37,14 +37,16 @@ export interface OfficeMiniMapProps {
    *  the workflow status is inferred inside this component from the
    *  existing app-store workflows + executions arrays. */
   desks: readonly MiniDesk[]
+  agentDesks?: readonly (MiniDesk & { model?: string; status?: string })[]
   /** Optional config overrides (width/height/padding in px). */
   config?: MiniMapConfig
   /** Optional callback when the user clicks a mini-map dot. Useful for
    *  a future "scroll to desk" affordance. */
   onSelectDesk?: (deskId: string) => void
+  onSelectAgent?: (deskId: string) => void
 }
 
-export function OfficeMiniMap({ desks, config, onSelectDesk }: OfficeMiniMapProps) {
+export function OfficeMiniMap({ desks, agentDesks = [], config, onSelectDesk, onSelectAgent }: OfficeMiniMapProps) {
   const workflows = useAppStore(s => s.workflows)
   const executions = useAppStore(s => s.executions)
 
@@ -69,14 +71,24 @@ export function OfficeMiniMap({ desks, config, onSelectDesk }: OfficeMiniMapProp
     [desks, workflows, executions],
   )
 
-  // Memoize the projection so it only re-runs when the desks change.
+  const enrichedAgents = useMemo<MiniDesk[]>(
+    () => agentDesks.map(desk => ({
+      ...desk,
+      memberName: desk.model || 'AI agent',
+      workflowStatus: desk.status === 'active' ? 'running' : desk.status === 'failed' ? 'failed' : 'inactive',
+    })),
+    [agentDesks],
+  )
+  const allDesks = useMemo(() => [...enriched, ...enrichedAgents], [enriched, enrichedAgents])
+
+  // Memoize the projection so it only re-runs when the office floor changes.
   const boxes = useMemo(
-    () => projectOfficeToMiniMap(enriched, config),
-    [enriched, config],
+    () => projectOfficeToMiniMap(allDesks, config),
+    [allDesks, config],
   )
 
   // Hide for tiny offices to keep the floor uncluttered.
-  if (!shouldShowMiniMap(desks)) return null
+  if (!shouldShowMiniMap(allDesks)) return null
 
   const widthPx = config?.widthPx ?? 180
   const heightPx = config?.heightPx ?? 120
@@ -93,12 +105,14 @@ export function OfficeMiniMap({ desks, config, onSelectDesk }: OfficeMiniMapProp
       >
         {boxes.map(box => {
           // Find the original desk for hover hint + click target.
-          const desk = enriched.find(d => d.id === box.key)
+          const desk = allDesks.find(d => d.id === box.key)
+          const isAgent = enrichedAgents.some(d => d.id === box.key)
           return (
             <button
               key={box.key}
               type="button"
-              onClick={onSelectDesk ? () => onSelectDesk(box.key) : undefined}
+              onClick={() => { if (isAgent) onSelectAgent?.(box.key); else onSelectDesk?.(box.key) }}
+              disabled={isAgent ? !onSelectAgent : !onSelectDesk}
               title={desk?.memberName ?? 'Desk'}
               aria-label={`${desk?.memberName ?? 'Desk'}${desk?.workflowStatus ? ` · ${desk.workflowStatus}` : ''}`}
               className={`pointer-events-auto absolute rounded-sm ${MINIMAP_COLORS[box.color]} hover:ring-2 hover:ring-violet-400 transition-transform hover:scale-125`}
@@ -113,7 +127,7 @@ export function OfficeMiniMap({ desks, config, onSelectDesk }: OfficeMiniMapProp
         })}
       </div>
       <div className="mt-0.5 text-[9px] text-slate-500 text-center">
-        {desks.length} desks
+        {allDesks.length} workstations · {enrichedAgents.length} AI
       </div>
     </div>
   )
