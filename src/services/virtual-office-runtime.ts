@@ -16,6 +16,7 @@ import { reserveAiRunBudget, finalizeAiRunBudget, markAiRunProviderOutcomeUnknow
 import { startAgentRunAudit, finishAgentRunAudit, assertAgentRunActive } from '@/services/agent-run-audit'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
 import { providerErrorCode } from '@/services/llm-provider-error'
+import { resolveNodeCredential, clearExecutionCredentialCache } from '@/services/execution-engine'
 
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
@@ -431,12 +432,51 @@ async function readResponseBounded(response: Response, limit: number): Promise<s
   return new TextDecoder().decode(bytes)
 }
 
-async function executeHttpNode(config: Record<string, unknown>, context: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+async function executeHttpNode(config: Record<string, unknown>, context: Record<string, unknown>, signal: AbortSignal, scope: { orgId: string; runId: string }): Promise<Record<string, unknown>> {
   const urlValue = interpolate(config.url, context)
   if (typeof urlValue !== 'string' || !urlValue.trim()) throw new OfficeRuntimeError('HTTP_URL_REQUIRED', 'HTTP Request node requires a URL')
   const method = String(config.method || 'GET').toUpperCase()
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new OfficeRuntimeError('HTTP_METHOD_NOT_ALLOWED', 'HTTP Request method is not supported')
   const headers: Record<string, string> = {}
+  const credentialId = typeof config.credentialId === 'string' ? config.credentialId.trim() : ''
+  const projectId = typeof config.projectId === 'string' ? config.projectId.trim() : ''
+  if (credentialId || projectId) {
+    if (!credentialId || !projectId) throw new OfficeRuntimeError('HTTP_CREDENTIAL_REFERENCE_INVALID', 'Select both a project and a saved credential for this HTTP node')
+    const { data: project, error: projectError } = await supabaseAdmin.from('projects')
+      .select('id').eq('id', projectId).eq('org_id', scope.orgId).maybeSingle()
+    if (projectError) throw new OfficeRuntimeError('HTTP_CREDENTIAL_SCOPE_UNAVAILABLE', 'Could not verify the saved credential project', true)
+    if (!project) throw new OfficeRuntimeError('HTTP_CREDENTIAL_SCOPE_DENIED', 'The saved credential project does not belong to this organization')
+    const credential = await resolveNodeCredential(scope.runId, projectId, { credentialId })
+    if (!credential) throw new OfficeRuntimeError('HTTP_CREDENTIAL_UNAVAILABLE', 'The selected saved credential could not be resolved')
+    const authType = String(credential.__authType || '')
+    const pickSecret = (...keys: string[]) => {
+      for (const key of keys) {
+        const value = credential[key]
+        if (typeof value === 'string' && value.trim()) return value.trim()
+      }
+      return ''
+    }
+    if (authType === 'api_key') {
+      const secret = pickSecret('apiKey', 'api_key', 'token', 'accessToken', 'access_token', 'key')
+      const headerName = typeof config.authHeaderName === 'string' && config.authHeaderName.trim() ? config.authHeaderName.trim() : 'X-API-Key'
+      const prefix = typeof config.authPrefix === 'string' ? config.authPrefix.trim() : ''
+      if (!secret || !/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,80}$/.test(headerName)) {
+        throw new OfficeRuntimeError('HTTP_CREDENTIAL_INVALID', 'The selected API-key credential has no usable key or header configuration')
+      }
+      headers[headerName] = prefix ? `${prefix} ${secret}` : secret
+    } else if (authType === 'bearer_token' || authType === 'oauth2') {
+      const token = pickSecret('accessToken', 'access_token', 'token', 'apiKey', 'api_key')
+      if (!token) throw new OfficeRuntimeError('HTTP_CREDENTIAL_INVALID', 'The selected credential has no usable bearer token')
+      headers.Authorization = `Bearer ${token}`
+    } else if (authType === 'basic_auth') {
+      const username = pickSecret('username', 'user', 'email', 'identifier')
+      const password = pickSecret('password', 'apiKey', 'api_key', 'key')
+      if (!username || !password) throw new OfficeRuntimeError('HTTP_CREDENTIAL_INVALID', 'The selected basic-auth credential is missing its username or password')
+      headers.Authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`
+    } else if (authType !== 'none') {
+      throw new OfficeRuntimeError('HTTP_CREDENTIAL_TYPE_UNSUPPORTED', `HTTP Request does not support the '${authType}' credential type`)
+    }
+  }
   if (config.headers !== undefined && !isRecord(config.headers)) throw new OfficeRuntimeError('HTTP_HEADERS_INVALID', 'HTTP headers must be an object')
   for (const [name, rawValue] of Object.entries((config.headers || {}) as Record<string, unknown>)) {
     if (/^(authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|auth-token|access-token)$/i.test(name)) {
@@ -712,7 +752,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           if (!edge.sourcePort || edge.sourcePort === branch) activeEdges.add(edge.id)
         }
       } else if (node.type === 'http_request') {
-        result = await executeHttpNode(resolvedConfig, context, controller.signal)
+        result = await executeHttpNode(resolvedConfig, context, controller.signal, { orgId, runId })
       } else if (node.type === 'output' || node.type === 'notification') {
         result = interpolate(resolvedConfig.value ?? resolvedConfig.message ?? node.label, context)
       } else if (node.type === 'approval') {
@@ -774,6 +814,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
     if (officeError.retryable) throw officeError
   } finally {
     clearInterval(heartbeat)
+    clearExecutionCredentialCache(runId)
   }
 }
 
