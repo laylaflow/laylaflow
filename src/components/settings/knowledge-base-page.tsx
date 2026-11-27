@@ -137,6 +137,7 @@ export default function KnowledgeBasePage() {
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [tagInput, setTagInput] = useState('')
   const [isUploading, setIsUploading] = useState(false)
   const [chunkDialogOpen, setChunkDialogOpen] = useState(false)
   const [viewingDocId, setViewingDocId] = useState<string | null>(null)
@@ -160,12 +161,18 @@ export default function KnowledgeBasePage() {
     }
     setIsUploading(true)
     try {
+      const tags = [...new Set(tagInput.split(',').map(tag => tag.trim().toLowerCase()).filter(Boolean))]
+      if (tags.some(tag => !/^[a-z0-9][a-z0-9-]{0,63}$/.test(tag))) {
+        toast.error('Tags must be lowercase letters, numbers, and hyphens')
+        return
+      }
       const content = await selectedFile.text()
-      const uploaded = await uploadDocument(selectedProject, selectedFile.name, content)
+      const uploaded = await uploadDocument(selectedProject, selectedFile.name, content, tags)
       if (!uploaded) throw new Error('Upload failed')
       toast.success(`Uploaded ${selectedFile.name}`)
       setSelectedFile(null)
       setSelectedProject('')
+      setTagInput('')
       setUploadDialogOpen(false)
     } catch {
       toast.error('Failed to upload document')
@@ -271,6 +278,11 @@ export default function KnowledgeBasePage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor="kb-tags">Tags (comma separated)</Label>
+                  <Input id="kb-tags" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="brand-voice" />
+                  <p className="text-xs text-slate-400">Use brand-voice for your style guide and best-performing posts.</p>
+                </div>
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>
@@ -349,6 +361,7 @@ export default function KnowledgeBasePage() {
                             <p className="font-medium text-slate-900 truncate">
                               {doc.sourcePath}
                             </p>
+                            {doc.tags?.map((tag) => <Badge key={tag} variant="outline" className="text-xs border-violet-200 text-violet-700">{tag}</Badge>)}
                             {projectName && (
                               <Badge
                                 variant="outline"
