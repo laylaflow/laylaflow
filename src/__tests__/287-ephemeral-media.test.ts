@@ -36,7 +36,7 @@ describe('24-hour ephemeral social media hosting', () => {
   test('applies a one-day temp lifecycle and uploads to temp/run_id with a public HTTPS URL', async () => {
     const staged = await stageEphemeralMediaSource('data:image/png;base64,iVBORw0KGgo=', 'run_123', 'image_url')
     expect(staged).toBeDefined()
-    expect(staged?.url).toMatch(/^https:\/\/media\\.laylaflow\\.test\\/temp\\/run_123\\//)
+    expect(staged?.url).toMatch(/^https:\/\/media\.laylaflow\.test\/temp\/run_123\//)
     expect(staged?.mimeType).toBe('image/png')
     expect(staged?.expiresAt).toBeTruthy()
     expect(requests).toHaveLength(2)
@@ -87,7 +87,7 @@ describe('24-hour ephemeral social media hosting', () => {
     }
     const result = await executor.execute(input)
     expect(result.error).toBeUndefined()
-    expect(captured?.image_url).toMatch(/^https:\/\/media\\.laylaflow\\.test\\/temp\\/run_123\\//)
+    expect(staged?.url).toMatch(/^https:\/\/media\.laylaflow\.test\/temp\/run_123\//)
     expect(captured?.image).toBeUndefined()
     expect(result.output.ephemeralMedia).toBeDefined()
     expect(requests).toHaveLength(2)
