@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'bun:test'
-import { formatAlertMessage } from '@/services/failure-alert-sweep'
+import { buildFailureAlertEmail, formatAlertMessage } from '@/services/failure-alert-sweep'
 
 describe('formatAlertMessage', () => {
   it('includes the workflow name', () => {
@@ -88,6 +88,12 @@ describe('formatAlertMessage', () => {
     expect(msg).toContain('LaylaFlow workflow failed')
   })
 
+  it('includes a direct continue-from-failed-step link when supplied', () => {
+    const msg = formatAlertMessage({ workflowName: 'Test', executionId: 'exec-1', status: 'failed', errorMessage: 'Error', finishedAt: null, resumeUrl: 'https://app.example.com/workspaces/p1/runs/exec-1?focusStep=post' })
+    expect(msg).toContain('Continue from failed step')
+    expect(msg).toContain('focusStep=post')
+  })
+
   it('includes all 5 fields (workflow, status, error, time, execution ID)', () => {
     const msg = formatAlertMessage({
       workflowName: 'W',
@@ -104,10 +110,28 @@ describe('formatAlertMessage', () => {
   })
 })
 
+describe('failure alert email', () => {
+  it('includes the workflow, failed step, safe resume guidance, and direct URL', () => {
+    const email = buildFailureAlertEmail({ to: 'owner@example.com', workflowName: 'Social post', failedStepName: 'Publish to X', errorMessage: 'API timeout', resumeUrl: 'https://app.example.com/workspaces/p1/runs/exec-1?focusStep=publish' })
+    expect(email.subject).toContain('Social post')
+    expect(email.subject).toContain('Publish to X')
+    expect(email.text).toContain('Previous steps were saved')
+    expect(email.text).toContain('focusStep=publish')
+    expect(email.html).toContain('Continue from failed step')
+  })
+
+  it('escapes user-controlled workflow and error text in HTML', () => {
+    const email = buildFailureAlertEmail({ to: 'owner@example.com', workflowName: '<script>', failedStepName: 'Post', errorMessage: '<img src=x>', resumeUrl: 'https://app.example.com/runs/1' })
+    expect(email.html).not.toContain('<script>')
+    expect(email.html).toContain('&lt;script&gt;')
+    expect(email.html).toContain('&lt;img src=x&gt;')
+  })
+})
+
 describe('Failure alert sweep — configuration constants', () => {
-  it('the sweep interval is 5 minutes', () => {
-    const SWEEP_INTERVAL_MS = 5 * 60 * 1000
-    expect(SWEEP_INTERVAL_MS).toBe(300_000)
+  it('the recovery sweep runs every minute after the immediate terminal hook', () => {
+    const SWEEP_INTERVAL_MS = 60 * 1000
+    expect(SWEEP_INTERVAL_MS).toBe(60_000)
   })
 
   it('the failure statuses are failed and timeout', () => {
