@@ -30,6 +30,7 @@ import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import { ModelTierField } from './model-tier-field'
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
+import { LeadFormPicker } from './lead-form-picker'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
 import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
 
@@ -324,17 +325,11 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             </>
           )}
           {eventIntegration === 'facebook_lead_ads' && (
-            <FieldWrapper>
-              <Label className="text-xs text-slate-500">Facebook lead form ID</Label>
-              <Input
-                value={String(eventConfig.formId ?? '')}
-                onChange={e => updateConfig({ formId: e.target.value })}
-                className="h-8 text-xs font-mono"
-                placeholder="Numeric lead form ID"
-                aria-invalid={!/^\d{5,30}$/.test(String(eventConfig.formId ?? '').trim())}
-              />
-              <p className="text-[10px] text-slate-500">Use a lead form ID from a Facebook Page you can access. The connected credential must have leads retrieval permission.</p>
-            </FieldWrapper>
+            <LeadFormPicker
+              credentialId={String(data.credentialId ?? '')}
+              value={String(eventConfig.formId ?? '')}
+              onChange={formId => updateConfig({ formId })}
+            />
           )}
           {eventIntegration === 'segment' && (
             <FieldWrapper>
