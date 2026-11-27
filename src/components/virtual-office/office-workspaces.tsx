@@ -684,6 +684,9 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
         description="A shared view of independent office workflow runs, node-level manager approvals, AI employee tool activity and durable notifications."
         action={<button type="button" onClick={() => void refresh()} disabled={refreshing} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-300 disabled:opacity-50"><RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`}/>Refresh</button>} />
       {errors.length > 0 && <p role="status" className="mb-3 rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-[10px] text-amber-200">Some office activity could not be loaded: {errors.join(', ')}. Refresh to retry.</p>}
+      <div className="mb-4 rounded-xl border border-white/10 bg-[#111827] p-4">
+        <OfficeAssignedWorkPanel canManage={canManage}/>
+      </div>
       <div className="mb-4 grid grid-cols-2 gap-2 xl:grid-cols-4">
         <div className="rounded-xl border border-white/10 bg-[#111827] p-3"><p className="text-xl font-semibold text-white">{activeRuns.length}</p><p className="text-[9px] text-slate-500">Active / waiting runs</p></div>
         <div className="rounded-xl border border-white/10 bg-[#111827] p-3"><p className="text-xl font-semibold text-white">{completeRuns.length}</p><p className="text-[9px] text-slate-500">Completed in history</p></div>
