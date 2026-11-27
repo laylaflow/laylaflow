@@ -309,10 +309,11 @@ async function buildOfficeAgentTools(input: {
   }
   try {
     const readTools = await buildReadOnlyAgentTools({ ...common, signal: input.signal })
-    const roleFilteredReads = readTools.filter(tool => {
-      const match = tool.name.match(/^read_([a-z0-9_-]+)_([a-z0-9_-]+)_[a-f0-9]{8}$/)
-      return Boolean(match && allowedReadOperations[match[1]]?.includes(match[2]))
-    })
+    const roleFilteredReads = readTools.filter(tool =>
+      Object.entries(allowedReadOperations).some(([integrationId, operations]) =>
+        operations.some(operation => tool.name.startsWith(`read_${integrationId}_${operation}_`)),
+      ),
+    )
     const proposalTools = Object.keys(allowedProposalOperations).length > 0
       ? await buildAgentActionProposalTools({ ...common, allowedProposalOperations })
       : []
@@ -410,7 +411,7 @@ async function executeOfficeAgentNode(
   const effectiveMaxIterations = officeTools.maxIterations === null
     ? maxIterations
     : Math.min(maxIterations, officeTools.maxIterations)
-  const requestedBudget = Math.min(327_680, Math.max(1, maxIterations * (estimatedInputTokens + maxTokens)))
+  const requestedBudget = Math.min(327_680, Math.max(1, effectiveMaxIterations * (estimatedInputTokens + maxTokens)))
   const trace = createTraceRecorder()
   let reservationMade = false
   let usage: ReActResult['totalTokens'] | undefined
