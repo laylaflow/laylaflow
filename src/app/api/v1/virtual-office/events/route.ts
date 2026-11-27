@@ -16,9 +16,12 @@ const handlers = createHandlers({
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Request body must be an object')
     const record = body as Record<string, unknown>
     const workflowId = typeof record.workflowId === 'string' ? record.workflowId : ''
+    const eventNodeId = typeof record.eventNodeId === 'string' ? record.eventNodeId.trim() : ''
     const eventName = typeof record.eventName === 'string' ? record.eventName.trim() : ''
     const payload = record.payload ?? {}
-    if (!workflowId || !eventName || eventName.length > 120) return badRequest('workflowId and eventName are required')
+    if (!workflowId || !eventNodeId || eventNodeId.length > 80 || !eventName || eventName.length > 120) {
+      return badRequest('workflowId, eventNodeId and eventName are required')
+    }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return badRequest('payload must be a JSON object')
 
     const { data: workflow, error } = await supabaseAdmin.from('virtual_office_workflows')
@@ -29,9 +32,10 @@ const handlers = createHandlers({
       return serverError('Could not load office workflow')
     }
     if (!workflow) return notFound('Active office workflow not found')
-    const nodes = (workflow.definition as { nodes?: Array<{ type?: string; config?: Record<string, unknown> }> } | null)?.nodes || []
-    if (!nodes.some(node => node.type === 'event_trigger' && node.config?.eventName === eventName)) {
-      return badRequest('The active office workflow has no matching Event Trigger node')
+    const nodes = (workflow.definition as { nodes?: Array<{ id?: string; type?: string; config?: Record<string, unknown> }> } | null)?.nodes || []
+    const eventNode = nodes.find(node => node.id === eventNodeId && node.type === 'event_trigger')
+    if (!eventNode || String(eventNode.config?.eventName || '').trim() !== eventName) {
+      return badRequest('The selected node is not an Event Trigger configured for this event name')
     }
     try {
       const result = await enqueueOfficeWorkflowRun({
@@ -39,7 +43,7 @@ const handlers = createHandlers({
         orgId: ctx.orgId,
         userId: ctx.userId,
         triggerType: 'event',
-        triggerData: { eventName, payload },
+        triggerData: { eventName, payload, _officeTrigger: { nodeId: eventNodeId } },
         idempotencyKey: req.headers.get('idempotency-key'),
       })
       return ok(result, 202)
