@@ -67,7 +67,7 @@ const WORKER_ID = `office-worker-${process.pid}-${crypto.randomUUID().slice(0, 8
 const LEASE_SECONDS = 60
 const MAX_TRIGGER_BYTES = 256 * 1024
 const MAX_RESULT_BYTES = 128 * 1024
-const MAX_HTTP_RESPONSE_BYTES = 1024 * 1024
+const MAX_HTTP_RESPONSE_BYTES = 96 * 1024
 const MAX_NODE_TIMEOUT_MS = 30_000
 const RECOVERY_INTERVAL_MS = 5_000
 const RECOVERY_BATCH = 50
@@ -434,7 +434,16 @@ async function readResponseBounded(response: Response, limit: number): Promise<s
 
 async function executeHttpNode(config: Record<string, unknown>, context: Record<string, unknown>, signal: AbortSignal, scope: { orgId: string; runId: string }): Promise<Record<string, unknown>> {
   const urlValue = interpolate(config.url, context)
-  if (typeof urlValue !== 'string' || !urlValue.trim()) throw new OfficeRuntimeError('HTTP_URL_REQUIRED', 'HTTP Request node requires a URL')
+  if (typeof urlValue !== 'string' || !urlValue.trim() || urlValue.length > 2048) throw new OfficeRuntimeError('HTTP_URL_REQUIRED', 'HTTP Request node requires a URL up to 2,048 characters')
+  let parsedUrl: URL
+  try { parsedUrl = new URL(urlValue) } catch { throw new OfficeRuntimeError('HTTP_URL_INVALID', 'HTTP Request URL is invalid') }
+  if (parsedUrl.username || parsedUrl.password) throw new OfficeRuntimeError('HTTP_URL_CREDENTIALS_BLOCKED', 'Do not embed credentials in an HTTP URL; select a saved credential instead')
+  const credentialConfigured = typeof config.credentialId === 'string' && config.credentialId.trim().length > 0
+  const allowInsecureHttp = parsedUrl.protocol === 'http:' && config.allowInsecureHttp === true && !credentialConfigured
+  if (parsedUrl.protocol !== 'https:' && !allowInsecureHttp) {
+    throw new OfficeRuntimeError('HTTP_HTTPS_REQUIRED', 'Use HTTPS. Plain HTTP is allowed only when explicitly enabled for a public endpoint without credentials.')
+  }
+  if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') throw new OfficeRuntimeError('HTTP_PROTOCOL_BLOCKED', 'Only HTTPS endpoints are supported')
   const method = String(config.method || 'GET').toUpperCase()
   if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new OfficeRuntimeError('HTTP_METHOD_NOT_ALLOWED', 'HTTP Request method is not supported')
   const headers: Record<string, string> = {}
@@ -504,7 +513,7 @@ async function executeHttpNode(config: Record<string, unknown>, context: Record<
   else signal.addEventListener('abort', abort, { once: true })
   const timer = setTimeout(() => controller.abort(new Error('HTTP node timeout')), configuredTimeout)
   try {
-    const response = await safeFetch(urlValue, { method, headers, body, signal: controller.signal }, { allowHttp: true })
+    const response = await safeFetch(urlValue, { method, headers, body, signal: controller.signal, redirect: 'manual' }, { allowHttp: allowInsecureHttp })
     const responseText = await readResponseBounded(response, MAX_HTTP_RESPONSE_BYTES)
     if (response.status >= 300 && response.status < 400) throw new OfficeRuntimeError('HTTP_REDIRECT_BLOCKED', 'HTTP redirects are blocked; use the final HTTPS destination directly')
     let responseBody: unknown = responseText
@@ -690,6 +699,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
     }
 
     const nodeOutputs: Record<string, unknown> = Object.fromEntries(completed)
+    let accumulatedNodeOutputBytes = Buffer.byteLength(JSON.stringify(nodeOutputs), 'utf8')
     const activeEdges = new Set<string>()
     const inbound = new Map<string, OfficeEdge[]>()
     for (const edge of definition.edges) inbound.set(edge.target, [...(inbound.get(edge.target) || []), edge])
@@ -780,21 +790,28 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         throw new OfficeRuntimeError('OFFICE_NODE_UNSUPPORTED', `Node type ${node.type} is not supported by the office runtime`)
       }
       outputSize(result)
+      accumulatedNodeOutputBytes += Buffer.byteLength(JSON.stringify(result), 'utf8')
+      if (accumulatedNodeOutputBytes > MAX_TRIGGER_BYTES) throw new OfficeRuntimeError('OFFICE_RUN_CONTEXT_TOO_LARGE', 'Office workflow outputs exceeded the 256 KiB cumulative context limit')
       const { error: finishStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
         status: 'succeeded', output: result, finished_at: new Date().toISOString(),
       }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', node.id).eq('status', 'running')
-      if (finishStepError) throw new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not persist office node result', true)
+      if (finishStepError) throw node.type === 'ai_agent'
+        ? new OfficeRuntimeError('OFFICE_AGENT_RESULT_PERSISTENCE_UNKNOWN', 'The AI Employee finished, but its result could not be checkpointed. Verify the agent run before replaying this workflow.')
+        : new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not persist office node result', true)
       nodeOutputs[node.id] = result
       for (const edge of definition.edges) if (edge.source === node.id && node.type !== 'condition') activeEdges.add(edge.id)
       context.nodes = nodeOutputs
     }
-    const output = Object.fromEntries(Object.entries(nodeOutputs))
+    const outputNodeIds = new Set(ordered.filter(node => node.type === 'output').map(node => node.id))
+    const output = outputNodeIds.size > 0
+      ? Object.fromEntries(Object.entries(nodeOutputs).filter(([nodeId]) => outputNodeIds.has(nodeId)))
+      : {}
     outputSize(output)
     await fencedUpdate({ status: 'completed', output, current_node_id: null, finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null, error_code: null, error_message: null })
   } catch (error) {
     const officeError = error instanceof OfficeRuntimeError ? error : new OfficeRuntimeError('OFFICE_EXECUTION_FAILED', 'Office workflow execution failed')
     logger.error({ error, runId, orgId, code: officeError.code }, 'Virtual Office workflow execution failed')
-    const terminalStatus = officeError.code === 'HTTP_OUTCOME_UNKNOWN' || officeError.code === 'OFFICE_AGENT_OUTCOME_UNKNOWN' ? 'outcome_unknown' : officeError.retryable ? 'queued' : 'failed'
+    const terminalStatus = officeError.code === 'HTTP_OUTCOME_UNKNOWN' || officeError.code === 'OFFICE_AGENT_OUTCOME_UNKNOWN' || officeError.code === 'OFFICE_AGENT_RESULT_PERSISTENCE_UNKNOWN' ? 'outcome_unknown' : officeError.retryable ? 'queued' : 'failed'
     try {
       await fencedUpdate({
         status: terminalStatus,
