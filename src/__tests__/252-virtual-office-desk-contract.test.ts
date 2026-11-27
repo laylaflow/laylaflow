@@ -87,4 +87,26 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).not.toContain("from './office-workflow-bridge'")
   })
 
+  it('stores office workflows independently from canvas workflows', () => {
+    const migration = readSource('supabase/migrations/0165_virtual_office_workflows.sql')
+    const route = readSource('src/app/api/v1/virtual-office/workflows/route.ts')
+    expect(migration).toContain('public.virtual_office_workflows')
+    expect(route).toContain(".from('virtual_office_workflows')")
+    expect(route).toContain('ctx.orgId')
+    expect(route).toContain('OfficeDefinitionSchema')
+    expect(route).toContain('Connections must reference existing nodes')
+    expect(route).toContain('Only office administrators can create office workflows')
+  })
+
+  it('exposes independent office workflow creation and inventory in the office UI', () => {
+    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    expect(source).toContain('/api/v1/virtual-office/workflows?limit=100')
+    expect(source).toContain("api.post<OfficeWorkflowSummary>('/api/v1/virtual-office/workflows'")
+    expect(source).toContain('data-testid="office-workflows"')
+    expect(source).toContain('Create office workflow')
+    expect(source).toContain('Canvas independent')
+    expect(source).not.toContain('<OfficeWorkflowBridge />')
+    expect(source).not.toContain("navigate('canvas')")
+  })
+
 })
