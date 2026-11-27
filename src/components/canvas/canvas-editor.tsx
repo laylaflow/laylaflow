@@ -56,6 +56,7 @@ import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
 import { InlineNodeEditor } from './inline-node-editor'
+import { CanvasContextMenu, type CanvasContextMenuState } from './canvas-context-menu'
 import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { NextNodeSuggestions } from './next-node-suggestions'
 import { TemplatesLauncher } from './templates-launcher'
@@ -891,8 +892,7 @@ function CanvasArea() {
     restoreDefinition(next)
   }, [restoreDefinition])
 
-  const copySelection = useCallback(() => {
-    const selectedIds = nodes.filter(node => node.selected).map(node => node.id)
+  const copyNodeIds = useCallback((selectedIds: string[]) => {
     if (!selectedIds.length) return
     const definition = useAppStore.getState().workflowDefinition
     clipboard.current = createCanvasClipboard(definition, selectedIds, useAppStore.getState().selectedWorkflowId ?? undefined)
@@ -903,7 +903,11 @@ function CanvasArea() {
     }
     setHistoryAvailability({ canUndo: history.current.undo.length > 0, canRedo: history.current.redo.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     toast.success(`${selectedIds.length} node${selectedIds.length === 1 ? '' : 's'} copied`)
-  }, [nodes])
+  }, [])
+
+  const copySelection = useCallback(() => {
+    copyNodeIds(nodes.filter(node => node.selected).map(node => node.id))
+  }, [nodes, copyNodeIds])
 
   const pasteSelection = useCallback(async () => {
     let copied = clipboard.current
@@ -938,6 +942,20 @@ function CanvasArea() {
       toast.warning(`${warnings.connectionSteps} pasted step${warnings.connectionSteps === 1 ? ' uses' : 's use'} a saved connection from another workflow`, { description: 'Open each one and check the connection is the one you want here.', duration: 9000 })
     }
   }, [setNodes])
+
+  const duplicateNode = useCallback((nodeId: string) => {
+    const current = useAppStore.getState().workflowDefinition
+    if (!current.nodes.some(node => node.id === nodeId)) return
+    const cloned = instantiateCanvasClipboard(createCanvasClipboard(current, [nodeId], useAppStore.getState().selectedWorkflowId ?? undefined))
+    useAppStore.getState().applyWorkflowDraft({ ...current, nodes: [...current.nodes, ...cloned.nodes], edges: [...current.edges, ...cloned.edges] })
+    setNodes(existing => existing.map(node => ({ ...node, selected: false })).concat(cloned.nodes.map(toFlowNode).map(node => ({ ...node, selected: true }))))
+    setHistoryAvailability({ canUndo: true, canRedo: false, canPaste: Boolean(clipboard.current?.nodes.length) })
+    toast.success('Step duplicated')
+  }, [setNodes])
+
+  const renameNode = useCallback((nodeId: string, label: string) => {
+    useAppStore.getState().updateNodeData(nodeId, { label })
+  }, [])
 
   const { addNote, addGroup } = useAnnotationActions()
   const [snippetsOpen, setSnippetsOpen] = useState(false)
@@ -1004,9 +1022,24 @@ function CanvasArea() {
     [setSelectedNode, expandInline]
   )
 
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null)
   const onPaneClick = useCallback(() => {
     setSelectedNode(null)
+    setContextMenu(null)
   }, [setSelectedNode])
+
+  // Right-click menu on steps and connections. The step under the cursor becomes the selection so the
+  // actions and the properties panel always refer to the same step.
+  const onNodeContextMenu = useCallback((event: React.MouseEvent, node: Node) => {
+    event.preventDefault()
+    setNodes(existing => existing.map(item => (item.selected === (item.id === node.id) ? item : { ...item, selected: item.id === node.id })))
+    setSelectedNode(node.id)
+    setContextMenu({ kind: 'node', id: node.id, label: String((node.data as { label?: unknown } | undefined)?.label ?? ''), x: event.clientX, y: event.clientY })
+  }, [setNodes, setSelectedNode])
+  const onEdgeContextMenu = useCallback((event: React.MouseEvent, edge: { id: string }) => {
+    event.preventDefault()
+    setContextMenu({ kind: 'edge', id: edge.id, x: event.clientX, y: event.clientY })
+  }, [])
 
   // The property panel edits one node. Follow React Flow's real selection so
   // box-select and Ctrl/Cmd-click (which never fire onNodeClick for every node)
@@ -1337,6 +1370,22 @@ function CanvasArea() {
       <ImportLauncher />
       <SimpleWorkflowWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
       <InlineNodeEditor />
+      <CanvasContextMenu
+        menu={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={nodeId => { setSelectedNode(nodeId); expandInline(nodeId) }}
+        onRename={renameNode}
+        onDuplicate={duplicateNode}
+        onCopy={nodeId => copyNodeIds([nodeId])}
+        onDeleteNode={nodeId => {
+          removeNode(nodeId)
+          toast.success('Step deleted', { action: { label: 'Undo', onClick: undo } })
+        }}
+        onDeleteEdge={edgeId => {
+          useAppStore.getState().removeEdge(edgeId)
+          toast.success('Connection deleted', { action: { label: 'Undo', onClick: undo } })
+        }}
+      />
       {/* A blank workflow: put the way to start in the middle of the canvas, where people look first. */}
       {workflowDefinition.nodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
@@ -1364,6 +1413,8 @@ function CanvasArea() {
         panOnDrag={touchDevice ? true : [1, 2]}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onEdgeContextMenu={onEdgeContextMenu}
         onPaneClick={onPaneClick}
         onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}
