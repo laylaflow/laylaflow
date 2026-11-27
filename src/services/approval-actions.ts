@@ -7,7 +7,7 @@ type DefinitionEdge = WorkflowDefinition['edges'][number]
 
 export interface ApprovalSocialPreview {
   nodeId: string
-  platform: 'x' | 'linkedin' | 'instagram' | 'tiktok' | 'facebook' | 'threads'
+  platform: 'x' | 'linkedin' | 'instagram' | 'tiktok'
   accountHandle: string
   caption: string
   mediaUrl: string
@@ -38,15 +38,13 @@ const SOCIAL_MAX_CHARS: Record<ApprovalSocialPreview['platform'], number> = {
   linkedin: 3000,
   instagram: 2200,
   tiktok: 2200,
-  facebook: 63206,
-  threads: 500,
 }
 
 function buildSocialPreview(candidate: DefinitionNode, context: Record<string, unknown>): ApprovalSocialPreview | undefined {
   if (candidate.type !== 'integration_action') return undefined
   const integration = String(candidate.data.integration || '').trim().toLowerCase()
   const platform = integration === 'twitter' ? 'x' : integration
-  if (!['x', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'].includes(platform)) return undefined
+  if (!['x', 'linkedin', 'instagram', 'tiktok'].includes(platform)) return undefined
 
   const resolved = resolveWorkflowTemplates(candidate.data, context)
   const input = resolved.input && typeof resolved.input === 'object' && !Array.isArray(resolved.input)
@@ -61,7 +59,7 @@ function buildSocialPreview(candidate: DefinitionNode, context: Record<string, u
     nodeId: candidate.id,
     platform: normalizedPlatform,
     accountHandle: typeof accountValue === 'string' ? accountValue.slice(0, 120) : '',
-    caption: captionValue.slice(0, 16_000),
+    caption: captionValue.slice(0, SOCIAL_MAX_CHARS[normalizedPlatform] + 1),
     mediaUrl: typeof mediaValue === 'string' ? mediaValue.slice(0, 2_000) : '',
     maxChars: SOCIAL_MAX_CHARS[normalizedPlatform],
     aspectRatioValid: resolved.aspectRatioValid === true,
@@ -82,7 +80,7 @@ export function applyApprovedSocialCaption(
 ): Record<string, unknown> {
   if (node.type !== 'integration_action') return resolvedData
   const integration = String(node.data.integration || '').trim().toLowerCase()
-  if (!['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'].includes(integration)) return resolvedData
+  if (!['x', 'twitter', 'linkedin', 'instagram', 'tiktok'].includes(integration)) return resolvedData
 
   const approvalParents = edges
     .filter(edge => edge.target === node.id)
