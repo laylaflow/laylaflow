@@ -12,7 +12,10 @@ import { api } from '@/lib/api-client'
 
 type OfficeNodeType =
   | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
-  | 'ai_agent' | 'http_request' | 'condition' | 'transform' | 'approval' | 'notification' | 'output'
+  | 'ai_agent' | 'ai_assistant' | 'classifier' | 'http_request'
+  | 'condition' | 'decision' | 'switch' | 'loop'
+  | 'transform' | 'filter' | 'store' | 'retrieve'
+  | 'approval' | 'notification' | 'output' | 'report' | 'external_api_response'
 type DefinitionNode = { id: string; type: OfficeNodeType; label: string; config: Record<string, unknown>; position?: { x: number; y: number } }
 type DefinitionEdge = { id: string; source: string; target: string; sourcePort?: string; targetPort?: string }
 type OfficeDefinition = { nodes: DefinitionNode[]; edges: DefinitionEdge[] }
@@ -47,13 +50,23 @@ const PALETTE: Array<{ type: OfficeNodeType; label: string; group: string }> = [
   { type: 'schedule_trigger', label: 'Schedule trigger', group: 'Triggers' },
   { type: 'webhook_trigger', label: 'Webhook trigger', group: 'Triggers' },
   { type: 'event_trigger', label: 'Event trigger', group: 'Triggers' },
-  { type: 'ai_agent', label: 'AI employee', group: 'AI & people' },
-  { type: 'http_request', label: 'HTTP request', group: 'Actions' },
-  { type: 'condition', label: 'Condition', group: 'Logic' },
+  { type: 'ai_agent', label: 'AI employee', group: 'AI' },
+  { type: 'ai_assistant', label: 'AI assistant', group: 'AI' },
+  { type: 'classifier', label: 'AI classifier', group: 'AI' },
+  { type: 'http_request', label: 'HTTP request', group: 'HTTP' },
+  { type: 'condition', label: 'If / else', group: 'Logic' },
+  { type: 'decision', label: 'Decision', group: 'Logic' },
+  { type: 'switch', label: 'Switch / route', group: 'Logic' },
+  { type: 'loop', label: 'Loop over items', group: 'Logic' },
   { type: 'transform', label: 'Transform data', group: 'Data' },
+  { type: 'filter', label: 'Filter array', group: 'Data' },
+  { type: 'store', label: 'Store value', group: 'Data' },
+  { type: 'retrieve', label: 'Retrieve value', group: 'Data' },
   { type: 'approval', label: 'Human approval', group: 'Human' },
-  { type: 'notification', label: 'Notification', group: 'Output' },
-  { type: 'output', label: 'Workflow result', group: 'Output' },
+  { type: 'notification', label: 'Notification', group: 'Human' },
+  { type: 'output', label: 'Workflow output', group: 'Output' },
+  { type: 'report', label: 'Generate report', group: 'Output' },
+  { type: 'external_api_response', label: 'External API response', group: 'Output' },
 ]
 
 const NODE_COLORS: Record<OfficeNodeType, string> = {
@@ -62,29 +75,57 @@ const NODE_COLORS: Record<OfficeNodeType, string> = {
   webhook_trigger: 'border-emerald-400/50 bg-emerald-400/10',
   event_trigger: 'border-emerald-400/50 bg-emerald-400/10',
   ai_agent: 'border-violet-400/60 bg-violet-400/10',
+  ai_assistant: 'border-violet-400/60 bg-violet-400/10',
+  classifier: 'border-fuchsia-400/60 bg-fuchsia-400/10',
   http_request: 'border-cyan-400/60 bg-cyan-400/10',
   condition: 'border-amber-400/60 bg-amber-400/10',
+  decision: 'border-amber-400/60 bg-amber-400/10',
+  switch: 'border-amber-400/60 bg-amber-400/10',
+  loop: 'border-amber-400/60 bg-amber-400/10',
   transform: 'border-sky-400/60 bg-sky-400/10',
+  filter: 'border-sky-400/60 bg-sky-400/10',
+  store: 'border-sky-400/60 bg-sky-400/10',
+  retrieve: 'border-sky-400/60 bg-sky-400/10',
   approval: 'border-orange-400/60 bg-orange-400/10',
-  notification: 'border-pink-400/60 bg-pink-400/10',
+  notification: 'border-orange-400/60 bg-orange-400/10',
   output: 'border-slate-400/50 bg-slate-400/10',
+  report: 'border-slate-400/50 bg-slate-400/10',
+  external_api_response: 'border-slate-400/50 bg-slate-400/10',
 }
 
 function OfficeFlowNode({ data, selected }: NodeProps<FlowNode>) {
-  const isCondition = data.officeType === 'condition'
+  const isBinaryBranch = data.officeType === 'condition' || data.officeType === 'decision'
+  const isSwitch = data.officeType === 'switch'
+  const isClassifier = data.officeType === 'classifier'
+  const routes = isSwitch
+    ? (Array.isArray(data.config.cases) ? data.config.cases : []).slice(0, 20).map((entry, index) => ({
+      id: `case_${index + 1}`, label: entry && typeof entry === 'object' && 'label' in entry ? String(entry.label) : `Case ${index + 1}`,
+    }))
+    : isClassifier
+      ? (Array.isArray(data.config.rules) ? data.config.rules : []).slice(0, 20).map((entry, index) => ({
+        id: `case_${index + 1}`, label: entry && typeof entry === 'object' && 'label' in entry ? String(entry.label) : `Rule ${index + 1}`,
+      }))
+      : []
   return (
     <div className={`min-w-[190px] rounded-xl border px-3 py-2.5 shadow-xl ${NODE_COLORS[data.officeType]} ${selected ? 'ring-2 ring-violet-300 shadow-violet-950/40' : ''}`}>
-      <Handle type="target" position={Position.Top} id="input" className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-cyan-300" />
+      <Handle type="target" position={Position.Top} id="input" title="Input" className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-cyan-300" />
       <p className="text-[9px] font-semibold uppercase tracking-[.14em] text-slate-400">{data.officeType.replaceAll('_', ' ')}</p>
       <p className="mt-1 text-xs font-semibold text-white">{data.label}</p>
-      {isCondition ? (
-        <div className="mt-3 flex justify-between text-[9px]">
-          <span className="text-emerald-300">True</span><span className="text-rose-300">False</span>
-          <Handle type="source" position={Position.Bottom} id="true" style={{ left: '25%' }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-emerald-300" />
-          <Handle type="source" position={Position.Bottom} id="false" style={{ left: '75%' }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-rose-300" />
+      {isBinaryBranch ? (
+        <div className="relative mt-3 h-6 text-[9px]">
+          <span className="absolute left-[12%] top-1 text-emerald-300">True</span><span className="absolute right-[8%] top-1 text-rose-300">False</span>
+          <Handle type="source" position={Position.Bottom} id="true" title="True output" style={{ left: '25%' }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-emerald-300" />
+          <Handle type="source" position={Position.Bottom} id="false" title="False output" style={{ left: '75%' }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-rose-300" />
+        </div>
+      ) : isSwitch || isClassifier ? (
+        <div className="relative mt-3 h-8">
+          {routes.map((route, index) => <span key={route.id} className="absolute top-0 max-w-[70px] -translate-x-1/2 truncate text-[8px] text-amber-200" style={{ left: `${((index + 1) / (routes.length + 2)) * 100}%` }}>{route.label}</span>)}
+          <span className="absolute right-0 top-0 text-[8px] text-slate-400">Default</span>
+          {routes.map((route, index) => <Handle key={route.id} type="source" position={Position.Bottom} id={route.id} title={route.label} style={{ left: `${((index + 1) / (routes.length + 2)) * 100}%` }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-amber-300" />)}
+          <Handle type="source" position={Position.Bottom} id="default" title="Default output" style={{ left: '94%' }} className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-slate-400" />
         </div>
       ) : (
-        <Handle type="source" position={Position.Bottom} id="output" className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-violet-300" />
+        <div className="relative mt-3 h-5"><span className="text-[8px] text-violet-200">OUTPUT</span><Handle type="source" position={Position.Bottom} id="output" title="Output" className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-violet-300" /></div>
       )}
     </div>
   )
@@ -97,12 +138,22 @@ function defaultConfig(type: OfficeNodeType): Record<string, unknown> {
     case 'schedule_trigger': return { cron: '0 9 * * 1-5', timezone: 'Africa/Lagos' }
     case 'event_trigger': return { eventName: 'customer.created' }
     case 'ai_agent': return { roleId: '', task: '{{ trigger.task }}' }
+    case 'ai_assistant': return { roleId: '', task: '{{ trigger.task }}', temperature: 0.3 }
+    case 'classifier': return { roleId: '', rules: [{ label: 'sales', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'sales' } }, { label: 'support', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'support' } }], defaultLabel: 'other' }
     case 'http_request': return { method: 'GET', url: 'https://api.example.com/resource', timeoutMs: 15000 }
-    case 'condition': return { value: '{{ trigger.status }}', operator: 'equals', compareTo: 'approved' }
+    case 'condition':
+    case 'decision': return { value: '{{ trigger.status }}', operator: 'equals', compareTo: 'approved' }
+    case 'switch': return { value: '{{ trigger.status }}', cases: [{ label: 'Approved', value: 'approved' }, { label: 'Rejected', value: 'rejected' }] }
+    case 'loop': return { items: '{{ trigger.items }}', mapping: { value: '{{ loop.item }}', index: '{{ loop.index }}' } }
     case 'transform': return { mapping: { source: '{{ trigger.source }}' } }
+    case 'filter': return { items: '{{ trigger.items }}', valuePath: 'status', operator: 'equals', compareTo: 'active' }
+    case 'store': return { key: 'customer:{{ trigger.customerId }}', value: '{{ trigger }}' }
+    case 'retrieve': return { key: 'customer:{{ trigger.customerId }}' }
     case 'approval': return { title: 'Approval required', message: 'Review this action before it continues.' }
     case 'notification': return { message: 'Office task completed' }
     case 'output': return { value: '{{ trigger }}' }
+    case 'report': return { title: 'Office report', format: 'markdown', body: '## Summary\\n\\n{{ trigger.summary }}' }
+    case 'external_api_response': return { status: 200, body: '{{ nodes.http_request }}', headers: { 'content-type': 'application/json' } }
     default: return {}
   }
 }
@@ -577,7 +628,7 @@ export function OfficeWorkflowStudio({
         <div className="flex min-h-[620px] flex-col border-b border-white/10 xl:border-b-0 xl:border-r">
           <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950/60 px-3 py-2">
             <select value={nodeType} disabled={!canManage} onChange={event => setNodeType(event.target.value as OfficeNodeType)} aria-label="Node type to add" className="min-w-[180px] rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-slate-200">
-              {['Triggers','AI & people','Actions','Logic','Data','Human','Output'].map(group => <optgroup key={group} label={group}>{PALETTE.filter(item => item.group === group).map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</optgroup>)}
+              {['Triggers','AI','HTTP','Logic','Data','Human','Output'].map(group => <optgroup key={group} label={group}>{PALETTE.filter(item => item.group === group).map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</optgroup>)}
             </select>
             <button type="button" onClick={addNode} disabled={!canManage} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100"><Plus className="h-3 w-3"/>Add node</button>
             <span className="ml-auto text-[9px] text-slate-500">Drag nodes · connect output ports to input ports · select a node to configure it</span>
