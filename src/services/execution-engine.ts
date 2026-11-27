@@ -110,7 +110,7 @@ async function getExecutionStatus(executionId: string): Promise<ExecutionStatus 
   return data?.status as ExecutionStatus | null
 }
 
-async function resolveNodeCredential(
+export async function resolveNodeCredential(
   executionId: string,
   projectId: string,
   nodeData: Record<string, unknown>,
