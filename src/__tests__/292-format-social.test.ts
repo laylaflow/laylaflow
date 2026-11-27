@@ -60,7 +60,7 @@ describe('Format for Social node', () => {
     expect(config?.label).toBe('Format for Social')
     expect(getNodeExecutor('format_social')?.type).toBe('format_social')
     expect(estimateWorkflowAiNodeTokenEstimate('format_social', { input: 'draft', maxTokens: 2048 }, {})?.maxOutputTokens ?? 0).toBeGreaterThan(0)
-    const sideEffect = classifyNodeSideEffect({ type: 'format_social', data: { input: 'draft' } })
+    const sideEffect = classifyNodeSideEffect({ id: 'format-1', type: 'format_social', data: { input: 'draft' } })
     expect(sideEffect.effect).toBe('external_transfer')
     expect(sideEffect.requiresApproval).toBe(false)
   })

@@ -72,7 +72,7 @@ describe('24-hour ephemeral social media hosting', () => {
   test('integration_action stages a binary image before validating and invoking the Instagram action', async () => {
     let captured: Record<string, unknown> | undefined
     const executor = createIntegrationActionExecutor({
-      run: (async (_credentialId, _operation, input) => {
+      run: (async (_credentialId: string, _operation: string, input: Record<string, unknown>) => {
         captured = input
         return { data: { creation_id: 'container-1' }, error: null, retryable: false }
       }) as never,
@@ -96,7 +96,7 @@ describe('24-hour ephemeral social media hosting', () => {
     }
     const result = await executor.execute(input)
     expect(result.error).toBeUndefined()
-    expect(staged?.url).toMatch(/^https:\/\/media\.laylaflow\.test\/temp\/run_123\//)
+    expect(String(captured?.image_url)).toMatch(/^https:\/\/media\.laylaflow\.test\/temp\/run_123\//)
     expect(captured?.image).toBeUndefined()
     expect(result.output.ephemeralMedia).toBeDefined()
     expect(result.output.socialPostDraft).toMatchObject({ platform: 'instagram', caption: 'Caption', accountId: 'cred-1' })
