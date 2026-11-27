@@ -9,15 +9,11 @@ import { useAppStore } from '@/lib/store'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import { describeTrace } from '@/lib/agent-run-trace-view'
 import { cellAfterKey, cellFromPoint, deskAtCell, isDeskMoveKey, parseTrackSizes, type OfficeCell } from '@/lib/virtual-office'
-import { OfficeDeskHealth } from './office-desk-health'
-import { OfficeDeskActivity } from './office-desk-activity'
 import { OfficeMiniMap } from './office-minimap'
-import { WalkOverButton } from './walk-over-button'
 import { AgentDeskCard } from './agent-desk-card'
 import { ApprovalDeskBanner } from './approval-desk-banner'
 import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
-import { OfficeWorkflowBridge } from './office-workflow-bridge'
 import { OfficeIsometricFloor } from './office-isometric-floor'
 
 type Desk = {
@@ -76,9 +72,6 @@ type DragState = { deskId: string; pointerId: number; startX: number; startY: nu
 
 export default function VirtualOfficePage() {
   const user = useAppStore(s => s.user)
-  const workflows = useAppStore(s => s.workflows)
-  const selectWorkflow = useAppStore(s => s.selectWorkflow)
-  const navigate = useAppStore(s => s.navigate)
   const [office, setOffice] = useState<OfficeResponse['office'] | null>(null)
   const [desks, setDesks] = useState<Desk[]>([])
   const [agentDesks, setAgentDesks] = useState<AgentDeskData[]>([])
@@ -340,12 +333,6 @@ export default function VirtualOfficePage() {
     target?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
   }, [])
 
-  const openWorkflow = (id: string | null) => {
-    if (!id) return toast.message('Assign a workflow to this desk first')
-    selectWorkflow(id)
-    navigate('canvas')
-  }
-
   const draggedDesk = drag ? desks.find(desk => desk.id === drag.deskId) : undefined
   const targetOccupant = drag && draggedDesk ? (deskAtCell(desks, drag.target, draggedDesk.id) ?? deskAtCell(agentDesks, drag.target)) : undefined
   const targetMoved = Boolean(drag && draggedDesk && (drag.target.x !== draggedDesk.positionX || drag.target.y !== draggedDesk.positionY))
@@ -404,23 +391,10 @@ export default function VirtualOfficePage() {
                 <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.positionX + 1},{selectedHumanDesk.positionY + 1}</p><p className="text-[10px] text-slate-400">Desk position</p></div>
                 <div className="rounded-lg bg-white/5 p-3"><p className="text-lg font-semibold text-white">{selectedHumanDesk.revision}</p><p className="text-[10px] text-slate-400">Desk revision</p></div>
               </div>
-              <div className="mt-4">
-                <label htmlFor="office-inspector-workflow" className="mb-1.5 block text-[10px] font-medium text-slate-400">Assigned workflow</label>
-                <select id="office-inspector-workflow" value={selectedHumanDesk.assignedWorkflowId || ''} disabled={!canEdit(selectedHumanDesk) || saving === selectedHumanDesk.id} onChange={event => void updateDesk(selectedHumanDesk, selectedHumanDesk.positionX, selectedHumanDesk.positionY, event.target.value || null)} className="w-full rounded-lg border border-white/10 bg-[#101426] px-3 py-2.5 text-xs text-white disabled:opacity-50">
-                  <option value="">No workflow assigned</option>
-                  {workflows.map(workflow => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}
-                </select>
-                {!canEdit(selectedHumanDesk) && <p className="mt-1 text-[10px] text-slate-500">Only the desk owner or an office administrator can change this assignment.</p>}
-              </div>
-              <div className="mt-4 rounded-xl border border-white/5 bg-black/15 p-3">
-                <p className="mb-2 text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Workflow health</p>
-                <OfficeDeskHealth assignedWorkflowId={selectedHumanDesk.assignedWorkflowId} />
-                <OfficeDeskActivity assignedWorkflowId={selectedHumanDesk.assignedWorkflowId} maxEvents={4} />
-                {!selectedHumanDesk.assignedWorkflowId && <p className="text-[10px] text-slate-500">Assign a workflow to see execution health and recent activity here.</p>}
-              </div>
-              <div className="mt-4 grid gap-2">
-                <button type="button" disabled={!selectedHumanDesk.assignedWorkflowId} onClick={() => openWorkflow(selectedHumanDesk.assignedWorkflowId)} className="w-full rounded-lg bg-violet-500 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-400 disabled:cursor-not-allowed disabled:opacity-40">Open workflow canvas</button>
-                <WalkOverButton assignedWorkflowId={selectedHumanDesk.assignedWorkflowId} ownerName={selectedHumanDesk.memberName} isSelf={selectedHumanDesk.userId === user?.id} />
+              <div className="mt-4 rounded-xl border border-violet-300/15 bg-violet-300/5 p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-[.16em] text-violet-200">Office workspace</p>
+                <p className="mt-2 text-xs leading-5 text-slate-300">This workstation will use Virtual Office nodes, triggers, webhooks and HTTP actions independently of the main workflow canvas.</p>
+                <p className="mt-2 text-[10px] text-slate-500">Office workflow assignment and execution are being moved into the dedicated Office runtime.</p>
               </div>
             </aside>}
             {selectedAgentDesk && <aside data-testid="office-agent-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
@@ -545,15 +519,7 @@ export default function VirtualOfficePage() {
                   <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{desk.memberName}</p><p data-testid="office-member-status" className="text-[10px] capitalize text-slate-500">{desk.role} · {member?.status || (self ? status : 'offline')}</p></div>
                   {saving === desk.id && <Loader2 className="h-3 w-3 animate-spin" />}
                 </div>
-                <label htmlFor={`desk-workflow-${desk.id}`} className="mb-1 mt-3 text-[10px] text-slate-500">Assigned workflow</label>
-                <select id={`desk-workflow-${desk.id}`} value={desk.assignedWorkflowId || ''} disabled={!editable} onChange={event => void updateDesk(desk, desk.positionX, desk.positionY, event.target.value || null)}
-                  className="w-full rounded-md border border-white/10 bg-slate-800 px-2 py-1.5 text-[10px] text-slate-200 disabled:opacity-60">
-                  <option value="">No workflow</option>{workflows.map(workflow => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}
-                </select>
-                <OfficeDeskHealth assignedWorkflowId={desk.assignedWorkflowId} />
-                <OfficeDeskActivity assignedWorkflowId={desk.assignedWorkflowId} />
-                <button onClick={() => openWorkflow(desk.assignedWorkflowId)} className="mt-2 flex items-center justify-center gap-1 rounded-md bg-violet-600/20 px-2 py-1.5 text-[10px] text-violet-200">Open workflow <ExternalLink className="h-3 w-3" /></button>
-                <WalkOverButton assignedWorkflowId={desk.assignedWorkflowId} ownerName={desk.memberName} isSelf={self} />
+                <button type="button" onClick={() => { setSelectedHumanDeskId(desk.id); setSelectedAgentDeskId(null); setFloorView('office') }} className="mt-3 w-full rounded-md border border-violet-300/20 bg-violet-500/10 px-2 py-2 text-[10px] font-semibold text-violet-200 hover:bg-violet-500/20">Open office workstation</button>
               </article>
             })}
             {agentDesks.map(desk => (
@@ -562,7 +528,6 @@ export default function VirtualOfficePage() {
             {Object.values(cursors).map(cursor => <div key={cursor.userId} className="pointer-events-none absolute z-20 text-[10px] text-cyan-200 drop-shadow"
               style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%` }}><Circle className="mr-1 inline h-2 w-2 fill-cyan-400" />{cursor.displayName}</div>)}
           </div>}
-        <OfficeWorkflowBridge />
         <OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === 'arrange') { showDesk(deskId); return }; setSelectedAgentDeskId(null); setSelectedHumanDeskId(deskId); setFloorView('office') }} onSelectAgent={deskId => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(deskId); setFloorView('office') }} />
         <OfficeActivityFeed />
       </main>
