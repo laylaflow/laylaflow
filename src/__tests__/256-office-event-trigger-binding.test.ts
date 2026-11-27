@@ -43,4 +43,13 @@ describe('Virtual Office exact Event Trigger binding', () => {
     expect(runtime).toContain('}, 5_000)')
   })
 
+  it('rejects credential-like plaintext headers and CRLF after template resolution', () => {
+    const runtime = read('src/services/virtual-office-runtime.ts')
+    expect(runtime).toContain('normalizedHeaderName')
+    expect(runtime).toContain('client-secret|secret|password|token')
+    expect(runtime).toContain('HTTP_CREDENTIALS_UNSUPPORTED')
+    expect(runtime).toContain('HTTP header values must not contain line breaks')
+    expect(runtime).toContain('Resolved credential headers must not contain line breaks')
+  })
+
 })
