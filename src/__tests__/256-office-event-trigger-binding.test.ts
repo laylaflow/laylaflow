@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+
+const read = (path: string) => readFileSync(path, 'utf8')
+
+describe('Virtual Office exact Event Trigger binding', () => {
+  it('requires the selected node and validates its configured event name', () => {
+    const route = read('src/app/api/v1/virtual-office/events/route.ts')
+    expect(route).toContain("const eventNodeId = typeof record.eventNodeId === 'string'")
+    expect(route).toContain('workflowId, eventNodeId and eventName are required')
+    expect(route).toContain('node.id === eventNodeId && node.type === \'event_trigger\'')
+    expect(route).toContain("String(eventNode.config?.eventName || '').trim() !== eventName")
+    expect(route).toContain('_officeTrigger: { nodeId: eventNodeId }')
+  })
+
+  it('passes the selected event node from the studio instead of dispatching by name alone', () => {
+    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const dispatch = studio.slice(studio.indexOf('const dispatchEvent'), studio.indexOf('const onConnect'))
+    expect(dispatch).toContain('const eventNode = eventTriggerNodes.find(node => node.id === eventNodeId)')
+    expect(dispatch).toContain('eventNodeId: eventNode.id')
+    expect(dispatch).not.toContain('workflowId: workflow.id, eventName, payload')
+  })
+
+  it('fences runtime execution to the exact persisted event trigger node', () => {
+    const runtime = read('src/services/virtual-office-runtime.ts')
+    expect(runtime).toContain("triggerNodeId === node.id")
+    expect(runtime).toContain("row.trigger_type === 'event'")
+    expect(runtime).toContain("String(node.config.eventName || '').trim() === String(row.trigger_data.eventName || '').trim()")
+  })
+})
