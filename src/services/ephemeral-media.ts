@@ -22,7 +22,7 @@ export interface StagedEphemeralMedia {
 
 interface R2Config {
   endpoint: URL
-  publicBaseUrl: string
+  return { endpoint, publicBaseUrl: publicBase.toString().replace(/\/+$/, ''), bucket, accessKeyId, secretAccessKey }
   bucket: string
   accessKeyId: string
   secretAccessKey: string
@@ -64,7 +64,7 @@ function r2Config(): R2Config {
   if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) {
     throw new EphemeralMediaError('R2_BUCKET_NAME is invalid.', 'R2_MEDIA_CONFIG_INVALID')
   }
-  return { endpoint, publicBaseUrl: publicBase.toString().replace(/\\/+$/, ''), bucket, accessKeyId, secretAccessKey }
+  return { endpoint, publicBaseUrl: publicBase.toString().replace(/\/+$/, ''), bucket, accessKeyId, secretAccessKey }
 }
 
 function sha256Hex(value: Buffer | string): string {
@@ -72,7 +72,7 @@ function sha256Hex(value: Buffer | string): string {
 }
 
 function amzDateNow(): string {
-  return new Date().toISOString().replace(/[-:]|\\.\\d{3}/g, '')
+  return new Date().toISOString().replace(/[-:]|\.\d{3}/g, '')
 }
 
 function objectUrl(config: R2Config, key: string): URL {
@@ -162,7 +162,7 @@ function extensionForMime(mimeType: string): string {
 
 function normalizeMime(value: unknown, fallback: string): string {
   const mime = typeof value === 'string' ? value.split(';')[0].trim().toLowerCase() : fallback
-  if (!/^(image|video)\\/[a-z0-9.+-]+$/.test(mime)) {
+  if (!/^(image|video)\/[a-z0-9.+-]+$/.test(mime)) {
     throw new EphemeralMediaError('Only image and video files can be staged for social publishing.', 'R2_MEDIA_TYPE_UNSUPPORTED')
   }
   extensionForMime(mime)
@@ -185,7 +185,7 @@ function decodeBase64(value: string): Buffer {
   if (value.length > Math.ceil(MAX_EPHEMERAL_MEDIA_BYTES * 4 / 3) + 16) {
     throw new EphemeralMediaError('Media file exceeds the 100 MB temporary-hosting limit.', 'R2_MEDIA_TOO_LARGE')
   }
-  return ensureSize(Buffer.from(value.replace(/\\s/g, ''), 'base64'))
+  return ensureSize(Buffer.from(value.replace(/\s/g, ''), 'base64'))
 }
 
 async function collectStream(stream: AsyncIterable<unknown> | ReadableStream<Uint8Array>): Promise<Buffer> {
@@ -219,7 +219,7 @@ async function collectStream(stream: AsyncIterable<unknown> | ReadableStream<Uin
 async function prepareMedia(source: unknown, fieldName: string): Promise<PreparedMedia | null> {
   const fallbackMime = mimeFromField(fieldName)
   if (typeof source === 'string') {
-    const dataUrl = /^data:(image\\/[a-z0-9.+-]+|video\\/[a-z0-9.+-]+);base64,([a-z0-9+/=\\s]+)$/i.exec(source)
+    const dataUrl = /^data:(image\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(source)
     if (!dataUrl) {
       if (/base64/i.test(fieldName)) {
         const mimeType = normalizeMime(fallbackMime, fallbackMime)
