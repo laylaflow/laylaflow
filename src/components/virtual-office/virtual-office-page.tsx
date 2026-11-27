@@ -478,7 +478,7 @@ export default function VirtualOfficePage() {
                       <p className="mt-1 text-[9px] text-slate-500">Version {assigned.version} · {assigned.definition.nodes.length} nodes · {assigned.status}</p>
                       <button type="button" onClick={() => { setSelectedOfficeWorkflowId(assigned.id); setActiveArea('studio') }} className="mt-3 rounded-md border border-violet-300/20 px-2.5 py-1.5 text-[9px] font-semibold text-violet-100">Open assigned workflow</button>
                     </div> : <p className="text-[10px] text-amber-200">The assigned workflow is not in the current office inventory. Refresh the Office Floor to reload its assignment.</p>
-                  : <p className="rounded-lg border border-dashed border-white/10 p-4 text-[10px] text-slate-500">No Office workflow is assigned to this workstation yet.</p>}
+                  })() : <p className="rounded-lg border border-dashed border-white/10 p-4 text-[10px] text-slate-500">No Office workflow is assigned to this workstation yet.</p>}
                   <button type="button" onClick={() => setActiveArea('studio')} className="text-[10px] font-semibold text-violet-300">Browse Office workflows →</button>
                 </div>,
                 workflows: <div className="space-y-2">
