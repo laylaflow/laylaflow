@@ -593,24 +593,31 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
   const refresh = useCallback(async () => {
     setRefreshing(true)
     try {
-      const requests = [
-        api.get<{ items: OfficeRun[] }>('/api/v1/virtual-office/runs?limit=100'),
-        api.get<{ items: OfficeNotification[] }>('/api/v1/virtual-office/notifications?limit=100'),
-        api.get<{ events: OfficeActivityEvent[] }>('/api/v1/virtual-office/activity'),
-        ...(canManage ? [api.get<{ items: RuntimeApproval[] }>('/api/v1/virtual-office/runtime-approvals?limit=100')] : []),
-      ]
-      const results = await Promise.allSettled(requests)
+      const [runResult, notificationResult, eventResult, approvalResult] = await Promise.all([
+        Promise.allSettled([
+          api.get<{ items: OfficeRun[] }>('/api/v1/virtual-office/runs?limit=100'),
+          api.get<{ items: OfficeNotification[] }>('/api/v1/virtual-office/notifications?limit=100'),
+          api.get<{ events: OfficeActivityEvent[] }>('/api/v1/virtual-office/activity'),
+        ]),
+        canManage
+          ? api.get<{ items: RuntimeApproval[] }>('/api/v1/virtual-office/runtime-approvals?limit=100').then(
+              result => ({ status: 'fulfilled' as const, value: result }),
+              reason => ({ status: 'rejected' as const, reason }),
+            )
+          : Promise.resolve(null),
+      ])
       const nextErrors: string[] = []
-      if (results[0].status === 'fulfilled' && results[0].value.success && results[0].value.data) setRuns(results[0].value.data.items)
+      if (runResult[0].status === 'fulfilled' && runResult[0].value.success && runResult[0].value.data) setRuns(runResult[0].value.data.items)
       else nextErrors.push('execution history')
-      if (results[1].status === 'fulfilled' && results[1].value.success && results[1].value.data) setNotifications(results[1].value.data.items)
+      if (runResult[1].status === 'fulfilled' && runResult[1].value.success && runResult[1].value.data) setNotifications(runResult[1].value.data.items)
       else nextErrors.push('notifications')
-      if (results[2].status === 'fulfilled' && results[2].value.success && results[2].value.data) setEvents(results[2].value.data.events)
+      if (runResult[2].status === 'fulfilled' && runResult[2].value.success && runResult[2].value.data) setEvents(runResult[2].value.data.events)
       else nextErrors.push('agent activity')
-      if (canManage) {
-        const approvalsResult = results[3]
-        if (approvalsResult?.status === 'fulfilled' && approvalsResult.value.success && approvalsResult.value.data) setApprovals(approvalsResult.value.data.items)
-        else nextErrors.push('workflow approvals')
+      if (canManage && approvalResult?.status === 'fulfilled' && approvalResult.value.success && approvalResult.value.data) {
+        setApprovals(approvalResult.value.data.items)
+      } else if (canManage) {
+        setApprovals([])
+        nextErrors.push('workflow approvals')
       } else {
         setApprovals([])
       }
