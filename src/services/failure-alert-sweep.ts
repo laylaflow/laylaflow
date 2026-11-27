@@ -36,7 +36,7 @@ const FAILURE_LOOKBACK_MS = 24 * 60 * 60 * 1000 // recover alerts missed during 
 const FAILURE_STATUSES = ['failed', 'timeout']
 const RESEND_URL = 'https://api.resend.com/emails'
 const alertingExecutionIds = new Set<string>()
-const SAFE_EMAIL = /^[^\\s<>\"',;\\\\\\u0000-\\u001F]{1,64}@[\\^\\s<>\"',;\\\\\\u0000-\\u001F]{1,255}$/
+const SAFE_EMAIL = /^[^\s<>"',;\\\u0000-\u001F]{1,64}@[^\s<>"',;\\\u0000-\u001F]{1,255}$/
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null
 
@@ -118,7 +118,7 @@ export async function sweepFailedExecutions(executionId?: string): Promise<numbe
         : {}
       const failedStep = definition.nodes?.find(node => node.id === failedStepId)
       const failedStepName = String(failedStep?.data?.label || failedStepId || 'Unknown step')
-      const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\\/+$/, '')
+      const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '')
       const resumeUrl = appUrl
         ? `${appUrl}/workspaces/${encodeURIComponent(String(exec.project_id))}/runs/${encodeURIComponent(execId)}${failedStepId ? `?focusStep=${encodeURIComponent(failedStepId)}` : ''}`
         : ''
@@ -216,7 +216,7 @@ export function buildFailureAlertEmail(params: {
     '',
     'Previous steps were saved. Fix the issue and resume without duplicate actions:',
     params.resumeUrl,
-  ].join('\\n')
+  ].join('\n')
   const html = `<p>Workflow "<strong>${escapeHtml(params.workflowName)}</strong>" failed on step "<strong>${escapeHtml(params.failedStepName)}</strong>".</p><p>Error: ${escapeHtml(params.errorMessage)}</p><p>Previous steps were saved. Fix the issue and resume without duplicate actions:</p><p><a href="${escapeHtml(params.resumeUrl)}">Continue from failed step</a></p>`
   return { to: params.to, subject, text, html }
 }
@@ -224,7 +224,7 @@ export function buildFailureAlertEmail(params: {
 async function sendFailureEmail(email: FailureAlertEmail): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.NOTIFICATION_FROM_EMAIL
-  if (!apiKey || !from || !email.resumeUrl) return false
+  if (!apiKey || !from || !email.to) return false
   try {
     const response = await fetch(RESEND_URL, {
       method: 'POST',
@@ -309,5 +309,6 @@ export function formatAlertMessage(params: {
     `*Error:* ${params.errorMessage}`,
     `*Time:* ${time}`,
     `*Execution ID:* \`${params.executionId}\``,
+    ...(params.resumeUrl ? [`*Continue from failed step:* ${params.resumeUrl}`] : []),
   ].join('\n')
 }
