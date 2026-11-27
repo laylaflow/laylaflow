@@ -5,6 +5,17 @@ import { UnsafeUrlError } from '@/lib/url-safety'
 import { requeue, createWorker, getJobStatus } from '@/services/queue-manager'
 import logger from '@/lib/logger'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
+import { createAgentRun, type LLMConfig, type ReActResult } from '@/services/agent-service'
+import { getOfficeAgentRole, buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE } from '@/services/office-agent-roles'
+import { buildAgentKnowledgeContext } from '@/services/office-agent-knowledge'
+import { loadStoredProviderKeys } from '@/services/ai-fallback-credentials'
+import { normalizeAiModelId } from '@/services/ai-models'
+import { checkAiModelTask } from '@/services/ai-model-catalog'
+import { gateAiModel, assertModelStillAllowed } from '@/services/ai-model-gate'
+import { reserveAiRunBudget, finalizeAiRunBudget, markAiRunProviderOutcomeUnknown } from '@/services/ai-budget'
+import { startAgentRunAudit, finishAgentRunAudit, assertAgentRunActive } from '@/services/agent-run-audit'
+import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
+import { providerErrorCode } from '@/services/llm-provider-error'
 
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
@@ -214,6 +225,184 @@ function conditionResult(config: Record<string, unknown>, context: Record<string
     case 'less_than': return Number(actual) < Number(expected)
     case 'equals':
     default: return actual === expected
+  }
+}
+
+async function executeOfficeAgentNode(
+  config: Record<string, unknown>,
+  context: Record<string, unknown>,
+  input: { orgId: string; runId: string; createdBy: string | null; signal: AbortSignal },
+): Promise<Record<string, unknown>> {
+  const roleId = typeof config.roleId === 'string' ? config.roleId.trim() : ''
+  if (!roleId || roleId.length > 200) throw new OfficeRuntimeError('OFFICE_AGENT_ROLE_REQUIRED', 'Choose an Office Agent role for this node')
+  const role = await getOfficeAgentRole(roleId, input.orgId)
+  if (!role || role.status !== 'active') throw new OfficeRuntimeError('OFFICE_AGENT_ROLE_UNAVAILABLE', 'The selected Office Agent role is missing or disabled')
+
+  const taskValue = config.task ?? config.prompt
+  const task = typeof taskValue === 'string' ? String(interpolate(taskValue, context)).trim() : ''
+  if (!task || task.length > 100_000) throw new OfficeRuntimeError('OFFICE_AGENT_TASK_INVALID', 'AI Employee task must contain 1–100,000 characters')
+
+  const preferredProvider = typeof config.provider === 'string' ? config.provider.trim().toLowerCase() : ''
+  if (preferredProvider && !['openai', 'anthropic'].includes(preferredProvider)) {
+    throw new OfficeRuntimeError('OFFICE_AGENT_PROVIDER_UNSUPPORTED', 'Office Agents currently support OpenAI and Anthropic')
+  }
+  const keys = await loadStoredProviderKeys(input.orgId)
+  const provider = preferredProvider || (keys.has('openai') ? 'openai' : keys.has('anthropic') ? 'anthropic' : '')
+  const apiKey = provider ? keys.get(provider) : undefined
+  if (!provider || !apiKey) throw new OfficeRuntimeError('OFFICE_AGENT_PROVIDER_CREDENTIAL_MISSING', 'Connect one unique OpenAI or Anthropic API key in LaylaFlow Credentials before running this AI Employee')
+
+  const model = normalizeAiModelId(provider, typeof config.model === 'string' && config.model.trim()
+    ? config.model.trim()
+    : provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-4o-mini')
+  const temperature = config.temperature === undefined ? 0.7 : Number(config.temperature)
+  const maxTokens = config.maxTokens === undefined ? 2048 : Number(config.maxTokens)
+  const maxIterations = config.maxIterations === undefined ? 6 : Number(config.maxIterations)
+  if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) throw new OfficeRuntimeError('OFFICE_AGENT_CONFIG_INVALID', 'AI Employee temperature must be between 0 and 2')
+  if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 16384) throw new OfficeRuntimeError('OFFICE_AGENT_CONFIG_INVALID', 'AI Employee maxTokens must be between 1 and 16,384')
+  if (!Number.isInteger(maxIterations) || maxIterations < 1 || maxIterations > 20) throw new OfficeRuntimeError('OFFICE_AGENT_CONFIG_INVALID', 'AI Employee maxIterations must be between 1 and 20')
+
+  const keysForKnowledge = keys.get('openai')
+  const knowledge = await buildAgentKnowledgeContext({
+    orgId: input.orgId,
+    knowledgeBaseIds: role.knowledgeBaseIds,
+    task,
+    openaiKey: keysForKnowledge,
+  })
+  const { data: organization, error: organizationError } = await supabaseAdmin.from('organizations')
+    .select('name').eq('id', input.orgId).maybeSingle()
+  if (organizationError) throw new OfficeRuntimeError('OFFICE_AGENT_ORGANIZATION_UNAVAILABLE', 'Could not load the organization for this AI Employee', true)
+  const systemPrompt = buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
+    agentName: role.name,
+    agentRole: role.roleType.replace(/_/g, ' '),
+    workspaceName: String(organization?.name || 'your workspace'),
+    injectedKbContext: knowledge.context,
+    toolPermissions: role.toolPermissions,
+  })
+
+  const estimatedInputTokens = Math.max(1, Math.ceil((systemPrompt.length + task.length + 512) / 3))
+  const taskGate = checkAiModelTask({ provider, model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokens })
+  if (!taskGate.ok) throw new OfficeRuntimeError(taskGate.code, taskGate.message)
+  const modelGate = await gateAiModel({ orgId: input.orgId, provider, model, estimatedInputTokens, maxOutputTokens: maxTokens, task: 'agent' })
+  if (!modelGate.ok) throw new OfficeRuntimeError(modelGate.code, modelGate.message, modelGate.status === 503)
+
+  const actorCandidates = [...new Set([input.createdBy, role.createdBy].filter((id): id is string => typeof id === 'string' && id.length > 0))]
+  let actor: { user_id: string; role: string } | null = null
+  if (actorCandidates.length > 0) {
+    const { data, error } = await supabaseAdmin.from('organization_members')
+      .select('user_id,role').eq('org_id', input.orgId).eq('status', 'active')
+      .in('user_id', actorCandidates).in('role', ['owner', 'admin']).limit(1)
+    if (error) throw new OfficeRuntimeError('OFFICE_AGENT_ACTOR_UNAVAILABLE', 'Could not verify an authorized Office Agent operator', true)
+    actor = (data?.[0] as { user_id: string; role: string } | undefined) ?? null
+  }
+  if (!actor) {
+    const { data, error } = await supabaseAdmin.from('organization_members')
+      .select('user_id,role').eq('org_id', input.orgId).eq('status', 'active')
+      .in('role', ['owner', 'admin']).order('created_at', { ascending: true }).limit(1)
+    if (error) throw new OfficeRuntimeError('OFFICE_AGENT_ACTOR_UNAVAILABLE', 'Could not verify an authorized Office Agent operator', true)
+    actor = (data?.[0] as { user_id: string; role: string } | undefined) ?? null
+  }
+  if (!actor?.user_id) throw new OfficeRuntimeError('OFFICE_AGENT_ACTOR_UNAVAILABLE', 'An active office owner or administrator is required to run AI Employees')
+
+  const agentRunId = crypto.randomUUID()
+  const requestedBudget = Math.min(327_680, Math.max(1, maxIterations * (estimatedInputTokens + maxTokens)))
+  const trace = createTraceRecorder()
+  let reservationMade = false
+  let usage: ReActResult['totalTokens'] | undefined
+  let auditStarted = false
+  try {
+    await startAgentRunAudit({
+      runId: agentRunId, orgId: input.orgId, userId: actor.user_id,
+      provider: provider as 'openai' | 'anthropic', model, enabledToolCount: 0,
+    })
+    auditStarted = true
+    const reservation = await reserveAiRunBudget(input.orgId, agentRunId, requestedBudget, {
+      operation: 'virtual_office_agent', provider, model,
+    })
+    if (!reservation.allowed) {
+      throw new OfficeRuntimeError('OFFICE_AGENT_BUDGET_EXCEEDED', reservation.message || 'The organization AI usage budget is exhausted')
+    }
+    reservationMade = true
+    const llmConfig: LLMConfig = {
+      provider: provider as LLMConfig['provider'], model, apiKey, temperature, maxTokens,
+    }
+    const deadlineAt = Date.now() + 5 * 60_000
+    const result = await createAgentRun({
+      config: llmConfig,
+      systemPrompt,
+      userMessage: task,
+      maxIterations,
+      context,
+      signal: input.signal,
+      deadlineAt,
+      tokenCeiling: requestedBudget + 256,
+      usageSink: nextUsage => { usage = nextUsage },
+      onStep: trace.onStep,
+      beforeProviderCall: async () => {
+        if (input.signal.aborted) throw Object.assign(new Error('Office run cancelled'), { code: 'AGENT_CANCELLED' })
+        await assertAgentRunActive({ runId: agentRunId, orgId: input.orgId, userId: actor!.user_id })
+        await assertModelStillAllowed({ orgId: input.orgId, provider, model, estimatedInputTokens, maxOutputTokens: maxTokens, task: 'agent' })
+      },
+    })
+    const auditCommitted = await finishAgentRunAudit({
+      runId: agentRunId, orgId: input.orgId, userId: actor.user_id, status: 'completed',
+      toolCount: result.iterations.filter(iteration => Boolean(iteration.action)).length,
+      promptTokens: result.totalTokens.promptTokens,
+      completionTokens: result.totalTokens.completionTokens,
+      totalTokens: result.totalTokens.totalTokens,
+      cacheReadInputTokens: result.totalTokens.cacheReadInputTokens,
+      cacheWrite5mInputTokens: result.totalTokens.cacheWrite5mInputTokens,
+      cacheWrite1hInputTokens: result.totalTokens.cacheWrite1hInputTokens,
+      cacheWrite30mInputTokens: result.totalTokens.cacheWrite30mInputTokens,
+      cacheWrite12hInputTokens: result.totalTokens.cacheWrite12hInputTokens,
+      usageReported: result.totalTokens.usageReported,
+      providerRequestIds: result.totalTokens.providerRequestIds,
+      pricingRegion: result.totalTokens.pricingRegion,
+      pricingTier: result.totalTokens.pricingTier,
+      pricingRateType: result.totalTokens.pricingRateType,
+      allowServerPricingScopeFallback: false,
+      budgetReserved: true,
+      trace: trace.build({ stopReason: 'answered', usageReported: result.totalTokens.usageReported }),
+    })
+    if (!auditCommitted) throw new OfficeRuntimeError('OFFICE_AGENT_AUDIT_FENCED', 'AI Employee result could not be committed')
+    return {
+      runId: agentRunId,
+      roleId: role.id,
+      roleName: role.name,
+      provider,
+      model,
+      finalAnswer: result.finalAnswer,
+      totalTokens: result.totalTokens.totalTokens,
+      actions: result.iterations.filter(iteration => Boolean(iteration.action)).length,
+      knowledgePassages: knowledge.used,
+    }
+  } catch (error) {
+    const code = providerErrorCode(error)
+    if (code === 'PROVIDER_OUTCOME_UNKNOWN') {
+      await markAiRunProviderOutcomeUnknown(input.orgId, agentRunId).catch(markError => {
+        logger.error({ error: markError, agentRunId }, 'Office Agent unknown provider outcome could not be recorded')
+      })
+    }
+    if (auditStarted) {
+      await finishAgentRunAudit({
+        runId: agentRunId, orgId: input.orgId, userId: actor.user_id, status: 'failed',
+        errorCode: error instanceof OfficeRuntimeError ? error.code : code,
+        budgetReserved: reservationMade && code !== 'PROVIDER_OUTCOME_UNKNOWN',
+        ...(reservationMade && usage ? {
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          totalTokens: usage.totalTokens,
+          usageReported: usage.usageReported,
+          providerRequestIds: usage.providerRequestIds,
+          pricingRegion: usage.pricingRegion,
+          pricingTier: usage.pricingTier,
+          pricingRateType: usage.pricingRateType,
+        } : {}),
+        trace: trace.build({ stopReason: stopReasonFor(error) }),
+      }).catch(auditError => logger.error({ error: auditError, agentRunId }, 'Office Agent failed-run audit could not be finalized'))
+    }
+    if (error instanceof OfficeRuntimeError) throw error
+    if (code === 'PROVIDER_OUTCOME_UNKNOWN') throw new OfficeRuntimeError('OFFICE_AGENT_OUTCOME_UNKNOWN', 'AI provider outcome is unknown. Check provider usage before retrying this office run.')
+    throw new OfficeRuntimeError('OFFICE_AGENT_EXECUTION_FAILED', 'AI Employee execution failed')
   }
 }
 
@@ -542,7 +731,11 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         await fencedUpdate({ status: 'waiting_approval', current_node_id: node.id, lease_token: null, lease_expires_at: null })
         return
       } else if (node.type === 'ai_agent') {
-        throw new OfficeRuntimeError('OFFICE_AGENT_NODE_REQUIRES_ROLE', 'AI Agent nodes require an assigned Office Agent role; configure the role before running this workflow')
+        result = await executeOfficeAgentNode(resolvedConfig, {
+          trigger: row.trigger_data,
+          input,
+          nodes: nodeOutputs,
+        }, { orgId, runId, createdBy: row.created_by, signal: controller.signal })
       } else {
         throw new OfficeRuntimeError('OFFICE_NODE_UNSUPPORTED', `Node type ${node.type} is not supported by the office runtime`)
       }
