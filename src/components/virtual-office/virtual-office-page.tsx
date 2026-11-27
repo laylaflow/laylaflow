@@ -93,6 +93,18 @@ export default function VirtualOfficePage() {
   const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
   const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
+
+  // A remote delete or a completed agent disappearing from the office must
+  // not leave a dead inspector selection that can unexpectedly reopen later.
+  useEffect(() => {
+    if (selectedHumanDeskId && !desks.some(desk => desk.id === selectedHumanDeskId)) {
+      setSelectedHumanDeskId(null)
+    }
+    if (selectedAgentDeskId && !agentDesks.some(desk => desk.id === selectedAgentDeskId)) {
+      setSelectedAgentDeskId(null)
+    }
+  }, [desks, agentDesks, selectedHumanDeskId, selectedAgentDeskId])
+
   const [agentOrchestration, setAgentOrchestration] = useState<AgentOrchestrationSummary[]>([])
   const [agentOrchestrationLoading, setAgentOrchestrationLoading] = useState(false)
   const [agentOrchestrationError, setAgentOrchestrationError] = useState<string | null>(null)
