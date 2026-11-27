@@ -367,7 +367,7 @@ export default function VirtualOfficePage() {
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           floorView === 'office' ? <div className={(selectedAgentDesk || selectedHumanDesk) ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : 'block'}>
-            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
+            <OfficeIsometricFloor desks={desks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={agentDesks} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
             {selectedHumanDesk && <aside data-testid="office-human-inspector" className="rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="text-[9px] font-semibold uppercase tracking-[.18em] text-cyan-300">Team workstation</p><h3 className="mt-1 text-base font-semibold text-white">{selectedHumanDesk.memberName}</h3><p className="mt-1 text-[10px] text-slate-400">{selectedHumanDesk.role}</p></div>
