@@ -8,7 +8,7 @@ import { safeSingle } from '@/lib/safe-single'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import {
   isMetaOAuthKey, exchangeForLongLivedToken, fetchMetaPages, pagesForIntegration,
-  pageCredentialData, pageConnectionName, MetaOAuthError,
+  pageCredentialData, pageConnectionName, subscribePageToLeadgen, MetaOAuthError,
 } from '@/services/meta-oauth'
 import { oauthStateCookieOptions, oauthStateMatchesCookie, OAUTH_STATE_COOKIE } from '@/lib/oauth-state-cookie'
 
@@ -126,9 +126,21 @@ export async function GET(request: NextRequest) {
         }
         if (!firstId) firstId = id
       }
-      logger.info({ integration: integrationKey, projectId, pages: pages.length }, 'Saved Facebook Page connections')
+      // Lead Ads: have Facebook notify us of each Page's new leads. A failure does not undo the
+      // connection (scheduled polling still delivers leads) but is reported so it can be fixed.
+      let subscriptionFailures = 0
+      if (integrationKey === 'facebook_lead_ads') {
+        for (const page of pages) {
+          const reason = await subscribePageToLeadgen(page)
+          if (reason) {
+            subscriptionFailures += 1
+            logger.warn({ pageId: page.id, reason }, 'Could not subscribe Page to Lead Ads notifications')
+          }
+        }
+      }
+      logger.info({ integration: integrationKey, projectId, pages: pages.length, subscriptionFailures }, 'Saved Facebook Page connections')
       return clearStateCookie(NextResponse.redirect(
-        `${appBase(url)}/app?oauth=success&integration=${integrationKey}&credential_id=${firstId}&connections=${pages.length}`,
+        `${appBase(url)}/app?oauth=success&integration=${integrationKey}&credential_id=${firstId}&connections=${pages.length}${subscriptionFailures ? `&subscription_failed=${subscriptionFailures}` : ''}`,
       ))
     }
 

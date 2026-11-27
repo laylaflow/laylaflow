@@ -142,6 +142,7 @@ function ConnectResume() {
           await useAppStore.getState().saveWorkflow()
           after.setSelectedNode(pending.nodeId)
           toast.success('Connected. The step now uses your new connection.')
+          if (q.get('subscription_failed')) toast.warning('Lead notifications are not switched on yet', { description: 'Facebook did not accept the lead subscription for some Pages. Leads will still arrive on the regular check; reconnect to retry.' })
         } else if (outcome === 'error') {
           toast.error('The connection was not completed', { description: q.get('message') ?? 'Try connecting again from the step.' })
         } else {

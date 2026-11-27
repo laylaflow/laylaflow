@@ -162,3 +162,23 @@ export function pageConnectionName(key: MetaOAuthKey, page: MetaPage): string {
     ? `Instagram: @${page.instagramUsername}`
     : `${NAMES[key]}: ${page.name}`
 }
+
+/**
+ * Ask Facebook to send this Page's new-lead notifications to the app's webhook. Needs the Page
+ * token's `pages_manage_metadata` permission. Returns null on success or a short reason.
+ */
+export async function subscribePageToLeadgen(page: MetaPage, fetcher: Fetcher = fetchWithoutRedirects): Promise<string | null> {
+  try {
+    const response = await fetcher(`${GRAPH}/${encodeURIComponent(page.id)}/subscribed_apps`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Bearer ${page.accessToken}` },
+      body: new URLSearchParams({ subscribed_fields: 'leadgen' }).toString(),
+      signal: AbortSignal.timeout(20_000),
+    })
+    const body = await readBoundedJson<Record<string, unknown>>(response).catch(() => ({} as Record<string, unknown>))
+    if (!response.ok) return graphMessage(body, response.status)
+    return body.success === true ? null : 'Facebook did not confirm the subscription'
+  } catch (error) {
+    return error instanceof Error ? error.message.slice(0, 200) : 'Subscription request failed'
+  }
+}
