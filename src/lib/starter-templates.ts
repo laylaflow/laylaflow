@@ -610,15 +610,17 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     definition: {
       nodes: [
         n('manual', 'manual_trigger', 0, 100, { label: 'Paste YouTube URL' }),
-        n('ai', 'ai_agent', 250, 100, { label: 'Repurpose for 3 channels', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a content repurposer. Read the YouTube video title and URL and generate three outputs:\n1. A LinkedIn post (professional, 150 words, one hook + three takeaways + CTA)\n2. An X thread (5 tweets, each under 280 chars, first tweet is the hook)\n3. A blog outline (title + 5 H2 headings + 1-sentence summary each)\n\nReply with ONLY JSON: {"linkedin": string, "x_thread": string, "blog_outline": string}', userMessage: 'YouTube video:\nTitle: {{ manual.trigger.video_title }}\nURL: {{ manual.trigger.video_url }}\nDuration: {{ manual.trigger.duration }}', maxTokens: 800, temperature: 0.5, credentialId: '' }),
+        n('voice', 'rag_query', 250, 100, { label: 'Retrieve brand voice examples', query: 'Brand style guide and top five example social posts. Match tone, sentence length, and formatting.', tags: ['brand-voice'], topK: 5, minScore: 0.25 }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Repurpose for 3 channels', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You are a content repurposer. Match the real brand voice examples supplied in the user message. Avoid clichés and buzzwords such as delve, game-changer, unlock, or skyrocket. Use at most 2 relevant hashtags at the end of each social variant. Read the YouTube video title and URL and generate three outputs:\n1. A LinkedIn post (professional, 150 words, one hook + three takeaways + CTA)\n2. An X thread (5 tweets, each under 280 chars, first tweet is the hook)\n3. A blog outline (title + 5 H2 headings + 1-sentence summary each)\n\nReply with ONLY JSON: {"linkedin": string, "x_thread": string, "blog_outline": string}', userMessage: 'Brand voice examples retrieved from the brand-voice Knowledge Base tag:\n{{ voice.answer }}\n\nYouTube video:\nTitle: {{ manual.trigger.video_title }}\nURL: {{ manual.trigger.video_url }}\nDuration: {{ manual.trigger.duration }}', maxTokens: 800, temperature: 0.5, credentialId: '' }),
         n('parse', 'mapper', 500, 100, { label: 'Read content', input: aiJson('ai'), mapping: '{"linkedin": "linkedin", "x_thread": "x_thread", "blog_outline": "blog_outline"}' }),
         n('approval', 'human_approval', 750, 100, { label: 'Approve content', message: 'Review the repurposed content for:\n\nYouTube: {{ manual.trigger.video_title }}\n\nLinkedIn post:\n{{ parse.result.linkedin }}\n\nX thread:\n{{ parse.result.x_thread }}\n\nBlog outline:\n{{ parse.result.blog_outline }}', expiresInMinutes: 1440 }),
         n('email', 'gmail_send', 1000, 100, { label: 'Email drafts to self', to: '', subject: 'Repurposed content: {{ manual.trigger.video_title }}', body: 'LinkedIn post:\n{{ parse.result.linkedin }}\n\n---\n\nX thread:\n{{ parse.result.x_thread }}\n\n---\n\nBlog outline:\n{{ parse.result.blog_outline }}', credentialId: '' }),
         n('slack', 'slack_message', 1000, 250, { label: 'Notify team in Slack', channel: '#content', text: 'New repurposed content from "{{ manual.trigger.video_title }}" — check your email for the drafts.', credentialId: '' }),
       ],
       edges: [
-        e('e1', 'manual', 'ai'),
-        e('e2', 'ai', 'parse'),
+        e('e1', 'manual', 'voice'),
+        e('e2', 'voice', 'ai'),
+        e('e3', 'ai', 'parse'),
         e('e3', 'parse', 'approval'),
         e('e4', 'approval', 'email'),
         e('e5', 'approval', 'slack'),
