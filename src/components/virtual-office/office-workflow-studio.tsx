@@ -41,6 +41,7 @@ type OfficeRunDetail = { run: OfficeRun; steps: OfficeRunStep[] }
 type OfficeAgentRole = { id: string; name: string; roleType: string; status: string }
 type OfficeCredential = { id: string; project_id: string; integration_id: string; name: string; auth_type: string; is_valid: boolean }
 type OfficeProject = { id: string; name: string }
+type OfficeMember = { userId: string | null; email: string; displayName: string; role: string; status: string }
 
 type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown> }
 type FlowNode = Node<FlowData, 'officeStep'>
@@ -221,6 +222,8 @@ export function OfficeWorkflowStudio({
   const [officeCredentialsError, setOfficeCredentialsError] = useState<string | null>(null)
   const [officeProjects, setOfficeProjects] = useState<OfficeProject[]>([])
   const [officeProjectsError, setOfficeProjectsError] = useState<string | null>(null)
+  const [officeMembers, setOfficeMembers] = useState<OfficeMember[]>([])
+  const [officeMembersError, setOfficeMembersError] = useState<string | null>(null)
   const [agentRoles, setAgentRoles] = useState<OfficeAgentRole[]>([])
   const [agentRolesError, setAgentRolesError] = useState<string | null>(null)
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
@@ -335,6 +338,19 @@ export function OfficeWorkflowStudio({
       setOfficeProjectsError(null)
     }).catch(error => {
       if (active) setOfficeProjectsError(error instanceof Error ? error.message : 'Could not load projects')
+    })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void api.get<{ data: OfficeMember[] }>('/api/v1/organizations/members?pageSize=100').then(result => {
+      if (!active) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No organization members returned' : result.error)
+      setOfficeMembers((result.data.data || []).filter(member => member.userId && member.status === 'active'))
+      setOfficeMembersError(null)
+    }).catch(error => {
+      if (active) setOfficeMembersError(error instanceof Error ? error.message : 'Could not load organization members')
     })
     return () => { active = false }
   }, [])
@@ -485,6 +501,14 @@ export function OfficeWorkflowStudio({
       data: { label: selected.label, officeType: selected.type, config: defaultConfig(selected.type) },
     }])
     setSelectedNodeId(id)
+  }
+
+  const updateSelectedConfig = (patch: Record<string, unknown>) => {
+    if (!selectedNode) return
+    const nextConfig = { ...selectedNode.data.config, ...patch }
+    setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, config: nextConfig } } : node))
+    setConfigText(JSON.stringify(nextConfig, null, 2))
+    setConfigError(null)
   }
 
   const applyConfig = () => {
@@ -656,7 +680,7 @@ export function OfficeWorkflowStudio({
                 <label className="block text-[9px] text-slate-400">Node label</label>
                 <input value={selectedNode.data.label} readOnly={!canManage} onChange={event => setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} maxLength={120} className="w-full rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/>
                 <p className="text-[9px] text-slate-500">{selectedNode.data.officeType.replaceAll('_',' ')} · {selectedNode.id}</p>
-                {selectedNode.data.officeType === 'http_request' && <div className="space-y-1">
+                {(selectedNode.data.officeType === 'http_request' || selectedNode.data.officeType === 'email') && <div className="space-y-1">
                   <label htmlFor="office-http-credential" className="block pt-1 text-[9px] text-slate-400">Saved API credential</label>
                   <select id="office-http-credential" disabled={!canManage} value={typeof selectedNode.data.config.credentialId === 'string' ? selectedNode.data.config.credentialId : ''} onChange={event => {
                     const credential = officeCredentials.find(item => item.id === event.target.value)
@@ -674,7 +698,7 @@ export function OfficeWorkflowStudio({
                   {officeCredentialsError && <p role="status" className="text-[9px] text-rose-300">{officeCredentialsError}</p>}
                   <p className="text-[9px] text-slate-500">Credential secrets are resolved by the worker from the encrypted vault and are never stored in this workflow.</p>
                 </div>}
-                {selectedNode.data.officeType === 'ai_agent' && <div className="space-y-2 rounded-lg border border-violet-300/10 bg-violet-300/[.03] p-2">
+                {['ai_agent', 'ai_assistant', 'classifier'].includes(selectedNode.data.officeType) && <div className="space-y-2 rounded-lg border border-violet-300/10 bg-violet-300/[.03] p-2">
                   <label htmlFor="office-agent-role" className="block pt-1 text-[9px] text-slate-400">Office Agent role</label>
                   <select id="office-agent-role" disabled={!canManage} value={typeof selectedNode.data.config.roleId === 'string' ? selectedNode.data.config.roleId : ''} onChange={event => {
                     const nextConfig = { ...selectedNode.data.config, roleId: event.target.value }
@@ -715,6 +739,30 @@ export function OfficeWorkflowStudio({
                   </div>}
                   {officeCredentialsError && <p role="status" className="text-[9px] text-rose-300">{officeCredentialsError}</p>}
                   <p className="text-[9px] text-slate-500">Tools are role-scoped: autonomous read operations only; writes are submitted as proposals for approval, never executed directly.</p>
+                </div>}
+                {selectedNode.data.officeType === 'http_request' && <div className="space-y-2 rounded-lg border border-cyan-300/10 bg-cyan-300/[.03] p-2">
+                  <label className="block text-[9px] text-slate-400">HTTP method<select value={String(selectedNode.data.config.method || 'GET')} disabled={!canManage} onChange={event => updateSelectedConfig({ method: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">{['GET','POST','PUT','PATCH','DELETE'].map(method => <option key={method} value={method}>{method}</option>)}</select></label>
+                  <label className="block text-[9px] text-slate-400">Destination URL<input value={String(selectedNode.data.config.url || '')} disabled={!canManage} maxLength={2048} onChange={event => updateSelectedConfig({ url: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">Timeout (milliseconds)<input type="number" min={1000} max={30000} step={500} value={Number(selectedNode.data.config.timeoutMs || 15000)} disabled={!canManage} onChange={event => updateSelectedConfig({ timeoutMs: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                </div>}
+                {selectedNode.data.officeType === 'email' && <div className="space-y-2 rounded-lg border border-cyan-300/10 bg-cyan-300/[.03] p-2">
+                  <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-cyan-200">Email delivery</p>
+                  <label className="block text-[9px] text-slate-400">Provider<select value={String(selectedNode.data.config.provider || 'resend')} disabled={!canManage} onChange={event => updateSelectedConfig({ provider: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="resend">Resend</option><option value="sendgrid">SendGrid</option><option value="postmark">Postmark</option></select></label>
+                  <label className="block text-[9px] text-slate-400">Project<select value={String(selectedNode.data.config.projectId || '')} disabled={!canManage} onChange={event => { const project = officeProjects.find(item => item.id === event.target.value); updateSelectedConfig({ projectId: project?.id || '', credentialId: '' }) }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Select a project</option>{officeProjects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+                  {selectedNode.data.config.projectId && <label className="block text-[9px] text-slate-400">Provider credential<select value={String(selectedNode.data.config.credentialId || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ credentialId: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Choose saved credential</option>{officeCredentials.filter(credential => credential.project_id === selectedNode.data.config.projectId).map(credential => <option key={credential.id} value={credential.id}>{credential.name} · {credential.auth_type}</option>)}</select></label>}
+                  <label className="block text-[9px] text-slate-400">From address<input type="email" value={String(selectedNode.data.config.from || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ from: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">To address(es)<input value={String(selectedNode.data.config.to || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ to: event.target.value })} placeholder="customer@example.com" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">Subject<input maxLength={200} value={String(selectedNode.data.config.subject || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ subject: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">Text body<textarea rows={4} maxLength={20000} value={String(selectedNode.data.config.text || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ text: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">HTML body (optional)<textarea rows={3} maxLength={50000} value={String(selectedNode.data.config.html || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ html: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/></label>
+                  <p className="text-[8px] text-slate-500">Delivery uses the selected encrypted credential. A timeout after the provider accepts the message is marked outcome-unknown and is not automatically replayed.</p>
+                </div>}
+                {selectedNode.data.officeType === 'assignment' && <div className="space-y-2 rounded-lg border border-orange-300/10 bg-orange-300/[.03] p-2">
+                  <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-orange-200">Assign to a person</p>
+                  <label className="block text-[9px] text-slate-400">Organization member<select value={String(selectedNode.data.config.assignedToUserId || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ assignedToUserId: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Choose an active member</option>{officeMembers.map(member => <option key={member.userId} value={member.userId || ''}>{member.displayName} · {member.role}</option>)}</select></label>
+                  {officeMembersError && <p role="status" className="text-[9px] text-rose-300">{officeMembersError}</p>}
+                  <label className="block text-[9px] text-slate-400">Task title<input maxLength={200} value={String(selectedNode.data.config.title || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ title: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">Task details<textarea rows={4} maxLength={8000} value={String(selectedNode.data.config.description || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ description: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/></label>
                 </div>}
                 <label className="block pt-1 text-[9px] text-slate-400">Configuration (JSON)</label>
                 <textarea rows={10} value={configText} readOnly={!canManage} onChange={event => setConfigText(event.target.value)} spellCheck={false} className="w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-[10px] text-slate-200"/>
