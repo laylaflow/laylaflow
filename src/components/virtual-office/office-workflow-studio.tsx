@@ -159,7 +159,7 @@ function defaultConfig(type: OfficeNodeType): Record<string, unknown> {
     case 'notification': return { message: 'Office task completed' }
     case 'email': return { provider: 'resend', projectId: '', credentialId: '', from: '', to: '{{ trigger.email }}', subject: 'Your enquiry', text: '{{ trigger.message }}' }
     case 'output': return { value: '{{ trigger }}' }
-    case 'report': return { title: 'Office report', format: 'markdown', body: '## Summary\\n\\n{{ trigger.summary }}' }
+    case 'report': return { title: 'Office report', format: 'markdown', body: '## Summary\n\n{{ trigger.summary }}' }
     case 'external_api_response': return { status: 200, body: '{{ nodes.http_request }}', headers: { 'content-type': 'application/json' } }
     default: return {}
   }
