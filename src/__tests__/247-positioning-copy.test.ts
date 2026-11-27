@@ -10,15 +10,16 @@ describe('landing and pricing copy', () => {
     expect(read('src/app/pricing/page.tsx')).toContain(`${GRACE_DAYS} day grace period`)
   })
   test('the landing example is a real starter template with an approval step', () => {
-    const t = STARTER_TEMPLATES.find(x => x.name === 'Webhook → Slack alert')
+    const t = STARTER_TEMPLATES.find(x => x.name === 'Lead capture & AI qualification')
     expect(t).toBeDefined()
     expect(JSON.stringify(t)).toContain('human_approval')
-    // The page shows the same flow: a webhook, a person approving, then Slack.
+    // The page shows the same flow: a public form, AI qualification, a person approving, the reply, then the sheet.
     const page = read('src/app/page.tsx')
-    expect(page).toContain('A real starter template')
-    expect(page).toContain('A webhook arrives')
-    expect(page).toContain('A person approves it')
-    expect(page).toContain('It is posted to Slack')
+    expect(page).toContain('Visitor submits the lead form')
+    expect(page).toContain('AI extracts intent and details')
+    expect(page).toContain('High-intent leads go for approval')
+    expect(page).toContain('Approved replies are sent')
+    expect(page).toContain('Lead is logged in your sheet')
   })
   test('landing links to security and pricing', () => {
     const page = read('src/app/page.tsx')

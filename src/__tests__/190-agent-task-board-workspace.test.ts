@@ -8,7 +8,7 @@ describe('shared agent task board workspace wiring', () => {
   it('only loads boards for root runs already visible to the caller', () => {
     expect(route).toContain(".eq('org_id', ctx.orgId)")
     expect(route).toContain("if (ctx.role !== 'owner' && ctx.role !== 'admin') query = query.eq('user_id', ctx.userId)")
-    expect(route).toContain("runs.filter((run) => !run.parent_run_id)")
+    expect(route).toContain("runs.filter((run) => !parentByRunId.has(String(run.id)))")
     expect(route).toContain(".eq('org_id', ctx.orgId)")
     expect(route).toContain(".in('root_run_id', rootRunIds)")
     expect(route).toContain(".limit(rootRunIds.length * 30)")
@@ -17,8 +17,8 @@ describe('shared agent task board workspace wiring', () => {
   it('bounds board reads and does not expose agent run identifiers', () => {
     expect(route).toContain(".select('root_run_id,seq,title,details,status,creator_run_id,owner_run_id,result')")
     expect(route).toContain("created_by: String(task.creator_run_id) === String(run.id) ? 'Root agent' : 'Sub-agent'")
-    expect(route).toContain('parent_run_id: parentRunId, ...run')
-    expect(route).toContain('is_root_run: !parentRunId')
+    expect(route).toContain('is_root_run: parentRunId === null')
+    expect(route).not.toContain('parent_run_id: parentRunId')
     expect(route).toContain("owner: task.owner_run_id === null ? null")
     expect(route).not.toContain("creator_run_id: task.creator_run_id")
     expect(route).not.toContain("owner_run_id: task.owner_run_id")

@@ -5,12 +5,18 @@ import logger from '@/lib/logger'
 const handlers = createHandlers({
   async GET(_req, ctx) {
     try {
-      const { data: runs, error: runsError } = await supabaseAdmin.from('agent_runs')
+      let query = supabaseAdmin.from('agent_runs')
         .select('id, user_id, project_id, provider, model, status, tool_count, enabled_tool_count, prompt_tokens, completion_tokens, total_tokens, error_code, trace, started_at, finished_at, created_at')
         .eq('org_id', ctx.orgId)
         .order('created_at', { ascending: false })
         .limit(25)
 
+      // Organization owners/admins can inspect organization history. Members
+      // can only see their own run metadata, never another member's runs.
+      // Everything below (delegations, task boards, actions) is keyed to the
+      // runs returned here, so it inherits this visibility boundary.
+      if (ctx.role !== 'owner' && ctx.role !== 'admin') query = query.eq('user_id', ctx.userId)
+      const { data: runs, error: runsError } = await query
       if (runsError) {
         logger.error({ error: runsError, orgId: ctx.orgId, userId: ctx.userId }, 'Could not load agent run history')
         return serverError('Could not load agent run history')

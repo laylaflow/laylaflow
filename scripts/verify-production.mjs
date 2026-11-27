@@ -560,7 +560,8 @@ if (!documentedRange || documentedRange[1] !== latestMigration) {
 if (!fs.existsSync(path.join(root, 'supabase/migrations/0029_conversation_delivery.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0030_idempotent_execution_retries.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0031_idempotent_schedule_claims.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0032_transactional_human_approvals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0033_provider_webhook_triggers.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0034_durable_agent_run_audit.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0035_agent_action_proposals.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0036_agent_action_execution_once.sql')) || !fs.existsSync(path.join(root, 'supabase/migrations/0037_agent_action_execution_ledger.sql'))) throw new Error('Latest production migrations are missing')
 console.log('AI, request-boundary, and integration safety invariants passed.')
 
-const workflowTemplateFinal = read('src/services/workflow-template.ts')
+// The blocked-name list lives in src/lib/template-path.ts so the engine and the Insert data picker share one list.
+const workflowTemplateFinal = read('src/services/workflow-template.ts') + read('src/lib/template-path.ts')
 for (const required of ['lookupPath', 'NEVER_INTERPOLATE_KEYS', 'BLOCKED_PATH_SEGMENT']) if (!workflowTemplateFinal.includes(required)) throw new Error(`Safe workflow template resolution is missing: ${required}`)
 const executionTemplateFinal = read('src/services/execution-engine.ts')
 if (!executionTemplateFinal.includes('resolveWorkflowTemplates(node.data, context)')) throw new Error('Workflow node inputs are not template-resolved at execution time')
