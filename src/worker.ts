@@ -9,6 +9,7 @@ import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
 import { startSocialPostLockSweep, stopSocialPostLockSweep } from '@/services/social-idempotency'
+import { startTokenHealthSweep, stopTokenHealthSweep } from '@/services/token-health-monitor'
 import { startErrorWorkflowSweep, stopErrorWorkflowSweep } from '@/services/error-workflow-sweep'
 import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webhook-health-sweep'
 import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
@@ -33,6 +34,7 @@ startReviewDigestSweep()
 startExecutionRetentionSweep()
 startFailureAlertSweep()
 startSocialPostLockSweep()
+startTokenHealthSweep()
 startErrorWorkflowSweep()
 startWebhookHealthSweep()
 startBackupSweep()
@@ -68,6 +70,7 @@ const shutdown = (): Promise<void> => {
       stopExecutionRetentionSweep()
       stopFailureAlertSweep()
       stopSocialPostLockSweep()
+      stopTokenHealthSweep()
       stopErrorWorkflowSweep()
       stopWebhookHealthSweep()
       stopBackupSweep()
