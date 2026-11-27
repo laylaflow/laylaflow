@@ -60,6 +60,16 @@ export function useAnnotationActions() {
     })
   }, [getNodes])
 
+  /** A note exactly where the canvas was right-clicked (flow coordinates). */
+  const addNoteAt = useCallback((at: { x: number; y: number }) => {
+    const list = annotationsOf(useAppStore.getState().workflowDefinition)
+    if (list.length >= MAX_ANNOTATIONS) { toast.error(`A workflow can hold up to ${MAX_ANNOTATIONS} notes and groups`); return }
+    commit(def => {
+      const obstacles = [...def.nodes, ...annotationsOf(def).filter(a => a.kind === 'note').map(a => ({ position: { x: a.x, y: a.y } }))]
+      return addAnnotation(def, makeNote(findFreeNodePosition(obstacles, at), annotationsOf(def)))
+    })
+  }, [])
+
   /** Wrap the selected steps in a frame, or drop an empty frame in the middle of the view. */
   const addGroup = useCallback(() => {
     const list = annotationsOf(useAppStore.getState().workflowDefinition)
@@ -71,7 +81,7 @@ export function useAnnotationActions() {
     commit(def => addAnnotation(def, makeFrame(around ?? { x: at.x - 190, y: at.y - 130, width: 380, height: 260 }, annotationsOf(def))))
   }, [centre, getNodes])
 
-  return { addNote, addGroup, addNoteNextTo }
+  return { addNote, addGroup, addNoteNextTo, addNoteAt }
 }
 
 type Gesture = { mode: 'move' | 'resize'; startX: number; startY: number; dx: number; dy: number; members: string[]; base: Record<string, { x: number; y: number }> }

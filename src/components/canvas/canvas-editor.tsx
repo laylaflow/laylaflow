@@ -56,6 +56,7 @@ import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
 import { InlineNodeEditor } from './inline-node-editor'
+import { canDisableStep, isStepDisabled } from '@/lib/disabled-steps'
 import { CanvasContextMenu, type CanvasContextMenuState } from './canvas-context-menu'
 import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { NextNodeSuggestions } from './next-node-suggestions'
@@ -738,7 +739,7 @@ function CanvasArea() {
   // Simple Workflow Wizard — opens from a "Simple mode" button.
   const [wizardOpen, setWizardOpen] = useState(false)
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
-  const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | null>(null)
+  const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | { at: { x: number; y: number } } | null>(null)
   const openPalette = useCallback((open: boolean | ((previous: boolean) => boolean)) => {
     setPaletteOpen(previous => {
       const next = typeof open === 'function' ? open(previous) : open
@@ -957,7 +958,7 @@ function CanvasArea() {
     useAppStore.getState().updateNodeData(nodeId, { label })
   }, [])
 
-  const { addNote, addGroup, addNoteNextTo } = useAnnotationActions()
+  const { addNote, addGroup, addNoteNextTo, addNoteAt } = useAnnotationActions()
   const [snippetsOpen, setSnippetsOpen] = useState(false)
 
   const layout = useCallback(() => {
@@ -1034,11 +1035,27 @@ function CanvasArea() {
     event.preventDefault()
     setNodes(existing => existing.map(item => (item.selected === (item.id === node.id) ? item : { ...item, selected: item.id === node.id })))
     setSelectedNode(node.id)
-    setContextMenu({ kind: 'node', id: node.id, label: String((node.data as { label?: unknown } | undefined)?.label ?? ''), x: event.clientX, y: event.clientY })
+    const nodeType = String(node.type ?? '')
+    setContextMenu({ kind: 'node', id: node.id, label: String((node.data as { label?: unknown } | undefined)?.label ?? ''), x: event.clientX, y: event.clientY, canDisable: canDisableStep(nodeType), disabled: isStepDisabled({ type: nodeType, data: node.data as Record<string, unknown> }) })
   }, [setNodes, setSelectedNode])
   const onEdgeContextMenu = useCallback((event: React.MouseEvent, edge: { id: string }) => {
     event.preventDefault()
     setContextMenu({ kind: 'edge', id: edge.id, x: event.clientX, y: event.clientY })
+  }, [])
+  // React Flow swallows the pane's own contextmenu because right-drag pans the canvas. So the wrapper listens
+  // instead, and a press that moved is a pan, not a request for the menu.
+  const rightPress = useRef<{ x: number; y: number } | null>(null)
+  const onCanvasMouseDownCapture = useCallback((event: React.MouseEvent) => {
+    rightPress.current = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
+  }, [])
+  const onCanvasContextMenu = useCallback((event: React.MouseEvent) => {
+    const target = event.target as HTMLElement
+    if (!target.classList?.contains('react-flow__pane')) return
+    event.preventDefault()
+    const pressed = rightPress.current
+    rightPress.current = null
+    if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
+    setContextMenu({ kind: 'pane', x: event.clientX, y: event.clientY, canPaste: Boolean(clipboard.current?.nodes.length) })
   }, [])
 
   // The property panel edits one node. Follow React Flow's real selection so
@@ -1176,6 +1193,8 @@ function CanvasArea() {
     const after = pending && 'nodeId' in pending ? pending : null
     const splitEdge = pending && 'edgeId' in pending ? definition.edges.find(edge => edge.id === pending.edgeId) : undefined
     const origin = after ? existing.find(node => node.id === after.nodeId) : undefined
+    // Added from the empty-canvas right-click menu: right where the person clicked.
+    const placeAt = pending && 'at' in pending && !('nodeId' in pending) && !('edgeId' in pending) ? pending.at : undefined
     const splitFrom = splitEdge ? existing.find(node => node.id === splitEdge.source) : undefined
     const splitTo = splitEdge ? existing.find(node => node.id === splitEdge.target) : undefined
     const newNode: WorkflowNode = {
@@ -1191,7 +1210,7 @@ function CanvasArea() {
             ? after.at
           : origin
             ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
-            : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
+            : placeAt ?? screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
       ),
       data: { ...structuredClone(config.defaultData), ...dataPatch },
     }
@@ -1329,7 +1348,7 @@ function CanvasArea() {
 
 
   return (
-    <div className="flex-1 h-full relative">
+    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
       <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
@@ -1378,6 +1397,15 @@ function CanvasArea() {
         onDuplicate={duplicateNode}
         onCopy={nodeId => copyNodeIds([nodeId])}
         onAddNote={addNoteNextTo}
+        onPaneAddStep={at => { addAfterRef.current = { at }; openAddPicker(false) }}
+        onPaneAddNote={addNoteAt}
+        onPanePaste={() => { void pasteSelection() }}
+        onPaneFitView={() => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) }}
+        toFlowPosition={point => screenToFlowPosition(point)}
+        onToggleDisabled={(nodeId, disabled) => {
+          useAppStore.getState().updateNodeData(nodeId, { disabled })
+          toast.success(disabled ? 'Step disabled. It is skipped when the workflow runs.' : 'Step enabled', { action: { label: 'Undo', onClick: undo } })
+        }}
         onDeleteNode={nodeId => {
           removeNode(nodeId)
           toast.success('Step deleted', { action: { label: 'Undo', onClick: undo } })

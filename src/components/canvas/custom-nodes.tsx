@@ -1,5 +1,6 @@
 'use client'
 
+import { isStepDisabled } from '@/lib/disabled-steps'
 import { Fragment, memo } from 'react'
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
@@ -371,6 +372,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const preview = getNodePreview(type, data as CustomNodeData)
   const iconName = getNodeIconName(type, config?.icon)
 
+  const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
   const isCondition = type === 'condition'
   const isRouter = type === 'router'
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
@@ -388,9 +390,11 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
 
   return (
     <div
+      data-disabled-step={disabled ? 'true' : undefined}
       className={cn(
         'relative min-w-[180px] max-w-[220px] rounded-lg border border-slate-200 bg-white shadow-sm transition-shadow',
         'hover:shadow-md',
+        disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
       )}
     >
@@ -431,9 +435,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           >
             <NodeIcon name={iconName} className="w-3.5 h-3.5" style={{ color }} />
           </div>
-          <span className="text-xs font-semibold text-slate-800 truncate flex-1">
+          <span className={cn('text-xs font-semibold text-slate-800 truncate flex-1', disabled && 'line-through')}>
             {label}
           </span>
+          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-1 text-[9px] font-medium text-slate-600">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
           )}

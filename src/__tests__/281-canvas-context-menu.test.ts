@@ -16,7 +16,7 @@ describe('canvas right-click menu', () => {
 
   it('offers the step and connection actions', () => {
     const menu = read('src/components/canvas/canvas-context-menu.tsx')
-    for (const id of ['context-edit', 'context-rename', 'context-duplicate', 'context-copy', 'context-add-note', 'context-delete', 'context-delete-edge']) expect(menu).toContain(`data-testid="${id}"`)
+    for (const id of ['context-edit', 'context-rename', 'context-duplicate', 'context-copy', 'context-add-note', 'context-toggle-disabled', 'context-delete', 'context-delete-edge', 'context-pane-add-step', 'context-pane-add-note', 'context-pane-paste', 'context-pane-fit']) expect(menu).toContain(`data-testid="${id}"`)
     expect(menu).toContain("event.key === 'Escape'")
   })
 
@@ -30,5 +30,14 @@ describe('canvas right-click menu', () => {
     // Delete offers Undo, and the toolbar Copy still copies the selection.
     expect(canvas).toContain("toast.success('Step deleted', { action: { label: 'Undo', onClick: undo } })")
     expect(canvas).toContain('copyNodeIds(nodes.filter(node => node.selected).map(node => node.id))')
+  })
+
+  it('empty-canvas right-click: caught on the wrapper, and a drag (pan) does not open it', () => {
+    const canvas = read('src/components/canvas/canvas-editor.tsx')
+    expect(canvas).toContain('onContextMenu={onCanvasContextMenu}')
+    expect(canvas).toContain("classList?.contains('react-flow__pane')")
+    expect(canvas).toContain('Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5')
+    expect(canvas).toContain('addAfterRef.current = { at }')
+    expect(canvas).toContain('placeAt ?? screenToFlowPosition')
   })
 })
