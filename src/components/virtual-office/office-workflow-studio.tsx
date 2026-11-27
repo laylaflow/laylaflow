@@ -291,6 +291,17 @@ export function OfficeWorkflowStudio({
 
   useEffect(() => { void refreshApprovals() }, [refreshApprovals])
 
+  useEffect(() => {
+    if (!selectedRunId) return
+    void inspectRun(selectedRunId)
+    const timer = window.setInterval(() => void inspectRun(selectedRunId), 5000)
+    return () => {
+      window.clearInterval(timer)
+      runDetailGeneration.current += 1
+    }
+  }, [selectedRunId, inspectRun])
+
+
   const inspectRun = useCallback(async (runId: string) => {
     const generation = ++runDetailGeneration.current
     setSelectedRunId(runId)
