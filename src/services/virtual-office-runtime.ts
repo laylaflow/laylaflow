@@ -907,8 +907,9 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         && typeof (row.trigger_data._officeTrigger as Record<string, unknown>).nodeId === 'string'
         ? String((row.trigger_data._officeTrigger as Record<string, unknown>).nodeId)
         : typeof row.trigger_data.nodeId === 'string' ? row.trigger_data.nodeId : null
+      const legacyManualTriggerId = definition.nodes.find(candidate => candidate.type === 'manual_trigger')?.id
       const triggerMatches = node.type === 'manual_trigger'
-        ? row.trigger_type === 'manual'
+        ? row.trigger_type === 'manual' && (triggerNodeId ? triggerNodeId === node.id : node.id === legacyManualTriggerId)
         : node.type === 'schedule_trigger'
           ? row.trigger_type === 'schedule' && triggerNodeId === node.id
           : node.type === 'webhook_trigger'
