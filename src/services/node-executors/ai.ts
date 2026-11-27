@@ -59,6 +59,7 @@ export const openaiCompletionExecutor: NodeExecutor = {
     // validation + bounded retries.
     const enforceJsonSchema = node.data.enforceJsonSchema === true
     const jsonSchema = enforceJsonSchema ? node.data.jsonSchema : undefined
+    const useStructuredOutput = node.data.useStructuredOutput === true
     if (enforceJsonSchema && !isValidJsonSchemaShape(jsonSchema)) {
       return {
         output: { text: '', usage: {} },
@@ -99,6 +100,12 @@ export const openaiCompletionExecutor: NodeExecutor = {
           body: JSON.stringify({
             model: String(model),
             messages,
+            ...(useStructuredOutput && enforceJsonSchema && !localBase ? {
+              response_format: {
+                type: 'json_schema',
+                json_schema: { name: 'laylaflow_structured_output', strict: true, schema: jsonSchema },
+              },
+            } : {}),
             ...openAiSamplingParams(String(model), Number(maxTokens), Number(temperature)),
           }),
           signal: signal ?? AbortSignal.timeout(300000),
