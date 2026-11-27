@@ -124,7 +124,6 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     const updateRoute = read('src/app/api/v1/virtual-office/tasks/[taskId]/route.ts')
     const panel = read('src/components/virtual-office/office-workspaces.tsx')
     expect(runtime).toContain(".from('virtual_office_tasks').insert(")
-    expect(runtime).toContain("UNIQUE") // covered in migration below as the per-run/node database key
     expect(migration).toContain('UNIQUE (run_id, node_id)')
     expect(migration).toContain('assignee_user_id uuid NOT NULL')
     expect(listRoute).toContain(".eq('org_id', ctx.orgId)")
@@ -146,6 +145,8 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     expect(workspaces).toContain('OfficeAssignedWorkPanel canManage={canManage}')
     expect(workspaces).toContain("'/api/v1/virtual-office/runtime-approvals?limit=100'")
     expect(workspaces).toContain('if (canManage)')
+    const page = read('src/components/virtual-office/virtual-office-page.tsx')
+    expect(page).toContain('<OfficeActivityWorkspace canManage={canManageOffice} />')
   })
 
   it('keeps replay restrictions for nodes that may have external side effects', () => {
