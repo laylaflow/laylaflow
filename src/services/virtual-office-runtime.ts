@@ -4,6 +4,7 @@ import { safeFetch } from '@/lib/safe-fetch'
 import { UnsafeUrlError } from '@/lib/url-safety'
 import { requeue, createWorker, getJobStatus } from '@/services/queue-manager'
 import logger from '@/lib/logger'
+import { nextCronOccurrence, validateCron } from '@/services/cron'
 
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
@@ -515,7 +516,6 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', node.id).eq('status', 'running')
       if (finishStepError) throw new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not persist office node result', true)
       nodeOutputs[node.id] = result
-      activeNodes.add(node.id)
       for (const edge of definition.edges) if (edge.source === node.id && node.type !== 'condition') activeEdges.add(edge.id)
       context.nodes = nodeOutputs
     }
@@ -548,11 +548,93 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
   }
 }
 
+export async function syncOfficeWorkflowSchedules(workflow: OfficeWorkflowSnapshot): Promise<void> {
+  const scheduleNodes = workflow.definition.nodes.filter(node => node.type === 'schedule_trigger')
+  const { error: disableError } = await supabaseAdmin.from('virtual_office_schedules')
+    .update({ enabled: false })
+    .eq('org_id', workflow.org_id)
+    .eq('workflow_id', workflow.id)
+  if (disableError) throw new OfficeRuntimeError('SCHEDULE_PERSISTENCE_FAILED', 'Could not pause the existing office schedules', true)
+  if (workflow.status !== 'active') return
+
+  for (const node of scheduleNodes) {
+    const cron = typeof node.config.cron === 'string' ? node.config.cron.trim() : ''
+    const timezone = typeof node.config.timezone === 'string' ? node.config.timezone.trim() : 'UTC'
+    if (!validateCron(cron)) throw new OfficeRuntimeError('SCHEDULE_CRON_INVALID', `Schedule node '${node.label}' needs a valid five-field cron expression`)
+    let nextRunAt: Date
+    try { nextRunAt = nextCronOccurrence(cron, timezone, new Date()) }
+    catch { throw new OfficeRuntimeError('SCHEDULE_TIMEZONE_INVALID', `Schedule node '${node.label}' has an invalid timezone`) }
+    const scheduleId = `ofs-${crypto.createHash('sha256').update(workflow.id + ':' + node.id).digest('hex').slice(0, 32)}`
+    const { error } = await supabaseAdmin.from('virtual_office_schedules').upsert({
+      id: scheduleId, org_id: workflow.org_id, workflow_id: workflow.id, node_id: node.id,
+      cron_expression: cron, timezone, enabled: true, next_run_at: nextRunAt.toISOString(),
+    }, { onConflict: 'workflow_id,node_id' })
+    if (error) throw new OfficeRuntimeError('SCHEDULE_PERSISTENCE_FAILED', 'Could not save an office schedule', true)
+  }
+}
+
+let scheduleSweepBusy = false
+async function runDueOfficeSchedules(): Promise<void> {
+  if (scheduleSweepBusy) return
+  scheduleSweepBusy = true
+  try {
+    const now = new Date()
+    const { data: due, error } = await supabaseAdmin.from('virtual_office_schedules')
+      .select('id,org_id,workflow_id,node_id,cron_expression,timezone,next_run_at')
+      .eq('enabled', true).lte('next_run_at', now.toISOString())
+      .order('next_run_at', { ascending: true }).limit(25)
+    if (error) throw error
+    for (const schedule of due || []) {
+      const occurrence = new Date(String(schedule.next_run_at))
+      const { data: workflow, error: workflowError } = await supabaseAdmin.from('virtual_office_workflows')
+        .select('id,org_id,name,description,definition,version,status')
+        .eq('id', schedule.workflow_id).eq('org_id', schedule.org_id).eq('status', 'active').maybeSingle()
+      if (workflowError) {
+        logger.error({ error: workflowError, scheduleId: schedule.id }, 'Office schedule workflow lookup failed')
+        continue
+      }
+      if (!workflow) {
+        await supabaseAdmin.from('virtual_office_schedules').update({ enabled: false }).eq('id', schedule.id).eq('org_id', schedule.org_id)
+        continue
+      }
+      const workflowSnapshot = workflow as unknown as OfficeWorkflowSnapshot
+      const idempotencyKey = `schedule:${schedule.id}:${occurrence.toISOString()}`
+      try {
+        await enqueueOfficeWorkflowRun({
+          workflow: workflowSnapshot,
+          orgId: String(schedule.org_id),
+          userId: null,
+          triggerType: 'schedule',
+          triggerData: { scheduleId: schedule.id, nodeId: schedule.node_id, scheduledAt: occurrence.toISOString(), timezone: schedule.timezone },
+          idempotencyKey,
+        })
+        const next = nextCronOccurrence(String(schedule.cron_expression), String(schedule.timezone), occurrence)
+        const { error: advanceError } = await supabaseAdmin.from('virtual_office_schedules')
+          .update({ last_run_at: occurrence.toISOString(), next_run_at: next.toISOString() })
+          .eq('id', schedule.id).eq('org_id', schedule.org_id).eq('next_run_at', schedule.next_run_at)
+        if (advanceError) logger.error({ error: advanceError, scheduleId: schedule.id }, 'Office schedule occurrence could not advance')
+      } catch (scheduleError) {
+        logger.error({ error: scheduleError, scheduleId: schedule.id }, 'Office schedule occurrence failed')
+      }
+    }
+  } catch (error) {
+    logger.error({ error }, 'Virtual Office schedule sweep failed')
+  } finally {
+    scheduleSweepBusy = false
+  }
+}
+
 let recoveryTimer: ReturnType<typeof setInterval> | null = null
 let recoveryBusy = false
+let scheduleTimer: ReturnType<typeof setInterval> | null = null
 export async function startVirtualOfficeExecutionWorker(): Promise<void> {
   await createWorker(QUEUE, handleOfficeRunJob, { concurrency: 4 })
   await recoverPendingOfficeRuns()
+  await runDueOfficeSchedules()
+  if (!scheduleTimer) {
+    scheduleTimer = setInterval(() => { void runDueOfficeSchedules() }, 30_000)
+    scheduleTimer.unref?.()
+  }
   if (!recoveryTimer) {
     recoveryTimer = setInterval(() => {
       if (recoveryBusy) return
@@ -563,6 +645,8 @@ export async function startVirtualOfficeExecutionWorker(): Promise<void> {
   }
 }
 export function stopVirtualOfficeExecutionWorker(): void {
+  if (scheduleTimer) clearInterval(scheduleTimer)
+  scheduleTimer = null
   if (recoveryTimer) clearInterval(recoveryTimer)
   recoveryTimer = null
 }
