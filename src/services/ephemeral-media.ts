@@ -137,7 +137,8 @@ async function configureLifecycle(config: R2Config): Promise<void> {
   }
 }
 
-function mimeFromField(fieldName: string): string {
+function mimeFromField(fieldName: string, mimeHint = ''): string {
+  if (/^(image|video)\\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
   if (/video/i.test(fieldName)) return 'video/mp4'
   if (/image|photo|picture/i.test(fieldName)) return 'image/jpeg'
   return ''
@@ -216,8 +217,8 @@ async function collectStream(stream: AsyncIterable<unknown> | ReadableStream<Uin
   return ensureSize(Buffer.concat(chunks))
 }
 
-async function prepareMedia(source: unknown, fieldName: string): Promise<PreparedMedia | null> {
-  const fallbackMime = mimeFromField(fieldName)
+async function prepareMedia(source: unknown, fieldName: string, mimeHint = ''): Promise<PreparedMedia | null> {
+  const fallbackMime = mimeFromField(fieldName, mimeHint)
   if (typeof source === 'string') {
     const dataUrl = /^data:(image\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(source)
     if (!dataUrl) {
@@ -271,8 +272,9 @@ export async function stageEphemeralMediaSource(
   source: unknown,
   executionId: string,
   fieldName: string,
+  mimeTypeHint = '',
 ): Promise<StagedEphemeralMedia | null> {
-  const prepared = await prepareMedia(source, fieldName)
+  const prepared = await prepareMedia(source, fieldName, mimeTypeHint)
   if (!prepared) return null
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(executionId)) {
     throw new EphemeralMediaError('A valid workflow run ID is required to stage media.', 'R2_MEDIA_RUN_ID_INVALID')
