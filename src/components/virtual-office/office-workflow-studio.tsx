@@ -145,7 +145,7 @@ function defaultConfig(type: OfficeNodeType): Record<string, unknown> {
     case 'ai_agent': return { roleId: '', task: '{{ trigger.task }}' }
     case 'ai_assistant': return { roleId: '', task: '{{ trigger.task }}', temperature: 0.3 }
     case 'classifier': return { roleId: '', rules: [{ label: 'sales', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'sales' } }, { label: 'support', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'support' } }], defaultLabel: 'other' }
-    case 'http_request': return { method: 'GET', url: 'https://api.example.com/resource', timeoutMs: 15000 }
+    case 'http_request': return { method: 'GET', url: 'https://api.example.com/resource', timeoutMs: 15000, retryAttempts: 3 }
     case 'condition':
     case 'decision': return { value: '{{ trigger.status }}', operator: 'equals', compareTo: 'approved' }
     case 'switch': return { value: '{{ trigger.status }}', cases: [{ label: 'Approved', value: 'approved' }, { label: 'Rejected', value: 'rejected' }] }
@@ -744,6 +744,8 @@ export function OfficeWorkflowStudio({
                   <label className="block text-[9px] text-slate-400">HTTP method<select value={String(selectedNode.data.config.method || 'GET')} disabled={!canManage} onChange={event => updateSelectedConfig({ method: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">{['GET','POST','PUT','PATCH','DELETE'].map(method => <option key={method} value={method}>{method}</option>)}</select></label>
                   <label className="block text-[9px] text-slate-400">Destination URL<input value={String(selectedNode.data.config.url || '')} disabled={!canManage} maxLength={2048} onChange={event => updateSelectedConfig({ url: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
                   <label className="block text-[9px] text-slate-400">Timeout (milliseconds)<input type="number" min={1000} max={30000} step={500} value={Number(selectedNode.data.config.timeoutMs || 15000)} disabled={!canManage} onChange={event => updateSelectedConfig({ timeoutMs: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">Maximum attempts (GET only)<select value={String(selectedNode.data.config.retryAttempts || 3)} disabled={!canManage} onChange={event => updateSelectedConfig({ retryAttempts: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">{[1,2,3,4].map(count => <option key={count} value={count}>{count} attempt{count === 1 ? '' : 's'}</option>)}</select></label>
+                  <p className="text-[8px] text-slate-500">Retries only transient 408, 425, 429 and 5xx responses for GET. POST, PUT, PATCH and DELETE are never automatically replayed.</p>
                 </div>}
                 {selectedNode.data.officeType === 'email' && <div className="space-y-2 rounded-lg border border-cyan-300/10 bg-cyan-300/[.03] p-2">
                   <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-cyan-200">Email delivery</p>
