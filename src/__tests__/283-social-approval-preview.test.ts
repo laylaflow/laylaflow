@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { WorkflowDefinition } from '@/lib/types'
-import { buildDownstreamApprovalActions } from '@/services/approval-actions'
+import { applyApprovedSocialCaption, buildDownstreamApprovalActions } from '@/services/approval-actions'
 
 describe('social approval preview metadata', () => {
   test('resolves a LinkedIn caption and media for the reviewer', () => {
@@ -57,5 +57,26 @@ describe('social approval preview metadata', () => {
       variables: [],
     }
     expect(buildDownstreamApprovalActions(definition.nodes, definition.edges, 'approval', {})[0].socialPreview).toBeUndefined()
+  })
+
+  test('passes the edited caption into the downstream social node input on resume', () => {
+    const definition: WorkflowDefinition = {
+      nodes: [
+        { id: 'approval', type: 'human_approval', position: { x: 0, y: 0 }, data: {} },
+        { id: 'post', type: 'integration_action', position: { x: 1, y: 0 }, data: {
+          integration: 'linkedin', operation: 'post_share', input: { text: 'Original AI draft' },
+        } },
+      ],
+      edges: [{ id: 'e1', source: 'approval', target: 'post' }],
+      variables: [],
+    }
+    const resolved = applyApprovedSocialCaption(
+      definition.nodes[1],
+      { input: { text: 'Original AI draft' } },
+      definition.nodes,
+      definition.edges,
+      { approval: { status: 'approved', response: { caption: 'Human-edited copy' } } },
+    )
+    expect(resolved.input).toEqual({ text: 'Human-edited copy' })
   })
 })
