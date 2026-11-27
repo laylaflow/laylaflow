@@ -28,10 +28,88 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 // operations are writes, so retry policy and review can never drift.
 import { isWriteOperationKey } from '@/lib/write-operations'
 import { EphemeralMediaError, stageEphemeralMediaSource, type StagedEphemeralMedia } from '@/services/ephemeral-media'
+import { claimSocialPostLock, type SocialPostLockResult } from '@/services/social-idempotency'
+import logger from '@/lib/logger'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './types'
 
 const isWriteOperation = isWriteOperationKey
 const MEDIA_SOURCE_KEY = /image|video|media|file|attachment|binary|base64|stream/i
+
+type SocialPostDraft = {
+  platform: string
+  accountId: string
+  caption: string
+  mediaUrl: string
+  mediaIdentity: string
+}
+
+const SOCIAL_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'])
+const SOCIAL_PUBLISH_OPERATIONS = new Set([
+  'create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video',
+  'publish_media', 'publish_media_container', 'reply_to_comment', 'create_comment',
+  'post_comment', 'send_reply', 'publish',
+])
+
+function normalizeSocialPlatform(integration: string): string {
+  return integration === 'twitter' ? 'x' : integration
+}
+
+function findSocialPostDraft(context: Record<string, unknown>): SocialPostDraft | undefined {
+  for (const value of Object.values(context)) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue
+    const draft = (value as Record<string, unknown>).socialPostDraft
+    if (!draft || typeof draft !== 'object' || Array.isArray(draft)) continue
+    const record = draft as Record<string, unknown>
+    if (typeof record.platform === 'string' && typeof record.accountId === 'string' && typeof record.caption === 'string' && typeof record.mediaIdentity === 'string') {
+      return {
+        platform: record.platform,
+        accountId: record.accountId,
+        caption: record.caption,
+        mediaUrl: typeof record.mediaUrl === 'string' ? record.mediaUrl : '',
+        mediaIdentity: record.mediaIdentity,
+      }
+    }
+  }
+  return undefined
+}
+
+function hasDuplicateSkip(context: Record<string, unknown>): boolean {
+  return Object.values(context).some(value => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+    const guard = (value as Record<string, unknown>).duplicateGuard
+    return Boolean(guard && typeof guard === 'object' && !Array.isArray(guard) && (guard as Record<string, unknown>).skipped === true)
+  })
+}
+
+function buildSocialPostDraft(
+  platform: string,
+  credentialId: string,
+  input: Record<string, unknown>,
+  stagedMedia: StagedEphemeralMedia[],
+): SocialPostDraft | undefined {
+  const captionValue = ['text', 'caption', 'message', 'post_text', 'description', 'content']
+    .map(key => input[key])
+    .find(value => typeof value === 'string')
+  const caption = typeof captionValue === 'string' ? captionValue : ''
+  const mediaUrlValue = ['media_url', 'image_url', 'video_url', 'file_url', 'url']
+    .map(key => input[key])
+    .find(value => typeof value === 'string' && value.trim().length > 0)
+  const mediaUrl = typeof mediaUrlValue === 'string' ? mediaUrlValue : ''
+  const mediaHashes = stagedMedia.map(item => item.contentHash).filter(Boolean)
+  const mediaIdentity = mediaHashes.length > 0 ? 'sha256:' + mediaHashes.join(':') : mediaUrl
+  const accountValue = ['platform_account_id', 'account_id', 'instagram_account_id', 'page_id', 'user_id', 'organization_id', 'accountId']
+    .map(key => input[key])
+    .find(value => typeof value === 'string' && value.trim().length > 0)
+  const accountId = typeof accountValue === 'string' ? accountValue : credentialId
+  if (!caption.trim() && !mediaIdentity) return undefined
+  return { platform, accountId, caption, mediaUrl, mediaIdentity }
+}
+
+function duplicateSkipResult(contentHash: string, started: number, executionId: string, nodeId: string): NodeExecutorResult {
+  const reason = 'Skipped: Duplicate content detected'
+  logger.info({ executionId, nodeId, contentHash }, reason)
+  return { output: { duplicateGuard: { skipped: true, reason, contentHash } }, durationMs: Date.now() - started }
+}
 
 function mediaUrlTarget(inputNames: string[], sourceKey: string, mimeType: string, isArray: boolean): string | undefined {
   if (inputNames.includes(sourceKey) && /_url$/i.test(sourceKey)) return sourceKey
@@ -53,6 +131,7 @@ const fail = (message: string, code: string, started: number, retryable = false)
 
 export interface IntegrationActionDeps {
   run: typeof executeIntegrationOperation
+  claimSocialPost?: typeof claimSocialPostLock
 }
 
 export function createIntegrationActionExecutor(deps: IntegrationActionDeps): NodeExecutor {
@@ -122,6 +201,42 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         return fail(message, code, started)
       }
 
+      const platform = normalizeSocialPlatform(integration)
+      const isSocialPlatform = SOCIAL_PLATFORMS.has(integration) || SOCIAL_PLATFORMS.has(platform)
+      const normalizedOperation = operation.toLowerCase()
+      if (isSocialPlatform && normalizedOperation === 'publish_media_container' && hasDuplicateSkip(context)) {
+        return duplicateSkipResult('already-skipped', started, executionId, node.id)
+      }
+
+      let socialDraft: SocialPostDraft | undefined
+      const isSocialPublish = isSocialPlatform && SOCIAL_PUBLISH_OPERATIONS.has(normalizedOperation)
+      if (isSocialPublish) {
+        socialDraft = normalizedOperation === 'publish_media_container' ? findSocialPostDraft(context) : undefined
+        socialDraft = socialDraft || buildSocialPostDraft(platform, credentialId, opInput, stagedMedia)
+        if (!socialDraft) {
+          return fail('Could not verify the caption or media for the duplicate guard. Provide the post text or media before publishing.', 'SOCIAL_IDEMPOTENCY_INPUT_MISSING', started)
+        }
+        try {
+          const claim = await (deps.claimSocialPost || claimSocialPostLock)({
+            workspaceId: projectId,
+            platform: socialDraft.platform,
+            accountId: socialDraft.accountId,
+            text: socialDraft.caption,
+            mediaIdentity: socialDraft.mediaIdentity,
+            runId: executionId,
+            nodeId: node.id,
+          })
+          if (!claim.allowed) return duplicateSkipResult(claim.contentHash, started, executionId, node.id)
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Duplicate guard could not verify this social publish.'
+          return fail(message, 'SOCIAL_IDEMPOTENCY_UNAVAILABLE', started)
+        }
+      }
+
+      const containerDraft = isSocialPlatform && normalizedOperation === 'create_media_container'
+        ? buildSocialPostDraft(platform, credentialId, opInput, stagedMedia)
+        : undefined
+
       // Check required input fields from the manifest.
       for ( const field of opDef.inputs) {
         if (field.required) {
@@ -152,7 +267,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       // Spread the data as top-level fields so `{{ node.field }}` works,
       // and also keep the full response under `data` for `{{ node.data }}`.
       return {
-        output: { data, ...data, ...(stagedMedia.length ? { ephemeralMedia: stagedMedia } : {}) },
+        output: { data, ...data, ...(stagedMedia.length ? { ephemeralMedia: stagedMedia } : {}), ...(containerDraft ? { socialPostDraft: containerDraft } : {}) },
         durationMs: Date.now() - started,
       }
     },
