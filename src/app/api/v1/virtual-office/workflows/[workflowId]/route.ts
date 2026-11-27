@@ -56,7 +56,7 @@ const handlers = createHandlers({
     const { expectedVersion, name, description, definition } = parsed.data
     const { data, error } = await supabaseAdmin
       .from('virtual_office_workflows')
-      .update({ name, description, definition, version: expectedVersion + 1, updated_by: ctx.userId })
+      .update({ name, description, definition, version: expectedVersion + 1, status: 'draft', updated_by: ctx.userId })
       .eq('id', params.workflowId)
       .eq('org_id', ctx.orgId)
       .eq('version', expectedVersion)
