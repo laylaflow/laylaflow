@@ -22,7 +22,7 @@ export interface StagedEphemeralMedia {
 
 interface R2Config {
   endpoint: URL
-  return { endpoint, publicBaseUrl: publicBase.toString().replace(/\/+$/, ''), bucket, accessKeyId, secretAccessKey }
+  publicBaseUrl: string
   bucket: string
   accessKeyId: string
   secretAccessKey: string
@@ -64,7 +64,13 @@ function r2Config(): R2Config {
   if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) {
     throw new EphemeralMediaError('R2_BUCKET_NAME is invalid.', 'R2_MEDIA_CONFIG_INVALID')
   }
-  return { endpoint, publicBaseUrl: publicBase.toString().replace(/\/+$/, ''), bucket, accessKeyId, secretAccessKey }
+  return {
+    endpoint,
+    publicBaseUrl: publicBase.toString().replace(/\/+$/, ''),
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+  }
 }
 
 function sha256Hex(value: Buffer | string): string {
@@ -78,7 +84,7 @@ function amzDateNow(): string {
 function objectUrl(config: R2Config, key: string): URL {
   const url = new URL(config.endpoint.toString())
   const encodedKey = key.split('/').map(segment => encodeURIComponent(segment)).join('/')
-  url.pathname = `/${config.bucket}/${encodedKey}`
+  url.pathname = '/' + config.bucket + '/' + encodedKey
   return url
 }
 
@@ -105,13 +111,13 @@ function signR2(method: string, url: URL, body: Buffer | string, contentType: st
 }
 
 async function configureLifecycle(config: R2Config): Promise<void> {
-  const lifecycleKey = `${config.endpoint.host}/${config.bucket}`
+  const lifecycleKey = config.endpoint.host + '/' + config.bucket
   const cached = lifecyclePromises.get(lifecycleKey)
   if (cached) return cached
 
   const promise = (async () => {
     const url = new URL(config.endpoint.toString())
-    url.pathname = `/${config.bucket}`
+    url.pathname = '/' + config.bucket
     url.search = 'lifecycle='
     const xml = '<LifecycleConfiguration><Rule><ID>laylaflow-ephemeral-media-24h</ID><Filter><Prefix>temp/</Prefix></Filter><Status>Enabled</Status><Expiration><Days>1</Days></Expiration></Rule></LifecycleConfiguration>'
     const amzDate = amzDateNow()
@@ -125,7 +131,7 @@ async function configureLifecycle(config: R2Config): Promise<void> {
     })
     await response.body?.cancel().catch(() => undefined)
     if (!response.ok) {
-      throw new EphemeralMediaError(`R2 could not apply the 24-hour temporary-media lifecycle rule (HTTP ${response.status}). Check the bucket and lifecycle permissions.`, 'R2_LIFECYCLE_CONFIG_FAILED')
+      throw new EphemeralMediaError('R2 could not apply the 24-hour temporary-media lifecycle rule (HTTP ' + response.status + '). Check the bucket and lifecycle permissions.', 'R2_LIFECYCLE_CONFIG_FAILED')
     }
   })()
   lifecyclePromises.set(lifecycleKey, promise)
@@ -137,7 +143,7 @@ async function configureLifecycle(config: R2Config): Promise<void> {
   }
 }
 
-  if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
+function mimeFromField(fieldName: string, mimeHint = ''): string {
   if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
   if (/video/i.test(fieldName)) return 'video/mp4'
   if (/image|photo|picture/i.test(fieldName)) return 'image/jpeg'
@@ -173,7 +179,7 @@ function normalizeMime(value: unknown, fallback: string): string {
 function safeFilename(value: unknown, mimeType: string): string {
   const raw = typeof value === 'string' ? value.split(/[\\/]/).pop() || '' : ''
   const safe = raw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120)
-  return safe && safe.includes('.') ? safe : `media.${extensionForMime(mimeType)}`
+  return safe && safe.includes('.') ? safe : 'media.' + extensionForMime(mimeType)
 }
 
 function ensureSize(buffer: Buffer): Buffer {
@@ -217,27 +223,27 @@ async function collectStream(stream: AsyncIterable<unknown> | ReadableStream<Uin
   return ensureSize(Buffer.concat(chunks))
 }
 
-  if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
-  if (/^(image|video)\/[a-z0-9.+-]+$/i.test(mimeHint)) return mimeHint.toLowerCase()
+async function prepareMedia(source: unknown, fieldName: string, mimeHint = ''): Promise<PreparedMedia | null> {
+  const fallbackMime = mimeFromField(fieldName, mimeHint)
   if (typeof source === 'string') {
     const dataUrl = /^data:(image\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(source)
     if (!dataUrl) {
       if (/base64/i.test(fieldName)) {
         const mimeType = normalizeMime(fallbackMime, fallbackMime)
-        return { buffer: decodeBase64(source), mimeType, filename: `media.${extensionForMime(mimeType)}` }
+        return { buffer: decodeBase64(source), mimeType, filename: 'media.' + extensionForMime(mimeType) }
       }
       return null
     }
     const mimeType = normalizeMime(dataUrl[1], fallbackMime)
-    return { buffer: decodeBase64(dataUrl[2]), mimeType, filename: `media.${extensionForMime(mimeType)}` }
+    return { buffer: decodeBase64(dataUrl[2]), mimeType, filename: 'media.' + extensionForMime(mimeType) }
   }
   if (Buffer.isBuffer(source)) {
     const mimeType = normalizeMime(undefined, fallbackMime)
-    return { buffer: ensureSize(source), mimeType, filename: `media.${extensionForMime(mimeType)}` }
+    return { buffer: ensureSize(source), mimeType, filename: 'media.' + extensionForMime(mimeType) }
   }
   if (source instanceof Uint8Array) {
     const mimeType = normalizeMime(undefined, fallbackMime)
-    return { buffer: ensureSize(Buffer.from(source)), mimeType, filename: `media.${extensionForMime(mimeType)}` }
+    return { buffer: ensureSize(Buffer.from(source)), mimeType, filename: 'media.' + extensionForMime(mimeType) }
   }
   if (!source || typeof source !== 'object') return null
 
@@ -282,7 +288,7 @@ export async function stageEphemeralMediaSource(
   const config = r2Config()
   await configureLifecycle(config)
 
-  const key = `temp/${executionId}/${randomUUID()}.${extensionForMime(prepared.mimeType)}`
+  const key = 'temp/' + executionId + '/' + randomUUID() + '.' + extensionForMime(prepared.mimeType)
   const url = objectUrl(config, key)
   const amzDate = amzDateNow()
   const signed = signR2('PUT', url, prepared.buffer, prepared.mimeType, config, amzDate)
@@ -295,12 +301,12 @@ export async function stageEphemeralMediaSource(
   })
   await response.body?.cancel().catch(() => undefined)
   if (!response.ok) {
-    throw new EphemeralMediaError(`R2 media upload failed (HTTP ${response.status}). Check the temporary-media bucket permissions.`, 'R2_MEDIA_UPLOAD_FAILED')
+    throw new EphemeralMediaError('R2 media upload failed (HTTP ' + response.status + '). Check the temporary-media bucket permissions.', 'R2_MEDIA_UPLOAD_FAILED')
   }
 
   const publicKey = key.split('/').map(segment => encodeURIComponent(segment)).join('/')
   return {
-    url: `${config.publicBaseUrl}/${publicKey}`,
+    url: config.publicBaseUrl + '/' + publicKey,
     key,
     expiresAt: new Date(Date.now() + EPHEMERAL_MEDIA_TTL_MS).toISOString(),
     sizeBytes: prepared.buffer.length,
