@@ -766,14 +766,24 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       } else if (node.type === 'output' || node.type === 'notification') {
         result = interpolate(resolvedConfig.value ?? resolvedConfig.message ?? node.label, context)
       } else if (node.type === 'approval') {
-        const approvalId = `ofa-${crypto.randomUUID()}`
+        const proposedApprovalId = `ofa-${crypto.randomUUID()}`
         const { error: approvalError } = await supabaseAdmin.from('virtual_office_approvals').insert({
-          id: approvalId, org_id: orgId, run_id: runId, node_id: node.id,
+          id: proposedApprovalId, org_id: orgId, run_id: runId, node_id: node.id,
           title: String(resolvedConfig.title || node.label).slice(0, 200),
           message: String(resolvedConfig.message || '').slice(0, 4000),
           requested_by: row.created_by || null,
         })
-        if (approvalError && approvalError.code !== '23505') throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not create approval request', true)
+        let approvalId = proposedApprovalId
+        if (approvalError?.code === '23505') {
+          const { data: existingApproval, error: lookupError } = await supabaseAdmin.from('virtual_office_approvals')
+            .select('id,status').eq('org_id', orgId).eq('run_id', runId).eq('node_id', node.id).maybeSingle()
+          if (lookupError || !existingApproval || existingApproval.status !== 'pending') {
+            throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not safely recover the existing office approval', true)
+          }
+          approvalId = String(existingApproval.id)
+        } else if (approvalError) {
+          throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not create approval request', true)
+        }
         const { error: approvalStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
           status: 'waiting_approval', output: { approvalId }, finished_at: null,
         }).eq('run_id', runId).eq('node_id', node.id)
