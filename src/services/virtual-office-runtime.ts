@@ -17,6 +17,13 @@ import { startAgentRunAudit, finishAgentRunAudit, assertAgentRunActive } from '@
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
 import { providerErrorCode } from '@/services/llm-provider-error'
 import { resolveNodeCredential, clearExecutionCredentialCache } from '@/services/execution-engine'
+import {
+  AgentToolBrokerError, SAFE_AGENT_READ_OPERATIONS, SAFE_AGENT_PROPOSAL_OPERATIONS,
+  buildReadOnlyAgentTools, buildAgentActionProposalTools,
+} from '@/services/agent-tool-broker'
+import { AgentToolPolicyUnavailableError, loadAgentToolPolicy, limitToolCalls } from '@/services/agent-tool-policy'
+import { checkToolPermission, type ToolPermission } from '@/services/office-agent-roles'
+import type { ToolDef } from '@/services/ai-orchestrator'
 
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
@@ -229,6 +236,101 @@ function conditionResult(config: Record<string, unknown>, context: Record<string
   }
 }
 
+const OFFICE_READ_PERMISSION_KEYS: Record<string, string> = {
+  airtable: 'airtable.read',
+  stripe: 'stripe.read',
+  google_sheets: 'google_sheets.read',
+  gmail: 'gmail.read',
+  notion: 'notion.read',
+  github: 'github.read',
+}
+const OFFICE_PROPOSAL_PERMISSION_KEYS: Record<string, Record<string, string>> = {
+  google_sheets: { append_row: 'google_sheets.append' },
+  notion: { create_page: 'notion.create' },
+  github: { create_issue: 'github.create' },
+}
+
+async function buildOfficeAgentTools(input: {
+  config: Record<string, unknown>
+  role: NonNullable<Awaited<ReturnType<typeof getOfficeAgentRole>>>
+  orgId: string
+  userId: string
+  runId: string
+  signal: AbortSignal
+}): Promise<{ tools: ToolDef[]; permissions: Record<string, ToolPermission>; maxIterations: number | null }> {
+  const projectId = typeof input.config.projectId === 'string' ? input.config.projectId.trim() : ''
+  const rawIds = input.config.credentialIds
+  const credentialIds = Array.isArray(rawIds) ? [...new Set(rawIds.filter((id): id is string => typeof id === 'string').map(id => id.trim()))] : []
+
+  if (!projectId && credentialIds.length === 0) {
+    return { tools: [], permissions: {}, maxIterations: null }
+  }
+  if (!projectId || credentialIds.length < 1 || credentialIds.length > 10
+    || credentialIds.some(id => !/^[A-Za-z0-9_-]{1,200}$/.test(id))) {
+    throw new OfficeRuntimeError('OFFICE_AGENT_TOOL_SCOPE_INVALID', 'Select one project and between 1 and 10 saved project credentials for this AI Employee')
+  }
+
+  let policy: Awaited<ReturnType<typeof loadAgentToolPolicy>>
+  try {
+    policy = await loadAgentToolPolicy(input.orgId)
+  } catch (error) {
+    if (error instanceof AgentToolPolicyUnavailableError) {
+      throw new OfficeRuntimeError('OFFICE_AGENT_TOOL_POLICY_UNAVAILABLE', 'Organization agent tool policy is unavailable; no tools were enabled', true)
+    }
+    throw error
+  }
+
+  const allowedReadOperations: Record<string, string[]> = {}
+  const allowedProposalOperations: Record<string, string[]> = {}
+  const effectivePermissions: Record<string, ToolPermission> = {}
+  for (const [integrationId, operations] of Object.entries(SAFE_AGENT_READ_OPERATIONS)) {
+    const permissionKey = OFFICE_READ_PERMISSION_KEYS[integrationId]
+    if (!permissionKey || checkToolPermission(input.role, permissionKey) !== 'autonomous') continue
+    allowedReadOperations[integrationId] = [...operations]
+    effectivePermissions[permissionKey] = 'autonomous'
+  }
+  if (policy.proposalsEnabled) {
+    for (const [integrationId, operations] of Object.entries(SAFE_AGENT_PROPOSAL_OPERATIONS)) {
+      const permissionMap = OFFICE_PROPOSAL_PERMISSION_KEYS[integrationId] || {}
+      const allowed = operations.filter(operation => {
+        const permissionKey = permissionMap[operation]
+        return Boolean(permissionKey) && checkToolPermission(input.role, permissionKey) === 'require_approval'
+      })
+      if (allowed.length) {
+        allowedProposalOperations[integrationId] = allowed
+        for (const operation of allowed) effectivePermissions[permissionMap[operation]] = 'require_approval'
+      }
+    }
+  }
+
+  const common = {
+    orgId: input.orgId, userId: input.userId, projectId, credentialIds, runId: input.runId,
+    allowedIntegrations: policy.allowedIntegrations, allowedResources: policy.allowedResources,
+  }
+  try {
+    const readTools = await buildReadOnlyAgentTools({ ...common, signal: input.signal })
+    const roleFilteredReads = readTools.filter(tool => {
+      const match = tool.name.match(/^read_([a-z0-9_-]+)_([a-z0-9_-]+)_[a-f0-9]{8}$/)
+      return Boolean(match && allowedReadOperations[match[1]]?.includes(match[2]))
+    })
+    const proposalTools = Object.keys(allowedProposalOperations).length > 0
+      ? await buildAgentActionProposalTools({ ...common, allowedProposalOperations })
+      : []
+    const allTools = [...roleFilteredReads, ...proposalTools]
+    if (allTools.length === 0) {
+      throw new OfficeRuntimeError('OFFICE_AGENT_NO_PERMITTED_TOOLS', 'The selected project credentials do not provide operations permitted by this Office Agent role and organization policy')
+    }
+    const limited = limitToolCalls(allTools, policy.maxToolCalls)
+    return { tools: limited.tools, permissions: effectivePermissions, maxIterations: policy.maxIterations }
+  } catch (error) {
+    if (error instanceof OfficeRuntimeError) throw error
+    if (error instanceof AgentToolBrokerError) {
+      throw new OfficeRuntimeError(`OFFICE_AGENT_TOOLS_${error.code}`, error.message, error.code === 'DATABASE_UNAVAILABLE')
+    }
+    throw new OfficeRuntimeError('OFFICE_AGENT_TOOLS_UNAVAILABLE', 'Could not initialize the selected Office Agent tools', true)
+  }
+}
+
 async function executeOfficeAgentNode(
   config: Record<string, unknown>,
   context: Record<string, unknown>,
@@ -264,27 +366,11 @@ async function executeOfficeAgentNode(
 
   const keysForKnowledge = keys.get('openai')
   const knowledge = await buildAgentKnowledgeContext({
-    orgId: input.orgId,
-    knowledgeBaseIds: role.knowledgeBaseIds,
-    task,
-    openaiKey: keysForKnowledge,
+    orgId: input.orgId, knowledgeBaseIds: role.knowledgeBaseIds, task, openaiKey: keysForKnowledge,
   })
   const { data: organization, error: organizationError } = await supabaseAdmin.from('organizations')
     .select('name').eq('id', input.orgId).maybeSingle()
   if (organizationError) throw new OfficeRuntimeError('OFFICE_AGENT_ORGANIZATION_UNAVAILABLE', 'Could not load the organization for this AI Employee', true)
-  const systemPrompt = buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
-    agentName: role.name,
-    agentRole: role.roleType.replace(/_/g, ' '),
-    workspaceName: String(organization?.name || 'your workspace'),
-    injectedKbContext: knowledge.context,
-    toolPermissions: role.toolPermissions,
-  })
-
-  const estimatedInputTokens = Math.max(1, Math.ceil((systemPrompt.length + task.length + 512) / 3))
-  const taskGate = checkAiModelTask({ provider, model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokens })
-  if (!taskGate.ok) throw new OfficeRuntimeError(taskGate.code, taskGate.message)
-  const modelGate = await gateAiModel({ orgId: input.orgId, provider, model, estimatedInputTokens, maxOutputTokens: maxTokens, task: 'agent' })
-  if (!modelGate.ok) throw new OfficeRuntimeError(modelGate.code, modelGate.message, modelGate.status === 503)
 
   const actorCandidates = [...new Set([input.createdBy, role.createdBy].filter((id): id is string => typeof id === 'string' && id.length > 0))]
   let actor: { user_id: string; role: string } | null = null
@@ -305,6 +391,25 @@ async function executeOfficeAgentNode(
   if (!actor?.user_id) throw new OfficeRuntimeError('OFFICE_AGENT_ACTOR_UNAVAILABLE', 'An active office owner or administrator is required to run AI Employees')
 
   const agentRunId = crypto.randomUUID()
+  const officeTools = await buildOfficeAgentTools({
+    config, role, orgId: input.orgId, userId: actor.user_id, runId: agentRunId, signal: input.signal,
+  })
+  const systemPrompt = buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
+    agentName: role.name,
+    agentRole: role.roleType.replace(/_/g, ' '),
+    workspaceName: String(organization?.name || 'your workspace'),
+    injectedKbContext: knowledge.context,
+    toolPermissions: officeTools.permissions,
+  })
+  const estimatedInputTokens = Math.max(1, Math.ceil((systemPrompt.length + task.length + 512) / 3))
+  const taskGate = checkAiModelTask({ provider, model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokens })
+  if (!taskGate.ok) throw new OfficeRuntimeError(taskGate.code, taskGate.message)
+  const modelGate = await gateAiModel({ orgId: input.orgId, provider, model, estimatedInputTokens, maxOutputTokens: maxTokens, task: 'agent' })
+  if (!modelGate.ok) throw new OfficeRuntimeError(modelGate.code, modelGate.message, modelGate.status === 503)
+
+  const effectiveMaxIterations = officeTools.maxIterations === null
+    ? maxIterations
+    : Math.min(maxIterations, officeTools.maxIterations)
   const requestedBudget = Math.min(327_680, Math.max(1, maxIterations * (estimatedInputTokens + maxTokens)))
   const trace = createTraceRecorder()
   let reservationMade = false
@@ -313,7 +418,7 @@ async function executeOfficeAgentNode(
   try {
     await startAgentRunAudit({
       runId: agentRunId, orgId: input.orgId, userId: actor.user_id,
-      provider: provider as 'openai' | 'anthropic', model, enabledToolCount: 0,
+      provider: provider as 'openai' | 'anthropic', model, enabledToolCount: officeTools.tools.length,
     })
     auditStarted = true
     const reservation = await reserveAiRunBudget(input.orgId, agentRunId, requestedBudget, {
@@ -331,7 +436,8 @@ async function executeOfficeAgentNode(
       config: llmConfig,
       systemPrompt,
       userMessage: task,
-      maxIterations,
+      tools: officeTools.tools,
+      maxIterations: effectiveMaxIterations,
       context,
       signal: input.signal,
       deadlineAt,
