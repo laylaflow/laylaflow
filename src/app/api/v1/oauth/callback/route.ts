@@ -5,6 +5,11 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { getOAuthProvider, exchangeCodeForTokens } from '@/services/connectors/oauth-providers'
 import { encryptCredential } from '@/services/credential-vault'
 import { safeSingle } from '@/lib/safe-single'
+import { decryptCredentialAsync } from '@/services/credential-vault'
+import {
+  isMetaOAuthKey, exchangeForLongLivedToken, fetchMetaPages, pagesForIntegration,
+  pageCredentialData, pageConnectionName, MetaOAuthError,
+} from '@/services/meta-oauth'
 import { oauthStateCookieOptions, oauthStateMatchesCookie, OAUTH_STATE_COOKIE } from '@/lib/oauth-state-cookie'
 
 /**
@@ -78,6 +83,55 @@ export async function GET(request: NextRequest) {
   try {
     const tokens = await exchangeCodeForTokens(provider, code, redirectUri)
 
+    // Facebook: save one connection per managed Page (each with its own Page token).
+    if (isMetaOAuthKey(integrationKey)) {
+      const longLived = await exchangeForLongLivedToken(provider, tokens.accessToken)
+      const pages = pagesForIntegration(integrationKey, await fetchMetaPages(longLived))
+      if (pages.length === 0) {
+        return redirectWithError(url, integrationKey === 'instagram'
+          ? 'No Facebook Page with a linked Instagram professional account was found for this login.'
+          : 'No Facebook Pages were found for this login. Make sure you selected at least one Page when asked.')
+      }
+      const { data: existing, error: existingError } = await supabaseAdmin
+        .from(TABLES.credentials).select('id, encrypted_data')
+        .eq('project_id', projectId).eq('integration_id', integrationKey)
+      if (existingError) throw existingError
+      const byPage = new Map<string, string>()
+      for (const row of existing ?? []) {
+        try {
+          const data = await decryptCredentialAsync(String(row.encrypted_data))
+          if (typeof data.page_id === 'string') byPage.set(data.page_id, String(row.id))
+        } catch (err) {
+          logger.warn({ err, credentialId: row.id }, 'Skipped an unreadable credential while matching Facebook Pages')
+        }
+      }
+      let firstId = ''
+      for (const page of pages) {
+        const data = encryptCredential(pageCredentialData(integrationKey, page, tokens.scopes))
+        const existingId = byPage.get(page.id)
+        const id = existingId ?? `cred-${crypto.randomUUID()}`
+        const write = existingId
+          ? supabaseAdmin.from(TABLES.credentials).update({
+              encrypted_data: data, name: pageConnectionName(integrationKey, page), is_valid: true,
+              last_tested_at: new Date().toISOString(), last_error: null,
+            }).eq('id', existingId).eq('project_id', projectId)
+          : supabaseAdmin.from(TABLES.credentials).insert({
+              id, project_id: projectId, integration_id: integrationKey, name: pageConnectionName(integrationKey, page),
+              auth_type: 'oauth2', encrypted_data: data, is_valid: true, last_tested_at: new Date().toISOString(),
+            })
+        const { error: writeError } = await write
+        if (writeError) {
+          logger.error({ err: writeError, integration: integrationKey }, 'Failed to save Facebook Page connection')
+          return redirectWithError(url, 'Failed to save the Facebook connection. Please try again.')
+        }
+        if (!firstId) firstId = id
+      }
+      logger.info({ integration: integrationKey, projectId, pages: pages.length }, 'Saved Facebook Page connections')
+      return clearStateCookie(NextResponse.redirect(
+        `${appBase(url)}/app?oauth=success&integration=${integrationKey}&credential_id=${firstId}&connections=${pages.length}`,
+      ))
+    }
+
     // Store the credential
     const credentialData: Record<string, unknown> = {
       access_token: tokens.accessToken,
@@ -119,6 +173,10 @@ export async function GET(request: NextRequest) {
       `${frontendUrl}/app?oauth=success&integration=${integrationKey}&credential_id=${credentialId}`,
     ))
   } catch (err) {
+    if (err instanceof MetaOAuthError) {
+      logger.error({ err, status: err.status, code: err.code }, 'Facebook connection failed')
+      return redirectWithError(url, 'Facebook did not return your Pages. Please try again.')
+    }
     logger.error({ err }, 'OAuth token exchange failed')
     return redirectWithError(url, 'OAuth token exchange failed')
   }

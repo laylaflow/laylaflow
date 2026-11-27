@@ -729,7 +729,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     category: 'social',
     logoUrl: '/integrations/instagram.svg',
     isPremium: false,
-    authTypes: ['bearer_token', 'api_key'],
+    authTypes: ['oauth2', 'bearer_token', 'api_key'],
     operations: [
       { key: 'get_user', name: 'Get User', description: 'Get the Instagram Business Account profile', inputs: [], outputs: { user: 'object' } },
       { key: 'list_media', name: 'List Media', description: 'List recent media for the Instagram Business Account (max 100 per page)', inputs: [{ name: 'limit', type: 'number', label: 'Page size (max 100)' }], outputs: { media: 'array' } },
@@ -751,7 +751,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     category: 'social',
     logoUrl: '/integrations/facebook-lead-ads.svg',
     isPremium: false,
-    authTypes: ['bearer_token', 'api_key'],
+    authTypes: ['oauth2', 'bearer_token', 'api_key'],
     operations: [
       { key: 'get_page', name: 'Get Page', description: 'Read the connected Facebook Page profile and public metrics', inputs: [], outputs: { page: 'object' } },
       { key: 'list_posts', name: 'List Page Posts', description: 'List recent posts published by the connected Facebook Page', inputs: [{ name: 'limit', type: 'number', label: 'Page size (max 100)' }], outputs: { posts: 'array', paging: 'object' } },
@@ -770,7 +770,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     category: 'lead_generation',
     logoUrl: '/integrations/facebook-lead-ads.svg',
     isPremium: false,
-    authTypes: ['bearer_token', 'api_key'],
+    authTypes: ['oauth2', 'bearer_token', 'api_key'],
     operations: [
       { key: 'get_lead', name: 'Get Lead', description: 'Get a single Facebook lead by id (includes the form answers)', inputs: [{ name: 'lead_id', type: 'string', label: 'Lead ID', required: true }], outputs: { lead: 'object' } },
       { key: 'list_leads', name: 'List Leads', description: 'List leads for a Facebook lead-gen form (max 100 per page)', inputs: [{ name: 'form_id', type: 'string', label: 'Lead-gen Form ID', required: true }, { name: 'limit', type: 'number', label: 'Page size (max 100)' }], outputs: { leads: 'array' } },

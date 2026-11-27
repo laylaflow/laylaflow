@@ -55,6 +55,8 @@ export interface OAuthConfig {
   scopes: string[]
   extraParams?: Record<string, string>
   includeScope?: boolean
+  /** Joins scopes in the authorization URL; defaults to a space. */
+  scopeSeparator?: string
 }
 
 export interface OAuthProviderConfig {

@@ -1,5 +1,6 @@
 import { fetchWithoutRedirects } from './http-client'
 import type { OAuthProviderConfig } from './types'
+import { metaOAuthProviders } from '@/services/meta-oauth'
 
 import { readBoundedJson } from '@/services/http-utils'
 
@@ -26,6 +27,7 @@ function env(key: string): string {
 
 export function getOAuthProviders(): Record<string, OAuthProviderConfig> {
   return {
+    ...metaOAuthProviders(env),
     slack: {
       key: 'slack',
       name: 'Slack',
@@ -295,7 +297,7 @@ export function buildAuthorizationUrl(
     redirect_uri: redirectUri,
     response_type: 'code',
     state,
-    ...(provider.config.includeScope === false ? {} : { scope: provider.config.scopes.join(' ') }),
+    ...(provider.config.includeScope === false ? {} : { scope: provider.config.scopes.join(provider.config.scopeSeparator ?? ' ') }),
     ...provider.config.extraParams,
   })
   return `${provider.config.authorizeUrl}?${params.toString()}`

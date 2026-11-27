@@ -124,7 +124,8 @@ export async function loadFreshCredentialData(
   }
 
   // Auto-refresh OAuth2 tokens before execution
-  if (cred.auth_type === 'oauth2') {
+  // Facebook Page tokens do not expire and carry no refresh token; they are reconnected, never refreshed.
+  if (cred.auth_type === 'oauth2' && decryptedData.never_expires !== true) {
     const expiresAt = decryptedData.expires_at ? Number(decryptedData.expires_at) : null
     if (isTokenExpiringSoon(expiresAt, 300)) {
       const provider = getOAuthProvider(providerKey)

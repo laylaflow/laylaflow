@@ -108,7 +108,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Webflow (`webflow`) | ecommerce | bearer_token | 8 (8/0) | new_collection_item | — | yes |  |
 | WooCommerce (`woocommerce`) | ecommerce | basic_auth | 6 (6/0) | new_order | — | yes |  |
 | WooCommerce Extra (`woocommerce_extra`) | ecommerce | basic_auth | 3 (3/0) | — | — | NO |  |
-| Facebook Lead Ads (`facebook_lead_ads`) | lead_generation | bearer_token, api_key | 4 (4/0) | new_lead | — | yes |  |
+| Facebook Lead Ads (`facebook_lead_ads`) | lead_generation | oauth2, bearer_token, api_key | 4 (4/0) | new_lead | — | yes |  |
 | ActiveCampaign (`activecampaign`) | marketing | api_key | 5 (5/0) | — | — | yes |  |
 | Brevo (`brevo`) | marketing | api_key | 6 (6/0) | — | — | yes |  |
 | Constant Contact (`constant_contact`) | marketing | oauth2 | 6 (6/0) | — | — | yes |  |
@@ -180,8 +180,8 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | When I Work (`when_i_work`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Workable (`workable`) | productivity | bearer_token | 5 (5/0) | — | — | yes |  |
 | Workday (`workday`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
-| Facebook Pages (`facebook_pages`) | social | bearer_token, api_key | 6 (6/0) | — | — | yes |  |
-| Instagram (`instagram`) | social | bearer_token, api_key | 7 (7/0) | new_comment | — | yes |  |
+| Facebook Pages (`facebook_pages`) | social | oauth2, bearer_token, api_key | 6 (6/0) | — | — | yes |  |
+| Instagram (`instagram`) | social | oauth2, bearer_token, api_key | 7 (7/0) | new_comment | — | yes |  |
 | LinkedIn (`linkedin`) | social | bearer_token | 3 (3/0) | — | — | yes |  |
 | Pinterest (`pinterest`) | social | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Reddit (`reddit`) | social | basic_auth | 3 (3/0) | — | — | yes |  |
