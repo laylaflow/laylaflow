@@ -16,7 +16,7 @@ export const { PATCH } = createHandlers({
     const requestDataMeta = approvalMeta.request_data && typeof approvalMeta.request_data === 'object' ? approvalMeta.request_data as Record<string, unknown> : {}
     const handoffMeta = requestDataMeta.manual_handoff && typeof requestDataMeta.manual_handoff === 'object' ? requestDataMeta.manual_handoff as Record<string, unknown> : {}
     const isManualHandoff = handoffMeta.type === 'social'
-    const denied = requireOrgRole(ctx, isManualHandoff ? ['owner', 'admin', 'editor', 'member'] : ['owner', 'admin'])
+    const denied = requireOrgRole(ctx, isManualHandoff ? ['owner', 'admin', 'member'] : ['owner', 'admin'])
     if (denied) return denied
 
     let body: unknown

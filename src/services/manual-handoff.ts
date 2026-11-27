@@ -54,7 +54,7 @@ export function rewriteUnsupportedSocialActions(definition: WorkflowDefinition, 
     const instructions = firstText(input.instructions, input.question, options, input.sticker_type, input.poll)
     const action = operation.replace(/[_-]+/g, ' ').trim() || 'Complete the requested social action'
     convertedCount += 1
-    return { ...node, type: 'manual_handoff', data: {
+    return { ...node, type: 'manual_handoff' as const, data: {
       label: 'Manual Hand-off', platform: normalizeSocialPlatform(integration), action, recipient, instructions,
       accountHandle: firstText(input.account_handle, input.username, resolved.accountHandle), caption, mediaUrl,
       expiresInMinutes: Number(resolved.expiresInMinutes || 1440),

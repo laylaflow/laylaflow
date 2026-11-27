@@ -7,7 +7,7 @@ const APPROVAL_STATUSES = new Set(['pending', 'approved', 'rejected', 'expired',
 export const { GET } = createHandlers({
   async GET(req, ctx) {
     const canReviewAll = ctx.role === 'owner' || ctx.role === 'admin'
-    const denied = requireOrgRole(ctx, ['owner', 'admin', 'editor', 'member'])
+    const denied = requireOrgRole(ctx, ['owner', 'admin', 'member'])
     if (denied) return denied
 
     const status = new URL(req.url).searchParams.get('status')

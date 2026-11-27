@@ -116,6 +116,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'formula': return 'Braces'
     case 'mapper': return 'Wand2'
     case 'human_approval': return 'Hourglass'
+    case 'manual_handoff': return 'Smartphone'
     case 'custom_connector': return 'Puzzle'
     case 'mcp_tool': return 'Plug'
     case 'spreadsheet': return 'Table2'
@@ -215,6 +216,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'formula': return String(data.expression || 'Formula')
     case 'mapper': return String(data.mapping || 'Field mapping')
     case 'human_approval': return String(data.approvers || 'Human approval')
+    case 'manual_handoff': return String(data.action || 'Manual hand-off')
     case 'custom_connector': return String(data.operation || data.connectorKey || 'Custom connector')
     case 'mcp_tool': return String(data.operation || 'MCP tool')
     case 'spreadsheet': return data.operation === 'append_row' ? `Append to ${String(data.range || 'sheet').slice(0, 24)}` : `Read ${String(data.range || 'sheet').slice(0, 24)}`
@@ -568,6 +570,7 @@ const AggregatorNode = memo((props: NodeProps) => <BaseCustomNode {...props} typ
 const FormulaNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="formula" />)
 const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mapper" />)
 const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
+const ManualHandoffNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_handoff" />)
 const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
 const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="spreadsheet" />)
 const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="zendesk_ticket" />)
@@ -624,6 +627,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   formula: FormulaNode,
   mapper: MapperNode,
   human_approval: HumanApprovalNode,
+  manual_handoff: ManualHandoffNode,
   custom_connector: CustomConnectorNode,
   mcp_tool: McpToolNode,
   chat_model: ChatModelNode,

@@ -66,7 +66,7 @@ export default function ApprovalInboxPage() {
   const navigate = useAppStore(s => s.navigate)
   const handoffId = useAppStore(s => s.currentPageParams.handoffId)
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
-  const canCompleteHandoffs = ['owner', 'admin', 'editor', 'member'].includes(user?.role || '')
+  const canCompleteHandoffs = ['owner', 'admin', 'member'].includes(user?.role || '')
   const pendingMcp = usePendingMcpRequests(isAdmin)
   const [status, setStatus] = useState<'pending' | 'resolved'>('pending')
   const [approvals, setApprovals] = useState<Approval[]>([])
