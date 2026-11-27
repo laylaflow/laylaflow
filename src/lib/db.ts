@@ -9,6 +9,7 @@ export const TABLES = {
   workflow_versions: 'workflow_versions',
   executions: 'executions',
   node_executions: 'node_executions',
+  social_post_locks: 'social_post_locks',
   integrations: 'integrations',
   credentials: 'credentials',
   external_secret_stores: 'external_secret_stores',
