@@ -105,8 +105,23 @@ function OAuthReturn() {
   useEffect(() => {
     if (!isAuthenticated || typeof window === 'undefined') return
     const q = new URLSearchParams(window.location.search)
+    const reconnectCredentialId = q.get('reconnectCredentialId')
+    if (reconnectCredentialId) {
+      navigate('credentials', {
+        reconnectCredentialId,
+        reconnectProjectId: q.get('reconnectProjectId') || '',
+        reconnectIntegrationId: q.get('reconnectIntegrationId') || '',
+      })
+      window.history.replaceState({}, '', window.location.pathname)
+      return
+    }
     // A sign-in started from a step on the canvas returns to that workflow instead (see ConnectResume).
-    if ((q.get('oauth') === 'success' || q.get('oauth') === 'error') && !readPendingConnect()) navigate('credentials')
+    if ((q.get('oauth') === 'success' || q.get('oauth') === 'error') && !readPendingConnect()) {
+      const projectId = q.get('project_id') || useAppStore.getState().selectedProjectId
+      if (q.get('oauth') === 'success' && projectId) void useAppStore.getState().fetchCredentials(projectId)
+      if (q.get('reconnected') === '1') toast.success('Account reconnected. Token health alerts have been reset.')
+      navigate('credentials')
+    }
   }, [isAuthenticated, navigate])
   return null
 }
