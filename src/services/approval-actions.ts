@@ -5,6 +5,16 @@ import { resolveWorkflowTemplates } from './workflow-template'
 type DefinitionNode = WorkflowDefinition['nodes'][number]
 type DefinitionEdge = WorkflowDefinition['edges'][number]
 
+export interface ApprovalSocialPreview {
+  nodeId: string
+  platform: 'x' | 'linkedin' | 'instagram' | 'tiktok' | 'facebook' | 'threads'
+  accountHandle: string
+  caption: string
+  mediaUrl: string
+  maxChars: number
+  aspectRatioValid: boolean
+}
+
 export interface ApprovalActionPreview {
   nodeId: string
   type: string
@@ -14,6 +24,7 @@ export interface ApprovalActionPreview {
   argumentsSha256?: string | null
   argumentsPreview?: string
   argumentsTruncated?: boolean
+  socialPreview?: ApprovalSocialPreview
 }
 
 /**
@@ -22,6 +33,41 @@ export interface ApprovalActionPreview {
  * redacted preview of their final arguments (resolved against the current context), which the
  * node later re-checks before it sends anything.
  */
+const SOCIAL_MAX_CHARS: Record<ApprovalSocialPreview['platform'], number> = {
+  x: 280,
+  linkedin: 3000,
+  instagram: 2200,
+  tiktok: 2200,
+  facebook: 63206,
+  threads: 500,
+}
+
+function buildSocialPreview(candidate: DefinitionNode, context: Record<string, unknown>): ApprovalSocialPreview | undefined {
+  if (candidate.type !== 'integration_action') return undefined
+  const integration = String(candidate.data.integration || '').trim().toLowerCase()
+  const platform = integration === 'twitter' ? 'x' : integration
+  if (!['x', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'].includes(platform)) return undefined
+
+  const resolved = resolveWorkflowTemplates(candidate.data, context)
+  const input = resolved.input && typeof resolved.input === 'object' && !Array.isArray(resolved.input)
+    ? resolved.input as Record<string, unknown>
+    : {}
+  const captionValue = input.text ?? input.caption ?? input.message ?? resolved.text ?? resolved.caption ?? resolved.message
+  if (typeof captionValue !== 'string' || !captionValue.trim()) return undefined
+  const mediaValue = input.media_url ?? input.image_url ?? input.video_url ?? input.mediaUrl ?? resolved.mediaUrl
+  const accountValue = input.account_handle ?? resolved.accountHandle ?? resolved.username
+  const normalizedPlatform = platform as ApprovalSocialPreview['platform']
+  return {
+    nodeId: candidate.id,
+    platform: normalizedPlatform,
+    accountHandle: typeof accountValue === 'string' ? accountValue.slice(0, 120) : '',
+    caption: captionValue.slice(0, 16_000),
+    mediaUrl: typeof mediaValue === 'string' ? mediaValue.slice(0, 2_000) : '',
+    maxChars: SOCIAL_MAX_CHARS[normalizedPlatform],
+    aspectRatioValid: resolved.aspectRatioValid !== false,
+  }
+}
+
 export function buildDownstreamApprovalActions(
   nodes: readonly DefinitionNode[],
   edges: readonly DefinitionEdge[],
@@ -39,5 +85,6 @@ export function buildDownstreamApprovalActions(
       operation: typeof candidate.data.operation === 'string' ? candidate.data.operation.slice(0, 120) : undefined,
       method: typeof candidate.data.method === 'string' ? candidate.data.method.slice(0, 12) : undefined,
       ...(candidate.type === 'mcp_tool' ? buildMcpApprovalArguments(resolveWorkflowTemplates(candidate.data, context).arguments) : {}),
+      ...(buildSocialPreview(candidate, context) ? { socialPreview: buildSocialPreview(candidate, context) } : {}),
     }))
 }
