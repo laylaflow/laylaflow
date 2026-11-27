@@ -170,10 +170,10 @@ export function OfficeWorkflowBridge() {
           <div className="relative mt-3 rounded-xl border border-violet-300/10 bg-black/15 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Live workflow wiring</span>
-              <span className="text-[9px] text-slate-500">Showing {Math.min(edges.length, 20)} of {edges.length} connections</span>
+              <span className="text-[9px] text-slate-500">Showing all {edges.length} connections</span>
             </div>
             <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1">
-              {edges.slice(0, 20).map(edge => {
+              {edges.map(edge => {
                 const source = nodes.find(node => node.id === edge.source)
                 const target = nodes.find(node => node.id === edge.target)
                 const sourceName = String(source?.data?.label || source?.data?.name || source?.type || 'Unknown node')
