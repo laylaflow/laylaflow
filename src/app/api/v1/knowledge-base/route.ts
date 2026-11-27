@@ -71,7 +71,7 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { projectId, source, sourcePath, content } = result.data
+    const { projectId, source, sourcePath, content, tags } = result.data
 
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
     if (!orgProjectIds.includes(projectId)) {
@@ -96,7 +96,7 @@ const handlers = createHandlers({
       })
       if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       budgetReserved = true
-      const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content })
+      const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content, tags })
       const chargedTokens = ingestion.usageReported && ingestion.usageTokens !== null ? ingestion.usageTokens : requestedBudgetTokens
       await finalizeAiRunBudget(ctx.orgId, budgetRunId, chargedTokens, 'completed', {
         inputTokens: ingestion.usageTokens,
