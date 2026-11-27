@@ -5,7 +5,7 @@ import { UnsafeUrlError } from '@/lib/url-safety'
 import { requeue, createWorker, getJobStatus } from '@/services/queue-manager'
 import logger from '@/lib/logger'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
-import { createAgentRun, type LLMConfig, type ReActResult } from '@/services/agent-service'
+import { createAgentRun } from '@/services/agent-service'
 import { getOfficeAgentRole, buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE } from '@/services/office-agent-roles'
 import { buildAgentKnowledgeContext } from '@/services/office-agent-knowledge'
 import { loadStoredProviderKeys } from '@/services/ai-fallback-credentials'
@@ -23,7 +23,7 @@ import {
 } from '@/services/agent-tool-broker'
 import { AgentToolPolicyUnavailableError, loadAgentToolPolicy, limitToolCalls } from '@/services/agent-tool-policy'
 import { checkToolPermission, type ToolPermission } from '@/services/office-agent-roles'
-import type { ToolDef } from '@/services/ai-orchestrator'
+import type { LLMConfig, ReActResult, ToolDef } from '@/services/ai-orchestrator'
 
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
@@ -778,18 +778,23 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
   const heartbeat = setInterval(() => {
     if (heartbeatBusy || controller.signal.aborted) return
     heartbeatBusy = true
-    void supabaseAdmin.rpc('heartbeat_virtual_office_run', {
-      p_run_id: runId, p_worker_id: WORKER_ID, p_lease_token: leaseToken,
-      p_lease_generation: generation, p_lease_seconds: LEASE_SECONDS,
-    }).then(({ data: active, error: heartbeatError }) => {
-      if (heartbeatError || active !== true) {
-        logger.error({ runId, heartbeatError }, 'Virtual Office execution lease was lost')
+    void (async () => {
+      try {
+        const { data: active, error: heartbeatError } = await supabaseAdmin.rpc('heartbeat_virtual_office_run', {
+          p_run_id: runId, p_worker_id: WORKER_ID, p_lease_token: leaseToken,
+          p_lease_generation: generation, p_lease_seconds: LEASE_SECONDS,
+        })
+        if (heartbeatError || active !== true) {
+          logger.error({ runId, heartbeatError }, 'Virtual Office execution lease was lost')
+          controller.abort(new Error('OFFICE_LEASE_FENCED'))
+        }
+      } catch (error) {
+        logger.error({ runId, error }, 'Virtual Office execution heartbeat failed')
         controller.abort(new Error('OFFICE_LEASE_FENCED'))
+      } finally {
+        heartbeatBusy = false
       }
-    }).catch(error => {
-      logger.error({ runId, error }, 'Virtual Office execution heartbeat failed')
-      controller.abort(new Error('OFFICE_LEASE_FENCED'))
-    }).finally(() => { heartbeatBusy = false })
+    })()
   }, 5_000)
   heartbeat.unref?.()
 
