@@ -27,6 +27,7 @@ interface OfficeIsometricFloorProps {
   agentDesks: IsometricAgentDesk[]
   onSelectHuman: (desk: IsometricHumanDesk) => void
   onSelectAgent: (desk: IsometricAgentDesk) => void
+  selectedDeskId: string | null
 }
 
 const TILE_WIDTH = 58
@@ -50,7 +51,7 @@ function handleDeskKey(event: KeyboardEvent<SVGGElement>, action: () => void) {
   }
 }
 
-export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelectAgent }: OfficeIsometricFloorProps) {
+export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelectAgent, selectedDeskId }: OfficeIsometricFloorProps) {
   const rows = Math.min(MAX_FLOOR_ROWS, Math.max(5, ...desks.map(desk => desk.positionY + 2), ...agentDesks.map(desk => desk.positionY + 2)))
   const floor = [point(0, 0, rows), point(FLOOR_COLUMNS, 0, rows), point(FLOOR_COLUMNS, rows, rows), point(0, rows, rows)]
   const backLeft = point(0, 0, rows)
@@ -108,9 +109,10 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
           const [x, y] = point(desk.positionX + .5, desk.positionY + .5, rows)
           const presenceTone = desk.presence === 'online' ? '#34d399' : desk.presence === 'busy' ? '#fbbf24' : '#64748b'
           return (
-            <g key={desk.id} role="button" tabIndex={0} aria-label={`Open ${desk.memberName}'s workstation, ${desk.role}, ${desk.presence}`} onClick={() => onSelectHuman(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectHuman(desk))} className="cursor-pointer outline-none">
+            <g key={desk.id} role="button" tabIndex={0} aria-pressed={selectedDeskId === desk.id} aria-label={`Open ${desk.memberName}'s workstation, ${desk.role}, ${desk.presence}`} onClick={() => onSelectHuman(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectHuman(desk))} className="cursor-pointer outline-none focus-visible:opacity-90">
               <ellipse cx={x} cy={y + 12} rx="36" ry="14" fill="#050816" opacity=".55" />
               <polygon points={polygon([[x - 34,y - 4],[x,y - 22],[x + 34,y - 4],[x,y + 14]])} fill="#665b9b" stroke="#c4b5fd" strokeOpacity=".7" />
+              {selectedDeskId === desk.id && <polygon points={polygon([[x - 39,y - 5],[x,y - 27],[x + 39,y - 5],[x,y + 19]])} fill="none" stroke="#67e8f9" strokeWidth="2.5" strokeLinejoin="round" /> }
               <polygon points={polygon([[x - 34,y - 4],[x,y + 14],[x,y + 23],[x - 34,y + 5]])} fill="#433b70" />
               <polygon points={polygon([[x,y + 14],[x + 34,y - 4],[x + 34,y + 5],[x,y + 23]])} fill="#514784" />
               <polygon points={polygon([[x - 11,y - 19],[x + 9,y - 29],[x + 9,y - 8],[x - 11,y + 2]])} fill="#0b1426" stroke="#a5b4fc" strokeOpacity=".8" />
@@ -131,9 +133,10 @@ export function OfficeIsometricFloor({ desks, agentDesks, onSelectHuman, onSelec
           const tone = active ? '#34d399' : failed ? '#fb7185' : '#94a3b8'
           const statusLabel = active ? 'WORKING' : failed ? 'FAILED' : desk.status === 'completed' ? 'COMPLETED' : String(desk.status).toUpperCase()
           return (
-            <g key={desk.id} role="button" tabIndex={0} aria-label={`Open AI agent workstation ${desk.model || 'Agent'}, status ${desk.status}`} onClick={() => onSelectAgent(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectAgent(desk))} className="cursor-pointer outline-none">
+            <g key={desk.id} role="button" tabIndex={0} aria-pressed={selectedDeskId === desk.id} aria-label={`Open AI agent workstation ${desk.model || 'Agent'}, status ${desk.status}`} onClick={() => onSelectAgent(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectAgent(desk))} className="cursor-pointer outline-none focus-visible:opacity-90">
               <ellipse cx={x} cy={y + 12} rx="34" ry="13" fill="#050816" opacity=".6" />
               <polygon points={polygon([[x - 32,y - 3],[x,y - 20],[x + 32,y - 3],[x,y + 14]])} fill="#33466a" stroke={tone} strokeOpacity=".9" />
+              {selectedDeskId === desk.id && <polygon points={polygon([[x - 37,y - 4],[x,y - 25],[x + 37,y - 4],[x,y + 19]])} fill="none" stroke="#67e8f9" strokeWidth="2.5" strokeLinejoin="round" /> }
               <polygon points={polygon([[x - 32,y - 3],[x,y + 14],[x,y + 22],[x - 32,y + 5]])} fill="#1e2d49" />
               <polygon points={polygon([[x,y + 14],[x + 32,y - 3],[x + 32,y + 5],[x,y + 22]])} fill="#273958" />
               <rect x={x - 10} y={y - 30} width="20" height="17" rx="3" fill="#0b1426" stroke={tone} strokeWidth="1.5" />
