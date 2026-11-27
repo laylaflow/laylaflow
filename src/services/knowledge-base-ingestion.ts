@@ -28,6 +28,7 @@ export async function ingestKnowledgeBaseDocument(params: {
   source: string
   sourcePath: string
   content: string
+  tags?: string[]
 }): Promise<{ rows: Record<string, unknown>[]; usageTokens: number | null; usageReported: boolean; model: string; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
   if (params.content.length > MAX_DOCUMENT_CHARS) {
     throw new Error(`Document exceeds the ${MAX_DOCUMENT_CHARS.toLocaleString()} character limit`)
@@ -78,6 +79,7 @@ export async function ingestKnowledgeBaseDocument(params: {
     metadata: {
       ingestedBy: process.env.LAYLAFLOW_LOCAL_AI_BASE_URL ? 'local' : 'openai',
       embeddingModel: model,
+      tags: [...new Set((params.tags || []).map(tag => tag.trim().toLowerCase()).filter(Boolean))],
     },
     embedding: embeddings[index],
     status: 'ready',
