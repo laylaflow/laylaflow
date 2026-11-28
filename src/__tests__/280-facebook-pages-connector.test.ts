@@ -3,8 +3,13 @@ import facebookPagesConnector from '@/services/connectors/facebook-pages'
 import { listConnectors } from '@/services/connectors/registry'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import type { ConnectorContext } from '@/services/connectors/types'
+import { GRAPH_VERSION } from '@/services/meta-oauth'
 
 describe('Facebook Pages connector', () => {
+  it('uses the same supported Graph API version as Meta OAuth', () => {
+    expect(GRAPH_VERSION).toBe('v25.0')
+  })
+
   const originalFetch = globalThis.fetch
   afterEach(() => { globalThis.fetch = originalFetch })
 
