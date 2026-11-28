@@ -309,5 +309,8 @@ describe('Facebook Pages marketplace branding', () => {
     expect(panel).toContain("'publish_reel'")
     expect(panel).toContain("'publish_'")
     expect(panel).toContain("'reply_'")
+    const executor = src('src/services/node-executors/integration-action.ts')
+    expect(executor).toContain("'facebook_pages'")
+    expect(executor).toContain("'publish_reel'")
   })
 })
