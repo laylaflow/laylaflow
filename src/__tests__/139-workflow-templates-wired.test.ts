@@ -33,6 +33,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'messenger-inbound-faq-reply': [
     { ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } },
     { ai: { ai: '{"reply": "", "confident": false}' } },
+    { input: { object: 'page', entry: [{ id: '100', messaging: [{ sender: { id: '5550001234' }, recipient: { id: '100' }, message: { mid: 'm_img', attachments: [{ type: 'image', payload: { url: 'https://cdn.example.com/a.jpg' } }] } }] }] } },
     { input: { object: 'page', entry: [{ id: '100', messaging: [{ sender: { id: '5550001234' }, recipient: { id: '100' }, message: { mid: 'm_e', is_echo: true, text: 'Sure, we deliver on Sundays.' } }] }] } },
   ],
   'instagram-comment-lead-capture': [{ ai: { ai: '{"lead": true, "interest": "Blue item price and ordering"}' } }, { ai: { ai: '{"lead": false, "interest": ""}' } }],
