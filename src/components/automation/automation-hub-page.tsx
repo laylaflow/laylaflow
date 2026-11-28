@@ -55,6 +55,7 @@ const LEGACY_CATALOG = [
   { key:'x', name:'X (Twitter)', category:'Social', live:true },
   { key:'linkedin', name:'LinkedIn', category:'Social', live:true },
   { key:'instagram', name:'Instagram', category:'Social', live:true },
+  { key:'facebook_pages', name:'Facebook Pages', category:'Social', live:true },
   { key:'facebook_messenger', name:'Facebook Messenger', category:'Social', live:true },
   { key:'facebook_lead_ads', name:'Facebook Lead Ads', category:'Social', live:true },
   { key:'youtube', name:'YouTube', category:'Social', live:true },
