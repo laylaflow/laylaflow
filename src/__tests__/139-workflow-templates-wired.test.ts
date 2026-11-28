@@ -415,7 +415,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
     else if (node.type === 'spreadsheet') output = data.operation === 'read_rows'
       ? { rows: [['key', 'value'], ['a', '1']], headers: ['key', 'value'], records: [{ key: 'a', value: '1' }], count: 1, truncated: false, range: String(data.range) }
       : { updatedRange: String(data.range), updatedRows: 1 }
-    else if (node.type === 'data_store' && data.operation === 'find') output = { found: true, first: { key: 'row_1', Post: 'Draft text' }, records: [{ key: 'row_1', Post: 'Draft text' }], count: 1 }
+    else if (node.type === 'data_store' && data.operation === 'find') output = { found: true, first: { key: 'row_1', value: { Post: 'Draft text' } }, records: [{ key: 'row_1', value: { Post: 'Draft text' } }], count: 1 }
     else if (node.type === 'data_store' && data.operation === 'list') output = { records: [{ key: 'row_1', Question: 'Do you ship to Canada?', Answer: 'Yes' }], count: 1 }
     else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: [] }
     else if (node.type === 'sub_workflow') output = { childExecutionId: 'c1', status: 'completed', context: { done: true } }
