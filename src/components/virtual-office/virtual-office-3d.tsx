@@ -111,7 +111,7 @@ export function VirtualOffice3D({
       </div>
 
       <div className="vo3d-viewport" role="region" aria-label="Interactive three-dimensional LaylaFlow office">
-        <div className="vo3d-scene" style={{ width: worldWidth, height: worldHeight, transform: \`perspective(1500px) rotateX(13deg) rotateY(\${camera}deg) rotateZ(-2deg) scale(\${zoom})\` }}>
+        <div className="vo3d-scene" style={{ width: worldWidth, height: worldHeight, transform: `perspective(1500px) rotateX(13deg) rotateY(${camera}deg) rotateZ(-2deg) scale(${zoom})` }}>
           <div className="vo3d-floor" style={{ width: worldWidth - 80, height: worldHeight - 120 }} />
           <div className="vo3d-back-wall" style={{ width: worldWidth - 80 }}>
             <div className="vo3d-brand"><span className="vo3d-brand-mark">L</span><div><strong>LAYLAFLOW</strong><small>Autonomous operations headquarters</small></div></div>
@@ -144,10 +144,10 @@ export function VirtualOffice3D({
               const color = safeColor(desk.departmentColor || department?.color)
               return (
                 <button key={desk.id} type="button" data-testid="office-3d-human-desk" data-desk-id={desk.id}
-                  aria-label={\`Open \${desk.memberName}'s 3D workstation, \${state.label}\`}
+                  aria-label={`Open ${desk.memberName}'s 3D workstation, ${state.label}`}
                   aria-pressed={selectedDeskId === desk.id}
                   onClick={() => onSelectHuman(desk)}
-                  className={\`vo3d-workstation \${selectedDeskId === desk.id ? 'is-selected' : ''}\`}
+                  className={`vo3d-workstation ${selectedDeskId === desk.id ? 'is-selected' : ''}`}
                   style={{ left: 70 + desk.positionX * 190, top: 250 + desk.positionY * 175, '--desk-color': color, '--status-color': state.color } as CSSProperties}>
                   <span className="vo3d-desk-shadow" />
                   <span className="vo3d-desk-top"><span className="vo3d-desk-inlay" /></span>
@@ -155,8 +155,8 @@ export function VirtualOffice3D({
                   <span className="vo3d-monitor"><span className="vo3d-screen"><i /><i /><i /></span><span className="vo3d-monitor-neck" /><span className="vo3d-monitor-foot" /></span>
                   <span className="vo3d-keyboard" />
                   <span className="vo3d-chair"><i /></span>
-                  <span className={\`vo3d-person \${state.mode}\`}><i className="person-head">{initials(desk.memberName)}</i><i className="person-body" /><i className="person-arm arm-left" /><i className="person-arm arm-right" /></span>
-                  <span className="vo3d-nameplate"><strong>{desk.memberName}</strong><small>{desk.role}</small><em style={{ color: state.color }}>{state.label}{tasks.length ? \` · \${tasks.length} task\` : ''}</em></span>
+                  <span className={`vo3d-person ${state.mode}`}><i className="person-head">{initials(desk.memberName)}</i><i className="person-body" /><i className="person-arm arm-left" /><i className="person-arm arm-right" /></span>
+                  <span className="vo3d-nameplate"><strong>{desk.memberName}</strong><small>{desk.role}</small><em style={{ color: state.color }}>{state.label}{tasks.length ? ` · ${tasks.length} task` : ''}</em></span>
                   <span className="vo3d-status-beacon" />
                 </button>
               )
@@ -168,10 +168,10 @@ export function VirtualOffice3D({
               const color = safeColor(desk.departmentColor || department?.color)
               return (
                 <button key={desk.id} type="button" data-testid="office-3d-agent-desk" data-desk-id={desk.id} data-status={desk.status}
-                  aria-label={\`Open 3D AI workstation \${desk.model || 'AI employee'}, \${state.label}\`}
+                  aria-label={`Open 3D AI workstation ${desk.model || 'AI employee'}, ${state.label}`}
                   aria-pressed={selectedDeskId === desk.id}
                   onClick={() => onSelectAgent(desk)}
-                  className={\`vo3d-workstation vo3d-agent-workstation \${state.mode} \${selectedDeskId === desk.id ? 'is-selected' : ''}\`}
+                  className={`vo3d-workstation vo3d-agent-workstation ${state.mode} ${selectedDeskId === desk.id ? 'is-selected' : ''}`}
                   style={{ left: 70 + desk.positionX * 190, top: 250 + desk.positionY * 175, '--desk-color': color, '--status-color': state.color } as CSSProperties}>
                   <span className="vo3d-desk-shadow" />
                   <span className="vo3d-desk-top"><span className="vo3d-desk-inlay" /></span>
@@ -180,7 +180,7 @@ export function VirtualOffice3D({
                   <span className="vo3d-keyboard" />
                   <span className="vo3d-mug" />
                   <span className="vo3d-chair"><i /></span>
-                  <span className={\`vo3d-person vo3d-robot \${state.mode}\`}><i className="person-head"><b /><b /></i><i className="person-body" /><i className="person-arm arm-left" /><i className="person-arm arm-right" /><i className="robot-antenna" /></span>
+                  <span className={`vo3d-person vo3d-robot ${state.mode}`}><i className="person-head"><b /><b /></i><i className="person-body" /><i className="person-arm arm-left" /><i className="person-arm arm-right" /><i className="robot-antenna" /></span>
                   <span className="vo3d-nameplate"><strong>{desk.model || 'AI specialist'}</strong><small>{desk.provider || 'LaylaFlow AI'} · {department?.name || 'Headquarters'}</small><em style={{ color: state.color }}>{state.label} · {desk.toolCalls} tool calls</em></span>
                   <span className="vo3d-status-beacon" />
                   {desk.status === 'active' && <span className="vo3d-working-pulse" />}
