@@ -307,5 +307,7 @@ describe('Facebook Pages marketplace branding', () => {
     const panel = src('src/components/canvas/property-panel.tsx')
     expect(panel).toContain("'facebook_pages'")
     expect(panel).toContain("'publish_reel'")
+    expect(panel).toContain("'publish_'")
+    expect(panel).toContain("'reply_'")
   })
 })
