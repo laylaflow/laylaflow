@@ -214,7 +214,12 @@ const handlers = createHandlers({
     const limited = limitToolCalls(serverTools, toolPolicy.maxToolCalls)
     serverTools = limited.tools
     const lendableReadTools = [...brokerReadTools, ...mcpReadTools].map((tool) => limited.wrapped.get(tool) ?? tool)
-    if (body.delegation === true && lendableReadTools.length === 0) {
+    // Office managers can delegate internal work to configured direct reports even when no external
+    // integrations are attached. The child still receives only its server-built task-board tool;
+    // external tools remain optional and are lent only when the role explicitly permits them.
+    const hasOfficeDirectReports = officeRoleId !== undefined
+      && officeRolesForDelegation.some(role => role.managerRoleId === officeRoleId)
+    if (body.delegation === true && lendableReadTools.length === 0 && !hasOfficeDirectReports) {
       return badRequest('delegation needs read tools to lend to sub-agents: projectId and credentialIds that expose read tools, or mcpServerIds with read-only tools enabled')
     }
 
