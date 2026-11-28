@@ -38,12 +38,14 @@ const STATUS_LABEL: Record<AgentDesk['status'], string> = {
 
 export function AgentDeskCard({ desk, onClick }: AgentDeskCardProps) {
   return (
-    <article
+    <button
+      type="button"
       data-testid="agent-desk"
       data-desk-id={desk.id}
       data-status={desk.status}
       onClick={onClick}
-      className={`flex cursor-pointer flex-col rounded-xl border border-white/10 bg-slate-900/80 p-3 shadow-xl ring-1 ${STATUS_RING[desk.status]}`}
+      aria-label={`${desk.model || 'Agent'} desk, ${STATUS_LABEL[desk.status]}. Open the agent tree and board.`}
+      className={`flex w-full cursor-pointer flex-col rounded-xl border border-white/10 bg-slate-900/80 p-3 text-left shadow-xl ring-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${STATUS_RING[desk.status]}`}
       style={{ gridColumnStart: desk.positionX + 1, gridRowStart: desk.positionY + 1 }}
     >
       <div className="flex items-center gap-2">
@@ -78,6 +80,6 @@ export function AgentDeskCard({ desk, onClick }: AgentDeskCardProps) {
           Running...
         </div>
       )}
-    </article>
+    </button>
   )
 }

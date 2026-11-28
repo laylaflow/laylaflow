@@ -34,8 +34,17 @@ const snapshot = (): AgentExecutionSnapshotV1 => ({
   updatedAt: '2026-11-20T00:00:00.000Z',
 })
 
+// This file deliberately unsets CREDENTIAL_ENCRYPTION_KEY for its own
+// assertions. Restore the process-wide value afterwards — bun test shares one
+// process across files, and deleting it here poisons every later file (the
+// integration AI operations suite encrypts credentials through the vault).
+const PREVIOUS_CREDENTIAL_KEY = process.env.CREDENTIAL_ENCRYPTION_KEY
 beforeEach(() => { process.env.DATA_ENCRYPTION_KEY = 'a'.repeat(64); delete process.env.CREDENTIAL_ENCRYPTION_KEY })
-afterEach(() => { delete process.env.DATA_ENCRYPTION_KEY; delete process.env.CREDENTIAL_ENCRYPTION_KEY })
+afterEach(() => {
+  delete process.env.DATA_ENCRYPTION_KEY
+  if (PREVIOUS_CREDENTIAL_KEY === undefined) delete process.env.CREDENTIAL_ENCRYPTION_KEY
+  else process.env.CREDENTIAL_ENCRYPTION_KEY = PREVIOUS_CREDENTIAL_KEY
+})
 
 describe('encrypted durable agent execution snapshots', () => {
   it('round-trips a versioned snapshot and never stores its content as plaintext', () => {

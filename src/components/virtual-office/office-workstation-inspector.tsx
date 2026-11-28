@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Activity, Bot, BriefcaseBusiness, Cable, Clock3, Settings2, Workflow, X } from 'lucide-react'
 
@@ -40,8 +40,9 @@ export function OfficeWorkstationInspector({
   panels: Partial<Record<OfficeInspectorTab, ReactNode>>
   onClose: () => void
 }) {
+  // The parent remounts this inspector with key={workstationId}, so the tab
+  // state resets to 'overview' for every new workstation without an effect.
   const [activeTab, setActiveTab] = useState<OfficeInspectorTab>('overview')
-  useEffect(() => { setActiveTab('overview') }, [workstationId])
   const accent = tone === 'cyan' ? 'text-cyan-300' : 'text-violet-300'
 
   return (

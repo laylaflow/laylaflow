@@ -43,13 +43,29 @@ export function CanvasContextMenu({ menu, onClose, onEdit, onRename, onDuplicate
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
+  const [menuStamp, setMenuStamp] = useState(menu)
 
-  useEffect(() => { setRenaming(false); setDraft(menu && menu.kind === 'node' ? menu.label : '') }, [menu])
+  // Reset the rename state whenever a different menu opens. Adjusting during
+  // render (not in an effect) keeps this synchronous with the menu identity
+  // and avoids a cascading committed render.
+  if (menu !== menuStamp) {
+    setMenuStamp(menu)
+    setRenaming(false)
+    setDraft(menu && menu.kind === 'node' ? menu.label : '')
+    setPosition(null)
+  }
 
+  // Measure the mounted menu and clamp it inside the viewport. The rAF
+  // defers the state update out of the synchronous effect body; the menu
+  // stays hidden (visibility) until a clamped position exists.
   useLayoutEffect(() => {
-    if (!menu || !ref.current) { setPosition(null); return }
-    const rect = ref.current.getBoundingClientRect()
-    setPosition(clampMenuPosition(menu.x, menu.y, { width: rect.width, height: rect.height }, { width: window.innerWidth, height: window.innerHeight }))
+    if (!menu || !ref.current) return
+    const frame = requestAnimationFrame(() => {
+      const rect = ref.current?.getBoundingClientRect()
+      if (!rect || !menu) return
+      setPosition(clampMenuPosition(menu.x, menu.y, { width: rect.width, height: rect.height }, { width: window.innerWidth, height: window.innerHeight }))
+    })
+    return () => cancelAnimationFrame(frame)
   }, [menu, renaming])
 
   useEffect(() => {

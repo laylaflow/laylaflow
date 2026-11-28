@@ -24,13 +24,22 @@ export function LeadFormPicker({ credentialId, value, onChange }: {
   value: string
   onChange: (formId: string) => void
 }) {
-  const [state, setState] = useState<State>({ kind: 'idle' })
+  const [state, setState] = useState<State>(() => (credentialId ? { kind: 'loading' } : { kind: 'idle' }))
   const [attempt, setAttempt] = useState(0)
+  const requestKey = `${credentialId}:${attempt}`
+  const [lastRequestKey, setLastRequestKey] = useState(requestKey)
+
+  // Reset the view state when the connection or retry attempt changes.
+  // Adjusting during render (not in an effect) avoids a cascading committed
+  // render and keeps the spinner in sync with the request about to start.
+  if (requestKey !== lastRequestKey) {
+    setLastRequestKey(requestKey)
+    setState(credentialId ? { kind: 'loading' } : { kind: 'idle' })
+  }
 
   useEffect(() => {
-    if (!credentialId) { setState({ kind: 'idle' }); return }
+    if (!credentialId) return
     let cancelled = false
-    setState({ kind: 'loading' })
     api.get<LeadFormsResponse>(`/api/v1/credentials/${encodeURIComponent(credentialId)}/lead-forms`)
       .then(response => {
         if (cancelled) return

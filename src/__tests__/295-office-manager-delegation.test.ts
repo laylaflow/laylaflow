@@ -57,7 +57,10 @@ describe('Virtual Office manager-to-specialist delegation', () => {
     const taskBoard = read('src/services/agent-task-board.ts')
     const delegation = read('src/services/agent-delegation.ts')
     expect(taskBoard).toContain("action === 'claim'")
-    expect(taskBoard).toContain("action === 'update'")
+    // The update action is the fall-through branch after claim: it validates
+    // the status enum and writes through the store's update lifecycle.
+    expect(taskBoard).toContain("['list', 'add', 'claim', 'update']")
+    expect(taskBoard).toContain('await store.update(')
     expect(delegation).toContain('claim that item before starting')
     expect(delegation).toContain('update it to done or blocked')
   })

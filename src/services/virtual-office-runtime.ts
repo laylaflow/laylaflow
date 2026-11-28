@@ -605,23 +605,26 @@ async function executeOfficeAgentNode(
     throw new OfficeRuntimeError('OFFICE_AGENT_MANAGER_UNAVAILABLE', 'This AI Employee manager is no longer active')
   }
 
+  // Actor attribution is deterministic and auditable: the run creator (whoever
+  // queued this execution) is preferred, then the admin who hired the AI
+  // Employee role. A webhook or schedule run must never silently borrow the
+  // credential scope of whichever owner happens to be the oldest, so if no
+  // eligible candidate exists the node fails closed instead of guessing.
   const actorCandidates = [...new Set([input.createdBy, role.createdBy].filter((id): id is string => typeof id === 'string' && id.length > 0))]
   let actor: { user_id: string; role: string } | null = null
-  if (actorCandidates.length > 0) {
+  for (const candidate of actorCandidates) {
     const { data, error } = await supabaseAdmin.from('organization_members')
-      .select('user_id,role').eq('org_id', input.orgId).eq('status', 'active')
-      .in('user_id', actorCandidates).in('role', ['owner', 'admin']).limit(1)
+      .select('user_id,role').eq('org_id', input.orgId).eq('user_id', candidate)
+      .eq('status', 'active').in('role', ['owner', 'admin']).limit(1).maybeSingle()
     if (error) throw new OfficeRuntimeError('OFFICE_AGENT_ACTOR_UNAVAILABLE', 'Could not verify an authorized Office Agent operator', true)
-    actor = (data?.[0] as { user_id: string; role: string } | undefined) ?? null
+    if (data?.user_id) { actor = { user_id: String(data.user_id), role: String(data.role) }; break }
   }
-  if (!actor) {
-    const { data, error } = await supabaseAdmin.from('organization_members')
-      .select('user_id,role').eq('org_id', input.orgId).eq('status', 'active')
-      .in('role', ['owner', 'admin']).order('created_at', { ascending: true }).limit(1)
-    if (error) throw new OfficeRuntimeError('OFFICE_AGENT_ACTOR_UNAVAILABLE', 'Could not verify an authorized Office Agent operator', true)
-    actor = (data?.[0] as { user_id: string; role: string } | undefined) ?? null
+  if (!actor?.user_id) {
+    throw new OfficeRuntimeError(
+      'OFFICE_AGENT_ACTOR_UNAVAILABLE',
+      'This AI Employee needs an active owner or administrator who either triggered the run or hired the role. Ask an administrator to re-hire the role before triggering it again.',
+    )
   }
-  if (!actor?.user_id) throw new OfficeRuntimeError('OFFICE_AGENT_ACTOR_UNAVAILABLE', 'An active office owner or administrator is required to run AI Employees')
 
   const agentRunId = crypto.randomUUID()
   const officeTools = await buildOfficeAgentTools({
@@ -1144,6 +1147,28 @@ async function recoverPendingOfficeRuns(): Promise<void> {
 }
 
 /**
+ * Expire overdue approval requests (approval nodes with expiresInMinutes).
+ * Each expired approval fences its run: a run still paused at the checkpoint
+ * is failed with OFFICE_APPROVAL_EXPIRED, so no workflow can resume through
+ * an approval that no longer exists. Driven by the worker recovery loop.
+ */
+async function expireStaleOfficeApprovals(): Promise<void> {
+  try {
+    const { data, error } = await supabaseAdmin.rpc('expire_stale_virtual_office_approvals', { p_batch: 50 })
+    if (error) {
+      logger.error({ error }, 'Office approval expiry sweep failed')
+      return
+    }
+    const expired = Number(Array.isArray(data) ? data[0] : data)
+    if (Number.isFinite(expired) && expired > 0) {
+      logger.info({ expired }, 'Expired overdue office approvals')
+    }
+  } catch (error) {
+    logger.error({ error }, 'Office approval expiry sweep crashed')
+  }
+}
+
+/**
  * Walk the workflow graph backwards from an approval node to find which
  * checkpoints a "send back with feedback" revision must reset. Returns every
  * non-trigger ancestor id (they re-run in topological order) plus the nearest
@@ -1565,11 +1590,22 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         result = reportResult(resolvedConfig, context)
       } else if (node.type === 'approval') {
         const proposedApprovalId = `ofa-${crypto.randomUUID()}`
+        // Optional time-to-live from the node config: an approval that sits
+        // past its deadline is expired by the worker sweep (migration 0189)
+        // and its run fails with OFFICE_APPROVAL_EXPIRED. Bounded 5 min..14 d.
+        const requestedTtlMinutes = Number(resolvedConfig.expiresInMinutes)
+        const ttlMinutes = Number.isFinite(requestedTtlMinutes) && requestedTtlMinutes > 0
+          ? Math.min(20_160, Math.max(5, Math.floor(requestedTtlMinutes)))
+          : null
+        const expiresAt = ttlMinutes
+          ? new Date(Date.now() + ttlMinutes * 60_000).toISOString()
+          : null
         const { error: approvalError } = await supabaseAdmin.from('virtual_office_approvals').insert({
           id: proposedApprovalId, org_id: orgId, run_id: runId, node_id: node.id,
           title: String(resolvedConfig.title || node.label).slice(0, 200),
           message: String(resolvedConfig.message || '').slice(0, 4000),
           requested_by: row.created_by || null,
+          expires_at: expiresAt,
         })
         let approvalId = proposedApprovalId
         if (approvalError?.code === '23505') {
@@ -1879,7 +1915,9 @@ export async function startVirtualOfficeExecutionWorker(): Promise<void> {
     recoveryTimer = setInterval(() => {
       if (recoveryBusy) return
       recoveryBusy = true
-      void recoverPendingOfficeRuns().finally(() => { recoveryBusy = false })
+      void recoverPendingOfficeRuns()
+        .then(() => expireStaleOfficeApprovals())
+        .finally(() => { recoveryBusy = false })
     }, RECOVERY_INTERVAL_MS)
     recoveryTimer.unref?.()
   }

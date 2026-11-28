@@ -14,9 +14,13 @@ const handlers = createHandlers({
     }
 
     const { data: approvals, error } = await supabaseAdmin.from('virtual_office_approvals')
-      .select('id,run_id,node_id,title,message,status,requested_by,created_at')
+      .select('id,run_id,node_id,title,message,status,requested_by,expires_at,created_at')
       .eq('org_id', ctx.orgId)
       .eq('status', 'pending')
+      // An approval past its TTL must not be offered for review between
+      // worker sweeps: the runtime RPC is the final authority, but the inbox
+      // should never advertise a decision it is about to lose.
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .order('created_at', { ascending: true })
       .limit(limit)
     if (error) {
@@ -58,6 +62,7 @@ const handlers = createHandlers({
         message: String(approval.message || ''),
         status: String(approval.status),
         createdAt: String(approval.created_at),
+        expiresAt: approval.expires_at ? String(approval.expires_at) : null,
         workflowId: String(run.workflow_id),
         workflowName: workflowNames.get(String(run.workflow_id)) || 'Office workflow',
         triggerType: String(run.trigger_type),

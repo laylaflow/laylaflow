@@ -996,6 +996,23 @@ export function OfficeWorkflowStudio({
                   </div>
                   <p className="text-[8px] leading-4 text-slate-500">The assigned AI Employee may return only one of these labels. Each label creates a typed case output; unrecognized labels fail safely, and unmatched routing uses Default.</p>
                 </div>}
+                {selectedNode.data.officeType === 'approval' && <div className="space-y-2 rounded-lg border border-amber-300/10 bg-amber-300/[.03] p-2" data-testid="office-approval-config">
+                  <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-amber-200">Human sign-off</p>
+                  <label className="block text-[9px] text-slate-400">Message for the reviewer<textarea maxLength={4000} rows={3} value={String(selectedNode.data.config.message || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ message: event.target.value })} placeholder="What should the manager check before approving?" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">Expires in (minutes, 5–20160, blank = never expires)<input type="number" min={5} max={20160} value={typeof selectedNode.data.config.expiresInMinutes === 'number' && Number.isFinite(selectedNode.data.config.expiresInMinutes) ? String(selectedNode.data.config.expiresInMinutes) : ''} disabled={!canManage} onChange={event => {
+                    const raw = event.target.value.trim()
+                    if (raw === '') {
+                      const nextConfig = { ...selectedNode.data.config }; delete nextConfig.expiresInMinutes
+                      setNodes(current => current.map(node => node.id === selectedNode.id ? { ...node, data: { ...node.data, config: nextConfig } } : node))
+                      setConfigText(JSON.stringify(nextConfig, null, 2))
+                      return
+                    }
+                    const minutes = Math.floor(Number(raw))
+                    if (!Number.isFinite(minutes) || minutes <= 0) return
+                    updateSelectedConfig({ expiresInMinutes: Math.min(20160, Math.max(5, minutes)) })
+                  }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>
+                  <p className="text-[8px] leading-4 text-slate-500">When the deadline passes, the worker expires the request and the run fails with OFFICE_APPROVAL_EXPIRED — the workflow can never resume through a stale approval.</p>
+                </div>}
                 {['loop', 'filter'].includes(selectedNode.data.officeType) && <div className="space-y-2 rounded-lg border border-sky-300/10 bg-sky-300/[.03] p-2">
                   <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-sky-200">{selectedNode.data.officeType === 'loop' ? 'Loop over items' : 'Filter array'}</p>
                   <label className="block text-[9px] text-slate-400">Array expression<input value={String(selectedNode.data.config.items || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ items: event.target.value })} placeholder="{{ trigger.items }}" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/></label>

@@ -535,6 +535,7 @@ export default function VirtualOfficePage() {
           floorView === 'office' ? <div className={(selectedAgentDesk || selectedHumanDesk) ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : 'block'}>
             {sceneMode === '3d' ? <VirtualOffice3D desks={floorDesks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={floorAgentDesks} departments={officeDepartments} activity={floorActivity} onOpenStation={station => setActiveArea(station === 'approvals' ? 'activity' : station)} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} /> : <OfficeFloorPlan desks={floorDesks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={floorAgentDesks} departments={officeDepartments} activity={floorActivity} onOpenStation={station => setActiveArea(station === 'approvals' ? 'activity' : station)} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />}
             {selectedHumanDesk && <OfficeWorkstationInspector
+              key={selectedHumanDesk.id}
               workstationId={selectedHumanDesk.id}
               eyebrow="Team workstation"
               title={selectedHumanDesk.memberName}
@@ -615,6 +616,7 @@ export default function VirtualOfficePage() {
               }}
             />}
             {selectedAgentDesk && <OfficeWorkstationInspector
+              key={selectedAgentDesk.id}
               workstationId={selectedAgentDesk.id}
               eyebrow="AI workstation"
               title={selectedAgentDesk.model || 'AI Employee'}

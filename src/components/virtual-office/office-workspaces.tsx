@@ -342,8 +342,10 @@ export function OfficeIntegrationsWorkspace({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = useCallback(async () => {
-    setLoading(true)
+  // `load` only sets state after its awaits, so it is safe to call during
+  // the mount effect. `refresh` wraps it with a synchronous spinner flip for
+  // the manual Refresh button (user-event context, outside effects).
+  const load = useCallback(async () => {
     const [projectResult, credentialResult, integrationResult] = await Promise.allSettled([
       api.get<{ data: OfficeProject[] }>('/api/v1/projects?pageSize=100'),
       api.get<{ data: OfficeCredential[] }>('/api/v1/credentials?pageSize=100'),
@@ -360,7 +362,16 @@ export function OfficeIntegrationsWorkspace({
     setLoading(false)
   }, [])
 
-  useEffect(() => { void refresh() }, [refresh])
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    await load()
+  }, [load])
+
+  // One-shot mount fetch. Every setState inside `load` runs after
+  // `Promise.allSettled` resolves — there is no synchronous cascading
+  // render — but the rule cannot trace across the await boundary.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void load() }, [load])
 
   const httpNodes = useMemo(() => workflows.flatMap(workflow => workflow.definition.nodes
     .filter(node => node.type === 'http_request')
@@ -835,7 +846,7 @@ type OfficeRun = {
 }
 type OfficeNotification = { id: string; workflow_id: string; run_id: string; node_id: string; title: string; message: string; severity: string; created_at: string }
 type OfficeActivityEvent = { id: string; timestamp: string; kind: string; agentRunId: string; agentModel: string; summary: string; tone: string }
-type RuntimeApproval = { id: string; runId: string; nodeId: string; title: string; message: string; createdAt: string; workflowId: string; workflowName: string; triggerType: string }
+type RuntimeApproval = { id: string; runId: string; nodeId: string; title: string; message: string; createdAt: string; expiresAt?: string | null; workflowId: string; workflowName: string; triggerType: string }
 
 export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boolean }) {
   const [runs, setRuns] = useState<OfficeRun[]>([])
@@ -990,7 +1001,18 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
           <div className="mb-3 flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-amber-300"/><h3 className="text-xs font-semibold text-amber-100">Human approval queue</h3><span className="ml-auto text-[9px] text-amber-200/60">{approvals.length} pending</span></div>
           {approvals.length === 0 ? <EmptyState title="No workflow approvals waiting" description="Approval nodes pause their workflow until a manager reviews the checkpoint." /> :
             <div className="max-h-[520px] space-y-2 overflow-y-auto">{approvals.map(approval => <article key={approval.id} className="rounded-lg border border-amber-300/10 bg-black/20 p-3">
-              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h4 className="text-[11px] font-semibold text-white">{approval.title}</h4><p className="mt-1 text-[9px] text-slate-500">{approval.workflowName} · {approval.triggerType} · node {approval.nodeId}</p></div><span className="rounded bg-amber-300/10 px-2 py-1 text-[8px] text-amber-200">Waiting</span></div>
+              <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h4 className="text-[11px] font-semibold text-white">{approval.title}</h4><p className="mt-1 text-[9px] text-slate-500">{approval.workflowName} · {approval.triggerType} · node {approval.nodeId}</p></div>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {(() => {
+                    if (!approval.expiresAt) return null
+                    const minutesLeft = Math.round((new Date(approval.expiresAt).getTime() - Date.now()) / 60_000)
+                    if (!Number.isFinite(minutesLeft) || minutesLeft <= 0) return null
+                    const label = minutesLeft >= 60 ? `expires in ${Math.floor(minutesLeft / 60)}h ${minutesLeft % 60}m` : `expires in ${minutesLeft}m`
+                    const urgent = minutesLeft <= 15
+                    return <span data-testid="approval-expires-in" className={`rounded px-2 py-1 text-[8px] ${urgent ? 'bg-rose-400/15 text-rose-200' : 'bg-slate-700/60 text-slate-300'}`}>{label}</span>
+                  })()}
+                  <span className="rounded bg-amber-300/10 px-2 py-1 text-[8px] text-amber-200">Waiting</span>
+                </span></div>
               {approval.message && <p className="mt-2 whitespace-pre-wrap break-words text-[10px] leading-4 text-slate-300">{approval.message}</p>}
               {feedbackApprovalId === approval.id && <div className="mt-2">
                 <label className="text-[9px] font-semibold text-amber-200" htmlFor={`feedback-${approval.id}`}>Feedback for the AI employee</label>
