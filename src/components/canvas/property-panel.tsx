@@ -1733,8 +1733,8 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
 const WRITE_PREFIXES = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_']
 const isWriteOp = (op: string) => WRITE_PREFIXES.some(p => op.startsWith(p))
 
-const SOCIAL_PACING_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'])
-const SOCIAL_PACING_OPERATIONS = new Set(['create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video', 'publish_media', 'publish_media_container', 'reply_to_comment', 'create_comment', 'post_comment', 'send_reply', 'publish'])
+const SOCIAL_PACING_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'facebook_pages', 'threads'])
+const SOCIAL_PACING_OPERATIONS = new Set(['create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video', 'publish_media', 'publish_media_container', 'reply_to_comment', 'create_comment', 'post_comment', 'send_reply', 'publish', 'publish_reel', 'upload_photo', 'upload_video'])
 
 function normalizeInputs(inputs: unknown): Array<{ name: string; type: string; label: string; required?: boolean; options?: string[]; placeholder?: string; description?: string }> {
   if (Array.isArray(inputs)) return inputs.map(f => ({ name: String(f.name || ''), type: String(f.type || 'string'), label: String(f.label || f.name || ''), required: Boolean(f.required), options: Array.isArray(f.options) ? f.options : undefined, placeholder: f.placeholder ? String(f.placeholder) : undefined, description: f.description ? String(f.description) : undefined }))
