@@ -88,6 +88,11 @@ describe('connector operation classification vs the Track 2 write hints', () => 
     expect(classifyConnectorOperation('slack', 'post_message').effect).toBe('external_write')
     expect(classifyConnectorOperation('shopify', 'get_order').effect).toBe('external_read')
     expect(classifyConnectorOperation('stripe', 'list_charges').effect).toBe('external_read')
+    for (const operation of ['create_post', 'reply_to_comment', 'publish_reel', 'like_post', 'unlike_post']) {
+      const result = classifyConnectorOperation('facebook_pages', operation)
+      expect(result.effect).toBe('external_write')
+      expect(result.requiresApproval).toBe(true)
+    }
   })
 
   it('classifies delete operations as destructive and critical', () => {
