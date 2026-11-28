@@ -9,6 +9,7 @@ import { requestLogger } from '@/lib/logger'
 import { emitWorkflowPublished } from '@/services/event-emitter'
 import { buildDraftReview } from '@/services/ai/draft-review'
 import { evaluatePublishGate, type PublishGateDenial } from '@/services/workflow-publish-gate'
+import { stripBreakpoints } from '@/services/execution-breakpoints'
 import { verifiedFactorIds, verifyTotp } from '@/lib/mfa'
 import { writeAuditLog } from '@/services/audit-log'
 import type { WorkflowDefinition } from '@/lib/types'
@@ -188,7 +189,10 @@ function definitionForPublishGate(
   resource: Record<string, unknown>,
 ): { definition: Pick<WorkflowDefinition, 'nodes' | 'edges'> } | { error: NextResponse } {
   if (parsedDefinition?.success) {
-    return { definition: parsedDefinition.data as Pick<WorkflowDefinition, 'nodes' | 'edges'> }
+    // Strip breakpoints before publish — they are a debugging-only
+    // feature and must never reach the published workflow.
+    const def = parsedDefinition.data as Pick<WorkflowDefinition, 'nodes' | 'edges'>
+    return { definition: stripBreakpoints({ ...def, variables: [] }) as Pick<WorkflowDefinition, 'nodes' | 'edges'> }
   }
   const stored = resource.definition as unknown
   if (stored === undefined || stored === null) {
