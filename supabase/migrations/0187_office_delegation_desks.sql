@@ -13,6 +13,10 @@ ALTER TABLE public.office_agent_roles
   ADD COLUMN IF NOT EXISTS preferred_provider text CHECK (preferred_provider IS NULL OR preferred_provider IN ('openai', 'anthropic')),
   ADD COLUMN IF NOT EXISTS use_preferred_model boolean NOT NULL DEFAULT false;
 
+-- The old 5-argument overload is dropped: the new version has a default for p_parent_run_id, so keeping both
+-- would make every call without a parent ambiguous (PostgREST cannot choose between them).
+DROP FUNCTION IF EXISTS public.provision_agent_desk(text,text,text,text,text);
+
 -- Replace desk provisioning with a parent-aware version.
 --   Without a parent: placed near the launching member's human desk (as before).
 --   With a parent:    placed near the parent agent desk so a manager and their
@@ -130,7 +134,5 @@ begin
 end;
 $$;
 
-REVOKE ALL ON FUNCTION public.provision_agent_desk(text,text,text,text,text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.provision_agent_desk(text,text,text,text,text,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.provision_agent_desk(text,text,text,text,text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.provision_agent_desk(text,text,text,text,text,text) TO service_role;

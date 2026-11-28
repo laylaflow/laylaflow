@@ -86,8 +86,7 @@ begin
   );
 
   update public.node_executions
-  set status = 'waiting', input = coalesce(p_node_input, input), output = '{}'::jsonb,
-      updated_at = now()
+  set status = 'waiting', input = coalesce(p_node_input, input), output = '{}'::jsonb
   where id = p_node_execution_id;
   update public.executions
   set status = 'waiting', wait_kind = 'external_callback', resume_at = p_expires_at,

@@ -16,6 +16,11 @@ ALTER TABLE public.virtual_office_runs
   ADD COLUMN IF NOT EXISTS revision jsonb
     CHECK (revision IS NULL OR (jsonb_typeof(revision) = 'object' AND pg_column_size(revision) <= 16384));
 
+-- The previous 4-argument function is dropped first: it also failed at runtime with
+-- "column reference status is ambiguous" (OUT parameter names clash with column names), and keeping it
+-- beside the new 5-argument version with a default would make 4-argument calls ambiguous.
+DROP FUNCTION IF EXISTS public.resolve_virtual_office_approval(text,text,uuid,text);
+
 -- Replace the atomic approval RPC with a revision-aware version.
 --   approved  -> requeue the run downstream of the approval node
 --   rejected  -> fail the run (unchanged terminal behaviour)
@@ -32,6 +37,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+#variable_conflict use_column
 DECLARE
   v_approval public.virtual_office_approvals%ROWTYPE;
   v_changed integer;
@@ -147,7 +153,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.resolve_virtual_office_approval(text,text,uuid,text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.resolve_virtual_office_approval(text,text,uuid,text,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.resolve_virtual_office_approval(text,text,uuid,text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.resolve_virtual_office_approval(text,text,uuid,text,text) TO service_role;

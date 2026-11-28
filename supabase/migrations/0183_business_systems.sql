@@ -38,7 +38,7 @@ create table if not exists public.business_systems (
   estimated_hours_saved numeric not null default 0 check (estimated_hours_saved >= 0),
   -- Monthly cost of running this automation (user-entered).
   monthly_cost numeric not null default 0 check (monthly_cost >= 0),
-  created_by uuid references public.auth.users(id) on delete set null,
+  created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (org_id, name)
