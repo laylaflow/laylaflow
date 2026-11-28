@@ -511,6 +511,34 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 
+  {
+    id: 'multi-agent-research-briefing',
+    name: 'Multi-agent research briefing (lead agent with helpers)',
+    description: 'Ask a research question. A lead AI agent splits it into parts, hands each part to a helper agent that reads your Google Sheet and Notion, and writes one briefing. A person approves before it posts to Slack. Needs helper agents turned on in organization settings.',
+    category: 'AI',
+    sampleInput: { question: 'Summarise open customer issues and which of them have an invoice overdue' },
+    definition: {
+      nodes: [
+        n('manual', 'manual_trigger', 0, 100, { label: 'Ask a question' }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Lead researcher', allowDelegation: true, systemPrompt: 'You lead a small research team. Split the question into two or three independent parts and hand each part to a helper agent with the delegate_task tool. Helpers can only read from the connected apps. Combine what they return into a short briefing with headings, and say which app each fact came from. If a helper finds nothing, say so. Do not guess.', userMessage: 'Question: {{ manual.trigger.question }}', maxIterations: 6 }),
+        chatModel('model', 160, 300, 'Chat Model', 'anthropic', 'claude-sonnet-5-5', { temperature: 0.2, maxTokens: 1200 }),
+        toolNode('sheets-tool', 340, 300, 'Google Sheets', 'google_sheets'),
+        toolNode('notion-tool', 480, 300, 'Notion', 'notion'),
+        n('approval', 'human_approval', 500, 100, { label: 'Approve briefing', message: 'Approve posting this briefing to Slack?', expiresInMinutes: 240 }),
+        n('slack', 'slack_message', 750, 100, { label: 'Post briefing to Slack', channel: '#ops', text: 'Q: {{ manual.trigger.question }}\n{{ ai.response }}', credentialId: '' }),
+      ],
+      edges: [
+        e('e1', 'manual', 'ai'),
+        e('e2', 'ai', 'approval'),
+        e('e3', 'approval', 'slack'),
+        plug('p1', 'model', 'ai', 'model'),
+        plug('p2', 'sheets-tool', 'ai', 'tools'),
+        plug('p3', 'notion-tool', 'ai', 'tools'),
+      ],
+      variables: [],
+    },
+  },
+
   // ── Template library expansion: Starter tier ──────────────────────────
   // Each template is production-ready: real triggers, real executors, real
   // connectors. Every write (WhatsApp, Slack, email, sheet append) is gated

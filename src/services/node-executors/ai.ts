@@ -366,6 +366,9 @@ export const aiAgentExecutor: NodeExecutor = {
     // Tool sub-nodes (folded into `toolBindings` before the run): a governed loop that may read through the lent
     // credentials and ask for writes only as approval proposals. See src/services/workflow-tools.ts.
     const toolBindings = readToolBindings(node.data.toolBindings)
+    if (node.data.allowDelegation === true && toolBindings.length === 0) {
+      return { output: {}, error: { message: 'Helper agents borrow this agent\'s Tools. Plug in at least one Tool, or turn helper agents off.', code: 'TOOLS_NOT_CONFIGURED', retryable: false }, durationMs: Date.now() - start }
+    }
     if (toolBindings.length > 0) {
       const loop = await runWorkflowToolLoop({
         orgId, projectId, executionId, bindings: toolBindings,
@@ -376,6 +379,7 @@ export const aiAgentExecutor: NodeExecutor = {
         tokenCeiling: estimateWorkflowAiNodeBudget('ai_agent', node.data, context),
         estimatedInputTokens: Math.ceil((String(systemPrompt || '').length + String(msgContent).length + toolBindings.length * TOOL_BUDGET_CHARS_EACH) / 3),
         signal,
+        delegation: node.data.allowDelegation === true,
       })
       const pricing = credentialVault as Record<string, unknown> | undefined
       if (!loop.ok) return { output: loop.usage ? { usage: { ...loop.usage, allowServerPricingScopeFallback } } : {}, error: { message: loop.message, code: loop.code, retryable: loop.retryable }, durationMs: Date.now() - start }

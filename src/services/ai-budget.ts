@@ -43,7 +43,7 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
     if (normalizedType === 'format_social') inputChars += 6_000
     // A plugged-in Memory adds recalled notes (and a fixed note) to the prompt; reserve room for them.
     if (nodeData.memoryRecall && normalizedType === 'ai_agent') inputChars += MEMORY_RECALL_BUDGET_CHARS
-    inputChars += toolCount * TOOL_BUDGET_CHARS_EACH
+    inputChars += (toolCount + (toolCount > 0 && nodeData.allowDelegation === true ? 1 : 0)) * TOOL_BUDGET_CHARS_EACH
   } catch {
     inputChars = 327_680 * 3
   }

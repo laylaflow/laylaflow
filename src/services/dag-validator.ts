@@ -81,6 +81,12 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     }
   }
 
+  for (const node of nodes) {
+    if (node.type === 'ai_agent' && node.data.allowDelegation === true && readToolBindings(node.data.toolBindings).length === 0) {
+      addConfigIssue(`AI step '${String(node.data.label || node.id)}' lets helper agents work, but helpers borrow the step's Tools and none are plugged in. Plug in a Tool or turn helper agents off.`)
+    }
+  }
+
   if (nodes.length === 0) {
     errors.push('Workflow must have at least one node')
     return { isValid: false, errors, warnings }

@@ -850,6 +850,17 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           This step may read from the apps plugged in below it as Tools, in a short loop. Select a Tool to choose its app. A change can only be requested, never done directly.
         </p>
       )}
+      {toolsFromSubNode && (
+        <FieldWrapper>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <Label className="text-xs text-slate-500">Helper agents</Label>
+              <p className="text-[10px] text-slate-400">This agent may hand sub-tasks to helper agents. Helpers can only read through the same Tools, and cannot ask for changes. Your organization must allow helper agents in settings.</p>
+            </div>
+            <Switch checked={data.allowDelegation === true} onCheckedChange={checked => update({ allowDelegation: checked ? true : undefined })} data-testid="agent-helpers" />
+          </div>
+        </FieldWrapper>
+      )}
       {memoryFromSubNode && (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-2 text-[11px] text-sky-900" data-testid="memory-from-sub-node">
           This step recalls approved notes through the Memory plugged in below it. Select it to choose which notes.

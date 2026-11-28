@@ -8,6 +8,7 @@ import { AgentToolBrokerError, buildAgentActionProposalTools, buildReadOnlyAgent
 import { AgentToolPolicyUnavailableError, limitToolCalls, loadAgentToolPolicy } from './agent-tool-policy'
 import { agentRunProvider, finishAgentRunAudit, startAgentRunAudit } from './agent-run-audit'
 import { AGENT_RUN_DEADLINE_MS } from './agent-run-limits'
+import { loadAgentSettings } from './agent-settings'
 import { createTraceRecorder, stopReasonFor } from './agent-run-trace'
 import { AiModelPolicyRefusedError, assertModelStillAllowed } from './ai-model-gate'
 import type { LLMConfig, ReActResult } from './ai-orchestrator'
@@ -53,6 +54,8 @@ export interface WorkflowToolsInput {
   tokenCeiling: number
   estimatedInputTokens: number
   signal?: AbortSignal
+  /** Let the agent hand sub-tasks to helper agents that borrow its read tools. Needs the organization's delegation setting. */
+  delegation?: boolean
 }
 
 const fail = (code: string, message: string, retryable = false, usage?: ReActResult['totalTokens']): WorkflowToolsFailure => ({ ok: false, code, message, retryable, ...(usage ? { usage } : {}) })
@@ -127,7 +130,29 @@ export async function runWorkflowToolLoop(input: WorkflowToolsInput): Promise<Wo
   }
   const limited = limitToolCalls(tools, policy.maxToolCalls)
   tools = limited.tools
+  if (input.delegation === true) {
+    // Helper agents are an organization-level opt-in, the same switch the agent playground and Virtual Office use.
+    let delegationEnabled = false
+    try { delegationEnabled = (await loadAgentSettings(orgId)).delegationEnabled } catch { return fail('TOOLS_UNAVAILABLE', 'Helper agent settings are temporarily unavailable', true) }
+    if (!delegationEnabled) return fail('DELEGATION_DISABLED', 'Helper agents are turned off for this organization. An owner or admin can turn them on under Settings, Agent memory.')
+  }
   const proposalToolNames = new Set(tools.filter(tool => tool.name.startsWith('propose_action_')).map(tool => tool.name))
+  const deadlineAt = Date.now() + AGENT_RUN_DEADLINE_MS
+  if (input.delegation === true) {
+    // Helpers are lent read tools only: never the proposal tools, and never delegation itself beyond the governed depth limits.
+    // Loaded only when helpers are on: the module reaches the web framework, which ordinary workflow runs never need.
+    let buildRunDelegationTool: typeof import('./agent-run-extensions').buildRunDelegationTool
+    try { ({ buildRunDelegationTool } = await import('./agent-run-extensions')) } catch (error) {
+      logger.error({ orgId, runId, error }, 'Helper agent module could not be loaded')
+      return fail('TOOLS_UNAVAILABLE', 'Helper agents are temporarily unavailable', true)
+    }
+    const delegationTool = buildRunDelegationTool({
+      orgId, runId, config: input.config, readTools: tools.filter(tool => !tool.name.startsWith('propose_action_')),
+      signal: input.signal, deadlineAt,
+      beforeModelCall: record => assertModelStillAllowed({ orgId, provider: input.config.provider, model: record.model || input.config.model, estimatedInputTokens: input.estimatedInputTokens, maxOutputTokens: input.config.maxTokens ?? 2048, task: 'agent' }),
+    })
+    if (delegationTool) tools = [...tools, delegationTool]
+  }
   const iterations = Math.max(1, Math.min(input.maxIterations, TOOL_MAX_ITERATIONS, policy.maxIterations ?? TOOL_MAX_ITERATIONS))
 
   const recorder = createTraceRecorder()
@@ -147,7 +172,7 @@ export async function runWorkflowToolLoop(input: WorkflowToolsInput): Promise<Wo
       context: input.context,
       tokenCeiling: input.tokenCeiling + 256,
       signal: input.signal,
-      deadlineAt: Date.now() + AGENT_RUN_DEADLINE_MS,
+      deadlineAt,
       onStep: recorder.onStep,
       usageSink: usage => { live = usage },
       beforeProviderCall: () => assertModelStillAllowed({ orgId, provider: input.config.provider, model: input.config.model, estimatedInputTokens: input.estimatedInputTokens, maxOutputTokens: input.config.maxTokens ?? 2048, task: 'agent' }),
