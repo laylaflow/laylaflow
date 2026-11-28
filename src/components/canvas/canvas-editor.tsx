@@ -41,6 +41,7 @@ import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
 import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker } from './node-picker'
+import { LibraryRail } from './library-rail'
 import { OPEN_NODE_PICKER_EVENT } from '@/lib/canvas-events'
 import { ConnectAppPrompt, type ConnectPromptTarget } from './connect-app-prompt'
 import { validCredentialsFor } from '@/lib/connect-return'
@@ -1470,6 +1471,8 @@ function CanvasArea() {
       />
       {/* Last-run story: what the most recent run did, one quiet line by the zoom controls. */}
       <LastRunStory />
+      {/* Library rail: a quiet, always-visible door to the step library — the same picker, no second catalog. */}
+      <LibraryRail />
       {/* A blank workflow: put the way to start in the middle of the canvas, where people look first. */}
       {workflowDefinition.nodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
