@@ -31,12 +31,16 @@ async function graphRequest(
   const method: 'GET' | 'POST' = verb === 'GET' ? 'GET' : 'POST'
   if (verb === 'DELETE') params = { ...params, method: 'delete' }
   const url = `${base}/${path.split('/').map(encodeURIComponent).join('/')}`
-  const query = method === 'GET' ? `?${new URLSearchParams({ ...params, access_token: token }).toString()}` : ''
+  const query = method === 'GET' ? `?${new URLSearchParams(params).toString()}` : ''
   try {
     const response = await fetchWithoutRedirects(`${url}${query}`, {
       method,
-      headers: { Accept: 'application/json', ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
-      ...(method === 'POST' ? { body: new URLSearchParams({ ...params, access_token: token }).toString() } : {}),
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      },
+      ...(method === 'POST' ? { body: new URLSearchParams(params).toString() } : {}),
       signal: ctx.signal ?? AbortSignal.timeout(30000),
     })
     const body = await readBoundedJson<Record<string, unknown>>(response)
