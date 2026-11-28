@@ -35,6 +35,7 @@ import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import { ModelTierField } from './model-tier-field'
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
+import { NodeLastRun } from './node-last-run'
 import { LeadFormPicker } from './lead-form-picker'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
 import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
@@ -2028,6 +2029,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       {/* Form fields */}
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4" onFocusCapture={event => { if (isInsertTarget(event.target)) lastField.current = event.target }}>
+          <NodeLastRun nodeId={selectedNode.id} />
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
