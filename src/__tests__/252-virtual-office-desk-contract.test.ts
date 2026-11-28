@@ -9,9 +9,9 @@ function readSource(path: string): string {
 }
 
 describe('Virtual Office interactive desk contract', () => {
-  it('renders an accessible isometric office with human and agent workstation selection', () => {
-    const source = readSource('src/components/virtual-office/office-isometric-floor.tsx')
-    expect(source).toContain('data-testid="office-isometric-floor"')
+  it('renders an accessible floor plan with human and agent workstation selection', () => {
+    const source = readSource('src/components/virtual-office/office-floor-plan.tsx')
+    expect(source).toContain('data-testid="office-floor-plan"')
     expect(source).toContain('role="button"')
     expect(source).toContain('tabIndex={0}')
     expect(source).toContain('onSelectHuman(desk)')

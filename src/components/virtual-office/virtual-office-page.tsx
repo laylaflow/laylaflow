@@ -14,7 +14,9 @@ import { AgentDeskCard } from './agent-desk-card'
 import { ApprovalDeskBanner } from './approval-desk-banner'
 import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
-import { OfficeIsometricFloor } from './office-isometric-floor'
+import { OfficeFloorPlan } from './office-floor-plan'
+import { OfficeKpiStrip } from './office-kpi-strip'
+import type { FlowNumbers } from '@/lib/office-floor-plan'
 import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workflow-studio'
 import { OfficeWorkstationInspector } from './office-workstation-inspector'
 import {
@@ -104,6 +106,8 @@ export default function VirtualOfficePage() {
   const [approvalsRefresh, setApprovalsRefresh] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [floorView, setFloorView] = useState<'office' | 'arrange'>('office')
+  const [flowNumbers, setFlowNumbers] = useState<FlowNumbers | null>(null)
+  const [showDepartments, setShowDepartments] = useState(false)
   const [selectedAgentDeskId, setSelectedAgentDeskId] = useState<string | null>(null)
   const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
@@ -474,6 +478,13 @@ export default function VirtualOfficePage() {
           {activeArea === 'floor' && <>
 
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
+        <OfficeKpiStrip activeAgents={agentDesks.filter(desk => desk.status === 'active').length} onStats={setFlowNumbers} />
+        <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by department">
+          <button type="button" onClick={() => setDepartmentFilterId(null)} aria-pressed={departmentFilterId === null} className={departmentFilterId === null ? 'rounded-full bg-violet-500 px-3 py-1 text-[10px] font-medium text-white' : 'rounded-full border border-white/10 px-3 py-1 text-[10px] text-slate-400'}>All departments</button>
+          {officeDepartments.filter(department => department.status === 'active').map(department => <button key={department.id} type="button" onClick={() => setDepartmentFilterId(department.id)} aria-pressed={departmentFilterId === department.id} className={departmentFilterId === department.id ? 'rounded-full px-3 py-1 text-[10px] font-medium text-slate-950' : 'rounded-full border border-white/10 px-3 py-1 text-[10px] text-slate-300'} style={departmentFilterId === department.id ? { background: department.color } : undefined}>{department.name}</button>)}
+          <button type="button" onClick={() => setShowDepartments(value => !value)} aria-expanded={showDepartments} className="ml-auto text-[10px] font-semibold text-violet-300">{showDepartments ? 'Hide' : 'Manage'} departments</button>
+        </div>
+        {showDepartments && <div className="mb-4">
         <OfficeDepartmentsPanel
           departments={officeDepartments}
           desks={desks}
@@ -483,13 +494,14 @@ export default function VirtualOfficePage() {
           onSelectDepartment={setDepartmentFilterId}
           onChanged={refresh}
         />
+        </div>}
         {agentDesksUnavailable && <p role="status" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Live agent desks could not be loaded. Running agents may be missing from the floor; reload to try again.</p>}
         
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">{floorView === 'office' ? 'Select a workstation in the isometric office to open its live workspace.' : 'Drag a desk by its handle, or focus the handle and use the arrow keys to arrange the floor.'}</p></div>
+          <div><h2 className="text-sm font-semibold">Team floor</h2><p className="mt-1 text-xs text-slate-500">{floorView === 'office' ? 'Select a desk on the floor plan to open its live workspace.' : 'Drag a desk by its handle, or focus the handle and use the arrow keys to arrange the floor.'}</p></div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-lg border border-white/10 bg-slate-900 p-1" role="group" aria-label="Office view">
-              <button type="button" onClick={() => setFloorView('office')} aria-pressed={floorView === 'office'} className={floorView === 'office' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>3D Office</button>
+              <button type="button" onClick={() => setFloorView('office')} aria-pressed={floorView === 'office'} className={floorView === 'office' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>Floor plan</button>
               <button type="button" onClick={() => setFloorView('arrange')} aria-pressed={floorView === 'arrange'} className={floorView === 'arrange' ? 'rounded-md bg-violet-500 px-3 py-1.5 text-[10px] font-medium text-white' : 'rounded-md px-3 py-1.5 text-[10px] font-medium text-slate-400'}>Arrange desks</button>
             </div>
             <span className="flex items-center gap-2 text-xs text-slate-500"><Users className="h-4 w-4" /> {presence.length + 1} online</span>
@@ -497,7 +509,7 @@ export default function VirtualOfficePage() {
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           floorView === 'office' ? <div className={(selectedAgentDesk || selectedHumanDesk) ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : 'block'}>
-            <OfficeIsometricFloor desks={floorDesks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={floorAgentDesks} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
+            <OfficeFloorPlan desks={floorDesks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={floorAgentDesks} departments={officeDepartments} stats={flowNumbers} onOpenStation={station => setActiveArea(station === 'approvals' ? 'activity' : station)} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
             {selectedHumanDesk && <OfficeWorkstationInspector
               workstationId={selectedHumanDesk.id}
               eyebrow="Team workstation"

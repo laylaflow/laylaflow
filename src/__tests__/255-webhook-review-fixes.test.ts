@@ -122,7 +122,7 @@ describe('office pack install', () => {
 describe('virtual office agent desk read failures', () => {
   test('a failed agent desk read is flagged to the page instead of looking like no agents', () => {
     expect(src('src/services/virtual-office-agent-desks.ts')).toContain('onError?.()')
-    expect(src('src/app/api/v1/virtual-office/route.ts')).toContain('ok({ office, desks, agentDesks, agentDesksUnavailable })')
+    expect(src('src/app/api/v1/virtual-office/route.ts')).toContain('ok({ office, desks, departments: [...departmentById.values()], agentDesks, agentDesksUnavailable })')
     const page = src('src/components/virtual-office/virtual-office-page.tsx')
     expect(page).toContain('agentDesksUnavailable')
     expect(page).toContain('Live agent desks could not be loaded')
@@ -210,7 +210,7 @@ describe('Virtual Office floor review fixes', () => {
     const page = src('src/components/virtual-office/virtual-office-page.tsx')
     expect(page).toContain('deskAtCell(agentDesks, target)')
     expect(page).toContain('...agentDesks.map(desk => desk.positionY + 2)')
-    expect(page).toContain('<OfficeMiniMap desks={desks} agentDesks={agentDesks} onSelectDesk={deskId => { if (floorView === \'arrange\') { showDesk(deskId); return }')
+    expect(page).toContain('<OfficeMiniMap desks={floorDesks} agentDesks={floorAgentDesks} onSelectDesk={deskId => { if (floorView === \'arrange\') { showDesk(deskId); return }')
   })
   test('baserow and nocodb send the auth headers those APIs document; magento and nocodb have probes', () => {
     const baserow = src('src/services/connectors/baserow.ts')

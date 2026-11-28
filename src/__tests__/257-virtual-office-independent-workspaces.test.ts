@@ -163,7 +163,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     const desksService = read('src/services/virtual-office-agent-desks.ts')
     const page = read('src/components/virtual-office/virtual-office-page.tsx')
     const workspaces = read('src/components/virtual-office/office-workspaces.tsx')
-    const floor = read('src/components/virtual-office/office-isometric-floor.tsx')
+    const floor = read('src/components/virtual-office/office-floor-plan.tsx')
     expect(migration).toContain('public.virtual_office_departments')
     expect(migration).toContain('FOREIGN KEY (org_id, department_id)')
     expect(migration).toContain('update_virtual_office_desk_department')
@@ -181,7 +181,8 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     expect(page).toContain('floorAgentDesks')
     expect(workspaces).toContain('OfficeDepartmentsPanel')
     expect(workspaces).toContain('onSelectDepartment')
-    expect(floor).toContain('desk.departmentName')
+    expect(floor).toContain('computeRooms')
+    expect(page).toContain('departments={officeDepartments}')
   })
 
   it('keeps replay restrictions for nodes that may have external side effects', () => {
