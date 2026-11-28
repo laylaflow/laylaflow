@@ -146,7 +146,8 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
         const integration = (data.integration as string) || ''
         const event = (data.event as string) || ''
         if (!integration) return 'No integration set'
-        return `${integration} · ${event}`
+        // The step's name already says the app and event; showing ids like facebook_pages · new_item is noise.
+        return event ? '' : 'Choose what to watch for'
       }
       if (path) return `${method} ${path}`
       if (cron) return `Cron: ${cron}`
