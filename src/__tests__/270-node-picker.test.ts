@@ -105,7 +105,7 @@ describe('node picker search', () => {
   const apps = [app('slack', 'Slack', ['post_message']), app('shopify', 'Shopify', ['list_orders'])]
 
   it('returns nothing for an empty query', () => {
-    expect(searchPicker('  ', apps, 'next')).toEqual({ nodes: [], apps: [], choices: [] })
+    expect(searchPicker('  ', apps, 'next')).toEqual({ nodes: [], apps: [], choices: [], builtIn: [] })
   })
 
   it('finds core nodes and apps together', () => {

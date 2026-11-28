@@ -61,6 +61,42 @@ const GROUPS: PickerGroup[] = [
   { id: 'action', label: 'Actions', description: 'Do something in another system', nodeTypes: ['http_request', 'integration_action', 'gmail_send', 'slack_message', 'whatsapp_message', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'custom_connector', 'mcp_tool'] },
 ]
 
+/**
+ * Ready-made starting points for built-in steps that are really a setting on another step.
+ * A public form is the Webhook Trigger with its "Public form" switched on; listing it here makes it
+ * a visible, one-click choice instead of a setting nobody finds.
+ */
+export const BUILT_IN_TRIGGER_CHOICES: PickerChoice[] = [
+  {
+    type: 'webhook_trigger',
+    label: 'Form submission',
+    description: 'A public page where visitors fill in a form; each submission starts the workflow',
+    dataPatch: {
+      label: 'Form submission',
+      method: 'POST',
+      path: '',
+      form: {
+        enabled: true,
+        title: 'Contact us',
+        description: '',
+        successMessage: 'Thanks, we got your message.',
+        fields: [
+          { name: 'name', label: 'Your name', type: 'text', required: true },
+          { name: 'email', label: 'Email', type: 'email', required: true },
+          { name: 'message', label: 'Message', type: 'textarea', required: false },
+        ],
+      },
+    },
+  },
+]
+
+/** Built-in choices that fit the current position (triggers only appear when choosing what starts the workflow). */
+export function builtInChoices(mode: PickerMode, query = ''): PickerChoice[] {
+  if (mode !== 'trigger') return []
+  const q = query.trim().toLowerCase()
+  return BUILT_IN_TRIGGER_CHOICES.filter(choice => !q || `${choice.label} ${choice.description} form`.toLowerCase().includes(q))
+}
+
 const POPULAR_APP_KEYS = new Set([
   'slack', 'gmail', 'google_sheets', 'notion', 'hubspot', 'salesforce',
   'facebook_pages', 'facebook_messenger', 'facebook_lead_ads', 'instagram', 'linkedin', 'whatsapp', 'shopify',
@@ -153,12 +189,14 @@ export interface SearchResults {
   nodes: NodeTypeConfig[]
   apps: PickerApp[]
   choices: Array<{ appKey: string; appName: string; choice: PickerChoice }>
+  /** Ready-made built-in choices such as "Form submission". */
+  builtIn: PickerChoice[]
 }
 
 /** Search core nodes, apps and provider-specific modules. */
 export function searchPicker(query: string, integrations: Integration[], mode: PickerMode): SearchResults {
   const q = query.trim().toLowerCase()
-  if (!q) return { nodes: [], apps: [], choices: [] }
+  if (!q) return { nodes: [], apps: [], choices: [], builtIn: [] }
   const seen = new Set<string>()
   const nodes: NodeTypeConfig[] = []
   for (const category of NODE_CATEGORIES) {
@@ -193,7 +231,7 @@ export function searchPicker(query: string, integrations: Integration[], mode: P
         appName: integration.name,
         choice: { ...choice, description: `${integration.name} · ${choice.description}` },
       })))
-  return { nodes, apps, choices }
+  return { nodes, apps, choices, builtIn: builtInChoices(mode, q) }
 }
 
 /** Apps the person added most recently, newest first, no repeats, at most `limit`. */

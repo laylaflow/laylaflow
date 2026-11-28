@@ -48,3 +48,27 @@ describe('picker wiring', () => {
     expect(editor.indexOf('if (editing) return')).toBeLessThan(editor.indexOf("event.key === '/'"))
   })
 })
+
+import { builtInChoices, searchPicker } from '@/lib/node-picker'
+import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
+
+describe('Form submission quick start', () => {
+  it('is offered only when choosing what starts the workflow', () => {
+    expect(builtInChoices('trigger').map(c => c.label)).toEqual(['Form submission'])
+    expect(builtInChoices('next')).toEqual([])
+  })
+  it('creates a webhook trigger whose public form is switched on and valid', () => {
+    const choice = builtInChoices('trigger')[0]
+    expect(choice.type).toBe('webhook_trigger')
+    const form = readFormConfig(choice.dataPatch)!
+    expect(form.enabled).toBe(true)
+    expect(validateFormConfig(form)).toEqual([])
+  })
+  it('is found by searching for form', () => {
+    expect(searchPicker('form', [], 'trigger').builtIn).toHaveLength(1)
+    expect(searchPicker('form', [], 'next').builtIn).toHaveLength(0)
+  })
+  it('shows as a Trigger, not an Action', () => {
+    expect(readFileSync('src/components/canvas/node-picker.tsx', 'utf8')).toContain("choice.type.endsWith('_trigger') ? 'Trigger' : 'Action'")
+  })
+})

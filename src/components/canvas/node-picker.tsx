@@ -16,7 +16,7 @@ import { useAppStore } from '@/lib/store'
 import { groupOperations } from '@/lib/operation-groups'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import {
-  PICKER_CATEGORIES, appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, pushRecentApp, searchPicker,
+  PICKER_CATEGORIES, appChoices, builtInChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, pushRecentApp, searchPicker,
   type PickerChoice, type PickerGroupId, type PickerMode, type PickerSectionId,
 } from '@/lib/node-picker'
 import type { Integration, NodeTypeConfig } from '@/lib/types'
@@ -157,8 +157,8 @@ function PickerBody({ connected, onPick, onClose }: {
         <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
         <span className="block truncate text-xs text-slate-500">{choice.description}</span>
       </span>
-      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', choice.type === 'event_trigger' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
-        {choice.type === 'event_trigger' ? 'Trigger' : 'Action'}
+      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', choice.type.endsWith('_trigger') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
+        {choice.type.endsWith('_trigger') ? 'Trigger' : 'Action'}
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
     </button>
@@ -243,8 +243,9 @@ function PickerBody({ connected, onPick, onClose }: {
             <>
               {results.apps.map(app => <AppRow key={app.key} app={app} />)}
               {results.choices.map(({ appKey, choice }) => <ChoiceRow key={`${appKey}-${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} />)}
+              {results.builtIn.map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} />)}
               {results.nodes.map(config => <NodeRow key={config.type} config={config} />)}
-              {results.apps.length === 0 && results.choices.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
+              {results.apps.length === 0 && results.choices.length === 0 && results.builtIn.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
             </>
           ) : view.kind === 'app' && appIntegration ? (
             <>
@@ -262,7 +263,10 @@ function PickerBody({ connected, onPick, onClose }: {
               )}
             </>
           ) : view.kind === 'group' && selectedGroup ? (
-            groupNodes(selectedGroup, mode).map(config => <NodeRow key={config.type} config={config} />)
+            <>
+              {groupNodes(selectedGroup, mode).map(config => <NodeRow key={config.type} config={config} />)}
+              {selectedGroup.id === 'trigger' && builtInChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} />)}
+            </>
           ) : section === 'built_in' ? (
             groups.filter(group => group.id !== 'apps').map(group => (
               <button key={group.id} type="button" className={rowClass} onClick={() => setView({ kind: 'group', id: group.id })}>
@@ -285,6 +289,12 @@ function PickerBody({ connected, onPick, onClose }: {
                 </button>
               </div>
             ) : <>
+              {section === 'all' && builtInChoices(mode).length > 0 && (
+                <div className="space-y-1 pb-2" data-testid="picker-built-in">
+                  <h3 className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Quick start</h3>
+                  {builtInChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} />)}
+                </div>
+              )}
               {section === 'all' && recentApps.length > 0 && (
                 <div className="space-y-1 pb-2" data-testid="picker-recent">
                   <h3 className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Recent</h3>
