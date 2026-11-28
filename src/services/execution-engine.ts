@@ -30,6 +30,7 @@ import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from 
 import { executionGate } from '@/lib/workflow-run-gate'
 import { executionCredentialCache, executionAbortControllers, clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
+import { canContinueAfterError, failedStepOutput, readStepOnError } from '@/lib/continue-on-error'
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
 import { emitExecutionTerminalEvent } from './event-emitter'
@@ -1574,7 +1575,7 @@ export async function runWorkflowExecution(
         const candidateId = queue[waveCursor]
         if (completedOrSkipped.has(candidateId)) { waveCursor += 1; continue }
         const candidate = nodeById.get(candidateId)
-        if (!candidate || !isParallelPureNode(candidate.type, candidate.data) || readForEachSetting(candidate.data, candidate.type)) break
+        if (!candidate || !isParallelPureNode(candidate.type, candidate.data) || readForEachSetting(candidate.data, candidate.type) || readStepOnError(candidate.data) === 'continue') break
         wave.push({
           nodeId: candidateId,
           node: candidate,
@@ -2067,6 +2068,12 @@ export async function runWorkflowExecution(
       if (abortedNodePersistError) throw abortedNodePersistError
       clearExecutionCredentialCache(executionId)
       return
+    }
+
+    if (result.error && canContinueAfterError(node.type, node.data, result.error)) {
+      // The step opted in to "on error: continue": keep the run going with
+      // the error as the step's output.
+      result = { ...result, output: failedStepOutput(result.error, result.output && typeof result.output === 'object' ? result.output : {}), error: undefined }
     }
 
     if (result.error) {

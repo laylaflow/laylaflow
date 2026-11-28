@@ -1,5 +1,6 @@
 'use client'
 
+import { readStepOnError } from '@/lib/continue-on-error'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { api } from '@/lib/api-client'
@@ -1931,6 +1932,29 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
   )
 }
 
+/** Per-step "what if this fails": stop the run (default) or carry on with the error as this step's output. */
+function OnErrorFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const mode = readStepOnError(data)
+  return (
+    <div className="space-y-2 rounded-md border border-slate-200 p-2.5" data-testid="on-error-fields">
+      <Label className="text-xs text-slate-600">If this step fails</Label>
+      <Select value={mode} onValueChange={value => updateNodeData(nodeId, { onError: value === 'continue' ? 'continue' : undefined })}>
+        <SelectTrigger className="h-8 text-xs" data-testid="on-error-select"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="stop">Stop the run</SelectItem>
+          <SelectItem value="continue">Continue with the error</SelectItem>
+        </SelectContent>
+      </Select>
+      <p className="text-[11px] text-slate-500">
+        {mode === 'continue'
+          ? 'The run keeps going. Later steps can read {{ this_step.failed }} and {{ this_step.error.message }}, for example in a condition that sends an alert.'
+          : 'A failure here ends the run and shows it as failed.'}
+      </p>
+    </div>
+  )
+}
+
 function RepeatFields({ nodeId, nodeType, data }: { nodeId: string; nodeType: string; data: Record<string, unknown> }) {
   const limits = forEachLimits(nodeType)
   const updateNodeData = useAppStore(s => s.updateNodeData)
@@ -2032,6 +2056,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
           <NodeLastRun nodeId={selectedNode.id} />
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
+          {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>
       </ScrollArea>

@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { canContinueAfterError, failedStepOutput, readStepOnError } from '@/lib/continue-on-error'
+
+const read = (p: string) => readFileSync(join(import.meta.dir, '..', '..', p), 'utf8')
+
+describe('continue on error', () => {
+  it('defaults to stopping the run', () => {
+    expect(readStepOnError({})).toBe('stop')
+    expect(readStepOnError(undefined)).toBe('stop')
+    expect(canContinueAfterError('http_request', {}, { code: 'X' })).toBe(false)
+  })
+  it('continues only when the step opted in and a real error happened', () => {
+    expect(canContinueAfterError('http_request', { onError: 'continue' }, { code: 'HTTP_500' })).toBe(true)
+    expect(canContinueAfterError('http_request', { onError: 'continue' }, undefined)).toBe(false)
+  })
+  it('never continues past unknown outcomes, cancellation, or triggers', () => {
+    for (const code of ['EXECUTION_OUTCOME_UNKNOWN', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'EXECUTION_ABORTED', 'EXECUTION_CANCELLED']) {
+      expect(canContinueAfterError('http_request', { onError: 'continue' }, { code })).toBe(false)
+    }
+    expect(canContinueAfterError('webhook_trigger', { onError: 'continue' }, { code: 'X' })).toBe(false)
+  })
+  it('exposes the failure as step output', () => {
+    expect(failedStepOutput({ message: 'boom' }, { partial: 1 })).toEqual({ partial: 1, failed: true, error: { message: 'boom', code: 'NODE_EXECUTION_FAILED' } })
+  })
+  it('is wired into the engine before the failure checkpoint and into the panel', () => {
+    const engine = read('src/services/execution-engine.ts')
+    expect(engine.indexOf('canContinueAfterError(node.type')).toBeGreaterThan(0)
+    expect(engine.indexOf('canContinueAfterError(node.type')).toBeLessThan(engine.lastIndexOf("rpc('fail_node_and_execution'"))
+    expect(engine).toContain("readStepOnError(candidate.data) === 'continue') break")
+    expect(read('src/components/canvas/property-panel.tsx')).toContain('on-error-select')
+  })
+})
