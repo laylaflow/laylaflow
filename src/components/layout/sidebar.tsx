@@ -6,7 +6,7 @@ import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
   LayoutDashboard, Workflow, Building2, PlayCircle, Puzzle, Database, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Webhook, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch
+  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
@@ -33,7 +33,6 @@ const MAIN_NAV: NavItem[] = [
   { page: 'execution-history', label: 'Executions', icon: PlayCircle },
   { page: 'ai-operations', label: 'AI Operations', icon: Activity },
   { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
-  { page: 'webhooks', label: 'Webhook Triggers', icon: Webhook },
   { page: 'agent-playground', label: 'AI Agent', icon: Bot },
   { page: 'api-tokens', label: 'API Tokens', icon: KeySquare },
   { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
