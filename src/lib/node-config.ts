@@ -234,6 +234,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   slack_message: 'executor',
   whatsapp_message: 'executor',
   integration_action: 'executor',
+  format_social: 'executor',
   spreadsheet: 'executor',
   github: 'executor',
   calendar_event: 'executor',

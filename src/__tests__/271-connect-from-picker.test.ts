@@ -82,6 +82,7 @@ describe('wiring', () => {
 
   it('resumes the workflow on return and keeps the old credentials landing for other sign-ins', () => {
     expect(shell).toContain('<ConnectResume />')
-    expect(shell).toContain("!readPendingConnect()) navigate('credentials')")
+    expect(shell).toContain('!readPendingConnect()) {')
+    expect(shell).toContain("navigate('credentials')")
   })
 })

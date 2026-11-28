@@ -190,7 +190,7 @@ describe('recall at run time', () => {
 describe('wiring', () => {
   const read = (path: string) => readFileSync(path, 'utf8')
   test('the engine folds before it builds the graph, so the folded values reach the executor', () => {
-    expect(read('src/services/execution-engine.ts')).toContain('foldAttachments(storedDefinition)')
+    expect(read('src/services/execution-engine.ts')).toContain('foldAttachments(bypassDisabledSteps(storedDefinition))')
   })
   test('the recall service never writes and never takes a user from the request', () => {
     const code = read('src/services/workflow-memory.ts')

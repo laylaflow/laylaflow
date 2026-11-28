@@ -34,7 +34,7 @@ describe('workflow node type contract', () => {
   })
 
   it('keeps the catalog runtime contract aligned with actual executors and adapters', () => {
-    const special = new Set(['sub_workflow', 'human_approval'])
+    const special = new Set(['sub_workflow', 'human_approval', 'manual_handoff', 'chat_model', 'memory', 'tool'])
     for (const category of NODE_CATEGORIES) {
       for (const node of category.nodeTypes) {
         const support = getNodeRuntimeSupport(node.type)

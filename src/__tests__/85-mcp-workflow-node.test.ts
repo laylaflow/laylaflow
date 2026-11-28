@@ -237,8 +237,8 @@ describe('mcp_tool engine contracts', () => {
 
   test('the engine records the final arguments in the approval request and the inbox shows them', () => {
     const engine = readFileSync(join(process.cwd(), 'src/services/execution-engine.ts'), 'utf8')
-    expect(engine).toContain('const downstreamActions = buildDownstreamApprovalActions(nodes, edges, nodeId, context)')
-    expect(engine.indexOf('buildDownstreamApprovalActions(nodes')).toBeLessThan(engine.indexOf("p_request_data: { nodeId, executionId, downstreamActions }"))
+    expect(engine).toContain('buildDownstreamApprovalActions(nodes, edges, nodeId, context)')
+    expect(engine.indexOf('buildDownstreamApprovalActions(nodes')).toBeLessThan(engine.indexOf("p_request_data: { nodeId, executionId, downstreamActions"))
     const inbox = readFileSync(join(process.cwd(), 'src/components/approvals/approval-inbox-page.tsx'), 'utf8')
     expect(inbox).toContain('action.argumentsPreview')
     expect(inbox).not.toContain('dangerouslySetInnerHTML')

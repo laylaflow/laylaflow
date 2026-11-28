@@ -34,6 +34,6 @@ describe('workflow default model tier', () => {
     expect(WorkflowDefinitionSchema.safeParse({ nodes: [], edges: [], variables: [], defaultModelTier: 'turbo' }).success).toBe(false)
   })
   test('the engine applies the default after folding sub-nodes', () => {
-    expect(readFileSync('src/services/execution-engine.ts', 'utf8')).toContain('applyDefaultModelTier(foldAttachments(storedDefinition))')
+    expect(readFileSync('src/services/execution-engine.ts', 'utf8')).toContain('applyDefaultModelTier(foldAttachments(bypassDisabledSteps(storedDefinition)))')
   })
 })

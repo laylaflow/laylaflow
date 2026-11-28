@@ -144,7 +144,7 @@ describe('workflow AI node budget coverage', () => {
 
   test('workflow estimator covers agent, completion, and legacy knowledge-base nodes', () => {
     const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
-    expect(budget).toContain("['ai_agent', 'openai_completion', 'rag_query']")
+    expect(budget).toContain("['ai_agent', 'openai_completion', 'rag_query', 'format_social']")
     expect(budget).toContain("nodeData.knowledgeBaseId !== undefined ? 'rag_query'")
     expect(budget).toContain('estimate.rounds * (estimate.estimatedInputTokens + maxOutputPerRound)')
     expect(budget).toContain('return reservedTokens')
