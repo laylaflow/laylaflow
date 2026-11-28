@@ -96,7 +96,7 @@ export const httpRequestExecutor: NodeExecutor = {
       if (encoded.contentType && !Object.keys(fetchHeaders).some(key => key.toLowerCase() === 'content-type')) {
         fetchHeaders['Content-Type'] = encoded.contentType
       }
-      const requestBytes = Buffer.byteLength(requestBody, 'utf8')
+      const requestBytes = Buffer.byteLength(requestBody ?? '', 'utf8')
       if (requestBytes > 2 * 1024 * 1024) {
         return {
           output: {},
