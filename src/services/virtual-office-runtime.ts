@@ -138,6 +138,33 @@ function validateTriggerData(value: unknown): Record<string, unknown> {
   return parsed
 }
 
+/**
+ * Office-level safety gates applied before any run is created: the pause-all
+ * switch and the per-workflow concurrency cap. A replay of an idempotency key
+ * that already owns a run passes through so retries stay safe.
+ */
+async function assertOfficeAcceptsRun(orgId: string, workflowId: string, idempotencyKey: string | null): Promise<void> {
+  if (idempotencyKey) {
+    const { data: prior } = await supabaseAdmin.from('virtual_office_runs')
+      .select('id').eq('org_id', orgId).eq('idempotency_key', idempotencyKey).maybeSingle()
+    if (prior) return
+  }
+  const { data: office, error } = await supabaseAdmin.from('virtual_offices')
+    .select('runs_paused_at,max_concurrent_runs_per_workflow').eq('org_id', orgId).maybeSingle()
+  if (error) throw new OfficeRuntimeError('PERSISTENCE_UNAVAILABLE', 'Could not check office run controls', true)
+  if (office?.runs_paused_at) {
+    throw new OfficeRuntimeError('OFFICE_PAUSED', 'The office is paused. Resume it before starting new runs.', true)
+  }
+  const cap = Number(office?.max_concurrent_runs_per_workflow ?? 5)
+  const { count, error: countError } = await supabaseAdmin.from('virtual_office_runs')
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId).eq('workflow_id', workflowId).in('status', ['queued', 'running'])
+  if (countError) throw new OfficeRuntimeError('PERSISTENCE_UNAVAILABLE', 'Could not check office run limits', true)
+  if ((count ?? 0) >= cap) {
+    throw new OfficeRuntimeError('OFFICE_WORKFLOW_BUSY', `This workflow already has ${cap} runs in progress. Try again shortly.`, true)
+  }
+}
+
 export async function enqueueOfficeWorkflowRun(input: {
   workflow: OfficeWorkflowSnapshot
   orgId: string
@@ -160,6 +187,7 @@ export async function enqueueOfficeWorkflowRun(input: {
     triggerType: input.triggerType,
     triggerData,
   }, MAX_TRIGGER_BYTES, 'Run request')).digest('hex')
+  await assertOfficeAcceptsRun(input.orgId, input.workflow.id, key)
   const runId = `ofr-${crypto.randomUUID()}`
   const { data: inserted, error } = await supabaseAdmin.from('virtual_office_runs').insert({
     id: runId,

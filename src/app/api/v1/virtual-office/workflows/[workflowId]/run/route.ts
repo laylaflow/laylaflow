@@ -67,7 +67,7 @@ const handlers = createHandlers({
       return ok(result, 202)
     } catch (error) {
       if (error instanceof OfficeRuntimeError) {
-        if (error.code === 'IDEMPOTENCY_CONFLICT') return badRequest(error.message)
+        if (error.code === 'IDEMPOTENCY_CONFLICT' || error.code === 'OFFICE_PAUSED' || error.code === 'OFFICE_WORKFLOW_BUSY') return badRequest(error.message)
         if (error.code === 'PAYLOAD_TOO_LARGE' || error.code.startsWith('INVALID_')) return badRequest(error.message)
         return serverError(error.message)
       }

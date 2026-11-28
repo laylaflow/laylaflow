@@ -81,6 +81,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ token:
     const message = error instanceof Error ? error.message : 'Could not queue office webhook'
     const status = code === 'IDEMPOTENCY_CONFLICT' ? 409
       : code === 'PAYLOAD_TOO_LARGE' ? 413
+        : code === 'OFFICE_WORKFLOW_BUSY' ? 429
         : code.startsWith('INVALID_') ? 400 : 503
     logger.error({ error, code, webhookId: endpoint.id, orgId: endpoint.org_id }, 'Virtual Office webhook delivery could not be queued')
     return NextResponse.json({ success: false, error: message, code: code || 'OFFICE_WEBHOOK_UNAVAILABLE' }, { status })

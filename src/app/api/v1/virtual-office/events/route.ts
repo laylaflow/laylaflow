@@ -1,7 +1,7 @@
 import { createHandlers, ok, badRequest, forbidden, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
-import { enqueueOfficeWorkflowRun, type OfficeWorkflowSnapshot } from '@/services/virtual-office-runtime'
+import { enqueueOfficeWorkflowRun, OfficeRuntimeError, type OfficeWorkflowSnapshot } from '@/services/virtual-office-runtime'
 import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
@@ -49,6 +49,7 @@ const handlers = createHandlers({
       return ok(result, 202)
     } catch (error) {
       log.error({ error, workflowId, eventName }, 'Office event dispatch failed')
+      if (error instanceof OfficeRuntimeError && (error.code === 'OFFICE_PAUSED' || error.code === 'OFFICE_WORKFLOW_BUSY')) return badRequest(error.message)
       return serverError(error instanceof Error ? error.message : 'Could not dispatch office event')
     }
   },
