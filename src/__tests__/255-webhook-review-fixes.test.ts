@@ -268,6 +268,20 @@ describe('Instagram comment reply starter', () => {
   })
 })
 
+describe('Messenger inbound starter', () => {
+  test('reads the messaging payload, skips echoes, and approves before sending', () => {
+    const templates = src('src/lib/starter-templates.ts')
+    const start = templates.indexOf("id: 'messenger-inbound-faq-reply'")
+    expect(start).toBeGreaterThan(-1)
+    const block = templates.slice(start, templates.indexOf("id: 'instagram-comment-lead-capture'"))
+    expect(block).toContain('webhook.trigger.entry.0.messaging.0.message.text')
+    expect(block).toContain('webhook.trigger.entry.0.messaging.0.sender.id')
+    expect(block).toContain('is_echo')
+    expect(block).toContain("integration: 'facebook_messenger'")
+    expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'integration_action'"))
+  })
+})
+
 describe('WhatsApp inbound starter', () => {
   test('reads the nested Meta payload and ignores delivery receipts', () => {
     const templates = src('src/lib/starter-templates.ts')

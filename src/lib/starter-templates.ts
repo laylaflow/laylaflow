@@ -1224,6 +1224,70 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 
+  // Facebook Messenger: Meta posts messages under entry[].messaging[], so the first steps pull the sender and text out of it.
+  {
+    id: 'messenger-inbound-faq-reply',
+    name: 'Facebook Messenger message → FAQ reply (with approval)',
+    description: 'Receives real Messenger messages from Meta (create a "Meta — WhatsApp / Instagram / Messenger" endpoint in Webhooks and use its URL as your callback, with the Page subscribed to messages). Echoes of your own replies and non-text messages are ignored; text messages are answered by the AI only from your FAQ table (columns Question and Answer), a person approves, then the reply is sent on Messenger. Unanswered questions are saved to "Unanswered questions". Connect Facebook Messenger on the reply step.',
+    category: 'AI',
+    sampleInput: { object: 'page', entry: [{ id: '100', time: 1764000000000, messaging: [{ sender: { id: '5550001234' }, recipient: { id: '100' }, timestamp: 1764000000000, message: { mid: 'm_abc', text: 'Do you deliver on Sundays?' } }] }] },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Messenger message (Meta)', method: 'POST', path: 'messenger-inbox' }),
+        n('text', 'set_variable', 250, 100, { label: 'Message text', variableName: 'message_text', value: '{{ webhook.trigger.entry.0.messaging.0.message.text }}' }),
+        n('from', 'set_variable', 500, 100, { label: 'Sender ID', variableName: 'sender_id', value: '{{ webhook.trigger.entry.0.messaging.0.sender.id }}' }),
+        n('echo', 'set_variable', 750, 100, { label: 'Is it our own echo?', variableName: 'is_echo', value: '{{ webhook.trigger.entry.0.messaging.0.message.is_echo }}' }),
+        n('has-text', 'condition', 1000, 100, { label: 'Is it a customer text message?', condition: 'String($["text"].value).trim().length > 0 && String($["echo"].value) !== "true"' }),
+        n('faq', 'data_store', 1250, 0, { label: 'Read FAQ table', operation: 'list', storeName: 'FAQ', limit: 200 }),
+        n('ai', 'ai_agent', 1500, 0, { label: 'Answer from the FAQ', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You answer Facebook Messenger customer messages using ONLY the FAQ rows provided (each row has Question and Answer columns). Reply with ONLY JSON: {"reply": string, "confident": true | false}. Keep the reply short and friendly, under 1000 characters. If the FAQ does not clearly cover the message, set confident to false and leave reply empty. Never invent policies, prices or dates.', userMessage: 'FAQ rows:\n{{ faq.records }}\n\nCustomer message: {{ text.value }}', temperature: 0.2, maxTokens: 300 }),
+        n('parse', 'mapper', 1750, 0, { label: 'Read AI reply', input: aiJson('ai'), mapping: '{"reply": "reply", "confident": "confident"}' }),
+        n('cond', 'condition', 2000, 0, { label: 'FAQ covers it?', condition: 'String($["parse"].result.confident) === "true"' }),
+        n('approval', 'human_approval', 2250, -60, { label: 'Approve reply', message: 'Messenger user {{ from.value }} wrote: {{ text.value }}\n\nProposed reply:\n{{ parse.result.reply }}', expiresInMinutes: 240 }),
+        n('send', 'integration_action', 2500, -60, { label: 'Reply on Messenger', integration: 'facebook_messenger', operation: 'send_message', credentialId: '', input: { recipient_id: '{{ from.value }}', text: '{{ parse.result.reply }}' } }),
+        n('unanswered', 'data_store', 2250, 120, { label: 'Save unanswered question', operation: 'add', storeName: 'Unanswered questions', value: { Question: '{{ text.value }}', Customer: 'Messenger {{ from.value }}', Status: 'Needs answer' } }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'text'),
+        e('e2', 'text', 'from'),
+        e('e3', 'from', 'echo'),
+        e('e4', 'echo', 'has-text'),
+        e('e5', 'has-text', 'faq', 'true'),
+        e('e6', 'faq', 'ai'),
+        e('e7', 'ai', 'parse'),
+        e('e8', 'parse', 'cond'),
+        e('e9', 'cond', 'approval', 'true'),
+        e('e10', 'approval', 'send'),
+        e('e11', 'cond', 'unanswered', 'false'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Instagram: spot buying-interest comments and save them as leads. Nothing is sent, so no approval step is needed.
+  {
+    id: 'instagram-comment-lead-capture',
+    name: 'Instagram comment → lead capture',
+    description: 'A new comment on one of your recent Instagram posts starts this workflow. The AI decides whether the comment shows buying interest (asking price, availability, how to order). Interested commenters are saved to a "Leads" table with their comment and post link so you can follow up; other comments are ignored. Nothing is posted or sent. Connect your Instagram credential on the trigger.',
+    category: 'Marketing',
+    sampleInput: { id: '17900000000000002', text: 'How much is the blue one? Can I order today?', username: 'jane_doe', timestamp: '2026-11-27T10:00:00Z', mediaId: '17800000000000001', permalink: 'https://www.instagram.com/p/example/' },
+    definition: {
+      nodes: [
+        n('event', 'event_trigger', 0, 100, { label: 'New Instagram comment', integration: 'instagram', event: 'new_comment', credentialId: '', config: {} }),
+        n('ai', 'ai_agent', 250, 100, { label: 'Spot buying interest', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You read one Instagram comment on a business post and decide whether the commenter is a potential customer. Reply with ONLY JSON: {"lead": true | false, "interest": string}. lead is true only when the comment asks about price, availability, sizes, delivery or how to order, or says they want to buy. Praise, emojis, tags of friends, spam and questions unrelated to buying are not leads. interest is a short phrase (under 80 characters) saying what they want; empty when lead is false.', userMessage: 'Comment from @{{ event.payload.username }}: {{ event.payload.text }}', temperature: 0, maxTokens: 120 }),
+        n('parse', 'mapper', 500, 100, { label: 'Read AI verdict', input: aiJson('ai'), mapping: '{"lead": "lead", "interest": "interest"}' }),
+        n('cond', 'condition', 750, 100, { label: 'Is it a lead?', condition: 'String($["parse"].result.lead) === "true"' }),
+        n('save', 'data_store', 1000, 0, { label: 'Save lead', operation: 'add', storeName: 'Leads', value: { Username: '@{{ event.payload.username }}', Comment: '{{ event.payload.text }}', Interest: '{{ parse.result.interest }}', Post: '{{ event.payload.permalink }}', Status: 'New' } }),
+      ],
+      edges: [
+        e('e1', 'event', 'ai'),
+        e('e2', 'ai', 'parse'),
+        e('e3', 'parse', 'cond'),
+        e('e4', 'cond', 'save', 'true'),
+      ],
+      variables: [],
+    },
+  },
+
   // Tables + customer messages: classify, answer from the FAQ, escalate complaints.
   {
     id: 'customer-reply-approval',

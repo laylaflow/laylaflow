@@ -30,6 +30,12 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { ai: '{"reply": "", "confident": false}' } },
     { input: { object: 'whatsapp_business_account', entry: [{ id: '100', changes: [{ field: 'messages', value: { statuses: [{ id: 'wamid.X', status: 'delivered' }] } }] }] } },
   ],
+  'messenger-inbound-faq-reply': [
+    { ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } },
+    { ai: { ai: '{"reply": "", "confident": false}' } },
+    { input: { object: 'page', entry: [{ id: '100', messaging: [{ sender: { id: '5550001234' }, recipient: { id: '100' }, message: { mid: 'm_e', is_echo: true, text: 'Sure, we deliver on Sundays.' } }] }] } },
+  ],
+  'instagram-comment-lead-capture': [{ ai: { ai: '{"lead": true, "interest": "Blue item price and ordering"}' } }, { ai: { ai: '{"lead": false, "interest": ""}' } }],
   'social-content-calendar': [{ ai: { ai: 'Our new range is here. Come and see it.' } }],
   'outgoing-invoice-approval': [{ ai: { ai: 'Acme Ltd is billed 1200 USD for the November support retainer. Nothing looks unusual.' } }],
   'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],
