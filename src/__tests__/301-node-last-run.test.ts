@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'bun:test'
 import { latestStepRecord, summarizeStepRun, tokensFromOutput } from '@/lib/node-last-run'
 import type { NodeExecution } from '@/lib/types'
@@ -27,7 +28,6 @@ describe('step last-run summary', () => {
 
 describe('run again from this step (canvas)', () => {
   test('is offered only for failed or timed-out runs, confirms inline, and uses the replay-step API', () => {
-    const { readFileSync } = require('node:fs')
     const source = readFileSync('src/components/canvas/node-last-run.tsx', 'utf8')
     expect(source).toContain("latest.status === 'failed' || latest.status === 'timeout'")
     expect(source).toContain('/replay-step')
