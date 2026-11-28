@@ -27,6 +27,8 @@ import {
 } from '@/components/ui/select'
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { groupOperations } from '@/lib/operation-groups'
+import { KeyValueEditor } from './key-value-editor'
+import { objectFromPairs, pairsFromObject, readBodyType, readResponseFormat } from '@/lib/http-request-options'
 import { cn } from '@/lib/utils'
 import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, readToolIntegration, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
@@ -590,12 +592,52 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
             />
           </FieldWrapper>
           <FieldWrapper>
+            <Label className="text-xs text-slate-500">Query parameters</Label>
+            <HttpPairs key={`${nodeId}-query`} field="query" data={data} update={update} namePlaceholder="name" valuePlaceholder="value" addLabel="Add parameter" testId="http-query" />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Headers</Label>
+            <HttpPairs key={`${nodeId}-headers`} field="headers" data={data} update={update} namePlaceholder="Header name" valuePlaceholder="Value" addLabel="Add header" testId="http-headers" />
+            <p className="mt-1 text-[10px] text-slate-400">Passwords and API keys cannot go in headers. Use a connected app or custom connector for those.</p>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Body type</Label>
+            <Select value={readBodyType(data.bodyType)} onValueChange={v => update({ bodyType: v })}>
+              <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="json">JSON</SelectItem>
+                <SelectItem value="form">Form (name=value)</SelectItem>
+                <SelectItem value="text">Plain text</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <FieldWrapper>
             <Label className="text-xs text-slate-500">Body</Label>
             <Textarea
               value={body}
               onChange={e => update({ body: e.target.value })}
               className="text-xs font-mono min-h-[80px]"
-              placeholder='{"key": "value"}'
+              placeholder={readBodyType(data.bodyType) === 'form' ? '{"name": "value"}' : '{"key": "value"}'}
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Response</Label>
+            <Select value={readResponseFormat(data.responseFormat)} onValueChange={v => update({ responseFormat: v })}>
+              <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">Automatic (JSON if it is JSON)</SelectItem>
+                <SelectItem value="json">Must be JSON</SelectItem>
+                <SelectItem value="text">Plain text</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Timeout (seconds, up to 300)</Label>
+            <Input
+              type="number" min={1} max={300}
+              value={typeof data.timeout === 'number' ? Math.round(data.timeout / 1000) : ''}
+              onChange={e => update({ timeout: e.target.value === '' ? undefined : Math.min(300, Math.max(1, Number(e.target.value))) * 1000 })}
+              className="h-8 text-xs" placeholder="30"
             />
           </FieldWrapper>
         </>
@@ -2005,5 +2047,28 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
         </Button>
       </div>
     </div>
+  )
+}
+
+/** Name/value list that writes a plain object back to the step (HTTP headers and query parameters). */
+function HttpPairs({ field, data, update, namePlaceholder, valuePlaceholder, addLabel, testId }: {
+  field: 'headers' | 'query'
+  data: Record<string, unknown>
+  update: (patch: Record<string, unknown>) => void
+  namePlaceholder: string
+  valuePlaceholder: string
+  addLabel: string
+  testId: string
+}) {
+  const stored = pairsFromObject(data[field])
+  // A half-typed row (name still empty) must survive between keystrokes, so keep local rows until they are named.
+  const [draft, setDraft] = useState<Array<[string, string]>>(stored)
+  // If the step changed from outside (undo, another selection), show what is stored instead of the stale draft.
+  const rows = JSON.stringify(objectFromPairs(draft)) === JSON.stringify(objectFromPairs(stored)) ? draft : stored
+  return (
+    <KeyValueEditor
+      testId={testId} pairs={rows} namePlaceholder={namePlaceholder} valuePlaceholder={valuePlaceholder} addLabel={addLabel}
+      onChange={next => { setDraft(next); update({ [field]: objectFromPairs(next) }) }}
+    />
   )
 }

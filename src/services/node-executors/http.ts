@@ -1,12 +1,16 @@
 import { assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 import { safeFetch } from '@/lib/safe-fetch'
 import { stableActionKey } from './shared'
+import { applyQueryParams, encodeRequestBody, readBodyType, readResponseFormat, shapeResponse } from '@/lib/http-request-options'
 import type { NodeExecutor } from './types'
 
 export const httpRequestExecutor: NodeExecutor = {
   type: 'http_request',
   async execute({ node, signal, executionId }) {
-    const { url, method = 'GET', headers = {}, body, timeout } = node.data as Record<string, unknown>
+    const { url: rawUrl, method = 'GET', headers = {}, body, timeout, query } = node.data as Record<string, unknown>
+    const withQuery = applyQueryParams(String(rawUrl), query)
+    if (!withQuery.ok) return { output: {}, error: { message: withQuery.message, code: 'INVALID_QUERY', retryable: false }, durationMs: 0 }
+    const url = withQuery.url
     const normalizedMethod = String(method).toUpperCase()
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(normalizedMethod)) {
       return { output: {}, error: { message: `Unsupported HTTP method: ${normalizedMethod}`, code: 'INVALID_METHOD', retryable: false }, durationMs: 0 }
@@ -83,11 +87,14 @@ export const httpRequestExecutor: NodeExecutor = {
     const start = Date.now()
     let requestBody: string | undefined
     if (body !== undefined && body !== null) {
-      requestBody = typeof body === 'string' ? body : JSON.stringify(body)
-      // An object body is serialised as JSON; without a Content-Type fetch sends it as
-      // text/plain and most JSON APIs reject or ignore it. An explicit header always wins.
-      if (typeof body !== 'string' && !Object.keys(fetchHeaders).some(key => key.toLowerCase() === 'content-type')) {
-        fetchHeaders['Content-Type'] = 'application/json'
+      // Body type: json (default, as before), form (name=value pairs) or text. An object body is serialised as
+      // JSON; without a Content-Type fetch sends it as text/plain and most JSON APIs reject or ignore it.
+      // An explicit header always wins.
+      const encoded = encodeRequestBody(body, readBodyType((node.data as Record<string, unknown>).bodyType))
+      if (!encoded.ok) return { output: {}, error: { message: encoded.message, code: 'INVALID_BODY', retryable: false }, durationMs: 0 }
+      requestBody = encoded.body
+      if (encoded.contentType && !Object.keys(fetchHeaders).some(key => key.toLowerCase() === 'content-type')) {
+        fetchHeaders['Content-Type'] = encoded.contentType
       }
       const requestBytes = Buffer.byteLength(requestBody, 'utf8')
       if (requestBytes > 2 * 1024 * 1024) {
@@ -233,8 +240,11 @@ export const httpRequestExecutor: NodeExecutor = {
       }
     }
 
-    let data: unknown = {}
-    try { data = JSON.parse(text) } catch { data = text }
+    const shaped = shapeResponse(text, readResponseFormat((node.data as Record<string, unknown>).responseFormat))
+    if (!shaped.ok) {
+      return { output: { status: response.status, data: text }, error: { message: shaped.message, code: 'RESPONSE_NOT_JSON', retryable: false }, durationMs: Date.now() - start }
+    }
+    const data: unknown = shaped.data
     const responseHeaders: Record<string, string> = {}
     const sensitiveResponseHeaders = new Set([
       'set-cookie', 'set-cookie2', 'authorization', 'proxy-authenticate', 'proxy-authorization', 'www-authenticate',

@@ -132,7 +132,9 @@ describe('virtual office agent desk read failures', () => {
 describe('HTTP node request body', () => {
   test('object bodies default to a JSON Content-Type unless the author set one', () => {
     const s = src('src/services/node-executors/http.ts')
-    expect(s).toContain("fetchHeaders['Content-Type'] = 'application/json'")
+    // The Content-Type now comes from the shared body encoder, which sets application/json for object bodies.
+    expect(src('src/lib/http-request-options.ts')).toContain("contentType: 'application/json'")
+    expect(s).toContain("fetchHeaders['Content-Type'] = encoded.contentType")
     expect(s).toContain("key.toLowerCase() === 'content-type'")
   })
 })
