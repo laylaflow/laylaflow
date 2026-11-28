@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **205** · Operations: **939** · Polling-trigger integrations: **68**
+Integrations: **205** · Operations: **939** · Polling-trigger integrations: **69**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -130,7 +130,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Attentive (`attentive`) | messaging | api_key, bearer_token | 3 (3/0) | new_subscriber | — | yes |  |
 | Bluesky (`bluesky`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Discord (`discord`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
-| Facebook Messenger (`facebook_messenger`) | messaging | oauth2, bearer_token, api_key | 3 (3/0) | — | — | yes |  |
+| Facebook Messenger (`facebook_messenger`) | messaging | oauth2, bearer_token, api_key | 3 (3/0) | new_message | — | yes |  |
 | Mailchimp Transactional (Mandrill) (`mandrill`) | messaging | api_key | 3 (3/0) | — | — | yes |  |
 | Mastodon (`mastodon`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | OneSignal (`onesignal`) | messaging | api_key | 6 (6/0) | — | — | yes |  |

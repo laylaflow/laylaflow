@@ -75,3 +75,44 @@ describe('Facebook Pages watch trigger', () => {
     expect(index).toContain("if (integration === 'facebook_pages') return { watch: 'posts' }")
   })
 })
+
+import { facebookMessengerEventTriggerProvider, messagesFromConversations } from '@/services/event-triggers/providers/facebook-messenger'
+
+describe('Facebook Messenger watch trigger', () => {
+  const originalFetch = globalThis.fetch
+  afterEach(() => { globalThis.fetch = originalFetch })
+  const conversation = { id: 't_1', messages: { data: [
+    { id: 'm_new', message: 'Do you deliver on Sundays?', from: { name: 'Ana', id: '5550001234' }, created_time: '2026-11-27T11:00:00+0000' },
+    { id: 'm_own', message: 'Yes we do', from: { name: 'Shop', id: '123456789' }, created_time: '2026-11-27T11:01:00+0000' },
+    { id: 'm_img', message: '', from: { name: 'Ana', id: '5550001234' }, created_time: '2026-11-27T11:02:00+0000' },
+    { id: 'm_old', message: 'Hi', from: { name: 'Ana', id: '5550001234' }, created_time: '2026-11-27T09:00:00+0000' },
+  ] } }
+
+  it('keeps customer text messages only', () => {
+    expect(messagesFromConversations([conversation], '123456789').map(i => i.id)).toEqual(['m_new', 'm_old'])
+  })
+
+  it('delivers new customer messages with the sender id to reply to, and skips the Page\'s own', async () => {
+    let url = ''
+    globalThis.fetch = (async (i: RequestInfo | URL) => { url = String(i); return json({ data: [conversation] }) }) as unknown as typeof fetch
+    const r = await facebookMessengerEventTriggerProvider.poll(ctx(), {}, { lastTimestamp: '2026-11-27T10:00:00+0000', seenAtLast: [] })
+    expect(url).toContain('/123456789/conversations?')
+    expect(url).toContain('platform=messenger')
+    expect(url).not.toContain('tok')
+    expect(r.events.map(e => e.id)).toEqual(['m_new'])
+    expect(r.events[0].payload).toMatchObject({ kind: 'message', text: 'Do you deliver on Sundays?', fromId: '5550001234', fromName: 'Ana' })
+  })
+
+  it('baseline fires nothing and calls nothing', async () => {
+    let called = false
+    globalThis.fetch = (async () => { called = true; return json({}) }) as unknown as typeof fetch
+    expect((await facebookMessengerEventTriggerProvider.poll(ctx(), {}, null)).events).toEqual([])
+    expect(called).toBe(false)
+  })
+
+  it('is wired into the framework', () => {
+    expect(EVENT_TRIGGER_INTEGRATION_OPTIONS.some(o => o.id === 'facebook_messenger' && o.event === 'new_message')).toBe(true)
+    expect(readFileSync('src/services/event-triggers/types.ts', 'utf8')).toContain("facebook_messenger: 'new_message'")
+    expect(readFileSync('src/services/event-triggers/index.ts', 'utf8')).toContain('facebook_messenger: facebookMessengerEventTriggerProvider')
+  })
+})

@@ -33,6 +33,7 @@ import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
 import { instagramEventTriggerProvider } from './providers/instagram'
+import { facebookMessengerEventTriggerProvider } from './providers/facebook-messenger'
 import { facebookPagesEventTriggerProvider, FACEBOOK_WATCH_KINDS } from './providers/facebook-pages'
 import { facebookLeadAdsEventTriggerProvider } from './providers/facebook-lead-ads'
 import { boxEventTriggerProvider } from './providers/box'
@@ -104,6 +105,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   intercom: intercomEventTriggerProvider,
   instagram: instagramEventTriggerProvider,
   facebook_pages: facebookPagesEventTriggerProvider,
+  facebook_messenger: facebookMessengerEventTriggerProvider,
   facebook_lead_ads: facebookLeadAdsEventTriggerProvider,
   box: boxEventTriggerProvider,
   todoist: todoistEventTriggerProvider,
@@ -347,6 +349,11 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'facebook_messenger') {
+    // Messenger watches the Page's 10 most recently active conversations; no extra config required.
+    return warnings
+  }
+
   if (integration === 'facebook_pages') {
     const watch = data.watch
     if (watch !== undefined && !(FACEBOOK_WATCH_KINDS as readonly string[]).includes(String(watch))) warnings.push('Facebook Pages trigger must watch posts, videos, photos or comments.')
@@ -585,6 +592,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'intercom') return {}
   if (integration === 'instagram') return {}
   if (integration === 'facebook_pages') return { watch: 'posts' }
+  if (integration === 'facebook_messenger') return {}
   if (integration === 'facebook_lead_ads') return { formId: '' }
   if (integration === 'box') return { folderId: '0' }
   if (integration === 'todoist') return { projectId: '' }

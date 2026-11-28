@@ -801,8 +801,10 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_profile', name: 'Get Sender Profile', description: 'Read the name and profile picture of a person who messaged your Page', inputs: [{ name: 'user_id', type: 'string', label: 'Sender ID (PSID)', required: true }], outputs: { profile: 'object' } },
       { key: 'mark_seen', name: 'Mark Message Seen', description: 'Show the "seen" mark on the conversation', inputs: [{ name: 'recipient_id', type: 'string', label: 'Sender ID (PSID)', required: true }], outputs: { recipient_id: 'string', seen: 'boolean' } },
     ],
-    triggers: [],
-    inputFields: [],
+    triggers: [
+      { key: 'new_message', name: 'Watch Messages', description: 'Triggered when a customer sends a new text message to your Facebook Page on Messenger. Messages the Page sent are ignored. No webhook set-up needed.', outputs: { id: 'string', kind: 'string', text: 'string', createdTime: 'string', postId: 'string', fromName: 'string', fromId: 'string' } },
+    ],
+    inputFields: [{ name: 'page_id', type: 'string', label: 'Facebook Page ID', required: true }],
   },
   {
     key: 'facebook_lead_ads',

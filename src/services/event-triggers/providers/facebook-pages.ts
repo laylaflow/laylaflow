@@ -29,7 +29,7 @@ export interface FacebookCursor { lastTimestamp: string; seenAtLast: string[] }
 
 export interface FacebookItem {
   id: string
-  kind: FacebookWatchKind
+  kind: string
   text: string
   createdTime: string
   url: string

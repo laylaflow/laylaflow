@@ -40,6 +40,7 @@ export type EventTriggerIntegration =
   | 'intercom'
   | 'instagram'
   | 'facebook_pages'
+  | 'facebook_messenger'
   | 'facebook_lead_ads'
   | 'box'
   | 'todoist'
@@ -192,6 +193,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'intercom',
   'instagram',
   'facebook_pages',
+  'facebook_messenger',
   'facebook_lead_ads',
   'box',
   'todoist',
@@ -286,6 +288,7 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   intercom: 'new_conversation',
   instagram: 'new_comment',
   facebook_pages: 'new_item',
+  facebook_messenger: 'new_message',
   facebook_lead_ads: 'new_lead',
   box: 'new_file',
   todoist: 'new_task',
