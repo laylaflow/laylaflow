@@ -402,9 +402,9 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
-      style={disabled ? undefined : { backgroundColor: `${color}26`, borderColor: `${color}A6` }}
+      style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color}40 0%, ${color}12 100%)`, borderColor: `${color}A6` }}
       className={cn(
-        'relative min-w-[112px] max-w-[220px] rounded-lg border shadow-sm transition-shadow',
+        'relative min-w-[96px] max-w-[156px] rounded-lg border shadow-sm transition-shadow',
         'hover:shadow-md',
         disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
@@ -443,11 +443,11 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         <div className="flex items-center gap-2 mb-0.5">
           <div
             className="flex items-center justify-center w-5 h-5 rounded-md shrink-0"
-            style={{ backgroundColor: disabled ? '#94a3b8' : color }}
+            style={disabled ? { backgroundColor: '#94a3b8' } : { backgroundImage: `linear-gradient(135deg, ${color}, ${color}B3)` }}
           >
             <NodeIcon name={iconName} className="w-3 h-3 text-white" style={{ color: '#ffffff' }} />
           </div>
-          <span className={cn('text-xs font-semibold text-slate-800 truncate flex-1', disabled && 'line-through')}>
+          <span title={label} className={cn('text-xs font-semibold text-slate-800 leading-tight line-clamp-2 break-words min-w-0 flex-1', disabled && 'line-through')}>
             {label}
           </span>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-1 text-[9px] font-medium text-slate-600">Off</span>}

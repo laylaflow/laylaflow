@@ -17,13 +17,14 @@ describe('step cards hug their content', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
   const card = nodes.slice(nodes.indexOf('data-disabled-step'), nodes.indexOf('Plug-in ports'))
 
-  it('the card floor drops to 112px so short labels shrink to their text', () => {
-    expect(nodes).toContain('min-w-[112px] max-w-[220px]')
+  it('the card floor drops to 96px so short labels shrink to their text', () => {
+    expect(nodes).toContain('min-w-[96px] max-w-[156px]')
     expect(nodes).not.toContain('min-w-[180px]')
   })
 
-  it('the 220px ceiling stays — a router card still has room for its routes', () => {
-    expect(nodes).toContain('max-w-[220px]')
+  it('the 156px ceiling keeps cards compact — long names wrap to two lines instead of widening the card', () => {
+    expect(nodes).toContain('max-w-[156px]')
+    expect(nodes).toContain('line-clamp-2')
   })
 
   it('card chrome tightens one notch: padding, icon chip, header gap', () => {
