@@ -10,6 +10,7 @@ import type { LLMConfig, ReActResult } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
+import { getOfficeAgentRole } from '@/services/office-agent-roles'
 import { agentRunProvider, assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { providerErrorCode } from '@/services/llm-provider-error'
@@ -46,6 +47,15 @@ const handlers = createHandlers({
     const { provider, model, apiKey, baseUrl, temperature, maxTokens, systemPrompt, userMessage, maxIterations, context, projectId, credentialIds } = body
     if (body.useMemory !== undefined && typeof body.useMemory !== 'boolean') return badRequest('useMemory must be true or false')
     if (body.delegation !== undefined && typeof body.delegation !== 'boolean') return badRequest('delegation must be true or false')
+    // Set by the Virtual Office hire flow so approvals this run proposes follow the role's escalation rules.
+    // It only ever points at a role of this organization, and it grants nothing.
+    let officeRoleId: string | undefined
+    if (body.officeRoleId !== undefined) {
+      if (typeof body.officeRoleId !== 'string' || body.officeRoleId.length > 200) return badRequest('officeRoleId must be a role id')
+      const officeRole = await getOfficeAgentRole(body.officeRoleId, ctx.orgId)
+      if (!officeRole) return badRequest('officeRoleId does not match an agent role in this organization')
+      officeRoleId = officeRole.id
+    }
     if (body.useMemory === true || body.delegation === true) {
       // Both features are off until an owner or admin turns them on for the organization.
       try {
@@ -313,6 +323,7 @@ const handlers = createHandlers({
         orgId: ctx.orgId,
         userId: ctx.userId,
         projectId: typeof projectId === 'string' ? projectId : undefined,
+        officeRoleId,
         provider: config.provider,
         model: primaryModel,
         enabledToolCount: serverTools.length,

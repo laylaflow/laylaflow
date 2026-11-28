@@ -24,6 +24,7 @@ interface ApprovalItem {
   status: string
   agentModel: string
   createdAt: string
+  overdue?: boolean
 }
 
 export function ApprovalDeskBanner({ refreshToken = 0 }: { refreshToken?: number } = {}) {
@@ -95,6 +96,7 @@ export function ApprovalDeskBanner({ refreshToken = 0 }: { refreshToken?: number
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="rounded bg-violet-700/40 px-1.5 py-0.5 text-[9px] font-medium text-violet-200">{item.agentModel || 'Agent'}</span>
+                {item.overdue && <span data-testid="approval-overdue" className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200">Overdue</span>}
                 <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300">{item.integrationId} · {item.operation}</span>
               </div>
               <p className="mt-1 truncate text-xs font-semibold text-slate-200">{item.title}</p>

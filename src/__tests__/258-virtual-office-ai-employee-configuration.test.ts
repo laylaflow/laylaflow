@@ -21,7 +21,8 @@ describe('Virtual Office AI Employee configuration', () => {
     expect(workspace).toContain('escalationRules,')
     expect(workspace).toContain('notifyVia must be an array of up to 5 channel names')
     expect(workspace).toContain('timeoutHours must be a whole number between 1 and 168')
-    expect(workspace).toContain('pause_and_remind, auto_fail or auto_approve')
+    expect(workspace).toContain('pause_and_remind or auto_fail')
+    expect(workspace).not.toContain('auto_approve')
     expect(service).toContain('escalationRules')
   })
 

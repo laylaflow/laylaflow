@@ -538,8 +538,8 @@ export function OfficeEmployeesWorkspace({
         throw new Error('timeoutHours must be a whole number between 1 and 168')
       }
       const onTimeout = escalationRules.onTimeout
-      if (onTimeout !== undefined && !['pause_and_remind', 'auto_fail', 'auto_approve'].includes(String(onTimeout))) {
-        throw new Error('onTimeout must be pause_and_remind, auto_fail or auto_approve')
+      if (onTimeout !== undefined && !['pause_and_remind', 'auto_fail'].includes(String(onTimeout))) {
+        throw new Error('onTimeout must be pause_and_remind or auto_fail')
       }
       if (draft.knowledgeBaseIds.length > 50) throw new Error('Select no more than 50 knowledge sources')
       const availableProjects = new Set(projects.map(project => project.id))
@@ -635,7 +635,7 @@ export function OfficeEmployeesWorkspace({
           <label className="mt-3 block text-[10px] text-slate-400">Tool permission matrix (JSON)<textarea rows={6} value={draft.toolPermissionsJson} onChange={event => setDraft(current => ({ ...current, toolPermissionsJson: event.target.value }))} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 font-mono text-[10px] leading-4 text-white"/></label>
           <p className="mt-1 text-[9px] leading-4 text-slate-500">Permission values: autonomous, require_approval or forbidden. Unknown tools default to require_approval in the agent runtime.</p>
           <label className="mt-3 block text-[10px] text-slate-400">Escalation policy (JSON)<textarea rows={5} value={draft.escalationRulesJson} onChange={event => setDraft(current => ({ ...current, escalationRulesJson: event.target.value }))} spellCheck={false} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 font-mono text-[10px] leading-4 text-white"/></label>
-          <p className="mt-1 text-[9px] leading-4 text-slate-500">Supported fields: notifyVia (up to five channels), timeoutHours (1–168), onTimeout (pause_and_remind, auto_fail or auto_approve).</p>
+          <p className="mt-1 text-[9px] leading-4 text-slate-500">Supported fields: timeoutHours (1–168), onTimeout (pause_and_remind keeps the approval open and marks it overdue, auto_fail expires it so the action never runs), notifyVia (include "email" to email owners and admins when it is overdue). Approvals are never approved automatically.</p>
           <div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setEditorOpen(false)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-300">Cancel</button><button type="submit" disabled={saving || !draft.name.trim()} className="rounded-lg bg-violet-600 px-4 py-2 text-[10px] font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : editingId ? 'Save employee' : 'Create employee'}</button></div>
         </form>
       </div>}

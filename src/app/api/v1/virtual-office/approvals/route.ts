@@ -22,7 +22,7 @@ const handlers = createHandlers({
       .select(`
         id, org_id, project_id, run_id, requested_by, integration_id,
         credential_id, operation, title, summary, action_payload,
-        status, expires_at, created_at,
+        status, expires_at, created_at, escalated_at, escalation_outcome,
         agent_runs!inner(model, provider, status)
       `)
       .eq('org_id', ctx.orgId)
@@ -50,6 +50,8 @@ const handlers = createHandlers({
         status: String(row.status),
         expiresAt: row.expires_at ? String(row.expires_at) : null,
         createdAt: String(row.created_at),
+        overdue: row.escalation_outcome === 'reminded',
+        escalatedAt: row.escalated_at ? String(row.escalated_at) : null,
         agentModel: String(agentRun?.model || ''),
         agentProvider: String(agentRun?.provider || ''),
         agentStatus: String(agentRun?.status || ''),

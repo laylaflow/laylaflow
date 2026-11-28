@@ -66,7 +66,8 @@ export const ToolPermissionsSchema = z.record(
 export const EscalationRulesSchema = z.object({
   notifyVia: z.array(z.string().max(50)).max(5).optional(),
   timeoutHours: z.number().int().min(1).max(168).optional(),
-  onTimeout: z.enum(['pause_and_remind', 'auto_fail', 'auto_approve']).optional(),
+  // auto_approve is not offered: an approval nobody answered must never be approved automatically.
+  onTimeout: z.enum(['pause_and_remind', 'auto_fail']).optional(),
 }).optional()
 
 /** Zod schema for creating/updating an agent role. */

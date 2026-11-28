@@ -62,7 +62,7 @@ const handlers = createHandlers({
     })
 
     const forwarded: Record<string, unknown> = {
-      provider, apiKey, systemPrompt, userMessage: task,
+      provider, apiKey, systemPrompt, userMessage: task, officeRoleId: role.id,
       ...(typeof body.model === 'string' ? { model: body.model.trim() } : {}),
     }
     if (body.projectId !== undefined || body.credentialIds !== undefined) {

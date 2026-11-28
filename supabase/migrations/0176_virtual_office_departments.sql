@@ -55,12 +55,12 @@ CREATE OR REPLACE FUNCTION public.touch_virtual_office_department_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public, pg_temp
-AS $
+AS $$
 BEGIN
   NEW.updated_at := now();
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS virtual_office_departments_set_updated_at ON public.virtual_office_departments;
 CREATE TRIGGER virtual_office_departments_set_updated_at
