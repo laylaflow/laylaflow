@@ -7,7 +7,7 @@ const root = process.cwd()
 describe('DAG scheduler bounded traversal cost', () => {
   test('builds a constant-time node index for execution and skip propagation', () => {
     const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
-    expect(engine).toContain('const nodeById = new Map(nodes.map(node => [node.id, node] as const))')
+    expect(engine).toContain('let nodeById = new Map(nodes.map(node => [node.id, node] as const))')
     expect(engine).toContain('nodeById.get(nodeId)')
     expect(engine).not.toContain('nodes.find(n => n.id === nodeId)')
   })
