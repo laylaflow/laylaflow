@@ -751,7 +751,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     name: 'Facebook Pages',
     description: 'Manage a Facebook Page: posts, photos, videos, Reels, comments and page details via the Meta Graph API',
     category: 'social',
-    logoUrl: '/integrations/facebook-lead-ads.svg',
+    logoUrl: '/integrations/facebook-pages.svg',
     isPremium: false,
     authTypes: ['oauth2', 'bearer_token', 'api_key'],
     operations: [
