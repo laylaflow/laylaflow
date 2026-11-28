@@ -59,6 +59,8 @@ import { InlineNodeEditor } from './inline-node-editor'
 import { canDisableStep, isStepDisabled, nextDisabledState, setStepsDisabled } from '@/lib/disabled-steps'
 import { CanvasContextMenu, type CanvasContextMenuState } from './canvas-context-menu'
 import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
+import { ScheduleChip } from './schedule-chip'
+import { LastRunStory } from './last-run-story'
 import { NextNodeSuggestions } from './next-node-suggestions'
 import { TemplatesLauncher } from './templates-launcher'
 import { CostEstimateWidget } from './cost-estimate-widget'
@@ -501,6 +503,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
 
       {/* Right section */}
       <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+        <ScheduleChip />
         <label
           className="hidden md:flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
           title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
@@ -1465,6 +1468,8 @@ function CanvasArea() {
           toast.success('Connection deleted', { action: { label: 'Undo', onClick: undo } })
         }}
       />
+      {/* Last-run story: what the most recent run did, one quiet line by the zoom controls. */}
+      <LastRunStory />
       {/* A blank workflow: put the way to start in the middle of the canvas, where people look first. */}
       {workflowDefinition.nodes.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
