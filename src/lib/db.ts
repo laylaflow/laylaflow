@@ -20,6 +20,8 @@ export const TABLES = {
   event_subscriptions: 'event_subscriptions',
   event_deliveries: 'event_deliveries',
   office_agent_roles: 'office_agent_roles',
+  business_systems: 'business_systems',
+  business_system_components: 'business_system_components',
   environments: 'environments',
   oauth_states: 'oauth_states',
   custom_connectors: 'custom_connectors',
