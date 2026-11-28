@@ -40,7 +40,13 @@ describe('Office app action step', () => {
   })
 
   test('the builder offers the step with app, operation, saved connection and inputs', () => {
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    // Studio is a module family: the palette lives in the model, the
+    // app-action editor in the config panel, the catalog fetch in the main file.
+    const studio = [
+      'src/components/virtual-office/office-workflow-studio.tsx',
+      'src/components/virtual-office/office-flow-model.ts',
+      'src/components/virtual-office/office-node-config-panel.tsx',
+    ].map(read).join('\n')
     expect(studio).toContain("{ type: 'app_action', label: 'App action', group: 'Apps' }")
     expect(studio).toContain('data-testid="office-app-action-config"')
     expect(studio).toContain("'/api/v1/integrations'")

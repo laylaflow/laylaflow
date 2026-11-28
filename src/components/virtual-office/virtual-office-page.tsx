@@ -1,14 +1,16 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, PointerEvent } from 'react'
+import type { PointerEvent } from 'react'
 import { Building2, Circle, GripVertical, Loader2, RefreshCw, Users, Wifi, WifiOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
+import { useAgentOrchestration } from '@/hooks/use-agent-orchestration'
+import { useDeskDrag } from '@/hooks/use-desk-drag'
 import { describeTrace } from '@/lib/agent-run-trace-view'
-import { cellAfterKey, cellFromPoint, deskAtCell, isDeskMoveKey, parseTrackSizes, type OfficeCell } from '@/lib/virtual-office'
+import { cellFromPoint, deskAtCell, parseTrackSizes, type OfficeCell } from '@/lib/virtual-office'
 import { OfficeMiniMap } from './office-minimap'
 import { AgentDeskCard } from './agent-desk-card'
 import { ApprovalDeskBanner } from './approval-desk-banner'
@@ -45,45 +47,6 @@ type OfficeResponse = {
   agentDesks?: AgentDeskData[]
   agentDesksUnavailable?: boolean
 }
-type AgentOrchestrationSummary = {
-  runId: string; rootRunId: string; parentRunId: string | null; depth: number
-  state: string; checkpointSeq: number; checkpointKind: string | null
-  providerCallState: string; attempt: number; leaseExpiresAt: string | null
-  lastErrorCode: string | null; createdAt: string; updatedAt: string
-  finishedAt: string | null; canCancel: boolean
-}
-type AgentTreeNode = {
-  runId: string; parentRunId: string | null; depth: number
-  status: 'running' | 'completed' | 'failed' | 'refused'
-  provider: string; model: string; toolCalls: number; totalTokens: number
-  startedAt: string; finishedAt: string | null; childRunIds: string[]
-  officeRoleId?: string | null; officeRoleName?: string | null
-}
-type AgentTree = {
-  rootRunId: string; root: AgentTreeNode; children: AgentTreeNode[]
-  summary: { totalAgents: number; running: number; completed: number; failed: number; totalToolCalls: number; totalTokens: number }
-}
-type AgentBoardTask = {
-  seq: number; title: string; details: string | null
-  status: 'todo' | 'in_progress' | 'done' | 'blocked'
-  creatorRunId: string; ownerRunId: string | null; result: string | null
-}
-type AgentTaskBoard = {
-  rootRunId: string; tasks: AgentBoardTask[]
-  summary: { total: number; todo: number; inProgress: number; done: number; blocked: number }
-}
-
-type AgentRunHistoryAction = {
-  id: string; tool_name: string; integration_id: string; operation: string
-  status: 'running' | 'succeeded' | 'failed'; duration_ms: number | null; error_code: string | null
-}
-type AgentRunHistoryRecord = {
-  id: string; provider: string; model: string; status: string; total_tokens: number | null
-  error_code: string | null; trace?: unknown; actions: AgentRunHistoryAction[]
-}
-
-/** A desk being dragged with a mouse, finger or pen. */
-type DragState = { deskId: string; pointerId: number; startX: number; startY: number; dx: number; dy: number; target: OfficeCell }
 
 export default function VirtualOfficePage() {
   const user = useAppStore(s => s.user)
@@ -107,7 +70,6 @@ export default function VirtualOfficePage() {
   const [saving, setSaving] = useState<string | null>(null)
   const [agentRunning, setAgentRunning] = useState(false)
   const [approvalsRefresh, setApprovalsRefresh] = useState(0)
-  const [drag, setDrag] = useState<DragState | null>(null)
   const [floorView, setFloorView] = useState<'office' | 'arrange'>('office')
   const [sceneMode, setSceneMode] = useState<'3d' | 'plan'>('3d')
   const [, setFlowNumbers] = useState<FlowNumbers | null>(null)
@@ -162,18 +124,7 @@ export default function VirtualOfficePage() {
     }
   }, [desks, agentDesks, selectedHumanDeskId, selectedAgentDeskId])
 
-  const [agentOrchestration, setAgentOrchestration] = useState<AgentOrchestrationSummary[]>([])
-  const [agentOrchestrationLoading, setAgentOrchestrationLoading] = useState(false)
-  const [agentOrchestrationError, setAgentOrchestrationError] = useState<string | null>(null)
-  const [agentTree, setAgentTree] = useState<AgentTree | null>(null)
-  const [agentTaskBoard, setAgentTaskBoard] = useState<AgentTaskBoard | null>(null)
-  const [agentRunHistory, setAgentRunHistory] = useState<AgentRunHistoryRecord | null>(null)
-  const [agentRunHistoryLoading, setAgentRunHistoryLoading] = useState(false)
-  const [agentRunHistoryError, setAgentRunHistoryError] = useState<string | null>(null)
-  const [agentTreeError, setAgentTreeError] = useState<string | null>(null)
-  const [cancellingAgentRunId, setCancellingAgentRunId] = useState<string | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
-  const agentRefreshGeneration = useRef(0)
 
   const refresh = useCallback(async () => {
     const result = await api.get<OfficeResponse>('/api/v1/virtual-office')
@@ -264,96 +215,19 @@ export default function VirtualOfficePage() {
 
   const onRemoteUpdate = useCallback(() => { void refresh().catch(() => {}) }, [refresh])
 
-  const refreshAgentOrchestration = useCallback(async () => {
-    const runId = selectedAgentDesk?.agentRunId
-    if (!runId) {
-      // Invalidate any in-flight response before clearing the inspector state.
-      // This also prevents a closed/switched inspector from leaving its loading
-      // indicators active after the previous request is discarded.
-      agentRefreshGeneration.current += 1
-      setAgentOrchestration([])
-      setAgentOrchestrationLoading(false)
-      setAgentOrchestrationError(null)
-      setAgentTree(null)
-      setAgentTreeError(null)
-      setAgentTaskBoard(null)
-      setAgentRunHistory(null)
-      setAgentRunHistoryLoading(false)
-      setAgentRunHistoryError(null)
-      return
-    }
-    const generation = ++agentRefreshGeneration.current
-    setAgentOrchestrationLoading(true)
-    setAgentOrchestrationError(null)
-    setAgentTreeError(null)
-    setAgentRunHistoryLoading(true)
-    setAgentRunHistoryError(null)
-    const [orchestrationResult, treeResult, boardResult, historyResult] = await Promise.allSettled([
-      api.get<AgentOrchestrationSummary[]>('/api/v1/ai/agent/orchestration'),
-      api.get<AgentTree>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/tree`),
-      api.get<AgentTaskBoard>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/board`),
-      api.get<AgentRunHistoryRecord[]>('/api/v1/ai/agent/runs'),
-    ])
-    if (generation !== agentRefreshGeneration.current) return
-    if (orchestrationResult.status === 'fulfilled' && orchestrationResult.value.success) {
-      setAgentOrchestration((orchestrationResult.value.data || []).filter(node => node.rootRunId === runId || node.runId === runId))
-      setAgentOrchestrationError(null)
-    } else {
-      setAgentOrchestration([])
-      setAgentOrchestrationError(orchestrationResult.status === 'rejected' ? 'Execution controls are unavailable to this account.' : orchestrationResult.value.success ? null : orchestrationResult.value.error)
-    }
-    if (treeResult.status === 'fulfilled' && treeResult.value.success && treeResult.value.data) {
-      setAgentTree(treeResult.value.data)
-      setAgentTreeError(null)
-    } else {
-      setAgentTree(null)
-      setAgentTreeError('The delegation tree is not available for this run.')
-    }
-    if (boardResult.status === 'fulfilled' && boardResult.value.success && boardResult.value.data) {
-      setAgentTaskBoard(boardResult.value.data)
-    } else {
-      setAgentTaskBoard(null)
-    }
-    if (historyResult.status === 'fulfilled' && historyResult.value.success && historyResult.value.data) {
-      const matchingRun = historyResult.value.data.find(run => run.id === runId)
-      setAgentRunHistory(matchingRun || null)
-      setAgentRunHistoryError(null)
-    } else {
-      setAgentRunHistory(null)
-      setAgentRunHistoryError('Provider and tool history could not be loaded.')
-    }
-    setAgentRunHistoryLoading(false)
-    setAgentOrchestrationLoading(false)
-  }, [selectedAgentDesk?.agentRunId])
+  const {
+    agentOrchestration, agentOrchestrationLoading, agentOrchestrationError,
+    agentTree, agentTreeError, agentTaskBoard, agentRunHistory,
+    agentRunHistoryLoading, agentRunHistoryError,
+    cancellingAgentRunId, cancelAgentOrchestration, refreshAgentOrchestration,
+  } = useAgentOrchestration({
+    agentRunId: selectedAgentDesk?.agentRunId || null,
+    agentStatus: selectedAgentDesk?.status,
+    onCancelled: refresh,
+  })
 
-  const cancelAgentOrchestration = useCallback(async (runId: string) => {
-    if (cancellingAgentRunId) return
-    setCancellingAgentRunId(runId)
-    try {
-      const result = await api.delete<{ runId: string; cancellationRequested: boolean }>(`/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}`)
-      if (!result.success) throw new Error(result.error)
-      toast.success('Cancellation requested')
-      await refreshAgentOrchestration()
-      await refresh()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not cancel this execution')
-    } finally {
-      setCancellingAgentRunId(null)
-    }
-  }, [cancellingAgentRunId, refresh, refreshAgentOrchestration])
   const { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate } =
     useCanvasSocket({ officeId: office?.id || null, onDeskUpdate: onRemoteUpdate })
-  useEffect(() => {
-    if (!selectedAgentDesk?.agentRunId) {
-      // Clear synchronously on selection close; the callback also fences
-      // responses from the previously selected run.
-      void refreshAgentOrchestration()
-      return
-    }
-    void refreshAgentOrchestration()
-    const timer = window.setInterval(() => void refreshAgentOrchestration(), selectedAgentDesk.status === 'active' ? 5000 : 15000)
-    return () => { window.clearInterval(timer); agentRefreshGeneration.current += 1 }
-  }, [selectedAgentDesk?.agentRunId, selectedAgentDesk?.status, refreshAgentOrchestration])
 
   const presenceByUser = useMemo(() => new Map(presence.map(member => [member.userId, member])), [presence])
   const selectedHumanPresence = selectedHumanDesk ? (presenceByUser.get(selectedHumanDesk.userId)?.status || (selectedHumanDesk.userId === user?.id ? status : 'offline')) : 'offline'
@@ -414,34 +288,13 @@ export default function VirtualOfficePage() {
     )
   }, [])
 
-  const beginDrag = (event: PointerEvent<HTMLButtonElement>, desk: Desk) => {
-    if (event.button !== 0 || saving || !canEdit(desk)) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    setDrag({
-      deskId: desk.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0,
-      target: { x: desk.positionX, y: desk.positionY },
-    })
-  }
-
-  const continueDrag = (event: PointerEvent<HTMLButtonElement>) => {
-    if (!drag || event.pointerId !== drag.pointerId) return
-    const target = cellAtPoint(event.clientX, event.clientY) ?? drag.target
-    setDrag({ ...drag, dx: event.clientX - drag.startX, dy: event.clientY - drag.startY, target })
-  }
-
-  const finishDrag = (event: PointerEvent<HTMLButtonElement>, desk: Desk) => {
-    if (!drag || event.pointerId !== drag.pointerId) return
-    const target = cellAtPoint(event.clientX, event.clientY) ?? drag.target
-    setDrag(null)
-    moveDesk(desk, target)
-  }
-
-  const handleKeys = (event: KeyboardEvent<HTMLButtonElement>, desk: Desk) => {
-    if (event.key === 'Escape' && drag) { setDrag(null); return }
-    if (!isDeskMoveKey(event.key) || saving || !canEdit(desk)) return
-    event.preventDefault()
-    moveDesk(desk, cellAfterKey({ x: desk.positionX, y: desk.positionY }, event.key, rows - 1))
-  }
+  const { drag, setDrag, beginDrag, continueDrag, finishDrag, handleKeys } = useDeskDrag({
+    cellAtPoint,
+    moveDesk,
+    canEdit,
+    saving,
+    rows,
+  })
 
   const moveCursor = (event: PointerEvent<HTMLDivElement>) => {
     const grid = event.currentTarget

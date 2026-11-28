@@ -53,7 +53,7 @@ describe('Virtual Office AI employee reporting hierarchy', () => {
   })
 
   it('exposes department and manager selectors and displays the reporting line in the real employee workspace', () => {
-    const workspace = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspace = read('src/components/virtual-office/office-employees-workspace.tsx')
     expect(workspace).toContain("'/api/v1/virtual-office/departments'")
     expect(workspace).toContain('managerRoleId: role.managerRoleId ||')
     expect(workspace).toContain('departmentId: role.departmentId ||')

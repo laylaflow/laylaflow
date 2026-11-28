@@ -3,10 +3,25 @@ import { readFileSync } from 'node:fs'
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
+// The Office workspaces are a module family: one file per area plus a
+// barrel. Contract markers may live in any member, so assertions read
+// the family as a whole.
+const readWorkspacesFamily = () => [
+  'src/components/virtual-office/office-workspaces.tsx',
+  'src/components/virtual-office/office-workspace-sidebar.tsx',
+  'src/components/virtual-office/office-departments-panel.tsx',
+  'src/components/virtual-office/office-workspace-primitives.tsx',
+  'src/components/virtual-office/office-triggers-workspace.tsx',
+  'src/components/virtual-office/office-integrations-workspace.tsx',
+  'src/components/virtual-office/office-employees-workspace.tsx',
+  'src/components/virtual-office/office-assigned-work-panel.tsx',
+  'src/components/virtual-office/office-activity-workspace.tsx',
+].map(read).join('\n')
+
 describe('Independent LaylaFlow Virtual Office workspaces', () => {
   it('keeps Office navigation independent from the main workflow canvas', () => {
     const page = read('src/components/virtual-office/virtual-office-page.tsx')
-    const workspaces = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspaces = readWorkspacesFamily()
     expect(page).toContain('<OfficeWorkspaceSidebar')
     expect(page).toContain("activeArea === 'floor'")
     expect(page).toContain("activeArea === 'studio'")
@@ -39,7 +54,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
 
   it('renders persisted trigger and integration inventory rather than placeholder records', () => {
     const triggerRoute = read('src/app/api/v1/virtual-office/triggers/route.ts')
-    const workspaces = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspaces = readWorkspacesFamily()
     expect(triggerRoute).toContain(".from('virtual_office_workflows')")
     expect(triggerRoute).toContain(".from('virtual_office_webhooks')")
     expect(triggerRoute).toContain(".from('virtual_office_schedules')")
@@ -52,7 +67,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
   })
 
   it('exposes configurable AI Employee roles and the governed hire action', () => {
-    const workspaces = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspaces = readWorkspacesFamily()
     expect(workspaces).toContain("api.get<OfficeRole[]>('/api/v1/office-agent-roles')")
     expect(workspaces).toContain("api.post<OfficeRole>('/api/v1/office-agent-roles'")
     expect(workspaces).toContain("api.patch<OfficeRole>(`/api/v1/office-agent-roles/")
@@ -62,7 +77,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
 
   it('registers all independent office node categories in the runtime and editor', () => {
     const runtime = read('src/services/virtual-office-runtime.ts')
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = read('src/components/virtual-office/office-flow-model.ts')
     for (const type of [
       'manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger',
       'ai_agent', 'ai_assistant', 'classifier', 'http_request', 'app_action',
@@ -80,7 +95,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     const runtime = read('src/services/virtual-office-runtime.ts')
     const createRoute = read('src/app/api/v1/virtual-office/workflows/route.ts')
     const updateRoute = read('src/app/api/v1/virtual-office/workflows/[workflowId]/route.ts')
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = read('src/components/virtual-office/office-flow-node.tsx')
     expect(runtime).toContain('function officeOutputPorts(node: OfficeNode)')
     expect(runtime).toContain('OFFICE_GRAPH_PORT_INVALID')
     expect(runtime).toContain("node.type === 'switch'")
@@ -112,7 +127,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
 
   it('sends email only through a supported provider and a saved credential reference', () => {
     const runtime = read('src/services/virtual-office-runtime.ts')
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = read('src/components/virtual-office/office-node-config-panel.tsx')
     expect(runtime).toContain("'https://api.resend.com/emails'")
     expect(runtime).toContain("'https://api.sendgrid.com/v3/mail/send'")
     expect(runtime).toContain("'https://api.postmarkapp.com/email'")
@@ -127,7 +142,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     const migration = read('supabase/migrations/0175_virtual_office_assigned_tasks.sql')
     const listRoute = read('src/app/api/v1/virtual-office/tasks/route.ts')
     const updateRoute = read('src/app/api/v1/virtual-office/tasks/[taskId]/route.ts')
-    const panel = read('src/components/virtual-office/office-workspaces.tsx')
+    const panel = readWorkspacesFamily()
     expect(runtime).toContain(".from('virtual_office_tasks').insert(")
     expect(migration).toContain('UNIQUE (run_id, node_id)')
     expect(migration).toContain('assignee_user_id uuid NOT NULL')
@@ -141,7 +156,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
   })
 
   it('shows workflow run checkpoints, input/output, manager cancellation, safe retry and approvals', () => {
-    const workspaces = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspaces = readWorkspacesFamily()
     expect(workspaces).toContain('data-testid="office-run-detail"')
     expect(workspaces).toContain('Input payload')
     expect(workspaces).toContain('Recorded output')
@@ -162,7 +177,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     const officeRoute = read('src/app/api/v1/virtual-office/route.ts')
     const desksService = read('src/services/virtual-office-agent-desks.ts')
     const page = read('src/components/virtual-office/virtual-office-page.tsx')
-    const workspaces = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspaces = readWorkspacesFamily()
     const floor = read('src/components/virtual-office/office-floor-plan.tsx')
     expect(migration).toContain('public.virtual_office_departments')
     expect(migration).toContain('FOREIGN KEY (org_id, department_id)')

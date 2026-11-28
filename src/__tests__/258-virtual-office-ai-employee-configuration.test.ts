@@ -5,7 +5,7 @@ const read = (path: string) => readFileSync(path, 'utf8')
 
 describe('Virtual Office AI Employee configuration', () => {
   it('loads organization projects as the knowledge-source selector', () => {
-    const workspace = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspace = read('src/components/virtual-office/office-employees-workspace.tsx')
     expect(workspace).toContain("'/api/v1/projects?pageSize=100'")
     expect(workspace).toContain('type OfficeKnowledgeProject')
     expect(workspace).toContain('knowledgeBaseIds: string[]')
@@ -15,7 +15,7 @@ describe('Virtual Office AI Employee configuration', () => {
   })
 
   it('edits and persists escalation channels, timeout and timeout behavior', () => {
-    const workspace = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspace = read('src/components/virtual-office/office-employees-workspace.tsx')
     const service = read('src/services/office-agent-roles.ts')
     expect(workspace).toContain('escalationRulesJson')
     expect(workspace).toContain('escalationRules,')
@@ -36,7 +36,7 @@ describe('Virtual Office AI Employee configuration', () => {
   })
 
   it('shows configured knowledge and escalation metadata on AI employee cards', () => {
-    const workspace = read('src/components/virtual-office/office-workspaces.tsx')
+    const workspace = read('src/components/virtual-office/office-employees-workspace.tsx')
     expect(workspace).toContain('{role.knowledgeBaseIds.length} knowledge sources')
     expect(workspace).toContain('escalationRules.notifyVia.length')
     expect(workspace).toContain('escalationRules.timeoutHours')

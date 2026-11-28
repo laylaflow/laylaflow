@@ -3,9 +3,20 @@ import { readFileSync } from 'node:fs'
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
+// The Node Studio is a module family: main component plus its extracted
+// model, node renderer, config panel and run panels. Contract markers
+// may live in any member, so assertions read the family as a whole.
+const readStudioFamily = () => [
+  'src/components/virtual-office/office-workflow-studio.tsx',
+  'src/components/virtual-office/office-flow-model.ts',
+  'src/components/virtual-office/office-flow-node.tsx',
+  'src/components/virtual-office/office-node-config-panel.tsx',
+  'src/components/virtual-office/office-run-panels.tsx',
+].map(read).join('\n')
+
 describe('Virtual Office Node Studio configuration and safe execution', () => {
   it('offers direct controls for trigger, logic, data, human and output nodes', () => {
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readStudioFamily()
     for (const label of [
       'Cron expression', 'Timezone', 'Event name',
       'Boolean decision', 'Switch routing', 'Add switch case',
@@ -22,7 +33,7 @@ describe('Virtual Office Node Studio configuration and safe execution', () => {
 
   it('allows safe transient HTTP retries only for idempotent GET requests', () => {
     const runtime = read('src/services/virtual-office-runtime.ts')
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readStudioFamily()
     expect(runtime).toContain('const retryableHttpStatuses = new Set([408, 425, 429, 500, 502, 503, 504])')
     expect(runtime).toContain('const maxAttempts = method === \'GET\' ? retryAttempts : 1')
     expect(runtime).toContain('Math.min(2500, Math.max(exponentialBackoff, Math.min(retryAfterMs, 2500)))')
@@ -33,7 +44,7 @@ describe('Virtual Office Node Studio configuration and safe execution', () => {
 
   it('classifies against a bounded, explicit allow-list and routes only through declared ports', () => {
     const runtime = read('src/services/virtual-office-runtime.ts')
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readStudioFamily()
     expect(runtime).toContain('OFFICE_CLASSIFIER_LABEL_INVALID')
     expect(runtime).toContain('OFFICE_CLASSIFIER_OUTPUT_INVALID')
     expect(runtime).toContain('const branchPort')
@@ -43,7 +54,7 @@ describe('Virtual Office Node Studio configuration and safe execution', () => {
   })
 
   it('overlays persisted run-step status onto the corresponding Studio node', () => {
-    const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readStudioFamily()
     expect(studio).toContain('const executionNodes = useMemo')
     expect(studio).toContain('new Map((runDetail?.steps || []).map(step => [step.node_id, step.status]))')
     expect(studio).toContain('executionStatus: statusByNode.get(node.id)')

@@ -8,6 +8,29 @@ function readSource(path: string): string {
   return readFileSync(join(ROOT, path), 'utf8')
 }
 
+// The Node Studio is a module family: main component plus its extracted
+// model, node renderer, config panel and run panels. Contract markers
+// may live in any member, so assertions read the family as a whole.
+function readStudioFamily(): string {
+  return [
+    'src/components/virtual-office/office-workflow-studio.tsx',
+    'src/components/virtual-office/office-flow-model.ts',
+    'src/components/virtual-office/office-flow-node.tsx',
+    'src/components/virtual-office/office-node-config-panel.tsx',
+    'src/components/virtual-office/office-run-panels.tsx',
+  ].map(readSource).join('\n')
+}
+
+// The page's agent-inspector data logic lives in the useAgentOrchestration
+// and useDeskDrag hooks; contract markers may live in the page or a hook.
+function readPageFamily(): string {
+  return [
+    'src/components/virtual-office/virtual-office-page.tsx',
+    'src/hooks/use-agent-orchestration.ts',
+    'src/hooks/use-desk-drag.ts',
+  ].map(readSource).join('\n')
+}
+
 describe('Virtual Office interactive desk contract', () => {
   it('renders an accessible floor plan with human and agent workstation selection', () => {
     const source = readSource('src/components/virtual-office/office-floor-plan.tsx')
@@ -39,7 +62,7 @@ describe('Virtual Office interactive desk contract', () => {
   })
 
   it('loads org-scoped agent delegation tree and shared task board for the selected agent run', () => {
-    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    const source = readPageFamily()
     expect(source).toContain('/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/tree')
     expect(source).toContain('/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}/board')
     expect(source).toContain('agentTree.children.map')
@@ -51,7 +74,7 @@ describe('Virtual Office interactive desk contract', () => {
   })
 
   it('loads recorded provider actions and the sanitized decision trace in the agent inspector', () => {
-    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    const source = readPageFamily()
     expect(source).toContain("api.get<AgentRunHistoryRecord[]>('/api/v1/ai/agent/runs')")
     expect(source).toContain('run.id === runId')
     expect(source).toContain('agentRunHistory.actions.map')
@@ -68,7 +91,7 @@ describe('Virtual Office interactive desk contract', () => {
   })
 
   it('cancels only through the existing durable orchestration cancellation endpoint', () => {
-    const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
+    const source = readPageFamily()
     expect(source).toContain('api.delete<{ runId: string; cancellationRequested: boolean }>')
     expect(source).toContain('/api/v1/ai/agent/orchestration/${encodeURIComponent(runId)}')
     expect(source).toContain('node.canCancel')
@@ -80,7 +103,7 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).not.toContain("navigate('canvas')")
     expect(source).not.toContain('Open workflow canvas')
     expect(source).toContain('OfficeWorkspaceSidebar')
-    expect(readSource('src/components/virtual-office/office-workspaces.tsx')).toContain('Office Workspace')
+    expect(readSource('src/components/virtual-office/office-workspace-sidebar.tsx')).toContain('Office Workspace')
   })
 
   it('does not render the legacy workflow bridge inside the office floor', () => {
@@ -206,13 +229,13 @@ describe('Virtual Office interactive desk contract', () => {
     expect(route).toContain('Unknown provider outcomes must be reconciled, not replayed')
     expect(route).toContain("eq('status', 'failed')")
     expect(route).toContain("requeue('virtual-office-executions'")
-    const studio = readSource('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readStudioFamily()
     expect(studio).toContain('Retry failed run')
     expect(studio).toContain('/retry')
   })
 
   it('provides an independent visual studio with role, credential, trigger and run controls', () => {
-    const studio = readSource('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readStudioFamily()
     expect(studio).toContain('<ReactFlow')
     expect(studio).toContain('office-agent-role')
     expect(studio).toContain('office-http-credential')
@@ -225,7 +248,7 @@ describe('Virtual Office interactive desk contract', () => {
   it('uses Office Agent role permissions and the organization tool policy to build AI tools', () => {
     const runtime = readSource('src/services/virtual-office-runtime.ts')
     const broker = readSource('src/services/agent-tool-broker.ts')
-    const studio = readSource('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readSource('src/components/virtual-office/office-node-config-panel.tsx')
     expect(runtime).toContain('buildOfficeAgentTools')
     expect(runtime).toContain('SAFE_AGENT_READ_OPERATIONS')
     expect(runtime).toContain('SAFE_AGENT_PROPOSAL_OPERATIONS')
@@ -244,7 +267,7 @@ describe('Virtual Office interactive desk contract', () => {
     const migration = readSource('supabase/migrations/0172_virtual_office_notifications.sql')
     const runtime = readSource('src/services/virtual-office-runtime.ts')
     const route = readSource('src/app/api/v1/virtual-office/notifications/route.ts')
-    const studio = readSource('src/components/virtual-office/office-workflow-studio.tsx')
+    const studio = readStudioFamily()
     expect(migration).toContain('public.virtual_office_notifications')
     expect(migration).toContain('UNIQUE (run_id, node_id)')
     expect(runtime).toContain("node.type === 'notification'")

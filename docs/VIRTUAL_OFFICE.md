@@ -74,3 +74,24 @@ schedule sweep, deduplicate items by guid/link through the office data store, an
 start one run per new item with clean fields (title, summary, author, image,
 published time). Feed parsing is dependency-free and bounded; the feed URL is
 fetched through the SSR-guarded safeFetch pipeline.
+
+## Frontend module layout
+
+The three former monolith components are split into focused modules. The
+source-text contract tests (252, 257, 258, 259, 294, 300) read module
+*families* so the pinned markers keep verifying behavior wherever it lives:
+
+- **Office Node Studio** — `office-workflow-studio.tsx` owns state,
+  persistence and the canvas; `office-flow-model.ts` is the pure node
+  catalog/definition model; `office-flow-node.tsx` renders one canvas node;
+  `office-node-config-panel.tsx` holds the per-node-type editors;
+  `office-run-panels.tsx` holds notifications, execution history and the
+  approvals inbox.
+- **Workspaces** — one file per area (`office-workspace-sidebar`,
+  `office-departments-panel`, `office-triggers-workspace`,
+  `office-integrations-workspace`, `office-employees-workspace`,
+  `office-assigned-work-panel`, `office-activity-workspace`) with shared
+  `office-workspace-primitives` and a stable `office-workspaces.tsx` barrel.
+- **Page** — `virtual-office-page.tsx` keeps floor state and JSX; agent
+  inspector data logic lives in `src/hooks/use-agent-orchestration.ts` and
+  desk drag/keyboard interaction in `src/hooks/use-desk-drag.ts`.
