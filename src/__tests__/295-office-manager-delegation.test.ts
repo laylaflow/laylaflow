@@ -36,6 +36,8 @@ describe('Virtual Office manager-to-specialist delegation', () => {
     expect(officeRun).toContain("...(directReports.length > 0 ? { delegation: true } : {})")
     expect(officeRun).toContain('MANAGER RESPONSIBILITIES')
     expect(officeRun).toContain('taskId in the delegate_task request')
+    expect(runner).toContain('hasOfficeDirectReports')
+    expect(runner).toContain('lendableReadTools.length === 0 && !hasOfficeDirectReports')
   })
 
   it('persists specialist identity with tenant validation and exposes it in the office tree', () => {
