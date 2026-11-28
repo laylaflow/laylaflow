@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { testBlockReason, testRetryGuidance } from '@/lib/node-test'
-import { isReadOperationKey } from '@/lib/write-operations'
+import { isReadOperationKey, isWriteOperationKey } from '@/lib/write-operations'
 
 const appStep = (operation: string) => ({ type: 'integration_action', data: { integration: 'facebook_pages', operation, credentialId: 'cred-1' } })
 
@@ -18,6 +18,13 @@ describe('testing an app step', () => {
 
   it('leaves an unfinished step to report what is missing', () => {
     expect(testBlockReason({ type: 'integration_action', data: {} })).toBeNull()
+  })
+
+  it('classifies Facebook Page publishing, replies and engagement as writes', () => {
+    for (const op of ['create_post', 'reply_to_comment', 'publish_reel', 'upload_photo', 'upload_video', 'like_post', 'unlike_post']) {
+      expect(isWriteOperationKey(op)).toBe(true)
+      expect(isReadOperationKey(op)).toBe(false)
+    }
   })
 
   it('classifies only clearly read-shaped keys as reads', () => {
