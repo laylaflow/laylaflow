@@ -25,7 +25,7 @@ const RULES: Array<{ kind: TemplateSetupItem['kind']; label: string; applies: (n
   { kind: 'tool', label: 'App connection for the AI\'s tool', applies: n => n.type === 'tool' && !hasCredential(n.data) },
   { kind: 'slack', label: 'Slack connection', applies: n => n.type === 'slack_message' && !hasCredential(n.data) },
   { kind: 'whatsapp', label: 'Twilio (WhatsApp) connection', applies: n => n.type === 'whatsapp_message' && !hasCredential(n.data) },
-  { kind: 'integration', label: 'App connection', applies: n => n.type === 'integration_action' && !hasCredential(n.data) },
+  { kind: 'integration', label: 'App connection', applies: n => (n.type === 'integration_action' || n.type === 'event_trigger') && !hasCredential(n.data) },
   { kind: 'gmail', label: 'Gmail connection', applies: n => n.type === 'gmail_send' && !hasCredential(n.data) },
   { kind: 'recipient', label: 'Email recipient', applies: n => n.type === 'gmail_send' && blank(n.data.to) },
   { kind: 'github', label: 'GitHub connection', applies: n => n.type === 'github' && !hasCredential(n.data) },
