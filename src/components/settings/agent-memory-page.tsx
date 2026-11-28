@@ -184,7 +184,7 @@ export default function AgentMemoryPage() {
           <CardDescription>Both are off until an owner or admin turns them on. Agent runs must also ask for them.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {([['memoryEnabled', 'Agent memory', 'Agents may be shown notes saved here (only ones the person running them may read).'], ['delegationEnabled', 'Agent delegation', 'Agents may hand small tasks to sub-agents with a limited set of read tools.']] as const).map(([key, label, help]) => (
+          {([['memoryEnabled', 'Agent memory', 'Agents may be shown notes saved here (only ones the person running them may read).'], ['delegationEnabled', 'Agent delegation', 'Virtual Office managers may assign bounded tasks to their active direct-report specialists. External read tools are optional and remain permission-controlled.']] as const).map(([key, label, help]) => (
             <div key={key} className="flex items-start justify-between gap-4">
               <div><Label className="font-medium">{label}</Label><p className="text-xs text-muted-foreground">{help}</p></div>
               <Switch checked={settings?.[key] === true} disabled={!isAdmin || !settings || busy !== null} aria-label={label} onCheckedChange={checked => settings && void saveSettings({ ...settings, [key]: checked })} />
