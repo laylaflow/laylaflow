@@ -68,6 +68,8 @@ export interface ChildRunRecord {
   depth: number
   toolNames: string[]
   specialistRoleId?: string
+  /** Model the child actually runs on (specialist override or the parent model). */
+  model?: string
 }
 
 export interface DelegationSpecialist {
@@ -77,6 +79,9 @@ export interface DelegationSpecialist {
   systemPrompt: string
   /** Exact server-reviewed read tool names this role may receive. */
   allowedToolNames: string[]
+  /** Per-specialist model override (validated by the caller against org policy). */
+  model?: string
+  provider?: string
 }
 
 export interface DelegationEnv {
@@ -232,7 +237,11 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
       startedByThisAgent += 1
       tree.started += 1
       const childRunId = env.newChildId ? env.newChildId() : `${env.parentRunId}:d${env.depth + 1}.${(nextChild += 1)}`
-      const record: ChildRunRecord = { childRunId, parentRunId: env.parentRunId, depth: env.depth + 1, toolNames, ...(specialist ? { specialistRoleId: specialist.id } : {}) }
+      const record: ChildRunRecord = {
+        childRunId, parentRunId: env.parentRunId, depth: env.depth + 1, toolNames,
+        ...(specialist ? { specialistRoleId: specialist.id } : {}),
+        ...(specialist?.model ? { model: specialist.model } : {}),
+      }
 
       const estimatedTokens = estimateChildTokens(task.length, typeof context === 'string' ? context.length : 0, limits)
       let reserved: boolean
@@ -282,7 +291,13 @@ export function createDelegationTool(env: DelegationEnv): ToolDef | null {
         const lent = childTools.filter(tool => !autoNames.has(tool.name))
         await env.beforeModelCall?.(record)
         const result: ReActResult = await runChild({
-          config: { ...env.config, maxTokens: Math.min(env.config.maxTokens ?? limits.childMaxTokens, limits.childMaxTokens) },
+          // A specialist with a validated preferred model runs on that model;
+          // everyone else runs on the model the policy approved for the parent.
+          config: {
+            ...env.config,
+            maxTokens: Math.min(env.config.maxTokens ?? limits.childMaxTokens, limits.childMaxTokens),
+            ...(specialist?.model ? { model: specialist.model, ...(specialist.provider ? { provider: specialist.provider as LLMConfig['provider'] } : {}) } : {}),
+          },
           systemPrompt: specialist ? `${specialist.systemPrompt}\n\n${CHILD_SYSTEM_PROMPT}` : CHILD_SYSTEM_PROMPT,
           userMessage: task,
           context: typeof context === 'string' && context.length > 0 ? { provided_by_parent: context } : undefined,

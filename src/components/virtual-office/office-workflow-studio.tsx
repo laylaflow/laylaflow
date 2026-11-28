@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api-client'
 
 type OfficeNodeType =
-  | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
+  | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger' | 'rss_trigger'
   | 'ai_agent' | 'ai_assistant' | 'classifier' | 'http_request' | 'app_action'
   | 'condition' | 'decision' | 'switch' | 'loop'
   | 'transform' | 'filter' | 'store' | 'retrieve'
@@ -53,6 +53,7 @@ const PALETTE: Array<{ type: OfficeNodeType; label: string; group: string }> = [
   { type: 'schedule_trigger', label: 'Schedule trigger', group: 'Triggers' },
   { type: 'webhook_trigger', label: 'Webhook trigger', group: 'Triggers' },
   { type: 'event_trigger', label: 'Event trigger', group: 'Triggers' },
+  { type: 'rss_trigger', label: 'RSS feed trigger', group: 'Triggers' },
   { type: 'ai_agent', label: 'AI employee', group: 'AI' },
   { type: 'ai_assistant', label: 'AI assistant', group: 'AI' },
   { type: 'classifier', label: 'AI classifier', group: 'AI' },
@@ -80,6 +81,7 @@ const NODE_COLORS: Record<OfficeNodeType, string> = {
   schedule_trigger: 'border-emerald-400/50 bg-emerald-400/10',
   webhook_trigger: 'border-emerald-400/50 bg-emerald-400/10',
   event_trigger: 'border-emerald-400/50 bg-emerald-400/10',
+  rss_trigger: 'border-emerald-400/50 bg-emerald-400/10',
   ai_agent: 'border-violet-400/60 bg-violet-400/10',
   ai_assistant: 'border-violet-400/60 bg-violet-400/10',
   classifier: 'border-fuchsia-400/60 bg-fuchsia-400/10',
@@ -152,6 +154,7 @@ function defaultConfig(type: OfficeNodeType): Record<string, unknown> {
   switch (type) {
     case 'schedule_trigger': return { cron: '0 9 * * 1-5', timezone: 'Africa/Lagos' }
     case 'event_trigger': return { eventName: 'customer.created' }
+    case 'rss_trigger': return { feedUrl: 'https://example.com/feed.xml', intervalMinutes: 60 }
     case 'ai_agent': return { roleId: '', task: '{{ trigger.task }}' }
     case 'ai_assistant': return { roleId: '', task: '{{ trigger.task }}', temperature: 0.3 }
     case 'classifier': return { roleId: '', rules: [{ label: 'sales', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'sales' } }, { label: 'support', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'support' } }], defaultLabel: 'other' }
@@ -200,11 +203,13 @@ export function OfficeWorkflowStudio({
   canManage,
   onUpdated,
   onClose,
+  onOpenDualView,
 }: {
   workflow: OfficeWorkflowSummary
   canManage: boolean
   onUpdated: (workflow: OfficeWorkflowSummary) => void
   onClose: () => void
+  onOpenDualView?: (workflowId: string) => void
 }) {
   const [workflow, setWorkflow] = useState(initialWorkflow)
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(toFlowNodes(initialWorkflow.definition))
@@ -213,13 +218,19 @@ export function OfficeWorkflowStudio({
   const [configText, setConfigText] = useState('{}')
   const [configError, setConfigError] = useState<string | null>(null)
   const [nodeType, setNodeType] = useState<OfficeNodeType>('http_request')
-  const [busy, setBusy] = useState<'save' | 'publish' | 'run' | 'webhook' | null>(null)
+  const [busy, setBusy] = useState<'save' | 'publish' | 'run' | 'webhook' | 'template' | null>(null)
+  const [templateShareToken, setTemplateShareToken] = useState<string | null>(null)
+  const [templates, setTemplates] = useState<Array<{ id: string; name: string; description: string; shareToken: string; roleCount: number }>>([])
+  const [templatesOpen, setTemplatesOpen] = useState(false)
+  const [installToken, setInstallToken] = useState('')
   const [runPayload, setRunPayload] = useState('{}')
   const [runs, setRuns] = useState<OfficeRun[]>([])
   const [officeNotifications, setOfficeNotifications] = useState<OfficeNotification[]>([])
   const [officeNotificationsError, setOfficeNotificationsError] = useState<string | null>(null)
   const [runsError, setRunsError] = useState<string | null>(null)
   const [approvals, setApprovals] = useState<Approval[]>([])
+  const [feedbackApprovalId, setFeedbackApprovalId] = useState<string | null>(null)
+  const [feedbackText, setFeedbackText] = useState('')
   const [webhookName, setWebhookName] = useState('Office webhook')
   const [webhookNodeId, setWebhookNodeId] = useState(initialWorkflow.definition.nodes.find(node => node.type === 'webhook_trigger')?.id || '')
   const manualTriggerNodes = useMemo(() => nodes.filter(node => node.data.officeType === 'manual_trigger'), [nodes])
@@ -659,15 +670,61 @@ export function OfficeWorkflowStudio({
     } finally { setBusy(null) }
   }
 
-  const resolveApproval = async (approvalId: string, decision: 'approved' | 'rejected') => {
+  const resolveApproval = async (approvalId: string, decision: 'approved' | 'rejected' | 'sent_back', feedback?: string) => {
     try {
-      const result = await api.post(`/api/v1/virtual-office/approvals/${encodeURIComponent(approvalId)}`, { decision })
+      const result = await api.post(`/api/v1/virtual-office/approvals/${encodeURIComponent(approvalId)}`, { decision, ...(decision === 'sent_back' ? { feedback } : {}) })
       if (!result.success) throw new Error(result.error)
-      toast.success(decision === 'approved' ? 'Office approval granted' : 'Office approval rejected')
+      toast.success(decision === 'approved' ? 'Office approval granted' : decision === 'sent_back' ? 'Sent back with feedback — the AI employee will revise' : 'Office approval rejected')
+      setFeedbackApprovalId(null)
       void refreshApprovals()
       void refreshRuns()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not resolve office approval')
+    }
+  }
+
+  const saveAsTemplate = async () => {
+    setBusy('template')
+    try {
+      const result = await api.post<{ templateId: string; name: string; shareToken: string; roleCount: number }>(`/api/v1/virtual-office/workflows/${encodeURIComponent(workflow.id)}/export-template`, {})
+      if (!result.success || !result.data) throw new Error(result.success ? 'Template save returned no data' : result.error)
+      setTemplateShareToken(result.data.shareToken)
+      toast.success(`Saved "${result.data.name}" as a reusable office template`)
+      void loadTemplates()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not save the office template')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const loadTemplates = useCallback(async () => {
+    try {
+      const result = await api.get<{ templates: Array<{ id: string; name: string; description: string; shareToken: string; roleCount: number }> }>('/api/v1/virtual-office/templates')
+      if (result.success && result.data) setTemplates(result.data.templates || [])
+    } catch { /* best-effort listing */ }
+  }, [])
+
+  const installTemplate = async (shareToken: string) => {
+    setBusy('template')
+    try {
+      const result = await api.post<{ workflowId: string; name: string }>('/api/v1/virtual-office/templates/install', { shareToken: shareToken.trim().toLowerCase() })
+      if (!result.success || !result.data) throw new Error(result.success ? 'Install returned no data' : result.error)
+      toast.success(`Installed "${result.data.name}" as a new draft workflow`)
+      setInstallToken('')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not install the office template')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const copyShareLink = async (shareToken: string) => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/app?virtual-office&template=${shareToken}`)
+      toast.success('Template share link copied')
+    } catch {
+      toast.error('Could not copy the link — copy the code manually: ' + shareToken)
     }
   }
 
@@ -680,13 +737,41 @@ export function OfficeWorkflowStudio({
           <p className="mt-0.5 text-[10px] text-slate-500">Version {workflow.version} · {nodes.length} nodes · {edges.length} connections</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {onOpenDualView && <button type="button" onClick={() => onOpenDualView(workflow.id)} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100">View in Office</button>}
           <button type="button" onClick={() => void saveChanges()} disabled={!canManage || busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-200 disabled:opacity-50"><Save className="h-3.5 w-3.5"/>{busy === 'save' ? 'Saving…' : 'Save'}</button>
           <button type="button" onClick={() => void publishWorkflow()} disabled={!canManage || busy !== null} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600/90 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Check className="h-3.5 w-3.5"/>{busy === 'publish' ? 'Publishing…' : workflow.status === 'active' ? 'Republish' : 'Publish'}</button>
           <button type="button" onClick={() => void runWorkflow()} disabled={!canManage || busy !== null || !nodes.some(node => node.data.officeType === 'manual_trigger')} title={!nodes.some(node => node.data.officeType === 'manual_trigger') ? 'Add a Manual Trigger node before running this workflow' : undefined} className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-[10px] font-semibold text-white disabled:opacity-50"><Play className="h-3.5 w-3.5"/>{busy === 'run' ? 'Queueing…' : 'Run now'}</button>
+          <button type="button" onClick={() => void saveAsTemplate()} disabled={!canManage || busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-200 disabled:opacity-50">{busy === 'template' ? 'Saving…' : 'Save as Template'}</button>
           <button type="button" onClick={onClose} aria-label="Close Office Node Studio" className="rounded-lg border border-white/10 p-2 text-slate-400 hover:text-white"><X className="h-3.5 w-3.5"/></button>
         </div>
       </div>
 
+      <div className="border-t border-white/10 bg-slate-950/60 px-4 py-2">
+        <button type="button" onClick={() => { setTemplatesOpen(current => !current); if (!templatesOpen) void loadTemplates() }} aria-expanded={templatesOpen} className="flex w-full items-center justify-between text-[10px] font-semibold text-slate-300">
+          <span>Office Templates {templates.length > 0 ? `(${templates.length})` : ''}</span>
+          <span className="text-[9px] text-slate-500">{templatesOpen ? 'Hide' : 'Clone a proven office or share yours'}</span>
+        </button>
+        {templatesOpen && <div className="mt-2 space-y-2">
+          {templateShareToken && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-300/20 bg-emerald-300/5 p-2">
+            <span className="text-[9px] text-emerald-200">Saved. Share code:</span>
+            <code className="rounded bg-black/40 px-2 py-1 font-mono text-[9px] text-emerald-100">{templateShareToken}</code>
+            <button type="button" onClick={() => void copyShareLink(templateShareToken)} className="rounded-md border border-emerald-300/30 px-2 py-1 text-[9px] text-emerald-200">Copy share link</button>
+          </div>}
+          {templates.length === 0 ? <p className="text-[9px] text-slate-500">No office templates yet. Build a multi-agent office flow and press Save as Template to make it clonable.</p> :
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{templates.map(template => <div key={template.id} className="rounded-lg border border-white/10 bg-black/20 p-2">
+              <p className="text-[10px] font-semibold text-white">{template.name}</p>
+              <p className="mt-0.5 text-[9px] text-slate-500">{template.description || 'No description'} · {template.roleCount} AI employees</p>
+              <div className="mt-1.5 flex gap-1.5">
+                <button type="button" onClick={() => void installTemplate(template.shareToken)} disabled={!canManage || busy !== null} className="rounded-md border border-violet-300/30 px-2 py-1 text-[9px] font-semibold text-violet-200 disabled:opacity-50">Clone to new workflow</button>
+                <button type="button" onClick={() => void copyShareLink(template.shareToken)} className="rounded-md border border-white/10 px-2 py-1 text-[9px] text-slate-400">Share</button>
+              </div>
+            </div>)}</div>}
+          <div className="flex items-center gap-2">
+            <input value={installToken} onChange={event => setInstallToken(event.target.value)} maxLength={32} placeholder="Paste a 32-character template share code" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-white" aria-label="Template share code"/>
+            <button type="button" onClick={() => installToken.trim().length === 32 && void installTemplate(installToken.trim())} disabled={!canManage || busy !== null || installToken.trim().length !== 32} className="rounded-md border border-violet-300/20 bg-violet-300/10 px-2.5 py-2 text-[9px] font-semibold text-violet-100 disabled:opacity-50">Install</button>
+          </div>
+        </div>}
+      </div>
       <div className="grid min-h-[620px] xl:grid-cols-[minmax(0,1fr)_310px]">
         <div className="flex min-h-[620px] flex-col border-b border-white/10 xl:border-b-0 xl:border-r">
           <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950/60 px-3 py-2">
@@ -841,6 +926,12 @@ export function OfficeWorkflowStudio({
                   <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-emerald-200">Event subscription</p>
                   <label className="block text-[9px] text-slate-400">Event name<input maxLength={120} value={String(selectedNode.data.config.eventName || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ eventName: event.target.value })} placeholder="customer.created" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/></label>
                   <p className="text-[8px] text-slate-500">Use this exact event name when dispatching to the selected Event Trigger.</p>
+                </div>}
+                {selectedNode.data.officeType === 'rss_trigger' && <div className="space-y-2 rounded-lg border border-emerald-300/10 bg-emerald-300/[.03] p-2">
+                  <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-emerald-200">RSS feed</p>
+                  <label className="block text-[9px] text-slate-400">Feed URL (HTTPS)<input maxLength={2000} value={String(selectedNode.data.config.feedUrl || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ feedUrl: event.target.value })} placeholder="https://example.com/feed.xml" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/></label>
+                  <label className="block text-[9px] text-slate-400">Poll interval<select value={String(selectedNode.data.config.intervalMinutes || 60)} disabled={!canManage} onChange={event => updateSelectedConfig({ intervalMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">{[15, 30, 60, 120, 240, 720, 1440].map(minutes => <option key={minutes} value={minutes}>{minutes >= 1440 ? 'daily' : minutes >= 60 ? `every ${minutes / 60}h` : `every ${minutes}m`}</option>)}</select></label>
+                  <p className="text-[8px] text-slate-500">The office polls the feed on this interval, deduplicates items by guid/link and starts one run per new item with clean fields (title, summary, author, image, published time).</p>
                 </div>}
                 {['condition', 'decision'].includes(selectedNode.data.officeType) && <div className="space-y-2 rounded-lg border border-amber-300/10 bg-amber-300/[.03] p-2">
                   <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-amber-200">Boolean decision</p>
@@ -1025,7 +1116,16 @@ export function OfficeWorkflowStudio({
 
           {approvals.length > 0 && <div className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-3">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.14em] text-amber-200"><ShieldCheck className="h-3.5 w-3.5"/>Pending office approvals</div>
-            {approvals.map(approval => <div key={approval.id} className="mb-2 rounded-lg border border-amber-300/10 bg-black/20 p-2"><p className="text-[10px] font-semibold text-white">{approval.title}</p><p className="mt-1 text-[9px] text-slate-400">{approval.message}</p><p className="mt-1 font-mono text-[8px] text-slate-500">{approval.run_id}</p><div className="mt-2 flex gap-2"><button type="button" onClick={() => void resolveApproval(approval.id, 'approved')} disabled={!canManage} className="rounded-md bg-emerald-700 px-2 py-1 text-[9px] text-white">Approve</button><button type="button" onClick={() => void resolveApproval(approval.id, 'rejected')} disabled={!canManage} className="rounded-md bg-rose-900 px-2 py-1 text-[9px] text-white">Reject</button></div></div>)}
+            {approvals.map(approval => <div key={approval.id} className="mb-2 rounded-lg border border-amber-300/10 bg-black/20 p-2"><p className="text-[10px] font-semibold text-white">{approval.title}</p><p className="mt-1 text-[9px] text-slate-400">{approval.message}</p><p className="mt-1 font-mono text-[8px] text-slate-500">{approval.run_id}</p>
+              {feedbackApprovalId === approval.id && <div className="mt-2">
+                <label className="text-[9px] font-semibold text-amber-200" htmlFor={`studio-feedback-${approval.id}`}>Feedback for the AI employee</label>
+                <textarea id={`studio-feedback-${approval.id}`} value={feedbackText} onChange={event => setFeedbackText(event.target.value)} rows={3} maxLength={4000} placeholder="e.g. Make it shorter and offer a 10% discount instead" className="mt-1 w-full rounded-md border border-amber-300/20 bg-black/30 p-2 text-[10px] text-slate-200"/>
+                <div className="mt-1 flex justify-end gap-2">
+                  <button type="button" onClick={() => setFeedbackApprovalId(null)} className="rounded-md border border-white/10 px-2 py-1 text-[9px] text-slate-400">Cancel</button>
+                  <button type="button" disabled={feedbackText.trim().length === 0} onClick={() => void resolveApproval(approval.id, 'sent_back', feedbackText.trim())} className="rounded-md bg-amber-500/90 px-2 py-1 text-[9px] font-semibold text-black disabled:opacity-50">Send back</button>
+                </div>
+              </div>}
+              <div className="mt-2 flex gap-2"><button type="button" onClick={() => void resolveApproval(approval.id, 'approved')} disabled={!canManage} className="rounded-md bg-emerald-700 px-2 py-1 text-[9px] text-white">Approve</button><button type="button" onClick={() => { setFeedbackApprovalId(feedbackApprovalId === approval.id ? null : approval.id); setFeedbackText('') }} disabled={!canManage} className="rounded-md border border-amber-300/30 px-2 py-1 text-[9px] text-amber-200">Revise…</button><button type="button" onClick={() => void resolveApproval(approval.id, 'rejected')} disabled={!canManage} className="rounded-md bg-rose-900 px-2 py-1 text-[9px] text-white">Reject</button></div></div>)}
           </div>}
         </aside>
       </div>

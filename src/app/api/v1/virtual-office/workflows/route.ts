@@ -7,7 +7,7 @@ import { requestLogger } from '@/lib/logger'
 
 const OfficeNodeSchema = z.object({
   id: z.string().min(1).max(80).regex(/^[A-Za-z0-9_-]+$/),
-  type: z.enum(['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'ai_agent', 'ai_assistant', 'classifier', 'http_request', 'app_action', 'condition', 'decision', 'switch', 'loop', 'transform', 'filter', 'store', 'retrieve', 'approval', 'assignment', 'notification', 'email', 'output', 'report', 'external_api_response']),
+  type: z.enum(['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'rss_trigger', 'ai_agent', 'ai_assistant', 'classifier', 'http_request', 'app_action', 'condition', 'decision', 'switch', 'loop', 'transform', 'filter', 'store', 'retrieve', 'approval', 'assignment', 'notification', 'email', 'output', 'report', 'external_api_response']),
   label: z.string().trim().min(1).max(120),
   config: z.record(z.string(), z.unknown()).default({}),
   position: z.object({ x: z.number().finite().min(-100000).max(100000), y: z.number().finite().min(-100000).max(100000) }).strict().default({ x: 0, y: 0 }),

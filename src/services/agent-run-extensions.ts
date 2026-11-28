@@ -1,7 +1,7 @@
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import type { AuthContext } from '@/lib/api-handler'
-import { createDelegationTool, type DelegationSpecialist } from './agent-delegation'
+import { createDelegationTool, type ChildRunRecord, type DelegationSpecialist } from './agent-delegation'
 import { createTaskBoardTool, SupabaseTaskBoardStore, type TaskBoardStore } from './agent-task-board'
 import { retrieveMemories, type MemoryDeps } from './agent-memory'
 import { actorFromContext } from './agent-memory-api'
@@ -105,8 +105,8 @@ export function buildRunDelegationTool(input: {
   specialists?: DelegationSpecialist[]
   /** Resolves a selected specialist's own active direct reports for the next delegation level. */
   specialistsForRole?: (roleId: string) => DelegationSpecialist[]
-  /** Re-checks policy before each sub-agent model request; may throw to stop the child. */
-  beforeModelCall?: () => Promise<void>
+  /** Re-checks policy before each sub-agent model request; may throw to stop the child. The record carries the model the child runs on. */
+  beforeModelCall?: (record: ChildRunRecord) => Promise<void>
 }): ToolDef | null {
   const { orgId, runId, config } = input
   return createDelegationTool({
@@ -182,7 +182,7 @@ export function buildRunDelegationTool(input: {
         ...(record.depth > 1 ? [assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)] : []),
         assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.childRunId, orgId),
       ])
-      await input.beforeModelCall?.()
+      await input.beforeModelCall?.(record)
     },
   })
 }

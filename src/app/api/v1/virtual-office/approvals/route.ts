@@ -21,7 +21,7 @@ const handlers = createHandlers({
       .from(TABLES.agent_action_proposals)
       .select(`
         id, org_id, project_id, run_id, requested_by, integration_id,
-        credential_id, operation, title, summary, action_payload,
+        credential_id, operation, title, summary, action_payload, payload_sha256,
         status, expires_at, created_at, escalated_at, escalation_outcome,
         agent_runs!inner(model, provider, status)
       `)
@@ -47,6 +47,7 @@ const handlers = createHandlers({
         title: String(row.title),
         summary: String(row.summary),
         actionPayload: row.action_payload,
+        payloadSha256: typeof row.payload_sha256 === 'string' ? row.payload_sha256 : null,
         status: String(row.status),
         expiresAt: row.expires_at ? String(row.expires_at) : null,
         createdAt: String(row.created_at),

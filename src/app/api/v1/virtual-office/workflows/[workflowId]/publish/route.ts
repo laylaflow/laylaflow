@@ -51,14 +51,37 @@ const handlers = createHandlers({
       if (missingRole) return badRequest('An AI Employee node refers to a missing or disabled Office Agent role.')
     }
 
-    const scheduleNodes = nodes.filter(node => node.type === 'schedule_trigger')
+    const scheduleNodes = nodes.filter(node => node.type === 'schedule_trigger' || node.type === 'rss_trigger')
     if (scheduleNodes.length > 20) return badRequest('A Virtual Office workflow can have at most 20 schedule triggers.')
     const schedules: Array<{ id: string; nodeId: string; cronExpression: string; timezone: string; nextRunAt: string }> = []
     try {
       for (const node of scheduleNodes) {
-        const cron = typeof node.config.cron === 'string' ? node.config.cron.trim() : ''
-        const timezone = typeof node.config.timezone === 'string' && node.config.timezone.trim() ? node.config.timezone.trim() : 'UTC'
-        if (!validateCron(cron)) return badRequest(`Schedule trigger "${node.label}" needs a valid five-field cron expression.`)
+        let cron: string
+        const timezone = 'UTC'
+        if (node.type === 'rss_trigger') {
+          const intervalMinutes = Number(node.config.intervalMinutes)
+          const cronByInterval: Record<string, string> = {
+            '15': '*/15 * * * *',
+            '30': '*/30 * * * *',
+            '60': '0 * * * *',
+            '120': '0 */2 * * *',
+            '240': '0 */4 * * *',
+            '720': '0 */12 * * *',
+            '1440': '0 0 * * *',
+          }
+          cron = cronByInterval[String(intervalMinutes)] || ''
+          if (!cron) return badRequest(`RSS trigger "${node.label}" needs a poll interval of 15, 30, 60, 120, 240, 720 or 1440 minutes.`)
+          const feedUrl = typeof node.config.feedUrl === 'string' ? node.config.feedUrl.trim() : ''
+          if (!/^https:\/\//i.test(feedUrl) || feedUrl.length > 2000) return badRequest(`RSS trigger "${node.label}" needs an HTTPS feed URL.`)
+        } else {
+          cron = typeof node.config.cron === 'string' ? node.config.cron.trim() : ''
+          const nodeTimezone = typeof node.config.timezone === 'string' && node.config.timezone.trim() ? node.config.timezone.trim() : 'UTC'
+          if (!validateCron(cron)) return badRequest(`Schedule trigger "${node.label}" needs a valid five-field cron expression.`)
+          const nextRunAt = nextCronOccurrence(cron, nodeTimezone, new Date())
+          const id = `ofs-${crypto.createHash('sha256').update(workflow.id + ':' + node.id).digest('hex').slice(0, 32)}`
+          schedules.push({ id, nodeId: node.id, cronExpression: cron, timezone: nodeTimezone, nextRunAt: nextRunAt.toISOString() })
+          continue
+        }
         const nextRunAt = nextCronOccurrence(cron, timezone, new Date())
         const id = `ofs-${crypto.createHash('sha256').update(workflow.id + ':' + node.id).digest('hex').slice(0, 32)}`
         schedules.push({ id, nodeId: node.id, cronExpression: cron, timezone, nextRunAt: nextRunAt.toISOString() })

@@ -65,14 +65,16 @@ export async function startAgentRunAudit(params: {
       .eq('user_id', params.userId)
       .eq('status', 'active')
       .maybeSingle()
-    // Delegated child runs show up in the agent tree panel, not as desks of their own.
-    if (memberRow && !params.parentRunId) {
+    // Delegated child runs get their own desk next to the parent agent desk
+    // (parent_run_id links them so the floor can draw delegation lines).
+    if (memberRow) {
       await provisionAgentDesk({
         orgId: params.orgId,
         agentRunId: params.runId,
         memberId: String((memberRow as Record<string, unknown>).id),
         model: params.model,
         provider: params.provider,
+        ...(params.parentRunId ? { parentRunId: params.parentRunId } : {}),
       })
     }
   } catch (deskErr) {

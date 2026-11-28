@@ -21,6 +21,9 @@ export interface Office3DHumanDesk {
 
 export interface Office3DAgentDesk {
   id: string
+  agentRunId?: string
+  /** Parent agent run id for delegated specialists (drives the live delegation lines). */
+  parentRunId?: string | null
   model: string
   provider: string
   positionX: number
@@ -85,6 +88,28 @@ export function VirtualOffice3D({
   const worldHeight = 300 + rows * 175
   const departmentById = useMemo(() => new Map(departments.map(department => [department.id, department])), [departments])
   const workingAgents = agentDesks.filter(desk => desk.status === 'active').length
+  // Live delegation lines: manager desk → specialist desk for delegated
+  // sub-agent runs, drawn as glowing animated links with token progress.
+  const delegationLines = useMemo(() => {
+    const byRunId = new Map(agentDesks.map(desk => [desk.agentRunId || desk.id, desk] as const))
+    const lines: Array<{ key: string; x1: number; y1: number; x2: number; y2: number; active: boolean; tokens?: number; model: string }> = []
+    for (const desk of agentDesks) {
+      if (!desk.parentRunId) continue
+      const parent = byRunId.get(desk.parentRunId)
+      if (!parent) continue
+      lines.push({
+        key: `${desk.id}:${parent.id}`,
+        x1: 70 + parent.positionX * 190 + 60,
+        y1: 250 + parent.positionY * 175 + 40,
+        x2: 70 + desk.positionX * 190 + 60,
+        y2: 250 + desk.positionY * 175 + 40,
+        active: desk.status === 'active' || parent.status === 'active',
+        tokens: desk.totalTokens,
+        model: desk.model || 'specialist',
+      })
+    }
+    return lines
+  }, [agentDesks])
   // Real rooms: a department's floor zone is the bounding box of its desks, in this scene's
   // own pixel space (desks sit at 70 + x*190, 250 + y*175) — the same room rule as the 2D plan.
   const rooms = useMemo(
@@ -142,6 +167,26 @@ export function VirtualOffice3D({
               </div>
             ))}
           </div>
+
+          {/* Live delegation lines: lead agent desk to each specialist desk. */}
+          {delegationLines.length > 0 && (
+            <svg className="vo3d-delegation-svg" width={worldWidth} height={worldHeight} aria-hidden="true">
+              {delegationLines.map(line => (
+                <g key={line.key}>
+                  <line x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2}
+                    className={`vo3d-delegation-line ${line.active ? 'is-active' : 'is-idle'}`} />
+                  <circle cx={line.x1} cy={line.y1} r={3.5} className={`vo3d-delegation-node ${line.active ? 'is-active' : 'is-idle'}`} />
+                  <circle cx={line.x2} cy={line.y2} r={3.5} className={`vo3d-delegation-node ${line.active ? 'is-active' : 'is-idle'}`} />
+                </g>
+              ))}
+            </svg>
+          )}
+          {delegationLines.filter(line => line.active && typeof line.tokens === 'number' && line.tokens > 0).map(line => (
+            <span key={`chip-${line.key}`} className="vo3d-delegation-chip"
+              style={{ left: (line.x1 + line.x2) / 2 - 46, top: (line.y1 + line.y2) / 2 - 10 }}>
+              {line.model.slice(0, 18)} · {line.tokens!.toLocaleString()} tok
+            </span>
+          ))}
 
           <div className="vo3d-workstations">
             {desks.map(desk => {

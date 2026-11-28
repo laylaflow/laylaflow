@@ -42,6 +42,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'gmail.label': 'autonomous',
         },
         status: 'active',
+      usePreferredModel: false,
       },
       {
         name: 'Leo',
@@ -54,6 +55,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'slack.post': 'require_approval',
         },
         status: 'active',
+      usePreferredModel: false,
       },
       {
         name: 'Sam',
@@ -68,6 +70,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'linkedin.post': 'require_approval',
         },
         status: 'active',
+      usePreferredModel: false,
       },
     ],
   },
@@ -88,6 +91,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'gmail.send': 'require_approval',
         },
         status: 'active',
+      usePreferredModel: false,
       },
       {
         name: 'Marcus',
@@ -101,6 +105,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'gmail.send': 'require_approval',
         },
         status: 'active',
+      usePreferredModel: false,
       },
       {
         name: 'Nora',
@@ -115,6 +120,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'gmail.send': 'require_approval',
         },
         status: 'active',
+      usePreferredModel: false,
       },
     ],
   },
@@ -136,6 +142,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'stripe.refund': 'require_approval',
         },
         status: 'active',
+      usePreferredModel: false,
       },
       {
         name: 'Liam',
@@ -149,6 +156,7 @@ export const OFFICE_PACKS: OfficePack[] = [
           'gmail.send': 'require_approval',
         },
         status: 'active',
+      usePreferredModel: false,
       },
     ],
   },

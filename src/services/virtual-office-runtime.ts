@@ -12,7 +12,7 @@ import { loadStoredProviderKeys } from '@/services/ai-fallback-credentials'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { checkAiModelTask } from '@/services/ai-model-catalog'
 import { gateAiModel, assertModelStillAllowed } from '@/services/ai-model-gate'
-import { reserveAiRunBudget, markAiRunProviderOutcomeUnknown } from '@/services/ai-budget'
+import { reserveAiRunBudget, finalizeAiRunBudget, markAiRunProviderOutcomeUnknown } from '@/services/ai-budget'
 import { startAgentRunAudit, finishAgentRunAudit, assertAgentRunActive } from '@/services/agent-run-audit'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
 import { providerErrorCode } from '@/services/llm-provider-error'
@@ -23,18 +23,23 @@ import {
   buildReadOnlyAgentTools, buildAgentActionProposalTools,
 } from '@/services/agent-tool-broker'
 import { AgentToolPolicyUnavailableError, loadAgentToolPolicy, limitToolCalls } from '@/services/agent-tool-policy'
-import { checkToolPermission, type ToolPermission } from '@/services/office-agent-roles'
+import { checkToolPermission, officeToolPermissionMatches, listOfficeDirectReports, type ToolPermission, type OfficeAgentRole } from '@/services/office-agent-roles'
+import { createDelegationTool, DEFAULT_DELEGATION_LIMITS, type DelegationSpecialist } from '@/services/agent-delegation'
+import { settlementUsage } from '@/services/agent-run-extensions'
+import { fetchOfficeFeedItems, OfficeFeedError } from '@/services/rss-feed'
 import type { LLMConfig, ReActResult, ToolDef } from '@/services/ai-orchestrator'
 
 export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
-  | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
+  | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger' | 'rss_trigger'
   | 'ai_agent' | 'ai_assistant' | 'classifier'
   | 'http_request' | 'app_action'
   | 'condition' | 'decision' | 'switch' | 'loop'
   | 'transform' | 'filter' | 'store' | 'retrieve'
   | 'approval' | 'assignment' | 'notification' | 'email'
   | 'output' | 'report' | 'external_api_response'
+
+export const TRIGGER_NODE_TYPES: readonly OfficeNodeType[] = ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'rss_trigger']
 
 export type OfficeNode = {
   id: string
@@ -73,6 +78,8 @@ type OfficeLease = {
   lease_generation: number
   status: string
   created_by: string | null
+  /** Present when a reviewer sent this run back with feedback (see migration 0186). */
+  revision: Record<string, unknown> | null
 }
 
 const QUEUE = 'virtual-office-executions'
@@ -301,13 +308,13 @@ async function buildOfficeAgentTools(input: {
   userId: string
   runId: string
   signal: AbortSignal
-}): Promise<{ tools: ToolDef[]; permissions: Record<string, ToolPermission>; maxIterations: number | null }> {
+}): Promise<{ tools: ToolDef[]; readTools: ToolDef[]; permissions: Record<string, ToolPermission>; maxIterations: number | null }> {
   const projectId = typeof input.config.projectId === 'string' ? input.config.projectId.trim() : ''
   const rawIds = input.config.credentialIds
   const credentialIds = Array.isArray(rawIds) ? [...new Set(rawIds.filter((id): id is string => typeof id === 'string').map(id => id.trim()))] : []
 
   if (!projectId && credentialIds.length === 0) {
-    return { tools: [], permissions: {}, maxIterations: null }
+    return { tools: [], readTools: [], permissions: {}, maxIterations: null }
   }
   if (!projectId || credentialIds.length < 1 || credentialIds.length > 10
     || credentialIds.some(id => !/^[A-Za-z0-9_-]{1,200}$/.test(id))) {
@@ -366,7 +373,7 @@ async function buildOfficeAgentTools(input: {
       throw new OfficeRuntimeError('OFFICE_AGENT_NO_PERMITTED_TOOLS', 'The selected project credentials do not provide operations permitted by this Office Agent role and organization policy')
     }
     const limited = limitToolCalls(allTools, policy.maxToolCalls)
-    return { tools: limited.tools, permissions: effectivePermissions, maxIterations: policy.maxIterations }
+    return { tools: limited.tools, readTools: roleFilteredReads, permissions: effectivePermissions, maxIterations: policy.maxIterations }
   } catch (error) {
     if (error instanceof OfficeRuntimeError) throw error
     if (error instanceof AgentToolBrokerError) {
@@ -374,6 +381,172 @@ async function buildOfficeAgentTools(input: {
     }
     throw new OfficeRuntimeError('OFFICE_AGENT_TOOLS_UNAVAILABLE', 'Could not initialize the selected Office Agent tools', true)
   }
+}
+
+/**
+ * Build the delegate_task tool for an office workflow AI node whose role has
+ * active direct reports. Specialists mirror the interactive hire flow: they
+ * receive only read tools their role's permission matrix grants (both the
+ * capability-key and hashed-name vocabularies), may run their own preferred
+ * model when configured, reserve their own budget, and are recorded in the
+ * delegation provenance ledger. Delegation-unsafe tools (approval proposals)
+ * are never lendable because only readTools are passed in.
+ */
+async function buildOfficeDelegationTool(input: {
+  role: OfficeAgentRole
+  orgId: string
+  userId: string
+  memberId: string
+  runId: string
+  workspaceName: string
+  grantableTools: ToolDef[]
+  parentConfig: LLMConfig
+  deadlineAt: number
+  signal: AbortSignal
+}): Promise<ToolDef | null> {
+  if (input.grantableTools.length === 0) return null
+  let reports: OfficeAgentRole[]
+  try {
+    reports = await listOfficeDirectReports(input.role.id, input.orgId)
+  } catch (error) {
+    logger.warn({ error, orgId: input.orgId, roleId: input.role.id }, 'Office direct reports unavailable; delegation disabled for this node')
+    return null
+  }
+  if (reports.length === 0) return null
+
+  const departmentIds = [...new Set(reports.map(role => role.departmentId).filter((id): id is string => Boolean(id)))]
+  const departmentById = new Map<string, string>()
+  if (departmentIds.length > 0) {
+    const { data } = await supabaseAdmin.from('virtual_office_departments').select('id,name')
+      .eq('org_id', input.orgId).in('id', departmentIds).eq('status', 'active')
+    for (const row of data || []) departmentById.set(String(row.id), String(row.name || 'Unassigned department'))
+  }
+  const roleById = new Map(reports.map(role => [role.id, role] as const))
+  const specialists: DelegationSpecialist[] = reports.map(role => ({
+    id: role.id,
+    name: role.name,
+    roleType: role.roleType,
+    systemPrompt: buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
+      agentName: role.name,
+      agentRole: role.roleType.replace(/_/g, ' '),
+      workspaceName: input.workspaceName,
+      injectedKbContext: '',
+      toolPermissions: role.toolPermissions,
+      departmentName: role.departmentId ? departmentById.get(role.departmentId) || 'Unassigned department' : 'Unassigned department',
+      managerName: roleById.get(role.id)?.name || input.role.name,
+    }),
+    allowedToolNames: input.grantableTools
+      .filter(tool => officeToolPermissionMatches(tool.name, role.toolPermissions))
+      .slice(0, 20)
+      .map(tool => tool.name),
+    ...(role.usePreferredModel && role.preferredModel
+      ? { model: role.preferredModel, ...(role.preferredProvider ? { provider: role.preferredProvider } : {}) }
+      : {}),
+  }))
+
+  const assertDelegationAlive = async (record: { childRunId: string; parentRunId: string }) => {
+    const [{ data: root }, { data: parent }, { data: child }] = await Promise.all([
+      supabaseAdmin.from('agent_runs').select('id').eq('id', input.runId).eq('org_id', input.orgId).eq('status', 'running').maybeSingle(),
+      supabaseAdmin.from('agent_delegation_runs').select('child_run_id').eq('org_id', input.orgId).eq('child_run_id', record.parentRunId).eq('status', 'running').maybeSingle(),
+      supabaseAdmin.from('agent_delegation_runs').select('child_run_id').eq('org_id', input.orgId).eq('child_run_id', record.childRunId).eq('status', 'running').maybeSingle(),
+    ])
+    if (!root?.id || !parent?.child_run_id || !child?.child_run_id) {
+      throw Object.assign(new Error('The delegated run is no longer active'), { code: 'RUN_INTERRUPTED' })
+    }
+  }
+
+  return createDelegationTool({
+    parentRunId: input.runId,
+    depth: 0,
+    config: input.parentConfig,
+    grantableTools: input.grantableTools,
+    specialists,
+    // Office workflow delegation stays at depth 1: specialists do not get their
+    // own reporting layers inside a workflow run (bounded, predictable).
+    specialistsForRole: () => [],
+    signal: input.signal,
+    deadlineAt: input.deadlineAt,
+    reserveBudget: async (childRunId, tokens) => {
+      try {
+        const result = await reserveAiRunBudget(input.orgId, childRunId, tokens, {
+          operation: 'virtual_office_delegation', provider: input.parentConfig.provider, model: input.parentConfig.model,
+        })
+        return result.allowed
+      } catch (error) {
+        logger.error({ error, orgId: input.orgId, childRunId }, 'Office delegation budget reservation failed; child refused')
+        return false
+      }
+    },
+    settleBudget: async (childRunId, actualTokens, status, usage) => {
+      try {
+        await finalizeAiRunBudget(input.orgId, childRunId, actualTokens, status, usage ? settlementUsage(usage) : {})
+      } catch (error) {
+        logger.error({ error, orgId: input.orgId, childRunId }, 'Office delegation budget settlement failed')
+      }
+    },
+    onChildStarted: async record => {
+      const { error } = await supabaseAdmin.from('agent_delegation_runs').insert({
+        child_run_id: record.childRunId, org_id: input.orgId, parent_run_id: record.parentRunId,
+        depth: record.depth, tool_names: record.toolNames.slice(0, 20), status: 'running',
+        ...(record.specialistRoleId ? { office_role_id: record.specialistRoleId } : {}),
+      })
+      if (error) {
+        logger.error({ error, orgId: input.orgId, childRunId: record.childRunId }, 'Office delegation provenance could not be recorded')
+        throw Object.assign(new Error('The delegated run state is unavailable'), { code: 'RUN_STATE_UNAVAILABLE' })
+      }
+      // Give the specialist its own desk next to the manager's desk so the
+      // floor can draw the live delegation line. Best-effort, non-blocking.
+      try {
+        const { provisionAgentDesk } = await import('@/services/virtual-office-agent-desks')
+        await provisionAgentDesk({
+          orgId: input.orgId,
+          agentRunId: record.childRunId,
+          memberId: input.memberId,
+          model: record.model || input.parentConfig.model,
+          provider: input.parentConfig.provider,
+          parentRunId: record.parentRunId,
+        })
+      } catch (deskError) {
+        logger.warn({ deskError, childRunId: record.childRunId }, 'Specialist desk provisioning failed (non-blocking)')
+      }
+    },
+    onChildFinished: async (record, outcome, trace) => {
+      const { data, error } = await supabaseAdmin.from('agent_delegation_runs').update({
+        status: outcome.status,
+        error_code: outcome.code ? outcome.code.slice(0, 80) : null,
+        total_tokens: outcome.totalTokens ?? null,
+        tool_calls: outcome.toolCalls ?? null,
+        ...(trace ? { trace } : {}),
+        finished_at: new Date().toISOString(),
+      }).eq('org_id', input.orgId).eq('child_run_id', record.childRunId).eq('status', 'running').select('child_run_id').maybeSingle()
+      if (error) {
+        logger.error({ error, orgId: input.orgId, childRunId: record.childRunId }, 'Office delegation outcome could not be recorded')
+        throw Object.assign(new Error('The delegated run state is unavailable'), { code: 'RUN_STATE_UNAVAILABLE' })
+      }
+      // Best-effort desk lifecycle for the specialist desk.
+      try {
+        const { completeAgentDesk } = await import('@/services/virtual-office-agent-desks')
+        await completeAgentDesk({
+          orgId: input.orgId,
+          agentRunId: record.childRunId,
+          status: outcome.status === 'completed' ? 'completed' : 'failed',
+          toolCalls: outcome.toolCalls ?? 0,
+          totalTokens: outcome.totalTokens ?? 0,
+        })
+      } catch (deskError) {
+        logger.warn({ deskError, childRunId: record.childRunId }, 'Specialist desk completion failed (non-blocking)')
+      }
+      return Boolean(data?.child_run_id)
+    },
+    beforeModelCall: async record => {
+      await assertDelegationAlive({ childRunId: record.childRunId, parentRunId: record.parentRunId })
+      await assertModelStillAllowed({
+        orgId: input.orgId, provider: input.parentConfig.provider,
+        model: record.model || input.parentConfig.model,
+        estimatedInputTokens: 512, maxOutputTokens: DEFAULT_DELEGATION_LIMITS.childMaxTokens, task: 'agent',
+      })
+    },
+  })
 }
 
 async function executeOfficeAgentNode(
@@ -454,6 +627,31 @@ async function executeOfficeAgentNode(
   const officeTools = await buildOfficeAgentTools({
     config, role, orgId: input.orgId, userId: actor.user_id, runId: agentRunId, signal: input.signal,
   })
+  // Manager roles with active direct reports may delegate subtasks to them
+  // from inside the workflow run (blueprint: hierarchical multi-agent design).
+  let delegationTool: ToolDef | null = null
+  try {
+    const { data: memberRow } = await supabaseAdmin.from('organization_members').select('id')
+      .eq('org_id', input.orgId).eq('user_id', actor.user_id).eq('status', 'active').maybeSingle()
+    if (memberRow?.id) {
+      delegationTool = await buildOfficeDelegationTool({
+        role,
+        orgId: input.orgId,
+        userId: actor.user_id,
+        memberId: String(memberRow.id),
+        runId: agentRunId,
+        workspaceName: String(organization?.name || 'your workspace'),
+        grantableTools: officeTools.readTools,
+        parentConfig: { provider: provider as LLMConfig['provider'], model, apiKey, temperature, maxTokens },
+        deadlineAt: Date.now() + 5 * 60_000,
+        signal: input.signal,
+      })
+    }
+  } catch (delegationError) {
+    // Delegation is an enhancement: a lookup failure must not fail the node.
+    logger.warn({ delegationError, orgId: input.orgId, roleId: role.id }, 'Office delegation tool unavailable for this run')
+  }
+  const effectiveTools = delegationTool ? [...officeTools.tools, delegationTool] : officeTools.tools
   const systemPrompt = buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
     agentName: role.name,
     agentRole: role.roleType.replace(/_/g, ' '),
@@ -480,7 +678,7 @@ async function executeOfficeAgentNode(
   try {
     await startAgentRunAudit({
       runId: agentRunId, orgId: input.orgId, userId: actor.user_id,
-      provider: provider as 'openai' | 'anthropic', model, enabledToolCount: officeTools.tools.length,
+      provider: provider as 'openai' | 'anthropic', model, enabledToolCount: effectiveTools.length,
     })
     auditStarted = true
     const reservation = await reserveAiRunBudget(input.orgId, agentRunId, requestedBudget, {
@@ -498,7 +696,7 @@ async function executeOfficeAgentNode(
       config: llmConfig,
       systemPrompt,
       userMessage: task,
-      tools: officeTools.tools,
+      tools: effectiveTools,
       maxIterations: effectiveMaxIterations,
       context,
       signal: input.signal,
@@ -945,6 +1143,35 @@ async function recoverPendingOfficeRuns(): Promise<void> {
   }
 }
 
+/**
+ * Walk the workflow graph backwards from an approval node to find which
+ * checkpoints a "send back with feedback" revision must reset. Returns every
+ * non-trigger ancestor id (they re-run in topological order) plus the nearest
+ * AI ancestor whose previous output is shown to the reviewer-rewritten agent.
+ */
+function upstreamRevisionReset(definition: OfficeDefinition, approvalNodeId: string): { resetIds: string[]; aiNodeId: string | null } {
+  const byId = new Map(definition.nodes.map(node => [node.id, node] as const))
+  const inbound = new Map<string, string[]>()
+  for (const edge of definition.edges) inbound.set(edge.target, [...(inbound.get(edge.target) || []), edge.source])
+  const visited = new Set<string>()
+  const queue = [...(inbound.get(approvalNodeId) || [])]
+  let aiNodeId: string | null = null
+  while (queue.length) {
+    const current = queue.shift()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    const node = byId.get(current)
+    if (!node) continue
+    if (!aiNodeId && (node.type === 'ai_agent' || node.type === 'ai_assistant' || node.type === 'classifier')) aiNodeId = current
+    for (const parent of inbound.get(current) || []) if (!visited.has(parent)) queue.push(parent)
+  }
+  const resetIds = [...visited].filter(id => {
+    const node = byId.get(id)
+    return Boolean(node) && !TRIGGER_NODE_TYPES.includes(node!.type)
+  })
+  return { resetIds, aiNodeId }
+}
+
 async function handleOfficeRunJob(job: { id: string; data: Record<string, unknown> }): Promise<void> {
   const runId = typeof job.data.runId === 'string' ? job.data.runId : ''
   const orgId = typeof job.data.orgId === 'string' ? job.data.orgId : ''
@@ -1038,6 +1265,29 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         const { data: approval, error: approvalLookupError } = await supabaseAdmin.from('virtual_office_approvals')
           .select('id,status,resolved_by').eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id).maybeSingle()
         if (approvalLookupError) throw new OfficeRuntimeError('APPROVAL_LOOKUP_FAILED', 'Could not read the office approval decision', true)
+        if (approval && approval.status === 'pending' && row.revision
+          && typeof row.revision.approvalNodeId === 'string'
+          && String(row.revision.approvalNodeId) === String(step.node_id)
+          && typeof row.revision.feedback === 'string'
+          && row.revision.feedback.trim().length > 0) {
+          // "Send back with feedback": reset the producing upstream checkpoints
+          // so the workflow re-runs them with the reviewer's feedback injected.
+          // The approval step itself stays in place; when the revised result
+          // reaches the approval node again it re-uses the pending approval row.
+          const { resetIds, aiNodeId } = upstreamRevisionReset(definition, String(step.node_id))
+          if (resetIds.length > 0) {
+            const previous = aiNodeId ? (priorSteps || []).find(candidate => candidate.node_id === aiNodeId && candidate.status === 'succeeded') : undefined
+            const prevOutput = previous?.output === undefined || previous?.output === null
+              ? null
+              : JSON.stringify(previous.output).slice(0, 8000)
+            const { error: deleteError } = await supabaseAdmin.from('virtual_office_run_steps')
+              .delete().eq('run_id', runId).eq('org_id', orgId).in('node_id', resetIds)
+            if (deleteError) throw new OfficeRuntimeError('STEP_PERSISTENCE_FAILED', 'Could not reset the office revision checkpoints', true)
+            await fencedUpdate({ revision: { ...row.revision, ...(prevOutput ? { prevOutput } : {}) } })
+          }
+          // Not completed: the topological loop re-executes the reset ancestors.
+          continue
+        }
         if (!approval || approval.status === 'pending') {
           await fencedUpdate({ status: 'waiting_approval', lease_token: null, lease_expires_at: null })
           return
@@ -1046,14 +1296,14 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
           await supabaseAdmin.from('virtual_office_run_steps').update({
             status: 'failed', error_code: 'OFFICE_APPROVAL_REJECTED',
             error_message: 'A required office approval was rejected.', finished_at: new Date().toISOString(),
-          }).eq('run_id', runId).eq('node_id', step.node_id)
+          }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id)
           await fencedUpdate({ status: 'failed', error_code: 'OFFICE_APPROVAL_REJECTED', error_message: 'A required office approval was rejected.', finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null })
           return
         }
         const approvalOutput = { approved: true, approvalId: String(approval.id), resolvedBy: approval.resolved_by ? String(approval.resolved_by) : null }
         const { error: approvalStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
           status: 'succeeded', output: approvalOutput, finished_at: new Date().toISOString(),
-        }).eq('run_id', runId).eq('node_id', step.node_id).eq('status', 'waiting_approval')
+        }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', step.node_id).eq('status', 'waiting_approval')
         if (approvalStepError) throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not checkpoint the approval decision', true)
         completed.set(String(step.node_id), approvalOutput)
         continue
@@ -1087,7 +1337,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       }
       const incoming = inbound.get(node.id) || []
       const parentEdges = incoming.filter(edge => activeEdges.has(edge.id))
-      const isTrigger = ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)
+      const isTrigger = TRIGGER_NODE_TYPES.includes(node.type)
       const triggerNodeId = typeof row.trigger_data._officeTrigger === 'object'
         && row.trigger_data._officeTrigger !== null
         && typeof (row.trigger_data._officeTrigger as Record<string, unknown>).nodeId === 'string'
@@ -1104,7 +1354,9 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
               ? row.trigger_type === 'event'
                 && triggerNodeId === node.id
                 && String(node.config.eventName || '').trim() === String(row.trigger_data.eventName || '').trim()
-              : false
+              : node.type === 'rss_trigger'
+                ? row.trigger_type === 'schedule' && triggerNodeId === node.id
+                : false
       if (isTrigger && !triggerMatches || (!isTrigger && incoming.length > 0 && parentEdges.length === 0) || (!isTrigger && incoming.length === 0)) {
         const { error: skippedError } = await supabaseAdmin.from('virtual_office_run_steps').upsert({
           run_id: runId, org_id: orgId, node_id: node.id, node_type: node.type,
@@ -1332,11 +1584,30 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         }
         const { error: approvalStepError } = await supabaseAdmin.from('virtual_office_run_steps').update({
           status: 'waiting_approval', output: { approvalId }, finished_at: null,
-        }).eq('run_id', runId).eq('node_id', node.id)
+        }).eq('run_id', runId).eq('org_id', orgId).eq('node_id', node.id)
         if (approvalStepError) throw new OfficeRuntimeError('APPROVAL_PERSISTENCE_FAILED', 'Could not checkpoint the office approval request', true)
         await fencedUpdate({ status: 'waiting_approval', current_node_id: node.id, lease_token: null, lease_expires_at: null })
         return
       } else if (node.type === 'ai_agent' || node.type === 'ai_assistant') {
+        // Revision loop: when a reviewer sent this run back with feedback and
+        // this node feeds the approval node, inject the feedback into the task.
+        const revisionInfo = row.revision
+          && typeof row.revision.approvalNodeId === 'string'
+          && typeof row.revision.feedback === 'string'
+          && row.revision.feedback.trim().length > 0
+          && definition.edges.some(edge => edge.source === node.id && edge.target === String(row.revision!.approvalNodeId))
+          ? row.revision : null
+        if (revisionInfo) {
+          const revisionNumber = Number.isFinite(Number(revisionInfo.revisionCount)) ? Number(revisionInfo.revisionCount) : 1
+          const prevOutput = typeof revisionInfo.prevOutput === 'string' ? revisionInfo.prevOutput.slice(0, 4000) : ''
+          resolvedConfig.task = [
+            String(resolvedConfig.task ?? resolvedConfig.prompt ?? ''),
+            '',
+            `REVISION REQUEST #${revisionNumber}: the human reviewer sent your previous result back with this feedback: "${String(revisionInfo.feedback).trim().slice(0, 4000)}"`,
+            prevOutput ? `Your previous result was: ${prevOutput}` : '',
+            'Produce an improved version that fully addresses the feedback. The revised result will return to the reviewer for a fresh approval.',
+          ].filter(Boolean).join('\n')
+        }
         result = await executeOfficeAgentNode(resolvedConfig, {
           trigger: row.trigger_data,
           input,
@@ -1366,7 +1637,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
       ? Object.fromEntries(Object.entries(nodeOutputs).filter(([nodeId]) => outputNodeIds.has(nodeId)))
       : {}
     outputSize(output)
-    await fencedUpdate({ status: 'completed', output, current_node_id: null, finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null, error_code: null, error_message: null })
+    await fencedUpdate({ status: 'completed', output, current_node_id: null, finished_at: new Date().toISOString(), lease_token: null, lease_expires_at: null, error_code: null, error_message: null, revision: null })
   } catch (error) {
     const officeError = error instanceof OfficeRuntimeError ? error : new OfficeRuntimeError('OFFICE_EXECUTION_FAILED', 'Office workflow execution failed')
     logger.error({ error, runId, orgId, code: officeError.code }, 'Virtual Office workflow execution failed')
@@ -1379,6 +1650,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         finished_at: terminalStatus === 'queued' ? null : new Date().toISOString(),
         lease_token: null,
         lease_expires_at: null,
+        revision: null,
       })
       await supabaseAdmin.from('virtual_office_run_steps').update({
         status: 'failed', error_code: officeError.code, error_message: officeError.message.slice(0, 2000),
@@ -1395,7 +1667,7 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
 }
 
 export async function syncOfficeWorkflowSchedules(workflow: OfficeWorkflowSnapshot): Promise<void> {
-  const scheduleNodes = workflow.definition.nodes.filter(node => node.type === 'schedule_trigger')
+  const scheduleNodes = workflow.definition.nodes.filter(node => node.type === 'schedule_trigger' || node.type === 'rss_trigger')
   const { error: disableError } = await supabaseAdmin.from('virtual_office_schedules')
     .update({ enabled: false })
     .eq('org_id', workflow.org_id)
@@ -1404,9 +1676,34 @@ export async function syncOfficeWorkflowSchedules(workflow: OfficeWorkflowSnapsh
   if (workflow.status !== 'active') return
 
   for (const node of scheduleNodes) {
-    const cron = typeof node.config.cron === 'string' ? node.config.cron.trim() : ''
-    const timezone = typeof node.config.timezone === 'string' ? node.config.timezone.trim() : 'UTC'
-    if (!validateCron(cron)) throw new OfficeRuntimeError('SCHEDULE_CRON_INVALID', `Schedule node '${node.label}' needs a valid five-field cron expression`)
+    let cron: string
+    let timezone: string
+    if (node.type === 'rss_trigger') {
+      // RSS nodes poll on a fixed interval expressed as a cron expression.
+      const intervalMinutes = Number(node.config.intervalMinutes)
+      const cronByInterval: Record<string, string> = {
+        '15': '*/15 * * * *',
+        '30': '*/30 * * * *',
+        '60': '0 * * * *',
+        '120': '0 */2 * * *',
+        '240': '0 */4 * * *',
+        '720': '0 */12 * * *',
+        '1440': '0 0 * * *',
+      }
+      cron = cronByInterval[String(intervalMinutes)] || ''
+      if (!cron) {
+        throw new OfficeRuntimeError('OFFICE_RSS_INTERVAL_INVALID', `RSS node '${node.label}' needs a poll interval of 15, 30, 60, 120, 240, 720 or 1440 minutes`)
+      }
+      const feedUrl = typeof node.config.feedUrl === 'string' ? node.config.feedUrl.trim() : ''
+      if (!/^https:\/\//i.test(feedUrl) || feedUrl.length > 2000) {
+        throw new OfficeRuntimeError('OFFICE_RSS_URL_INVALID', `RSS node '${node.label}' needs an HTTPS feed URL`)
+      }
+      timezone = 'UTC'
+    } else {
+      cron = typeof node.config.cron === 'string' ? node.config.cron.trim() : ''
+      timezone = typeof node.config.timezone === 'string' ? node.config.timezone.trim() : 'UTC'
+      if (!validateCron(cron)) throw new OfficeRuntimeError('SCHEDULE_CRON_INVALID', `Schedule node '${node.label}' needs a valid five-field cron expression`)
+    }
     let nextRunAt: Date
     try { nextRunAt = nextCronOccurrence(cron, timezone, new Date()) }
     catch { throw new OfficeRuntimeError('SCHEDULE_TIMEZONE_INVALID', `Schedule node '${node.label}' has an invalid timezone`) }
@@ -1417,6 +1714,82 @@ export async function syncOfficeWorkflowSchedules(workflow: OfficeWorkflowSnapsh
     }, { onConflict: 'workflow_id,node_id' })
     if (error) throw new OfficeRuntimeError('SCHEDULE_PERSISTENCE_FAILED', 'Could not save an office schedule', true)
   }
+}
+
+type OfficeScheduleRow = {
+  id: string
+  org_id: string
+  workflow_id: string
+  node_id: string
+  cron_expression: string
+  timezone: string
+  next_run_at: string
+}
+
+const RSS_SEEN_STORE_PREFIX = '__rss_seen:'
+const RSS_SEEN_LEDGER_LIMIT = 300
+const RSS_MAX_ITEMS_PER_POLL = 10
+
+/**
+ * Poll an office rss_trigger node: fetch the feed, dedupe items against the
+ * persisted seen-guid ledger (office data store), and enqueue one run per new
+ * item with a per-item idempotency key. Every run passes the clean, sanitized
+ * item fields (title, summary, author, imageUrl, publishedAt) as trigger data
+ * for the Lead Agent nodes downstream.
+ */
+async function pollOfficeRssTrigger(workflow: OfficeWorkflowSnapshot, schedule: OfficeScheduleRow, occurrence: Date): Promise<void> {
+  const node = workflow.definition.nodes.find(candidate => candidate.id === schedule.node_id)
+  if (!node) return
+  const feedUrl = typeof node.config.feedUrl === 'string' ? node.config.feedUrl.trim() : ''
+  if (!feedUrl) throw new OfficeRuntimeError('OFFICE_RSS_URL_INVALID', `RSS node '${node.label}' has no feed URL`)
+
+  const items = await fetchOfficeFeedItems(feedUrl, new AbortController().signal)
+
+  const seenKey = `${RSS_SEEN_STORE_PREFIX}${schedule.node_id}`
+  const { data: stored } = await supabaseAdmin.from('virtual_office_data_store')
+    .select('value').eq('org_id', workflow.org_id).eq('workflow_id', workflow.id).eq('store_key', seenKey).maybeSingle()
+  const storedValue = stored && isRecord(stored.value) ? stored.value : null
+  const priorSeen: string[] = storedValue && Array.isArray(storedValue.seen)
+    ? (storedValue.seen as unknown[]).filter((entry): entry is string => typeof entry === 'string').slice(-RSS_SEEN_LEDGER_LIMIT)
+    : []
+  const seen = new Set(priorSeen)
+  const newItems = items.filter(item => !seen.has(item.guid)).slice(0, RSS_MAX_ITEMS_PER_POLL)
+  if (newItems.length === 0) return
+
+  for (const item of newItems) {
+    await enqueueOfficeWorkflowRun({
+      workflow,
+      orgId: workflow.org_id,
+      userId: null,
+      triggerType: 'schedule',
+      triggerData: {
+        scheduleId: schedule.id,
+        nodeId: schedule.node_id,
+        scheduledAt: occurrence.toISOString(),
+        _officeTrigger: { nodeId: schedule.node_id, type: 'rss' },
+        rss: {
+          title: item.title,
+          link: item.link,
+          guid: item.guid,
+          summary: item.summary,
+          author: item.author,
+          imageUrl: item.imageUrl,
+          publishedAt: item.publishedAt,
+        },
+      },
+      idempotencyKey: `rss:${schedule.id}:${crypto.createHash('sha256').update(item.guid).digest('hex').slice(0, 24)}`,
+    })
+    seen.add(item.guid)
+  }
+
+  // Persist the extended seen ledger so the next poll skips delivered items.
+  const nextSeen = [...seen].slice(-RSS_SEEN_LEDGER_LIMIT)
+  const { error: storeError } = await supabaseAdmin.from('virtual_office_data_store').upsert({
+    org_id: workflow.org_id, workflow_id: workflow.id, store_key: seenKey,
+    value: { seen: nextSeen },
+    last_run_id: null, last_node_id: schedule.node_id, updated_at: new Date().toISOString(),
+  }, { onConflict: 'org_id,workflow_id,store_key' })
+  if (storeError) logger.error({ error: storeError, orgId: workflow.org_id, workflowId: workflow.id }, 'Office RSS seen-ledger could not be persisted')
 }
 
 let scheduleSweepBusy = false
@@ -1444,6 +1817,27 @@ async function runDueOfficeSchedules(): Promise<void> {
         continue
       }
       const workflowSnapshot = workflow as unknown as OfficeWorkflowSnapshot
+      // RSS trigger nodes poll their feed on this occurrence and start one run
+      // per new item, deduplicated by guid/link through the office data store.
+      const scheduleNode = workflowSnapshot.definition?.nodes?.find(node => node.id === schedule.node_id)
+      if (scheduleNode?.type === 'rss_trigger') {
+        try {
+          await pollOfficeRssTrigger(workflowSnapshot, schedule, occurrence)
+        } catch (rssError) {
+          const code = rssError instanceof OfficeFeedError ? rssError.code : 'OFFICE_RSS_POLL_FAILED'
+          logger.error({ error: rssError, code, scheduleId: schedule.id }, 'Office RSS trigger poll failed')
+        }
+        // Advance the schedule regardless: a broken feed must not hot-loop.
+        try {
+          const next = nextCronOccurrence(String(schedule.cron_expression), String(schedule.timezone), occurrence)
+          await supabaseAdmin.from('virtual_office_schedules')
+            .update({ last_run_at: occurrence.toISOString(), next_run_at: next.toISOString() })
+            .eq('id', schedule.id).eq('org_id', schedule.org_id).eq('next_run_at', schedule.next_run_at)
+        } catch (advanceError) {
+          logger.error({ error: advanceError, scheduleId: schedule.id }, 'Office RSS schedule could not advance')
+        }
+        continue
+      }
       const idempotencyKey = `schedule:${schedule.id}:${occurrence.toISOString()}`
       try {
         await enqueueOfficeWorkflowRun({

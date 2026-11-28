@@ -233,7 +233,7 @@ describe('Virtual Office interactive desk contract', () => {
     expect(runtime).toContain("checkToolPermission(input.role, permissionKey) !== 'autonomous'")
     expect(runtime).toContain("=== 'require_approval'")
     expect(runtime).toContain('limitToolCalls(allTools, policy.maxToolCalls)')
-    expect(runtime).toContain('tools: officeTools.tools')
+    expect(runtime).toContain('tools: effectiveTools')
     expect(broker).toContain('allowedProposalOperations?: Record<string, string[]>')
     expect(studio).toContain('office-agent-project')
     expect(studio).toContain('credentialIds: nextIds')

@@ -11,7 +11,7 @@ import { api } from '@/lib/api-client'
 import { HireAgentButton } from './hire-agent-button'
 import type { OfficeWorkflowSummary } from './office-workflow-studio'
 
-export type OfficeArea = 'floor' | 'studio' | 'triggers' | 'integrations' | 'employees' | 'activity'
+export type OfficeArea = 'floor' | 'dual' | 'studio' | 'triggers' | 'integrations' | 'employees' | 'activity'
 
 export type OfficeDepartment = {
   id: string
@@ -129,6 +129,7 @@ export function OfficeDepartmentsPanel({
 
 const NAV_ITEMS: Array<{ id: OfficeArea; label: string; description: string; icon: typeof Workflow }> = [
   { id: 'floor', label: 'Office Floor', description: 'People, AI desks and presence', icon: Activity },
+  { id: 'dual', label: 'Dual-View Engine', description: 'One workflow, office + node views', icon: Workflow },
   { id: 'studio', label: 'Office Node Studio', description: 'Build and publish office flows', icon: Workflow },
   { id: 'triggers', label: 'Triggers', description: 'Schedules, events and webhooks', icon: Webhook },
   { id: 'integrations', label: 'HTTP & Integrations', description: 'API requests and saved connections', icon: Plug },
@@ -849,6 +850,8 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
   const [runDetailError, setRunDetailError] = useState<string | null>(null)
   const [runDetailLoading, setRunDetailLoading] = useState(false)
   const [runActionId, setRunActionId] = useState<string | null>(null)
+  const [feedbackApprovalId, setFeedbackApprovalId] = useState<string | null>(null)
+  const [feedbackText, setFeedbackText] = useState('')
   const runDetailGeneration = useRef(0)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -941,13 +944,22 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
     } finally { setRunActionId(null) }
   }
 
-  const resolveApproval = async (approval: RuntimeApproval, decision: 'approved' | 'rejected') => {
+  const resolveApproval = async (approval: RuntimeApproval, decision: 'approved' | 'rejected' | 'sent_back', feedback?: string) => {
     if (actingApprovalId) return
     setActingApprovalId(approval.id)
     try {
-      const result = await api.post(`/api/v1/virtual-office/approvals/${encodeURIComponent(approval.id)}`, { decision })
+      const result = await api.post(`/api/v1/virtual-office/approvals/${encodeURIComponent(approval.id)}`, {
+        decision,
+        ...(decision === 'sent_back' ? { feedback } : {}),
+      })
       if (!result.success) throw new Error(result.error)
-      toast.success(decision === 'approved' ? 'Workflow approval granted' : 'Workflow approval rejected')
+      toast.success(decision === 'approved'
+        ? 'Workflow approval granted'
+        : decision === 'sent_back'
+          ? 'Sent back with feedback — the AI employee will revise and resubmit'
+          : 'Workflow approval rejected')
+      setFeedbackApprovalId(null)
+      setFeedbackText('')
       await refresh()
     } catch (cause) {
       toast.error(cause instanceof Error ? cause.message : 'Could not resolve workflow approval')
@@ -980,8 +992,20 @@ export function OfficeActivityWorkspace({ canManage = false }: { canManage?: boo
             <div className="max-h-[520px] space-y-2 overflow-y-auto">{approvals.map(approval => <article key={approval.id} className="rounded-lg border border-amber-300/10 bg-black/20 p-3">
               <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h4 className="text-[11px] font-semibold text-white">{approval.title}</h4><p className="mt-1 text-[9px] text-slate-500">{approval.workflowName} · {approval.triggerType} · node {approval.nodeId}</p></div><span className="rounded bg-amber-300/10 px-2 py-1 text-[8px] text-amber-200">Waiting</span></div>
               {approval.message && <p className="mt-2 whitespace-pre-wrap break-words text-[10px] leading-4 text-slate-300">{approval.message}</p>}
+              {feedbackApprovalId === approval.id && <div className="mt-2">
+                <label className="text-[9px] font-semibold text-amber-200" htmlFor={`feedback-${approval.id}`}>Feedback for the AI employee</label>
+                <textarea id={`feedback-${approval.id}`} value={feedbackText} onChange={event => setFeedbackText(event.target.value)} rows={3} maxLength={4000}
+                  placeholder="e.g. Make it shorter and offer a 10% discount instead"
+                  className="mt-1 w-full rounded-md border border-amber-300/20 bg-black/30 p-2 text-[10px] text-slate-200" />
+                <div className="mt-1 flex justify-end gap-2">
+                  <button type="button" onClick={() => { setFeedbackApprovalId(null); setFeedbackText('') }} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[9px] text-slate-400">Cancel</button>
+                  <button type="button" disabled={feedbackText.trim().length === 0 || Boolean(actingApprovalId)} onClick={() => void resolveApproval(approval, 'sent_back', feedbackText.trim())}
+                    className="rounded-md bg-amber-500/90 px-2.5 py-1.5 text-[9px] font-semibold text-black disabled:opacity-50">{actingApprovalId === approval.id ? <Loader2 className="inline h-3 w-3 animate-spin"/> : null}Send back</button>
+                </div>
+              </div>}
               <div className="mt-3 flex items-center justify-between gap-2"><span className="font-mono text-[8px] text-slate-600">{approval.runId.slice(0, 20)}</span><div className="flex gap-2">
                 <button type="button" onClick={() => void resolveApproval(approval, 'rejected')} disabled={Boolean(actingApprovalId)} className="rounded-md border border-rose-300/20 px-2.5 py-1.5 text-[9px] text-rose-200 disabled:opacity-50">Reject</button>
+                <button type="button" onClick={() => { setFeedbackApprovalId(feedbackApprovalId === approval.id ? null : approval.id); setFeedbackText('') }} disabled={Boolean(actingApprovalId)} className="rounded-md border border-amber-300/30 px-2.5 py-1.5 text-[9px] text-amber-200 disabled:opacity-50">Revise…</button>
                 <button type="button" onClick={() => void resolveApproval(approval, 'approved')} disabled={Boolean(actingApprovalId)} className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1.5 text-[9px] font-semibold text-white disabled:opacity-50">{actingApprovalId === approval.id ? <Loader2 className="h-3 w-3 animate-spin"/> : <CheckCircle2 className="h-3 w-3"/>}Approve</button>
               </div></div>
             </article>)}</div>}

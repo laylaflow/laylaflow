@@ -91,9 +91,10 @@ describe('Figma token header', () => {
 })
 
 describe('virtual office agent desks', () => {
-  test('only root runs get desks, a missing office is created on demand, late completions show failed', () => {
+  test('every run gets a desk (children linked to their parent), a missing office is created on demand, late completions show failed', () => {
     const audit = src('src/services/agent-run-audit.ts')
-    expect(audit).toContain('if (memberRow && !params.parentRunId)')
+    expect(audit).toContain('if (memberRow) {')
+    expect(audit).toContain('...(params.parentRunId ? { parentRunId: params.parentRunId } : {})')
     expect(audit).toContain("status: committed ? params.status : 'failed'")
     const desks = src('src/services/virtual-office-agent-desks.ts')
     expect(desks).toContain("error.code === 'P0002'")

@@ -12,12 +12,12 @@
  *   provision → active → completed/failed (desk stays on the grid)
  *
  * The desk is keyed by agent_run_id (the root run of an orchestration
- * tree). Delegated child runs do not get their own desks — they appear
- * in the agent tree panel instead (via the agent-tree-board service).
+ * tree). Delegated child runs also get their own desks, linked to the
+ * parent run via parent_run_id and placed next to the parent desk so
+ * the floor can draw live delegation lines between them.
  *
  * Security:
  *   - All RPCs are SECURITY DEFINER and org-scoped via p_org_id.
- *   - The agent desk inherits the office's RLS boundary (is_org_member).
  *   - The provision RPC requires the launching member to have a human
  *     desk in the office — an agent desk must be placed relative to a
  *     human, not floating on its own.
@@ -32,6 +32,8 @@ export interface AgentDesk {
   officeId: string
   orgId: string
   agentRunId: string
+  /** Parent agent run for delegated sub-agent desks; null for root desks. */
+  parentRunId: string | null
   memberId: string
   departmentId: string | null
   model: string
@@ -56,13 +58,15 @@ export interface ProvisionResult {
   error?: string
 }
 
-const AGENT_DESK_SELECT = 'id, office_id, org_id, agent_run_id, member_id, department_id, model, provider, position_x, position_y, revision, status, tool_calls, total_tokens, child_count, created_at, updated_at'
+const AGENT_DESK_SELECT = 'id, office_id, org_id, agent_run_id, parent_run_id, member_id, department_id, model, provider, position_x, position_y, revision, status, tool_calls, total_tokens, child_count, created_at, updated_at'
 
 /**
- * Provision an agent desk for a root agent run. Atomically places the
- * desk near the launching member's human desk (tries adjacent cells
- * first, then falls back to a sequential scan). Idempotent — if the
- * run already has a desk, returns ok with alreadyProvisioned=true.
+ * Provision an agent desk for an agent run. Atomically places the desk near
+ * the anchor desk (tries adjacent cells first, then falls back to a sequential
+ * scan). Roots anchor on the launching member's human desk; delegated children
+ * anchor on their parent agent desk so manager and specialists sit together.
+ * Idempotent — if the run already has a desk, returns ok with
+ * alreadyProvisioned=true.
  *
  * Called from the agent orchestration executor when a run starts.
  */
@@ -72,6 +76,7 @@ export async function provisionAgentDesk(params: {
   memberId: string
   model: string
   provider: string
+  parentRunId?: string
 }): Promise<ProvisionResult> {
   const callRpc = () => supabaseAdmin.rpc('provision_agent_desk', {
     p_org_id: params.orgId,
@@ -79,6 +84,7 @@ export async function provisionAgentDesk(params: {
     p_member_id: params.memberId,
     p_model: params.model,
     p_provider: params.provider,
+    ...(params.parentRunId ? { p_parent_run_id: params.parentRunId } : {}),
   })
   try {
     let { data, error } = await callRpc()
@@ -177,6 +183,7 @@ function rowToAgentDesk(row: Record<string, unknown>): AgentDesk {
     officeId: String(row.office_id),
     orgId: String(row.org_id),
     agentRunId: String(row.agent_run_id),
+    parentRunId: row.parent_run_id ? String(row.parent_run_id) : null,
     memberId: String(row.member_id),
     departmentId: row.department_id ? String(row.department_id) : null,
     model: String(row.model || ''),

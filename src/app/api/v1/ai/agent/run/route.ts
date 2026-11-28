@@ -11,7 +11,7 @@ import type { LLMConfig, ReActResult } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
-import { buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE, getOfficeAgentRole, listOfficeAgentRolesStrict, OfficeAgentRolesUnavailableError, type OfficeAgentRole } from '@/services/office-agent-roles'
+import { buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE, getOfficeAgentRole, listOfficeAgentRolesStrict, OfficeAgentRolesUnavailableError, officeToolPermissionMatches, type OfficeAgentRole } from '@/services/office-agent-roles'
 import type { DelegationSpecialist } from '@/services/agent-delegation'
 import { agentRunProvider, assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
@@ -336,9 +336,17 @@ const handlers = createHandlers({
             departmentName: role.departmentId ? departmentById.get(role.departmentId) || 'Unassigned department' : 'Unassigned department',
             managerName: roleById.get(role.managerRoleId || '')?.name || 'office owner',
           }),
-          // Role permission keys are exact tool names. Unknown or unconfigured
-          // tools are never lent to a specialist.
-          allowedToolNames: lendableReadTools.filter(tool => role.toolPermissions[tool.name] === 'autonomous').slice(0, 20).map(tool => tool.name),
+          // The permission matrix stores human capability keys ("gmail.read", as
+          // seeded by the starter office packs) or exact hashed tool names.
+          // officeToolPermissionMatches understands both vocabularies; unknown or
+          // unconfigured tools are never lent to a specialist.
+          allowedToolNames: lendableReadTools.filter(tool => officeToolPermissionMatches(tool.name, role.toolPermissions)).slice(0, 20).map(tool => tool.name),
+          // Per-specialist model: a manager can run a smart model while a
+          // specialist runs a fast/cheap one. Only honored when the role opts in;
+          // the policy gate re-checks the model before each child request.
+          ...(role.usePreferredModel && role.preferredModel
+            ? { model: role.preferredModel, ...(role.preferredProvider ? { provider: role.preferredProvider } : {}) }
+            : {}),
         })))
       }
     }
@@ -354,7 +362,7 @@ const handlers = createHandlers({
       // Sub-agents run on the same model; the policy is re-read before each of their model requests too.
       const delegationTool = buildRunDelegationTool({
         orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools,
-        beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' }),
+        beforeModelCall: record => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: record.model || primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' }),
         signal: req.signal, deadlineAt: runDeadlineAt, board,
         specialists: officeRoleId ? officeSpecialistsByManager.get(officeRoleId) : undefined,
         specialistsForRole: roleId => officeSpecialistsByManager.get(roleId) ?? [],

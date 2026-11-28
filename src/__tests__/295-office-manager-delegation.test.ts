@@ -24,7 +24,7 @@ describe('Virtual Office manager-to-specialist delegation', () => {
     expect(delegation).toContain('specialist.systemPrompt')
     expect(delegation).toContain('specialist.allowedToolNames')
     expect(delegation).toContain('DELEGATION_SPECIALIST_NOT_AVAILABLE')
-    expect(runner).toContain("role.toolPermissions[tool.name] === 'autonomous'")
+    expect(runner).toContain('officeToolPermissionMatches(tool.name, role.toolPermissions)')
     const extensions = read('src/services/agent-run-extensions.ts')
     expect(extensions).toContain('record.specialistRoleId')
   })

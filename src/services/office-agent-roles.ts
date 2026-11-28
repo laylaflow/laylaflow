@@ -34,7 +34,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { z } from 'zod'
 
-const ROLE_SELECT = 'id, org_id, name, role_type, avatar, system_prompt_template, knowledge_base_ids, tool_permissions, escalation_rules, department_id, manager_role_id, status, created_by, created_at, updated_at'
+const ROLE_SELECT = 'id, org_id, name, role_type, avatar, system_prompt_template, knowledge_base_ids, tool_permissions, escalation_rules, department_id, manager_role_id, preferred_model, preferred_provider, use_preferred_model, status, created_by, created_at, updated_at'
 
 export type ToolPermission = 'autonomous' | 'require_approval' | 'forbidden'
 
@@ -61,6 +61,10 @@ export interface OfficeAgentRole {
     timeoutHours?: number
     onTimeout?: string
   }
+  /** Preferred model for delegated specialist work. Only honored when usePreferredModel is set. */
+  preferredModel: string | null
+  preferredProvider: 'openai' | 'anthropic' | null
+  usePreferredModel: boolean
   status: 'active' | 'disabled'
   createdBy: string | null
   createdAt: string
@@ -92,6 +96,10 @@ export const CreateOfficeAgentRoleSchema = z.object({
   escalationRules: EscalationRulesSchema.optional(),
   departmentId: z.string().max(200).nullable().optional(),
   managerRoleId: z.string().max(200).nullable().optional(),
+  /** Per-specialist model selection: children may run a faster/cheaper model than the manager. */
+  preferredModel: z.string().max(120).nullable().optional(),
+  preferredProvider: z.enum(['openai', 'anthropic']).nullable().optional(),
+  usePreferredModel: z.boolean().default(false),
   status: z.enum(['active', 'disabled']).default('active'),
 })
 
@@ -173,6 +181,68 @@ export function checkToolPermission(
   return role.toolPermissions[toolKey] ?? 'require_approval'
 }
 
+/**
+ * Office capability permission keys for read tools, by integration id.
+ * Keep in sync with SAFE_AGENT_READ_OPERATIONS in agent-tool-broker.ts
+ * (kept inline here so this leaf module stays free of broker imports).
+ */
+const OFFICE_READ_CAPABILITY_KEYS: Readonly<Record<string, string>> = {
+  airtable: 'airtable.read',
+  stripe: 'stripe.read',
+  google_sheets: 'google_sheets.read',
+  gmail: 'gmail.read',
+  notion: 'notion.read',
+  github: 'github.read',
+}
+
+/**
+ * Decide whether an office role's permission matrix grants a concrete tool
+ * to a specialist. The matrix historically stores human capability keys
+ * ("gmail.read", seeded by the starter office packs) while broker tools are
+ * named "read_{integrationId}_{operation}_{credentialHash}". Both vocabularies
+ * must match or specialists silently receive zero lent tools.
+ *
+ * Matches, in order:
+ *   1. exact tool name           — role.toolPermissions[tool.name]
+ *   2. integration capability key — "gmail.read" derived from the tool name
+ */
+export function officeToolPermissionMatches(
+  toolName: string,
+  permissions: Record<string, ToolPermission>,
+): boolean {
+  if (permissions[toolName] === 'autonomous') return true
+  // Broker read tools are named read_{integrationId}_{operationKey}_{hash}.
+  // Match the longest known integration id first (google_sheets before github).
+  const candidates = Object.keys(OFFICE_READ_CAPABILITY_KEYS).sort((a, b) => b.length - a.length)
+  for (const integrationId of candidates) {
+    if (toolName.startsWith(`read_${integrationId}_`)) {
+      return permissions[OFFICE_READ_CAPABILITY_KEYS[integrationId]] === 'autonomous'
+    }
+  }
+  return false
+}
+
+/**
+ * Active direct reports of one office role (the manager). Tenant-scoped and
+ * ordered deterministically. Used by the delegation tooling to build the
+ * specialist choices a manager agent may hand work to.
+ */
+export async function listOfficeDirectReports(roleId: string, orgId: string): Promise<OfficeAgentRole[]> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_agent_roles)
+    .select(ROLE_SELECT)
+    .eq('org_id', orgId)
+    .eq('manager_role_id', roleId)
+    .eq('status', 'active')
+    .order('created_at', { ascending: true })
+    .limit(20)
+  if (error) {
+    logger.error({ error, orgId, roleId }, 'Failed to list office direct reports')
+    throw new OfficeAgentRolesUnavailableError()
+  }
+  return (data || []).map(rowToRole)
+}
+
 export class OfficeAgentRolesUnavailableError extends Error {
   readonly code = 'OFFICE_AGENT_ROLES_UNAVAILABLE' as const
   constructor() {
@@ -248,6 +318,9 @@ export async function createOfficeAgentRole(params: {
       escalation_rules: data.escalationRules ?? {},
       department_id: data.departmentId ?? null,
       manager_role_id: data.managerRoleId ?? null,
+      preferred_model: data.preferredModel ?? null,
+      preferred_provider: data.preferredProvider ?? null,
+      use_preferred_model: data.usePreferredModel,
       status: data.status,
       created_by: params.userId,
     })
@@ -293,6 +366,9 @@ export async function updateOfficeAgentRole(params: {
   if (data.escalationRules !== undefined) updates.escalation_rules = data.escalationRules ?? {}
   if (data.departmentId !== undefined) updates.department_id = data.departmentId
   if (data.managerRoleId !== undefined) updates.manager_role_id = data.managerRoleId
+  if (data.preferredModel !== undefined) updates.preferred_model = data.preferredModel
+  if (data.preferredProvider !== undefined) updates.preferred_provider = data.preferredProvider
+  if (data.usePreferredModel !== undefined) updates.use_preferred_model = data.usePreferredModel
   if (data.status !== undefined) updates.status = data.status
   if (Object.keys(updates).length === 0) return null
   const { data: row, error } = await supabaseAdmin
@@ -350,6 +426,9 @@ function rowToRole(row: Record<string, unknown>): OfficeAgentRole {
     escalationRules: (row.escalation_rules as OfficeAgentRole['escalationRules']) || {},
     departmentId: row.department_id ? String(row.department_id) : null,
     managerRoleId: row.manager_role_id ? String(row.manager_role_id) : null,
+    preferredModel: row.preferred_model ? String(row.preferred_model) : null,
+    preferredProvider: row.preferred_provider === 'openai' || row.preferred_provider === 'anthropic' ? row.preferred_provider : null,
+    usePreferredModel: row.use_preferred_model === true,
     status: String(row.status || 'active') as 'active' | 'disabled',
     createdBy: row.created_by ? String(row.created_by) : null,
     createdAt: String(row.created_at),

@@ -19,6 +19,7 @@ import { VirtualOffice3D } from './virtual-office-3d'
 import { OfficeKpiStrip } from './office-kpi-strip'
 import { liveActivity, type FlowNumbers, type LiveRun } from '@/lib/office-floor-plan'
 import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workflow-studio'
+import { OfficeDualViewArea } from './office-dual-view'
 import { OfficeWorkstationInspector } from './office-workstation-inspector'
 import {
   OfficeWorkspaceSidebar, OfficeTriggersWorkspace, OfficeIntegrationsWorkspace,
@@ -32,7 +33,7 @@ type Desk = {
   departmentId: string | null; departmentName: string | null; departmentColor: string | null
 }
 type AgentDeskData = {
-  id: string; agentRunId: string; memberId: string; model: string; provider: string
+  id: string; agentRunId: string; parentRunId?: string | null; memberId: string; model: string; provider: string
   positionX: number; positionY: number; status: string; toolCalls: number
   totalTokens: number; childCount: number
   departmentId: string | null; departmentName: string | null; departmentColor: string | null
@@ -117,7 +118,24 @@ export default function VirtualOfficePage() {
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
   const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
   const selectedOfficeWorkflow = selectedOfficeWorkflowId ? officeWorkflows.find(item => item.id === selectedOfficeWorkflowId) ?? null : null
+  const [dualWorkflowId, setDualWorkflowId] = useState<string | null>(null)
+  const [officeApprovalCount, setOfficeApprovalCount] = useState(0)
   const floorActivity = useMemo(() => liveActivity(liveRuns, officeWorkflows, desks), [liveRuns, officeWorkflows, desks])
+
+  // Pending office workflow approvals for the sidebar badge (owners/admins only).
+  useEffect(() => {
+    if (!canManageOffice) return
+    let active = true
+    const load = async () => {
+      try {
+        const result = await api.get<{ items: unknown[] }>('/api/v1/virtual-office/runtime-approvals?limit=100')
+        if (active && result.success && result.data) setOfficeApprovalCount(result.data.items?.length || 0)
+      } catch { /* badge is best-effort */ }
+    }
+    void load()
+    const timer = window.setInterval(() => { if (active) void load() }, 30000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [canManageOffice])
   const floorDesks = useMemo(() => departmentFilterId ? desks.filter(desk => desk.departmentId === departmentFilterId) : desks, [desks, departmentFilterId])
   const floorAgentDesks = useMemo(() => departmentFilterId ? agentDesks.filter(desk => desk.departmentId === departmentFilterId) : agentDesks, [agentDesks, departmentFilterId])
 
@@ -473,10 +491,10 @@ export default function VirtualOfficePage() {
           onSelect={setActiveArea}
           counts={{
             workflows: officeWorkflows.length,
-            triggers: officeWorkflows.reduce((total, workflow) => total + workflow.definition.nodes.filter(node => ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'].includes(node.type)).length, 0),
+            triggers: officeWorkflows.reduce((total, workflow) => total + workflow.definition.nodes.filter(node => ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'rss_trigger'].includes(node.type)).length, 0),
             agents: agentDesks.length,
             running: activeAgentCount,
-            approvals: 0,
+            approvals: officeApprovalCount,
           }}
         />
         <main className="min-w-0 flex-1 overflow-auto p-4 lg:p-6">
@@ -733,6 +751,11 @@ export default function VirtualOfficePage() {
         <OfficeActivityFeed />
 
           </>}
+          {activeArea === 'dual' && <OfficeDualViewArea
+            workflows={officeWorkflows}
+            initialWorkflowId={dualWorkflowId}
+            onOpenStudio={workflowId => { if (workflowId) { setSelectedOfficeWorkflowId(workflowId); setActiveArea('studio') } }}
+          />}
           {activeArea === 'studio' && <>
         <section data-testid="office-workflows" className="mt-6 rounded-2xl border border-violet-300/15 bg-[#111827] p-5 shadow-xl">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -755,6 +778,7 @@ export default function VirtualOfficePage() {
         {selectedOfficeWorkflow && <OfficeWorkflowStudio
           canManage={canManageOffice}
           workflow={selectedOfficeWorkflow}
+          onOpenDualView={workflowId => { setDualWorkflowId(workflowId); setActiveArea('dual') }}
           onUpdated={updated => setOfficeWorkflows(current => current.map(item => item.id === updated.id ? updated : item))}
           onClose={() => setSelectedOfficeWorkflowId(null)}
         />}

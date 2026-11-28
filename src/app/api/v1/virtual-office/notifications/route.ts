@@ -1,9 +1,11 @@
-import { createHandlers, ok, badRequest, serverError } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
   async GET(req, ctx) {
+    const denied = requireOrgRole(ctx, ['owner', 'admin', 'member'])
+    if (denied) return denied
     const log = requestLogger(req, ctx)
     const url = new URL(req.url)
     const limit = Number(url.searchParams.get('limit') ?? 20)
