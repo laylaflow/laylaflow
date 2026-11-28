@@ -41,6 +41,7 @@ function makeDb(tables: Record<string, Row[]>) {
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
       gte(f: string, v: string) { filters.push(r => String(r[f]) >= v); return b },
+      is(f: string, v: unknown) { filters.push(r => (r[f] ?? null) === v); return b },
       update(p: Row) { patch = p; return b },
       maybeSingle() { const r = run(); return Promise.resolve({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }) },
       single() { return b.maybeSingle() },

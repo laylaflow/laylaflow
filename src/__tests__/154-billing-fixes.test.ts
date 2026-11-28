@@ -53,6 +53,7 @@ function makeDb(tables: Record<string, Row[]>, updateError?: { message: string }
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
       gte(f: string, v: string) { filters.push(r => String(r[f]) >= v); return b },
+      is(f: string, v: unknown) { filters.push(r => (r[f] ?? null) === v); return b },
       lt(f: string, v: string) { filters.push(r => String(r[f]) < v); return b },
       update(p: Row) { patch = p; mode = 'update'; return b },
       insert(row: Row) { insertRow = row; mode = 'insert'; return b },
