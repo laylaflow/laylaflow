@@ -33,8 +33,10 @@ describe('Facebook Pages connector', () => {
 
   it('reads page posts using the page configured on the credential', async () => {
     let requested = ''
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    let authorization = ''
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       requested = String(input)
+      authorization = new Headers(init?.headers).get('authorization') || ''
       return new Response(JSON.stringify({ data: [{ id: '123_456', message: 'Hello' }] }), {
         status: 200, headers: { 'content-type': 'application/json' },
       })
@@ -43,6 +45,8 @@ describe('Facebook Pages connector', () => {
     const result = await facebookPagesConnector.operations.list_posts.execute(context(), { limit: 25 })
     expect(requested).toContain('/123456789012345/posts?')
     expect(requested).toContain('limit=25')
+    expect(requested).not.toContain('page-token')
+    expect(authorization).toBe('Bearer page-token')
     expect(result.data).toMatchObject({ posts: [{ id: '123_456', message: 'Hello' }] })
     expect(JSON.stringify(result.data)).not.toContain('page-token')
   })
@@ -50,9 +54,11 @@ describe('Facebook Pages connector', () => {
   it('publishes a post with a URL-encoded form body', async () => {
     let requestBody = ''
     let requested = ''
+    let authorization = ''
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       requested = String(input)
       requestBody = String(init?.body || '')
+      authorization = new Headers(init?.headers).get('authorization') || ''
       return new Response(JSON.stringify({ id: '123_789' }), {
         status: 200, headers: { 'content-type': 'application/json' },
       })
@@ -63,6 +69,8 @@ describe('Facebook Pages connector', () => {
       link: 'https://example.com/product',
     })
     expect(requested).toContain('/123456789012345/feed')
+    expect(authorization).toBe('Bearer page-token')
+    expect(requestBody).not.toContain('access_token')
     expect(requestBody).toContain('message=New+product%3A+50%25+off+%26+free+delivery')
     expect(requestBody).toContain('link=https%3A%2F%2Fexample.com%2Fproduct')
     expect(result.data).toEqual({ id: '123_789', post: { id: '123_789' } })
