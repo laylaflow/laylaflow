@@ -402,7 +402,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
-      style={disabled ? undefined : { backgroundColor: `${color}12`, borderColor: `${color}55` }}
+      style={disabled ? undefined : { backgroundColor: `${color}26`, borderColor: `${color}A6` }}
       className={cn(
         'relative min-w-[112px] max-w-[220px] rounded-lg border shadow-sm transition-shadow',
         'hover:shadow-md',
@@ -438,14 +438,14 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className="pl-3.5 pr-2.5 py-1.5">
+      <div className="pl-3.5 pr-2.5 py-1">
         {/* Header */}
         <div className="flex items-center gap-2 mb-0.5">
           <div
             className="flex items-center justify-center w-5 h-5 rounded-md shrink-0"
-            style={{ backgroundColor: `${color}15` }}
+            style={{ backgroundColor: disabled ? '#94a3b8' : color }}
           >
-            <NodeIcon name={iconName} className="w-3 h-3" style={{ color }} />
+            <NodeIcon name={iconName} className="w-3 h-3 text-white" style={{ color: '#ffffff' }} />
           </div>
           <span className={cn('text-xs font-semibold text-slate-800 truncate flex-1', disabled && 'line-through')}>
             {label}
@@ -461,7 +461,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
 
         {/* Preview body */}
         {preview && (
-          <div className="text-[9px] text-slate-500 truncate mt-0.5 pl-7">
+          <div className="text-[9px] text-slate-600 truncate pl-7">
             {preview}
           </div>
         )}

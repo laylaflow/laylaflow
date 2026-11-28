@@ -27,7 +27,7 @@ describe('step cards hug their content', () => {
   })
 
   it('card chrome tightens one notch: padding, icon chip, header gap', () => {
-    expect(card).toContain('pl-3.5 pr-2.5 py-1.5')
+    expect(card).toContain('pl-3.5 pr-2.5 py-1')
     expect(card).toContain('w-5 h-5 rounded-md shrink-0')
     expect(card).toContain('mb-0.5')
   })
