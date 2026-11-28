@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
   ReactFlowProvider,
-  ViewportPortal,
-  useViewport,
   Background,
+  Controls,
+  MiniMap,
   useNodesState,
   useEdgesState,
   useReactFlow,
@@ -14,7 +14,6 @@ import {
   type Edge,
   type EdgeChange,
   type Node,
-  type NodeChange,
   type OnConnectEnd,
   type OnNodeDrag,
   BackgroundVariant,
@@ -31,38 +30,28 @@ import { publishChecklistRequestPayload, type ReviewResponse } from '@/services/
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
-import { TIDY_REQUEST_EVENT } from '@/lib/auto-layout'
-import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, OPEN_NODE_PROPERTIES_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
-import { SUB_CARD_SIZE } from '@/lib/card-design'
+import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
 import { isPortHandle, portsFor } from '@/lib/sub-nodes'
-import { computeAlignment, ALIGN_THRESHOLD_PX, type AlignmentGuide } from '@/lib/canvas-alignment'
 import { findFreeNodePosition, offersNextStepOnDrop, preserveFlowNodeState, propertyPanelNodeId, reconnectedEdge, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
-import { hiddenNodeIds } from '@/lib/annotations'
-import { ScheduleChip } from './schedule-chip'
-import { LastRunStory } from './last-run-story'
 import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker } from './node-picker'
-import { OPEN_DOCTOR_EVENT, OPEN_IMPORT_EVENT, OPEN_NODE_PICKER_EVENT, OPEN_SIMPLE_WIZARD_EVENT, TOGGLE_REVIEW_EVENT } from '@/lib/canvas-events'
-import { TOGGLE_SKETCH_EVENT } from './mobile-tools-menu'
-import { OPEN_TEMPLATES_EVENT } from './welcome-modal'
+import { OPEN_NODE_PICKER_EVENT } from '@/lib/canvas-events'
 import { ConnectAppPrompt, type ConnectPromptTarget } from './connect-app-prompt'
 import { validCredentialsFor } from '@/lib/connect-return'
 import { PropertyPanel } from './property-panel'
-import { WorkspaceErrorBoundary } from '@/components/ui/workspace-error-boundary'
 import { WorkflowTestRunner } from './workflow-test-runner'
 import { TablePanel } from './table-panel'
 import { CommandPalette, type PaletteCommand } from './command-palette'
 import { BlastRadiusOverlay } from './blast-radius-overlay'
-import { BlastRadiusToolbar, SimulateFailureButton } from './blast-radius-toolbar'
+import { BlastRadiusToolbar } from './blast-radius-toolbar'
 import { SketchLauncher } from './sketch-launcher'
 import { CoEditingOverlay } from './co-editing-overlay'
-import { SaveConflictDialog } from './save-conflict-dialog'
 import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
@@ -113,14 +102,12 @@ import {
   History,
   Settings2,
   Plus,
-  ChevronRight,
+  PanelRightOpen,
   ChevronUp,
   ChevronDown,
   Check,
   Terminal,
   Sparkles,
-  MessageSquare,
-  BookOpen,
   Undo2,
   Redo2,
   Copy,
@@ -130,33 +117,12 @@ import {
   Group,
   Library,
   Search,
-  ArrowLeft,
-  CheckCircle2,
-  Rocket,
-  LayoutGrid,
-  Upload,
-  GitCompare,
-  Stethoscope,
-  Zap,
-  Bot,
-  Database,
-  Globe,
-  Webhook,
-  Brain,
-  ShieldCheck,
-  Plug,
-  Send,
-  Hand,
-  Magnet,
-  ZoomIn,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CanvasMiniMap, CanvasTelemetry, useCanvasGrid, ZoomBar } from './canvas-chrome'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
-import { createLeadGenerationApprovalWorkflow } from '@/lib/canvas-leadgen-template'
 
 // Convert store WorkflowNode to React Flow Node
 function toFlowNode(node: WorkflowNode): Node {
@@ -286,10 +252,7 @@ function ExecutionLogPanel() {
   )
 }
 
-function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGridEnabled }: { isMobile?: boolean; panEnabled: boolean; setPanEnabled: (value: boolean) => void; snapToGridEnabled: boolean; setSnapToGridEnabled: (value: boolean) => void }) {
-  const { zoomTo } = useReactFlow()
-  const { zoom } = useViewport()
-  const navigate = useAppStore(s => s.navigate)
+function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const isDirty = useAppStore(s => s.isDirty)
   const saveWorkflow = useAppStore(s => s.saveWorkflow)
   const runWorkflow = useAppStore(s => s.runWorkflow)
@@ -298,7 +261,6 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
   const workflowVersions = useAppStore(s => s.workflowVersions)
   const fetchWorkflowVersions = useAppStore(s => s.fetchWorkflowVersions)
   const updateWorkflow = useAppStore(s => s.updateWorkflow)
-  const publishWorkflow = useAppStore(s => s.publishWorkflow)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
 
@@ -322,17 +284,10 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
 
   const currentWorkflow = workflows.find((item) => item.id === selectedWorkflowId)
   const isActive = currentWorkflow?.isActive ?? false
-  // Draft / publish model: the canvas edits the draft; production serves the
-  // published snapshot. When the two disagree — or nothing was ever
-  // published — say so and offer the publish action.
-  const draftOutOfSync = currentWorkflow != null && currentWorkflow.publishedVersion !== null && currentWorkflow.version !== currentWorkflow.publishedVersion
-  const neverPublished = currentWorkflow != null && currentWorkflow.publishedVersion === null
-  const needsPublish = draftOutOfSync || neverPublished
   const [isTogglingActive, setIsTogglingActive] = useState(false)
-  // Publish checklist (Play 3): intercepts the publish moment — activating,
-  // or promoting draft changes on a live workflow — with the deterministic
-  // review the server already provides. Cancelling persists nothing;
-  // confirming continues into the gated publish path.
+  // Publish checklist (Play 3): intercepts the inactive→active publish moment
+  // with the deterministic review the server already provides. Cancelling
+  // persists nothing; confirming continues into the same gated update path.
   const [checklistOpen, setChecklistOpen] = useState(false)
   const [checklistReview, setChecklistReview] = useState<ReviewResponse | null>(null)
   const [checklistLoading, setChecklistLoading] = useState(false)
@@ -356,86 +311,65 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
     return saveWorkflow()
   }, [saveWorkflow])
 
-  // Shared: load the deterministic review, then open the checklist. The
-  // publish endpoint re-checks everything behind the gate; this only
-  // surfaces it before the user commits.
-  const openPublishChecklist = useCallback(async () => {
-    if (!selectedWorkflowId) return
-    setChecklistError('')
-    setChecklistReview(null)
-    setChecklistLoading(true)
-    setChecklistOpen(true)
-    try {
-      const built = publishChecklistRequestPayload({
-        projectId: selectedProjectId || '',
-        workflowId: selectedWorkflowId,
-        definition: useAppStore.getState().workflowDefinition,
-      })
-      if (!built.ok) {
-        setChecklistError(built.error)
-        return
-      }
-      const response = await api.post<ReviewResponse>('/api/v1/ai/workflows/review', built.payload)
-      if (!response.success) {
-        setChecklistError(response.error || 'The publish review could not be loaded.')
-        return
-      }
-      if (!response.data) {
-        setChecklistError('The publish review returned no result.')
-        return
-      }
-      setChecklistReview(response.data)
-    } catch (error) {
-      setChecklistError(error instanceof Error ? error.message : 'The publish review could not be loaded.')
-    } finally {
-      setChecklistLoading(false)
-    }
-  }, [selectedWorkflowId, selectedProjectId])
-
   const handleActiveChange = useCallback(async (nextActive: boolean) => {
     if (!selectedWorkflowId || isTogglingActive) return
     setIsTogglingActive(true)
     try {
       if (!(await ensureSaved())) return
-      // Going live IS a publish: the server promotes the saved draft. The
-      // checklist surfaces the deterministic review first.
-      if (nextActive) {
-        await openPublishChecklist()
+      // Publish moment: an inactive → active flip shows the checklist first.
+      // The server re-checks everything at publish; this only surfaces it.
+      if (nextActive && !(currentWorkflow?.isActive ?? false)) {
+        setChecklistError('')
+        setChecklistReview(null)
+        setChecklistLoading(true)
+        setChecklistOpen(true)
+        try {
+          const built = publishChecklistRequestPayload({
+            projectId: selectedProjectId || '',
+            workflowId: selectedWorkflowId,
+            definition: useAppStore.getState().workflowDefinition,
+          })
+          if (!built.ok) {
+            setChecklistError(built.error)
+            return
+          }
+          const response = await api.post<ReviewResponse>('/api/v1/ai/workflows/review', built.payload)
+          if (!response.success) {
+            setChecklistError(response.error || 'The publish review could not be loaded.')
+            return
+          }
+          if (!response.data) {
+            setChecklistError('The publish review returned no result.')
+            return
+          }
+          setChecklistReview(response.data)
+        } catch (error) {
+          setChecklistError(error instanceof Error ? error.message : 'The publish review could not be loaded.')
+        } finally {
+          setChecklistLoading(false)
+        }
         return
       }
-      const ok = await updateWorkflow(selectedWorkflowId, { isActive: false })
-      if (ok) toast.success('Workflow deactivated')
+      const ok = await updateWorkflow(selectedWorkflowId, { isActive: nextActive })
+      if (ok) toast.success(nextActive ? 'Workflow activated' : 'Workflow deactivated')
     } finally {
       setIsTogglingActive(false)
     }
-  }, [selectedWorkflowId, isTogglingActive, ensureSaved, updateWorkflow, openPublishChecklist])
-
-  // The Publish button (draft differs from the published snapshot, or
-  // nothing published yet) funnels into the same review-then-publish flow.
-  const handlePublishClick = useCallback(async () => {
-    if (!selectedWorkflowId || isTogglingActive) return
-    setIsTogglingActive(true)
-    try {
-      if (!(await ensureSaved())) return
-      await openPublishChecklist()
-    } finally {
-      setIsTogglingActive(false)
-    }
-  }, [selectedWorkflowId, isTogglingActive, ensureSaved, openPublishChecklist])
+  }, [selectedWorkflowId, isTogglingActive, ensureSaved, updateWorkflow, currentWorkflow, selectedProjectId])
 
   const handleChecklistConfirm = useCallback(async () => {
     if (!selectedWorkflowId) return
     setChecklistOpen(false)
     setIsTogglingActive(true)
     try {
-      const ok = await publishWorkflow(selectedWorkflowId)
-      if (ok) toast.success('Workflow published', {
-        description: 'Webhooks, schedules and API runs now serve this version. Draft edits stay local until the next publish.',
+      const ok = await updateWorkflow(selectedWorkflowId, { isActive: true })
+      if (ok) toast.success('Workflow activated', {
+        description: 'Runs of this workflow are evaluated on their detail page — approvals, guardrails and AI cost.',
       })
     } finally {
       setIsTogglingActive(false)
     }
-  }, [selectedWorkflowId, publishWorkflow])
+  }, [selectedWorkflowId, updateWorkflow])
 
   const defaultModelTier = useAppStore(state => state.workflowDefinition.defaultModelTier)
   const setDefaultModelTier = useCallback((tier: AiTier | undefined) => {
@@ -542,50 +476,34 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
   }
 
   return (
-    <header className="h-16 flex items-center justify-between gap-3 px-4 border-b border-slate-200/80 bg-white shrink-0 z-10" data-testid="canvas-top-bar">
-      {/* Left: back to the workflow list, then Workflows › name (the name can be edited in place). */}
+    <header className="h-12 flex items-center justify-between px-3 border-b border-slate-200 bg-white shrink-0 z-10">
+      {/* Left section */}
       <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
-        <button
-          type="button"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900"
-          aria-label="Back to workflows"
-          title="Back to workflows"
-          data-testid="canvas-back"
-          onClick={() => navigate('project', selectedProjectId ? { projectId: selectedProjectId } : undefined)}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
+          aria-label="Add a step"
+          title="Add a step"
+          data-testid="add-step"
+          onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
         >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 pl-1 text-[15px]" data-testid="canvas-breadcrumb">
-          <button type="button" className="hidden shrink-0 text-slate-500 hover:text-slate-800 md:inline" onClick={() => navigate('project', selectedProjectId ? { projectId: selectedProjectId } : undefined)}>Production Automation</button>
-          <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 md:block" />
-          <Input
-            value={editingName}
-            aria-label="Workflow name"
-            onChange={e => setEditingName(e.target.value)}
-            onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
-            className="h-8 w-full min-w-0 md:w-64 px-1.5 text-[15px] font-semibold text-slate-900 border-transparent shadow-none hover:border-slate-200 focus-visible:border-violet-300 focus-visible:ring-violet-500/20 bg-transparent"
-          />
-        </nav>
+          <Plus className="w-4 h-4" />
+        </Button>
+        <div className="w-px h-5 bg-slate-200" />
+        <Input
+          value={editingName}
+          onChange={e => setEditingName(e.target.value)}
+          onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
+          className="h-7 w-full min-w-0 md:w-56 text-sm font-medium border-transparent hover:border-slate-200 focus-visible:border-emerald-300 focus-visible:ring-emerald-500/20 bg-transparent"
+        />
       </div>
 
-      <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 xl:flex" data-testid="reference-canvas-controls">
-        <span className="rounded border border-[#145B48] bg-[#0D241F] px-2 py-1 font-mono text-[9px] font-semibold tracking-[.1em] text-[#34D399]">● SIMULATION: ACTIVE</span>
-        <button type="button" aria-pressed={panEnabled} onClick={() => setPanEnabled(!panEnabled)} className={cn("flex h-8 items-center gap-1.5 rounded border px-2.5 font-mono text-[10px]", panEnabled ? "border-[#334155] bg-[#172333] text-[#DCE5F2]" : "border-[#263144] text-[#8291A6]")}><Hand className="h-3.5 w-3.5" />Pan</button>
-        <button type="button" onClick={() => { void zoomTo(1, { duration: 150 }) }} className="h-8 rounded border border-[#263144] bg-[#0D1017] px-2.5 font-mono text-[10px] text-[#C5D0DF]" title="Reset zoom to 100%"><ZoomIn className="h-3.5 w-3.5" />Zoom {Math.round(zoom * 100)}%</button>
-        <button type="button" aria-pressed={snapToGridEnabled} onClick={() => setSnapToGridEnabled(!snapToGridEnabled)} className={cn("flex h-8 items-center gap-1.5 rounded border px-2.5 font-mono text-[10px]", snapToGridEnabled ? "border-[#334155] bg-[#172333] text-[#DCE5F2]" : "border-[#263144] text-[#8291A6]")}><Magnet className="h-3.5 w-3.5" />Snap-to-Grid</button>
-        <span className="mx-1 h-5 w-px bg-[#263144]" />
-        <button type="button" aria-label="Undo" title="Undo" onClick={() => window.dispatchEvent(new Event('laylaflow:canvas-undo'))} className="grid h-8 w-8 place-items-center rounded border border-[#263144] text-[#A9B6C9] hover:bg-[#172333]"><Undo2 className="h-4 w-4" /></button>
-        <button type="button" aria-label="Redo" title="Redo" onClick={() => window.dispatchEvent(new Event('laylaflow:canvas-redo'))} className="grid h-8 w-8 place-items-center rounded border border-[#263144] text-[#A9B6C9] hover:bg-[#172333]"><Redo2 className="h-4 w-4" /></button>
-      </div>
-
-      {/* Right: execute and publish actions. */}
-      <div className="flex shrink-0 items-center gap-2 md:gap-2.5">
-        {/* How this workflow runs: manual, or the schedule from its Schedule step. */}
-        <div data-testid="canvas-schedule-chip"><ScheduleChip /></div>
+      {/* Right section */}
+      <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
         <label
-          data-testid="canvas-active-toggle"
-          className="hidden lg:flex items-center gap-1.5 text-xs text-slate-500"
-          title="Active workflows respond to webhooks and schedules with their published version. You can still run an inactive workflow manually."
+          className="hidden md:flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
+          title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
         >
           <Switch
             checked={isActive}
@@ -596,54 +514,77 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
           {isActive ? 'Active' : 'Inactive'}
         </label>
 
-        <div className="hidden md:flex items-center gap-1.5 px-1" data-testid="save-status-wrap">
-          {isDirty
-            ? <span className="h-2.5 w-2.5 rounded-full bg-amber-400" aria-hidden />
-            : <CheckCircle2 className="h-5 w-5 fill-emerald-500 text-white" aria-hidden />}
-          <span className="text-[13px] text-slate-600" data-testid="save-status">
-            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved just now' : needsPublish && !neverPublished ? 'Saved · not published' : 'Saved'}
+        {/* Auto-save indicator */}
+        <div className="flex items-center gap-1.5 mr-1">
+          <div
+            className={cn(
+              'w-2 h-2 rounded-full transition-colors',
+              isDirty ? 'bg-amber-400' : 'bg-emerald-500'
+            )}
+          />
+          <span className="hidden md:inline text-[10px] text-slate-400">
+            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved!' : 'Saved'}
           </span>
         </div>
 
         <Button
           variant="outline"
           size="sm"
-          className="h-10 w-10 p-0 rounded-xl border-slate-200 text-slate-600 shadow-sm hover:border-slate-300"
-          title={isDirty ? 'Save (Ctrl/Cmd+S)' : 'Saved'}
-          aria-label="Save"
-          data-testid="save-workflow"
-          onClick={handleSave}
+          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-indigo-700 border-indigo-200 hover:border-indigo-300"
+          disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty}
+          title={isDirty ? 'Save changes before asking AI to explain this workflow' : 'Explain the saved workflow'}
+          onClick={handleExplain}
         >
-          {justSaved ? <Check className="h-4 w-4 text-emerald-500" /> : <Save className="h-4 w-4" />}
+          <Sparkles className="w-3.5 h-3.5" /> {isExplaining ? 'Explaining…' : 'Explain'}
         </Button>
 
-        {/* The three AI helpers sit on the bar as buttons, not in a menu. */}
-        <div className="hidden md:flex items-center gap-0.5 rounded-xl border border-violet-200 bg-white p-0.5 shadow-sm" role="toolbar" aria-label="AI helpers" data-testid="canvas-ai-menu">
-          <button type="button" className={AI_BUTTON} disabled={isGenerating || !selectedProjectId || !selectedWorkflowId} onClick={handleGenerate} title="AI Draft: describe a workflow and get a draft" data-testid="ai-draft">
-            <Sparkles className="h-4 w-4" /><span className="hidden min-[1900px]:inline">{isGenerating ? 'Generating…' : 'AI Draft'}</span>
-          </button>
-          <button type="button" className={AI_BUTTON} disabled={!selectedProjectId || !selectedWorkflowId} onClick={() => setChatOpen(true)} title="AI Chat: refine a workflow in chat before it reaches the canvas" data-testid="open-ai-chat">
-            <MessageSquare className="h-4 w-4" /><span className="hidden min-[1900px]:inline">AI Chat</span>
-          </button>
-          <button type="button" className={AI_BUTTON} disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty} onClick={() => { void handleExplain() }} title={isDirty ? 'Explain: save changes first' : 'Explain: plain-language summary of the saved workflow'} data-testid="ai-explain">
-            <BookOpen className="h-4 w-4" /><span className="hidden min-[1900px]:inline">{isExplaining ? 'Explaining…' : 'Explain'}</span>
-          </button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
+          disabled={isGenerating || !selectedProjectId || !selectedWorkflowId}
+          onClick={handleGenerate}
+        >
+          <Sparkles className="w-3.5 h-3.5" /> {isGenerating ? 'Generating…' : 'AI Draft'}
+        </Button>
 
-        <div className="inline-flex rounded-xl shadow-sm">
+        <Button
+          variant="outline"
+          size="sm"
+          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
+          title="Describe a workflow in chat and refine it before it reaches the canvas"
+          disabled={!selectedProjectId || !selectedWorkflowId}
+          onClick={() => setChatOpen(true)}
+          data-testid="open-ai-chat"
+        >
+          <Sparkles className="w-3.5 h-3.5" /> AI Chat
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs gap-1.5 text-slate-600 border-slate-200 hover:border-slate-300"
+          onClick={handleSave}
+        >
+          {justSaved ? (
+            <><Check className="w-3.5 h-3.5 text-emerald-500" /> <span className="hidden sm:inline">Saved</span></>
+          ) : (
+            <><Save className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Save</span></>
+          )}
+        </Button>
+
+        <div className="inline-flex">
           <Button
             size="sm"
-            variant="outline"
-            className="h-10 rounded-xl rounded-r-none border-slate-200 px-4 text-[14px] font-semibold gap-2 text-slate-900 hover:border-slate-300"
-            data-testid="test-run"
+            className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-r-none"
             onClick={() => { void handleRun() }}
           >
-            <Play className="h-4 w-4 fill-current" /> EXECUTE FLOW
+            <Play className="w-3.5 h-3.5" /> Run
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" aria-label="More ways to run" variant="outline" className="h-10 w-8 p-0 rounded-xl rounded-l-none border-l-0 border-slate-200 text-slate-600 hover:border-slate-300">
-                <ChevronDown className="h-3.5 w-3.5" />
+              <Button size="sm" aria-label="More ways to run" className="h-8 w-7 p-0 rounded-l-none border-l border-emerald-500 bg-emerald-600 hover:bg-emerald-700 text-white">
+                <ChevronDown className="w-3.5 h-3.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-72">
@@ -664,15 +605,12 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
         </div>
 
         <Button
+          variant="outline"
           size="sm"
-          data-testid="publish-workflow"
-          className="h-10 rounded-xl px-5 text-[14px] font-semibold gap-2 text-white border-0 bg-gradient-to-r from-violet-600 to-indigo-600 shadow-[0_6px_16px_-6px_rgba(109,40,217,0.6)] hover:from-violet-700 hover:to-indigo-700 disabled:from-violet-300 disabled:to-indigo-300 disabled:opacity-100 disabled:shadow-none"
-          disabled={!needsPublish || isTogglingActive || isDirty || !selectedWorkflowId}
-          title={!needsPublish ? 'The published version is up to date' : isDirty ? 'Save changes before publishing' : neverPublished ? 'Publish this workflow to make it respond to triggers' : 'Promote the saved draft — webhooks and schedules keep the published version until you publish'}
-          onClick={() => { void handlePublishClick() }}
+          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+          onClick={handleShare}
         >
-          <Rocket className="h-4 w-4" />
-          {needsPublish ? 'Publish' : 'Published'}
+          <Share2 className="w-3.5 h-3.5" />
         </Button>
 
         {isMobile && (
@@ -690,33 +628,38 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
           />
         )}
 
-        {/* Every action sits on the bar itself, one button each; Versions opens the list of saved versions. */}
-        <div className="hidden md:flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white p-0.5 shadow-sm" role="toolbar" aria-label="Workflow actions" data-testid="canvas-actions">
-          <button type="button" className={BAR_BUTTON} onClick={handleShare} title="Share" aria-label="Share" data-testid="action-share"><Share2 className="h-4 w-4" /></button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className={BAR_BUTTON} title="Versions" aria-label="Versions" data-testid="action-versions"><History className="h-4 w-4" /></button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
-              {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
-                <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
-              ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
-                <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
-                  <span className="flex-1">Version {version.version}</span>
-                  <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => setFailureSettingsOpen(true)} title="Failure settings" aria-label="Failure settings" data-testid="action-failure-settings"><Settings2 className="h-4 w-4" /></button>
-          <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden />
-          <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(OPEN_TEMPLATES_EVENT))} title="Templates" aria-label="Templates" data-testid="action-templates"><LayoutGrid className="h-4 w-4" /></button>
-          <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(OPEN_IMPORT_EVENT))} title="Import" aria-label="Import" data-testid="action-import"><Upload className="h-4 w-4" /></button>
-          <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(OPEN_SIMPLE_WIZARD_EVENT))} title="Simple wizard" aria-label="Simple wizard" data-testid="action-wizard"><WandSparkles className="h-4 w-4" /></button>
-          <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden />
-          <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(TOGGLE_REVIEW_EVENT))} title="Review changes" aria-label="Review changes" data-testid="action-review"><GitCompare className="h-4 w-4" /></button>
-          <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(OPEN_DOCTOR_EVENT))} title="Doctor" aria-label="Doctor" data-testid="action-doctor"><Stethoscope className="h-4 w-4" /></button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+          onClick={() => setFailureSettingsOpen(true)}
+          disabled={!selectedWorkflowId}
+          title="Failure handling — what runs when this workflow fails"
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+        </Button>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
+            >
+              <History className="w-3.5 h-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
+              <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
+            ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
+              <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
+                <span className="flex-1">Version {version.version}</span>
+                <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <ExplainDialog result={explainResult} onClose={() => setExplainResult(null)} />
@@ -768,27 +711,7 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
   )
 }
 
-/** The thin lines drawn while a dragged step lines up with another one. */
-function AlignmentGuides({ guides }: { guides: AlignmentGuide[] }) {
-  if (guides.length === 0) return null
-  return (
-    <ViewportPortal>
-      <svg width={1} height={1} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} data-testid="alignment-guides">
-        {guides.map(guide => guide.orientation === 'vertical'
-          ? <line key={`v${guide.position}`} x1={guide.position} x2={guide.position} y1={guide.start - 12} y2={guide.end + 12} stroke="#d946ef" strokeWidth={1} strokeDasharray="4 3" />
-          : <line key={`h${guide.position}`} y1={guide.position} y2={guide.position} x1={guide.start - 12} x2={guide.end + 12} stroke="#d946ef" strokeWidth={1} strokeDasharray="4 3" />)}
-      </svg>
-    </ViewportPortal>
-  )
-}
-
-/** One icon button of the canvas toolbar. */
-/** A button on the top bar's action group. */
-const AI_BUTTON = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold text-violet-700 transition-colors hover:bg-violet-50 disabled:pointer-events-none disabled:opacity-40'
-const BAR_BUTTON = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40'
-const TOOL = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35'
-
-function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGridEnabled }: { panEnabled: boolean; setPanEnabled: (value: boolean | ((current: boolean) => boolean)) => void; snapToGridEnabled: boolean; setSnapToGridEnabled: (value: boolean | ((current: boolean) => boolean)) => void }) {
+function CanvasArea() {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const removeNode = useAppStore(s => s.removeNode)
@@ -796,11 +719,10 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
   const addEdge = useAppStore(s => s.addEdge)
   const removeEdge = useAppStore(s => s.removeEdge)
 
-  const { screenToFlowPosition, fitView, setCenter, getNodes, getZoom } = useReactFlow()
+  const { screenToFlowPosition, fitView, setCenter, getNodes } = useReactFlow()
 
   // Touch screens have no middle or right button, so one finger pans the canvas and two fingers pinch to zoom.
   const [touchDevice, setTouchDevice] = useState(false)
-  const [grid, setGrid] = useCanvasGrid()
   useEffect(() => {
     const query = window.matchMedia('(pointer: coarse)')
     const update = () => setTouchDevice(query.matches)
@@ -814,107 +736,9 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
   const [pickerConnected, setPickerConnected] = useState(false)
   // Set when a step for an app with no connection yet was just added, to offer connecting it.
   const [connectTarget, setConnectTarget] = useState<ConnectPromptTarget | null>(null)
-  // Simple Workflow Wizard: opens from the ⋮ menu in the top bar.
+  // Simple Workflow Wizard — opens from a "Simple mode" button.
   const [wizardOpen, setWizardOpen] = useState(false)
-  useEffect(() => {
-    const show = () => setWizardOpen(true)
-    window.addEventListener(OPEN_SIMPLE_WIZARD_EVENT, show)
-    return () => window.removeEventListener(OPEN_SIMPLE_WIZARD_EVENT, show)
-  }, [])
-  const selectedWorkflowIdForTools = useAppStore(s => s.selectedWorkflowId)
-  const workflowBaseVersion = useAppStore(s => s.workflowBaseVersion)
-  const seededWorkflowId = useRef<string | null>(null)
-
-  // The reference lead-generation graph is the starting canvas for a newly
-  // loaded, truly empty workflow. Wait for the server version to arrive first:
-  // this prevents an initial empty store frame from overwriting a saved graph.
-  useEffect(() => {
-    const workflowId = selectedWorkflowIdForTools
-    if (!workflowId || workflowBaseVersion === null || seededWorkflowId.current === workflowId) return
-    seededWorkflowId.current = workflowId
-    const current = useAppStore.getState().workflowDefinition
-    if (current.nodes.length !== 0 || current.edges.length !== 0) return
-    useAppStore.getState().applyWorkflowDraft(createLeadGenerationApprovalWorkflow())
-  }, [selectedWorkflowIdForTools, workflowBaseVersion, workflowDefinition.nodes.length, workflowDefinition.edges.length])
-
-  // Inline approval controls resolve a real pending approval when the current
-  // execution is selected. Unbound demo nodes only stage a draft decision.
-  useEffect(() => {
-    const onApprovalDecision = async (event: Event) => {
-      const detail = (event as CustomEvent<{ nodeId?: string; decision?: 'approved' | 'rejected' }>).detail
-      if (!detail?.nodeId || !['approved', 'rejected'].includes(String(detail.decision))) return
-      const state = useAppStore.getState()
-      const node = state.workflowDefinition.nodes.find(item => item.id === detail.nodeId)
-      if (!node || node.type !== 'human_approval') return
-      const decision = detail.decision as 'approved' | 'rejected'
-      try {
-        const response = await api.get<Array<{
-          id: string
-          node_id: string
-          execution?: { id: string; currentNodeId: string | null; workflowName: string }
-        }>>('/api/v1/approvals?status=pending')
-        if (!response.success) throw new Error(response.error)
-        const workflowName = state.workflows.find(item => item.id === state.selectedWorkflowId)?.name
-        const matches = (response.data ?? []).filter(item =>
-          item.node_id === node.id &&
-          item.execution?.currentNodeId === node.id &&
-          (state.selectedExecutionId
-            ? item.execution.id === state.selectedExecutionId
-            : item.execution.workflowName === workflowName)
-        )
-        if (matches.length > 1) {
-          toast.error('Select the exact execution before resolving this approval', {
-            description: 'Open Execution Logs and select the run waiting at this approval gate.',
-          })
-          return
-        }
-        if (matches.length === 1) {
-          const approval = matches[0]
-          const resolved = await api.patch(`/api/v1/approvals/${encodeURIComponent(approval.id)}`, {
-            status: decision,
-            responseData: {},
-          })
-          if (!resolved.success) throw new Error(resolved.error)
-          toast.success(decision === 'approved' ? 'Approval recorded' : 'Approval rejected', {
-            description: 'The workflow execution is being resumed.',
-          })
-          void useAppStore.getState().fetchExecutionById(approval.execution!.id)
-          return
-        }
-        useAppStore.getState().updateNodeData(node.id, { approvalDecision: decision, status: decision })
-        toast.info('Decision staged in workflow draft', {
-          description: 'No pending live approval was found for this node and execution. This draft change does not execute the downstream action.',
-        })
-      } catch (error) {
-        toast.error('Could not resolve approval', {
-          description: error instanceof Error ? error.message : 'The approval request failed.',
-        })
-      }
-    }
-    window.addEventListener('laylaflow:approval-decision', onApprovalDecision)
-    return () => window.removeEventListener('laylaflow:approval-decision', onApprovalDecision)
-  }, [])
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
-  // Keep the whole workflow in view when the canvas area changes size (a panel opens, the window resizes),
-  // until the person pans or zooms themselves. Fit to view hands control back to auto-fit.
-  const viewMovedByUser = useRef(false)
-  useEffect(() => {
-    const pane = document.querySelector('.react-flow')
-    if (!pane || typeof ResizeObserver === 'undefined') return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let lastWidth = pane.clientWidth
-    let lastHeight = pane.clientHeight
-    const observer = new ResizeObserver(() => {
-      if (Math.abs(pane.clientWidth - lastWidth) < 24 && Math.abs(pane.clientHeight - lastHeight) < 24) return
-      lastWidth = pane.clientWidth
-      lastHeight = pane.clientHeight
-      if (viewMovedByUser.current) return
-      clearTimeout(timer)
-      timer = setTimeout(() => { void fitView({ padding: 0.18, maxZoom: 1, minZoom: 0.05, duration: 200 }) }, 150)
-    })
-    observer.observe(pane)
-    return () => { clearTimeout(timer); observer.disconnect() }
-  }, [fitView])
   const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | { at: { x: number; y: number } } | null>(null)
   const openPalette = useCallback((open: boolean | ((previous: boolean) => boolean)) => {
     setPaletteOpen(previous => {
@@ -944,9 +768,6 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
     }
     const onOpenPicker = () => { addAfterRef.current = null; openAddPicker(false) }
     window.addEventListener(OPEN_NODE_PICKER_EVENT, onOpenPicker)
-    // A card asked for its settings (the AI Agent's Add Tool when every Tool port is in use): select it.
-    const onOpenProperties = (event: Event) => { const nodeId = (event as CustomEvent<{ nodeId: string }>).detail?.nodeId; if (nodeId) setSelectedNode(nodeId) }
-    window.addEventListener(OPEN_NODE_PROPERTIES_EVENT, onOpenProperties)
     // "+" under a step's port: add a sub-node, copy the step's current model into it, and plug it in. Nothing runs
     // differently until the person edits the sub-node, because it starts with the values the step already had.
     const onAddSubNode = (event: Event) => {
@@ -965,7 +786,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
       const alreadyThere = definition.edges.filter(edge => edge.target === nodeId && edge.targetHandle === handle).length
       const sub: WorkflowNode = {
         id: `node-${crypto.randomUUID()}`, type: port.accepts,
-        position: findFreeNodePosition(definition.nodes, { x: parent.position.x - 40 + slot * (SUB_CARD_SIZE.width + 16) + alreadyThere * (SUB_CARD_SIZE.width + 16), y: parent.position.y + 170 }),
+        position: findFreeNodePosition(definition.nodes, { x: parent.position.x - 10 + slot * 140 + alreadyThere * 120, y: parent.position.y + 150 }),
         data: { ...structuredClone(config.defaultData), ...inherited },
       }
       const connection: Connection = { source: sub.id, target: nodeId, sourceHandle: 'attach', targetHandle: handle }
@@ -983,38 +804,11 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
       window.removeEventListener(ADD_NEXT_EVENT, onAddNext)
       window.removeEventListener(INSERT_ON_EDGE_EVENT, onInsert)
       window.removeEventListener(OPEN_NODE_PICKER_EVENT, onOpenPicker)
-      window.removeEventListener(OPEN_NODE_PROPERTIES_EVENT, onOpenProperties)
     }
   }, [openAddPicker])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
-  // Live alignment: while ONE step is dragged it snaps to line up with the other steps
-  // (edges and centres) and the lines it lined up with are drawn. Dragging several steps
-  // together moves them as they are, and the lines disappear on drop.
-  const [alignGuides, setAlignGuides] = useState<AlignmentGuide[]>([])
-  const nodesRef = useRef<Node[]>([])
-  useEffect(() => { nodesRef.current = nodes }, [nodes])
-  const handleNodesChange = useCallback((changes: NodeChange<Node>[]) => {
-    const moves = changes.filter(change => change.type === 'position' && change.position)
-    if (moves.length === 0) { if (changes.some(change => change.type === 'position')) setAlignGuides([]); onNodesChange(changes); return }
-    const dragging = moves.filter(change => change.type === 'position' && change.dragging)
-    if (dragging.length !== 1 || moves.length !== 1) {
-      setAlignGuides([])
-      onNodesChange(changes)
-      return
-    }
-    const move = dragging[0] as Extract<NodeChange<Node>, { type: 'position' }>
-    const current = nodesRef.current.find(node => node.id === move.id)
-    if (!current || !move.position) { onNodesChange(changes); return }
-    const toRect = (node: Node, position = node.position) => ({ x: position.x, y: position.y, width: node.measured?.width ?? node.width ?? 200, height: node.measured?.height ?? node.height ?? 80 })
-    const others = nodesRef.current.filter(node => node.id !== move.id && !node.hidden).map(node => toRect(node))
-    const zoom = Math.max(0.2, getZoom())
-    const { dx, dy, guides } = computeAlignment(toRect(current, move.position), others, ALIGN_THRESHOLD_PX / zoom)
-    setAlignGuides(guides)
-    if (dx === 0 && dy === 0) { onNodesChange(changes); return }
-    onNodesChange(changes.map(change => change === move ? { ...move, position: { x: move.position!.x + dx, y: move.position!.y + dy } } : change))
-  }, [onNodesChange, getZoom])
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }, committed: boolean) => {
     setNodes(current => current.map(node => node.id === nodeId ? { ...node, position } : node))
@@ -1024,35 +818,12 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
       useAppStore.setState({ workflowDefinition: { ...current, nodes: updatedNodes }, isDirty: true })
     }
   }, [setNodes])
-  const applyRemoteSave = useCallback((version: number) => {
-    const state = useAppStore.getState()
-    if (state.workflowBaseVersion !== null && version <= state.workflowBaseVersion) return
-    if (!state.selectedWorkflowId) return
-    if (state.isDirty) {
-      toast.info('A teammate saved this workflow', {
-        description: 'You have unsaved changes. When you save, you will be asked which version to keep.',
-      })
-      return
-    }
-    void state.fetchWorkflowDefinition(state.selectedWorkflowId).then(() => {
-      toast.info('A teammate saved this workflow — your canvas is now up to date')
-    })
-  }, [])
-  const { broadcastWorkflowNodePosition, broadcastWorkflowSaved } = useCanvasSocket({
-    room: selectedWorkflowId,
+  const { broadcastWorkflowNodePosition } = useCanvasSocket({
+    officeId: selectedWorkflowId,
     workflowId: selectedWorkflowId,
+    onDeskUpdate: () => {},
     onWorkflowNodePosition: applyRemoteNodePosition,
-    onWorkflowSaved: applyRemoteSave,
   })
-  // Tell teammates when *our* save succeeds so their canvas can catch up.
-  useEffect(() => {
-    return useAppStore.subscribe((state, previous) => {
-      if (previous.isSaving && !state.isSaving && state.selectedWorkflowId &&
-          state.workflowBaseVersion !== null && state.workflowBaseVersion !== previous.workflowBaseVersion) {
-        broadcastWorkflowSaved(state.selectedWorkflowId, state.workflowBaseVersion)
-      }
-    })
-  }, [broadcastWorkflowSaved])
   const history = useRef(createCanvasHistory())
   const previousDefinition = useRef(workflowDefinition)
   const restoringHistory = useRef(false)
@@ -1122,17 +893,6 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
     restoreDefinition(next)
   }, [restoreDefinition])
 
-  useEffect(() => {
-    const onUndo = () => undo()
-    const onRedo = () => redo()
-    window.addEventListener('laylaflow:canvas-undo', onUndo)
-    window.addEventListener('laylaflow:canvas-redo', onRedo)
-    return () => {
-      window.removeEventListener('laylaflow:canvas-undo', onUndo)
-      window.removeEventListener('laylaflow:canvas-redo', onRedo)
-    }
-  }, [undo, redo])
-
   const copyNodeIds = useCallback((selectedIds: string[]) => {
     if (!selectedIds.length) return
     const definition = useAppStore.getState().workflowDefinition
@@ -1201,33 +961,13 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
   const { addNote, addGroup, addNoteNextTo, addNoteAt } = useAnnotationActions()
   const [snippetsOpen, setSnippetsOpen] = useState(false)
 
-  const layout = useCallback((quiet = false) => {
+  const layout = useCallback(() => {
     const current = useAppStore.getState().workflowDefinition
     const sizes = Object.fromEntries(getNodes().map(node => [node.id, { width: node.measured?.width, height: node.measured?.height }]))
     useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current, sizes))
-    window.requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.05, duration: 250 }))
-    if (!quiet) toast.success('Workflow layout organized')
+    window.requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }))
+    toast.success('Workflow layout organized')
   }, [fitView, getNodes])
-
-  // A whole new workflow (template, import, sketch) asks for Tidy once its cards are on screen, so the layout uses
-  // the real card sizes of the current canvas style. Waits until every step has been measured, for at most ~1s.
-  useEffect(() => {
-    let frame = 0
-    const onTidy = () => {
-      window.cancelAnimationFrame(frame)
-      let tries = 0
-      const attempt = () => {
-        const expected = useAppStore.getState().workflowDefinition.nodes.map(node => node.id)
-        const shown = new Map(getNodes().map(node => [node.id, node]))
-        const ready = expected.every(id => shown.get(id)?.measured?.width)
-        if (ready || ++tries > 60) { if (expected.length) layout(true); return }
-        frame = window.requestAnimationFrame(attempt)
-      }
-      frame = window.requestAnimationFrame(attempt)
-    }
-    window.addEventListener(TIDY_REQUEST_EVENT, onTidy)
-    return () => { window.removeEventListener(TIDY_REQUEST_EVENT, onTidy); window.cancelAnimationFrame(frame) }
-  }, [getNodes, layout])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1246,11 +986,6 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
       else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
       else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
       else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); void pasteSelection() }
-      else if (event.key === '/' && !document.querySelector('[role="dialog"]')) {
-        // "/" opens the step library — but only when nothing else is open or being typed in.
-        event.preventDefault()
-        openAddPicker(false)
-      }
       else if (!mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
         // D turns the selected steps off or on, as in n8n. Steps that can never be disabled are ignored.
         const state = nextDisabledState(getNodes().filter(node => node.selected).map(node => ({ id: node.id, type: String(node.type ?? ''), data: node.data })))
@@ -1262,7 +997,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [undo, redo, copySelection, pasteSelection, getNodes, openAddPicker])
+  }, [undo, redo, copySelection, pasteSelection, getNodes])
 
   // Sync from store → React Flow (when nodes/edges change externally)
   // Keep React Flow's own per-node state (selection, measured size) across
@@ -1275,12 +1010,6 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
   useEffect(() => {
     setEdges(workflowDefinition.edges.map(toFlowEdge))
   }, [workflowDefinition.edges, setEdges])
-
-  // Folded groups hide their member steps from the canvas; the annotations layer draws
-  // bridge lines to the collapsed pill instead. The workflow itself never changes, so a
-  // fold is purely visual — expanding restores the steps exactly.
-  const hiddenNodes = hiddenNodeIds(workflowDefinition)
-  const visibleNodes = hiddenNodes.size > 0 ? nodes.filter(node => !hiddenNodes.has(node.id)) : nodes
 
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -1333,10 +1062,8 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
   // React Flow swallows the pane's own contextmenu because right-drag pans the canvas. So the wrapper listens
   // instead, and a press that moved is a pan, not a request for the menu.
   const rightPress = useRef<{ x: number; y: number } | null>(null)
-  const leftPress = useRef<{ x: number; y: number } | null>(null)
   const onCanvasMouseDownCapture = useCallback((event: React.MouseEvent) => {
     rightPress.current = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
-    leftPress.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
   }, [])
   const onCanvasContextMenu = useCallback((event: React.MouseEvent) => {
     const target = event.target as HTMLElement
@@ -1347,19 +1074,6 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
     if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
     setContextMenu({ kind: 'pane', x: event.clientX, y: event.clientY, canPaste: Boolean(clipboard.current?.nodes.length) })
   }, [])
-
-  // Double-click on the empty pane opens the same "add a step" picker as the right-click
-  // menu, and the step lands where the person double-clicked. Node double-click keeps its
-  // inline editor, and a double-click that dragged the view is navigation, not a request to add.
-  const onCanvasDoubleClick = useCallback((event: React.MouseEvent) => {
-    const target = event.target as HTMLElement
-    if (!target.classList?.contains('react-flow__pane')) return
-    const pressed = leftPress.current
-    leftPress.current = null
-    if (!pressed || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
-    addAfterRef.current = { at: screenToFlowPosition({ x: event.clientX, y: event.clientY }) }
-    openAddPicker(false)
-  }, [screenToFlowPosition, openAddPicker])
 
   // The property panel edits one node. Follow React Flow's real selection so
   // box-select and Ctrl/Cmd-click (which never fire onNodeClick for every node)
@@ -1395,39 +1109,19 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
   )
 
   // Let go of a connection on empty canvas: offer the same "pick the next step" menu as the "+" on a port, placed where it was dropped.
-  // Moving the end of an existing connector also ends a connection drag: letting that end go on empty canvas
-  // removes the connection, while a drop on a step keeps it (a valid drop re-attaches, a refused move stays).
+  // Moving the end of an existing connector also ends a connection drag, which must not open the menu.
   const reconnectingRef = useRef(false)
-  const pulledEdgeRef = useRef<string | null>(null)
   const onConnectEnd = useCallback<OnConnectEnd>((event, state) => {
-    if (reconnectingRef.current) {
-      // Pull-off-to-remove: the end landed on nothing (no node, no valid target) and
-      // not on a step body or a port — the connector is let go, so remove it. A drop
-      // on a step keeps it: a valid drop re-attaches via onReconnect, a refused move
-      // leaves the line where it was.
-      const landedOnNothing = !(state?.toNode || state?.isValid)
-      const droppedOnStepOrPort = (event.target as Element | null)?.closest?.('.react-flow__node, .react-flow__handle')
-      if (landedOnNothing && !droppedOnStepOrPort) {
-        const pulledEdgeId = pulledEdgeRef.current
-        if (pulledEdgeId) {
-          useAppStore.getState().removeEdge(pulledEdgeId)
-          toast.success('Connection removed', { action: { label: 'Undo', onClick: undo } })
-        }
-      }
-      return
-    }
+    if (reconnectingRef.current) return
     if (!offersNextStepOnDrop(state) || !state.fromNode || !state.fromHandle?.id) return
     // Dropped on the body of a step (not on a port): not an empty-canvas drop, so no menu.
     if ((event.target as Element | null)?.closest?.('.react-flow__node')) return
     const point = 'changedTouches' in event ? event.changedTouches[0] : event
     addAfterRef.current = { nodeId: state.fromNode.id, handleId: state.fromHandle.id, at: screenToFlowPosition({ x: point.clientX, y: point.clientY - 20 }) }
     openAddPicker(true)
-  }, [screenToFlowPosition, openAddPicker, undo])
+  }, [screenToFlowPosition, openAddPicker])
 
-  const onReconnectStart = useCallback((_event: React.MouseEvent<Element, MouseEvent>, edge: Edge) => {
-    reconnectingRef.current = true
-    pulledEdgeRef.current = edge.id
-  }, [])
+  const onReconnectStart = useCallback(() => { reconnectingRef.current = true }, [])
   // The connection-end event can arrive just after this one, so the flag is cleared on the next turn.
   const onReconnectEnd = useCallback(() => { setTimeout(() => { reconnectingRef.current = false }, 0) }, [])
 
@@ -1465,7 +1159,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
         broadcastWorkflowNodePosition(
           selectedWorkflowId,
           candidate.id,
-          candidate.id === node.id ? (nodesRef.current.find(n => n.id === node.id)?.position ?? node.position) : candidate.position,
+          candidate.id === node.id ? node.position : candidate.position,
           false,
         )
       }
@@ -1477,8 +1171,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
     (_, node) => {
       const moving = nodes.filter(candidate => candidate.selected || candidate.id === node.id)
       const positions = new Map(moving.map(candidate => [candidate.id, candidate.position]))
-      // The position after live alignment lives in our node state, not in the drag event.
-      positions.set(node.id, nodesRef.current.find(n => n.id === node.id)?.position ?? node.position)
+      positions.set(node.id, node.position)
       const store = useAppStore.getState()
       const updatedNodes = store.workflowDefinition.nodes.map(current => {
         const position = positions.get(current.id)
@@ -1605,11 +1298,11 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
       { id: 'ed-redo', label: 'Redo', group: 'Edit', shortcut: '⌘⇧Z', perform: redo },
       { id: 'ed-copy', label: 'Copy selection', group: 'Edit', shortcut: '⌘C', perform: copySelection },
       { id: 'ed-paste', label: 'Paste', group: 'Edit', shortcut: '⌘V', perform: () => { void pasteSelection() } },
-      { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: () => layout() },
+      { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: layout },
       { id: 'ed-snippets', label: 'Snippets: save selection or insert', group: 'Edit', perform: () => setSnippetsOpen(true) },
       { id: 'ed-note', label: 'Add sticky note', group: 'Edit', perform: addNote },
       { id: 'ed-group', label: 'Group selected steps in a frame', group: 'Edit', perform: addGroup },
-      { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { viewMovedByUser.current = false; void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.05, duration: 250 }) } },
+      { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) } },
     ]
 
     const viewCommands: PaletteCommand[] = [
@@ -1672,75 +1365,22 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
 
 
   return (
-    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu} onDoubleClick={onCanvasDoubleClick}>
-      <aside className="lf-tool-dock absolute left-3 top-[72px] z-30 flex max-h-[calc(100%-96px)]" aria-label="Workflow tool palette">
-        <nav className="lf-category-rail flex w-[54px] shrink-0 flex-col items-center gap-1 rounded-l-lg border border-r-0 border-[#202A39] bg-[#0B0F16]/95 p-1.5">
-          {[
-            { label: 'Triggers', icon: Zap, colour: '#F59E0B', type: 'trigger' },
-            { label: 'AI Agents', icon: Bot, colour: '#8B5CF6', type: 'ai_agent' },
-            { label: 'Logic', icon: GitCompare, colour: '#06B6D4', type: 'condition' },
-            { label: 'Databases', icon: Database, colour: '#06B6D4', type: 'data_store' },
-            { label: 'Actions', icon: Play, colour: '#10B981', type: 'action' },
-            { label: 'Integrations', icon: Plug, colour: '#10B981', type: 'integration_action' },
-          ].map(item => {
-            const Icon = item.icon
-            return <button key={item.label} type="button" title={item.label} aria-label={item.label}
-              onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
-              className="lf-rail-button flex w-full flex-col items-center gap-1 rounded-md px-1 py-2 font-mono text-[7px] tracking-[.04em] text-[#8291A6] hover:bg-[#182232] hover:text-white">
-              <Icon className="h-[17px] w-[17px]" style={{ color: item.colour }} />
-              <span>{item.label}</span>
-            </button>
-          })}
-        </nav>
-        <div className="lf-palette-panel min-w-[112px] overflow-y-auto rounded-r-lg border border-[#202A39] bg-[#0D1017]/95 p-2 shadow-[0_14px_35px_rgba(0,0,0,.38)]">
-          <div className="mb-2 border-b border-[#202A39] pb-2 font-mono text-[8px] font-semibold tracking-[.16em] text-[#7F8DA2]">TOOL PALETTE</div>
-          {[
-            { label: 'SCRAPER', type: 'http_request', icon: Globe, colour: '#F59E0B' },
-            { label: 'WEBHOOK', type: 'webhook_trigger', icon: Webhook, colour: '#F59E0B' },
-            { label: 'AI SCORER', type: 'ai_agent', icon: Brain, colour: '#8B5CF6' },
-            { label: 'APPROVAL GATE', type: 'human_approval', icon: ShieldCheck, colour: '#F59E0B' },
-            { label: 'ROUTER', type: 'router', icon: GitCompare, colour: '#06B6D4' },
-            { label: 'CRM', type: 'data_store', icon: Database, colour: '#10B981' },
-            { label: 'NOTIFY', type: 'slack_message', icon: Send, colour: '#10B981' },
-          ].map(item => {
-            const Icon = item.icon
-            return <button key={item.label} type="button" draggable
-              onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
-              onDragStart={event => { event.dataTransfer.setData('application/reactflow', JSON.stringify({ type: item.type })); event.dataTransfer.effectAllowed = 'move' }}
-              className="lf-palette-tool mb-1.5 flex min-h-[43px] w-full items-center gap-2 rounded-md border border-[#293548] bg-[#111925] px-2 text-left hover:border-[#536780] hover:bg-[#182232]">
-              <Icon className="h-4 w-4 shrink-0" style={{ color: item.colour }} />
-              <span className="font-mono text-[8px] font-semibold tracking-[.08em] text-[#C5D0DF]">{item.label}</span>
-            </button>
-          })}
-        </div>
-      </aside>
-      {/* Bottom-left, beside the zoom boxes: what one run costs and the story of the most recent run. */}
-      <div className="pointer-events-none absolute bottom-4 left-[276px] z-20 hidden items-center gap-2 md:flex [&>*]:pointer-events-auto">
-          <CostEstimateWidget />
-          <LastRunStory />
-      </div>
-      {/* Canvas toolbar: one slim white bar of icon buttons, each named on hover. */}
-      <div data-testid="canvas-toolbar" role="toolbar" aria-label="Canvas tools" className="absolute top-4 left-4 z-20 flex max-w-[calc(100%-2rem)] items-center gap-0.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)]">
-        <button type="button" data-testid="library-rail" className="flex h-8 items-center gap-1 rounded-lg bg-violet-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-700" title="Add a step: every step type and app, searchable" aria-label="Add a step" onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}><Plus className="h-4 w-4" />Step</button>
-        <span className="mx-1 h-5 w-px bg-slate-200" />
-        <button type="button" className={cn(TOOL, panEnabled && 'bg-[#172333] text-[#E5ECF5]')} title={panEnabled ? 'Pan mode enabled' : 'Pan mode disabled'} aria-pressed={panEnabled} onClick={() => setPanEnabled(value => !value)}><Hand className="h-4 w-4" /><span className="sr-only">Pan</span></button>
-        <button type="button" className={cn(TOOL, snapToGridEnabled && 'bg-[#172333] text-[#E5ECF5]')} title={snapToGridEnabled ? 'Snap-to-Grid enabled' : 'Snap-to-Grid disabled'} aria-pressed={snapToGridEnabled} onClick={() => setSnapToGridEnabled(value => !value)}><Magnet className="h-4 w-4" /><span className="sr-only">Snap-to-Grid</span></button>
-        <span className="mx-1 h-5 w-px bg-slate-200" />
-        <button type="button" className={TOOL} title="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="h-4 w-4" /></button>
-        <button type="button" className={TOOL} title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="h-4 w-4" /></button>
-        <span className="mx-1 h-5 w-px bg-slate-200" />
-        <button type="button" className={TOOL} title="Copy the selected steps (Ctrl/Cmd+C)" aria-label="Copy" onClick={copySelection}><Copy className="h-4 w-4" /></button>
-        <button type="button" className={TOOL} title="Paste copied steps (Ctrl/Cmd+V)" aria-label="Paste" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="h-4 w-4" /></button>
-        <span className="mx-1 h-5 w-px bg-slate-200" />
-        <button type="button" className={TOOL} title="Auto-layout: arrange the steps neatly" aria-label="Auto-layout" onClick={() => layout()}><WandSparkles className="h-4 w-4" /></button>
-        <button type="button" className={TOOL} title="Add a sticky note" aria-label="Note" onClick={addNote}><StickyNote className="h-4 w-4" /></button>
-        <button type="button" className={TOOL} title="Group: frame the selected steps, or add an empty group" aria-label="Group" onClick={addGroup}><Group className="h-4 w-4" /></button>
-        <button type="button" className={TOOL} title="Snippets: save the selected steps for reuse, or insert one" aria-label="Snippets" onClick={() => setSnippetsOpen(true)}><Library className="h-4 w-4" /></button>
-        <span className="mx-1 h-5 w-px bg-slate-200" />
-        <button type="button" className={TOOL} title="Search and commands (Ctrl/Cmd+K)" aria-label="Search" onClick={() => setPaletteOpen(true)}><Search className="h-4 w-4" /></button>
-        <span className="mx-1 h-5 w-px bg-slate-200" />
-        <button type="button" className={TOOL} title={selectedWorkflowIdForTools ? 'Sketch: build a workflow from a plain-language description' : 'Select a workflow first'} aria-label="Sketch" disabled={!selectedWorkflowIdForTools} onClick={() => window.dispatchEvent(new Event(TOGGLE_SKETCH_EVENT))}><Sparkles className="h-4 w-4" /></button>
-        <SimulateFailureButton className={TOOL} />
+    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
+      <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Copy selected nodes (Ctrl/Cmd+C)" onClick={copySelection}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Add a sticky note to the canvas" onClick={addNote}><StickyNote className="mr-1 h-3.5 w-3.5" />Note</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Frame the selected steps in a group, or add an empty group" onClick={addGroup}><Group className="mr-1 h-3.5 w-3.5" />Group</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Save the selected steps as a shared snippet, or insert one" onClick={() => setSnippetsOpen(true)}><Library className="mr-1 h-3.5 w-3.5" />Snippets</Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Simple workflow wizard — no canvas needed" onClick={() => setWizardOpen(true)}><WandSparkles className="mr-1 h-3.5 w-3.5" />Simple</Button>
       </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
@@ -1750,12 +1390,12 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
       <BlastRadiusOverlay />
       <SketchLauncher />
       <CoEditingOverlay />
-      <SaveConflictDialog />
       <TypedEdgesOverlay />
       <ReviewToolbar />
       <ReviewOverlay />
       <NextNodeSuggestions />
       <TemplatesLauncher />
+      <CostEstimateWidget />
       <EdgeSchemaPreviewOverlay />
       <OnboardingTourOverlay />
       <DoctorLauncher />
@@ -1777,7 +1417,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
         onPaneAddStep={at => { addAfterRef.current = { at }; openAddPicker(false) }}
         onPaneAddNote={addNoteAt}
         onPanePaste={() => { void pasteSelection() }}
-        onPaneFitView={() => { viewMovedByUser.current = false; void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.05, duration: 250 }) }}
+        onPaneFitView={() => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) }}
         toFlowPosition={point => screenToFlowPosition(point)}
         onToggleDisabled={(nodeId, disabled) => {
           useAppStore.getState().updateNodeData(nodeId, { disabled })
@@ -1826,18 +1466,16 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
           </button>
         </div>
       )}
-      {/* Once there is something on the canvas, the rail is the quiet, always-visible door to the step library. */}
       <ReactFlow
-        nodes={visibleNodes}
+        nodes={nodes}
         edges={edges}
-        onNodesChange={handleNodesChange}
+        onNodesChange={onNodesChange}
         onEdgesChange={handleEdgesChange}
-        selectionOnDrag={false}
+        selectionOnDrag={!touchDevice}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode={['Control', 'Meta']}
         selectionKeyCode="Shift"
-        // Dragging the empty background with any mouse button moves the whole workflow; hold Shift and drag to box-select steps.
-        panOnDrag={panEnabled}
+        panOnDrag={touchDevice ? true : [1, 2]}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
@@ -1861,23 +1499,47 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
         nodeTypes={nodeTypes}
         deleteKeyCode={['Backspace', 'Delete']}
         fitView
-        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: 0.05 }}
-        minZoom={0.05}
-        onMoveStart={event => { if (event) viewMovedByUser.current = true }}
+        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: touchDevice ? 0.55 : 0.3 }}
+        minZoom={0.15}
         maxZoom={2}
-        snapToGrid={snapToGridEnabled}
-        snapGrid={[12, 12]}
+        snapToGrid
+        snapGrid={[16, 16]}
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-[#07090D] text-[#DCE5F2]"
+        className="bg-white"
       >
-        {grid && <Background variant={BackgroundVariant.Dots} gap={12} size={0.8} color="#161B26" />}
-        <CanvasTelemetry />
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1}
+          color="#e2e8f0"
+        />
         <AnnotationsLayer />
-        <AlignmentGuides guides={alignGuides} />
-        <ZoomBar grid={grid} onGridChange={setGrid} minZoom={0.05} maxZoom={2} />
-        {!touchDevice && <CanvasMiniMap />}
+        <Controls
+          showInteractive={false}
+          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300"
+        />
+        {!touchDevice && <MiniMap
+          nodeStrokeWidth={2}
+          nodeColor={(node) => {
+            switch (node.type) {
+              case 'trigger': return '#10b981'
+              case 'action': return '#3b82f6'
+              case 'condition': return '#f59e0b'
+              case 'ai_agent': return '#8b5cf6'
+              case 'transform':
+              case 'code':
+              case 'delay': return '#ec4899'
+              case 'loop':
+              case 'wait':
+              case 'merge': return '#f59e0b'
+              default: return '#94a3b8'
+            }
+          }}
+          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm"
+          maskColor="rgba(255,255,255,0.7)"
+        />}
       </ReactFlow>
     </div>
   )
@@ -1893,13 +1555,9 @@ export default function CanvasEditor() {
 
 function CanvasEditorInner() {
   const isMobile = useIsMobile()
-  const [panEnabled, setPanEnabled] = useState(true)
-  const [snapToGridEnabled, setSnapToGridEnabled] = useState(true)
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
-  // The settings panel opens when a step is selected and closes when the selection is cleared, so the canvas has
-  // the full width the rest of the time.
-  const rightOpen = !!selectedNodeId
+  const [rightOpen, setRightOpen] = useState(true)
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
   const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
   const hasUnsavedChanges = useAppStore(s => s.isDirty)
@@ -1916,19 +1574,19 @@ function CanvasEditorInner() {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-[#07090D] text-[#DCE5F2]">
+    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white">
       {/* Top bar */}
-      <TopBar isMobile={isMobile} panEnabled={panEnabled} setPanEnabled={setPanEnabled} snapToGridEnabled={snapToGridEnabled} setSnapToGridEnabled={setSnapToGridEnabled} />
+      <TopBar isMobile={isMobile} />
 
       {isMobile ? (
         <div className="relative flex-1 overflow-hidden">
-          <CanvasArea panEnabled={panEnabled} setPanEnabled={setPanEnabled} snapToGridEnabled={snapToGridEnabled} setSnapToGridEnabled={setSnapToGridEnabled} />
+          <CanvasArea />
 
           {/* Properties: slide-up sheet that only exists while a node is selected. */}
           <Sheet open={!!selectedNodeId} onOpenChange={open => { if (!open) setSelectedNode(null) }}>
             <SheetContent side="bottom" className="h-[70vh] gap-0 rounded-t-2xl p-0">
               <SheetHeader className="sr-only"><SheetTitle>Node properties</SheetTitle></SheetHeader>
-              <WorkspaceErrorBoundary workspaceName="Node Inspector" resetKey={selectedNodeId}><PropertyPanel className="h-full" /></WorkspaceErrorBoundary>
+              <PropertyPanel className="h-full" />
             </SheetContent>
           </Sheet>
         </div>
@@ -1937,17 +1595,17 @@ function CanvasEditorInner() {
       <div className="flex-1 flex flex-col overflow-hidden relative">
         <ResizablePanelGroup direction="horizontal" className="flex-1">
           {/* Center column: Canvas + Bottom panel */}
-          <ResizablePanel defaultSize={rightOpen ? 74 : 100} minSize={40}>
+          <ResizablePanel defaultSize={75} minSize={40}>
             <ResizablePanelGroup direction="vertical">
               {/* Canvas */}
               <ResizablePanel defaultSize={bottomOpen ? 72 : 100} minSize={30}>
-                <CanvasArea panEnabled={panEnabled} setPanEnabled={setPanEnabled} snapToGridEnabled={snapToGridEnabled} setSnapToGridEnabled={setSnapToGridEnabled} />
+                <CanvasArea />
               </ResizablePanel>
 
               {/* Bottom panel */}
               {bottomOpen && (
                 <>
-                  <ResizableHandle className="!bg-[#1E2533]" />
+                  <ResizableHandle className="!bg-slate-200" />
                   <ResizablePanel
                     defaultSize={28}
                     minSize={15}
@@ -1972,15 +1630,14 @@ function CanvasEditorInner() {
           {/* Right sidebar - Property Panel */}
           {rightOpen && (
             <>
-              <ResizableHandle withHandle className="!bg-[#1E2533]" />
+              <ResizableHandle withHandle />
               <ResizablePanel
-                defaultSize={26}
+                defaultSize={22}
                 minSize={18}
-                maxSize={36}
-                className="border-l border-[#1E2533] bg-[#0D1017]"
-                data-testid="property-panel-column"
+                maxSize={30}
+                className="bg-white border-l border-slate-200"
               >
-                <WorkspaceErrorBoundary workspaceName="Node Inspector" resetKey={selectedNodeId}><PropertyPanel className="h-full" /></WorkspaceErrorBoundary>
+                <PropertyPanel className="h-full" />
               </ResizablePanel>
             </>
           )}
@@ -1989,7 +1646,7 @@ function CanvasEditorInner() {
         {/* Bottom panel toggle */}
         <button
           onClick={toggleBottom}
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-3 py-1 bg-white border border-slate-200 border-b-0 rounded-t-lg text-[11px] font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors shadow-sm"
+          className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-3 py-1 bg-white border border-slate-200 border-b-0 rounded-t-md text-[10px] text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
           style={{ bottom: bottomOpen ? undefined : 0 }}
         >
           {bottomOpen ? (
@@ -1999,6 +1656,14 @@ function CanvasEditorInner() {
           )}
         </button>
 
+        {/* Right panel toggle (floating) */}
+        <button
+          onClick={() => setRightOpen(!rightOpen)}
+          className="fixed right-3 top-1/2 -translate-y-1/2 z-10 w-6 h-12 bg-white border border-slate-200 rounded-l-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors shadow-sm"
+          style={{ display: rightOpen ? 'none' : 'flex' }}
+        >
+          <PanelRightOpen className="w-3.5 h-3.5" />
+        </button>
       </div>
       )}
     </div>
