@@ -241,7 +241,13 @@ export async function createOfficeAgentRole(params: {
   if (error) {
     logger.error({ error, orgId: params.orgId, name: data.name }, 'Failed to create office agent role')
     if (error.code === '23503' || error.code === '23514') {
-      throw new OfficeAgentRoleError('INVALID_HIERARCHY', 'Choose an active department and an active manager in this organization. Reporting lines cannot contain cycles.')
+      const hasActiveReports = String(error.message || '').includes('OFFICE_ROLE_HAS_ACTIVE_REPORTS')
+      throw new OfficeAgentRoleError(
+        hasActiveReports ? 'ROLE_HAS_REPORTS' : 'INVALID_HIERARCHY',
+        hasActiveReports
+          ? 'Reassign or disable active direct reports before disabling this manager.'
+          : 'Choose an active department and an active manager in this organization. Reporting lines cannot contain cycles.',
+      )
     }
     return null
   }
@@ -284,7 +290,13 @@ export async function updateOfficeAgentRole(params: {
   if (error) {
     logger.error({ error, id: params.id, orgId: params.orgId }, 'Failed to update office agent role')
     if (error.code === '23503' || error.code === '23514') {
-      throw new OfficeAgentRoleError('INVALID_HIERARCHY', 'Choose an active department and an active manager in this organization. Reporting lines cannot contain cycles.')
+      const hasActiveReports = String(error.message || '').includes('OFFICE_ROLE_HAS_ACTIVE_REPORTS')
+      throw new OfficeAgentRoleError(
+        hasActiveReports ? 'ROLE_HAS_REPORTS' : 'INVALID_HIERARCHY',
+        hasActiveReports
+          ? 'Reassign or disable active direct reports before disabling this manager.'
+          : 'Choose an active department and an active manager in this organization. Reporting lines cannot contain cycles.',
+      )
     }
     return null
   }

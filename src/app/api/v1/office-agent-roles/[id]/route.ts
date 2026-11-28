@@ -36,7 +36,10 @@ const handlers = createHandlers({
     let role: Awaited<ReturnType<typeof updateOfficeAgentRole>>
     try { role = await updateOfficeAgentRole({ id: params.id, orgId: ctx.orgId, input: parsed.data }) }
     catch (error) {
-      if (error instanceof OfficeAgentRoleError) return badRequest(error.message)
+      if (error instanceof OfficeAgentRoleError) {
+        if (error.code === 'ROLE_HAS_REPORTS') return NextResponse.json({ success: false, error: error.message }, { status: 409 })
+        return badRequest(error.message)
+      }
       throw error
     }
     if (!role) return serverError('Failed to update agent role')

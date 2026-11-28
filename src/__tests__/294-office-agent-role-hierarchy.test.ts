@@ -37,6 +37,7 @@ describe('Virtual Office AI employee reporting hierarchy', () => {
     expect(service).toContain('{{manager_name}}')
     expect(service).toContain("error.code === '23503' || error.code === '23514'")
     expect(service).toContain('ROLE_HAS_REPORTS')
+    expect(service).toContain('OFFICE_ROLE_HAS_ACTIVE_REPORTS')
   })
 
   it('returns a client validation error for invalid reporting relationships', () => {
@@ -48,6 +49,7 @@ describe('Virtual Office AI employee reporting hierarchy', () => {
     expect(updateRoute).toContain('return badRequest(error.message)')
     expect(updateRoute).toContain('error instanceof OfficeAgentRoleError')
     expect(updateRoute).toContain('status: 409')
+    expect(updateRoute).toContain("error.code === 'ROLE_HAS_REPORTS'")
   })
 
   it('exposes department and manager selectors and displays the reporting line in the real employee workspace', () => {
