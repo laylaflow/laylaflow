@@ -5,7 +5,7 @@
  */
 export const WRITE_PREFIXES: readonly string[] = [
   'create_', 'update_', 'delete_', 'send_', 'post_', 'add_',
-  'complete_', 'upload_', 'publish_', 'reply_', 'like_', 'unlike_', 'charge_', 'refund_', 'pay_', 'transfer_',
+  'complete_', 'upload_', 'publish', 'publish_', 'reply_', 'like_', 'unlike_', 'charge_', 'refund_', 'pay_', 'transfer_',
 ] as const
 
 export function isWriteOperationKey(operationKey: string): boolean {
