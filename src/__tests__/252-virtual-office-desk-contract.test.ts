@@ -24,8 +24,10 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).toContain("api.patch(`/api/v1/virtual-office/desks/${encodeURIComponent(desk.id)}`")
     expect(source).toContain('expectedRevision: desk.revision')
     expect(source).toContain('assignedWorkflowId: workflowId')
-    expect(source).toContain('office-human-inspector')
-    expect(source).toContain('office-agent-inspector')
+    // One workstation inspector serves both human and AI desks.
+    expect(source).toContain('OfficeWorkstationInspector')
+    expect(source).toContain('selectedHumanDesk')
+    expect(source).toContain('selectedAgentDesk')
   })
 
   it('clears inspector selections when a workstation disappears from the refreshed office', () => {
@@ -62,7 +64,7 @@ describe('Virtual Office interactive desk contract', () => {
     const source = readSource('src/components/virtual-office/virtual-office-page.tsx')
     expect(source).toContain('node.leaseExpiresAt ? new Date(node.leaseExpiresAt).toLocaleTimeString()')
     expect(source).toContain("node.state === 'provider_outcome_unknown'")
-    expect(source).toContain('fenced from automatic replay to avoid duplicate side effects')
+    expect(source).toContain('automatic replay is blocked to avoid duplicate side effects')
   })
 
   it('cancels only through the existing durable orchestration cancellation endpoint', () => {
@@ -77,8 +79,8 @@ describe('Virtual Office interactive desk contract', () => {
     expect(source).not.toContain("import { OfficeWorkflowBridge }")
     expect(source).not.toContain("navigate('canvas')")
     expect(source).not.toContain('Open workflow canvas')
-    expect(source).toContain('Office workspace')
-    expect(source).toContain('Virtual Office nodes, triggers, webhooks and HTTP actions independently')
+    expect(source).toContain('OfficeWorkspaceSidebar')
+    expect(readSource('src/components/virtual-office/office-workspaces.tsx')).toContain('Office Workspace')
   })
 
   it('does not render the legacy workflow bridge inside the office floor', () => {
@@ -201,7 +203,7 @@ describe('Virtual Office interactive desk contract', () => {
     const route = readSource('src/app/api/v1/virtual-office/runs/[runId]/retry/route.ts')
     expect(route).toContain("run.status !== 'failed'")
     expect(route).toContain('SAFE_RETRY_NODE_TYPES')
-    expect(route).toContain('outcome unknown')
+    expect(route).toContain('Unknown provider outcomes must be reconciled, not replayed')
     expect(route).toContain("eq('status', 'failed')")
     expect(route).toContain("requeue('virtual-office-executions'")
     const studio = readSource('src/components/virtual-office/office-workflow-studio.tsx')
@@ -287,7 +289,8 @@ describe('Virtual Office interactive desk contract', () => {
     expect(webhookIngress).toContain('namespacedKey')
     expect(runtime).toContain("row.trigger_type === 'schedule' && triggerNodeId === node.id")
     expect(runtime).toContain("row.trigger_type === 'webhook' && triggerNodeId === node.id")
-    expect(runtime).toContain("row.trigger_type === 'event' && String(node.config.eventName")
+    expect(runtime).toContain("row.trigger_type === 'event'")
+    expect(runtime).toContain("String(node.config.eventName || '').trim() === String(row.trigger_data.eventName || '').trim()")
     expect(manualRun).toContain("node.type === 'manual_trigger'")
     expect(studio).toContain('office-webhook-trigger-node')
     expect(studio).toContain('office-event-trigger-node')
