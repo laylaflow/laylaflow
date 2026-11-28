@@ -16,7 +16,7 @@ import { OfficeActivityFeed } from './office-activity-feed'
 import { HireAgentButton } from './hire-agent-button'
 import { OfficeFloorPlan } from './office-floor-plan'
 import { OfficeKpiStrip } from './office-kpi-strip'
-import type { FlowNumbers } from '@/lib/office-floor-plan'
+import { liveActivity, type FlowNumbers, type LiveRun } from '@/lib/office-floor-plan'
 import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workflow-studio'
 import { OfficeWorkstationInspector } from './office-workstation-inspector'
 import {
@@ -106,13 +106,15 @@ export default function VirtualOfficePage() {
   const [approvalsRefresh, setApprovalsRefresh] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [floorView, setFloorView] = useState<'office' | 'arrange'>('office')
-  const [flowNumbers, setFlowNumbers] = useState<FlowNumbers | null>(null)
+  const [, setFlowNumbers] = useState<FlowNumbers | null>(null)
+  const [liveRuns, setLiveRuns] = useState<LiveRun[]>([])
   const [showDepartments, setShowDepartments] = useState(false)
   const [selectedAgentDeskId, setSelectedAgentDeskId] = useState<string | null>(null)
   const selectedAgentDesk = selectedAgentDeskId ? agentDesks.find(desk => desk.id === selectedAgentDeskId) ?? null : null
   const [selectedHumanDeskId, setSelectedHumanDeskId] = useState<string | null>(null)
   const selectedHumanDesk = selectedHumanDeskId ? desks.find(desk => desk.id === selectedHumanDeskId) ?? null : null
   const selectedOfficeWorkflow = selectedOfficeWorkflowId ? officeWorkflows.find(item => item.id === selectedOfficeWorkflowId) ?? null : null
+  const floorActivity = useMemo(() => liveActivity(liveRuns, officeWorkflows, desks), [liveRuns, officeWorkflows, desks])
   const floorDesks = useMemo(() => departmentFilterId ? desks.filter(desk => desk.departmentId === departmentFilterId) : desks, [desks, departmentFilterId])
   const floorAgentDesks = useMemo(() => departmentFilterId ? agentDesks.filter(desk => desk.departmentId === departmentFilterId) : agentDesks, [agentDesks, departmentFilterId])
 
@@ -478,7 +480,7 @@ export default function VirtualOfficePage() {
           {activeArea === 'floor' && <>
 
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
-        <OfficeKpiStrip activeAgents={agentDesks.filter(desk => desk.status === 'active').length} onStats={setFlowNumbers} />
+        <OfficeKpiStrip activeAgents={agentDesks.filter(desk => desk.status === 'active').length} onStats={setFlowNumbers} onRuns={setLiveRuns} />
         <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by department">
           <button type="button" onClick={() => setDepartmentFilterId(null)} aria-pressed={departmentFilterId === null} className={departmentFilterId === null ? 'rounded-full bg-violet-500 px-3 py-1 text-[10px] font-medium text-white' : 'rounded-full border border-white/10 px-3 py-1 text-[10px] text-slate-400'}>All departments</button>
           {officeDepartments.filter(department => department.status === 'active').map(department => <button key={department.id} type="button" onClick={() => setDepartmentFilterId(department.id)} aria-pressed={departmentFilterId === department.id} className={departmentFilterId === department.id ? 'rounded-full px-3 py-1 text-[10px] font-medium text-slate-950' : 'rounded-full border border-white/10 px-3 py-1 text-[10px] text-slate-300'} style={departmentFilterId === department.id ? { background: department.color } : undefined}>{department.name}</button>)}
@@ -509,7 +511,7 @@ export default function VirtualOfficePage() {
         </div>
         {loading ? <div className="flex min-h-72 items-center justify-center text-slate-400"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading…</div> :
           floorView === 'office' ? <div className={(selectedAgentDesk || selectedHumanDesk) ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]' : 'block'}>
-            <OfficeFloorPlan desks={floorDesks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={floorAgentDesks} departments={officeDepartments} stats={flowNumbers} onOpenStation={station => setActiveArea(station === 'approvals' ? 'activity' : station)} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
+            <OfficeFloorPlan desks={floorDesks.map(desk => ({ ...desk, presence: presenceByUser.get(desk.userId)?.status || (desk.userId === user?.id ? status : 'offline') }))} agentDesks={floorAgentDesks} departments={officeDepartments} activity={floorActivity} onOpenStation={station => setActiveArea(station === 'approvals' ? 'activity' : station)} selectedDeskId={selectedHumanDeskId ?? selectedAgentDeskId} onSelectHuman={desk => { setSelectedAgentDeskId(null); setSelectedHumanDeskId(desk.id) }} onSelectAgent={desk => { setSelectedHumanDeskId(null); setSelectedAgentDeskId(desk.id) }} />
             {selectedHumanDesk && <OfficeWorkstationInspector
               workstationId={selectedHumanDesk.id}
               eyebrow="Team workstation"

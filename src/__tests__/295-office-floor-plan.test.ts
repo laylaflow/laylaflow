@@ -89,3 +89,52 @@ describe('floor width', () => {
     expect(floorColumns([{ id: 'a', positionX: 11, positionY: 0 }])).toBe(12)
   })
 })
+
+describe('live activity on the floor', () => {
+  const workflows = [{ id: 'w1', name: 'Onboarding', definition: { nodes: [
+    { id: 'n1', type: 'webhook_trigger', label: 'Hook', config: {} },
+    { id: 'n2', type: 'assignment', label: 'Review contract', config: { assignedToUserId: 'u2' } },
+    { id: 'n3', type: 'approval', label: 'Sign off', config: {} },
+    { id: 'n4', type: 'http_request', label: 'Call CRM', config: {} },
+    { id: 'n5', type: 'transform', label: 'Shape', config: {} },
+  ] } }]
+  const desks = [{ id: 'd1', userId: 'u1' }, { id: 'd2', userId: 'u2' }]
+
+  test('a person step lands on that person desk and outside steps land at stations', async () => {
+    const { liveActivity } = await import('@/lib/office-floor-plan')
+    const result = liveActivity([
+      { id: 'r1', workflow_id: 'w1', status: 'running', current_node_id: 'n2' },
+      { id: 'r2', workflow_id: 'w1', status: 'waiting_approval', current_node_id: 'n3' },
+      { id: 'r3', workflow_id: 'w1', status: 'running', current_node_id: 'n4' },
+      { id: 'r4', workflow_id: 'w1', status: 'queued', current_node_id: 'n1' },
+    ], workflows, desks)
+    expect(result.byDesk.get('d2')).toEqual([{ runId: 'r1', workflow: 'Onboarding', step: 'Review contract' }])
+    expect(result.byDesk.has('d1')).toBe(false)
+    expect(result.byStation).toEqual({ triggers: 1, approvals: 1, integrations: 1, studio: 0 })
+  })
+
+  test('finished runs, unknown steps and unseated assignees are ignored', async () => {
+    const { liveActivity } = await import('@/lib/office-floor-plan')
+    const result = liveActivity([
+      { id: 'r1', workflow_id: 'w1', status: 'completed', current_node_id: 'n2' },
+      { id: 'r2', workflow_id: 'w1', status: 'running', current_node_id: 'gone' },
+      { id: 'r3', workflow_id: 'missing', status: 'running', current_node_id: 'n2' },
+      { id: 'r4', workflow_id: 'w1', status: 'running', current_node_id: 'n5' },
+      { id: 'r5', workflow_id: 'w1', status: 'running', current_node_id: null },
+    ], workflows, [{ id: 'd1', userId: 'u1' }])
+    expect(result.byDesk.size).toBe(0)
+    expect(result.byStation).toEqual({ triggers: 0, approvals: 0, integrations: 0, studio: 0 })
+  })
+})
+
+describe('floor wiring', () => {
+  test('the page feeds live runs and workflows into the floor', async () => {
+    const { readFileSync } = await import('node:fs')
+    const page = readFileSync('src/components/virtual-office/virtual-office-page.tsx', 'utf8')
+    const floor = readFileSync('src/components/virtual-office/office-floor-plan.tsx', 'utf8')
+    expect(page).toContain('liveActivity(liveRuns, officeWorkflows, desks)')
+    expect(page).toContain('activity={floorActivity}')
+    expect(floor).toContain('activity?.byDesk.get(desk.id)')
+    expect(floor).toContain('activity.byStation')
+  })
+})

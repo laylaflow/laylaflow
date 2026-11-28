@@ -2,32 +2,34 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api-client'
-import { summarizeRuns, type FlowNumbers, type RunSummary } from '@/lib/office-floor-plan'
+import { summarizeRuns, type FlowNumbers, type LiveRun, type RunSummary } from '@/lib/office-floor-plan'
 
 const POLL_MS = 20_000
 
 interface Props {
   activeAgents: number
   onStats?: (numbers: FlowNumbers | null) => void
+  onRuns?: (runs: LiveRun[]) => void
 }
 
-export function OfficeKpiStrip({ activeAgents, onStats }: Props) {
+export function OfficeKpiStrip({ activeAgents, onStats, onRuns }: Props) {
   const [numbers, setNumbers] = useState<FlowNumbers | null>(null)
   const [failed, setFailed] = useState(false)
 
   const load = useCallback(async () => {
     try {
-      const result = await api.get<{ items: RunSummary[] }>('/api/v1/virtual-office/runs?limit=100')
+      const result = await api.get<{ items: Array<RunSummary & LiveRun> }>('/api/v1/virtual-office/runs?limit=100')
       if (!result.success || !result.data) throw new Error('runs unavailable')
       const next = summarizeRuns(result.data.items, new Date())
       setNumbers(next)
       setFailed(false)
       onStats?.(next)
+      onRuns?.(result.data.items)
     } catch {
       setFailed(true)
       onStats?.(null)
     }
-  }, [onStats])
+  }, [onStats, onRuns])
 
   useEffect(() => {
     void load()

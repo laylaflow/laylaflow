@@ -145,3 +145,47 @@ export function summarizeRuns(runs: RunSummary[], now: Date): FlowNumbers {
   }
   return result
 }
+
+export type StationId = 'triggers' | 'approvals' | 'integrations' | 'studio'
+
+export interface LiveRun { id: string; workflow_id: string; status: string; current_node_id: string | null }
+export interface LiveWorkflow { id: string; name: string; definition: { nodes: Array<{ id: string; type: string; label: string; config: Record<string, unknown> }> } }
+export interface LiveDesk { id: string; userId: string }
+
+export interface DeskWork { runId: string; workflow: string; step: string }
+export interface LiveActivity { byDesk: Map<string, DeskWork[]>; byStation: Record<StationId, number> }
+
+const STATION_FOR_NODE: Record<string, StationId> = {
+  manual_trigger: 'triggers', schedule_trigger: 'triggers', webhook_trigger: 'triggers', event_trigger: 'triggers',
+  approval: 'approvals',
+  http_request: 'integrations', email: 'integrations', external_api_response: 'integrations',
+}
+
+/**
+ * Where is work happening right now? A live run sits on one step. A step that hands work to a
+ * person shows up on that person's desk; a step that talks to the outside shows up at its station.
+ * Runs whose step or workflow cannot be found are skipped rather than guessed.
+ */
+export function liveActivity(runs: LiveRun[], workflows: LiveWorkflow[], desks: LiveDesk[]): LiveActivity {
+  const workflowById = new Map(workflows.map(workflow => [workflow.id, workflow]))
+  const deskByUser = new Map(desks.filter(desk => desk.userId).map(desk => [desk.userId, desk.id]))
+  const result: LiveActivity = { byDesk: new Map(), byStation: { triggers: 0, approvals: 0, integrations: 0, studio: 0 } }
+  for (const run of runs) {
+    if (!['queued', 'running', 'waiting_approval'].includes(run.status) || !run.current_node_id) continue
+    const workflow = workflowById.get(run.workflow_id)
+    const node = workflow?.definition.nodes.find(item => item.id === run.current_node_id)
+    if (!workflow || !node) continue
+    if (node.type === 'assignment') {
+      const deskId = deskByUser.get(String(node.config.assignedToUserId || ''))
+      if (deskId) {
+        const list = result.byDesk.get(deskId) ?? []
+        list.push({ runId: run.id, workflow: workflow.name, step: node.label })
+        result.byDesk.set(deskId, list)
+      }
+      continue
+    }
+    const station = STATION_FOR_NODE[node.type]
+    if (station) result.byStation[station] += 1
+  }
+  return result
+}

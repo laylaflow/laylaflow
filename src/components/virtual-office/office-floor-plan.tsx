@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react'
 import {
   CELL_H, CELL_HEADER, CELL_W, FLOOR_MARGIN, STATE_COLOR, STATE_LABEL, WALL_HEIGHT,
   agentDeskState, cellOrigin, computeRooms, floorColumns, floorRows, floorSize, humanDeskState, initials, shorten,
-  type DeskState, type PlanDepartment,
+  type DeskState, type LiveActivity, type PlanDepartment,
 } from '@/lib/office-floor-plan'
 
 export interface FloorHumanDesk {
@@ -33,13 +33,11 @@ export interface FloorAgentDesk {
   departmentColor?: string | null
 }
 
-export interface FloorStats { running: number; waitingApproval: number; failedToday: number }
-
 interface OfficeFloorPlanProps {
   desks: FloorHumanDesk[]
   agentDesks: FloorAgentDesk[]
   departments: PlanDepartment[]
-  stats?: FloorStats | null
+  activity?: LiveActivity | null
   onSelectHuman: (desk: FloorHumanDesk) => void
   onSelectAgent: (desk: FloorAgentDesk) => void
   onOpenStation?: (station: 'triggers' | 'approvals' | 'integrations' | 'studio') => void
@@ -77,7 +75,7 @@ const STATIONS = [
   { id: 'studio' as const, label: 'Workflow studio', sub: 'Design the flows', color: '#a78bfa', col: 9 },
 ]
 
-export function OfficeFloorPlan({ desks, agentDesks, departments, stats, onSelectHuman, onSelectAgent, onOpenStation, selectedDeskId }: OfficeFloorPlanProps) {
+export function OfficeFloorPlan({ desks, agentDesks, departments, activity, onSelectHuman, onSelectAgent, onOpenStation, selectedDeskId }: OfficeFloorPlanProps) {
   const placed = [...desks, ...agentDesks]
   const rows = floorRows(placed)
   const columns = floorColumns(placed)
@@ -85,10 +83,8 @@ export function OfficeFloorPlan({ desks, agentDesks, departments, stats, onSelec
   const stationWidth = (columns * CELL_W - 3 * 12) / 4
   const rooms = computeRooms(placed, departments)
   const stationBadge = (id: string): number | null => {
-    if (!stats) return null
-    if (id === 'triggers') return stats.running
-    if (id === 'approvals') return stats.waitingApproval
-    return null
+    if (!activity) return null
+    return activity.byStation[id as keyof LiveActivity['byStation']] ?? null
   }
 
   return (
@@ -154,8 +150,9 @@ export function OfficeFloorPlan({ desks, agentDesks, departments, stats, onSelec
             const top = origin.y + CELL_HEADER
             const state = humanDeskState(desk.presence)
             const selected = selectedDeskId === desk.id
+            const work = activity?.byDesk.get(desk.id) ?? []
             return (
-              <g key={desk.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={`Open ${desk.memberName}'s workstation, ${desk.role}, ${STATE_LABEL[state]}`} onClick={() => onSelectHuman(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectHuman(desk))} className="cursor-pointer outline-none focus-visible:opacity-90">
+              <g key={desk.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={`Open ${desk.memberName}'s workstation, ${desk.role}, ${STATE_LABEL[state]}${work.length ? `, ${work.length} live task${work.length === 1 ? '' : 's'}` : ''}`} onClick={() => onSelectHuman(desk)} onKeyDown={event => handleDeskKey(event, () => onSelectHuman(desk))} className="cursor-pointer outline-none focus-visible:opacity-90">
                 <rect x={origin.x + 4} y={origin.y + 4} width={CELL_W - 8} height={CELL_H - 8} rx="8" fill="transparent" stroke={selected ? '#67e8f9' : 'transparent'} strokeWidth="2" />
                 <rect x={cx - 38} y={top + 8} width="76" height="34" rx="5" fill="#7c6a4d" stroke="#a8946d" />
                 <Monitor x={cx} y={top + 12} state={state} />
@@ -164,6 +161,14 @@ export function OfficeFloorPlan({ desks, agentDesks, departments, stats, onSelec
                 <text x={cx} y={top + 57.5} textAnchor="middle" fill="#f8fafc" fontSize="10" fontWeight="700">{initials(desk.memberName)}</text>
                 <text x={cx} y={top + 72} textAnchor="middle" fill="#f1f5f9" fontSize="12.5" fontWeight="600">{shorten(desk.memberName, 14)}</text>
                 <text x={cx} y={top + 86} textAnchor="middle" fill="#94a3b8" fontSize="10.5">{shorten(desk.role, 18)}</text>
+                {work.length > 0 && (
+                  <g>
+                    <rect x={cx - 38} y={top + 8} width="76" height="34" rx="5" fill="none" stroke="#fbbf24" strokeWidth="2"><animate attributeName="stroke-opacity" values="1;.3;1" dur="1.8s" repeatCount="indefinite" /></rect>
+                    <rect x={cx + 14} y={top - 6} width={Math.max(22, 14 + String(work.length).length * 8)} height="16" rx="8" fill="#fbbf24" />
+                    <text x={cx + 14 + Math.max(22, 14 + String(work.length).length * 8) / 2} y={top + 5.5} textAnchor="middle" fill="#0b1220" fontSize="10" fontWeight="700">{work.length}</text>
+                    <title>{work.map(item => `${item.workflow}: ${item.step}`).join('\n')}</title>
+                  </g>
+                )}
               </g>
             )
           })}
