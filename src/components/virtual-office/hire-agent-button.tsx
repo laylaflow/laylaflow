@@ -21,6 +21,7 @@ interface AgentRole {
   roleType: string
   avatar: string
   status: string
+  managerRoleId?: string | null
   knowledgeBaseIds?: string[]
 }
 
@@ -142,7 +143,9 @@ export function HireAgentButton({ onRunStateChange }: { onRunStateChange?: (runn
               <>
                 <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Your Agents · click to hire</p>
                 <div className="space-y-1">
-                  {roles.map((role) => (
+                  {roles.map((role) => {
+                    const directReportCount = roles.filter(candidate => candidate.managerRoleId === role.id && candidate.status === 'active').length
+                    return (
                     <button
                       key={role.id}
                       type="button"
@@ -153,11 +156,12 @@ export function HireAgentButton({ onRunStateChange }: { onRunStateChange?: (runn
                       <span className="text-base">{role.avatar || '🤖'}</span>
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{role.name}</p>
-                        <p className="text-[9px] capitalize text-slate-500">{role.roleType.replace('_', ' ')}</p>
+                        <p className="text-[9px] capitalize text-slate-500">{role.roleType.replace('_', ' ')}{directReportCount > 0 ? ` · Manager of ${directReportCount} specialist${directReportCount === 1 ? '' : 's'}` : role.managerRoleId ? ' · Reports to a manager' : ''}</p>
                       </div>
                       <span className="rounded bg-violet-600/30 px-2 py-0.5 text-[10px] text-violet-200">Hire</span>
                     </button>
-                  ))}
+                    )
+                  })}
                 </div>
               </>
             )}
@@ -198,6 +202,7 @@ export function HireAgentButton({ onRunStateChange }: { onRunStateChange?: (runn
                 <div>
                   <h2 id="hire-agent-title" className="text-sm font-semibold text-white">Hire {hiring.name}</h2>
                   <p className="text-[11px] capitalize text-slate-400">{hiring.roleType.replace('_', ' ')} · works at its own desk on the floor</p>
+                  {roles.filter(candidate => candidate.managerRoleId === hiring.id && candidate.status === 'active').length > 0 && <p className="mt-1 text-[10px] text-violet-300">Manager mode · {roles.filter(candidate => candidate.managerRoleId === hiring.id && candidate.status === 'active').length} direct-report specialists available for task delegation</p>}
                 </div>
               </div>
               <button type="button" onClick={closeHire} disabled={running} aria-label="Close" className="rounded p-1 text-slate-400 hover:text-white disabled:opacity-40"><X className="h-4 w-4" /></button>
