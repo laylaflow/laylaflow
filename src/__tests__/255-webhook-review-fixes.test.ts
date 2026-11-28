@@ -294,3 +294,15 @@ describe('WhatsApp inbound starter', () => {
     expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'whatsapp_message'"))
   })
 })
+
+describe('Facebook Pages marketplace branding', () => {
+  test('uses its own Facebook logo in the integration manifest and marketplace card', () => {
+    const sdk = src('src/services/connector-sdk.ts')
+    const hub = src('src/components/automation/automation-hub-page.tsx')
+    const logo = src('public/integrations/facebook-pages.svg')
+    expect(sdk).toContain("logoUrl: '/integrations/facebook-pages.svg'")
+    expect(hub).toContain('app.logoUrl ? <img')
+    expect(hub).toContain("app.key === 'facebook_pages' ? '/integrations/facebook-pages.svg'")
+    expect(logo).toContain('#1877F2')
+  })
+})
