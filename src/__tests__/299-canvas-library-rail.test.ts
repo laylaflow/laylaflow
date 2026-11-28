@@ -28,6 +28,12 @@ describe('library rail', () => {
     expect(editor).toContain('<LibraryRail />')
   })
 
+  it('only shows once the canvas has steps — the ghost owns the blank canvas', () => {
+    // Two doors to the same picker on an empty canvas is noise, not discoverability.
+    expect(editor).toContain('workflowDefinition.nodes.length > 0 && <LibraryRail />')
+    expect(editor).toContain('workflowDefinition.nodes.length === 0 && (')
+  })
+
   it('carries no catalog of its own — one library, not two', () => {
     expect(rail).not.toContain("from './node-picker'")
     expect(rail).not.toContain('useState')
