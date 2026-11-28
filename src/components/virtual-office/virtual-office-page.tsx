@@ -55,6 +55,7 @@ type AgentTreeNode = {
   status: 'running' | 'completed' | 'failed' | 'refused'
   provider: string; model: string; toolCalls: number; totalTokens: number
   startedAt: string; finishedAt: string | null; childRunIds: string[]
+  officeRoleId?: string | null; officeRoleName?: string | null
 }
 type AgentTree = {
   rootRunId: string; root: AgentTreeNode; children: AgentTreeNode[]
@@ -621,7 +622,7 @@ export default function VirtualOfficePage() {
                     <div className="max-h-80 space-y-2 overflow-y-auto">{agentTaskBoard.tasks.map(task => <article key={task.seq} className="rounded-lg border border-white/5 bg-black/20 p-2">
                       <div className="flex items-start justify-between gap-2"><span className="text-[10px] font-medium text-slate-200">{task.seq}. {task.title}</span><span className="shrink-0 text-[8px] text-slate-500">{task.status}</span></div>
                       {task.details && <p className="mt-1 whitespace-pre-wrap text-[9px] text-slate-400">{task.details}</p>}
-                      {task.ownerRunId && <p className="mt-1 break-all font-mono text-[8px] text-slate-600">Owner run {task.ownerRunId}</p>}
+                      {task.ownerRunId && <p className="mt-1 text-[8px] text-violet-300">Assigned to {agentTree?.children.find(node => node.runId === task.ownerRunId)?.officeRoleName || `agent run ${task.ownerRunId}`}</p>}
                       {task.result && <p className="mt-1 whitespace-pre-wrap text-[9px] text-slate-500">{task.result}</p>}
                     </article>)}</div>
                   </> : <p className="text-[10px] text-slate-500">{agentOrchestrationLoading ? 'Loading task board…' : 'No shared tasks were recorded for this agent run.'}</p>}
@@ -666,7 +667,7 @@ export default function VirtualOfficePage() {
                     <div className="mb-2 flex items-center justify-between"><p className="text-[9px] font-semibold uppercase tracking-[.16em] text-slate-500">Delegation tree</p><span className="text-[8px] text-slate-500">{agentTree ? `${agentTree.summary.totalAgents} agents` : '—'}</span></div>
                     {agentTreeError ? <p className="text-[10px] text-slate-400">{agentTreeError}</p> : agentTree ? <div className="space-y-2">
                       <div className="flex items-center justify-between rounded-lg border border-violet-300/15 bg-violet-300/5 p-2"><span className="text-[10px] text-violet-100">{agentTree.root.model || selectedAgentDesk.model} · Root agent</span><span className="text-[8px] text-emerald-300">{agentTree.root.status}</span></div>
-                      {agentTree.children.map(node => <div key={node.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/[.03] p-2" style={{marginLeft:Math.min(node.depth,2)*10}}><span className="text-[9px] text-slate-200">{node.model || 'Sub-agent'} · {node.provider}</span><span className="text-[8px] text-slate-500">{node.status} · {node.toolCalls} tools · {node.totalTokens.toLocaleString()} tokens</span></div>)}
+                      {agentTree.children.map(node => <div key={node.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/[.03] p-2" style={{marginLeft:Math.min(node.depth,2)*10}}><span className="text-[9px] text-slate-200">{node.officeRoleName || node.model || 'Sub-agent'}{node.officeRoleName ? ` · ${node.model || node.provider}` : ` · ${node.provider}`}</span><span className="text-[8px] text-slate-500">{node.status} · {node.toolCalls} tools · {node.totalTokens.toLocaleString()} tokens</span></div>)}
                     </div> : <p className="text-[10px] text-slate-400">No delegation tree recorded.</p>}
                   </div>
                   <div className="rounded-xl border border-white/5 bg-black/15 p-3" data-testid="office-agent-provider-trace">

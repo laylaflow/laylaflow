@@ -173,11 +173,16 @@ export function checkToolPermission(
   return role.toolPermissions[toolKey] ?? 'require_approval'
 }
 
-/**
- * List all active agent roles for an org. Called from the virtual
- * office UI to render the role picker + agent workstation cards.
- */
-export async function listOfficeAgentRoles(orgId: string): Promise<OfficeAgentRole[]> {
+export class OfficeAgentRolesUnavailableError extends Error {
+  readonly code = 'OFFICE_AGENT_ROLES_UNAVAILABLE' as const
+  constructor() {
+    super('Office employee roles are temporarily unavailable')
+    this.name = 'OfficeAgentRolesUnavailableError'
+  }
+}
+
+/** Strict role lookup for execution paths: never treat a failed query as an empty hierarchy. */
+export async function listOfficeAgentRolesStrict(orgId: string): Promise<OfficeAgentRole[]> {
   const { data, error } = await supabaseAdmin
     .from(TABLES.office_agent_roles)
     .select(ROLE_SELECT)
@@ -185,10 +190,20 @@ export async function listOfficeAgentRoles(orgId: string): Promise<OfficeAgentRo
     .eq('status', 'active')
     .order('created_at', { ascending: true })
   if (error) {
-    logger.error({ error, orgId }, 'Failed to list office agent roles')
-    return []
+    logger.error({ error, orgId }, 'Failed to list office agent roles for execution')
+    throw new OfficeAgentRolesUnavailableError()
   }
   return (data || []).map(rowToRole)
+}
+
+/** UI list keeps the established empty-state behavior; execution paths use the strict variant. */
+export async function listOfficeAgentRoles(orgId: string): Promise<OfficeAgentRole[]> {
+  try {
+    return await listOfficeAgentRolesStrict(orgId)
+  } catch {
+    // The strict function already logged the underlying database failure.
+    return []
+  }
 }
 
 /**

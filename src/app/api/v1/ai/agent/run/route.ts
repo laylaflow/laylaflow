@@ -10,7 +10,8 @@ import type { LLMConfig, ReActResult } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
-import { getOfficeAgentRole } from '@/services/office-agent-roles'
+import { buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE, getOfficeAgentRole, listOfficeAgentRolesStrict, OfficeAgentRolesUnavailableError, type OfficeAgentRole } from '@/services/office-agent-roles'
+import type { DelegationSpecialist } from '@/services/agent-delegation'
 import { agentRunProvider, assertAgentRunActive, finishAgentRunAudit, startAgentRunAudit } from '@/services/agent-run-audit'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { providerErrorCode } from '@/services/llm-provider-error'
@@ -50,11 +51,16 @@ const handlers = createHandlers({
     // Set by the Virtual Office hire flow so approvals this run proposes follow the role's escalation rules.
     // It only ever points at a role of this organization, and it grants nothing.
     let officeRoleId: string | undefined
+    let officeRolesForDelegation: OfficeAgentRole[] = []
     if (body.officeRoleId !== undefined) {
       if (typeof body.officeRoleId !== 'string' || body.officeRoleId.length > 200) return badRequest('officeRoleId must be a role id')
       const officeRole = await getOfficeAgentRole(body.officeRoleId, ctx.orgId)
       if (!officeRole) return badRequest('officeRoleId does not match an agent role in this organization')
       officeRoleId = officeRole.id
+      if (body.delegation === true) {
+        try { officeRolesForDelegation = await listOfficeAgentRolesStrict(ctx.orgId) }
+        catch (error) { if (error instanceof OfficeAgentRolesUnavailableError) return serviceUnavailable('Office employee hierarchy is temporarily unavailable'); throw error }
+      }
     }
     if (body.useMemory === true || body.delegation === true) {
       // Both features are off until an owner or admin turns them on for the organization.
@@ -284,6 +290,53 @@ const handlers = createHandlers({
     }
     const primaryModel = plan.candidates[0].model
 
+    // Resolve the reporting graph from active, same-organization roles. The model
+    // receives only its direct reports; nested managers receive only their own.
+    const officeSpecialistsByManager = new Map<string, DelegationSpecialist[]>()
+    if (officeRoleId && officeRolesForDelegation.length > 0) {
+      const departmentIds = [...new Set(officeRolesForDelegation.map(role => role.departmentId).filter((id): id is string => Boolean(id)))]
+      const organizationResult = await supabaseAdmin.from(TABLES.organizations).select('name').eq('id', ctx.orgId).maybeSingle()
+      let departmentRows: Record<string, unknown>[] = []
+      let departmentError: unknown = null
+      if (departmentIds.length > 0) {
+        const departmentResult = await supabaseAdmin.from('virtual_office_departments').select('id,name').eq('org_id', ctx.orgId).in('id', departmentIds).eq('status', 'active')
+        departmentRows = (departmentResult.data || []) as Record<string, unknown>[]
+        departmentError = departmentResult.error
+      }
+      if (organizationResult.error || departmentError) {
+        logger.warn({ orgId: ctx.orgId, organizationError: organizationResult.error, departmentError }, 'Could not load all office context for specialist prompts')
+      }
+      const workspaceName = String((organizationResult.data as { name?: unknown } | null)?.name || 'your workspace')
+      const departmentById = new Map(departmentRows.map(row => [String(row.id), String(row.name || 'Unassigned department')]))
+      const roleById = new Map(officeRolesForDelegation.map(role => [role.id, role]))
+      const directReportsByManager = new Map<string, OfficeAgentRole[]>()
+      for (const role of officeRolesForDelegation) {
+        if (!role.managerRoleId) continue
+        const reports = directReportsByManager.get(role.managerRoleId) ?? []
+        if (reports.length < 20) reports.push(role)
+        directReportsByManager.set(role.managerRoleId, reports)
+      }
+      for (const [managerId, directReports] of directReportsByManager) {
+        officeSpecialistsByManager.set(managerId, directReports.map(role => ({
+          id: role.id,
+          name: role.name,
+          roleType: role.roleType,
+          systemPrompt: buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
+            agentName: role.name,
+            agentRole: role.roleType.replace(/_/g, ' '),
+            workspaceName,
+            injectedKbContext: '',
+            toolPermissions: role.toolPermissions,
+            departmentName: role.departmentId ? departmentById.get(role.departmentId) || 'Unassigned department' : 'Unassigned department',
+            managerName: roleById.get(role.managerRoleId || '')?.name || 'office owner',
+          }),
+          // Role permission keys are exact tool names. Unknown or unconfigured
+          // tools are never lent to a specialist.
+          allowedToolNames: lendableReadTools.filter(tool => role.toolPermissions[tool.name] === 'autonomous').slice(0, 20).map(tool => tool.name),
+        })))
+      }
+    }
+
     // One absolute deadline governs the root loop and every delegated descendant.
     const runDeadlineAt = Date.now() + AGENT_RUN_DEADLINE_MS
 
@@ -296,7 +349,10 @@ const handlers = createHandlers({
       const delegationTool = buildRunDelegationTool({
         orgId: ctx.orgId, runId, config: { ...config, model: primaryModel }, readTools: lendableReadTools,
         beforeModelCall: () => assertModelStillAllowed({ orgId: ctx.orgId, provider: config.provider, model: primaryModel, estimatedInputTokens, maxOutputTokens: maxTokensValue, task: 'agent' }),
-        signal: req.signal, deadlineAt: runDeadlineAt, board })
+        signal: req.signal, deadlineAt: runDeadlineAt, board,
+        specialists: officeRoleId ? officeSpecialistsByManager.get(officeRoleId) : undefined,
+        specialistsForRole: roleId => officeSpecialistsByManager.get(roleId) ?? [],
+      })
       if (delegationTool) serverTools = [...serverTools, delegationTool, buildRunTaskBoardTool({ orgId: ctx.orgId, runId, store: board })]
     }
 

@@ -1,7 +1,7 @@
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import type { AuthContext } from '@/lib/api-handler'
-import { createDelegationTool } from './agent-delegation'
+import { createDelegationTool, type DelegationSpecialist } from './agent-delegation'
 import { createTaskBoardTool, SupabaseTaskBoardStore, type TaskBoardStore } from './agent-task-board'
 import { retrieveMemories, type MemoryDeps } from './agent-memory'
 import { actorFromContext } from './agent-memory-api'
@@ -101,6 +101,10 @@ export function buildRunDelegationTool(input: {
   deadlineAt?: number
   /** Shared task board. When given, every child gets its own board tool bound to its own run id. */
   board?: TaskBoardStore
+  /** Active direct reports of the current office manager, already tenant-scoped. */
+  specialists?: DelegationSpecialist[]
+  /** Resolves a selected specialist's own active direct reports for the next delegation level. */
+  specialistsForRole?: (roleId: string) => DelegationSpecialist[]
   /** Re-checks policy before each sub-agent model request; may throw to stop the child. */
   beforeModelCall?: () => Promise<void>
 }): ToolDef | null {
@@ -111,6 +115,8 @@ export function buildRunDelegationTool(input: {
     depth: 0,
     config,
     grantableTools: input.readTools,
+    specialists: input.specialists,
+    specialistsForRole: input.specialistsForRole,
     signal: input.signal,
     deadlineAt: input.deadlineAt,
     // beforeModelCall is defined below — do NOT pass through here (duplicate-property).
@@ -142,7 +148,8 @@ export function buildRunDelegationTool(input: {
         ...(record.depth > 1 ? [assertActiveRunRow(TABLES.agent_delegation_runs, 'child_run_id', record.parentRunId, orgId)] : []),
       ])
       const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).insert({
-        child_run_id: record.childRunId, org_id: orgId, parent_run_id: record.parentRunId, depth: record.depth, tool_names: record.toolNames.slice(0, 20), status: 'running',
+        child_run_id: record.childRunId, org_id: orgId, parent_run_id: record.parentRunId, depth: record.depth,
+        tool_names: record.toolNames.slice(0, 20), ...(record.specialistRoleId ? { office_role_id: record.specialistRoleId } : {}), status: 'running',
       })
       if (error) {
         logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation provenance could not be recorded')

@@ -54,6 +54,8 @@ export interface AgentTreeNode {
   finishedAt: string | null
   /** Child run ids (for the UI to render the tree edges). */
   childRunIds: string[]
+  officeRoleId?: string | null
+  officeRoleName?: string | null
 }
 
 export interface AgentTree {
@@ -131,7 +133,7 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
   // though orgId is server-controlled).
   const { data: depth1Data, error: depth1Error } = await supabaseAdmin
     .from(TABLES.agent_delegation_runs)
-    .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at')
+    .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at, office_role_id')
     .eq('org_id', orgId)
     .eq('parent_run_id', rootRunId)
   if (depth1Error) {
@@ -144,7 +146,7 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
   if (depth1ChildIds.length > 0) {
     const { data: depth2Data, error: depth2Error } = await supabaseAdmin
       .from(TABLES.agent_delegation_runs)
-      .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at')
+      .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at, office_role_id')
       .eq('org_id', orgId)
       .in('parent_run_id', depth1ChildIds)
     if (!depth2Error && depth2Data) {
@@ -190,7 +192,18 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
     startedAt: String(rootRow.started_at),
     finishedAt: rootRow.finished_at ? String(rootRow.finished_at) : null,
     childRunIds: [],
+    officeRoleId: null,
+    officeRoleName: null,
   }
+  const officeRoleIds = [...new Set(deduped.map(row => row.office_role_id ? String(row.office_role_id) : '').filter(Boolean))]
+  let officeRoleRows: Record<string, unknown>[] = []
+  if (officeRoleIds.length > 0) {
+    const { data: rolesData, error: rolesError } = await supabaseAdmin.from(TABLES.office_agent_roles)
+      .select('id,name').eq('org_id', orgId).in('id', officeRoleIds)
+    if (rolesError) logger.error({ rootRunId, orgId, error: rolesError }, 'Failed to load delegated office specialist names')
+    else officeRoleRows = (rolesData || []) as Record<string, unknown>[]
+  }
+  const officeRoleNameById = new Map(officeRoleRows.map(row => [String(row.id), String(row.name || '')]))
   const children: AgentTreeNode[] = []
   for (const row of deduped) {
     const childRunId = String(row.child_run_id)
@@ -208,6 +221,8 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
       startedAt: String(row.started_at),
       finishedAt: row.finished_at ? String(row.finished_at) : null,
       childRunIds: [],
+      officeRoleId: row.office_role_id ? String(row.office_role_id) : null,
+      officeRoleName: row.office_role_id ? officeRoleNameById.get(String(row.office_role_id)) || null : null,
     }
     children.push(node)
   }

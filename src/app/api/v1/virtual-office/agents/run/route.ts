@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server'
-import { createHandlers, badRequest, notFound, serverError, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, badRequest, notFound, serverError, serviceUnavailable, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { loadStoredProviderKeys } from '@/services/ai-fallback-credentials'
-import { buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE, getOfficeAgentRole } from '@/services/office-agent-roles'
+import { buildSystemPrompt, DEFAULT_SYSTEM_PROMPT_TEMPLATE, getOfficeAgentRole, listOfficeAgentRolesStrict, OfficeAgentRolesUnavailableError } from '@/services/office-agent-roles'
 import { buildAgentKnowledgeContext } from '@/services/office-agent-knowledge'
 import { POST as runAgent } from '@/app/api/v1/ai/agent/run/route'
 
@@ -41,6 +41,10 @@ const handlers = createHandlers({
     const role = await getOfficeAgentRole(roleId, ctx.orgId)
     if (!role) return notFound('Agent role not found')
     if (role.status !== 'active') return badRequest(`${role.name} is disabled. Enable the role before hiring.`)
+    let activeRoles
+    try { activeRoles = await listOfficeAgentRolesStrict(ctx.orgId) }
+    catch (error) { if (error instanceof OfficeAgentRolesUnavailableError) return serviceUnavailable('Office employee hierarchy is temporarily unavailable'); throw error }
+    const directReports = activeRoles.filter(candidate => candidate.managerRoleId === role.id).slice(0, 20)
 
     // Use the provider the caller asked for, otherwise whichever one the organization has a key for.
     const keys = await loadStoredProviderKeys(ctx.orgId)
@@ -53,16 +57,21 @@ const handlers = createHandlers({
 
     const { data: org } = await supabaseAdmin.from(TABLES.organizations).select('name').eq('id', ctx.orgId).maybeSingle()
     const knowledge = await buildAgentKnowledgeContext({ orgId: ctx.orgId, knowledgeBaseIds: role.knowledgeBaseIds, task, openaiKey: keys.get('openai') })
-    const systemPrompt = buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
+    const baseSystemPrompt = buildSystemPrompt(role.systemPromptTemplate || DEFAULT_SYSTEM_PROMPT_TEMPLATE, {
       agentName: role.name,
       agentRole: role.roleType.replace(/_/g, ' '),
       workspaceName: String((org as { name?: unknown } | null)?.name || 'your workspace'),
       injectedKbContext: knowledge.context,
       toolPermissions: role.toolPermissions,
     })
+    const managerInstructions = directReports.length > 0
+      ? `\n\n### MANAGER RESPONSIBILITIES\nYou are a manager with ${directReports.length} active direct reports. Break the objective into bounded work items. Create each item on task_board before delegating, include its taskId in the delegate_task request, and select the exact specialistRoleId shown in that tool's choices. Give each specialist only the context and autonomous read tools needed. The specialist must claim the task-board item and mark it done or blocked with evidence. Review each returned result, reconcile the board status, and report completed, blocked, and escalated work to the office owner. Do not claim a specialist completed work until its delegated run returns a completed result.\n`
+      : ''
+    const systemPrompt = `${baseSystemPrompt}${managerInstructions}`
 
     const forwarded: Record<string, unknown> = {
       provider, apiKey, systemPrompt, userMessage: task, officeRoleId: role.id,
+      ...(directReports.length > 0 ? { delegation: true } : {}),
       ...(typeof body.model === 'string' ? { model: body.model.trim() } : {}),
     }
     if (body.projectId !== undefined || body.credentialIds !== undefined) {
