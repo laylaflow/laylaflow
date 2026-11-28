@@ -130,7 +130,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
       {effectiveNodeType === 'webhook_trigger' && (
         <>
           <FieldWrapper>
-            <Label className="text-xs text-slate-500">Webhook path</Label>
+            <Label className="text-xs text-slate-500">Webhook address ending</Label>
             <Input
               value={path}
               onChange={e => update({ path: e.target.value })}
@@ -390,7 +390,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             </FieldWrapper>
           )}
           <FieldWrapper>
-            <Label className="text-xs text-slate-500">Poll interval (seconds)</Label>
+            <Label className="text-xs text-slate-500">How often to check for new items (seconds)</Label>
             <PollIntervalInput value={Number(data.pollIntervalSeconds ?? 300)} onCommit={next => update({ pollIntervalSeconds: next })} />
             <p className="text-[10px] text-slate-500">60 – 3600 seconds.</p>
           </FieldWrapper>
@@ -900,7 +900,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
 
       {isAgent && (
         <FieldWrapper>
-          <Label className="text-xs text-slate-500">System Prompt</Label>
+          <Label className="text-xs text-slate-500">Instructions for the AI</Label>
           <Textarea
             value={systemPrompt}
             onChange={e => update({ systemPrompt: e.target.value })}
@@ -912,7 +912,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
 
       {isAgent && (
         <FieldWrapper>
-          <Label className="text-xs text-slate-500">User Message</Label>
+          <Label className="text-xs text-slate-500">What the AI should work on</Label>
           <Textarea
             value={(data.userMessage as string) || ''}
             onChange={e => update({ userMessage: e.target.value })}
@@ -946,7 +946,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
             />
           </FieldWrapper>
           <FieldWrapper>
-            <Label className="text-xs text-slate-500">Top K</Label>
+            <Label className="text-xs text-slate-500">How many matching passages to use</Label>
             <Input
               type="number"
               value={topK}
@@ -960,7 +960,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       )}
 
       {!modelFromSubNode && <FieldWrapper>
-        <Label className="text-xs text-slate-500">Temperature: {temperature.toFixed(1)}</Label>
+        <Label className="text-xs text-slate-500">Creativity: {temperature.toFixed(1)} (low = predictable, high = varied)</Label>
         <Slider
           value={[temperature]}
           onValueChange={([v]) => update({ temperature: v })}
@@ -977,7 +977,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
 
       {!modelFromSubNode && maxTokens !== undefined && (
         <FieldWrapper>
-          <Label className="text-xs text-slate-500">Max Tokens</Label>
+          <Label className="text-xs text-slate-500">Longest reply (tokens, about 4 characters each)</Label>
           <Input
             type="number"
             value={maxTokens}
@@ -1084,7 +1084,7 @@ function TransformFields({ nodeId, data }: { nodeId: string; data: Record<string
       ) : (
         <>
           <FieldWrapper>
-            <Label className="text-xs text-slate-500">Variable Name</Label>
+            <Label className="text-xs text-slate-500">Name to save it under</Label>
             <Input
               value={(data.variableName as string) || ''}
               onChange={e => update({ variableName: e.target.value })}
@@ -1187,7 +1187,7 @@ function LoopFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
         />
       </FieldWrapper>
       <FieldWrapper>
-        <Label className="text-xs text-slate-500">Concurrency</Label>
+        <Label className="text-xs text-slate-500">Items handled at the same time</Label>
         <Input
           type="number"
           value={(data.concurrency as number) ?? 1}
@@ -1268,7 +1268,7 @@ function MergeFields({ nodeId, data }: { nodeId: string; data: Record<string, un
         />
       </FieldWrapper>
       <FieldWrapper>
-        <Label className="text-xs text-slate-500">Merge Mode</Label>
+        <Label className="text-xs text-slate-500">How to combine the results</Label>
         <Select value={(data.mode as string) || 'append'} onValueChange={v => update({ mode: v })}>
           <SelectTrigger size="sm" className="text-xs w-full">
             <SelectValue />
@@ -1730,17 +1730,17 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
   return <>
     <FieldWrapper><Label className="text-xs text-slate-500">Label</Label><Input value={String(data.label||'')} onChange={e=>update({label:e.target.value})} className="h-8 text-xs"/></FieldWrapper>
     {['router','formula'].includes(String(data.__nodeType)) && <FieldWrapper><Label className="text-xs text-slate-500">Expression</Label><Textarea value={String(data.expression||'')} onChange={e=>update({expression:e.target.value})} className="text-xs font-mono min-h-[90px]" placeholder="triggerData.body.value >= 10"/></FieldWrapper>}
-    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Output routes (comma-separated)</Label><Input value={String(data.routes||'primary,secondary')} onChange={e=>update({routes:e.target.value})} className="h-8 text-xs" placeholder="primary,secondary"/></FieldWrapper>}
-    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Default route</Label><Input value={String(data.defaultRoute||'primary')} onChange={e=>update({defaultRoute:e.target.value})} className="h-8 text-xs"/></FieldWrapper>}
-    {data.__nodeType==='iterator' && <FieldWrapper><Label className="text-xs text-slate-500">Items expression</Label><Input value={String(data.items||'')} onChange={e=>update({items:e.target.value})} className="h-8 text-xs font-mono" placeholder="triggerData.body.items"/></FieldWrapper>}
-    {data.__nodeType==='aggregator' && <><FieldWrapper><Label className="text-xs text-slate-500">Source expression</Label><Input value={String(data.source||'')} onChange={e=>update({source:e.target.value})} className="h-8 text-xs font-mono"/></FieldWrapper><FieldWrapper><Label className="text-xs text-slate-500">Group by field</Label><Input value={String(data.groupBy||'')} onChange={e=>update({groupBy:e.target.value})} className="h-8 text-xs"/></FieldWrapper></>}
+    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Paths this step can take (separate with commas)</Label><Input value={String(data.routes||'primary,secondary')} onChange={e=>update({routes:e.target.value})} className="h-8 text-xs" placeholder="primary,secondary"/></FieldWrapper>}
+    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Path to take when nothing matches</Label><Input value={String(data.defaultRoute||'primary')} onChange={e=>update({defaultRoute:e.target.value})} className="h-8 text-xs"/></FieldWrapper>}
+    {data.__nodeType==='iterator' && <FieldWrapper><Label className="text-xs text-slate-500">List to go through, one item at a time</Label><Input value={String(data.items||'')} onChange={e=>update({items:e.target.value})} className="h-8 text-xs font-mono" placeholder="triggerData.body.items"/></FieldWrapper>}
+    {data.__nodeType==='aggregator' && <><FieldWrapper><Label className="text-xs text-slate-500">Where the items come from</Label><Input value={String(data.source||'')} onChange={e=>update({source:e.target.value})} className="h-8 text-xs font-mono"/></FieldWrapper><FieldWrapper><Label className="text-xs text-slate-500">Group by field</Label><Input value={String(data.groupBy||'')} onChange={e=>update({groupBy:e.target.value})} className="h-8 text-xs"/></FieldWrapper></>}
     {data.__nodeType==='mapper' && <MapperFields nodeId={nodeId} data={data} />}
     {data.__nodeType==='sub_workflow' && <FieldWrapper><Label className="text-xs text-slate-500">Workflow to run</Label><Select value={String(data.workflowId || 'none')} onValueChange={value=>update({workflowId:value==='none'?'':value})}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select workflow"/></SelectTrigger><SelectContent><SelectItem value="none">Select workflow</SelectItem>{childWorkflows.map(workflow=><SelectItem key={workflow.id} value={workflow.id}>{workflow.name}</SelectItem>)}</SelectContent></Select>{childWorkflows.length===0&&<p className="text-[10px] text-slate-400">No other active, valid workflows are available in this project.</p>}</FieldWrapper>}
     {data.__nodeType==='custom_connector' && <>
       <FieldWrapper><Label className="text-xs text-slate-500">Published connector</Label><Select value={String(data.connectorId || 'none')} onValueChange={value=>update({connectorId:value==='none'?'':value,operation:'',credentialId:''})}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select connector"/></SelectTrigger><SelectContent><SelectItem value="none">Select connector</SelectItem>{publishedConnectors.map(connector=><SelectItem key={connector.id} value={connector.id}>{connector.name}</SelectItem>)}</SelectContent></Select>{connectorsLoading&&<p className="text-[10px] text-slate-400">Loading connectors…</p>}{!connectorsLoading&&publishedConnectors.length===0&&<p className="text-[10px] text-slate-400">No published custom connectors are available to this organization.</p>}</FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Operation</Label><Select value={String(data.operation || 'none')} onValueChange={value=>update({operation:value==='none'?'':value})} disabled={!selectedConnector}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select operation"/></SelectTrigger><SelectContent><SelectItem value="none">Select operation</SelectItem>{connectorOperations.map(operation=><SelectItem key={operation.key} value={operation.key}>{operation.name} · {operation.method}</SelectItem>)}</SelectContent></Select></FieldWrapper>
       {selectedConnector && selectedConnector.auth_type !== 'none' && <CredentialSelect nodeId={nodeId} data={data} label="Connector credential" authTypes={[selectedConnector.auth_type]} />}
-      <FieldWrapper><Label className="text-xs text-slate-500">Input JSON</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Details to send (JSON)</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='data_store' && <DataStoreFields key={nodeId} nodeId={nodeId} data={data} />}
@@ -1753,7 +1753,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">MCP server</Label><Select value={mcpServerId || 'none'} onValueChange={value=>{ setMcpGrants([]); update({serverId:value==='none'?'':value,operation:''}) }}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select server"/></SelectTrigger><SelectContent><SelectItem value="none">Select server</SelectItem>{mcpServers.map(server=><SelectItem key={server.id} value={server.id}>{server.name}</SelectItem>)}</SelectContent></Select>{mcpServers.length===0&&<p className="text-[10px] text-slate-400">No active MCP servers. An owner or admin can add one under MCP Servers.</p>}</FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Tool</Label><Select value={String(data.operation || 'none')} onValueChange={value=>update({operation:value==='none'?'':value})} disabled={!mcpServerId}><SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="Select tool"/></SelectTrigger><SelectContent><SelectItem value="none">Select tool</SelectItem>{mcpGrants.map(grant=><SelectItem key={grant.tool_name} value={grant.tool_name}>{grant.tool_name}{grant.read_only?' · read-only':' · needs approval'}</SelectItem>)}</SelectContent></Select>{mcpServerId&&mcpGrants.length===0&&<p className="text-[10px] text-slate-400">No tools are enabled for this server. Enable tools under MCP Servers.</p>}</FieldWrapper>
       {selectedMcpGrant && !selectedMcpGrant.read_only && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This tool can change data. Put a Human Approval step directly before this node. Without an approved step the node fails and sends nothing.</p>}
-      <FieldWrapper><Label className="text-xs text-slate-500">Arguments JSON</Label><Textarea value={typeof data.arguments==='string'?data.arguments:JSON.stringify(data.arguments||{},null,2)} onChange={e=>{try{update({arguments:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/><p className="text-[10px] text-slate-400">Reviewers see the tool name, not these arguments. Output from this node is untrusted text from a remote server.</p></FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Details to pass to the tool (JSON)</Label><Textarea value={typeof data.arguments==='string'?data.arguments:JSON.stringify(data.arguments||{},null,2)} onChange={e=>{try{update({arguments:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/><p className="text-[10px] text-slate-400">Reviewers see the tool name, not these arguments. Output from this node is untrusted text from a remote server.</p></FieldWrapper>
     </>}
     {data.__nodeType==='human_approval' && <><FieldWrapper><Label className="text-xs text-slate-500">Approval message</Label><Textarea value={String(data.message||'')} onChange={e=>update({message:e.target.value})} className="text-xs min-h-[80px]"/></FieldWrapper><FieldWrapper><Label className="text-xs text-slate-500">Expires in minutes</Label><Input type="number" min={5} max={10080} value={Number(data.expiresInMinutes||1440)} onChange={e=>update({expiresInMinutes:Number(e.target.value)||1440})} className="h-8 text-xs"/></FieldWrapper></>}
     {data.__nodeType==='manual_handoff' && <>
