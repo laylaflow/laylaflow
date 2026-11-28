@@ -1,6 +1,6 @@
 export interface RetryableNodeResult {
   output: Record<string, unknown>
-  error?: { message: string; code?: string; stack?: string; retryable?: boolean }
+  error?: { message: string; code?: string; stack?: string; retryable?: boolean; retryAfterMs?: number }
   durationMs: number
 }
 
@@ -56,7 +56,11 @@ export async function runWithSafeRetries<T extends RetryableNodeResult>(options:
     if (!result.error || result.error.retryable !== true || retriesPerformed >= maxRetries || options.signal?.aborted) {
       return { ...result, durationMs: totalDurationMs, retryCount: retriesPerformed }
     }
-    await wait(Math.min(2000, 250 * (2 ** retriesPerformed)), options.signal)
+    const requestedWait = result.error.retryAfterMs
+    const retryDelayMs = typeof requestedWait === 'number' && Number.isFinite(requestedWait)
+      ? Math.max(0, Math.min(10 * 60_000, Math.trunc(requestedWait)))
+      : Math.min(2000, 250 * (2 ** retriesPerformed))
+    await wait(retryDelayMs, options.signal)
     // Do not count a retry until the next provider attempt will actually start.
     if (options.signal?.aborted) {
       return {
