@@ -36,6 +36,7 @@ import { findFreeNodePosition, offersNextStepOnDrop, preserveFlowNodeState, prop
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
+import { Plus, X } from 'lucide-react'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
 import { CanvasSearch } from './canvas-search'
@@ -458,15 +459,6 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
     <header className="h-12 flex items-center justify-between px-3 border-b border-slate-200 bg-white shrink-0 z-10">
       {/* Left section */}
       <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
-          aria-label={isMobile ? 'Add a node' : leftOpen ? 'Hide node palette' : 'Show node palette'}
-          onClick={isMobile ? onOpenPalette : toggleLeft}
-        >
-          {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
-        </Button>
         <div className="w-px h-5 bg-slate-200" />
         <Input
           value={editingName}
@@ -1332,6 +1324,32 @@ function CanvasArea() {
           maskColor="rgba(255,255,255,0.7)"
         />}
       </ReactFlow>
+
+      {/* Floating + button — opens the node palette as a popup overlay */}
+      <button
+        onClick={() => setPaletteOpen(open => !open)}
+        data-testid="canvas-add-button"
+        aria-label="Add a node"
+        className="absolute bottom-6 left-6 z-20 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-500/30 transition-all hover:from-violet-500 hover:to-indigo-500 hover:shadow-violet-500/50"
+      >
+        {paletteOpen ? <X className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+      </button>
+
+      {/* Node palette popup — appears near the + button when clicked */}
+      {paletteOpen && (
+        <div
+          data-testid="canvas-palette-popup"
+          className="absolute bottom-20 left-6 z-20 w-80 max-w-[90vw] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+        >
+          <div onClickCapture={e => {
+            if ((e.target as HTMLElement).closest('[data-palette-item], button')) {
+              setTimeout(() => setPaletteOpen(false), 0)
+            }
+          }} className="h-full max-h-[60vh]">
+            <NodePalette className="h-full" />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -1401,23 +1419,8 @@ function CanvasEditorInner() {
       /* Main content area */
       <div className="flex-1 flex flex-col overflow-hidden relative">
         <ResizablePanelGroup direction="horizontal" className="flex-1">
-          {/* Left sidebar - Node Palette */}
-          {leftOpen && (
-            <>
-              <ResizablePanel
-                defaultSize={18}
-                minSize={15}
-                maxSize={25}
-                className="bg-slate-50/50 border-r border-slate-200"
-              >
-                <NodePalette className="h-full" />
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-            </>
-          )}
-
-          {/* Center column: Canvas + Bottom panel */}
-          <ResizablePanel defaultSize={leftOpen ? 58 : 75} minSize={40}>
+          {/* Center column: Canvas + Bottom panel — full width, no left sidebar */}
+          <ResizablePanel defaultSize={rightOpen ? 78 : 100} minSize={40}>
             <ResizablePanelGroup direction="vertical">
               {/* Canvas */}
               <ResizablePanel defaultSize={bottomOpen ? 72 : 100} minSize={30}>
