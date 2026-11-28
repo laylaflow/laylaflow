@@ -13,6 +13,7 @@ import { mergeWorkflowNodeOutput } from '@/services/workflow-context'
 import { referencedNodeIds } from '@/lib/node-references'
 import { foldAttachments, isSubNodeType } from '@/lib/sub-nodes'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
+import { templateSetup } from '@/lib/template-insert'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
 type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
@@ -555,6 +556,12 @@ describe('Facebook Page automation starters', () => {
     expect(publish?.data.integration).toBe('facebook_pages')
     expect(publish?.data.operation).toBe('create_post')
     expect(template!.definition.edges.some(edge => edge.source === 'approval' && edge.target === 'publish')).toBe(true)
+  })
+
+  test('comment template setup asks users to connect the Facebook Page trigger and reply step', () => {
+    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'facebook-page-comment-faq-reply')!
+    const appConnection = templateSetup(template.definition).find(item => item.kind === 'integration')
+    expect(appConnection?.nodeIds).toEqual(['event', 'reply'])
   })
 
   test('comment replies watch Facebook Page comments and require approval', () => {
