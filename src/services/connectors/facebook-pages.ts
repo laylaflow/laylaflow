@@ -4,8 +4,9 @@ import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
+import { GRAPH_VERSION } from '@/services/meta-oauth'
 
-const GRAPH = 'https://graph.facebook.com/v21.0'
+const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`
 
 function tokenFrom(ctx: ConnectorContext): string {
   const auth = ctx.auth as Record<string, unknown>
@@ -53,8 +54,8 @@ async function graphRequest(
   }
 }
 
-const GRAPH_VIDEO = 'https://graph-video.facebook.com/v21.0'
-const RUPLOAD = 'https://rupload.facebook.com/video-upload/v21.0'
+const GRAPH_VIDEO = `https://graph-video.facebook.com/${GRAPH_VERSION}`
+const RUPLOAD = `https://rupload.facebook.com/video-upload/${GRAPH_VERSION}`
 const GRAPH_ID = /^[0-9_]{3,60}$/
 
 const invalid = (error: string): ConnectorResponse => ({ data: null, error, code: 'INVALID_INPUT', retryable: false })
