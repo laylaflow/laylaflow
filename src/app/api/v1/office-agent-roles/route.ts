@@ -1,5 +1,5 @@
 import { createHandlers, ok, badRequest, serverError, requireOrgRole, getOrgProjectIds } from '@/lib/api-handler'
-import { createOfficeAgentRole, listOfficeAgentRoles, CreateOfficeAgentRoleSchema } from '@/services/office-agent-roles'
+import { createOfficeAgentRole, listOfficeAgentRoles, CreateOfficeAgentRoleSchema, OfficeAgentRoleError } from '@/services/office-agent-roles'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
 
@@ -34,7 +34,12 @@ const handlers = createHandlers({
       }
     }
 
-    const role = await createOfficeAgentRole({ orgId: ctx.orgId, userId: ctx.userId, input: parsed.data })
+    let role: Awaited<ReturnType<typeof createOfficeAgentRole>>
+    try { role = await createOfficeAgentRole({ orgId: ctx.orgId, userId: ctx.userId, input: parsed.data }) }
+    catch (error) {
+      if (error instanceof OfficeAgentRoleError) return badRequest(error.message)
+      throw error
+    }
     if (!role) return serverError('Failed to create agent role (a role with this name may already exist)')
     log.info({ roleId: role.id, name: role.name, roleType: role.roleType }, 'Office agent role created')
     return ok(role)

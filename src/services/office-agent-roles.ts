@@ -26,15 +26,24 @@
  *   {{autonomous_tools_list}} → comma-separated list of autonomous tools
  *   {{approval_tools_list}}   → comma-separated list of approval-required tools
  *   {{forbidden_tools_list}}  → comma-separated list of forbidden tools
+ *   {{department_name}}      → the employee's active department
+ *   {{manager_name}}         → the employee's active AI manager or office owner
  */
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { z } from 'zod'
 
-const ROLE_SELECT = 'id, org_id, name, role_type, avatar, system_prompt_template, knowledge_base_ids, tool_permissions, escalation_rules, status, created_by, created_at, updated_at'
+const ROLE_SELECT = 'id, org_id, name, role_type, avatar, system_prompt_template, knowledge_base_ids, tool_permissions, escalation_rules, department_id, manager_role_id, status, created_by, created_at, updated_at'
 
 export type ToolPermission = 'autonomous' | 'require_approval' | 'forbidden'
+
+export class OfficeAgentRoleError extends Error {
+  constructor(readonly code: 'INVALID_HIERARCHY' | 'ROLE_HAS_REPORTS', message: string) {
+    super(message)
+    this.name = 'OfficeAgentRoleError'
+  }
+}
 
 export interface OfficeAgentRole {
   id: string
@@ -45,6 +54,8 @@ export interface OfficeAgentRole {
   systemPromptTemplate: string
   knowledgeBaseIds: string[]
   toolPermissions: Record<string, ToolPermission>
+  departmentId: string | null
+  managerRoleId: string | null
   escalationRules: {
     notifyVia?: string[]
     timeoutHours?: number
@@ -79,6 +90,8 @@ export const CreateOfficeAgentRoleSchema = z.object({
   knowledgeBaseIds: z.array(z.string().max(200)).max(50).default([]),
   toolPermissions: ToolPermissionsSchema.default({}),
   escalationRules: EscalationRulesSchema.optional(),
+  departmentId: z.string().max(200).nullable().optional(),
+  managerRoleId: z.string().max(200).nullable().optional(),
   status: z.enum(['active', 'disabled']).default('active'),
 })
 
@@ -86,6 +99,10 @@ export type CreateOfficeAgentRoleInput = z.infer<typeof CreateOfficeAgentRoleSch
 
 /** The default master system prompt template. */
 export const DEFAULT_SYSTEM_PROMPT_TEMPLATE = `You are {{agent_name}}, working as the {{agent_role}} inside {{workspace_name}}'s Virtual Office.
+
+### YOUR POSITION IN THE COMPANY
+- Department: {{department_name}}
+- Reports to: {{manager_name}}
 
 ### YOUR KNOWLEDGE BASE & RULES
 {{injected_kb_context}}
@@ -115,6 +132,8 @@ export function buildSystemPrompt(
     workspaceName: string
     injectedKbContext: string
     toolPermissions: Record<string, ToolPermission>
+    departmentName?: string
+    managerName?: string
   },
 ): string {
   const autonomous = Object.entries(params.toolPermissions)
@@ -137,6 +156,8 @@ export function buildSystemPrompt(
     .replace(/\{\{autonomous_tools_list\}\}/g, autonomous || '(none)')
     .replace(/\{\{approval_tools_list\}\}/g, approval || '(none)')
     .replace(/\{\{forbidden_tools_list\}\}/g, forbidden || '(none)')
+    .replace(/\{\{department_name\}\}/g, params.departmentName?.trim() || 'Unassigned department')
+    .replace(/\{\{manager_name\}\}/g, params.managerName?.trim() || 'office owner')
 }
 
 /**
@@ -210,6 +231,8 @@ export async function createOfficeAgentRole(params: {
       knowledge_base_ids: data.knowledgeBaseIds,
       tool_permissions: data.toolPermissions,
       escalation_rules: data.escalationRules ?? {},
+      department_id: data.departmentId ?? null,
+      manager_role_id: data.managerRoleId ?? null,
       status: data.status,
       created_by: params.userId,
     })
@@ -217,6 +240,9 @@ export async function createOfficeAgentRole(params: {
     .single()
   if (error) {
     logger.error({ error, orgId: params.orgId, name: data.name }, 'Failed to create office agent role')
+    if (error.code === '23503' || error.code === '23514') {
+      throw new OfficeAgentRoleError('INVALID_HIERARCHY', 'Choose an active department and an active manager in this organization. Reporting lines cannot contain cycles.')
+    }
     return null
   }
   return rowToRole(row as Record<string, unknown>)
@@ -244,6 +270,8 @@ export async function updateOfficeAgentRole(params: {
     updates.tool_permissions = validated.data
   }
   if (data.escalationRules !== undefined) updates.escalation_rules = data.escalationRules ?? {}
+  if (data.departmentId !== undefined) updates.department_id = data.departmentId
+  if (data.managerRoleId !== undefined) updates.manager_role_id = data.managerRoleId
   if (data.status !== undefined) updates.status = data.status
   if (Object.keys(updates).length === 0) return null
   const { data: row, error } = await supabaseAdmin
@@ -255,6 +283,9 @@ export async function updateOfficeAgentRole(params: {
     .single()
   if (error) {
     logger.error({ error, id: params.id, orgId: params.orgId }, 'Failed to update office agent role')
+    if (error.code === '23503' || error.code === '23514') {
+      throw new OfficeAgentRoleError('INVALID_HIERARCHY', 'Choose an active department and an active manager in this organization. Reporting lines cannot contain cycles.')
+    }
     return null
   }
   return rowToRole(row as Record<string, unknown>)
@@ -271,6 +302,9 @@ export async function deleteOfficeAgentRole(id: string, orgId: string): Promise<
     .eq('org_id', orgId)
   if (error) {
     logger.error({ error, id, orgId }, 'Failed to delete office agent role')
+    if (error.code === '23503') {
+      throw new OfficeAgentRoleError('ROLE_HAS_REPORTS', 'Reassign this employee’s direct reports before deleting the role.')
+    }
     return false
   }
   return true
@@ -287,6 +321,8 @@ function rowToRole(row: Record<string, unknown>): OfficeAgentRole {
     knowledgeBaseIds: Array.isArray(row.knowledge_base_ids) ? row.knowledge_base_ids as string[] : [],
     toolPermissions: (row.tool_permissions as Record<string, ToolPermission>) || {},
     escalationRules: (row.escalation_rules as OfficeAgentRole['escalationRules']) || {},
+    departmentId: row.department_id ? String(row.department_id) : null,
+    managerRoleId: row.manager_role_id ? String(row.manager_role_id) : null,
     status: String(row.status || 'active') as 'active' | 'disabled',
     createdBy: row.created_by ? String(row.created_by) : null,
     createdAt: String(row.created_at),

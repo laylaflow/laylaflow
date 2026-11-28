@@ -1,5 +1,6 @@
 import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, getOrgProjectIds } from '@/lib/api-handler'
-import { getOfficeAgentRole, updateOfficeAgentRole, deleteOfficeAgentRole, CreateOfficeAgentRoleSchema } from '@/services/office-agent-roles'
+import { NextResponse } from 'next/server'
+import { getOfficeAgentRole, updateOfficeAgentRole, deleteOfficeAgentRole, CreateOfficeAgentRoleSchema, OfficeAgentRoleError } from '@/services/office-agent-roles'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
 
@@ -32,7 +33,12 @@ const handlers = createHandlers({
       if (parsed.data.knowledgeBaseIds.some(id => !orgProjects.has(id))) return badRequest('Knowledge must come from a project in this organization')
     }
 
-    const role = await updateOfficeAgentRole({ id: params.id, orgId: ctx.orgId, input: parsed.data })
+    let role: Awaited<ReturnType<typeof updateOfficeAgentRole>>
+    try { role = await updateOfficeAgentRole({ id: params.id, orgId: ctx.orgId, input: parsed.data }) }
+    catch (error) {
+      if (error instanceof OfficeAgentRoleError) return badRequest(error.message)
+      throw error
+    }
     if (!role) return serverError('Failed to update agent role')
     log.info({ roleId: role.id }, 'Office agent role updated')
     return ok(role)
@@ -40,7 +46,12 @@ const handlers = createHandlers({
 
   async DELETE(_req, ctx, params) {
     const denial = requireOrgRole(ctx, ['owner', 'admin']); if (denial) return denial
-    const deleted = await deleteOfficeAgentRole(params.id, ctx.orgId)
+    let deleted: boolean
+    try { deleted = await deleteOfficeAgentRole(params.id, ctx.orgId) }
+    catch (error) {
+      if (error instanceof OfficeAgentRoleError) return NextResponse.json({ success: false, error: error.message }, { status: 409 })
+      throw error
+    }
     if (!deleted) return notFound('Agent role not found')
     return ok({ deleted: true })
   },

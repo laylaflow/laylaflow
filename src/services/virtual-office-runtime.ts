@@ -417,6 +417,21 @@ async function executeOfficeAgentNode(
     .select('name').eq('id', input.orgId).maybeSingle()
   if (organizationError) throw new OfficeRuntimeError('OFFICE_AGENT_ORGANIZATION_UNAVAILABLE', 'Could not load the organization for this AI Employee', true)
 
+  const [departmentResult, managerRole] = await Promise.all([
+    supabaseAdmin.from('virtual_office_departments').select('name')
+      .eq('org_id', input.orgId).eq('id', role.departmentId || '__unassigned__').eq('status', 'active').maybeSingle(),
+    role.managerRoleId ? getOfficeAgentRole(role.managerRoleId, input.orgId) : Promise.resolve(null),
+  ])
+  if (role.departmentId && departmentResult.error) {
+    throw new OfficeRuntimeError('OFFICE_AGENT_DEPARTMENT_UNAVAILABLE', 'Could not load this AI Employee department', true)
+  }
+  if (role.departmentId && !departmentResult.data) {
+    throw new OfficeRuntimeError('OFFICE_AGENT_DEPARTMENT_UNAVAILABLE', 'This AI Employee department is no longer active')
+  }
+  if (role.managerRoleId && (!managerRole || managerRole.status !== 'active')) {
+    throw new OfficeRuntimeError('OFFICE_AGENT_MANAGER_UNAVAILABLE', 'This AI Employee manager is no longer active')
+  }
+
   const actorCandidates = [...new Set([input.createdBy, role.createdBy].filter((id): id is string => typeof id === 'string' && id.length > 0))]
   let actor: { user_id: string; role: string } | null = null
   if (actorCandidates.length > 0) {
@@ -445,6 +460,8 @@ async function executeOfficeAgentNode(
     workspaceName: String(organization?.name || 'your workspace'),
     injectedKbContext: knowledge.context,
     toolPermissions: officeTools.permissions,
+    departmentName: departmentResult.data?.name ? String(departmentResult.data.name) : 'Unassigned department',
+    managerName: managerRole?.name || 'office owner',
   })
   const estimatedInputTokens = Math.max(1, Math.ceil((systemPrompt.length + task.length + 512) / 3))
   const taskGate = checkAiModelTask({ provider, model, task: 'agent', estimatedInputTokens, maxOutputTokens: maxTokens })

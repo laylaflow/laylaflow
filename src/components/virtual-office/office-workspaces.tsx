@@ -431,6 +431,8 @@ type OfficeRole = {
   knowledgeBaseIds: string[]
   toolPermissions: Record<string, string>
   escalationRules: Record<string, unknown>
+  departmentId: string | null
+  managerRoleId: string | null
   status: string
   updatedAt: string
 }
@@ -444,6 +446,8 @@ type RoleDraft = {
   knowledgeBaseIds: string[]
   toolPermissionsJson: string
   escalationRulesJson: string
+  departmentId: string
+  managerRoleId: string
 }
 
 const blankRoleDraft = (): RoleDraft => ({
@@ -451,6 +455,7 @@ const blankRoleDraft = (): RoleDraft => ({
   knowledgeBaseIds: [],
   toolPermissionsJson: JSON.stringify({}, null, 2),
   escalationRulesJson: JSON.stringify({ notifyVia: ['in_app'], timeoutHours: 24, onTimeout: 'pause_and_remind' }, null, 2),
+  departmentId: '', managerRoleId: '',
 })
 
 export function OfficeEmployeesWorkspace({
@@ -462,6 +467,8 @@ export function OfficeEmployeesWorkspace({
 }) {
   const [roles, setRoles] = useState<OfficeRole[]>([])
   const [projects, setProjects] = useState<OfficeKnowledgeProject[]>([])
+  const [departments, setDepartments] = useState<OfficeDepartment[]>([])
+  const [departmentsError, setDepartmentsError] = useState<string | null>(null)
   const [projectsError, setProjectsError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -486,6 +493,19 @@ export function OfficeEmployeesWorkspace({
 
   useEffect(() => {
     let active = true
+    void api.get<{ items: OfficeDepartment[] }>('/api/v1/virtual-office/departments').then(result => {
+      if (!active) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No office departments returned' : result.error)
+      setDepartments(result.data.items.filter(item => item.status === 'active'))
+      setDepartmentsError(null)
+    }).catch(cause => {
+      if (active) setDepartmentsError(cause instanceof Error ? cause.message : 'Could not load office departments')
+    })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    let active = true
     void api.get<{ data: OfficeKnowledgeProject[] }>('/api/v1/projects?pageSize=100').then(result => {
       if (!active) return
       if (!result.success || !result.data) throw new Error(result.success ? 'No organization projects returned' : result.error)
@@ -497,6 +517,29 @@ export function OfficeEmployeesWorkspace({
     return () => { active = false }
   }, [])
 
+  const roleById = useMemo(() => new Map<string, OfficeRole>(roles.map(role => [role.id, role])), [roles])
+  const departmentById = useMemo(() => new Map<string, OfficeDepartment>(departments.map(department => [department.id, department])), [departments])
+  const descendantRoleIds = useMemo(() => {
+    const descendants = new Set<string>()
+    if (!editingId) return descendants
+    const childrenByManager = new Map<string, string[]>()
+    for (const role of roles) {
+      if (!role.managerRoleId) continue
+      const children = childrenByManager.get(role.managerRoleId) ?? []
+      children.push(role.id)
+      childrenByManager.set(role.managerRoleId, children)
+    }
+    const pending = [...(childrenByManager.get(editingId) ?? [])]
+    while (pending.length > 0) {
+      const childId = pending.pop()!
+      if (descendants.has(childId)) continue
+      descendants.add(childId)
+      pending.push(...(childrenByManager.get(childId) ?? []))
+    }
+    return descendants
+  }, [roles, editingId])
+  const selectableManagers = roles.filter(role => role.id !== editingId && !descendantRoleIds.has(role.id))
+
   const startCreate = () => { setEditingId(null); setDraft(blankRoleDraft()); setEditorOpen(true) }
   const startEdit = (role: OfficeRole) => {
     setEditingId(role.id)
@@ -506,6 +549,7 @@ export function OfficeEmployeesWorkspace({
       knowledgeBaseIds: [...(role.knowledgeBaseIds || [])],
       toolPermissionsJson: JSON.stringify(role.toolPermissions || {}, null, 2),
       escalationRulesJson: JSON.stringify(role.escalationRules || {}, null, 2),
+      departmentId: role.departmentId || '', managerRoleId: role.managerRoleId || '',
     })
     setEditorOpen(true)
   }
@@ -556,6 +600,8 @@ export function OfficeEmployeesWorkspace({
         knowledgeBaseIds: draft.knowledgeBaseIds,
         toolPermissions,
         escalationRules,
+        departmentId: draft.departmentId || null,
+        managerRoleId: draft.managerRoleId || null,
       }
       const result = editingId
         ? await api.patch<OfficeRole>(`/api/v1/office-agent-roles/${encodeURIComponent(editingId)}`, payload)
@@ -597,6 +643,10 @@ export function OfficeEmployeesWorkspace({
               <div className="min-w-0 flex-1"><h3 className="truncate text-sm font-semibold text-white">{role.name}</h3><p className="mt-1 text-[10px] capitalize text-slate-500">{role.roleType.replaceAll('_', ' ')}</p></div>
               <span className="rounded-md bg-emerald-300/10 px-2 py-1 text-[9px] text-emerald-300">Active</span>
             </div>
+            <div className="mt-3 flex flex-wrap gap-1.5 text-[9px]">
+              <span className="rounded-md border border-white/5 bg-black/20 px-2 py-1 text-slate-400">{role.departmentId ? departmentById.get(role.departmentId)?.name || 'Department unavailable' : 'Unassigned department'}</span>
+              <span className="rounded-md border border-white/5 bg-black/20 px-2 py-1 text-slate-400">{role.managerRoleId ? `Reports to ${roleById.get(role.managerRoleId)?.name || 'unavailable manager'}` : 'Reports to office owner'}</span>
+            </div>
             <div className="mt-4 grid grid-cols-3 gap-1.5">
               {(['autonomous', 'require_approval', 'forbidden'] as const).map(permission => <div key={permission} className="rounded-lg bg-black/20 p-2 text-center"><p className="text-sm font-semibold tabular-nums text-white">{Object.values(role.toolPermissions || {}).filter(value => value === permission).length}</p><p className="mt-1 text-[8px] text-slate-500">{permission.replace('_', ' ')}</p></div>)}
             </div>
@@ -621,6 +671,22 @@ export function OfficeEmployeesWorkspace({
             <label className="text-[10px] text-slate-400">Avatar<input maxLength={200} value={draft.avatar} onChange={event => setDraft(current => ({ ...current, avatar: event.target.value }))} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white"/></label>
           </div>
           <label className="mt-3 block text-[10px] text-slate-400">Role type<input maxLength={60} value={draft.roleType} onChange={event => setDraft(current => ({ ...current, roleType: event.target.value }))} placeholder="sales, support, operations…" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white"/></label>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="text-[10px] text-slate-400">Department
+              <select value={draft.departmentId} disabled={saving} onChange={event => setDraft(current => ({ ...current, departmentId: event.target.value }))} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white">
+                <option value="">Unassigned</option>
+                {departments.map(department => <option key={department.id} value={department.id}>{department.name}</option>)}
+              </select>
+            </label>
+            <label className="text-[10px] text-slate-400">Reports to
+              <select value={draft.managerRoleId} disabled={saving} onChange={event => setDraft(current => ({ ...current, managerRoleId: event.target.value }))} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white">
+                <option value="">Office owner / executive</option>
+                {selectableManagers.map(manager => <option key={manager.id} value={manager.id}>{manager.name} · {manager.roleType}</option>)}
+              </select>
+            </label>
+          </div>
+          {departmentsError && <p role="status" className="mt-2 text-[9px] text-amber-300">Departments could not be loaded: {departmentsError}</p>}
+          <p className="mt-1 text-[9px] leading-4 text-slate-500">Reporting lines are organization-scoped. A role cannot report to itself or one of its own descendants.</p>
           <label className="mt-3 block text-[10px] text-slate-400">Operating instructions<textarea maxLength={10000} rows={7} value={draft.systemPromptTemplate} onChange={event => setDraft(current => ({ ...current, systemPromptTemplate: event.target.value }))} placeholder="Define this employee's responsibilities, boundaries and escalation rules…" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 font-mono text-[10px] leading-4 text-white"/></label>
           <div className="mt-3 rounded-xl border border-white/10 bg-black/15 p-3">
             <div className="mb-2 flex items-center justify-between gap-2"><div><p className="text-[10px] font-semibold text-slate-200">Knowledge sources</p><p className="mt-1 text-[9px] text-slate-500">Select organization projects whose knowledge may be injected into this employee's instructions.</p></div><span className="text-[9px] tabular-nums text-slate-500">{draft.knowledgeBaseIds.length}/50</span></div>

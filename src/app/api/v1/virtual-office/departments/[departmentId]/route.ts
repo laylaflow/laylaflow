@@ -36,6 +36,7 @@ const handlers = createHandlers({
       .eq('id', params.departmentId).eq('org_id', ctx.orgId)
       .select('id,name,description,color,sort_order,status,created_at,updated_at').maybeSingle()
     if (error?.code === '23505') return NextResponse.json({ success: false, error: 'An active department with this name already exists' }, { status: 409 })
+    if (error?.code === '23514') return NextResponse.json({ success: false, error: 'Reassign active AI employees before archiving this department' }, { status: 409 })
     if (error) {
       log.error({ error, departmentId: params.departmentId }, 'Virtual Office department update failed')
       return serverError('Could not update office department')
