@@ -5,7 +5,7 @@ import { groupOperations } from '@/lib/operation-groups'
 import { isReadOperationKey } from '@/lib/write-operations'
 import type { ConnectorContext } from '@/services/connectors/types'
 
-const ctx = (): ConnectorContext => ({ auth: { accessToken: 'tok', page_id: '123456789' } as ConnectorContext['auth'], env: {} })
+const ctx = (): ConnectorContext => ({ auth: { accessToken: 'tok', page_id: '123456789' } as unknown as ConnectorContext['auth'], env: {} })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 describe('Facebook Pages full operation list', () => {
@@ -25,7 +25,8 @@ describe('Facebook Pages full operation list', () => {
   })
 
   it('groups only when asked and keeps order for ungrouped apps', () => {
-    expect(groupOperations([{ key: 'a' }, { key: 'b' }])).toEqual([{ group: null, operations: [{ key: 'a' }, { key: 'b' }] }])
+    const ops = [{ key: 'a' }, { key: 'b' }] as Array<{ key: string; group?: string }>
+    expect(groupOperations(ops)).toEqual([{ group: null, operations: ops }])
   })
 
   it('deletes with method=delete in the body, never the URL', async () => {

@@ -7,7 +7,7 @@ import { isReadOperationKey } from '@/lib/write-operations'
 import { META_SCOPES } from '@/services/meta-oauth'
 import type { ConnectorContext } from '@/services/connectors/types'
 
-const ctx = (): ConnectorContext => ({ auth: { accessToken: 'tok', instagram_account_id: '17841400000000000' } as ConnectorContext['auth'], env: {} })
+const ctx = (): ConnectorContext => ({ auth: { accessToken: 'tok', instagram_account_id: '17841400000000000' } as unknown as ConnectorContext['auth'], env: {} })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const op = (key: string) => instagram.operations[key]
 
