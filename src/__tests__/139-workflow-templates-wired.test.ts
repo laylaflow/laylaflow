@@ -38,6 +38,8 @@ const SCENARIOS: Record<string, Scenario[]> = {
   ],
   'instagram-comment-lead-capture': [{ ai: { ai: '{"lead": true, "interest": "Blue item price and ordering"}' } }, { ai: { ai: '{"lead": false, "interest": ""}' } }],
   'social-content-calendar': [{ ai: { ai: 'Our new range is here. Come and see it.' } }],
+  'facebook-page-content-calendar': [{ ai: { ai: 'Our new collection has arrived. Explore it today.' } }],
+  'facebook-page-comment-faq-reply': [{ ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } }, { ai: { ai: '{"reply": "", "confident": false}' } }],
   'outgoing-invoice-approval': [{ ai: { ai: 'Acme Ltd is billed 1200 USD for the November support retainer. Nothing looks unusual.' } }],
   'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],
   'ai-triage-support': [{ ai: { ai: 'URGENT' } }, { ai: { ai: 'normal' } }, { ai: { ai: 'low priority' } }],
@@ -525,7 +527,7 @@ describe('public lead capture workflow template', () => {
 
 describe('brand voice social templates', () => {
   test('social publishing and repurposing templates retrieve brand-voice examples before drafting', () => {
-    for (const id of ['social-content-calendar', 'instagram-comment-faq-reply', 'youtube-repurpose-multi-channel', 'multi-channel-content-atomization']) {
+    for (const id of ['social-content-calendar', 'facebook-page-content-calendar', 'instagram-comment-faq-reply', 'facebook-page-comment-faq-reply', 'youtube-repurpose-multi-channel', 'multi-channel-content-atomization']) {
       const template = WORKFLOW_TEMPLATES.find(item => item.id === id)
       expect(template, `missing template ${id}`).toBeDefined()
       const voice = template!.definition.nodes.find(node =>
@@ -538,5 +540,33 @@ describe('brand voice social templates', () => {
         node.type === 'ai_agent' && String(node.data.userMessage || '').includes('{{ voice.answer }}')
       ), `${id} must inject retrieved brand examples into the writer`).toBe(true)
     }
+  })
+})
+
+describe('Facebook Page automation starters', () => {
+  test('scheduled publishing is disabled by default and approval-gated', () => {
+    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'facebook-page-content-calendar')
+    expect(template).toBeDefined()
+    const schedule = template!.definition.nodes.find(node => node.id === 'start')
+    expect(schedule?.type).toBe('schedule_trigger')
+    expect(schedule?.data.enabled).toBe(false)
+    const publish = template!.definition.nodes.find(node => node.id === 'publish')
+    expect(publish?.type).toBe('integration_action')
+    expect(publish?.data.integration).toBe('facebook_pages')
+    expect(publish?.data.operation).toBe('create_post')
+    expect(template!.definition.edges.some(edge => edge.source === 'approval' && edge.target === 'publish')).toBe(true)
+  })
+
+  test('comment replies watch Facebook Page comments and require approval', () => {
+    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'facebook-page-comment-faq-reply')
+    expect(template).toBeDefined()
+    const trigger = template!.definition.nodes.find(node => node.id === 'event')
+    expect(trigger?.type).toBe('event_trigger')
+    expect(trigger?.data.integration).toBe('facebook_pages')
+    expect((trigger?.data.config as Record<string, unknown>).watch).toBe('comments')
+    const reply = template!.definition.nodes.find(node => node.id === 'reply')
+    expect(reply?.data.operation).toBe('reply_to_comment')
+    expect(reply?.data.integration).toBe('facebook_pages')
+    expect(template!.definition.edges.some(edge => edge.source === 'approval' && edge.target === 'reply')).toBe(true)
   })
 })
