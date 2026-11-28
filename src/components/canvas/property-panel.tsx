@@ -1730,7 +1730,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
 // app, then an operation, then fills the operation's input fields, then
 // selects a credential for that app. Changing the app clears everything.
 
-const WRITE_PREFIXES = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_']
+const WRITE_PREFIXES = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'publish_', 'reply_', 'like_', 'unlike_', 'charge_', 'refund_', 'pay_', 'transfer_']
 const isWriteOp = (op: string) => WRITE_PREFIXES.some(p => op.startsWith(p))
 
 const SOCIAL_PACING_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'facebook_pages', 'threads'])
