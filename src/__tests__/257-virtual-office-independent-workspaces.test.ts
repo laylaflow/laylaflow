@@ -65,7 +65,7 @@ describe('Independent LaylaFlow Virtual Office workspaces', () => {
     const studio = read('src/components/virtual-office/office-workflow-studio.tsx')
     for (const type of [
       'manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger',
-      'ai_agent', 'ai_assistant', 'classifier', 'http_request',
+      'ai_agent', 'ai_assistant', 'classifier', 'http_request', 'app_action',
       'condition', 'decision', 'switch', 'loop',
       'transform', 'filter', 'store', 'retrieve',
       'approval', 'assignment', 'notification', 'email',

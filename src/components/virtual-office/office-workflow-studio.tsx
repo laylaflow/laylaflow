@@ -12,7 +12,7 @@ import { api } from '@/lib/api-client'
 
 type OfficeNodeType =
   | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
-  | 'ai_agent' | 'ai_assistant' | 'classifier' | 'http_request'
+  | 'ai_agent' | 'ai_assistant' | 'classifier' | 'http_request' | 'app_action'
   | 'condition' | 'decision' | 'switch' | 'loop'
   | 'transform' | 'filter' | 'store' | 'retrieve'
   | 'approval' | 'assignment' | 'notification' | 'email' | 'output' | 'report' | 'external_api_response'
@@ -41,6 +41,8 @@ type OfficeRunDetail = { run: OfficeRun; steps: OfficeRunStep[] }
 type OfficeAgentRole = { id: string; name: string; roleType: string; status: string }
 type OfficeCredential = { id: string; project_id: string; integration_id: string; name: string; auth_type: string; is_valid: boolean }
 type OfficeProject = { id: string; name: string }
+type CatalogField = { name: string; label: string; type?: string; required?: boolean }
+type CatalogApp = { key: string; name: string; operations: Array<{ key: string; name: string; inputs: CatalogField[] }> }
 type OfficeMember = { userId: string | null; email: string; displayName: string; role: string; status: string }
 
 type FlowData = { label: string; officeType: OfficeNodeType; config: Record<string, unknown>; executionStatus?: string }
@@ -55,6 +57,7 @@ const PALETTE: Array<{ type: OfficeNodeType; label: string; group: string }> = [
   { type: 'ai_assistant', label: 'AI assistant', group: 'AI' },
   { type: 'classifier', label: 'AI classifier', group: 'AI' },
   { type: 'http_request', label: 'HTTP request', group: 'HTTP' },
+  { type: 'app_action', label: 'App action', group: 'Apps' },
   { type: 'condition', label: 'If / else', group: 'Logic' },
   { type: 'decision', label: 'Decision', group: 'Logic' },
   { type: 'switch', label: 'Switch / route', group: 'Logic' },
@@ -81,6 +84,7 @@ const NODE_COLORS: Record<OfficeNodeType, string> = {
   ai_assistant: 'border-violet-400/60 bg-violet-400/10',
   classifier: 'border-fuchsia-400/60 bg-fuchsia-400/10',
   http_request: 'border-cyan-400/60 bg-cyan-400/10',
+  app_action: 'border-teal-400/60 bg-teal-400/10',
   condition: 'border-amber-400/60 bg-amber-400/10',
   decision: 'border-amber-400/60 bg-amber-400/10',
   switch: 'border-amber-400/60 bg-amber-400/10',
@@ -152,6 +156,7 @@ function defaultConfig(type: OfficeNodeType): Record<string, unknown> {
     case 'ai_assistant': return { roleId: '', task: '{{ trigger.task }}', temperature: 0.3 }
     case 'classifier': return { roleId: '', rules: [{ label: 'sales', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'sales' } }, { label: 'support', condition: { value: '{{ trigger.intent }}', operator: 'equals', compareTo: 'support' } }], defaultLabel: 'other' }
     case 'http_request': return { method: 'GET', url: 'https://api.example.com/resource', timeoutMs: 15000, retryAttempts: 3 }
+    case 'app_action': return { projectId: '', credentialId: '', integration: '', operation: '', input: {} }
     case 'condition':
     case 'decision': return { value: '{{ trigger.status }}', operator: 'equals', compareTo: 'approved' }
     case 'switch': return { value: '{{ trigger.status }}', cases: [{ label: 'Approved', value: 'approved' }, { label: 'Rejected', value: 'rejected' }] }
@@ -225,6 +230,8 @@ export function OfficeWorkflowStudio({
   const [webhookUpdatingId, setWebhookUpdatingId] = useState<string | null>(null)
   const [newWebhookPath, setNewWebhookPath] = useState<string | null>(null)
   const [officeCredentials, setOfficeCredentials] = useState<OfficeCredential[]>([])
+  const [appCatalog, setAppCatalog] = useState<CatalogApp[]>([])
+  const [appCatalogError, setAppCatalogError] = useState<string | null>(null)
   const [officeCredentialsError, setOfficeCredentialsError] = useState<string | null>(null)
   const [officeProjects, setOfficeProjects] = useState<OfficeProject[]>([])
   const [officeProjectsError, setOfficeProjectsError] = useState<string | null>(null)
@@ -351,6 +358,19 @@ export function OfficeWorkflowStudio({
       setOfficeProjectsError(null)
     }).catch(error => {
       if (active) setOfficeProjectsError(error instanceof Error ? error.message : 'Could not load projects')
+    })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void api.get<CatalogApp[]>('/api/v1/integrations').then(result => {
+      if (!active) return
+      if (!result.success || !result.data) throw new Error(result.success ? 'No app catalog returned' : result.error)
+      setAppCatalog(result.data.map(app => ({ key: app.key, name: app.name, operations: (app.operations || []).map(op => ({ key: op.key, name: op.name, inputs: Array.isArray(op.inputs) ? op.inputs : [] })) })))
+      setAppCatalogError(null)
+    }).catch(error => {
+      if (active) setAppCatalogError(error instanceof Error ? error.message : 'Could not load the app catalog')
     })
     return () => { active = false }
   }, [])
@@ -671,7 +691,7 @@ export function OfficeWorkflowStudio({
         <div className="flex min-h-[620px] flex-col border-b border-white/10 xl:border-b-0 xl:border-r">
           <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950/60 px-3 py-2">
             <select value={nodeType} disabled={!canManage} onChange={event => setNodeType(event.target.value as OfficeNodeType)} aria-label="Node type to add" className="min-w-[180px] rounded-lg border border-white/10 bg-slate-900 px-2.5 py-2 text-[10px] text-slate-200">
-              {['Triggers','AI','HTTP','Logic','Data','Human','Output'].map(group => <optgroup key={group} label={group}>{PALETTE.filter(item => item.group === group).map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</optgroup>)}
+              {['Triggers','AI','HTTP','Apps','Logic','Data','Human','Output'].map(group => <optgroup key={group} label={group}>{PALETTE.filter(item => item.group === group).map(item => <option key={item.type} value={item.type}>{item.label}</option>)}</optgroup>)}
             </select>
             <button type="button" onClick={addNode} disabled={!canManage} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/20 bg-violet-300/10 px-3 py-2 text-[10px] font-semibold text-violet-100"><Plus className="h-3 w-3"/>Add node</button>
             <span className="ml-auto text-[9px] text-slate-500">Drag nodes · connect output ports to input ports · select a node to configure it</span>
@@ -753,6 +773,38 @@ export function OfficeWorkflowStudio({
                   {officeCredentialsError && <p role="status" className="text-[9px] text-rose-300">{officeCredentialsError}</p>}
                   <p className="text-[9px] text-slate-500">Tools are role-scoped: autonomous read operations only; writes are submitted as proposals for approval, never executed directly.</p>
                 </div>}
+                {selectedNode.data.officeType === 'app_action' && (() => {
+                  const config = selectedNode.data.config
+                  const app = appCatalog.find(item => item.key === config.integration)
+                  const operation = app?.operations.find(item => item.key === config.operation)
+                  const input = (config.input && typeof config.input === 'object' && !Array.isArray(config.input) ? config.input : {}) as Record<string, unknown>
+                  const credentials = officeCredentials.filter(credential => credential.project_id === config.projectId && credential.integration_id === config.integration)
+                  const setInput = (field: CatalogField, raw: string) => {
+                    const next: Record<string, unknown> = { ...input }
+                    if (raw === '') delete next[field.name]
+                    else if (field.type === 'number' && /^-?\d+(\.\d+)?$/.test(raw)) next[field.name] = Number(raw)
+                    else if (field.type === 'boolean' && (raw === 'true' || raw === 'false')) next[field.name] = raw === 'true'
+                    else next[field.name] = raw
+                    updateSelectedConfig({ input: next })
+                  }
+                  return <div className="space-y-2 rounded-lg border border-teal-300/10 bg-teal-300/[.03] p-2" data-testid="office-app-action-config">
+                    <p className="text-[9px] font-semibold uppercase tracking-[.12em] text-teal-200">App action</p>
+                    <label className="block text-[9px] text-slate-400">App<select value={String(config.integration || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ integration: event.target.value, operation: '', credentialId: '', input: {} })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Choose an app</option>{appCatalog.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</select></label>
+                    {appCatalogError && <p role="status" className="text-[9px] text-rose-300">{appCatalogError}</p>}
+                    {app && <label className="block text-[9px] text-slate-400">Operation<select value={String(config.operation || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ operation: event.target.value, input: {} })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Choose an operation</option>{app.operations.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}</select></label>}
+                    <label className="block text-[9px] text-slate-400">Project<select value={String(config.projectId || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ projectId: event.target.value, credentialId: '' })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Select a project</option>{officeProjects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
+                    {Boolean(config.projectId) && Boolean(config.integration) && <label className="block text-[9px] text-slate-400">Saved connection<select value={String(config.credentialId || '')} disabled={!canManage} onChange={event => updateSelectedConfig({ credentialId: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Choose a saved connection</option>{credentials.map(credential => <option key={credential.id} value={credential.id}>{credential.name} · {credential.auth_type}</option>)}</select></label>}
+                    {Boolean(config.projectId) && Boolean(config.integration) && credentials.length === 0 && <p className="text-[9px] text-slate-500">No valid connection for this app in the project. Add one under Integrations first.</p>}
+                    {operation && operation.inputs.map(field => (
+                      <label key={field.name} className="block text-[9px] text-slate-400">{field.label}{field.required ? ' *' : ''}
+                        {field.type === 'boolean'
+                          ? <select value={input[field.name] === undefined ? '' : String(input[field.name])} disabled={!canManage} onChange={event => setInput(field, event.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"><option value="">Not set</option><option value="true">Yes</option><option value="false">No</option></select>
+                          : <input value={input[field.name] === undefined ? '' : String(input[field.name])} disabled={!canManage} onChange={event => setInput(field, event.target.value)} placeholder="Text or {{ trigger.field }}" className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 font-mono text-[10px] text-white"/>}
+                      </label>
+                    ))}
+                    <p className="text-[8px] text-slate-500">Runs through the same connector engine as the workflow canvas. Actions that change something outside LaylaFlow are never retried automatically, and a failed one is not replayed.</p>
+                  </div>
+                })()}
                 {selectedNode.data.officeType === 'http_request' && <div className="space-y-2 rounded-lg border border-cyan-300/10 bg-cyan-300/[.03] p-2">
                   <label className="block text-[9px] text-slate-400">HTTP method<select value={String(selectedNode.data.config.method || 'GET')} disabled={!canManage} onChange={event => updateSelectedConfig({ method: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white">{['GET','POST','PUT','PATCH','DELETE'].map(method => <option key={method} value={method}>{method}</option>)}</select></label>
                   <label className="block text-[9px] text-slate-400">Destination URL<input value={String(selectedNode.data.config.url || '')} disabled={!canManage} maxLength={2048} onChange={event => updateSelectedConfig({ url: event.target.value })} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-[10px] text-white"/></label>

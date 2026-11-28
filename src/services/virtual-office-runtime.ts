@@ -17,6 +17,7 @@ import { startAgentRunAudit, finishAgentRunAudit, assertAgentRunActive } from '@
 import { createTraceRecorder, stopReasonFor } from '@/services/agent-run-trace'
 import { providerErrorCode } from '@/services/llm-provider-error'
 import { resolveNodeCredential, clearExecutionCredentialCache } from '@/services/execution-engine'
+import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import {
   AgentToolBrokerError, SAFE_AGENT_READ_OPERATIONS, SAFE_AGENT_PROPOSAL_OPERATIONS,
   buildReadOnlyAgentTools, buildAgentActionProposalTools,
@@ -29,7 +30,7 @@ export type OfficeTriggerType = 'manual' | 'webhook' | 'schedule' | 'event'
 export type OfficeNodeType =
   | 'manual_trigger' | 'schedule_trigger' | 'webhook_trigger' | 'event_trigger'
   | 'ai_agent' | 'ai_assistant' | 'classifier'
-  | 'http_request'
+  | 'http_request' | 'app_action'
   | 'condition' | 'decision' | 'switch' | 'loop'
   | 'transform' | 'filter' | 'store' | 'retrieve'
   | 'approval' | 'assignment' | 'notification' | 'email'
@@ -600,6 +601,31 @@ async function waitForOfficeHttpRetry(delayMs: number, signal: AbortSignal): Pro
   })
 }
 
+/**
+ * Runs one connector operation through the same executor the workflow canvas uses, so the office gets the
+ * same saved-credential scope checks, write-never-retried rule and social duplicate guard. A write that
+ * fails is never replayed: the retry route does not list app_action as replayable.
+ */
+async function executeAppActionNode(config: Record<string, unknown>, context: Record<string, unknown>, signal: AbortSignal, scope: { orgId: string; runId: string; nodeId: string }): Promise<Record<string, unknown>> {
+  const projectId = String(config.projectId || '').trim()
+  const credentialId = String(config.credentialId || '').trim()
+  const integration = String(config.integration || '').trim()
+  const operation = String(config.operation || '').trim()
+  if (!projectId || !credentialId || !integration || !operation) {
+    throw new OfficeRuntimeError('APP_ACTION_CONFIG_INVALID', 'Choose a project, saved connection, app and operation for this step')
+  }
+  const { data: project, error: projectError } = await supabaseAdmin.from('projects')
+    .select('id').eq('id', projectId).eq('org_id', scope.orgId).maybeSingle()
+  if (projectError) throw new OfficeRuntimeError('APP_ACTION_SCOPE_UNAVAILABLE', 'Could not verify the project for this app action', true)
+  if (!project) throw new OfficeRuntimeError('APP_ACTION_SCOPE_DENIED', 'The selected project does not belong to this organization')
+  const output = await integrationActionExecutor.execute({
+    node: { id: scope.nodeId, type: 'integration_action', data: { integration, operation, credentialId, input: isRecord(config.input) ? config.input : {} } },
+    context, orgId: scope.orgId, projectId, executionId: scope.runId, signal,
+  })
+  if (output.error) throw new OfficeRuntimeError(output.error.code || 'APP_ACTION_FAILED', output.error.message, output.error.retryable === true)
+  return output.output
+}
+
 async function executeHttpNode(config: Record<string, unknown>, context: Record<string, unknown>, signal: AbortSignal, scope: { orgId: string; runId: string }): Promise<Record<string, unknown>> {
   const urlValue = interpolate(config.url, context)
   if (typeof urlValue !== 'string' || !urlValue.trim() || urlValue.length > 2048) throw new OfficeRuntimeError('HTTP_URL_REQUIRED', 'HTTP Request node requires a URL up to 2,048 characters')
@@ -788,6 +814,12 @@ export function validateOfficeWorkflowDefinition(definition: OfficeDefinition): 
           if (typeof node.config[field] !== 'string' || !String(node.config[field]).trim()) errors.push(`Email '${node.label}' needs ${field}.`)
         }
         if (!['resend', 'sendgrid', 'postmark'].includes(String(node.config.provider))) errors.push(`Email '${node.label}' must use Resend, SendGrid or Postmark.`)
+      }
+      if (node.type === 'app_action') {
+        for (const field of ['projectId', 'credentialId', 'integration', 'operation']) {
+          if (typeof node.config[field] !== 'string' || !String(node.config[field]).trim()) errors.push(`App action '${node.label}' needs ${field}.`)
+        }
+        if (node.config.input !== undefined && !isRecord(node.config.input)) errors.push(`App action '${node.label}' input must be an object.`)
       }
       if (node.type === 'http_request' && typeof node.config.url !== 'string') errors.push(`HTTP Request '${node.label}' needs a URL.`)
       if (node.type === 'http_request' && typeof node.config.url === 'string' && !node.config.url.includes('{{')) {
@@ -1157,6 +1189,8 @@ async function handleOfficeRunJob(job: { id: string; data: Record<string, unknow
         result = stored ? { key, found: true, value: stored.value, updatedAt: stored.updated_at } : { key, found: false, value: null }
       } else if (node.type === 'http_request') {
         result = await executeHttpNode(resolvedConfig, context, controller.signal, { orgId, runId })
+      } else if (node.type === 'app_action') {
+        result = await executeAppActionNode(resolvedConfig, context, controller.signal, { orgId, runId, nodeId: node.id })
       } else if (node.type === 'email') {
         const provider = String(resolvedConfig.provider || '')
         const toRaw = resolvedConfig.to
