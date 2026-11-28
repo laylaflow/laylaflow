@@ -17,8 +17,8 @@ describe('step cards hug their content', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
   const card = nodes.slice(nodes.indexOf('data-disabled-step'), nodes.indexOf('Plug-in ports'))
 
-  it('the card floor drops to 128px so short labels shrink to their text', () => {
-    expect(nodes).toContain('min-w-[128px] max-w-[220px]')
+  it('the card floor drops to 112px so short labels shrink to their text', () => {
+    expect(nodes).toContain('min-w-[112px] max-w-[220px]')
     expect(nodes).not.toContain('min-w-[180px]')
   })
 
@@ -27,7 +27,7 @@ describe('step cards hug their content', () => {
   })
 
   it('card chrome tightens one notch: padding, icon chip, header gap', () => {
-    expect(card).toContain('pl-3.5 pr-2.5 py-2')
+    expect(card).toContain('pl-3.5 pr-2.5 py-1.5')
     expect(card).toContain('w-5 h-5 rounded-md shrink-0')
     expect(card).toContain('mb-0.5')
   })

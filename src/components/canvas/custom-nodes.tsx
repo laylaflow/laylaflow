@@ -161,7 +161,8 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
       if (nodeType === 'gmail_send') return `To: ${String(data.to || 'recipient')}`
       if (nodeType === 'slack_message') return `#${String(data.channel || 'channel')}`
       if (nodeType === 'whatsapp_message') return `WA: ${String(data.to || 'recipient')}`
-      if (nodeType === 'integration_action') return `${String(data.integration || 'app')} > ${String(data.operation || 'op')}`
+      // The step's name already says the app and action; only an unfinished step needs a hint.
+      if (nodeType === 'integration_action') return data.integration && data.operation ? '' : 'Choose an app action'
       if (nodeType === 'http_request') return `${String(data.method || 'GET')} ${String(data.url || 'URL not set')}`
       const channel = (data.channel as string) || ''
       const query = (data.query as string) || ''
@@ -400,8 +401,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   return (
     <div
       data-disabled-step={disabled ? 'true' : undefined}
+      // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
+      style={disabled ? undefined : { backgroundColor: `${color}12`, borderColor: `${color}55` }}
       className={cn(
-        'relative min-w-[128px] max-w-[220px] rounded-lg border border-slate-200 bg-white shadow-sm transition-shadow',
+        'relative min-w-[112px] max-w-[220px] rounded-lg border shadow-sm transition-shadow',
         'hover:shadow-md',
         disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
@@ -435,7 +438,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className="pl-3.5 pr-2.5 py-2">
+      <div className="pl-3.5 pr-2.5 py-1.5">
         {/* Header */}
         <div className="flex items-center gap-2 mb-0.5">
           <div
@@ -458,7 +461,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
 
         {/* Preview body */}
         {preview && (
-          <div className="text-[10px] text-slate-500 truncate mt-0.5 pl-7">
+          <div className="text-[9px] text-slate-500 truncate mt-0.5 pl-7">
             {preview}
           </div>
         )}
