@@ -21,7 +21,7 @@ describe('testing an app step', () => {
   })
 
   it('classifies Facebook Page publishing, replies and engagement as writes', () => {
-    for (const op of ['create_post', 'reply_to_comment', 'publish_reel', 'upload_photo', 'upload_video', 'like_post', 'unlike_post']) {
+    for (const op of ['create_post', 'reply_to_comment', 'publish', 'publish_reel', 'upload_photo', 'upload_video', 'like_post', 'unlike_post']) {
       expect(isWriteOperationKey(op)).toBe(true)
       expect(isReadOperationKey(op)).toBe(false)
     }
