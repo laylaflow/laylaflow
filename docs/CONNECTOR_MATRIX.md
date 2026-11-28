@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **205** · Operations: **957** · Polling-trigger integrations: **69**
+Integrations: **206** · Operations: **964** · Polling-trigger integrations: **69**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -95,6 +95,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | BigCommerce (`bigcommerce`) | ecommerce | bearer_token | 6 (6/0) | new_order | — | yes |  |
 | Etsy (`etsy`) | ecommerce | api_key | 3 (3/0) | — | — | yes |  |
 | Magento (`magento`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
+| Monnify (`monnify`) | ecommerce | api_key | 7 (7/0) | — | — | yes |  |
 | PayPal (`paypal`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  |
 | Printful (`printful`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Printify (`printify`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  |

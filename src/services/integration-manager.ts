@@ -38,6 +38,8 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   'account_sid', 'auth_token',
   // Razorpay connector reads key_id/key_secret alongside the api_key/password fields.
   'key_id', 'key_secret',
+  // Monnify connector: contract code alongside the api_key and secret_key fields.
+  'contract_code',
   // WooCommerce connector reads consumer_key/consumer_secret alongside the basic_auth fields.
   'consumer_key', 'consumer_secret',
   // Wave-5 connectors

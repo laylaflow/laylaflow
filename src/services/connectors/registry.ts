@@ -51,6 +51,7 @@ import discordConnector from './discord'
 import telegramConnector from './telegram'
 import googleDriveConnector from './google-drive'
 import paypalConnector from './paypal'
+import monnifyConnector from './monnify'
 import activecampaignConnector from './activecampaign'
 import convertkitConnector from './convertkit'
 import razorpayConnector from './razorpay'
@@ -280,6 +281,7 @@ const connectorList: ConnectorDefinition[] = [
   telegramConnector,
   googleDriveConnector,
   paypalConnector,
+  monnifyConnector,
   activecampaignConnector,
   convertkitConnector,
   razorpayConnector,
