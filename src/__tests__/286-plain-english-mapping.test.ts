@@ -22,7 +22,7 @@ describe('plain-English workflow mappings', () => {
     const result = await mapperExecutor.execute({
       node: node({
         label: 'Clean Caption Text',
-        input: "({ caption: String(sheets.row.caption ?? '').trim(), hashtags: String(sheets.row.hashtags ?? '').split(',').map(tag => tag.trim()).filter(tag => tag.length > 0) })",
+        input: "({ caption: String(input.sheets.row.caption ?? '').trim(), hashtags: String(input.sheets.row.hashtags ?? '').split(',').map(tag => tag.trim()).filter(tag => tag.length > 0) })",
         mapping: { caption: 'caption', hashtags: 'hashtags' },
         requiredFields: ['caption'],
         fieldLabels: { caption: 'Caption' },
@@ -37,7 +37,7 @@ describe('plain-English workflow mappings', () => {
     const result = await mapperExecutor.execute({
       node: node({
         label: 'Clean Caption Text',
-        input: "({ caption: String(sheets.row.caption ?? '').trim() })",
+        input: "({ caption: String(input.sheets.row.caption ?? '').trim() })",
         mapping: { caption: 'caption' },
         requiredFields: ['caption'],
         fieldLabels: { caption: 'Caption' },

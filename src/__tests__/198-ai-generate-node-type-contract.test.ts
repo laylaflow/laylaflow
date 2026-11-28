@@ -10,6 +10,7 @@ const executableNodeTypes = new Set([
   ...list().map(executor => executor.type).filter(type => type !== 'merge' && type !== 'transform' && type !== 'mcp_tool'),
   'manual_trigger',
   'human_approval',
+  'manual_handoff',
   'sub_workflow',
 ])
 

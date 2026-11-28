@@ -205,7 +205,7 @@ describe('integration_action write operations are never retryable', () => {
       run: (async () => { providerCalled = true; return { data: { id: 'post-1' }, error: null, retryable: false } }) as never,
       claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'a'.repeat(64) } }) as never,
     })
-    const result = await guardedExecutor.execute({ ...makeInput('linkedin', 'post_share', { text: 'Duplicate caption' }), executionId: 'run-1' })
+    const result = await guardedExecutor.execute({ ...makeInput('linkedin', 'post_share', { text: 'Duplicate caption', author_urn: 'urn:li:person:abc' }), executionId: 'run-1' })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true, reason: 'Skipped: Duplicate content detected' })
     expect(providerCalled).toBe(false)

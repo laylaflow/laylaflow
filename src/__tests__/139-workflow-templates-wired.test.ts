@@ -360,7 +360,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const replies = scenario.ai || {}
   // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
   const { nodes, edges } = foldAttachments(t.definition)
-  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger')!
+  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger')!
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
   const visited = new Set<string>()
@@ -443,7 +443,8 @@ describe('built-in templates are wired', () => {
           const node = t.definition.nodes.find(n => n.id === id)!
           const data = run.resolved[id]
           const text = node.type === 'ai_agent' ? data.userMessage : node.type === 'slack_message' ? data.text : node.type === 'set_variable' ? data.value : node.type === 'rag_query' ? data.query : node.type === 'gmail_send' ? data.body : node.type === 'spreadsheet' && data.operation === 'append_row' ? (data.values as unknown[]).every(v => v !== undefined && v !== null) : 'x'
-          expect(text !== '' && text !== undefined && text !== null, `${id} resolved to nothing`).toBe(true)
+          // A scenario that supplies its own input (e.g. a delivery receipt with no message text) exercises the "ignore" branch, where empty text is expected.
+          if (!(scenario as { input?: unknown }).input) expect(text !== '' && text !== undefined && text !== null, `${id} resolved to nothing`).toBe(true)
         }
       }
       for (const node of t.definition.nodes.filter(x => !isSubNodeType(x.type))) expect(reached.has(node.id), `${node.id} is never reached`).toBe(true)

@@ -48,7 +48,7 @@ describe('manual social hand-off', () => {
       handoffUrl: 'https://laylaflow.com/handoff/apr-01234567-89ab-cdef-0123-456789abcdef', expiresMinutes: 1440,
     })
     expect(email.text).toContain('not code')
-    expect(email.text).toContain('https://laylaflow.com/app?handoff=')
+    expect(email.text).toContain('https://laylaflow.com/handoff/')
     expect(email.html).toContain('&lt;script&gt;')
     expect(email.html).not.toContain('<script>')
   })

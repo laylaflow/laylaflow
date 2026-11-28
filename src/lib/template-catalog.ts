@@ -201,14 +201,14 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
     "name": "Multi-channel content atomization",
     "description": "Webhook with the content (title, transcript, and a \"channel\" of linkedin, twitter or email) → AI extracts the key insights → writes the draft for that channel → you approve → adds it to your content queue sheet.",
     "category": "Marketing",
-    "nodeCount": 12,
-    "edgeCount": 11,
+    "nodeCount": 13,
+    "edgeCount": 12,
     "nodeTypes": [
       "webhook_trigger",
       "ai_agent",
+      "rag_query",
       "router",
-      "ai_agent",
-      "human_approval"
+      "ai_agent"
     ],
     "needs": [
       "AI provider key (4 steps)",
