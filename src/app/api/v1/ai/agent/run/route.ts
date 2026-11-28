@@ -1,5 +1,6 @@
 import { createHandlers, ok, badRequest, forbidden, serverError, rateLimited, serviceUnavailable, requireOrgRole } from '@/lib/api-handler'
 import { NextResponse } from 'next/server'
+import { supabaseAdmin, TABLES } from '@/lib/db'
 import crypto from 'node:crypto'
 import logger from '@/lib/logger'
 import { sanitizeErrorMessage } from '@/lib/redaction'
