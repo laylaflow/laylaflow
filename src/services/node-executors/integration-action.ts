@@ -44,11 +44,11 @@ type SocialPostDraft = {
   mediaIdentity: string
 }
 
-const SOCIAL_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'threads'])
+const SOCIAL_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'facebook_pages', 'threads'])
 const SOCIAL_PUBLISH_OPERATIONS = new Set([
   'create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video',
   'publish_media', 'publish_media_container', 'reply_to_comment', 'create_comment',
-  'post_comment', 'send_reply', 'publish',
+  'post_comment', 'send_reply', 'publish', 'publish_reel', 'upload_photo', 'upload_video',
 ])
 
 function normalizeSocialPlatform(integration: string): string {
