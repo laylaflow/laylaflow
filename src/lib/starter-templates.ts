@@ -1152,6 +1152,37 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 
+  // Facebook Pages: scheduled publishing from the shared content calendar.
+  {
+    id: 'facebook-page-content-calendar',
+    name: 'Facebook Page content calendar → publish',
+    description: 'Every weekday morning (off until you enable it), find the first Ready post in your Content calendar, polish it with AI, ask for approval, publish it to your connected Facebook Page, then mark it Posted. Connect a Facebook Pages credential on the publish step.',
+    category: 'Marketing',
+    sampleInput: {},
+    definition: {
+      nodes: [
+        n('start', 'schedule_trigger', 0, 100, { label: 'Weekday morning', cron: '0 9 * * 1-5', timezone: 'UTC', enabled: false }),
+        n('find', 'data_store', 250, 100, { label: 'Find next Ready post', operation: 'find', storeName: 'Content calendar', column: 'Status', equals: 'Ready', limit: 1 }),
+        n('cond', 'condition', 500, 100, { label: 'Anything to publish?', condition: 'String($["find"].found) === "true"' }),
+        n('voice', 'rag_query', 750, 0, { label: 'Retrieve brand voice examples', query: 'Brand style guide and top five example Facebook Page posts. Match tone, sentence length, and formatting.', tags: ['brand-voice'], topK: 5, minScore: 0.25 }),
+        n('ai', 'ai_agent', 1000, 0, { label: 'Polish the post', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a natural Facebook Page post for the workspace brand. Match the tone and formatting of the real brand examples supplied in the user message. Do not invent product claims, prices, dates or offers. Avoid clichés and buzzwords. Keep under 2,000 characters and reply with ONLY the post text.', userMessage: 'Brand voice examples retrieved from the brand-voice Knowledge Base tag:\n{{ voice.answer }}\n\nDraft:\n{{ find.first.value.Post }}', temperature: 0.5, maxTokens: 700 }),
+        n('approval', 'human_approval', 1250, 0, { label: 'Approve Facebook post', message: 'Publish this post to your Facebook Page?\n\n{{ ai.response }}', expiresInMinutes: 480 }),
+        n('publish', 'integration_action', 1500, 0, { label: 'Publish to Facebook Page', integration: 'facebook_pages', operation: 'create_post', credentialId: '', input: { message: '{{ ai.response }}' } }),
+        n('mark', 'data_store', 1750, 0, { label: 'Mark row Posted', operation: 'update', storeName: 'Content calendar', key: '{{ find.first.key }}', value: { Status: 'Posted' } }),
+      ],
+      edges: [
+        e('e1', 'start', 'find'),
+        e('e2', 'find', 'cond'),
+        e('e3', 'cond', 'voice', 'true'),
+        e('e4', 'voice', 'ai'),
+        e('e5', 'ai', 'approval'),
+        e('e6', 'approval', 'publish'),
+        e('e7', 'publish', 'mark'),
+      ],
+      variables: [],
+    },
+  },
+
   // Instagram: a new comment on a recent post starts the workflow (polling trigger).
   {
     id: 'instagram-comment-faq-reply',
@@ -1170,6 +1201,39 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         n('approval', 'human_approval', 1500, 0, { label: 'Approve reply', message: '@{{ event.payload.username }} commented: {{ event.payload.text }}\n{{ event.payload.permalink }}\n\nProposed reply:\n{{ parse.result.reply }}', expiresInMinutes: 240 }),
         n('reply', 'integration_action', 1750, 0, { label: 'Reply on Instagram', integration: 'instagram', operation: 'reply_to_comment', credentialId: '', input: { comment_id: '{{ event.payload.id }}', message: '{{ parse.result.reply }}' } }),
         n('unanswered', 'data_store', 1500, 200, { label: 'Save unanswered comment', operation: 'add', storeName: 'Unanswered questions', value: { Question: '{{ event.payload.text }}', Customer: '@{{ event.payload.username }}', Status: 'Needs answer' } }),
+      ],
+      edges: [
+        e('e1', 'event', 'faq'),
+        e('e2', 'faq', 'voice'),
+        e('e2b', 'voice', 'ai'),
+        e('e3', 'ai', 'parse'),
+        e('e4', 'parse', 'cond'),
+        e('e5', 'cond', 'approval', 'true'),
+        e('e6', 'approval', 'reply'),
+        e('e7', 'cond', 'unanswered', 'false'),
+      ],
+      variables: [],
+    },
+  },
+
+  // Facebook Pages: monitor comments and draft an FAQ-grounded reply for approval.
+  {
+    id: 'facebook-page-comment-faq-reply',
+    name: 'Facebook Page comment → FAQ reply (with approval)',
+    description: 'When someone comments on a recent Facebook Page post, LaylaFlow checks your FAQ, drafts a short reply in your brand voice, and asks a person to approve it before posting the reply under the comment. Unanswered questions are saved for your team. Connect the same Facebook Pages credential on the trigger and reply step.',
+    category: 'Marketing',
+    sampleInput: { id: '123456789_987654321', kind: 'comments', text: 'Do you deliver on Sundays?', createdTime: '2026-11-27T10:00:00Z', url: 'https://www.facebook.com/example/posts/987654321', postId: '123456789_987654321', fromName: 'Ana', fromId: '5550001234' },
+    definition: {
+      nodes: [
+        n('event', 'event_trigger', 0, 100, { label: 'New Facebook Page comment', integration: 'facebook_pages', event: 'new_item', credentialId: '', config: { watch: 'comments' } }),
+        n('faq', 'data_store', 250, 100, { label: 'Read FAQ table', operation: 'list', storeName: 'FAQ', limit: 200 }),
+        n('voice', 'rag_query', 500, 100, { label: 'Retrieve brand reply voice', query: 'Brand voice style guide and real customer reply examples for short Facebook Page comment replies.', tags: ['brand-voice'], topK: 5, minScore: 0.25 }),
+        n('ai', 'ai_agent', 750, 100, { label: 'Answer from the FAQ', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You reply to Facebook Page comments using ONLY the FAQ rows for facts and policies. Match the brand voice examples. Reply with ONLY JSON: {"reply": string, "confident": true | false}. Keep under 500 characters, friendly, no hashtags. If the comment is not a question or the FAQ does not clearly cover it, set confident to false and leave reply empty. Never invent policies, prices or dates.', userMessage: 'FAQ rows:\n{{ faq.records }}\n\nBrand voice examples:\n{{ voice.answer }}\n\nComment from {{ event.payload.fromName }}: {{ event.payload.text }}', temperature: 0.2, maxTokens: 350 }),
+        n('parse', 'mapper', 1000, 100, { label: 'Read AI reply', input: aiJson('ai'), mapping: '{"reply": "reply", "confident": "confident"}' }),
+        n('cond', 'condition', 1250, 100, { label: 'FAQ covers it?', condition: 'String($["parse"].result.confident) === "true"' }),
+        n('approval', 'human_approval', 1500, 0, { label: 'Approve Facebook reply', message: '{{ event.payload.fromName }} commented: {{ event.payload.text }}\n{{ event.payload.url }}\n\nProposed reply:\n{{ parse.result.reply }}', expiresInMinutes: 240 }),
+        n('reply', 'integration_action', 1750, 0, { label: 'Reply to Facebook comment', integration: 'facebook_pages', operation: 'reply_to_comment', credentialId: '', input: { comment_id: '{{ event.payload.id }}', message: '{{ parse.result.reply }}' } }),
+        n('unanswered', 'data_store', 1500, 200, { label: 'Save unanswered comment', operation: 'add', storeName: 'Unanswered questions', value: { Question: '{{ event.payload.text }}', Customer: '{{ event.payload.fromName }}', Post: '{{ event.payload.url }}', Status: 'Needs answer' } }),
       ],
       edges: [
         e('e1', 'event', 'faq'),
