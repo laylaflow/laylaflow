@@ -19,11 +19,14 @@ import { Switch } from '@/components/ui/switch'
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
+import { groupOperations } from '@/lib/operation-groups'
 import { cn } from '@/lib/utils'
 import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, readToolIntegration, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
@@ -1799,7 +1802,9 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
           <Select value={selectedOperation} onValueChange={handleOperationChange}>
             <SelectTrigger className="w-full text-xs"><SelectValue placeholder="Select an operation" /></SelectTrigger>
             <SelectContent>
-              {operations.map(op => <SelectItem key={op.key} value={op.key}>{op.name}</SelectItem>)}
+              {groupOperations(operations).map(entry => entry.group
+                ? <SelectGroup key={entry.group}><SelectLabel>{entry.group}</SelectLabel>{entry.operations.map(op => <SelectItem key={op.key} value={op.key}>{op.name}</SelectItem>)}</SelectGroup>
+                : entry.operations.map(op => <SelectItem key={op.key} value={op.key}>{op.name}</SelectItem>))}
             </SelectContent>
           </Select>
           {opDef?.description && <p className="text-[10px] text-slate-400 mt-1">{opDef.description}</p>}

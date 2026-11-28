@@ -221,6 +221,8 @@ export interface IntegrationOperation {
   outputs: Record<string, string>
   runtimeAvailable?: boolean
   runtimeInputMode?: 'payload'
+  /** Heading the operation picker lists it under (for apps with many operations). */
+  group?: string
 }
 
 export interface IntegrationTrigger {

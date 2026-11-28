@@ -15,8 +15,11 @@ describe('Facebook Pages connector', () => {
 
   it('is registered in the shared connector runtime', () => {
     expect(listConnectors().some(connector => connector.key === 'facebook_pages')).toBe(true)
-    expect(Object.keys(facebookPagesConnector.operations)).toEqual([
-      'get_page', 'list_posts', 'get_post', 'create_post', 'list_comments', 'reply_to_comment',
+    expect(Object.keys(facebookPagesConnector.operations).sort()).toEqual([
+      'create_comment', 'create_post', 'create_post_with_photos', 'delete_comment', 'delete_photo', 'delete_post', 'delete_video',
+      'edit_comment', 'edit_post', 'get_comment', 'get_page', 'get_photo', 'get_post', 'get_post_reactions', 'get_video',
+      'like_post', 'list_comments', 'list_photos', 'list_posts', 'list_videos', 'publish_reel', 'reply_to_comment',
+      'unlike_post', 'update_page', 'update_video', 'upload_photo', 'upload_video',
     ])
     const manifest = loadIntegrationManifest('facebook_pages')
     expect(manifest?.category).toBe('social')
