@@ -500,7 +500,7 @@ export function AddCredentialDialog({
 
         {oauthNotSetUp && requiresMetaOAuth && (
           <div role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            **Meta OAuth is not configured yet.** Add `META_APP_ID` and `META_APP_SECRET` to the `laylaflow-app` service in Railway, then redeploy. In your Meta app, register your LaylaFlow callback URL ending in `/api/v1/oauth/callback`.
+            <strong>Meta OAuth is not configured yet.</strong> Add <code>META_APP_ID</code> and <code>META_APP_SECRET</code> to the <code>laylaflow-app</code> service in Railway, then redeploy. In your Meta app, register your LaylaFlow callback URL ending in <code>/api/v1/oauth/callback</code>.
           </div>
         )}
 
