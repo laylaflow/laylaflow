@@ -59,11 +59,32 @@ export interface Room {
 }
 
 /**
- * One room per department that has at least one visible desk. A room is the bounding box of its
- * desks, so people in the same department sit together as soon as they are arranged together.
- * Larger rooms come first so smaller ones draw on top of them.
+ * A scene's desk grid in its own pixel space: each desk cell is cellWidth × cellHeight,
+ * and a desk at grid (0,0) sits at (originX, originY). The top-down plan is the default;
+ * the 3D headquarters passes its own metrics so both views share one room rule.
  */
-export function computeRooms(desks: PlacedDesk[], departments: PlanDepartment[]): Room[] {
+export interface RoomMetrics {
+  cellWidth: number
+  cellHeight: number
+  originX: number
+  originY: number
+}
+
+/** The top-down floor plan's metrics, used when no scene metrics are given. */
+export const PLAN_ROOM_METRICS: RoomMetrics = {
+  cellWidth: CELL_W,
+  cellHeight: CELL_H,
+  originX: FLOOR_MARGIN,
+  originY: WALL_HEIGHT + FLOOR_MARGIN,
+}
+
+/**
+ * One room per department that has at least one visible desk, in the given scene's pixel
+ * space. A room is the bounding box of its desks (inflated by `pad`), so people in the same
+ * department sit together as soon as they are arranged together. Larger rooms come first
+ * so smaller ones draw on top of them.
+ */
+export function roomBoxes(desks: PlacedDesk[], departments: PlanDepartment[], metrics: RoomMetrics = PLAN_ROOM_METRICS, pad = 5): Room[] {
   const byId = new Map(departments.filter(department => department.status !== 'archived').map(department => [department.id, department]))
   const boxes = new Map<string, { minX: number; maxX: number; minY: number; maxY: number; count: number }>()
   for (const desk of desks) {
@@ -76,21 +97,23 @@ export function computeRooms(desks: PlacedDesk[], departments: PlanDepartment[])
     box.count += 1
     boxes.set(desk.departmentId, box)
   }
-  const pad = 5
   return [...boxes.entries()].map(([departmentId, box]) => {
     const department = byId.get(departmentId)!
-    const origin = cellOrigin(box.minX, box.minY)
     return {
       departmentId,
       name: department.name,
       color: /^#[0-9A-Fa-f]{6}$/.test(department.color) ? department.color : '#8b5cf6',
-      x: origin.x + pad,
-      y: origin.y + pad,
-      width: (box.maxX - box.minX + 1) * CELL_W - pad * 2,
-      height: (box.maxY - box.minY + 1) * CELL_H - pad * 2,
+      x: metrics.originX + box.minX * metrics.cellWidth + pad,
+      y: metrics.originY + box.minY * metrics.cellHeight + pad,
+      width: (box.maxX - box.minX + 1) * metrics.cellWidth - pad * 2,
+      height: (box.maxY - box.minY + 1) * metrics.cellHeight - pad * 2,
       deskCount: box.count,
     }
   }).sort((a, b) => b.width * b.height - a.width * a.height)
+}
+
+export function computeRooms(desks: PlacedDesk[], departments: PlanDepartment[]): Room[] {
+  return roomBoxes(desks, departments)
 }
 
 export type DeskState = 'working' | 'online' | 'busy' | 'idle' | 'failed' | 'done'
@@ -188,4 +211,26 @@ export function liveActivity(runs: LiveRun[], workflows: LiveWorkflow[], desks: 
     if (station) result.byStation[station] += 1
   }
   return result
+}
+
+/** Compact token counts for desk plates: 940, 1.2k, 3.4M — never a raw six-digit wall. */
+export function formatTokens(total: number): string {
+  if (total >= 1_000_000) return `${(total / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+  if (total >= 1_000) return `${(total / 1_000).toFixed(1).replace(/\.0$/, '')}k`
+  return String(Math.max(0, Math.floor(total)))
+}
+
+/** The live line under a human desk's nameplate: the step this person is on right now, plus how much else is queued. */
+export function deskTaskSummary(tasks: DeskWork[], max = 20): string | null {
+  if (!tasks || tasks.length === 0) return null
+  const first = shorten(tasks[0].step, max)
+  return tasks.length > 1 ? `${first} +${tasks.length - 1}` : first
+}
+
+/** The live line under an agent desk's nameplate: delegation while it fans out work, its real spend while it works. */
+export function agentDeskTask(status: string, childCount: number, toolCalls: number, totalTokens = 0): string {
+  if (status === 'active') return childCount > 0 ? `Delegating · ${childCount} specialists` : `Working · ${toolCalls} calls · ${formatTokens(totalTokens)} tok`
+  if (status === 'failed') return toolCalls > 0 ? `Needs attention · ${toolCalls} calls` : 'Needs attention'
+  if (status === 'completed') return toolCalls > 0 ? `Completed · ${formatTokens(totalTokens)} tok` : 'Completed'
+  return 'Idle'
 }

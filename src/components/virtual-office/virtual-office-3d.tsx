@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Activity, Bot, Minus, Monitor, Plus, RotateCcw, Users, Wifi } from 'lucide-react'
-import type { LiveActivity, PlanDepartment } from '@/lib/office-floor-plan'
+import { agentDeskTask, deskTaskSummary, roomBoxes, type LiveActivity, type PlanDepartment } from '@/lib/office-floor-plan'
 import './virtual-office-3d.css'
 
 export interface Office3DHumanDesk {
@@ -85,6 +85,12 @@ export function VirtualOffice3D({
   const worldHeight = 300 + rows * 175
   const departmentById = useMemo(() => new Map(departments.map(department => [department.id, department])), [departments])
   const workingAgents = agentDesks.filter(desk => desk.status === 'active').length
+  // Real rooms: a department's floor zone is the bounding box of its desks, in this scene's
+  // own pixel space (desks sit at 70 + x*190, 250 + y*175) — the same room rule as the 2D plan.
+  const rooms = useMemo(
+    () => roomBoxes(placed, departments, { cellWidth: 190, cellHeight: 175, originX: 70, originY: 250 }, 16),
+    [placed, departments]
+  )
 
   return (
     <section data-testid="virtual-office-3d" className="vo3d-shell">
@@ -128,10 +134,11 @@ export function VirtualOffice3D({
             ))}
           </div>
 
-          <div className="vo3d-department-labels">
-            {departments.filter(department => department.status !== 'archived').map((department, index) => (
-              <div key={department.id} className="vo3d-department" style={{ left: 62 + (index % 3) * 350, top: 195 + Math.floor(index / 3) * 335, '--department-color': safeColor(department.color) } as CSSProperties}>
-                <span />{department.name}
+          {/* Department rooms — real floor zones under the desks, not floating labels. */}
+          <div className="vo3d-rooms" aria-hidden="true">
+            {rooms.map(room => (
+              <div key={room.departmentId} data-testid="office-3d-room" className="vo3d-room" style={{ left: room.x, top: room.y, width: room.width, height: room.height, '--department-color': room.color } as CSSProperties}>
+                <span className="vo3d-room-plate">{room.name}<span className="vo3d-room-count">{room.deskCount} desk{room.deskCount === 1 ? '' : 's'}</span></span>
               </div>
             ))}
           </div>
@@ -156,7 +163,7 @@ export function VirtualOffice3D({
                   <span className="vo3d-keyboard" />
                   <span className="vo3d-chair"><i /></span>
                   <span className={`vo3d-person ${state.mode}`}><i className="person-head">{initials(desk.memberName)}</i><i className="person-body" /><i className="person-arm arm-left" /><i className="person-arm arm-right" /></span>
-                  <span className="vo3d-nameplate"><strong>{desk.memberName}</strong><small>{desk.role}</small><em style={{ color: state.color }}>{state.label}{tasks.length ? ` · ${tasks.length} task` : ''}</em></span>
+                  <span className="vo3d-nameplate"><strong>{desk.memberName}</strong><small>{desk.role}</small><em className="vo3d-task" style={{ color: state.color }}>{deskTaskSummary(tasks) ?? state.label}</em></span>
                   <span className="vo3d-status-beacon" />
                 </button>
               )
@@ -171,7 +178,7 @@ export function VirtualOffice3D({
                   aria-label={`Open 3D AI workstation ${desk.model || 'AI employee'}, ${state.label}`}
                   aria-pressed={selectedDeskId === desk.id}
                   onClick={() => onSelectAgent(desk)}
-                  className={`vo3d-workstation vo3d-agent-workstation ${state.mode} ${selectedDeskId === desk.id ? 'is-selected' : ''}`}
+                  className={`vo3d-workstation vo3d-agent-workstation ${state.mode} ${(desk.status === 'active' && (desk.childCount ?? 0) > 0) ? 'is-delegating' : ''} ${selectedDeskId === desk.id ? 'is-selected' : ''}`}
                   style={{ left: 70 + desk.positionX * 190, top: 250 + desk.positionY * 175, '--desk-color': color, '--status-color': state.color } as CSSProperties}>
                   <span className="vo3d-desk-shadow" />
                   <span className="vo3d-desk-top"><span className="vo3d-desk-inlay" /></span>
@@ -181,9 +188,10 @@ export function VirtualOffice3D({
                   <span className="vo3d-mug" />
                   <span className="vo3d-chair"><i /></span>
                   <span className={`vo3d-person vo3d-robot ${state.mode}`}><i className="person-head"><b /><b /></i><i className="person-body" /><i className="person-arm arm-left" /><i className="person-arm arm-right" /><i className="robot-antenna" /></span>
-                  <span className="vo3d-nameplate"><strong>{desk.model || 'AI specialist'}</strong><small>{desk.provider || 'LaylaFlow AI'} · {department?.name || 'Headquarters'}</small><em style={{ color: state.color }}>{state.label} · {desk.toolCalls} tool calls</em></span>
+                  <span className="vo3d-nameplate"><strong>{desk.model || 'AI specialist'}</strong><small>{desk.provider || 'LaylaFlow AI'} · {department?.name || 'Headquarters'}</small><em className="vo3d-task" style={{ color: state.color }}>{agentDeskTask(desk.status, desk.childCount ?? 0, desk.toolCalls, desk.totalTokens ?? 0)}</em></span>
                   <span className="vo3d-status-beacon" />
                   {desk.status === 'active' && <span className="vo3d-working-pulse" />}
+                  {(desk.status === 'active' && (desk.childCount ?? 0) > 0) && <span className="vo3d-delegation-ring" />}
                 </button>
               )
             })}
