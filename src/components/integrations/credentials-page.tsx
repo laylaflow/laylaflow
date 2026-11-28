@@ -153,6 +153,7 @@ export function AddCredentialDialog({
   const hasLaylaFlowOAuth = selectedIntegration?.oauthManaged === true
   /** The provider is supported but the server has no client ID/secret for it yet. */
   const oauthNotSetUp = hasLaylaFlowOAuth && selectedIntegration?.oauthConfigured === false
+  const requiresMetaOAuth = ['facebook_pages', 'facebook_messenger', 'facebook_lead_ads', 'instagram'].includes(integrationId)
   const supportedAuthTypes = (selectedIntegration?.authTypes || []).filter((type): type is AuthType => type in AUTH_TYPE_LABELS)
   /** True when this OAuth2 integration needs manual field entry (no LaylaFlow-level OAuth app). */
   const needsManualOAuthFields = authType === 'oauth2' && !hasLaylaFlowOAuth
@@ -496,6 +497,12 @@ export function AddCredentialDialog({
             </div>
           )}
         </div>
+
+        {oauthNotSetUp && requiresMetaOAuth && (
+          <div role="status" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            **Meta OAuth is not configured yet.** Add `META_APP_ID` and `META_APP_SECRET` to the `laylaflow-app` service in Railway, then redeploy. In your Meta app, register your LaylaFlow callback URL ending in `/api/v1/oauth/callback`.
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
