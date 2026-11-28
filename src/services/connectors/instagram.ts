@@ -5,6 +5,7 @@ import { clampPageSize } from './pagination'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
+import { instagramExtendedOperations } from './instagram-extended'
 
 /**
  * Instagram workflow connector (via Meta Graph API) — lets a LaylaFlow
@@ -23,6 +24,7 @@ const instagramConnector: ConnectorDefinition = {
   key: 'instagram',
   name: 'Instagram',
   operations: {
+    ...instagramExtendedOperations,
     get_user: {
       name: 'Get User',
       description: 'Get the Instagram Business Account profile',

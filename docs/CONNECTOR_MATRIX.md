@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **205** · Operations: **939** · Polling-trigger integrations: **69**
+Integrations: **205** · Operations: **957** · Polling-trigger integrations: **69**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -182,7 +182,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Workable (`workable`) | productivity | bearer_token | 5 (5/0) | — | — | yes |  |
 | Workday (`workday`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
 | Facebook Pages (`facebook_pages`) | social | oauth2, bearer_token, api_key | 27 (27/0) | new_item | — | yes |  |
-| Instagram (`instagram`) | social | oauth2, bearer_token, api_key | 7 (7/0) | new_comment | — | yes |  |
+| Instagram (`instagram`) | social | oauth2, bearer_token, api_key | 25 (25/0) | new_comment | — | yes |  |
 | LinkedIn (`linkedin`) | social | bearer_token | 3 (3/0) | — | — | yes |  |
 | Pinterest (`pinterest`) | social | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Reddit (`reddit`) | social | basic_auth | 3 (3/0) | — | — | yes |  |

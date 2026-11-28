@@ -26,7 +26,7 @@ export function isMetaOAuthKey(key: string): key is MetaOAuthKey {
 
 export const META_SCOPES: Record<MetaOAuthKey, string[]> = {
   facebook_pages: ['pages_show_list', 'pages_read_engagement', 'pages_read_user_content', 'pages_manage_posts', 'pages_manage_engagement', 'pages_manage_metadata'],
-  instagram: ['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments'],
+  instagram: ['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_messages', 'instagram_manage_insights'],
   facebook_lead_ads: ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads', 'leads_retrieval'],
   facebook_messenger: ['pages_show_list', 'pages_read_engagement', 'pages_messaging'],
 }
