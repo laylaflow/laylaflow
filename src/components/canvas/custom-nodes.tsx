@@ -324,10 +324,11 @@ const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('relative flex h-14 w-[72px] items-center justify-center rounded-2xl border border-violet-200 bg-violet-50 shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Brain className="h-6 w-6 text-violet-500" />
+      <span className="absolute -bottom-2 rounded-full border border-violet-200 bg-white px-1.5 text-[8px] font-semibold uppercase tracking-wide text-violet-600">Model</span>
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Chat Model')}</span>
+      <span className="mt-3 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Chat Model')}</span>
       <span className="max-w-full truncate text-[9px] text-slate-400">{provider}{model ? ` · ${model}` : ''}</span>
     </div>
   )
@@ -340,10 +341,11 @@ const MemoryNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('relative flex h-14 w-[72px] items-center justify-center rounded-2xl border border-sky-200 bg-sky-50 shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Database className="h-6 w-6 text-sky-500" />
+      <span className="absolute -bottom-2 rounded-full border border-sky-200 bg-white px-1.5 text-[8px] font-semibold uppercase tracking-wide text-sky-600">Memory</span>
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Memory')}</span>
+      <span className="mt-3 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Memory')}</span>
       <span className="max-w-full truncate text-[9px] text-slate-400">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
     </div>
   )
@@ -357,10 +359,11 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('relative flex h-14 w-[72px] items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Wrench className="h-6 w-6 text-amber-500" />
+      <span className="absolute -bottom-2 rounded-full border border-amber-200 bg-white px-1.5 text-[8px] font-semibold uppercase tracking-wide text-amber-600">Tool</span>
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
+      <span className="mt-3 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
       <span className="max-w-full truncate text-[9px] text-slate-400" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
     </div>
   )
