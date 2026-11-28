@@ -34,6 +34,7 @@
 //   whitelisted fields only, payloads are truncated before becoming
 //   triggerData, and last_error is sanitized.
 
+import { isMetaOAuthKey } from '@/services/meta-oauth'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isFeatureEnabled, FEATURE_FLAGS } from '@/lib/feature-flags'
@@ -437,6 +438,10 @@ async function handlePollFailure(trigger: ClaimedTrigger, pollError: EventTrigge
   }
 
   if (pollError.kind === 'auth') {
+    // A rejected Meta connection is flagged so the Connections page offers Reconnect, not just a disabled trigger.
+    if (isMetaOAuthKey(trigger.integration) && trigger.credential_id) {
+      await supabaseAdmin.from(TABLES.credentials).update({ is_valid: false, last_error: message }).eq('id', String(trigger.credential_id))
+    }
     await disableTrigger(trigger, `Credential rejected by ${trigger.integration}: ${message}`)
     return
   }

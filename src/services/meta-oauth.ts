@@ -196,3 +196,17 @@ export async function subscribePageToLeadgen(page: MetaPage, fetcher: Fetcher = 
     return error instanceof Error ? error.message.slice(0, 200) : 'Subscription request failed'
   }
 }
+
+/**
+ * Meta answers a revoked, expired or de-authorised token with HTTP 400 (OAuthException, code 190 or 102) or 401,
+ * with a message like "Error validating access token: Session has expired". This recognises those so the connection
+ * can be marked for reconnecting instead of failing the same way on every run.
+ */
+export function isMetaTokenRevoked(status: number | null | undefined, message: unknown, providerCode?: unknown): boolean {
+  if (providerCode === 190 || providerCode === 102 || providerCode === '190' || providerCode === '102') return true
+  if (status === 401) return true
+  if (typeof message !== 'string') return false
+  return /error validating access token|access token (?:has )?(?:expired|is invalid|was invalidated)|session (?:has )?(?:expired|is invalid)|has not authori[sz]ed application|user (?:has )?(?:changed|logged out)|token.*(?:revoked|invalidated)/i.test(message)
+}
+
+export const META_RECONNECT_MESSAGE = 'Facebook says this connection was removed or has expired. Open Connections and press Reconnect.'

@@ -1,3 +1,4 @@
+import { isMetaOAuthKey, isMetaTokenRevoked, META_RECONNECT_MESSAGE } from '@/services/meta-oauth'
 import { gateAiModel, gateEmbeddingModel } from './ai-model-gate'
 import { openAiSamplingParams } from '@/services/node-executors/shared'
 import { fetchWithoutRedirects } from './connectors/http-client'
@@ -384,6 +385,12 @@ export async function executeIntegrationOperation(
         code: 'INTEGRATION_PROVIDER_ERROR',
         retryable: true,
       }))
+    }
+    if (result.error && isMetaOAuthKey(manifest.key) && isMetaTokenRevoked(result.status, result.error)) {
+      // A revoked Page token never recovers by retrying: flag the connection so the Reconnect button appears.
+      await supabaseAdmin.from(TABLES.credentials).update({ is_valid: false, last_error: META_RECONNECT_MESSAGE }).eq('id', cred.id)
+      logger.warn({ credentialId: cred.id, integration: manifest.key }, 'Meta token rejected; connection marked for reconnect')
+      return { data: null, error: META_RECONNECT_MESSAGE, code: 'OAUTH_REAUTH_REQUIRED', retryable: false, status: result.status }
     }
     return { data: result.data, error: result.error, code: result.code, retryable: result.retryable, status: result.status, retryAfterMs: result.retryAfterMs }
   }

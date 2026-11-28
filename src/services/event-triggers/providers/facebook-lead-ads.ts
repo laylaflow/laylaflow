@@ -5,6 +5,7 @@
 // chronological order. Access tokens are used only for transport and are
 // never copied into event payloads or cursors.
 
+import { isMetaTokenRevoked, META_RECONNECT_MESSAGE } from '@/services/meta-oauth'
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
@@ -94,6 +95,10 @@ export const facebookLeadAdsEventTriggerProvider: EventTriggerProvider = {
       signal: ctx.signal ?? AbortSignal.timeout(20000),
     })
     const body = await readBoundedJson<Record<string, unknown>>(response)
+    const providerError = body.error && typeof body.error === 'object' ? body.error as Record<string, unknown> : null
+    if (!response.ok && isMetaTokenRevoked(response.status, providerError?.message, providerError?.code)) {
+      throw new EventTriggerPollError('auth', META_RECONNECT_MESSAGE, response.status)
+    }
     throwForProviderStatus('Facebook Lead Ads', response, body)
 
     const rows = Array.isArray(body.data) ? body.data as Record<string, unknown>[] : []
