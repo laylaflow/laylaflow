@@ -482,7 +482,7 @@ describe('built-in templates are wired', () => {
         if (incoming.length === 0) return true
         return incoming.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
       }
-      const writePrefixes = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_']
+      const writePrefixes = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'publish_', 'reply_', 'like_', 'unlike_', 'charge_', 'refund_', 'pay_', 'transfer_']
       const isWriteOp = (op: string) => writePrefixes.some(p => op.startsWith(p))
       const writes = (n: { type: string; data: Record<string, unknown> }) => ['custom_connector', 'gmail_send', 'slack_message', 'whatsapp_message'].includes(n.type) || (n.type === 'integration_action' && isWriteOp(String(n.data.operation || ''))) || (n.type === 'spreadsheet' && n.data.operation === 'append_row')
       // The only writes that may run without a person: logging a low-risk order
