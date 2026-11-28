@@ -12,8 +12,9 @@ import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
 import { throwForProviderStatus } from './shared'
+import { GRAPH_VERSION } from '@/services/meta-oauth'
 
-const GRAPH = 'https://graph.facebook.com/v21.0'
+const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`
 const ITEMS_PER_POLL = 25
 const POSTS_SCANNED_FOR_COMMENTS = 10
 const COMMENTS_PER_POST = 50
