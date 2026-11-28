@@ -76,7 +76,6 @@ export const WorkflowAnnotationSchema = z.object({
   height: z.number().finite().min(1).max(10_000),
   text: z.string().max(2000),
   color: z.string().max(20),
-  collapsed: z.boolean().optional(),
 })
 
 export const WorkflowDefinitionSchema = z.object({

@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { ViewportPortal, useReactFlow, useViewport } from '@xyflow/react'
-import { Palette, X, Plus, Minus } from 'lucide-react'
+import { Palette, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { findFreeNodePosition } from '@/lib/canvas-graph'
@@ -142,26 +142,14 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
   const moving = gesture?.mode === 'move'
   const resizing = gesture?.mode === 'resize'
   const min = isGroup ? MIN_FRAME : MIN_NOTE
-  const isCollapsed = isGroup && annotation.collapsed
   const width = resizing ? Math.max(min.width, annotation.width + gesture.dx) : annotation.width
-  const height = isCollapsed ? 28 : (resizing ? Math.max(min.height, annotation.height + gesture.dy) : annotation.height)
+  const height = resizing ? Math.max(min.height, annotation.height + gesture.dy) : annotation.height
   const x = moving ? annotation.x + gesture.dx : annotation.x
   const y = moving ? annotation.y + gesture.dy : annotation.y
   const saveText = () => { if (text !== annotation.text) commit(def => updateAnnotation(def, annotation.id, { text })) }
 
   const controls = (
     <div className="nodrag nopan flex shrink-0 items-center gap-0.5" onPointerDown={event => event.stopPropagation()}>
-      {isGroup && (
-        <button
-          type="button"
-          aria-label={annotation.collapsed ? 'Expand group' : 'Collapse group'}
-          data-testid="annotation-collapse"
-          className="rounded p-0.5 hover:bg-black/10"
-          onClick={() => commit(def => updateAnnotation(def, annotation.id, { collapsed: !annotation.collapsed }))}
-        >
-          {annotation.collapsed ? <Plus className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
-        </button>
-      )}
       <button type="button" aria-label="Change colour" data-testid="annotation-color" className="rounded p-0.5 hover:bg-black/10" onClick={() => commit(def => updateAnnotation(def, annotation.id, { color: cycleColor(annotation.color) }))}><Palette className="h-3 w-3" /></button>
       <button type="button" aria-label={isGroup ? 'Delete group' : 'Delete note'} data-testid="annotation-delete" className="rounded p-0.5 hover:bg-black/10" onClick={() => commit(def => removeAnnotation(def, annotation.id))}><X className="h-3 w-3" /></button>
     </div>
@@ -197,14 +185,12 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
           onChange={event => setText(event.target.value)} onBlur={saveText}
         />
       )}
-      {!isCollapsed && (
-        <div
-          data-testid="annotation-resize" aria-label="Resize"
-          className="nodrag nopan pointer-events-auto absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize touch-none"
-          style={{ background: `linear-gradient(135deg, transparent 50%, ${colors.border} 50%)`, borderBottomRightRadius: 8 }}
-          onPointerDown={begin('resize')} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
-        />
-      )}
+      <div
+        data-testid="annotation-resize" aria-label="Resize"
+        className="nodrag nopan pointer-events-auto absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize touch-none"
+        style={{ background: `linear-gradient(135deg, transparent 50%, ${colors.border} 50%)`, borderBottomRightRadius: 8 }}
+        onPointerDown={begin('resize')} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
+      />
     </div>
   )
 }

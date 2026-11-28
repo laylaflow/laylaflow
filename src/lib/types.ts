@@ -115,8 +115,6 @@ export interface WorkflowAnnotation {
   /** Note text, or the frame title. */
   text: string
   color: string
-  /** When true, a group frame collapses to just its title bar and hides its member nodes. */
-  collapsed?: boolean
 }
 
 export interface WorkflowVariable {

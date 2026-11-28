@@ -38,11 +38,15 @@ import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instant
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
-import { CanvasSearch } from './canvas-search'
+import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
-import { NodePalette } from './node-palette'
+import { NodePicker } from './node-picker'
+import { OPEN_NODE_PICKER_EVENT } from '@/lib/canvas-events'
+import { ConnectAppPrompt, type ConnectPromptTarget } from './connect-app-prompt'
+import { validCredentialsFor } from '@/lib/connect-return'
 import { PropertyPanel } from './property-panel'
 import { WorkflowTestRunner } from './workflow-test-runner'
+import { TablePanel } from './table-panel'
 import { CommandPalette, type PaletteCommand } from './command-palette'
 import { BlastRadiusOverlay } from './blast-radius-overlay'
 import { BlastRadiusToolbar } from './blast-radius-toolbar'
@@ -52,6 +56,8 @@ import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
 import { InlineNodeEditor } from './inline-node-editor'
+import { canDisableStep, isStepDisabled, nextDisabledState, setStepsDisabled } from '@/lib/disabled-steps'
+import { CanvasContextMenu, type CanvasContextMenuState } from './canvas-context-menu'
 import { useInlineExpansionStore } from '@/lib/inline-expansion-store'
 import { NextNodeSuggestions } from './next-node-suggestions'
 import { TemplatesLauncher } from './templates-launcher'
@@ -66,6 +72,7 @@ import { NodeCommentsOverlay } from './node-comments-overlay'
 import { ImportLauncher } from './import-launcher'
 import { SimpleWorkflowWizard } from './simple-workflow-wizard'
 import { AiChatMode } from './ai-chat-mode'
+import { OPEN_AI_CHAT_EVENT } from '@/lib/canvas-events'
 import { FailureSettingsDialog } from './failure-settings-dialog'
 import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -82,6 +89,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -90,8 +101,7 @@ import {
   Share2,
   History,
   Settings2,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Plus,
   PanelRightOpen,
   ChevronUp,
   ChevronDown,
@@ -242,7 +252,7 @@ function ExecutionLogPanel() {
   )
 }
 
-function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpenPalette?: () => void }) {
+function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const isDirty = useAppStore(s => s.isDirty)
   const saveWorkflow = useAppStore(s => s.saveWorkflow)
   const runWorkflow = useAppStore(s => s.runWorkflow)
@@ -253,8 +263,6 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
   const updateWorkflow = useAppStore(s => s.updateWorkflow)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
-  const leftOpen = useAppStore(s => s.sidebarOpen)
-  const toggleLeft = useAppStore(s => s.toggleSidebar)
 
   const [justSaved, setJustSaved] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
@@ -363,7 +371,14 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
     }
   }, [selectedWorkflowId, updateWorkflow])
 
-  const handleRun = useCallback(async () => {
+  const defaultModelTier = useAppStore(state => state.workflowDefinition.defaultModelTier)
+  const setDefaultModelTier = useCallback((tier: AiTier | undefined) => {
+    const { workflowDefinition } = useAppStore.getState()
+    const { defaultModelTier: _previous, ...rest } = workflowDefinition
+    useAppStore.setState({ workflowDefinition: tier ? { ...rest, defaultModelTier: tier } : rest, isDirty: true })
+  }, [])
+
+  const handleRun = useCallback(async (testModels = false) => {
     if (!selectedWorkflowId) {
       toast.error('Select or create a workflow first')
       return
@@ -376,12 +391,12 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
       })
       return
     }
-    const started = await runWorkflow(selectedWorkflowId)
+    const started = await runWorkflow(selectedWorkflowId, {}, testModels ? { testModels: true } : undefined)
     if (!started) return
     // Run is a manual test run and works whether or not the workflow is
     // active. Activation only controls webhooks, schedules and API/MCP runs.
     const stillInactive = !useAppStore.getState().workflows.find((item) => item.id === selectedWorkflowId)?.isActive
-    toast.success('Run started', {
+    toast.success(testModels ? 'Test run started on cheaper models' : 'Run started', {
       description: stillInactive
         ? 'Follow it in the Executions panel. Activate the workflow so webhooks and schedules can trigger it.'
         : 'Follow its progress in the Executions panel.',
@@ -394,6 +409,12 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
   const [draftReview, setDraftReview] = useState<DraftReview | null>(null)
   const pendingDraft = useRef<WorkflowDefinition | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
+  // The welcome screen offers "Describe it in words"; it asks the editor to open the chat.
+  useEffect(() => {
+    const open = () => { if (selectedProjectId && selectedWorkflowId) setChatOpen(true) }
+    window.addEventListener(OPEN_AI_CHAT_EVENT, open)
+    return () => window.removeEventListener(OPEN_AI_CHAT_EVENT, open)
+  }, [selectedProjectId, selectedWorkflowId])
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
   const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
 
@@ -462,10 +483,12 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
           variant="ghost"
           size="sm"
           className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
-          aria-label={isMobile ? 'Add a node' : leftOpen ? 'Hide node palette' : 'Show node palette'}
-          onClick={isMobile ? onOpenPalette : toggleLeft}
+          aria-label="Add a step"
+          title="Add a step"
+          data-testid="add-step"
+          onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
         >
-          {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+          <Plus className="w-4 h-4" />
         </Button>
         <div className="w-px h-5 bg-slate-200" />
         <Input
@@ -550,13 +573,36 @@ function TopBar({ isMobile = false, onOpenPalette }: { isMobile?: boolean; onOpe
           )}
         </Button>
 
-        <Button
-          size="sm"
-          className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
-          onClick={handleRun}
-        >
-          <Play className="w-3.5 h-3.5" /> Run
-        </Button>
+        <div className="inline-flex">
+          <Button
+            size="sm"
+            className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-r-none"
+            onClick={() => { void handleRun() }}
+          >
+            <Play className="w-3.5 h-3.5" /> Run
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" aria-label="More ways to run" className="h-8 w-7 p-0 rounded-l-none border-l border-emerald-500 bg-emerald-600 hover:bg-emerald-700 text-white">
+                <ChevronDown className="w-3.5 h-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuItem onClick={() => { void handleRun() }}>
+                <div><p className="text-sm">Run</p><p className="text-xs text-slate-500">Uses the models set on each step.</p></div>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { void handleRun(true) }}>
+                <div><p className="text-sm">Test with cheaper models</p><p className="text-xs text-slate-500">AI steps use each provider's Fast model. Results may be weaker than a real run.</p></div>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs text-slate-500">AI steps without their own model tier</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={defaultModelTier ?? 'step'} onValueChange={value => setDefaultModelTier(value === 'step' ? undefined : value as AiTier)}>
+                <DropdownMenuRadioItem value="step" className="text-xs">Use the model set on each step</DropdownMenuRadioItem>
+                {AI_TIERS.map(tier => <DropdownMenuRadioItem key={tier} value={tier} className="text-xs">{AI_TIER_LABELS[tier].label}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
 
         <Button
           variant="outline"
@@ -685,10 +731,15 @@ function CanvasArea() {
     return () => query.removeEventListener('change', update)
   }, [])
   const [paletteOpen, setPaletteOpen] = useState(false)
+  // The "add a step" picker. `pickerConnected` is true when the step will hang off an existing step (a port's "+", a dropped connector, a connection).
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerConnected, setPickerConnected] = useState(false)
+  // Set when a step for an app with no connection yet was just added, to offer connecting it.
+  const [connectTarget, setConnectTarget] = useState<ConnectPromptTarget | null>(null)
   // Simple Workflow Wizard — opens from a "Simple mode" button.
   const [wizardOpen, setWizardOpen] = useState(false)
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
-  const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | null>(null)
+  const addAfterRef = useRef<AddNextDetail | InsertOnEdgeDetail | { at: { x: number; y: number } } | null>(null)
   const openPalette = useCallback((open: boolean | ((previous: boolean) => boolean)) => {
     setPaletteOpen(previous => {
       const next = typeof open === 'function' ? open(previous) : open
@@ -697,15 +748,26 @@ function CanvasArea() {
       return next
     })
   }, [])
+  const openAddPicker = useCallback((connected: boolean) => {
+    setPickerConnected(connected)
+    setPickerOpen(true)
+  }, [])
+  const onPickerOpenChange = useCallback((open: boolean) => {
+    setPickerOpen(open)
+    // The picked step reads where it goes before the picker finishes closing, so clear after that.
+    if (!open) setTimeout(() => { addAfterRef.current = null }, 0)
+  }, [])
   useEffect(() => {
     const onAddNext = (event: Event) => {
       addAfterRef.current = (event as CustomEvent<AddNextDetail>).detail
-      setPaletteOpen(true)
+      openAddPicker(true)
     }
     const onInsert = (event: Event) => {
       addAfterRef.current = (event as CustomEvent<InsertOnEdgeDetail>).detail
-      setPaletteOpen(true)
+      openAddPicker(true)
     }
+    const onOpenPicker = () => { addAfterRef.current = null; openAddPicker(false) }
+    window.addEventListener(OPEN_NODE_PICKER_EVENT, onOpenPicker)
     // "+" under a step's port: add a sub-node, copy the step's current model into it, and plug it in. Nothing runs
     // differently until the person edits the sub-node, because it starts with the values the step already had.
     const onAddSubNode = (event: Event) => {
@@ -741,8 +803,9 @@ function CanvasArea() {
       window.removeEventListener(ADD_SUBNODE_EVENT, onAddSubNode)
       window.removeEventListener(ADD_NEXT_EVENT, onAddNext)
       window.removeEventListener(INSERT_ON_EDGE_EVENT, onInsert)
+      window.removeEventListener(OPEN_NODE_PICKER_EVENT, onOpenPicker)
     }
-  }, [])
+  }, [openAddPicker])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
@@ -830,8 +893,7 @@ function CanvasArea() {
     restoreDefinition(next)
   }, [restoreDefinition])
 
-  const copySelection = useCallback(() => {
-    const selectedIds = nodes.filter(node => node.selected).map(node => node.id)
+  const copyNodeIds = useCallback((selectedIds: string[]) => {
     if (!selectedIds.length) return
     const definition = useAppStore.getState().workflowDefinition
     clipboard.current = createCanvasClipboard(definition, selectedIds, useAppStore.getState().selectedWorkflowId ?? undefined)
@@ -842,7 +904,11 @@ function CanvasArea() {
     }
     setHistoryAvailability({ canUndo: history.current.undo.length > 0, canRedo: history.current.redo.length > 0, canPaste: Boolean(clipboard.current?.nodes.length) })
     toast.success(`${selectedIds.length} node${selectedIds.length === 1 ? '' : 's'} copied`)
-  }, [nodes])
+  }, [])
+
+  const copySelection = useCallback(() => {
+    copyNodeIds(nodes.filter(node => node.selected).map(node => node.id))
+  }, [nodes, copyNodeIds])
 
   const pasteSelection = useCallback(async () => {
     let copied = clipboard.current
@@ -878,7 +944,21 @@ function CanvasArea() {
     }
   }, [setNodes])
 
-  const { addNote, addGroup } = useAnnotationActions()
+  const duplicateNode = useCallback((nodeId: string) => {
+    const current = useAppStore.getState().workflowDefinition
+    if (!current.nodes.some(node => node.id === nodeId)) return
+    const cloned = instantiateCanvasClipboard(createCanvasClipboard(current, [nodeId], useAppStore.getState().selectedWorkflowId ?? undefined))
+    useAppStore.getState().applyWorkflowDraft({ ...current, nodes: [...current.nodes, ...cloned.nodes], edges: [...current.edges, ...cloned.edges] })
+    setNodes(existing => existing.map(node => ({ ...node, selected: false })).concat(cloned.nodes.map(toFlowNode).map(node => ({ ...node, selected: true }))))
+    setHistoryAvailability({ canUndo: true, canRedo: false, canPaste: Boolean(clipboard.current?.nodes.length) })
+    toast.success('Step duplicated')
+  }, [setNodes])
+
+  const renameNode = useCallback((nodeId: string, label: string) => {
+    useAppStore.getState().updateNodeData(nodeId, { label })
+  }, [])
+
+  const { addNote, addGroup, addNoteNextTo, addNoteAt } = useAnnotationActions()
   const [snippetsOpen, setSnippetsOpen] = useState(false)
 
   const layout = useCallback(() => {
@@ -906,10 +986,18 @@ function CanvasArea() {
       else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
       else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
       else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); void pasteSelection() }
+      else if (!mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
+        // D turns the selected steps off or on, as in n8n. Steps that can never be disabled are ignored.
+        const state = nextDisabledState(getNodes().filter(node => node.selected).map(node => ({ id: node.id, type: String(node.type ?? ''), data: node.data })))
+        if (!state) return
+        event.preventDefault()
+        useAppStore.getState().applyWorkflowDraft(setStepsDisabled(useAppStore.getState().workflowDefinition, state.ids, state.disabled))
+        toast.success(state.disabled ? 'Disabled. Press D to enable.' : 'Enabled', { action: { label: 'Undo', onClick: undo } })
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [undo, redo, copySelection, pasteSelection])
+  }, [undo, redo, copySelection, pasteSelection, getNodes])
 
   // Sync from store → React Flow (when nodes/edges change externally)
   // Keep React Flow's own per-node state (selection, measured size) across
@@ -943,9 +1031,49 @@ function CanvasArea() {
     [setSelectedNode, expandInline]
   )
 
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null)
   const onPaneClick = useCallback(() => {
     setSelectedNode(null)
+    setContextMenu(null)
   }, [setSelectedNode])
+
+  // Right-click menu on steps and connections. The step under the cursor becomes the selection so the
+  // actions and the properties panel always refer to the same step.
+  const onNodeContextMenu = useCallback((event: React.MouseEvent, node: Node) => {
+    event.preventDefault()
+    // Right-clicking a step that is part of a multi-selection keeps the selection and acts on all of it.
+    const inSelection = Boolean(node.selected) && getNodes().filter(item => item.selected).length > 1
+    if (!inSelection) setNodes(existing => existing.map(item => (item.selected === (item.id === node.id) ? item : { ...item, selected: item.id === node.id })))
+    if (!inSelection) setSelectedNode(node.id)
+    const picked = inSelection ? getNodes().filter(item => item.selected) : [node]
+    const asStep = (item: Node) => ({ id: item.id, type: String(item.type ?? ''), data: item.data })
+    const state = nextDisabledState(picked.map(asStep))
+    const nodeType = String(node.type ?? '')
+    setContextMenu({
+      kind: 'node', id: node.id, ids: picked.map(item => item.id), label: String((node.data as { label?: unknown } | undefined)?.label ?? ''), x: event.clientX, y: event.clientY,
+      canDisable: inSelection ? state !== null : canDisableStep(nodeType),
+      disabled: inSelection ? state !== null && !state.disabled : isStepDisabled({ type: nodeType, data: node.data as Record<string, unknown> }),
+    })
+  }, [getNodes, setNodes, setSelectedNode])
+  const onEdgeContextMenu = useCallback((event: React.MouseEvent, edge: { id: string }) => {
+    event.preventDefault()
+    setContextMenu({ kind: 'edge', id: edge.id, x: event.clientX, y: event.clientY })
+  }, [])
+  // React Flow swallows the pane's own contextmenu because right-drag pans the canvas. So the wrapper listens
+  // instead, and a press that moved is a pan, not a request for the menu.
+  const rightPress = useRef<{ x: number; y: number } | null>(null)
+  const onCanvasMouseDownCapture = useCallback((event: React.MouseEvent) => {
+    rightPress.current = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
+  }, [])
+  const onCanvasContextMenu = useCallback((event: React.MouseEvent) => {
+    const target = event.target as HTMLElement
+    if (!target.classList?.contains('react-flow__pane')) return
+    event.preventDefault()
+    const pressed = rightPress.current
+    rightPress.current = null
+    if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
+    setContextMenu({ kind: 'pane', x: event.clientX, y: event.clientY, canPaste: Boolean(clipboard.current?.nodes.length) })
+  }, [])
 
   // The property panel edits one node. Follow React Flow's real selection so
   // box-select and Ctrl/Cmd-click (which never fire onNodeClick for every node)
@@ -990,8 +1118,8 @@ function CanvasArea() {
     if ((event.target as Element | null)?.closest?.('.react-flow__node')) return
     const point = 'changedTouches' in event ? event.changedTouches[0] : event
     addAfterRef.current = { nodeId: state.fromNode.id, handleId: state.fromHandle.id, at: screenToFlowPosition({ x: point.clientX, y: point.clientY - 20 }) }
-    setPaletteOpen(true)
-  }, [screenToFlowPosition])
+    openAddPicker(true)
+  }, [screenToFlowPosition, openAddPicker])
 
   const onReconnectStart = useCallback(() => { reconnectingRef.current = true }, [])
   // The connection-end event can arrive just after this one, so the flag is cleared on the next turn.
@@ -1064,6 +1192,81 @@ function CanvasArea() {
 
   // Commands surfaced in the ⌘K palette. Built once per render with stable
   // callbacks; the palette itself is memoised on this list.
+  // Adds a step (from the picker or the command palette). Where it goes depends on how the picker was opened:
+  // after a port's "+", on a connection, or in the middle of the view.
+  const placeNode = useCallback((type: string, dataPatch: Record<string, unknown> = {}): string | undefined => {
+    const config = resolveCanvasDropConfig(JSON.stringify({ type }))
+    if (!config) {
+      toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
+      return
+    }
+    const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
+    const centre = pane
+      ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
+      : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+    const definition = useAppStore.getState().workflowDefinition
+    const existing = definition.nodes
+    const pending = addAfterRef.current
+    const after = pending && 'nodeId' in pending ? pending : null
+    const splitEdge = pending && 'edgeId' in pending ? definition.edges.find(edge => edge.id === pending.edgeId) : undefined
+    const origin = after ? existing.find(node => node.id === after.nodeId) : undefined
+    // Added from the empty-canvas right-click menu: right where the person clicked.
+    const placeAt = pending && 'at' in pending && !('nodeId' in pending) && !('edgeId' in pending) ? pending.at : undefined
+    const splitFrom = splitEdge ? existing.find(node => node.id === splitEdge.source) : undefined
+    const splitTo = splitEdge ? existing.find(node => node.id === splitEdge.target) : undefined
+    const newNode: WorkflowNode = {
+      id: `node-${crypto.randomUUID()}`,
+      type: config.type,
+      // From a "+" port: just right of the source node. On a connection: between its two nodes.
+      // Otherwise the centre of the view. Always moved to the nearest free spot so it never covers another node.
+      position: findFreeNodePosition(
+        existing,
+        splitFrom && splitTo
+          ? { x: (splitFrom.position.x + splitTo.position.x) / 2, y: (splitFrom.position.y + splitTo.position.y) / 2 + 110 }
+          : after?.at
+            ? after.at
+          : origin
+            ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
+            : placeAt ?? screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
+      ),
+      data: { ...structuredClone(config.defaultData), ...dataPatch },
+    }
+    addNode(newNode)
+    if (after && origin) {
+      const connection: Connection = { source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' }
+      const reason = validateCanvasConnection(connection, useAppStore.getState().workflowDefinition)
+      if (reason) toast.error('Node added, but not connected', { description: reason })
+      else addEdge({ id: `e-${crypto.randomUUID()}`, source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' })
+    }
+    if (splitEdge) {
+      // Rewire source -> new -> target, but only if both new links are allowed; otherwise keep the original connection.
+      const first: Connection = { source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle ?? null, targetHandle: 'target-1' }
+      const second: Connection = { source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle ?? null }
+      const current = useAppStore.getState().workflowDefinition
+      const reason = validateCanvasConnection(first, current) ?? validateCanvasConnection(second, current)
+      if (reason) toast.error('Node added, but the connection was kept as it was', { description: reason })
+      else {
+        removeEdge(splitEdge.id)
+        addEdge({ id: `e-${crypto.randomUUID()}`, source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle, targetHandle: 'target-1', label: splitEdge.label })
+        addEdge({ id: `e-${crypto.randomUUID()}`, source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle })
+      }
+    }
+    addAfterRef.current = null
+    setSelectedNode(newNode.id)
+    return newNode.id
+  }, [addNode, addEdge, removeEdge, screenToFlowPosition, setSelectedNode])
+
+  // A step for an app: attach the project's only valid connection, or offer to connect the app when there is none.
+  const onPickStep = useCallback((type: string, dataPatch: Record<string, unknown>) => {
+    const nodeId = placeNode(type, dataPatch)
+    const integrationKey = typeof dataPatch.integration === 'string' ? dataPatch.integration : ''
+    if (!nodeId || !integrationKey) return
+    const state = useAppStore.getState()
+    const existing = validCredentialsFor(state.credentials, state.selectedProjectId, integrationKey)
+    if (existing.length === 1) state.updateNodeData(nodeId, { credentialId: existing[0].id })
+    else if (existing.length === 0) setConnectTarget({ nodeId, integrationKey })
+  }, [placeNode])
+
   const paletteCommands: PaletteCommand[] = useMemo(() => {
     const addNodeCommands: PaletteCommand[] = NODE_CATEGORIES.flatMap(category =>
       category.nodeTypes
@@ -1074,64 +1277,7 @@ function CanvasArea() {
           hint: nt.description,
           group: 'Add Node',
           keywords: `${category.label} ${nt.type}`,
-          perform: () => {
-            const config = resolveCanvasDropConfig(JSON.stringify({ type: nt.type }))
-            if (!config) {
-              toast.error('Node could not be added', { description: 'Choose a supported node from the LaylaFlow node library.' })
-              return
-            }
-            const pane = document.querySelector('.react-flow')?.getBoundingClientRect()
-            const centre = pane
-              ? { x: pane.left + pane.width / 2, y: pane.top + pane.height / 2 }
-              : { x: window.innerWidth / 2, y: window.innerHeight / 2 }
-            const definition = useAppStore.getState().workflowDefinition
-            const existing = definition.nodes
-            const pending = addAfterRef.current
-            const after = pending && 'nodeId' in pending ? pending : null
-            const splitEdge = pending && 'edgeId' in pending ? definition.edges.find(edge => edge.id === pending.edgeId) : undefined
-            const origin = after ? existing.find(node => node.id === after.nodeId) : undefined
-            const splitFrom = splitEdge ? existing.find(node => node.id === splitEdge.source) : undefined
-            const splitTo = splitEdge ? existing.find(node => node.id === splitEdge.target) : undefined
-            const newNode: WorkflowNode = {
-              id: `node-${crypto.randomUUID()}`,
-              type: config.type,
-              // From a "+" port: just right of the source node. On a connection: between its two nodes.
-              // Otherwise the centre of the view. Always moved to the nearest free spot so it never covers another node.
-              position: findFreeNodePosition(
-                existing,
-                splitFrom && splitTo
-                  ? { x: (splitFrom.position.x + splitTo.position.x) / 2, y: (splitFrom.position.y + splitTo.position.y) / 2 + 110 }
-                  : after?.at
-                    ? after.at
-                  : origin
-                    ? { x: origin.position.x + 300, y: origin.position.y + (after?.handleId === 'false' ? 110 : 0) }
-                    : screenToFlowPosition({ x: centre.x - 80, y: centre.y - 30 }),
-              ),
-              data: structuredClone(config.defaultData),
-            }
-            addNode(newNode)
-            if (after && origin) {
-              const connection: Connection = { source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' }
-              const reason = validateCanvasConnection(connection, useAppStore.getState().workflowDefinition)
-              if (reason) toast.error('Node added, but not connected', { description: reason })
-              else addEdge({ id: `e-${crypto.randomUUID()}`, source: after.nodeId, target: newNode.id, sourceHandle: after.handleId, targetHandle: 'target-1' })
-            }
-            if (splitEdge) {
-              // Rewire source -> new -> target, but only if both new links are allowed; otherwise keep the original connection.
-              const first: Connection = { source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle ?? null, targetHandle: 'target-1' }
-              const second: Connection = { source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle ?? null }
-              const current = useAppStore.getState().workflowDefinition
-              const reason = validateCanvasConnection(first, current) ?? validateCanvasConnection(second, current)
-              if (reason) toast.error('Node added, but the connection was kept as it was', { description: reason })
-              else {
-                removeEdge(splitEdge.id)
-                addEdge({ id: `e-${crypto.randomUUID()}`, source: splitEdge.source, target: newNode.id, sourceHandle: splitEdge.sourceHandle, targetHandle: 'target-1', label: splitEdge.label })
-                addEdge({ id: `e-${crypto.randomUUID()}`, source: newNode.id, target: splitEdge.target, sourceHandle: 'source-1', targetHandle: splitEdge.targetHandle })
-              }
-            }
-            addAfterRef.current = null
-            setSelectedNode(newNode.id)
-          },
+          perform: () => { placeNode(nt.type) },
         }))
     )
 
@@ -1160,7 +1306,6 @@ function CanvasArea() {
     ]
 
     const viewCommands: PaletteCommand[] = [
-      { id: 'view-toggle-left', label: 'Toggle node palette (left panel)', group: 'View', perform: () => useAppStore.getState().toggleSidebar() },
       { id: 'view-toggle-bottom', label: 'Toggle execution logs (bottom panel)', group: 'View', perform: () => useAppStore.getState().toggleCanvasBottomPanel() },
     ]
 
@@ -1181,6 +1326,7 @@ function CanvasArea() {
     setSelectedNode,
     undo,
     workflowDefinition.nodes,
+    placeNode,
   ])
 
   const onDragOver = useCallback((event: React.DragEvent) => {
@@ -1219,7 +1365,7 @@ function CanvasArea() {
 
 
   return (
-    <div className="flex-1 h-full relative">
+    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
       <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
@@ -1238,6 +1384,8 @@ function CanvasArea() {
       </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
+      <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={onPickStep} />
+      <ConnectAppPrompt target={connectTarget} onClose={() => setConnectTarget(null)} />
       <BlastRadiusToolbar />
       <BlastRadiusOverlay />
       <SketchLauncher />
@@ -1258,6 +1406,66 @@ function CanvasArea() {
       <ImportLauncher />
       <SimpleWorkflowWizard open={wizardOpen} onClose={() => setWizardOpen(false)} />
       <InlineNodeEditor />
+      <CanvasContextMenu
+        menu={contextMenu}
+        onClose={() => setContextMenu(null)}
+        onEdit={nodeId => { setSelectedNode(nodeId); expandInline(nodeId) }}
+        onRename={renameNode}
+        onDuplicate={duplicateNode}
+        onCopy={nodeId => copyNodeIds([nodeId])}
+        onAddNote={addNoteNextTo}
+        onPaneAddStep={at => { addAfterRef.current = { at }; openAddPicker(false) }}
+        onPaneAddNote={addNoteAt}
+        onPanePaste={() => { void pasteSelection() }}
+        onPaneFitView={() => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) }}
+        toFlowPosition={point => screenToFlowPosition(point)}
+        onToggleDisabled={(nodeId, disabled) => {
+          useAppStore.getState().updateNodeData(nodeId, { disabled })
+          toast.success(disabled ? 'Step disabled. It is skipped when the workflow runs.' : 'Step enabled', { action: { label: 'Undo', onClick: undo } })
+        }}
+        onBulk={(action, ids) => {
+          if (action === 'copy') { copyNodeIds(ids); return }
+          if (action === 'delete') {
+            ids.forEach(id => removeNode(id))
+            toast.success(`${ids.length} steps deleted`, { action: { label: 'Undo', onClick: undo } })
+            return
+          }
+          if (action === 'duplicate') {
+            const current = useAppStore.getState().workflowDefinition
+            const cloned = instantiateCanvasClipboard(createCanvasClipboard(current, ids, useAppStore.getState().selectedWorkflowId ?? undefined))
+            useAppStore.getState().applyWorkflowDraft({ ...current, nodes: [...current.nodes, ...cloned.nodes], edges: [...current.edges, ...cloned.edges] })
+            setNodes(existing => existing.map(node => ({ ...node, selected: false })).concat(cloned.nodes.map(toFlowNode).map(node => ({ ...node, selected: true }))))
+            toast.success(`${ids.length} steps duplicated`)
+            return
+          }
+          const disabled = action === 'disable'
+          useAppStore.getState().applyWorkflowDraft(setStepsDisabled(useAppStore.getState().workflowDefinition, ids, disabled))
+          toast.success(disabled ? 'Steps disabled. They are skipped when the workflow runs.' : 'Steps enabled', { action: { label: 'Undo', onClick: undo } })
+        }}
+        onDeleteNode={nodeId => {
+          removeNode(nodeId)
+          toast.success('Step deleted', { action: { label: 'Undo', onClick: undo } })
+        }}
+        onDeleteEdge={edgeId => {
+          useAppStore.getState().removeEdge(edgeId)
+          toast.success('Connection deleted', { action: { label: 'Undo', onClick: undo } })
+        }}
+      />
+      {/* A blank workflow: put the way to start in the middle of the canvas, where people look first. */}
+      {workflowDefinition.nodes.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <button
+            type="button"
+            data-testid="add-first-step"
+            onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
+            className="pointer-events-auto flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white/90 px-10 py-8 text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-full border border-current"><Plus className="h-6 w-6" /></span>
+            <span className="text-sm font-semibold">Add your first step</span>
+            <span className="text-xs text-slate-400">Pick what starts this workflow</span>
+          </button>
+        </div>
+      )}
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -1270,6 +1478,8 @@ function CanvasArea() {
         panOnDrag={touchDevice ? true : [1, 2]}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onEdgeContextMenu={onEdgeContextMenu}
         onPaneClick={onPaneClick}
         onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}
@@ -1306,7 +1516,6 @@ function CanvasArea() {
           color="#e2e8f0"
         />
         <AnnotationsLayer />
-        <CanvasSearch />
         <Controls
           showInteractive={false}
           className="!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300"
@@ -1346,13 +1555,11 @@ export default function CanvasEditor() {
 
 function CanvasEditorInner() {
   const isMobile = useIsMobile()
-  const [paletteSheetOpen, setPaletteSheetOpen] = useState(false)
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const [rightOpen, setRightOpen] = useState(true)
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
   const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
-  const leftOpen = useAppStore(s => s.sidebarOpen)
   const hasUnsavedChanges = useAppStore(s => s.isDirty)
 
   // Warn before a tab close or reload throws away unsaved canvas edits.
@@ -1367,27 +1574,13 @@ function CanvasEditorInner() {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-white">
+    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white">
       {/* Top bar */}
-      <TopBar isMobile={isMobile} onOpenPalette={() => setPaletteSheetOpen(true)} />
+      <TopBar isMobile={isMobile} />
 
       {isMobile ? (
         <div className="relative flex-1 overflow-hidden">
           <CanvasArea />
-
-          {/* Palette: a left sheet opened from the top bar. Tapping a node adds it. */}
-          <Sheet open={paletteSheetOpen} onOpenChange={setPaletteSheetOpen}>
-            <SheetContent side="left" className="w-[85vw] max-w-sm p-0">
-              <SheetHeader className="sr-only"><SheetTitle>Add a node</SheetTitle></SheetHeader>
-              <div onClickCapture={e => {
-                if ((e.target as HTMLElement).closest('[data-palette-item], button')) {
-                  setTimeout(() => setPaletteSheetOpen(false), 0)
-                }
-              }} className="h-full">
-                <NodePalette className="h-full" />
-              </div>
-            </SheetContent>
-          </Sheet>
 
           {/* Properties: slide-up sheet that only exists while a node is selected. */}
           <Sheet open={!!selectedNodeId} onOpenChange={open => { if (!open) setSelectedNode(null) }}>
@@ -1401,23 +1594,8 @@ function CanvasEditorInner() {
       /* Main content area */
       <div className="flex-1 flex flex-col overflow-hidden relative">
         <ResizablePanelGroup direction="horizontal" className="flex-1">
-          {/* Left sidebar - Node Palette */}
-          {leftOpen && (
-            <>
-              <ResizablePanel
-                defaultSize={18}
-                minSize={15}
-                maxSize={25}
-                className="bg-slate-50/50 border-r border-slate-200"
-              >
-                <NodePalette className="h-full" />
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-            </>
-          )}
-
           {/* Center column: Canvas + Bottom panel */}
-          <ResizablePanel defaultSize={leftOpen ? 58 : 75} minSize={40}>
+          <ResizablePanel defaultSize={75} minSize={40}>
             <ResizablePanelGroup direction="vertical">
               {/* Canvas */}
               <ResizablePanel defaultSize={bottomOpen ? 72 : 100} minSize={30}>
@@ -1431,15 +1609,17 @@ function CanvasEditorInner() {
                   <ResizablePanel
                     defaultSize={28}
                     minSize={15}
-                    maxSize={40}
+                    maxSize={70}
                   >
                     <Tabs defaultValue="logs" className="flex h-full min-h-0 flex-col gap-0">
                       <TabsList className="h-9 w-full justify-start rounded-none border-b bg-white px-3">
                         <TabsTrigger value="logs" className="text-xs">Execution logs</TabsTrigger>
                         <TabsTrigger value="tests" className="text-xs">Test runner</TabsTrigger>
+                        <TabsTrigger value="table" className="text-xs" data-testid="canvas-table-tab">Table</TabsTrigger>
                       </TabsList>
                       <TabsContent value="logs" className="mt-0 min-h-0 flex-1"><ExecutionLogPanel /></TabsContent>
                       <TabsContent value="tests" className="mt-0 min-h-0 flex-1"><WorkflowTestRunner /></TabsContent>
+                      <TabsContent value="table" className="mt-0 min-h-0 flex-1"><TablePanel /></TabsContent>
                     </Tabs>
                   </ResizablePanel>
                 </>
@@ -1470,9 +1650,9 @@ function CanvasEditorInner() {
           style={{ bottom: bottomOpen ? undefined : 0 }}
         >
           {bottomOpen ? (
-            <><ChevronDown className="w-3 h-3" /> Logs</>
+            <><ChevronDown className="w-3 h-3" /> Logs &amp; Table</>
           ) : (
-            <><ChevronUp className="w-3 h-3" /> Execution Logs</>
+            <><ChevronUp className="w-3 h-3" /> Logs &amp; Table</>
           )}
         </button>
 
