@@ -13,9 +13,10 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/lib/store'
+import { groupOperations } from '@/lib/operation-groups'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import {
-  PICKER_CATEGORIES, appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, searchPicker,
+  PICKER_CATEGORIES, appChoices, groupNodes, pickerApps, pickerAppsForSection, pickerGroups, pushRecentApp, searchPicker,
   type PickerChoice, type PickerGroupId, type PickerMode, type PickerSectionId,
 } from '@/lib/node-picker'
 import type { Integration, NodeTypeConfig } from '@/lib/types'
@@ -24,6 +25,7 @@ import { cn } from '@/lib/utils'
 type View = { kind: 'home' } | { kind: 'group'; id: PickerGroupId } | { kind: 'app'; key: string }
 
 const STARRED_STORAGE_KEY = 'laylaflow:node-picker:starred:v1'
+const RECENT_STORAGE_KEY = 'laylaflow:node-picker:recent:v1'
 const rowClass = 'flex w-full min-w-0 items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:border-slate-700 dark:hover:bg-slate-800'
 const CATEGORY_ICONS: Record<string, typeof Star> = {
   social: Share2, lead_generation: Target, communication: MessageSquare, crm: Users, marketing: Megaphone,
@@ -65,6 +67,7 @@ function PickerBody({ connected, onPick, onClose }: {
   const [section, setSection] = useState<PickerSectionId>('all')
   const [starredKeys, setStarredKeys] = useState<string[]>([])
   const [starredLoaded, setStarredLoaded] = useState(false)
+  const [recentKeys, setRecentKeys] = useState<string[]>([])
 
   const hasTrigger = nodes.some(node => getNodeTypeConfig(node.type)?.editor === 'trigger')
   const mode: PickerMode = connected || hasTrigger ? 'next' : 'trigger'
@@ -73,6 +76,7 @@ function PickerBody({ connected, onPick, onClose }: {
   const apps = useMemo(() => pickerApps(integrations, mode), [integrations, mode])
   const starredSet = useMemo(() => new Set(starredKeys), [starredKeys])
   const visibleApps = useMemo(() => pickerAppsForSection(apps, section, starredSet), [apps, section, starredSet])
+  const recentApps = useMemo(() => recentKeys.map(key => apps.find(app => app.key === key)).filter((app): app is NonNullable<typeof app> => Boolean(app)), [recentKeys, apps])
   const appIntegration = view.kind === 'app' ? integrations.find(integration => integration.key === view.key) : undefined
   const selectedGroup = view.kind === 'group' ? groups.find(group => group.id === view.id) : undefined
   const searching = query.trim().length > 0
@@ -93,6 +97,16 @@ function PickerBody({ connected, onPick, onClose }: {
   }, [])
 
   useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(RECENT_STORAGE_KEY)
+      const parsed: unknown = raw ? JSON.parse(raw) : []
+      if (Array.isArray(parsed)) setRecentKeys(parsed.filter((key): key is string => typeof key === 'string' && key.length <= 100).slice(0, 6))
+    } catch {
+      // Recent apps are a convenience only; a blocked browser store must never stop the picker opening.
+    }
+  }, [])
+
+  useEffect(() => {
     if (!starredLoaded) return
     try {
       window.localStorage.setItem(STARRED_STORAGE_KEY, JSON.stringify(starredKeys))
@@ -102,6 +116,12 @@ function PickerBody({ connected, onPick, onClose }: {
   }, [starredKeys, starredLoaded])
 
   function add(type: string, dataPatch: Record<string, unknown> = {}) {
+    const appKey = typeof dataPatch.integration === 'string' ? dataPatch.integration : ''
+    if (appKey) {
+      const next = pushRecentApp(recentKeys, appKey)
+      setRecentKeys(next)
+      try { window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next)) } catch { /* convenience only */ }
+    }
     onPick({ type, dataPatch })
     onClose()
   }
@@ -231,7 +251,12 @@ function PickerBody({ connected, onPick, onClose }: {
               <div className="mb-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
                 {appIntegration.description || `Choose a ${mode === 'trigger' ? 'trigger' : 'module'} for ${appIntegration.name}.`}
               </div>
-              {appChoices(appIntegration, mode).map(choice => <ChoiceRow key={`${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} />)}
+              {groupOperations(appChoices(appIntegration, mode)).map(entry => (
+                <div key={entry.group ?? 'ungrouped'} className="space-y-1">
+                  {entry.group && <h3 className="px-3 pb-0.5 pt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400" data-testid="picker-group-heading">{entry.group}</h3>}
+                  {entry.operations.map(choice => <ChoiceRow key={`${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} />)}
+                </div>
+              ))}
               {appChoices(appIntegration, mode).length === 0 && (
                 <p className="py-10 text-center text-sm text-slate-500">This app has no registered {mode === 'trigger' ? 'trigger' : 'runnable actions'} available in this workflow position.</p>
               )}
@@ -260,6 +285,13 @@ function PickerBody({ connected, onPick, onClose }: {
                 </button>
               </div>
             ) : <>
+              {section === 'all' && recentApps.length > 0 && (
+                <div className="space-y-1 pb-2" data-testid="picker-recent">
+                  <h3 className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Recent</h3>
+                  {recentApps.map(app => <AppRow key={`recent-${app.key}`} app={app} />)}
+                  <h3 className="px-3 pb-0.5 pt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">All apps</h3>
+                </div>
+              )}
               {visibleApps.map(app => <AppRow key={app.key} app={app} />)}
               {visibleApps.length === 0 && <p className="py-10 text-center text-sm text-slate-500">{section === 'starred' ? 'Star apps to keep them here for quick access.' : `No ${section === 'all' || section === 'popular' ? '' : (sections.find(item => item.id === section)?.label ?? '') + ' '}apps are available for this workflow position.`.replace('No  ', 'No ')}</p>}
             </>

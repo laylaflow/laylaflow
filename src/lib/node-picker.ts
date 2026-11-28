@@ -121,6 +121,8 @@ export function pickerAppsForSection(apps: PickerApp[], section: PickerSectionId
 }
 
 export interface PickerChoice {
+  /** Heading to list the choice under inside an app ("Posts", "Comments"); only apps with many operations set it. */
+  group?: string
   type: string
   label: string
   description: string
@@ -139,6 +141,7 @@ export function appChoices(integration: Integration, mode: PickerMode): PickerCh
   return (integration.operations ?? [])
     .filter(operation => operation.runtimeAvailable !== false)
     .map(operation => ({
+      group: operation.group,
       type: 'integration_action',
       label: operation.name,
       description: operation.description || `${integration.name} action`,
@@ -191,4 +194,10 @@ export function searchPicker(query: string, integrations: Integration[], mode: P
         choice: { ...choice, description: `${integration.name} · ${choice.description}` },
       })))
   return { nodes, apps, choices }
+}
+
+/** Apps the person added most recently, newest first, no repeats, at most `limit`. */
+export function pushRecentApp(current: string[], key: string, limit = 6): string[] {
+  if (!key || key.length > 100) return current.slice(0, limit)
+  return [key, ...current.filter(item => item !== key)].slice(0, limit)
 }

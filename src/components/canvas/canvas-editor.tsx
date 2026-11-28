@@ -990,6 +990,11 @@ function CanvasArea() {
       else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
       else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
       else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); void pasteSelection() }
+      else if (!mod && !event.altKey && event.key === '/' && !document.querySelector('[role="dialog"]')) {
+        // "/" opens the step library, the same one the + buttons and the Library pill open.
+        event.preventDefault()
+        window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))
+      }
       else if (!mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
         // D turns the selected steps off or on, as in n8n. Steps that can never be disabled are ignored.
         const state = nextDisabledState(getNodes().filter(node => node.selected).map(node => ({ id: node.id, type: String(node.type ?? ''), data: node.data })))
