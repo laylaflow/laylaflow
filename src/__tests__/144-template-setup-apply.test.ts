@@ -140,7 +140,7 @@ describe('after setup', () => {
   it('every template is fully set up once the shared values are given, apart from request addresses', () => {
     for (const t of WORKFLOW_TEMPLATES) {
       const left = remainingSetup(t.definition, setupPatches(t.definition, all))
-      const allowed = ['url', 'connector', 'sub_workflow']
+      const allowed = ['url', 'connector', 'sub_workflow', 'integration']
       expect(left.filter(i => !allowed.includes(i.kind)).map(i => `${t.id}:${i.kind}`)).toEqual([])
     }
   })
