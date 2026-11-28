@@ -24,6 +24,7 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'klaviyo', label: 'Klaviyo — new profile', event: 'new_profile', defaultConfig: {} },
   { id: 'convertkit', label: 'ConvertKit — new subscriber', event: 'new_subscriber', defaultConfig: {} },
   { id: 'intercom', label: 'Intercom — new conversation', event: 'new_conversation', defaultConfig: {} },
+  { id: 'facebook_pages', label: 'Facebook Pages — new post, video, photo or comment', event: 'new_item', defaultConfig: { watch: 'posts' } },
   { id: 'instagram', label: 'Instagram — new comment on a recent post', event: 'new_comment', defaultConfig: {} },
   { id: 'facebook_lead_ads', label: 'Facebook Lead Ads — new lead submission', event: 'new_lead', defaultConfig: { formId: '' } },
   { id: 'box', label: 'Box — new file in folder', event: 'new_file', defaultConfig: { folderId: '0' } },

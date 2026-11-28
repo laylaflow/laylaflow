@@ -327,6 +327,20 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               </FieldWrapper>
             </>
           )}
+          {eventIntegration === 'facebook_pages' && (
+            <FieldWrapper>
+              <Label className="text-xs text-slate-500">Watch for</Label>
+              <Select value={String(eventConfig.watch ?? 'posts')} onValueChange={watch => updateConfig({ watch })}>
+                <SelectTrigger className="w-full text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="posts">New posts</SelectItem>
+                  <SelectItem value="videos">New videos</SelectItem>
+                  <SelectItem value="photos">New photos</SelectItem>
+                  <SelectItem value="comments">New comments (on the 10 latest posts)</SelectItem>
+                </SelectContent>
+              </Select>
+            </FieldWrapper>
+          )}
           {eventIntegration === 'facebook_lead_ads' && (
             <LeadFormPicker
               credentialId={String(data.credentialId ?? '')}

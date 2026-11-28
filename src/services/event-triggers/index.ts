@@ -33,6 +33,7 @@ import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
 import { instagramEventTriggerProvider } from './providers/instagram'
+import { facebookPagesEventTriggerProvider, FACEBOOK_WATCH_KINDS } from './providers/facebook-pages'
 import { facebookLeadAdsEventTriggerProvider } from './providers/facebook-lead-ads'
 import { boxEventTriggerProvider } from './providers/box'
 import { todoistEventTriggerProvider } from './providers/todoist'
@@ -102,6 +103,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   convertkit: convertkitEventTriggerProvider,
   intercom: intercomEventTriggerProvider,
   instagram: instagramEventTriggerProvider,
+  facebook_pages: facebookPagesEventTriggerProvider,
   facebook_lead_ads: facebookLeadAdsEventTriggerProvider,
   box: boxEventTriggerProvider,
   todoist: todoistEventTriggerProvider,
@@ -345,6 +347,12 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'facebook_pages') {
+    const watch = data.watch
+    if (watch !== undefined && !(FACEBOOK_WATCH_KINDS as readonly string[]).includes(String(watch))) warnings.push('Facebook Pages trigger must watch posts, videos, photos or comments.')
+    return warnings
+  }
+
   if (integration === 'facebook_lead_ads') {
     const formId = data.formId
     if (typeof formId !== 'string' || !/^\d{5,30}$/.test(formId.trim())) {
@@ -576,6 +584,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'convertkit') return {}
   if (integration === 'intercom') return {}
   if (integration === 'instagram') return {}
+  if (integration === 'facebook_pages') return { watch: 'posts' }
   if (integration === 'facebook_lead_ads') return { formId: '' }
   if (integration === 'box') return { folderId: '0' }
   if (integration === 'todoist') return { projectId: '' }

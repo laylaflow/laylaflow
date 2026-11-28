@@ -783,7 +783,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_page', group: 'Page', name: 'Update Page Details', description: 'Change the Page about text, description, phone, email or website. Writes data — put a Human Approval step before this.', inputs: [{ name: 'about', type: 'string', label: 'About' }, { name: 'description', type: 'string', label: 'Description' }, { name: 'phone', type: 'string', label: 'Phone' }, { name: 'email', type: 'string', label: 'Email' }, { name: 'website', type: 'string', label: 'Website (https://)' }], outputs: { id: 'string', updated: 'array' } },
       { key: 'publish_reel', group: 'Other', name: 'Publish a Reel', description: 'Publish a Reel from a public HTTPS video URL (MP4, 9:16, 3 to 90 seconds). Meta allows 30 API-published Reels per 24 hours. Writes data — put a Human Approval step before this.', inputs: [{ name: 'file_url', type: 'string', label: 'Video URL (public HTTPS)', required: true }, { name: 'description', type: 'string', label: 'Description' }], outputs: { video_id: 'string', published: 'boolean' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_item', name: 'Watch Posts, Videos, Photos or Comments', description: 'Triggered when a new post, video, photo or comment appears on the Page. Choose which one to watch in the trigger settings.', outputs: { id: 'string', kind: 'string', text: 'string', createdTime: 'string', url: 'string', postId: 'string', fromName: 'string', fromId: 'string' } },
+    ],
     inputFields: [{ name: 'page_id', type: 'string', label: 'Facebook Page ID', required: true }],
   },
   {
