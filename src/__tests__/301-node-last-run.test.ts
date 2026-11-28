@@ -24,3 +24,15 @@ describe('step last-run summary', () => {
     expect(latestStepRecord(undefined, 'a')).toBeUndefined()
   })
 })
+
+describe('run again from this step (canvas)', () => {
+  test('is offered only for failed or timed-out runs, confirms inline, and uses the replay-step API', () => {
+    const { readFileSync } = require('node:fs')
+    const source = readFileSync('src/components/canvas/node-last-run.tsx', 'utf8')
+    expect(source).toContain("latest.status === 'failed' || latest.status === 'timeout'")
+    expect(source).toContain('/replay-step')
+    expect(source).toContain('confirmSideEffects: true')
+    expect(source).toContain('node-run-from-here-confirm')
+    expect(source).not.toContain('window.confirm')
+  })
+})
