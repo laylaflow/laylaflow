@@ -17,7 +17,7 @@ const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`
 const MAX_PAGES = 200
 const MAX_PAGE_REQUESTS = 5
 
-export const META_OAUTH_KEYS = ['facebook_pages', 'instagram', 'facebook_lead_ads'] as const
+export const META_OAUTH_KEYS = ['facebook_pages', 'instagram', 'facebook_lead_ads', 'facebook_messenger'] as const
 export type MetaOAuthKey = typeof META_OAUTH_KEYS[number]
 
 export function isMetaOAuthKey(key: string): key is MetaOAuthKey {
@@ -28,12 +28,14 @@ export const META_SCOPES: Record<MetaOAuthKey, string[]> = {
   facebook_pages: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'pages_manage_engagement'],
   instagram: ['pages_show_list', 'pages_read_engagement', 'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments'],
   facebook_lead_ads: ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads', 'leads_retrieval'],
+  facebook_messenger: ['pages_show_list', 'pages_messaging'],
 }
 
 const NAMES: Record<MetaOAuthKey, string> = {
   facebook_pages: 'Facebook Pages',
   instagram: 'Instagram',
   facebook_lead_ads: 'Facebook Lead Ads',
+  facebook_messenger: 'Facebook Messenger',
 }
 
 export function metaOAuthProviders(env: (key: string) => string): Record<string, OAuthProviderConfig> {

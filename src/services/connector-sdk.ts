@@ -764,6 +764,22 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [{ name: 'page_id', type: 'string', label: 'Facebook Page ID', required: true }],
   },
   {
+    key: 'facebook_messenger',
+    name: 'Facebook Messenger',
+    description: 'Reply to people who message your Facebook Page on Messenger, read who they are and mark conversations seen (Meta Graph API, Page access token)',
+    category: 'messaging',
+    logoUrl: '/integrations/facebook-messenger.svg',
+    isPremium: false,
+    authTypes: ['oauth2', 'bearer_token', 'api_key'],
+    operations: [
+      { key: 'send_message', name: 'Send Message', description: 'Send a text reply to a person who messaged your Facebook Page, inside the 24-hour reply window. Writes data — put a Human Approval step before this.', inputs: [{ name: 'recipient_id', type: 'string', label: 'Sender ID (PSID) from the incoming message', required: true }, { name: 'text', type: 'string', label: 'Message text (max 2000 characters)', required: true }], outputs: { recipient_id: 'string', message_id: 'string' } },
+      { key: 'get_profile', name: 'Get Sender Profile', description: 'Read the name and profile picture of a person who messaged your Page', inputs: [{ name: 'user_id', type: 'string', label: 'Sender ID (PSID)', required: true }], outputs: { profile: 'object' } },
+      { key: 'mark_seen', name: 'Mark Message Seen', description: 'Show the "seen" mark on the conversation', inputs: [{ name: 'recipient_id', type: 'string', label: 'Sender ID (PSID)', required: true }], outputs: { recipient_id: 'string', seen: 'boolean' } },
+    ],
+    triggers: [],
+    inputFields: [],
+  },
+  {
     key: 'facebook_lead_ads',
     name: 'Facebook Lead Ads',
     description: 'Read Facebook lead-gen forms and leads via the Meta Graph API (Bearer access token + Page id)',
@@ -2352,7 +2368,7 @@ const API_KEY_ONLY_CONNECTORS = new Set([
   'close_crm_extra', 'twilio_extra', 'wufoo',
 ])
 const CONNECTOR_CATEGORIES: Record<string, IntegrationCategory> = {
-  facebook_pages: 'social', facebook_lead_ads: 'lead_generation',
+  facebook_pages: 'social', facebook_messenger: 'messaging', facebook_lead_ads: 'lead_generation',
   reddit: 'social', x: 'social', linkedin: 'social', instagram: 'social', youtube: 'social', tiktok: 'social',
   pinterest: 'social', etsy: 'ecommerce', magento: 'ecommerce', marketo: 'marketing',
   pardot: 'marketing', insightly: 'crm', capsule_crm: 'crm', bitbucket: 'developer',
