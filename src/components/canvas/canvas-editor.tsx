@@ -1062,8 +1062,10 @@ function CanvasArea() {
   // React Flow swallows the pane's own contextmenu because right-drag pans the canvas. So the wrapper listens
   // instead, and a press that moved is a pan, not a request for the menu.
   const rightPress = useRef<{ x: number; y: number } | null>(null)
+  const panePress = useRef<{ x: number; y: number } | null>(null)
   const onCanvasMouseDownCapture = useCallback((event: React.MouseEvent) => {
     rightPress.current = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
+    panePress.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
   }, [])
   const onCanvasContextMenu = useCallback((event: React.MouseEvent) => {
     const target = event.target as HTMLElement
@@ -1074,6 +1076,18 @@ function CanvasArea() {
     if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
     setContextMenu({ kind: 'pane', x: event.clientX, y: event.clientY, canPaste: Boolean(clipboard.current?.nodes.length) })
   }, [])
+  // Double-click on empty canvas opens the same "add a step" picker as the right-click menu, and the picked
+  // step lands right where the person double-clicked. Only the pane counts: double-clicking a step opens
+  // its inline editor instead (onNodeDoubleClick), and a double-click that dragged the view is navigation.
+  const onCanvasDoubleClick = useCallback((event: React.MouseEvent) => {
+    const target = event.target as HTMLElement
+    if (!target.classList?.contains('react-flow__pane')) return
+    const pressed = panePress.current
+    panePress.current = null
+    if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
+    addAfterRef.current = { at: screenToFlowPosition({ x: event.clientX, y: event.clientY }) }
+    openAddPicker(false)
+  }, [openAddPicker, screenToFlowPosition])
 
   // The property panel edits one node. Follow React Flow's real selection so
   // box-select and Ctrl/Cmd-click (which never fire onNodeClick for every node)
@@ -1365,7 +1379,7 @@ function CanvasArea() {
 
 
   return (
-    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
+    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu} onDoubleClick={onCanvasDoubleClick}>
       <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>

@@ -1,12 +1,17 @@
 'use client'
 
 /**
- * On-canvas execution status badge.
+ * On-canvas execution status badge and status spine.
  *
  * LaylaFlow overlays the per-node status (success / error / running /
  * skipped / waiting / pending / timeout) directly on the canvas node, so
  * you can see at a glance which branch of the workflow failed, which is
  * still running, and which was skipped — without leaving the editor.
+ *
+ * Two surfaces read the same store state:
+ *  - the circular badge at the node's top-right corner (glyph + color);
+ *  - the node's left spine, which switches from the step-type color to the
+ *    run-state color while an execution is selected ("calm canvas, loud state").
  *
  * The badge reads the store's `nodeExecutions[selectedExecutionId]` map
  * and looks up the latest entry for this node. No backend changes are
@@ -49,7 +54,7 @@ export interface ExecutionStatusBadgeProps {
  * The store returns an array per execution; we want the most recent final
  * state, or the in-flight state if any is still active.
  */
-function pickStatus(entries: { status: NodeExecutionStatus }[] | undefined): NodeExecutionStatus | null {
+export function pickStatus(entries: { status: NodeExecutionStatus }[] | undefined): NodeExecutionStatus | null {
   if (!entries || entries.length === 0) return null
   // In-flight states override terminal states because they are newer.
   const inFlight = entries.find(e => e.status === 'running' || e.status === 'waiting' || e.status === 'pending')
@@ -58,16 +63,46 @@ function pickStatus(entries: { status: NodeExecutionStatus }[] | undefined): Nod
   return entries[entries.length - 1].status
 }
 
-function ExecutionStatusBadgeImpl({ nodeId }: ExecutionStatusBadgeProps) {
+/**
+ * Spine colors: the run-state accent a step's left spine takes while an
+ * execution is selected. Same palette as STATUS_STYLES, as plain colors,
+ * because the spine is painted with an inline style (the step-type color
+ * is a hex from the node config, not a Tailwind class).
+ */
+export const STATUS_SPINE_COLOR: Record<NodeExecutionStatus, string> = {
+  success: '#10b981',
+  error: '#f43f5e',
+  running: '#f59e0b',
+  waiting: '#8b5cf6',
+  skipped: '#94a3b8',
+  pending: '#cbd5e1',
+  timeout: '#f97316',
+}
+
+/**
+ * Pure resolver for a step's left spine accent: with a live status the
+ * spine speaks the run state (pulsing while in flight); without one it
+ * falls back to the step-type color, keeping the calm-canvas default.
+ */
+export function spineAccentColor(status: NodeExecutionStatus | null, fallback: string): { color: string; pulse: boolean } {
+  if (!status) return { color: fallback, pulse: false }
+  return { color: STATUS_SPINE_COLOR[status], pulse: status === 'running' }
+}
+
+/** Shared store read for both status surfaces (badge and spine). */
+export function useNodeExecutionStatus(nodeId: string): NodeExecutionStatus | null {
   const selectedExecutionId = useAppStore(s => s.selectedExecutionId)
   const nodeExecutions = useAppStore(s => s.nodeExecutions)
-
-  const status = useMemo<NodeExecutionStatus | null>(() => {
+  return useMemo(() => {
     if (!selectedExecutionId) return null
     const entries = nodeExecutions[selectedExecutionId]
     if (!entries) return null
     return pickStatus(entries.filter(e => e.nodeId === nodeId))
   }, [selectedExecutionId, nodeExecutions, nodeId])
+}
+
+function ExecutionStatusBadgeImpl({ nodeId }: ExecutionStatusBadgeProps) {
+  const status = useNodeExecutionStatus(nodeId)
 
   if (!status) return null
   const style = STATUS_STYLES[status]

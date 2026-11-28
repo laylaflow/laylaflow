@@ -43,7 +43,7 @@ import {
 import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
 import { AiCostBadge } from './ai-cost-badge'
-import { ExecutionStatusBadge } from './execution-status-badge'
+import { ExecutionStatusBadge, spineAccentColor, useNodeExecutionStatus } from './execution-status-badge'
 
 type CustomNodeData = {
   label?: string
@@ -375,6 +375,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const iconName = getNodeIconName(type, config?.icon)
 
   const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
+  // "Calm canvas, loud state": the left spine shows the step-type color while nothing runs, and
+  // switches to the run-state color (pulsing while in flight) for the selected execution.
+  const executionStatus = useNodeExecutionStatus(id)
+  const spine = spineAccentColor(executionStatus, color)
   const isCondition = type === 'condition'
   const isRouter = type === 'router'
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
@@ -404,10 +408,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           selected in the log panel; reads the store's nodeExecutions map. */}
       <ExecutionStatusBadge nodeId={id} />
 
-      {/* Colored left border */}
+      {/* Left spine — step-type color when idle, run-state color while an execution is selected */}
       <div
-        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg"
-        style={{ backgroundColor: color }}
+        className={cn('absolute left-0 top-0 bottom-0 w-1 rounded-l-lg', spine.pulse && 'animate-pulse')}
+        style={{ backgroundColor: spine.color }}
       />
 
       {/* Input handles. A trigger starts the workflow, so it has no input port. */}
