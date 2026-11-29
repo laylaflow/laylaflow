@@ -35,6 +35,11 @@ describe('step logos', () => {
   test('the card shows the logo image when a step has one', () => {
     expect(readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')).toContain('data-testid="step-logo"')
   })
+  test('the step settings panel header shows the same logo', () => {
+    const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+    expect(panel).toContain("stepLogo(selectedNode.type")
+    expect(panel).toContain('data-testid="panel-step-logo"')
+  })
   test('logo files are plain images with no scripts', () => {
     for (const f of readdirSync('public/integrations').filter(f => f.endsWith('.svg'))) {
       const svg = readFileSync(`public/integrations/${f}`, 'utf8')

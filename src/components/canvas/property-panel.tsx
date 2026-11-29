@@ -8,6 +8,7 @@ import { api } from '@/lib/api-client'
 import { columnsFromRows, columnTemplate } from '@/lib/data-store-columns'
 import { InsertDataBar, isInsertTarget, type TextField } from './insert-data-bar'
 import { getNodeTypeConfig } from '@/lib/node-config'
+import { stepLogo } from '@/lib/app-logos'
 import { type NodeType } from '@/lib/types'
 import { validateWebhookNodePath } from '@/lib/canvas-graph'
 import { discoverMapperFields } from '@/lib/mapper-field-discovery'
@@ -2097,12 +2098,19 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       {/* Header */}
       <div className="px-4 pt-3 pb-2 border-b border-slate-100">
         <div className="flex items-center gap-2">
-          <div
-            className="w-6 h-6 rounded-md flex items-center justify-center"
-            style={{ backgroundColor: `${config.color}15` }}
-          >
-            <Puzzle className="w-3.5 h-3.5" style={{ color: config.color }} />
-          </div>
+          {(() => {
+            // The same logo the step shows on the canvas, so the card and its settings match.
+            const logo = stepLogo(selectedNode.type, selectedNode.data as Record<string, unknown>)
+            return logo ? (
+              <div className="w-7 h-7 rounded-full flex items-center justify-center bg-white border border-slate-200 shadow-sm">
+                <img src={logo} alt="" data-testid="panel-step-logo" draggable={false} className="w-4 h-4 object-contain" />
+              </div>
+            ) : (
+              <div className="w-6 h-6 rounded-md flex items-center justify-center" style={{ backgroundColor: `${config.color}15` }}>
+                <Puzzle className="w-3.5 h-3.5" style={{ color: config.color }} />
+              </div>
+            )
+          })()}
           <div className="flex-1 min-w-0">
             <h2 className="text-xs font-semibold text-slate-800 truncate">{config.label}</h2>
             <p className="text-[10px] text-slate-400 font-mono">{selectedNode.id}</p>
