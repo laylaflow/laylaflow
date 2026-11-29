@@ -15,6 +15,7 @@ import {
   type EdgeChange,
   type Node,
   type OnConnectEnd,
+  type ReactFlowProps,
   type OnNodeDrag,
   BackgroundVariant,
   SelectionMode,
@@ -1153,7 +1154,15 @@ function CanvasArea() {
 
   const onReconnectStart = useCallback(() => { reconnectingRef.current = true }, [])
   // The connection-end event can arrive just after this one, so the flag is cleared on the next turn.
-  const onReconnectEnd = useCallback(() => { setTimeout(() => { reconnectingRef.current = false }, 0) }, [])
+  // Letting go of a connection end on empty canvas disconnects it. A drop on a step (even one that refuses the move) leaves it alone.
+  const onReconnectEnd = useCallback<NonNullable<ReactFlowProps["onReconnectEnd"]>>((event, edge, _handleType, state) => {
+    setTimeout(() => { reconnectingRef.current = false }, 0)
+    if (state?.toNode || state?.isValid) return
+    if ((event.target as Element | null)?.closest?.('.react-flow__node, .react-flow__handle')) return
+    useAppStore.getState().removeEdge(edge.id)
+    setEdges(current => current.filter(item => item.id !== edge.id))
+    toast.success('Connection removed', { description: 'Drag from a port to connect it again.' })
+  }, [setEdges])
 
   // Drag either end of an existing connection onto another step to move it. A refused move leaves it where it was.
   const onReconnect = useCallback((oldEdge: Edge, connection: Connection) => {

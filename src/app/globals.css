@@ -130,3 +130,8 @@
 .react-flow__handle.laylaflow-port.connectingto:not(.valid) { border-color: #e11d48 !important; background: #ffe4e6 !important; }
 .react-flow.connecting .react-flow__handle.laylaflow-port.connectable.target,
 .react-flow.connecting .react-flow__handle.laylaflow-port.connectable.target { border-color: #2dd4bf !important; background: #f0fdfa !important; }
+/* Connection ends: grab handles that appear when a line is hovered or selected, so a line can be pulled off and dropped on another port. */
+.react-flow__edgeupdater { cursor: grab; fill: transparent; stroke: transparent; stroke-width: 2; transition: fill 120ms, stroke 120ms; }
+.react-flow__edge:hover .react-flow__edgeupdater,
+.react-flow__edge.selected .react-flow__edgeupdater { fill: #ffffff; stroke: #6366f1; r: 6; }
+.react-flow__edgeupdater:active { cursor: grabbing; }
