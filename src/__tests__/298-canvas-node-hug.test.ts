@@ -18,23 +18,23 @@ describe('step cards are compact pills that hug their content', () => {
   const card = nodes.slice(nodes.indexOf('data-disabled-step'), nodes.indexOf('Plug-in ports'))
 
   it('the card is a fully rounded pill with a modest floor and ceiling', () => {
-    expect(nodes).toContain('min-w-[96px] max-w-[136px] rounded-[28px]')
+    expect(nodes).toContain('min-w-[78px] max-w-[104px] rounded-[20px]')
     expect(nodes).not.toContain('min-w-[180px]')
   })
 
   it('long names wrap to two lines instead of widening the card', () => {
-    expect(nodes).toContain('max-w-[136px]')
+    expect(nodes).toContain('max-w-[104px]')
     expect(nodes).toContain('line-clamp-2')
   })
 
   it('the pill is filled with the step colour and the icon sits in a round chip', () => {
     expect(card).toContain('linear-gradient(135deg, ${color} 0%, ${color}D0 100%)')
-    expect(card).toContain('w-6 h-6 rounded-full shrink-0')
-    expect(card).toContain('pl-2 pr-4 py-1.5')
+    expect(card).toContain('w-[18px] h-[18px] rounded-full shrink-0')
+    expect(card).toContain('pl-1.5 pr-3 py-1')
   })
 
   it('the preview indent tracks the round icon so text stays aligned', () => {
-    expect(card).toContain('pl-[30px]')
+    expect(card).toContain('pl-[24px]')
   })
 
   it('the name stays readable: white, semibold, on the coloured pill', () => {

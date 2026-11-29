@@ -410,7 +410,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color} 0%, ${color}D0 100%)`, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 6px ${color}55` }}
       className={cn(
         // A pill: fully rounded ends, filled with the step's own colour.
-        'relative min-w-[96px] max-w-[136px] rounded-[28px] transition-shadow',
+        'relative min-w-[78px] max-w-[104px] rounded-[20px] transition-shadow',
         'hover:brightness-105',
         disabled && 'border border-dashed border-slate-300 bg-slate-100 opacity-60',
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
@@ -424,7 +424,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {executionStatus && (
         <div
           data-testid="node-status-ring"
-          className={cn('pointer-events-none absolute -inset-[3px] rounded-[31px] border-[3px]', spine.pulse && 'animate-pulse')}
+          className={cn('pointer-events-none absolute -inset-[2px] rounded-[22px] border-2', spine.pulse && 'animate-pulse')}
           style={{ borderColor: spine.color }}
         />
       )}
@@ -447,39 +447,39 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className="pl-2 pr-4 py-1.5">
+      <div className={cn("pl-1.5 pr-3 py-1", type === "ai_agent" && "pb-3")}>
         {/* Header */}
         <div className="flex items-center gap-1.5">
           <div
-            className="flex items-center justify-center w-6 h-6 rounded-full shrink-0"
+            className="flex items-center justify-center w-[18px] h-[18px] rounded-full shrink-0"
             style={disabled ? { backgroundColor: '#94a3b8' } : logo ? { backgroundColor: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.18)' } : { backgroundColor: 'rgba(255,255,255,0.25)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.45)' }}
           >
             {logo
               // An app step shows the app's own logo on a white tile, so it reads at a glance which app it uses.
-              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className={cn('w-3.5 h-3.5 object-contain', disabled && 'grayscale opacity-60')} />
-              : <NodeIcon name={iconName} className="w-3 h-3 text-white" style={{ color: '#ffffff' }} />}
+              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className={cn('w-3 h-3 object-contain', disabled && 'grayscale opacity-60')} />
+              : <NodeIcon name={iconName} className="w-2.5 h-2.5 text-white" style={{ color: '#ffffff' }} />}
           </div>
-          <span title={label} className={cn('text-xs font-semibold leading-tight line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
+          <span title={label} className={cn('text-[10.5px] font-semibold leading-[1.15] line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
             {label}
           </span>
-          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-1 text-[9px] font-medium text-slate-600">Off</span>}
+          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-0.5 text-[8px] font-medium text-slate-600">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-white"><Pin className="w-3 h-3" /></span>
           )}
         </div>
         {isAiNode && (
-          <div className="pl-[30px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>
+          <div className="pl-[24px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>
         )}
 
         {readStepNote(data as Record<string, unknown>) && (
-          <div className="ml-[30px] mt-0.5 rounded bg-amber-50 px-1 py-0.5 text-[9px] italic leading-snug text-amber-800 line-clamp-2" data-testid="step-note">
+          <div className="ml-[24px] mt-0.5 rounded bg-amber-50 px-1 py-0.5 text-[9px] italic leading-snug text-amber-800 line-clamp-2" data-testid="step-note">
             {readStepNote(data as Record<string, unknown>)}
           </div>
         )}
 
         {/* Preview body */}
         {preview && (
-          <div className={cn("text-[9px] truncate pl-[30px]", disabled ? "text-slate-500" : "text-white/85")}>
+          <div className={cn("text-[8px] leading-tight truncate pl-[24px]", disabled ? "text-slate-500" : "text-white/85")}>
             {preview}
           </div>
         )}
