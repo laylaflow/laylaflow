@@ -141,8 +141,8 @@ function PickerBody({ connected, onPick, onClose }: {
         <Zap className="h-4 w-4" style={{ color: config.color }} aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{config.label}</span>
-        <span className="block truncate text-xs text-slate-500">{config.description}</span>
+        <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{config.label}</span>
+        <span className="line-clamp-2 break-words text-xs text-slate-500" title={config.description}>{config.description}</span>
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
     </button>
@@ -156,8 +156,8 @@ function PickerBody({ connected, onPick, onClose }: {
           <Zap className="h-4 w-4" aria-hidden />
         </span>}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
-        <span className="block truncate text-xs text-slate-500">{choice.description}</span>
+        <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
+        <span className="line-clamp-2 break-words text-xs text-slate-500" title={choice.description}>{choice.description}</span>
       </span>
       <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', choice.type.endsWith('_trigger') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
         {choice.type.endsWith('_trigger') ? 'Trigger' : 'Action'}
@@ -197,7 +197,7 @@ function PickerBody({ connected, onPick, onClose }: {
       : searching ? 'Search results' : sections.find(item => item.id === section)?.label ?? 'All apps'
 
   return (
-    <DialogContent className="flex h-[min(78vh,650px)] w-[min(94vw,880px)] max-w-[880px] flex-col gap-0 overflow-hidden p-0 sm:flex-row" data-testid="node-picker">
+    <DialogContent className="flex h-[min(78vh,650px)] w-[min(94vw,1040px)] max-w-[1040px] sm:max-w-[1040px] flex-col gap-0 overflow-hidden p-0 sm:flex-row" data-testid="node-picker">
       <DialogHeader className="sr-only">
         <DialogTitle>Add a workflow step</DialogTitle>
         <DialogDescription>Browse apps, social media integrations, lead generation tools and built-in workflow steps.</DialogDescription>
