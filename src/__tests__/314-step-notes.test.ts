@@ -13,7 +13,7 @@ describe('step notes', () => {
     expect(readStepNote({ note: 'x'.repeat(999) }).length).toBe(STEP_NOTE_MAX)
   })
   it('removes notes from what the engine runs, without touching other data', () => {
-    const def = { nodes: [{ id: 'a', data: { url: 'u', note: 'uses {{ missing.field }}' } }, { id: 'b', data: { x: 1 } }], edges: [] }
+    const def: { nodes: Array<{ id: string; data: Record<string, unknown> }>; edges: Array<Record<string, unknown>> } = { nodes: [{ id: 'a', data: { url: 'u', note: 'uses {{ missing.field }}' } }, { id: 'b', data: { x: 1 } }], edges: [] }
     const out = stripStepNotes(def)
     expect(out.nodes[0].data).toEqual({ url: 'u' })
     expect(out.nodes[1]).toBe(def.nodes[1])

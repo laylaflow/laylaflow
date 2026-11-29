@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, mock } from 'bun:test'
 import { extractPageItems, getByPath, parseLinkNext, planNextPage, readPaginationConfig, validatePaginationConfig } from '@/lib/http-request-options'
 
@@ -123,7 +124,6 @@ describe('paged HTTP requests', () => {
 
 describe('editor wiring', () => {
   it('has a pagination section on the HTTP step and points secrets at custom connectors', () => {
-    const { readFileSync } = require('node:fs') as typeof import('node:fs')
     const panel = readFileSync(`${import.meta.dir}/../components/canvas/property-panel.tsx`, 'utf8')
     expect(panel).toContain('http-pagination-mode')
     expect(panel).toContain('custom connector')
