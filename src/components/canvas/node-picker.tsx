@@ -26,7 +26,7 @@ type View = { kind: 'home' } | { kind: 'group'; id: PickerGroupId } | { kind: 'a
 
 const STARRED_STORAGE_KEY = 'laylaflow:node-picker:starred:v1'
 const RECENT_STORAGE_KEY = 'laylaflow:node-picker:recent:v1'
-const rowClass = 'flex w-full min-w-0 items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-left transition-colors hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:border-slate-700 dark:hover:bg-slate-800'
+const rowClass = 'flex w-full min-w-0 items-center gap-2 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:border-slate-200 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:border-slate-700 dark:hover:bg-slate-800'
 const CATEGORY_ICONS: Record<string, typeof Star> = {
   social: Share2, lead_generation: Target, communication: MessageSquare, crm: Users, marketing: Megaphone,
   productivity: ListChecks, data_storage: Database, developer: Code2, built_in: Wrench,
@@ -151,15 +151,15 @@ function PickerBody({ connected, onPick, onClose }: {
   const ChoiceRow = ({ choice, logoUrl }: { choice: PickerChoice; logoUrl?: string }) => (
     <button type="button" className={rowClass} onClick={() => add(choice.type, choice.dataPatch)}>
       {logoUrl
-        ? <img src={logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1" />
-        : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+        ? <img src={logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white object-contain p-0.5" />
+        : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
           <Zap className="h-4 w-4" aria-hidden />
         </span>}
       <span className="min-w-0 flex-1">
         <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
         <span className="line-clamp-2 break-words text-xs text-slate-500" title={choice.description}>{choice.description}</span>
       </span>
-      <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', choice.type.endsWith('_trigger') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
+      <span className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide', choice.type.endsWith('_trigger') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
         {choice.type.endsWith('_trigger') ? 'Trigger' : 'Action'}
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
@@ -202,7 +202,7 @@ function PickerBody({ connected, onPick, onClose }: {
         <DialogTitle>Add a workflow step</DialogTitle>
         <DialogDescription>Browse apps, social media integrations, lead generation tools and built-in workflow steps.</DialogDescription>
       </DialogHeader>
-      <aside className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 sm:w-52 sm:flex-col sm:gap-1 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3 dark:border-slate-800 dark:bg-slate-950" aria-label="Application categories">
+      <aside className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-slate-200 bg-slate-50 p-2 sm:w-40 sm:flex-col sm:gap-1 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-2 dark:border-slate-800 dark:bg-slate-950" aria-label="Application categories">
         {sections.map(item => {
           const Icon = item.icon
           const active = section === item.id && view.kind !== 'app' && view.kind !== 'group' && !searching
@@ -212,7 +212,7 @@ function PickerBody({ connected, onPick, onClose }: {
               type="button"
               onClick={() => { setSection(item.id); setView({ kind: 'home' }); setQuery('') }}
               aria-current={active ? 'page' : undefined}
-              className={cn('flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors sm:w-full', active ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300' : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900')}
+              className={cn('flex shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-left text-xs font-medium transition-colors sm:w-full', active ? 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300' : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900')}
             >
               <Icon className="h-4 w-4 shrink-0" />
               <span className="whitespace-nowrap">{item.label}</span>
@@ -222,7 +222,7 @@ function PickerBody({ connected, onPick, onClose }: {
         })}
       </aside>
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-5">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col p-3 sm:p-4">
         <div className="mb-4 flex items-center gap-2">
           {(view.kind !== 'home' || searching) && (
             <button type="button" aria-label="Back to app catalog" onClick={() => { setView({ kind: 'home' }); setQuery('') }} className="rounded-md p-2 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
