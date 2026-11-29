@@ -28,8 +28,8 @@ interface NavItem {
 
 const MAIN_NAV: NavItem[] = [
   { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { page: 'office', label: 'Office Workspace', icon: Building2 },
   { page: 'canvas', label: 'Canvas', icon: Workflow },
+  { page: 'office', label: 'Office Workspace', icon: Building2 },
   { page: 'execution-history', label: 'Executions', icon: PlayCircle },
   { page: 'ai-operations', label: 'AI Operations', icon: Activity },
   { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
