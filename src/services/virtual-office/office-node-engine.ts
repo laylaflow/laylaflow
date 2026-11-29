@@ -753,8 +753,13 @@ async function executeNode(
     await setDeskStatus(orgId, desk.id, 'WORKING')
     await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} (${seated.name}) working on “${ctx.subject}”.`, toolCalls: [] })
     const previous = Object.values(ctx.steps)
-      .filter((out): out is Row => Boolean(out) && typeof out === 'object' && typeof (out as Row).response === 'string')
-      .map(out => ({ label: `${String(out.agentName ?? 'an earlier desk')} (${String(out.desk ?? 'desk')})`, output: out }))
+      .filter((out): out is Row => Boolean(out) && typeof out === 'object' && (
+        typeof (out as Row).response === 'string' || (out as Row).actionKind === 'transform_data'
+      ))
+      .map(out => ({
+        label: `${String(out.agentName ?? (out.actionKind === 'transform_data' ? 'Lead context enrichment' : 'an earlier desk'))} (${String(out.desk ?? 'desk')})`,
+        output: out,
+      }))
     const result = await runDeskAgentOnModel({
       orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model,
       roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',

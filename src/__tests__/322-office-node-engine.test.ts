@@ -191,6 +191,8 @@ describe('office node engine — spec contract', () => {
     expect(engine).toContain("body: '{{draftSummary}}'")
     expect(engine).toContain('triggerData: ctx.trigger')
     expect(engine).toContain('HTTP node is not configured:')
+    expect(engine).toContain("out.actionKind === 'transform_data'")
+    expect(engine).toContain("'Lead context enrichment'")
     expect(engine).toContain("deskCode: 'DESK-01'")
     expect(engine).toContain("deskCode: 'DESK-02'")
     expect(engine).toContain("deskCode: 'DESK-03'")
