@@ -28,14 +28,14 @@ describe('step cards hug their content', () => {
   })
 
   it('card chrome tightens one notch: padding, icon chip, header gap', () => {
-    expect(card).toContain('pl-3.5 pr-2.5 py-1')
+    expect(card).toContain('pl-3 pr-2 py-1')
     expect(card).toContain('w-5 h-5 rounded-md shrink-0')
     expect(card).toContain('mb-0.5')
   })
 
   it('the preview indent tracks the smaller icon so text stays aligned', () => {
     // 20px icon chip + 8px header gap = 28px (pl-7), same alignment rule as before.
-    expect(card).toContain('pl-7')
+    expect(card).toContain('pl-[26px]')
     expect(card).not.toContain('pl-8')
   })
 

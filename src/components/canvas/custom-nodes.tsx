@@ -405,7 +405,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
       style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color}40 0%, ${color}12 100%)`, borderColor: `${color}A6` }}
       className={cn(
-        'relative min-w-[96px] max-w-[156px] rounded-lg border shadow-sm transition-shadow',
+        'relative min-w-[96px] max-w-[156px] rounded-md border shadow-sm transition-shadow',
         'hover:shadow-md',
         disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
@@ -439,9 +439,9 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className="pl-3.5 pr-2.5 py-1">
+      <div className="pl-3 pr-2 py-1">
         {/* Header */}
-        <div className="flex items-center gap-2 mb-0.5">
+        <div className="flex items-center gap-1.5 mb-0.5">
           <div
             className="flex items-center justify-center w-5 h-5 rounded-md shrink-0"
             style={disabled ? { backgroundColor: '#94a3b8' } : { backgroundImage: `linear-gradient(135deg, ${color}, ${color}B3)` }}
@@ -462,7 +462,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
 
         {/* Preview body */}
         {preview && (
-          <div className="text-[9px] text-slate-600 truncate pl-7">
+          <div className="text-[9px] text-slate-600 truncate pl-[26px]">
             {preview}
           </div>
         )}
