@@ -42,7 +42,8 @@ export function AppStepFields({ value, onChange }: { value: AppActionConfig; onC
 
   const app = useMemo(() => catalog.find(item => item.key === value.integration), [catalog, value.integration])
   const operation = useMemo(() => app?.operations.find(item => item.key === value.operation), [app, value.operation])
-  const usable = connections.filter(connection => connection.integration_id === value.integration)
+  const matchingConnections = connections.filter(connection => connection.integration_id === value.integration)
+  const usable = matchingConnections.filter(connection => connection.is_valid !== false)
 
   return (
     <div className="grid gap-2 rounded-md border border-slate-200 p-2.5" data-testid="office-app-step-fields">
@@ -68,9 +69,9 @@ export function AppStepFields({ value, onChange }: { value: AppActionConfig; onC
           <Label className="text-xs">Saved connection</Label>
           <Select value={value.credentialId || undefined} onValueChange={id => onChange({ ...value, credentialId: id })}>
             <SelectTrigger aria-label="Saved connection"><SelectValue placeholder={usable.length ? 'Choose a connection' : `No ${app.name} connection saved yet`} /></SelectTrigger>
-            <SelectContent>{usable.map(connection => <SelectItem key={connection.id} value={connection.id}>{connection.name}{connection.is_valid === false ? ' (needs reconnecting)' : ''}</SelectItem>)}</SelectContent>
+            <SelectContent>{matchingConnections.map(connection => <SelectItem key={connection.id} value={connection.id}>{connection.name}{connection.is_valid === false ? ' (needs reconnecting)' : ''}</SelectItem>)}</SelectContent>
           </Select>
-          {usable.length === 0 && loaded && <p className="text-[11px] text-amber-600">Add a {app.name} connection under Integrations first. Without one this step will fail and send nothing.</p>}
+          {usable.length === 0 && loaded && <p className="text-[11px] text-amber-600">Connect or reconnect {app.name} under Integrations before running this step. It is configured but will stop safely without a valid saved connection; nothing will be sent.</p>}
         </div>
       )}
       {operation && operation.inputs.length > 0 && (

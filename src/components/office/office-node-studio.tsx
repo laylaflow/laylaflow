@@ -619,7 +619,6 @@ function NodeConfigDialog({
       const parsedMapping = parseJson(payloadMapping, {})
       if (!parsedMapping) { setSaving(false); setError('Payload mapping must be a JSON object, e.g. {"subject":"subject"}.'); return }
       const needsApp = actionKind === 'send_message' || actionKind === 'update_record' || actionKind === 'app_action'
-      if (needsApp && actionKind === 'app_action' && (!app.integration || !app.operation || !app.credentialId)) { setSaving(false); setError('Choose the app, the action and a saved connection for this step.'); return }
       config = { actionKind, targetDeskId: targetDeskId || undefined, payloadMapping: parsedMapping, app: needsApp && app.integration ? app : undefined } satisfies ActionNodeConfig
     }
     const done = await onSave({ label: label.trim() || undefined, config })

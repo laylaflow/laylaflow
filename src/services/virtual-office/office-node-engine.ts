@@ -162,10 +162,22 @@ const OFFICE_GRAPH_SEEDS: readonly GraphNodeSeed[] = Object.freeze([
     config: { deskId: 'DESK-02', agentId: null, useSharedMemory: true, maxTurns: 4 } as AgentNodeConfig,
   },
   {
-    type: 'http',
-    label: 'HTTP — Enrich / Notify',
+    type: 'action',
+    label: 'Action — Enrich lead context',
+    deskCode: 'DESK-02',
     posX: 20, posY: 350,
-    config: { method: 'POST', url: '', headers: {}, timeoutMs: 10_000, maxRetries: 2 } as HttpNodeConfig,
+    config: {
+      actionKind: 'transform_data',
+      targetDeskId: 'DESK-02',
+      payloadMapping: {
+        leadName: '{{trigger.lead.name}}',
+        leadEmail: '{{trigger.lead.email}}',
+        leadCompany: '{{trigger.lead.company}}',
+        leadSource: '{{trigger.lead.source}}',
+        leadMessage: '{{trigger.lead.message}}',
+        subject: '{{subject}}',
+      },
+    } as ActionNodeConfig,
   },
   {
     type: 'agent',
@@ -183,10 +195,24 @@ const OFFICE_GRAPH_SEEDS: readonly GraphNodeSeed[] = Object.freeze([
   },
   {
     type: 'action',
-    label: 'Action — Prepare reply package (add an app step to send it)',
+    label: 'Action — Dispatch approved reply via Gmail',
     deskCode: 'DESK-04',
     posX: 20, posY: 680,
-    config: { actionKind: 'transform_data', targetDeskId: 'DESK-04', payloadMapping: { draftSummary: 'draftSummary', subject: 'subject' } } as ActionNodeConfig,
+    config: {
+      actionKind: 'send_message',
+      targetDeskId: 'DESK-04',
+      payloadMapping: { draftSummary: 'draftSummary', subject: 'subject' },
+      app: {
+        integration: 'gmail',
+        operation: 'send_email',
+        credentialId: '',
+        input: {
+          to: '{{trigger.lead.email}}',
+          subject: '{{subject}}',
+          body: '{{draftSummary}}',
+        },
+      },
+    } as ActionNodeConfig,
   },
 ])
 
@@ -631,7 +657,9 @@ async function persistRunContext(orgId: string, runId: string, ctx: WalkContext)
 }
 
 function templateContext(ctx: WalkContext): Row {
-  return { subject: ctx.subject, draftSummary: ctx.draftSummary, trigger: ctx.trigger, steps: ctx.steps }
+  // The shared template resolver maps {{trigger.*}} through triggerData.
+  // Keep trigger as an alias for graph conditions evaluated by safeEval.
+  return { subject: ctx.subject, draftSummary: ctx.draftSummary, trigger: ctx.trigger, triggerData: ctx.trigger, steps: ctx.steps }
 }
 
 /** Run one real app operation with the step's saved connection. Never reports success it did not get. */
@@ -755,8 +783,8 @@ async function executeNode(
   if (node.type === 'http') {
     const config = node.config as HttpNodeConfig
     if (!config.url) {
-      await completeStep(orgId, stepId, { status: 'COMPLETED', output: { skipped: true, reason: 'HTTP url is not configured — set it in Office Node Studio to send a real request.' } })
-      return 'done'
+      const desk = node.deskId ? byCode.get(node.deskId) ?? null : null
+      return failStepAndRun(orgId, runId, stepId, desk, 'HTTP node is not configured: add a public HTTP(S) URL in Office Node Studio or replace this node with a built-in action. No request was sent.')
     }
     const maskedHeaders: Record<string, string> = {}
     for (const [key, value] of Object.entries(config.headers)) maskedHeaders[key] = /^authorization$|^x-api-key$/i.test(key) ? '***' : value
@@ -822,10 +850,10 @@ async function executeNode(
     return 'done'
   }
   // transform_data: apply the payload mapping over the accumulated context.
-  const context: Record<string, unknown> = { subject: ctx.subject, draftSummary: ctx.draftSummary }
+  const context = templateContext(ctx)
   const transformed: Record<string, string> = {}
   for (const [key, source] of Object.entries(config.payloadMapping)) {
-    const value = (context as Row)[source]
+    const value = resolveWorkflowTemplates(source, context)
     transformed[key] = typeof value === 'string' ? value : JSON.stringify(value ?? null)
   }
   await setDeskStatus(orgId, desk.id, 'WORKING')
@@ -834,7 +862,9 @@ async function executeNode(
   ] })
   await setDeskStatus(orgId, desk.id, 'IDLE')
   await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: 'Packet transformed and passed downstream.', payload: { actionKind: 'transform_data', fields: Object.keys(transformed) } })
+  ctx.steps[node.id] = { actionKind: 'transform_data', desk: desk.deskCode, transformed }
   await completeStep(orgId, stepId, { status: 'COMPLETED', output: { actionKind: 'transform_data', desk: desk.deskCode, transformed } })
+  await persistRunContext(orgId, runId, ctx)
   return 'done'
 }
 

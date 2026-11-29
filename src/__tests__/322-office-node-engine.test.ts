@@ -176,15 +176,21 @@ describe('office node engine — spec contract', () => {
     expect(migration).toContain('grant select on public.office_workflow_nodes')
   })
 
-  test('the seeded graph is the spec pipeline: trigger → agents → http → approval → dispatch', () => {
+  test('the seeded graph is the spec pipeline: trigger → agents → built-in enrichment → approval → Gmail dispatch', () => {
     const engine = read('src/services/virtual-office/office-node-engine.ts')
     expect(engine).toContain("label: 'Trigger Webhook — Office Intake'")
     expect(engine).toContain("label: 'Agent — Front Desk Triage'")
     expect(engine).toContain("label: 'Agent — Lead & Ops Researcher'")
-    expect(engine).toContain("label: 'HTTP — Enrich / Notify'")
+    expect(engine).toContain("label: 'Action — Enrich lead context'")
     expect(engine).toContain("label: 'Agent — Content & Draft Specialist'")
     expect(engine).toContain("label: 'Action — Human Approval (Executive)'")
-    expect(engine).toContain("label: 'Action — Prepare reply package (add an app step to send it)'")
+    expect(engine).toContain("label: 'Action — Dispatch approved reply via Gmail'")
+    expect(engine).toContain("integration: 'gmail'")
+    expect(engine).toContain("operation: 'send_email'")
+    expect(engine).toContain("to: '{{trigger.lead.email}}'")
+    expect(engine).toContain("body: '{{draftSummary}}'")
+    expect(engine).toContain('triggerData: ctx.trigger')
+    expect(engine).toContain('HTTP node is not configured:')
     expect(engine).toContain("deskCode: 'DESK-01'")
     expect(engine).toContain("deskCode: 'DESK-02'")
     expect(engine).toContain("deskCode: 'DESK-03'")
@@ -240,9 +246,14 @@ describe('office node engine — graph runs and traces', () => {
     const statuses = steps.map((row: Row) => row.status)
     expect(statuses).toContain('PAUSED_APPROVAL')
     expect(statuses[statuses.length - 1]).toBe('PAUSED_APPROVAL')
-    const httpStep = steps.find((row: Row) => row.node_type === 'http')
-    expect(httpStep).toBeTruthy()
-    expect((httpStep as Row).output).toBeTruthy()
+    const enrichmentStep = steps.find((row: Row) => row.node_type === 'action' && (row.output as Row)?.actionKind === 'transform_data')
+    expect(enrichmentStep).toBeTruthy()
+    expect(((enrichmentStep as Row).output as Row).transformed).toMatchObject({
+      leadName: 'Dana Whitfield',
+      leadEmail: 'dana@northwind-logistics.com',
+      leadCompany: 'Northwind Logistics',
+      leadSource: 'website_contact_form',
+    })
     const desk04 = tables.virtual_office_desks.find((row: Row) => row.desk_code === 'DESK-04')!
     expect(desk04.status).toBe('WAITING_APPROVAL')
   })
@@ -270,7 +281,7 @@ describe('office node engine — graph runs and traces', () => {
     expect(tables.office_run_steps.filter((row: Row) => row.run_id === runRow.id).length).toBeGreaterThan(3)
   })
 
-  test('approve resumes the graph past the pause and dispatches; reject cancels', async () => {
+  test('approval resumes into Gmail dispatch and safely blocks when no Gmail connection exists; reject cancels', async () => {
     const token = await signIn('owner', 'org-resume')
     await seedFloor(token)
     await hireIntoEverySeat(token)
@@ -280,11 +291,14 @@ describe('office node engine — graph runs and traces', () => {
     ) as Response
     expect(approve.status).toBe(200)
     const runRow = tables.virtual_office_runs.find((row: Row) => row.id === runId)!
-    expect(runRow.status).toBe('completed')
-    // The dispatch action completed; the paused approval step is COMPLETED too.
+    expect(runRow.status).toBe('failed')
+    expect(String(runRow.error)).toContain('no saved connection')
+    // Approval completed, then the real Gmail dispatch step failed closed because no account is connected.
     const steps = tables.office_run_steps.filter((row: Row) => row.run_id === runId)
-    expect(steps.every((row: Row) => row.status === 'COMPLETED')).toBe(true)
-    expect(steps.some((row: Row) => row.node_type === 'action')).toBe(true)
+    expect(steps.some((row: Row) => row.status === 'COMPLETED' && (row.output as Row)?.actionKind === 'human_approval')).toBe(true)
+    const dispatchStep = steps.find((row: Row) => row.status === 'FAILED')
+    expect(dispatchStep).toBeTruthy()
+    expect(String((dispatchStep as Row).error)).toContain('no saved connection')
 
     // Reject path on a fresh run.
     const { runId: rejectRunId } = await startGraphRun(token, 'Reject test')
