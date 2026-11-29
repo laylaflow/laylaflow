@@ -215,7 +215,7 @@ describe('office workspace page — navigation, status bar and views', () => {
     expect(shell).toContain("import('@/components/office/office-page')")
     expect(shell).toContain("case 'office': return <OfficePage />")
     const sidebar = read('src/components/layout/sidebar.tsx')
-    expect(sidebar).toContain("{ page: 'office', label: 'Office Workspace', icon: Building2 }")
+    expect(sidebar).toContain("{ page: 'office', label: 'Virtual Office', icon: Building2 }")
     // Office sits directly below Canvas in the sidebar.
     expect(sidebar.indexOf("page: 'canvas'")).toBeLessThan(sidebar.indexOf("page: 'office'"))
     expect(sidebar.indexOf("page: 'office'")).toBeLessThan(sidebar.indexOf("page: 'execution-history'"))

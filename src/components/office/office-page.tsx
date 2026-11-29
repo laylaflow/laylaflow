@@ -162,7 +162,7 @@ export default function OfficePage() {
             <Building2 className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Office Workspace</h1>
+            <h1 className="text-xl font-bold text-slate-900">Virtual Office</h1>
             <p className="text-xs text-slate-500">Flat 2D architectural headquarters — desks are pre-built; hire AI Employees and seat them.</p>
           </div>
         </div>

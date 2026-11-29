@@ -29,7 +29,7 @@ interface NavItem {
 const MAIN_NAV: NavItem[] = [
   { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { page: 'canvas', label: 'Canvas', icon: Workflow },
-  { page: 'office', label: 'Office Workspace', icon: Building2 },
+  { page: 'office', label: 'Virtual Office', icon: Building2 },
   { page: 'execution-history', label: 'Executions', icon: PlayCircle },
   { page: 'ai-operations', label: 'AI Operations', icon: Activity },
   { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
