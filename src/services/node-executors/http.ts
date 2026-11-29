@@ -1,12 +1,17 @@
 import { assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 import { safeFetch } from '@/lib/safe-fetch'
 import { stableActionKey } from './shared'
-import { applyQueryParams, encodeRequestBody, readBodyType, readResponseFormat, shapeResponse } from '@/lib/http-request-options'
+import {
+  PAGINATION_LIMITS, applyQueryParams, encodeRequestBody, extractPageItems, planNextPage, readBodyType, readPaginationConfig,
+  readResponseFormat, shapeResponse, validatePaginationConfig,
+} from '@/lib/http-request-options'
 import type { NodeExecutor } from './types'
 
-export const httpRequestExecutor: NodeExecutor = {
-  type: 'http_request',
-  async execute({ node, signal, executionId }) {
+type ExecuteArgs = Parameters<NodeExecutor['execute']>[0]
+
+/** One request, with every safety check. Pagination calls this once per page. */
+async function executeSingle({ node, signal, executionId }: ExecuteArgs) {
+  {
     const { url: rawUrl, method = 'GET', headers = {}, body, timeout, query } = node.data as Record<string, unknown>
     const withQuery = applyQueryParams(String(rawUrl), query)
     if (!withQuery.ok) return { output: {}, error: { message: withQuery.message, code: 'INVALID_QUERY', retryable: false }, durationMs: 0 }
@@ -256,6 +261,64 @@ export const httpRequestExecutor: NodeExecutor = {
     return {
       output: { status: response.status, data, headers: responseHeaders },
       durationMs: Date.now() - start,
+    }
+  }
+}
+
+export const httpRequestExecutor: NodeExecutor = {
+  type: 'http_request',
+  async execute(args) {
+    const data = args.node.data as Record<string, unknown>
+    const config = readPaginationConfig(data.pagination)
+    const method = String(data.method ?? 'GET').toUpperCase()
+    // Only reads are paged: repeating a write to fetch "the next page" could repeat a side effect.
+    if (config.mode === 'off' || method !== 'GET') return executeSingle(args)
+    const problems = validatePaginationConfig(config)
+    if (problems.length > 0) return { output: {}, error: { message: problems[0], code: 'INVALID_PAGINATION', retryable: false }, durationMs: 0 }
+
+    const started = Date.now()
+    const items: unknown[] = []
+    let currentUrl = String(data.url)
+    let pageQuery: Record<string, unknown> | undefined = data.query && typeof data.query === 'object' && !Array.isArray(data.query) ? { ...(data.query as Record<string, unknown>) } : undefined
+    let pages = 0
+    let truncated = false
+    let last: { status?: unknown; headers?: Record<string, string> } = {}
+    const seen = new Set<string>()
+    while (pages < config.maxPages) {
+      if (args.signal?.aborted) return { output: {}, error: { message: 'The request was cancelled', code: 'EXECUTION_ABORTED', retryable: false }, durationMs: Date.now() - started }
+      const pageNode = { ...args.node, data: { ...data, url: currentUrl, query: pageQuery } }
+      const result = await executeSingle({ ...args, node: pageNode })
+      if (result.error) return { ...result, output: pages > 0 ? { ...result.output, pagesFetched: pages, partial: items } : result.output, durationMs: Date.now() - started }
+      const output = result.output as { status: number; data: unknown; headers: Record<string, string> }
+      const extracted = extractPageItems(output.data, config.itemsPath)
+      if (!extracted.ok) return { output: { status: output.status, data: output.data }, error: { message: extracted.message, code: 'PAGINATION_ITEMS_NOT_FOUND', retryable: false }, durationMs: Date.now() - started }
+      pages++
+      last = output
+      for (const item of extracted.items) {
+        if (items.length >= PAGINATION_LIMITS.maxItems) { truncated = true; break }
+        items.push(item)
+      }
+      if (truncated) break
+      const next = planNextPage(config, { data: output.data, headers: output.headers, itemCount: extracted.items.length }, { pagesFetched: pages, received: items.length }, currentUrl)
+      if (!next) break
+      if (next.url) {
+        // A page that points back at one already fetched would loop; stop instead.
+        if (seen.has(next.url) || next.url === currentUrl) break
+        seen.add(currentUrl)
+        currentUrl = next.url
+        pageQuery = undefined
+      } else if (next.query) {
+        const merged = { ...(pageQuery ?? {}), ...next.query }
+        const signature = JSON.stringify(merged)
+        if (seen.has(signature)) break
+        seen.add(signature)
+        pageQuery = merged
+      }
+      if (pages >= config.maxPages) truncated = true
+    }
+    return {
+      output: { status: last.status, data: items, headers: last.headers, pages, itemCount: items.length, truncated },
+      durationMs: Date.now() - started,
     }
   },
 }

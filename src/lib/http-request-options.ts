@@ -85,3 +85,133 @@ export function objectFromPairs(pairs: Array<[string, string]>): Record<string, 
   return out
 }
 
+
+// ── Pagination (GET requests only) ───────────────────────────────────────────
+
+export const PAGINATION_MODES = ['off', 'link_header', 'next_url', 'cursor', 'page', 'offset'] as const
+export type PaginationMode = typeof PAGINATION_MODES[number]
+
+export const PAGINATION_LIMITS = { defaultPages: 10, maxPages: 50, maxItems: 10_000, pathMax: 200, paramMax: 60 } as const
+
+export interface PaginationConfig {
+  mode: PaginationMode
+  /** Where the list is in each response, e.g. `data.items`. Empty means the response itself is the list. */
+  itemsPath: string
+  /** next_url: where the next page's full address is in the response, e.g. `paging.next`. */
+  nextPath: string
+  /** cursor: the query parameter to send, and where the next cursor is in the response. */
+  cursorParam: string
+  cursorPath: string
+  /** page: the query parameter to count pages with, and the first page number. */
+  pageParam: string
+  startPage: number
+  /** offset: the query parameter to move forward by the number of items already received. */
+  offsetParam: string
+  maxPages: number
+}
+
+function text(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : ''
+}
+
+export function readPaginationConfig(value: unknown): PaginationConfig {
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+  const mode = (PAGINATION_MODES as readonly string[]).includes(String(raw.mode)) ? raw.mode as PaginationMode : 'off'
+  const pages = Number(raw.maxPages)
+  const start = Number(raw.startPage)
+  return {
+    mode,
+    itemsPath: text(raw.itemsPath, PAGINATION_LIMITS.pathMax),
+    nextPath: text(raw.nextPath, PAGINATION_LIMITS.pathMax),
+    cursorParam: text(raw.cursorParam, PAGINATION_LIMITS.paramMax),
+    cursorPath: text(raw.cursorPath, PAGINATION_LIMITS.pathMax),
+    pageParam: text(raw.pageParam, PAGINATION_LIMITS.paramMax) || 'page',
+    startPage: Number.isSafeInteger(start) && start >= 0 && start <= 1_000_000 ? start : 1,
+    offsetParam: text(raw.offsetParam, PAGINATION_LIMITS.paramMax) || 'offset',
+    maxPages: Number.isSafeInteger(pages) && pages >= 1 ? Math.min(pages, PAGINATION_LIMITS.maxPages) : PAGINATION_LIMITS.defaultPages,
+  }
+}
+
+/** Problems with the pagination settings, in plain words. Empty means fine. */
+export function validatePaginationConfig(config: PaginationConfig): string[] {
+  const problems: string[] = []
+  if (config.mode === 'off') return problems
+  if (config.mode === 'next_url' && !config.nextPath) problems.push('Say where the next page address is in the response, for example paging.next')
+  if (config.mode === 'cursor') {
+    if (!config.cursorParam) problems.push('Say which query parameter carries the cursor, for example cursor')
+    if (!config.cursorPath) problems.push('Say where the next cursor is in the response, for example meta.next_cursor')
+  }
+  if (config.mode !== 'link_header' && config.mode !== 'next_url' && config.mode !== 'cursor' && config.mode !== 'page' && config.mode !== 'offset') problems.push('Unknown pagination mode')
+  return problems
+}
+
+const BLOCKED_PATH_PARTS = new Set(['__proto__', 'constructor', 'prototype'])
+
+/** Read `a.b[0].c` out of a value. Returns undefined for anything missing; never walks prototypes. */
+export function getByPath(value: unknown, path: string): unknown {
+  if (!path.trim()) return value
+  let current: unknown = value
+  for (const part of path.trim().replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean)) {
+    if (BLOCKED_PATH_PARTS.has(part) || current === null || typeof current !== 'object') return undefined
+    if (!Object.prototype.hasOwnProperty.call(current, part)) return undefined
+    current = (current as Record<string, unknown>)[part]
+  }
+  return current
+}
+
+/** The `rel="next"` address from a Link header (RFC 8288), or null. */
+export function parseLinkNext(header: string | null | undefined): string | null {
+  if (!header) return null
+  for (const part of header.split(/,\s*(?=<)/)) {
+    const match = part.match(/^\s*<([^>]+)>\s*;(.*)$/)
+    if (match && /;?\s*rel\s*=\s*"?([^";,]*\s)?next(\s[^";,]*)?"?/i.test(match[2])) return match[1]
+  }
+  return null
+}
+
+export type NextPage = { url?: string; query?: Record<string, string> } | null
+
+/**
+ * Work out the next request from the page just received, or null when there are no more pages.
+ * `pageNumber` is the page just fetched (0-based count of pages so far), `received` the items
+ * collected so far including this page.
+ */
+export function planNextPage(
+  config: PaginationConfig,
+  page: { data: unknown; headers: Record<string, string>; itemCount: number },
+  state: { pagesFetched: number; received: number },
+  currentUrl: string,
+): NextPage {
+  switch (config.mode) {
+    case 'link_header': {
+      const next = parseLinkNext(page.headers['link'] ?? page.headers['Link'])
+      return next ? { url: absoluteUrl(next, currentUrl) } : null
+    }
+    case 'next_url': {
+      const next = getByPath(page.data, config.nextPath)
+      return typeof next === 'string' && next.trim() ? { url: absoluteUrl(next.trim(), currentUrl) } : null
+    }
+    case 'cursor': {
+      const cursor = getByPath(page.data, config.cursorPath)
+      const value = typeof cursor === 'string' ? cursor.trim() : typeof cursor === 'number' ? String(cursor) : ''
+      return value ? { query: { [config.cursorParam]: value } } : null
+    }
+    case 'page':
+      return page.itemCount > 0 ? { query: { [config.pageParam]: String(config.startPage + state.pagesFetched) } } : null
+    case 'offset':
+      return page.itemCount > 0 ? { query: { [config.offsetParam]: String(state.received) } } : null
+    default:
+      return null
+  }
+}
+
+function absoluteUrl(next: string, current: string): string {
+  try { return new URL(next, current).toString() } catch { return next }
+}
+
+/** The list inside one response. A missing or non-list value is an error the step reports, not an empty page. */
+export function extractPageItems(data: unknown, itemsPath: string): { ok: true; items: unknown[] } | { ok: false; message: string } {
+  const found = getByPath(data, itemsPath)
+  if (Array.isArray(found)) return { ok: true, items: found }
+  return { ok: false, message: itemsPath ? `No list was found at "${itemsPath}" in the response` : 'The response is not a list. Say where the list is in the response (for example data.items)' }
+}

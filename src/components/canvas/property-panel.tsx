@@ -29,7 +29,7 @@ import {
 import { Trash2, Settings2, Puzzle } from 'lucide-react'
 import { groupOperations } from '@/lib/operation-groups'
 import { KeyValueEditor } from './key-value-editor'
-import { objectFromPairs, pairsFromObject, readBodyType, readResponseFormat } from '@/lib/http-request-options'
+import { PAGINATION_LIMITS, objectFromPairs, pairsFromObject, readBodyType, readPaginationConfig, readResponseFormat, validatePaginationConfig } from '@/lib/http-request-options'
 import { cn } from '@/lib/utils'
 import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, readToolIntegration, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
@@ -666,6 +666,8 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
               </SelectContent>
             </Select>
           </FieldWrapper>
+          <HttpPagination data={data} update={update} />
+          <p className="text-[10px] text-slate-500" data-testid="http-auth-hint">Needs an API key or login? API keys are not stored in this step. Add the service as a custom connector, which keeps the secret in the credential vault.</p>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Timeout (seconds, up to 300)</Label>
             <Input
@@ -2122,6 +2124,44 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
 }
 
 /** Name/value list that writes a plain object back to the step (HTTP headers and query parameters). */
+/** Fetch every page of a list: only for GET requests, so nothing is ever written twice. */
+function HttpPagination({ data, update }: { data: Record<string, unknown>; update: (patch: Record<string, unknown>) => void }) {
+  const raw = (data.pagination && typeof data.pagination === 'object' ? data.pagination : {}) as Record<string, unknown>
+  const config = readPaginationConfig(raw)
+  const set = (patch: Record<string, unknown>) => update({ pagination: { ...raw, ...patch } })
+  const problems = validatePaginationConfig(config)
+  const isGet = String(data.method || 'GET').toUpperCase() === 'GET'
+  const text = (key: string, placeholder: string, label: string) => (
+    <Input value={String(raw[key] ?? '')} onChange={e => set({ [key]: e.target.value })} className="h-7 text-xs font-mono" placeholder={placeholder} aria-label={label} />
+  )
+  return (
+    <div className="space-y-1.5 rounded-md border border-slate-200 p-2" data-testid="http-pagination">
+      <Label className="text-xs text-slate-500">Pagination</Label>
+      <select value={config.mode} onChange={e => set({ mode: e.target.value })} disabled={!isGet} className="h-8 w-full rounded border border-slate-200 bg-transparent px-1 text-xs" data-testid="http-pagination-mode" aria-label="Pagination">
+        <option value="off">Off: one request</option>
+        <option value="link_header">Link header (rel=next)</option>
+        <option value="next_url">Next address in the response</option>
+        <option value="cursor">Cursor in the response</option>
+        <option value="page">Page number</option>
+        <option value="offset">Offset</option>
+      </select>
+      {!isGet && <p className="text-[10px] text-slate-500">Pagination is only available for GET requests.</p>}
+      {isGet && config.mode !== 'off' && (
+        <>
+          {text('itemsPath', 'Where the list is, e.g. data.items (blank: the whole response)', 'Where the list is')}
+          {config.mode === 'next_url' && text('nextPath', 'Next page address, e.g. paging.next', 'Next page address')}
+          {config.mode === 'cursor' && <>{text('cursorParam', 'Cursor parameter, e.g. cursor', 'Cursor parameter')}{text('cursorPath', 'Next cursor in the response, e.g. meta.next_cursor', 'Next cursor')}</>}
+          {config.mode === 'page' && <>{text('pageParam', 'Page parameter (default: page)', 'Page parameter')}<p className="text-[10px] text-slate-500">The first request is sent as written; the next ask for page {config.startPage + 1}. Stops on an empty page.</p></>}
+          {config.mode === 'offset' && text('offsetParam', 'Offset parameter (default: offset)', 'Offset parameter')}
+          <Input type="number" min={1} max={PAGINATION_LIMITS.maxPages} value={config.maxPages} onChange={e => set({ maxPages: Number(e.target.value) })} className="h-7 text-xs" aria-label="Most pages to fetch" />
+          <p className="text-[10px] text-slate-500">Fetches up to {config.maxPages} pages (at most {PAGINATION_LIMITS.maxPages}) and returns every item together as <code>data</code>, with <code>pages</code> and <code>truncated</code>.</p>
+          {problems.length > 0 && <ul role="alert" className="list-disc pl-4 text-[10px] text-rose-600">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
+        </>
+      )}
+    </div>
+  )
+}
+
 function HttpPairs({ field, data, update, namePlaceholder, valuePlaceholder, addLabel, testId }: {
   field: 'headers' | 'query'
   data: Record<string, unknown>
