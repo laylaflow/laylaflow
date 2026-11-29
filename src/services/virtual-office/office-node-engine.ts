@@ -21,6 +21,7 @@ import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
 import { runDeskAgentOnModel } from './desk-agent-runner'
+import { checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
@@ -48,6 +49,7 @@ import {
   OfficeRunError,
   assertDesksSeated,
   assertOfficeRunAllowed,
+  claimWaitingApproval,
   createOfficeRun,
   loadFloorDesks,
   loadOfficeRunById,
@@ -659,14 +661,16 @@ interface WalkContext {
   trigger: Row
   /** Each finished step's output by node id, readable as {{steps.NODE_ID.field}}. */
   steps: Record<string, unknown>
+  /** The executive approval this run is waiting on or was given: what was approved, by whom, and until when. */
+  approval?: ApprovalRecord
 }
 
 const MAX_CONTEXT_BYTES = 200_000
 
 /** Save the run's working data so a pause or a restart does not lose it. */
 async function persistRunContext(orgId: string, runId: string, ctx: WalkContext): Promise<void> {
-  let context: Row = { trigger: ctx.trigger, steps: ctx.steps }
-  if (JSON.stringify(context).length > MAX_CONTEXT_BYTES) context = { trigger: ctx.trigger, steps: {}, truncated: true }
+  let context: Row = { trigger: ctx.trigger, steps: ctx.steps, ...(ctx.approval ? { approval: ctx.approval } : {}) }
+  if (JSON.stringify(context).length > MAX_CONTEXT_BYTES) context = { trigger: ctx.trigger, steps: {}, truncated: true, ...(ctx.approval ? { approval: ctx.approval } : {}) }
   const { error } = await supabaseAdmin.from(TABLES.virtual_office_runs).update({ context }).eq('id', runId).eq('org_id', orgId)
   if (error) logger.error({ orgId, runId, error }, 'Failed to save office run context')
 }
@@ -847,7 +851,10 @@ async function executeNode(
   if (config.actionKind === 'human_approval') {
     const desk04 = byCode.get('DESK-04')
     if (!desk04) return failStepAndRun(orgId, runId, stepId, null, 'DESK-04 (Execution & Dispatch) is missing from the floor — the approval pause needs it.')
-    await completeStep(orgId, stepId, { status: 'PAUSED_APPROVAL', output: { routedTo: config.targetDeskId || 'DESK-05', payloadMapping: config.payloadMapping, draftSummary: ctx.draftSummary } })
+    // Lock the approval to exactly what the executive will see: this run, subject, message and recipient.
+    ctx.approval = requestApproval({ runId, nodeId: node.id, subject: ctx.subject, draftSummary: ctx.draftSummary, recipient: recipientOf(ctx.trigger), now: new Date() })
+    await persistRunContext(orgId, runId, ctx)
+    await completeStep(orgId, stepId, { status: 'PAUSED_APPROVAL', output: { routedTo: config.targetDeskId || 'DESK-05', payloadMapping: config.payloadMapping, draftSummary: ctx.draftSummary, contentHash: ctx.approval.contentHash, expiresAt: ctx.approval.expiresAt } })
     await runApprovalPause(orgId, runId, desk04, ctx.draftSummary || `Draft for “${ctx.subject}”.`)
     return 'paused'
   }
@@ -861,12 +868,29 @@ async function executeNode(
       return failStepAndRun(orgId, runId, stepId, desk, `This "${config.actionKind === 'send_message' ? 'Send message' : config.actionKind === 'update_record' ? 'Update record' : 'App'}" step has no app yet. Open it in Office Node Studio and choose the app, the action and a saved connection. Nothing was sent or changed.`)
     }
     const tool = `${config.app.integration}.${config.app.operation}`
+    // A step that sends a message may only send exactly what the executive approved.
+    if (config.actionKind === 'send_message') {
+      const gate = checkApprovedForDispatch(ctx.approval, { runId, subject: ctx.subject, draftSummary: ctx.draftSummary, recipient: recipientOf(ctx.trigger) })
+      if (!gate.ok) {
+        await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: gate.message, toolCalls: [{ tool, summary: gate.message.slice(0, 300), status: 'error' }], payload: { blocked: gate.reason } })
+        return failStepAndRun(orgId, runId, stepId, desk, gate.message)
+      }
+    }
     await setDeskStatus(orgId, desk.id, 'WORKING')
     await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} running ${tool} for “${ctx.subject}”.`, toolCalls: [] })
     const outcome = await runAppStep(orgId, runId, config.app, ctx)
     if (!outcome.ok) {
       await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: outcome.message, toolCalls: [{ tool, summary: outcome.message.slice(0, 300), status: 'error' }] })
       return failStepAndRun(orgId, runId, stepId, desk, outcome.message)
+    }
+    // Gmail must confirm the message it sent. "No error" is not proof: without a message id nothing is reported as sent.
+    if (config.app.integration === 'gmail' && config.app.operation === 'send_email') {
+      const messageId = typeof outcome.output.messageId === 'string' ? outcome.output.messageId.trim() : ''
+      if (!messageId || outcome.output.sent === false) {
+        const message = 'Gmail did not confirm that the message was sent (no message id came back). It may or may not have gone out: check the Sent folder before running this again.'
+        await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message, toolCalls: [{ tool, summary: message.slice(0, 300), status: 'error' }], payload: { unverified: true } })
+        return failStepAndRun(orgId, runId, stepId, desk, message)
+      }
     }
     await setDeskStatus(orgId, desk.id, 'IDLE')
     await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} finished ${tool}.`, toolCalls: [{ tool, summary: `Ran ${config.app.operation} in ${config.app.integration}.`, status: 'ok' }], payload: { actionKind: config.actionKind } })
@@ -1103,6 +1127,19 @@ export async function resumeOfficeGraphRun(
     throw new OfficeRunError('conflict', 'This run has no graph step trace to resume.')
   }
 
+  // What the executive is deciding on, as it was fingerprinted when the run paused.
+  const { data: savedRun } = await supabaseAdmin.from(TABLES.virtual_office_runs).select('context').eq('id', runId).eq('org_id', orgId).maybeSingle()
+  const savedContext = ((savedRun as Row | null)?.context && typeof (savedRun as Row).context === 'object' ? (savedRun as Row).context : {}) as Row
+  const savedTrigger = (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row
+  const savedApproval = (savedContext.approval && typeof savedContext.approval === 'object' ? savedContext.approval : undefined) as ApprovalRecord | undefined
+  const decidedAt = new Date()
+  if (decision !== 'reject') {
+    const check = checkDecision(savedApproval, { runId, subject: run.subject, draftSummary: run.draftSummary, recipient: recipientOf(savedTrigger), decision, now: decidedAt })
+    if (!check.ok) throw new OfficeRunError('conflict', check.message)
+  }
+  // Only one decision can ever win: a second click, or an Approve racing a Reject, stops here.
+  if (!(await claimWaitingApproval(orgId, runId))) throw new OfficeRunError('conflict', 'This run has already been decided.')
+
   if (decision === 'reject') {
     await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision: 'reject', dispatched: false } })
     await rejectOfficeRun(orgId, runId, desk04, desk05, userId)
@@ -1114,8 +1151,10 @@ export async function resumeOfficeGraphRun(
     ? editedSummary.trim().slice(0, 8000)
     : run.draftSummary
 
-  await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision, edited, draftSummary } })
-  await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited }, actor: userId })
+  // Record exactly what was approved, by whom and when. Anything sent later must match this fingerprint.
+  const decided = recordDecision(savedApproval as ApprovalRecord, { runId, subject: run.subject, draftSummary, recipient: recipientOf(savedTrigger), decision, userId, now: decidedAt })
+  await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision, edited, draftSummary, approvedHash: decided.approvedHash, approvedBy: userId, approvedAt: decided.approvedAt } })
+  await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited, approvedHash: decided.approvedHash }, actor: userId })
   await setRunStatus(orgId, runId, { status: 'running', draft_summary: draftSummary })
 
   const { nodes, connections } = await readOfficeGraph(orgId)
@@ -1123,9 +1162,8 @@ export async function resumeOfficeGraphRun(
   // Continue the walk PAST the paused node: mark it visited so a cycle back
   // into it cannot re-trigger the approval pause, and walk each outgoing
   // edge (the dispatch action after the executive signed off).
-  const { data: savedRun } = await supabaseAdmin.from(TABLES.virtual_office_runs).select('context').eq('id', runId).eq('org_id', orgId).maybeSingle()
-  const savedContext = ((savedRun as Row | null)?.context && typeof (savedRun as Row).context === 'object' ? (savedRun as Row).context : {}) as Row
-  const ctx: WalkContext = { subject: run.subject, draftSummary, visited: new Set([paused.nodeId]), stepCount: steps.length, edited, trigger: (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown> }
+  const ctx: WalkContext = { subject: run.subject, draftSummary, visited: new Set([paused.nodeId]), stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided }
+  await persistRunContext(orgId, runId, ctx)
   const pausedNode = nodes.find(candidate => candidate.id === paused.nodeId)
   const outgoing = pausedNode ? await pickOutgoingEdges(orgId, runId, pausedNode, connections, byCode, ctx) : []
   let outcome: WalkOutcome = outgoing === 'failed'

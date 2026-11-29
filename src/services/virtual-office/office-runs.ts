@@ -81,6 +81,22 @@ export async function setRunStatus(orgId: string, runId: string, patch: Partial<
   if (error) logger.error({ orgId, runId, patch, error }, 'Failed to update office run')
 }
 
+/**
+ * Take the run out of "waiting for approval" in one conditional update. Only one caller can win it, so two clicks on
+ * Approve (or an Approve and a Reject at the same moment) can never both go on to send or cancel the same run.
+ */
+export async function claimWaitingApproval(orgId: string, runId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.virtual_office_runs)
+    .update({ status: 'running' })
+    .eq('id', runId)
+    .eq('org_id', orgId)
+    .eq('status', 'waiting_approval')
+    .select('id')
+  if (error) { logger.error({ orgId, runId, error }, 'Failed to claim office run approval'); return false }
+  return Array.isArray(data) ? data.length > 0 : Boolean(data)
+}
+
 export async function pulseKnowledgeStation(
   orgId: string,
   runId: string | null,
