@@ -20,6 +20,7 @@ import { resolveWorkflowTemplates } from '@/services/workflow-template'
 import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
+import { runDeskAgentOnModel } from './desk-agent-runner'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
   type ActionNodeConfig,
@@ -52,9 +53,6 @@ import {
   rejectOfficeRun,
   runApprovalPause,
   runDispatchStage,
-  runDraftStage,
-  runResearchStage,
-  runTriageStage,
   setDeskStatus,
   setRunStatus,
   startOfficeRun,
@@ -723,19 +721,33 @@ async function executeNode(
       return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode} (${desk.roleTitle}) is an OPEN_SEAT — assign an AI Employee to this desk, then run again.`)
     }
     const seated = agentsById.get(desk.assignedAgentId)
-    if (config.deskId === 'DESK-01') await runTriageStage(orgId, runId, desk, ctx.subject)
-    else if (config.deskId === 'DESK-02') await runResearchStage(orgId, runId, desk)
-    else if (config.deskId === 'DESK-03') ctx.draftSummary = await runDraftStage(orgId, runId, desk, ctx.subject)
-    else {
-      // Generic agent stage for extra desks bound to agent nodes.
-      await setDeskStatus(orgId, desk.id, 'WORKING')
-      await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} (${seated?.name ?? desk.roleTitle}) working on “${ctx.subject}”.`, toolCalls: [
-        { tool: 'agent.execute', summary: `Executed with ${seated?.model ?? 'the seated model'} in ${config.maxTurns} turns max.`, status: 'ok' },
-      ] })
-      await setDeskStatus(orgId, desk.id, 'IDLE')
-      await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} finished its part and passed the packet on.`, payload: { deskCode: desk.deskCode } })
+    if (!seated) return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode}: the seated AI Employee could not be loaded. Re-assign the desk and run again.`)
+    await setDeskStatus(orgId, desk.id, 'WORKING')
+    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} (${seated.name}) working on “${ctx.subject}”.`, toolCalls: [] })
+    const previous = Object.values(ctx.steps)
+      .filter((out): out is Row => Boolean(out) && typeof out === 'object' && typeof (out as Row).response === 'string')
+      .map(out => ({ label: `${String(out.agentName ?? 'an earlier desk')} (${String(out.desk ?? 'desk')})`, output: out }))
+    const result = await runDeskAgentOnModel({
+      orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model,
+      roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',
+      subject: ctx.subject, trigger: ctx.trigger, previous,
+    })
+    if (!result.ok) {
+      await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: result.message, toolCalls: [{ tool: 'model.generate', summary: result.message.slice(0, 300), status: 'error' }] })
+      return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode} (${seated.name}) could not run: ${result.message}`)
     }
-    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { desk: config.deskId, agentId: desk.assignedAgentId, useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns } })
+    const output: Row = { desk: config.deskId, agentId: desk.assignedAgentId, agentName: seated.name, response: result.response, model: result.model, provider: result.provider, tokens: result.tokens, useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns }
+    ctx.steps[node.id] = output
+    ctx.draftSummary = result.response
+    await setDeskStatus(orgId, desk.id, 'IDLE')
+    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} (${seated.name}) finished and passed its answer on.`, payload: { deskCode: desk.deskCode, model: result.model, tokens: result.tokens, draftSummary: result.response.slice(0, 2000) }, toolCalls: [
+      { tool: 'model.generate', summary: `Ran ${result.model} (${result.provider}) · ${result.tokens} tokens.`, status: 'ok' },
+    ] })
+    if (config.deskId === 'DESK-01') await setRunStatus(orgId, runId, { current_stage: 'research' })
+    else if (config.deskId === 'DESK-02') await setRunStatus(orgId, runId, { current_stage: 'draft' })
+    else if (config.deskId === 'DESK-03') await setRunStatus(orgId, runId, { current_stage: 'approval', draft_summary: result.response.slice(0, 8000) })
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output })
+    await persistRunContext(orgId, runId, ctx)
     return 'done'
   }
 

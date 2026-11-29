@@ -188,10 +188,8 @@ describe('office node engine — spec contract', () => {
     expect(engine).toContain("deskCode: 'DESK-01'")
     expect(engine).toContain("deskCode: 'DESK-02'")
     expect(engine).toContain("deskCode: 'DESK-03'")
-    // Shared desk stages are reused, not duplicated.
-    expect(engine).toContain('runTriageStage')
-    expect(engine).toContain('runResearchStage')
-    expect(engine).toContain('runDraftStage')
+    // Desk agents run on a real model (see 331); the scripted stages are gone from the graph path.
+    expect(engine).toContain('runDeskAgentOnModel')
     expect(engine).toContain('runDispatchStage')
     // The resume continues PAST the paused node.
     expect(engine).toContain('visited: new Set([paused.nodeId])')
