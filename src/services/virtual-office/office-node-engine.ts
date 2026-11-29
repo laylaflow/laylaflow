@@ -15,6 +15,7 @@
 // pipeline in office-runs.
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { isIP } from 'node:net'
 import logger from '@/lib/logger'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
@@ -63,6 +64,18 @@ const NODE_TYPES: readonly WorkflowNodeType[] = ['trigger_webhook', 'agent', 'ht
 const ACTION_KINDS: readonly ActionNodeConfig['actionKind'][] = ['human_approval', 'send_message', 'update_record', 'transform_data']
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const MAX_STEPS_PER_RUN = 25
+
+function isBlockedOfficeHttpHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host === 'metadata.google.internal' || host === 'metadata') return true
+  const version = isIP(host)
+  if (version === 6) return true
+  if (version !== 4) return false
+  const octets = host.split('.').map(Number)
+  if (octets.length !== 4 || octets.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return true
+  const [a, b, d] = octets
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 0 || b === 168)) || (a === 198 && (b === 18 || b === 19 || b === 51)) || (a === 203 && b === 0 && d === 113)
+}
 
 // ─── Row mappers ─────────────────────────────────────────
 
@@ -293,8 +306,12 @@ function normalizeNodeConfig(type: WorkflowNodeType, raw: unknown): OfficeWorkfl
   if (type === 'http') {
     const method = HTTP_METHODS.includes(String(source.method || 'POST') as 'GET') ? (String(source.method || 'POST') as HttpNodeConfig['method']) : 'POST'
     const url = String(source.url || '').trim().slice(0, 1000)
-    if (url && !/^https?:\/\//i.test(url)) {
-      throw new OfficeRunError('invalid', 'The HTTP node URL must start with http:// or https:// (or stay empty to skip the step).')
+    if (url) {
+      let parsed: URL
+      try { parsed = new URL(url) } catch { throw new OfficeRunError('invalid', 'The HTTP node URL must be a valid http:// or https:// URL.') }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new OfficeRunError('invalid', 'The HTTP node URL must use http:// or https://.')
+      if (parsed.username || parsed.password) throw new OfficeRunError('invalid', 'The HTTP node URL must not contain embedded credentials.')
+      if (isBlockedOfficeHttpHost(parsed.hostname)) throw new OfficeRunError('invalid', 'Office HTTP nodes cannot target localhost, private, link-local, reserved, or internal host addresses. Use a public integration hostname.')
     }
     const timeoutRaw = Number(source.timeoutMs ?? 10_000)
     const retriesRaw = Number(source.maxRetries ?? 2)
