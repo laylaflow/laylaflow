@@ -184,7 +184,7 @@ describe('office node engine — spec contract', () => {
     expect(engine).toContain("label: 'HTTP — Enrich / Notify'")
     expect(engine).toContain("label: 'Agent — Content & Draft Specialist'")
     expect(engine).toContain("label: 'Action — Human Approval (Executive)'")
-    expect(engine).toContain("label: 'Action — Dispatch (Execution & Dispatch)'")
+    expect(engine).toContain("label: 'Action — Prepare reply package (add an app step to send it)'")
     expect(engine).toContain("deskCode: 'DESK-01'")
     expect(engine).toContain("deskCode: 'DESK-02'")
     expect(engine).toContain("deskCode: 'DESK-03'")

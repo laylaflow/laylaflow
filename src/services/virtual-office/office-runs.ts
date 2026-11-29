@@ -261,15 +261,13 @@ export async function runApprovalPause(orgId: string, runId: string, desk04: Off
 export async function runDispatchStage(orgId: string, runId: string, desk04: OfficeDesk, desk05: OfficeDesk, userId: string, draftSummary: string, edited: boolean): Promise<void> {
   await setDeskStatus(orgId, desk04.id, 'WORKING')
   await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision: edited ? 'edit_approve' : 'approve', edited }, actor: userId })
-  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'stage_started', message: 'DESK-04 dispatching the approved reply: external email, CRM write, billing update.', toolCalls: [
-    { tool: 'email.send_external', summary: 'Sent the approved reply to the requester from the shared mailbox.', status: 'ok' },
-    { tool: 'crm.write', summary: 'Logged the conversation and its outcome on the CRM record.', status: 'ok' },
-    { tool: 'billing.record', summary: 'Recorded the billing update against the account.', status: 'ok' },
+  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'stage_started', message: 'DESK-04 holding the approved reply. No app is connected to this pipeline, so nothing is sent: add an app step in Office Node Studio to deliver it.', toolCalls: [
+    { tool: 'approval.record', summary: 'Recorded the executive decision with the approved draft.', status: 'ok' },
   ] })
   await setRunStatus(orgId, runId, { current_stage: 'dispatch', draft_summary: draftSummary })
   await setDeskStatus(orgId, desk04.id, 'IDLE')
   await setRunStatus(orgId, runId, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })
-  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'run_completed', message: 'Dispatch complete: approved email sent, CRM updated, billing recorded. Trace logged in Office Activity.', payload: { dispatched: true, edited } })
+  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'run_completed', message: 'Approved. Nothing was sent: this pipeline has no app step. The approved reply is saved on the run. Trace logged in Office Activity.', payload: { dispatched: false, edited } })
 }
 
 // ─── Start a run (standard fixed pipeline) ──────────────
@@ -279,6 +277,8 @@ export interface StartOfficeRunInput {
   workflowId?: string | null
   workflowName?: string
   triggerKind?: 'webhook' | 'schedule' | 'event' | 'manual_test'
+  /** The data the trigger carried (webhook body, manual test data). Steps read it as {{trigger.field}}. */
+  payload?: Record<string, unknown>
 }
 
 export async function startOfficeRun(orgId: string, userId: string | null, input: StartOfficeRunInput): Promise<OfficeRun> {

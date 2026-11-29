@@ -65,9 +65,7 @@ describe('office floor — per-desk tool-call trail', () => {
     // DESK-03 draft
     expect(runs).toContain("'draft.compose'")
     // DESK-04 dispatch after approval
-    expect(runs).toContain("'email.send_external'")
-    expect(runs).toContain("'crm.write'")
-    expect(runs).toContain("'billing.record'")
+    expect(runs).toContain("'approval.record'")
   })
 
   test('tool trails are sanitized and persisted with each event', () => {

@@ -22,9 +22,10 @@ import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type {
-  AIEmployee, ActionNodeConfig, AgentNodeConfig, HttpNodeConfig, OfficeDesk, OfficeNodeConnection,
+  AIEmployee, ActionNodeConfig, AgentNodeConfig, AppActionConfig, HttpNodeConfig, OfficeDesk, OfficeNodeConnection,
   OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, WorkflowNodeType,
 } from '@/lib/office-types'
+import { AppStepFields, EMPTY_APP } from './app-step-fields'
 import { OFFICE_PIPELINE } from '@/lib/office-types'
 import { AlertTriangle, ArrowRight, Bot, Check, Cog, Crown, Globe, Loader2, Play, Plus, Send, ShieldAlert, Trash2, Webhook, Wrench, X } from 'lucide-react'
 
@@ -45,7 +46,7 @@ interface OfficeNodeStudioProps {
   onCreateNode?: (input: { type: WorkflowNodeType; label?: string; deskCode?: string; config?: unknown }) => Promise<boolean>
   onUpdateNode?: (nodeId: string, patch: { label?: string; deskCode?: string | null; config?: unknown }) => Promise<boolean>
   onDeleteNode?: (nodeId: string) => Promise<boolean>
-  onConnectNodes?: (sourceNodeId: string, targetNodeId: string) => Promise<boolean>
+  onConnectNodes?: (sourceNodeId: string, targetNodeId: string, label?: string, condition?: string) => Promise<boolean>
   onDeleteConnection?: (connectionId: string) => Promise<boolean>
   onSendSampleWebhook?: () => Promise<boolean>
 }
@@ -273,7 +274,7 @@ function NodeGraphEditor({
   onCreateNode?: (input: { type: WorkflowNodeType; label?: string; deskCode?: string; config?: unknown }) => Promise<boolean>
   onUpdateNode?: (nodeId: string, patch: { label?: string; deskCode?: string | null; config?: unknown }) => Promise<boolean>
   onDeleteNode?: (nodeId: string) => Promise<boolean>
-  onConnectNodes?: (sourceNodeId: string, targetNodeId: string) => Promise<boolean>
+  onConnectNodes?: (sourceNodeId: string, targetNodeId: string, label?: string, condition?: string) => Promise<boolean>
   onDeleteConnection?: (connectionId: string) => Promise<boolean>
   onSendSampleWebhook?: () => Promise<boolean>
 }) {
@@ -283,6 +284,7 @@ function NodeGraphEditor({
   const [addDeskCode, setAddDeskCode] = useState('DESK-01')
   const [connectSource, setConnectSource] = useState('')
   const [connectTarget, setConnectTarget] = useState('')
+  const [connectCondition, setConnectCondition] = useState('')
   const [sampleSending, setSampleSending] = useState(false)
   const [error, setError] = useState('')
 
@@ -400,6 +402,7 @@ function NodeGraphEditor({
               <div key={connection.id} className="flex items-center gap-2 rounded-md border border-slate-100 bg-slate-50/60 px-2.5 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-xs text-slate-700">
                   {source?.label || 'node'} <ArrowRight className="inline h-3 w-3 text-violet-500" /> {target?.label || 'node'}
+                  {connection.condition ? <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] text-amber-700">only when {connection.condition}</span> : null}
                 </span>
                 {onDeleteConnection && (
                   <button
@@ -430,13 +433,21 @@ function NodeGraphEditor({
                   {nodes.map(node => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
                 </SelectContent>
               </Select>
+              <input
+                value={connectCondition}
+                onChange={event => setConnectCondition(event.target.value)}
+                maxLength={300}
+                aria-label="Only follow this connection when"
+                placeholder={'Only when… e.g. $.trigger.lead.seats > 10 (or: else)'}
+                className="h-8 min-w-[220px] flex-1 rounded-md border border-slate-200 px-2 font-mono text-xs"
+              />
               <Button
                 size="sm"
                 variant="outline"
                 disabled={!connectSource || !connectTarget || connectSource === connectTarget}
                 onClick={() => void guard(async () => {
-                  const done = await onConnectNodes(connectSource, connectTarget)
-                  if (done) { setConnectSource(''); setConnectTarget('') }
+                  const done = await onConnectNodes(connectSource, connectTarget, undefined, connectCondition.trim() || undefined)
+                  if (done) { setConnectSource(''); setConnectTarget(''); setConnectCondition('') }
                   return done
                 })}
               >
@@ -539,6 +550,7 @@ function NodeConfigDialog({
   const [actionKind, setActionKind] = useState<ActionNodeConfig['actionKind']>('send_message')
   const [targetDeskId, setTargetDeskId] = useState('DESK-04')
   const [payloadMapping, setPayloadMapping] = useState('{}')
+  const [app, setApp] = useState<AppActionConfig>(EMPTY_APP)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [initializedFor, setInitializedFor] = useState<string | null>(null)
@@ -565,6 +577,7 @@ function NodeConfigDialog({
       setActionKind((String(config.actionKind || 'send_message')) as ActionNodeConfig['actionKind'])
       setTargetDeskId(String(config.targetDeskId || 'DESK-04'))
       setPayloadMapping(JSON.stringify(config.payloadMapping ?? {}, null, 0))
+      setApp((config.app as AppActionConfig | undefined) ?? EMPTY_APP)
     }
   }
   if (!node) return null
@@ -605,7 +618,9 @@ function NodeConfigDialog({
     } else {
       const parsedMapping = parseJson(payloadMapping, {})
       if (!parsedMapping) { setSaving(false); setError('Payload mapping must be a JSON object, e.g. {"subject":"subject"}.'); return }
-      config = { actionKind, targetDeskId: targetDeskId || undefined, payloadMapping: parsedMapping } satisfies ActionNodeConfig
+      const needsApp = actionKind === 'send_message' || actionKind === 'update_record' || actionKind === 'app_action'
+      if (needsApp && actionKind === 'app_action' && (!app.integration || !app.operation || !app.credentialId)) { setSaving(false); setError('Choose the app, the action and a saved connection for this step.'); return }
+      config = { actionKind, targetDeskId: targetDeskId || undefined, payloadMapping: parsedMapping, app: needsApp && app.integration ? app : undefined } satisfies ActionNodeConfig
     }
     const done = await onSave({ label: label.trim() || undefined, config })
     setSaving(false)
@@ -700,8 +715,9 @@ function NodeConfigDialog({
                     <SelectTrigger id="node-action-kind" aria-label="Action kind"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="human_approval">human_approval (pause at DESK-05)</SelectItem>
-                      <SelectItem value="send_message">send_message (dispatch)</SelectItem>
-                      <SelectItem value="update_record">update_record</SelectItem>
+                      <SelectItem value="app_action">app_action (run any connected app)</SelectItem>
+                      <SelectItem value="send_message">send_message (through a connected app)</SelectItem>
+                      <SelectItem value="update_record">update_record (in a connected app)</SelectItem>
                       <SelectItem value="transform_data">transform_data</SelectItem>
                     </SelectContent>
                   </Select>
@@ -718,6 +734,7 @@ function NodeConfigDialog({
                   </Select>
                 </div>
               </div>
+              {(actionKind === 'send_message' || actionKind === 'update_record' || actionKind === 'app_action') && <AppStepFields value={app} onChange={setApp} />}
               <div className="grid gap-1">
                 <Label htmlFor="node-mapping">Payload mapping (JSON)</Label>
                 <Textarea id="node-mapping" value={payloadMapping} onChange={e => setPayloadMapping(e.target.value)} rows={2} className="font-mono text-xs" />

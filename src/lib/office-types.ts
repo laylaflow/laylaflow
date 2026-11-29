@@ -207,7 +207,19 @@ export interface OfficeSnapshot {
 
 export type WorkflowNodeType = 'trigger_webhook' | 'agent' | 'http' | 'action'
 
-export type ActionKind = 'human_approval' | 'send_message' | 'update_record' | 'transform_data'
+export type ActionKind = 'human_approval' | 'send_message' | 'update_record' | 'transform_data' | 'app_action'
+
+/** A real app step: one operation of a connected app, run with a saved connection. */
+export interface AppActionConfig {
+  /** Connector key, e.g. 'slack' or 'gmail'. */
+  integration: string
+  /** Operation key from the connector, e.g. 'send_message'. */
+  operation: string
+  /** The saved connection (credential) the step runs with. */
+  credentialId: string
+  /** Operation inputs; values may use {{subject}}, {{draftSummary}}, {{trigger.field}} and {{steps.NODE_ID.field}}. */
+  input: Record<string, string>
+}
 
 export interface TriggerWebhookConfig {
   endpointPath: string // e.g., "/api/webhooks/office/intake"
@@ -240,6 +252,8 @@ export interface ActionNodeConfig {
   targetDeskId?: string
   connectorId?: string
   payloadMapping: Record<string, string>
+  /** Required for send_message, update_record and app_action: what the step really does. */
+  app?: AppActionConfig
 }
 
 export type OfficeWorkflowNodeConfig = TriggerWebhookConfig | HttpNodeConfig | AgentNodeConfig | ActionNodeConfig

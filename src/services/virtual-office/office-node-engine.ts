@@ -16,10 +16,14 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isIP } from 'node:net'
+import { resolveWorkflowTemplates } from '@/services/workflow-template'
+import { safeEval } from '@/services/safe-evaluator'
+import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
   type ActionNodeConfig,
+  type AppActionConfig,
   type AgentNodeConfig,
   type AIEmployee,
   type HttpNodeConfig,
@@ -61,7 +65,7 @@ export { OfficeRunError } from './office-runs'
 
 const DESK_CODE_RE = /^DESK-[0-9]{2,4}$/
 const NODE_TYPES: readonly WorkflowNodeType[] = ['trigger_webhook', 'agent', 'http', 'action']
-const ACTION_KINDS: readonly ActionNodeConfig['actionKind'][] = ['human_approval', 'send_message', 'update_record', 'transform_data']
+const ACTION_KINDS: readonly ActionNodeConfig['actionKind'][] = ['human_approval', 'send_message', 'update_record', 'transform_data', 'app_action']
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const MAX_STEPS_PER_RUN = 25
 
@@ -181,10 +185,10 @@ const OFFICE_GRAPH_SEEDS: readonly GraphNodeSeed[] = Object.freeze([
   },
   {
     type: 'action',
-    label: 'Action — Dispatch (Execution & Dispatch)',
+    label: 'Action — Prepare reply package (add an app step to send it)',
     deskCode: 'DESK-04',
     posX: 20, posY: 680,
-    config: { actionKind: 'send_message', targetDeskId: 'DESK-04', payloadMapping: { draftSummary: 'draft_summary' } } as ActionNodeConfig,
+    config: { actionKind: 'transform_data', targetDeskId: 'DESK-04', payloadMapping: { draftSummary: 'draftSummary', subject: 'subject' } } as ActionNodeConfig,
   },
 ])
 
@@ -326,7 +330,7 @@ function normalizeNodeConfig(type: WorkflowNodeType, raw: unknown): OfficeWorkfl
   }
   const actionKind = String(source.actionKind || '')
   if (!(ACTION_KINDS as readonly string[]).includes(actionKind)) {
-    throw new OfficeRunError('invalid', 'The action kind must be one of: human_approval, send_message, update_record, transform_data.')
+    throw new OfficeRunError('invalid', 'The action kind must be one of: human_approval, send_message, update_record, transform_data, app_action.')
   }
   const targetDeskId = String(source.targetDeskId || '').trim()
   if (targetDeskId && !DESK_CODE_RE.test(targetDeskId)) {
@@ -337,7 +341,27 @@ function normalizeNodeConfig(type: WorkflowNodeType, raw: unknown): OfficeWorkfl
     targetDeskId: targetDeskId || undefined,
     connectorId: source.connectorId ? String(source.connectorId).slice(0, 80) : undefined,
     payloadMapping: sanitizeStringRecord(source.payloadMapping, 20),
+    app: sanitizeAppConfig(source.app, actionKind === 'app_action'),
   } satisfies ActionNodeConfig
+}
+
+const APP_KEY_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i
+
+/** The app a step really runs. Required for app_action; optional elsewhere so a half-built step can still be saved. */
+function sanitizeAppConfig(raw: unknown, required: boolean): AppActionConfig | undefined {
+  const source = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Row
+  const integration = String(source.integration || '').trim()
+  const operation = String(source.operation || '').trim()
+  const credentialId = String(source.credentialId || '').trim()
+  if (!integration && !operation && !credentialId) {
+    if (required) throw new OfficeRunError('invalid', 'An app step needs an app, an action and a saved connection.')
+    return undefined
+  }
+  if (!APP_KEY_RE.test(integration) || !APP_KEY_RE.test(operation)) {
+    throw new OfficeRunError('invalid', 'Choose the app and the action this step should run.')
+  }
+  if (credentialId.length > 80) throw new OfficeRunError('invalid', 'The connection id is not valid.')
+  return { integration, operation, credentialId, input: sanitizeStringRecord(source.input, 40) }
 }
 
 async function assertDeskCodesExist(orgId: string, codes: string[]): Promise<void> {
@@ -592,6 +616,53 @@ interface WalkContext {
   stepCount: number
   /** Whether the executive edited the draft before approving (resume path). */
   edited: boolean
+  /** What the trigger carried, readable in steps as {{trigger.field}}. */
+  trigger: Row
+  /** Each finished step's output by node id, readable as {{steps.NODE_ID.field}}. */
+  steps: Record<string, unknown>
+}
+
+const MAX_CONTEXT_BYTES = 200_000
+
+/** Save the run's working data so a pause or a restart does not lose it. */
+async function persistRunContext(orgId: string, runId: string, ctx: WalkContext): Promise<void> {
+  let context: Row = { trigger: ctx.trigger, steps: ctx.steps }
+  if (JSON.stringify(context).length > MAX_CONTEXT_BYTES) context = { trigger: ctx.trigger, steps: {}, truncated: true }
+  const { error } = await supabaseAdmin.from(TABLES.virtual_office_runs).update({ context }).eq('id', runId).eq('org_id', orgId)
+  if (error) logger.error({ orgId, runId, error }, 'Failed to save office run context')
+}
+
+function templateContext(ctx: WalkContext): Row {
+  return { subject: ctx.subject, draftSummary: ctx.draftSummary, trigger: ctx.trigger, steps: ctx.steps }
+}
+
+/** Run one real app operation with the step's saved connection. Never reports success it did not get. */
+async function runAppStep(
+  orgId: string,
+  runId: string,
+  app: AppActionConfig,
+  ctx: WalkContext,
+): Promise<{ ok: true; output: Row } | { ok: false; message: string }> {
+  if (!app.credentialId) return { ok: false, message: 'This step has no saved connection. Choose one in Office Node Studio. Nothing was sent.' }
+  // The connection decides the project; it must belong to this organization.
+  const { data: credential } = await supabaseAdmin
+    .from(TABLES.credentials)
+    .select('id, project_id, projects!inner(org_id)')
+    .eq('id', app.credentialId)
+    .eq('projects.org_id', orgId)
+    .maybeSingle()
+  if (!credential) return { ok: false, message: 'The saved connection for this step was not found in your organization. Choose it again. Nothing was sent.' }
+  const input = resolveWorkflowTemplates(app.input, templateContext(ctx))
+  const result = await integrationActionExecutor.execute({
+    node: { id: `office-${runId}`, type: 'integration_action', data: { integration: app.integration, operation: app.operation, credentialId: app.credentialId, input } },
+    context: templateContext(ctx),
+    orgId,
+    projectId: String((credential as Row).project_id),
+    executionId: runId,
+    signal: AbortSignal.timeout(60_000),
+  } as Parameters<typeof integrationActionExecutor.execute>[0])
+  if (result.error) return { ok: false, message: `${app.integration} ${app.operation} failed: ${result.error.message}`.slice(0, 2000) }
+  return { ok: true, output: (result.output && typeof result.output === 'object' ? result.output : {}) as Row }
 }
 
 type WalkOutcome = 'paused' | 'done' | 'failed'
@@ -639,6 +710,7 @@ async function executeNode(
   if (node.type === 'trigger_webhook') {
     const config = node.config as TriggerWebhookConfig
     await completeStep(orgId, stepId, { status: 'COMPLETED', output: { received: true, endpointPath: config.endpointPath, triggerKind: 'webhook' } })
+    await persistRunContext(orgId, runId, ctx)
     return 'done'
   }
 
@@ -717,22 +789,24 @@ async function executeNode(
   const targetCode = config.targetDeskId || 'DESK-04'
   const desk = byCode.get(targetCode)
   if (!desk) return failStepAndRun(orgId, runId, stepId, null, `${targetCode} is missing from the floor. Re-apply migration 0184.`)
-  const desk05 = byCode.get('DESK-05')
-  if (config.actionKind === 'send_message') {
-    if (!desk05) return failStepAndRun(orgId, runId, stepId, null, 'DESK-05 (Executive / Owner Desk) is missing from the floor.')
-    await runDispatchStage(orgId, runId, desk, desk05, userId, ctx.draftSummary, ctx.edited)
-    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { actionKind: 'send_message', desk: desk.deskCode, dispatched: true } })
-    return 'done'
-  }
-  if (config.actionKind === 'update_record') {
+  if (config.actionKind === 'send_message' || config.actionKind === 'update_record' || config.actionKind === 'app_action') {
+    // These steps do real work in a connected app. A step with no app is never reported as done.
+    if (!config.app) {
+      return failStepAndRun(orgId, runId, stepId, desk, `This "${config.actionKind === 'send_message' ? 'Send message' : config.actionKind === 'update_record' ? 'Update record' : 'App'}" step has no app yet. Open it in Office Node Studio and choose the app, the action and a saved connection. Nothing was sent or changed.`)
+    }
+    const tool = `${config.app.integration}.${config.app.operation}`
     await setDeskStatus(orgId, desk.id, 'WORKING')
-    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} updating records for “${ctx.subject}”.`, toolCalls: [
-      { tool: 'crm.write', summary: 'Wrote the run outcome to the CRM record.', status: 'ok' },
-      { tool: 'billing.record', summary: 'Recorded the billing update against the account.', status: 'ok' },
-    ] })
+    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} running ${tool} for “${ctx.subject}”.`, toolCalls: [] })
+    const outcome = await runAppStep(orgId, runId, config.app, ctx)
+    if (!outcome.ok) {
+      await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: outcome.message, toolCalls: [{ tool, summary: outcome.message.slice(0, 300), status: 'error' }] })
+      return failStepAndRun(orgId, runId, stepId, desk, outcome.message)
+    }
     await setDeskStatus(orgId, desk.id, 'IDLE')
-    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: 'Records updated: CRM and billing are in sync with the run outcome.', payload: { actionKind: 'update_record' } })
-    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { actionKind: 'update_record', desk: desk.deskCode } })
+    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} finished ${tool}.`, toolCalls: [{ tool, summary: `Ran ${config.app.operation} in ${config.app.integration}.`, status: 'ok' }], payload: { actionKind: config.actionKind } })
+    ctx.steps[node.id] = outcome.output
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { actionKind: config.actionKind, desk: desk.deskCode, integration: config.app.integration, operation: config.app.operation, result: outcome.output } })
+    await persistRunContext(orgId, runId, ctx)
     return 'done'
   }
   // transform_data: apply the payload mapping over the accumulated context.
@@ -770,14 +844,68 @@ async function walkGraph(
   const outcome = await executeNode(orgId, runId, userId, node, byCode, agentsById, ctx)
   if (outcome !== 'done') return outcome
 
-  const outgoing = connections
-    .filter(edge => edge.sourceNodeId === nodeId)
-    .sort((a, b) => a.id.localeCompare(b.id))
-  for (const edge of outgoing) {
+  const picked = await pickOutgoingEdges(orgId, runId, node, connections, byCode, ctx)
+  if (picked === 'failed') return 'failed'
+  for (const edge of picked) {
     const next = await walkGraph(orgId, runId, userId, edge.targetNodeId, nodes, connections, byCode, agentsById, ctx)
     if (next !== 'done') return next
   }
   return 'done'
+}
+
+const ELSE_CONDITION = /^(else|otherwise)$/i
+
+/**
+ * Which connections leave a node. An empty condition always follows. A condition is an expression over
+ * `subject`, `draftSummary`, `trigger` and `steps` (for example `$.trigger.lead.company == "Acme"`); the
+ * connection is followed only when it is true. A connection marked `else` is followed only when no
+ * conditional connection from the same node was. An expression that cannot be evaluated fails the run
+ * rather than guessing a branch.
+ */
+async function pickOutgoingEdges(
+  orgId: string,
+  runId: string,
+  node: OfficeWorkflowNode,
+  connections: OfficeNodeConnection[],
+  byCode: Map<string, OfficeDesk>,
+  ctx: WalkContext,
+): Promise<OfficeNodeConnection[] | 'failed'> {
+  const outgoing = connections
+    .filter(edge => edge.sourceNodeId === node.id)
+    .sort((a, b) => a.id.localeCompare(b.id))
+  const result = chooseEdges(outgoing, templateContext(ctx))
+  if ('error' in result) {
+    const stepId = await insertStep(orgId, { runId, nodeId: node.id, nodeType: node.type, deskCode: node.deskId, status: 'RUNNING', stepInput: { condition: result.condition } })
+    const desk = node.deskId ? byCode.get(node.deskId) ?? null : null
+    await failStepAndRun(orgId, runId, stepId, desk, result.error)
+    return 'failed'
+  }
+  return result.edges
+}
+
+/** Pure branch choice for one node's outgoing connections. Exported for tests. */
+export function chooseEdges(
+  outgoing: OfficeNodeConnection[],
+  context: Row,
+): { edges: OfficeNodeConnection[] } | { error: string; condition: string } {
+  const chosen: OfficeNodeConnection[] = []
+  const fallbacks: OfficeNodeConnection[] = []
+  let anyConditionMatched = false
+  for (const edge of outgoing) {
+    const condition = (edge.condition || '').trim()
+    if (!condition) { chosen.push(edge); continue }
+    if (ELSE_CONDITION.test(condition)) { fallbacks.push(edge); continue }
+    try {
+      if (safeEval(condition, context)) { chosen.push(edge); anyConditionMatched = true }
+    } catch (error) {
+      return {
+        condition,
+        error: `The condition "${condition.slice(0, 120)}"${edge.label ? ` on “${edge.label}”` : ''} could not be evaluated: ${error instanceof Error ? error.message : 'invalid expression'}. Fix it in Office Node Studio.`.slice(0, 2000),
+      }
+    }
+  }
+  if (!anyConditionMatched) chosen.push(...fallbacks)
+  return { edges: chosen }
 }
 
 /** Load the seated agents of a floor into a map (for agent-node narratives). */
@@ -808,7 +936,6 @@ export async function executeOfficeGraphRun(orgId: string, userId: string, input
   const requiredCodes = [...new Set(nodes.flatMap(node => {
     if (node.type === 'agent') return [String((node.config as AgentNodeConfig).deskId || '')]
     if (node.type === 'action' && (node.config as ActionNodeConfig).actionKind === 'human_approval') return ['DESK-04']
-    if (node.type === 'action' && (node.config as ActionNodeConfig).actionKind === 'send_message') return [String((node.config as ActionNodeConfig).targetDeskId || 'DESK-04'), 'DESK-05']
     return []
   }).filter(code => code.length > 0))]
   const blockers: DeskBlocker[] = assertDesksSeated(byCode, requiredCodes.filter(code => code !== 'DESK-05'))
@@ -828,7 +955,7 @@ export async function executeOfficeGraphRun(orgId: string, userId: string, input
     actor: userId,
   })
 
-  const outcome = await walkGraph(orgId, run.id, userId, trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false })
+  const outcome = await walkGraph(orgId, run.id, userId, trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: input.payload ?? {}, steps: {} })
   if (outcome === 'done') {
     const fresh = await loadOfficeRunById(orgId, run.id)
     // If the walk ended without a dispatch/completion action, close the run out.
@@ -884,19 +1011,21 @@ export async function resumeOfficeGraphRun(
     : run.draftSummary
 
   await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { decision, edited, draftSummary } })
-  await setRunStatus(orgId, runId, { status: 'running' })
+  await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited }, actor: userId })
+  await setRunStatus(orgId, runId, { status: 'running', draft_summary: draftSummary })
 
   const { nodes, connections } = await readOfficeGraph(orgId)
   const agentsById = await loadSeatedAgents(orgId)
   // Continue the walk PAST the paused node: mark it visited so a cycle back
   // into it cannot re-trigger the approval pause, and walk each outgoing
   // edge (the dispatch action after the executive signed off).
-  const ctx: WalkContext = { subject: run.subject, draftSummary, visited: new Set([paused.nodeId]), stepCount: steps.length, edited }
-  const outgoing = connections
-    .filter(edge => edge.sourceNodeId === paused.nodeId)
-    .sort((a, b) => a.id.localeCompare(b.id))
-  let outcome: WalkOutcome = 'done'
-  for (const edge of outgoing) {
+  const { data: savedRun } = await supabaseAdmin.from(TABLES.virtual_office_runs).select('context').eq('id', runId).eq('org_id', orgId).maybeSingle()
+  const savedContext = ((savedRun as Row | null)?.context && typeof (savedRun as Row).context === 'object' ? (savedRun as Row).context : {}) as Row
+  const ctx: WalkContext = { subject: run.subject, draftSummary, visited: new Set([paused.nodeId]), stepCount: steps.length, edited, trigger: (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown> }
+  const pausedNode = nodes.find(candidate => candidate.id === paused.nodeId)
+  const outgoing = pausedNode ? await pickOutgoingEdges(orgId, runId, pausedNode, connections, byCode, ctx) : []
+  let outcome: WalkOutcome = outgoing === 'failed' ? 'failed' : 'done'
+  for (const edge of outgoing === 'failed' ? [] : outgoing) {
     outcome = await walkGraph(orgId, runId, userId, edge.targetNodeId, nodes, connections, byCode, agentsById, ctx)
     if (outcome !== 'done') break
   }
@@ -992,6 +1121,7 @@ async function startIntakeRun(orgId: string, payload: Row, path: string): Promis
       subject,
       triggerKind: 'webhook',
       workflowName: 'Office intake webhook',
+      payload,
     })
     return Response.json({ success: true, data: { accepted: true, runId: run.id, status: run.status, path } }, { status: 200 })
   } catch (runError) {
