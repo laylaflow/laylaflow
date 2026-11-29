@@ -117,11 +117,83 @@ export function moveAnnotation(definition: WorkflowDefinition, id: string, dx: n
   const target = annotationsOf(definition).find(a => a.id === id)
   if (!target) return definition
   const carried = new Set(target.kind === 'group'
-    ? membersOfFrame(target, definition.nodes.map(n => ({ id: n.id, position: n.position, ...sizes[n.id] })))
+    ? carriedMembers(target, definition.nodes.map(n => ({ id: n.id, position: n.position, ...sizes[n.id] })))
     : [])
   const nodes: WorkflowNode[] = carried.size === 0 ? definition.nodes : definition.nodes.map(n => carried.has(n.id) ? { ...n, position: { x: n.position.x + dx, y: n.position.y + dy } } : n)
   return {
     ...withAnnotations(definition, annotationsOf(definition).map(a => a.id === id ? { ...a, x: Math.round(a.x + dx), y: Math.round(a.y + dy) } : a)),
     nodes,
   }
+}
+
+
+// ── Folding a group ────────────────────────────────────────────────────────────────────────────
+// Folding is a view setting. The steps stay in the workflow and run exactly as before; they are only hidden on
+// the canvas, and the group draws as a small pill. The members are remembered when it is folded so hiding does not
+// depend on measuring steps that are no longer on screen.
+
+export const COLLAPSED_PILL = { width: 188, height: 34 }
+
+/** The steps a group carries: the remembered ones while folded, otherwise the steps whose centre is inside it. */
+export function carriedMembers(group: WorkflowAnnotation, nodes: readonly NodeBox[]): string[] {
+  if (group.collapsed && Array.isArray(group.members)) {
+    const present = new Set(nodes.map(node => node.id))
+    return group.members.filter(id => present.has(id))
+  }
+  return membersOfFrame(group, nodes)
+}
+
+export function collapseGroup(definition: WorkflowDefinition, id: string, sizes: Record<string, { width?: number; height?: number }> = {}): WorkflowDefinition {
+  const target = annotationsOf(definition).find(a => a.id === id && a.kind === 'group')
+  if (!target) return definition
+  const members = membersOfFrame(target, definition.nodes.map(n => ({ id: n.id, position: n.position, ...sizes[n.id] })))
+  if (members.length === 0) return definition
+  return updateAnnotation(definition, id, { collapsed: true, members })
+}
+
+export function expandGroup(definition: WorkflowDefinition, id: string): WorkflowDefinition {
+  const target = annotationsOf(definition).find(a => a.id === id && a.kind === 'group')
+  if (!target) return definition
+  const { collapsed: _collapsed, members: _members, ...rest } = target
+  return withAnnotations(definition, annotationsOf(definition).map(a => (a.id === id ? rest : a)))
+}
+
+/** Ids of the steps hidden because a folded group holds them. */
+export function hiddenNodeIds(definition: WorkflowDefinition): Set<string> {
+  const hidden = new Set<string>()
+  const present = new Set(definition.nodes.map(node => node.id))
+  for (const group of annotationsOf(definition)) {
+    if (group.kind !== 'group' || !group.collapsed || !Array.isArray(group.members)) continue
+    for (const id of group.members) if (present.has(id)) hidden.add(id)
+  }
+  return hidden
+}
+
+export interface Bridge { key: string; from: { x: number; y: number }; to: { x: number; y: number } }
+
+/** Lines that keep a folded group connected on screen: from outside steps into the pill, and from the pill out. */
+export function bridgesForFolded(definition: WorkflowDefinition, sizes: Record<string, { width?: number; height?: number }> = {}): Bridge[] {
+  const hidden = hiddenNodeIds(definition)
+  const byId = new Map(definition.nodes.map(node => [node.id, node]))
+  const out: Bridge[] = []
+  const seen = new Set<string>()
+  for (const group of annotationsOf(definition)) {
+    if (group.kind !== 'group' || !group.collapsed || !Array.isArray(group.members)) continue
+    const inside = new Set(group.members)
+    const pillMid = group.y + COLLAPSED_PILL.height / 2
+    for (const edge of definition.edges) {
+      const sourceIn = inside.has(edge.source), targetIn = inside.has(edge.target)
+      if (sourceIn === targetIn) continue
+      const other = byId.get(sourceIn ? edge.target : edge.source)
+      if (!other || hidden.has(other.id)) continue
+      const box = sizeOf({ id: other.id, position: other.position, ...sizes[other.id] })
+      const key = `${group.id}:${sourceIn ? 'out' : 'in'}:${other.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(sourceIn
+        ? { key, from: { x: group.x + COLLAPSED_PILL.width, y: pillMid }, to: { x: other.position.x, y: other.position.y + box.height / 2 } }
+        : { key, from: { x: other.position.x + box.width, y: other.position.y + box.height / 2 }, to: { x: group.x, y: pillMid } })
+    }
+  }
+  return out
 }

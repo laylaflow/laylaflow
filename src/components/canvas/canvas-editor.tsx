@@ -38,6 +38,7 @@ import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instant
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
+import { hiddenNodeIds } from '@/lib/annotations'
 import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker } from './node-picker'
@@ -812,6 +813,13 @@ function CanvasArea() {
   }, [openAddPicker])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
+  // Steps inside a folded group are hidden on the canvas only; they stay in the workflow and still run.
+  const foldedAnnotations = workflowDefinition.annotations
+  const visibleNodes = useMemo(() => {
+    const hidden = hiddenNodeIds(workflowDefinition)
+    return hidden.size === 0 ? nodes : nodes.map(node => (hidden.has(node.id) ? { ...node, hidden: true } : node))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodes, foldedAnnotations])
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }, committed: boolean) => {
@@ -1494,7 +1502,7 @@ function CanvasArea() {
         </div>
       )}
       <ReactFlow
-        nodes={nodes}
+        nodes={visibleNodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={handleEdgesChange}

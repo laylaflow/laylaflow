@@ -2,12 +2,12 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { ViewportPortal, useReactFlow, useViewport } from '@xyflow/react'
-import { Palette, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Palette, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { findFreeNodePosition } from '@/lib/canvas-graph'
 import {
-  addAnnotation, annotationsOf, cycleColor, frameAround, makeFrame, makeNote, membersOfFrame, MAX_ANNOTATIONS,
+  addAnnotation, annotationsOf, bridgesForFolded, carriedMembers, collapseGroup, COLLAPSED_PILL, cycleColor, expandGroup, frameAround, makeFrame, makeNote, MAX_ANNOTATIONS,
   MIN_FRAME, MIN_NOTE, moveAnnotation, removeAnnotation, updateAnnotation,
 } from '@/lib/annotations'
 import type { WorkflowAnnotation, WorkflowDefinition } from '@/lib/types'
@@ -105,7 +105,7 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
     const base: Gesture['base'] = {}
     if (mode === 'move' && isGroup) {
       const nodes = getNodes()
-      members = membersOfFrame(annotation, nodes.map(n => ({ id: n.id, position: n.position, width: n.measured?.width, height: n.measured?.height })))
+      members = carriedMembers(annotation, nodes.map(n => ({ id: n.id, position: n.position, width: n.measured?.width, height: n.measured?.height })))
       for (const node of nodes) if (members.includes(node.id)) base[node.id] = { ...node.position }
     }
     const next: Gesture = { mode, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, members, base }
@@ -148,12 +148,53 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
   const y = moving ? annotation.y + gesture.dy : annotation.y
   const saveText = () => { if (text !== annotation.text) commit(def => updateAnnotation(def, annotation.id, { text })) }
 
+  const sizesNow = () => Object.fromEntries(getNodes().map(n => [n.id, { width: n.measured?.width, height: n.measured?.height }]))
+  const fold = () => {
+    const members = carriedMembers({ ...annotation, collapsed: false }, getNodes().map(n => ({ id: n.id, position: n.position, width: n.measured?.width, height: n.measured?.height })))
+    if (members.length === 0) { toast.error('Move some steps inside this group first, then fold it'); return }
+    commit(def => collapseGroup(def, annotation.id, sizesNow()))
+  }
+  const foldedCount = annotation.members?.length ?? 0
+
   const controls = (
     <div className="nodrag nopan flex shrink-0 items-center gap-0.5" onPointerDown={event => event.stopPropagation()}>
+      {isGroup && !annotation.collapsed && (
+        <button type="button" aria-label="Fold group" title="Fold this group into one small box" data-testid="annotation-fold" className="rounded p-0.5 hover:bg-black/10" onClick={fold}>
+          <ChevronDown className="h-3 w-3" />
+        </button>
+      )}
       <button type="button" aria-label="Change colour" data-testid="annotation-color" className="rounded p-0.5 hover:bg-black/10" onClick={() => commit(def => updateAnnotation(def, annotation.id, { color: cycleColor(annotation.color) }))}><Palette className="h-3 w-3" /></button>
       <button type="button" aria-label={isGroup ? 'Delete group' : 'Delete note'} data-testid="annotation-delete" className="rounded p-0.5 hover:bg-black/10" onClick={() => commit(def => removeAnnotation(def, annotation.id))}><X className="h-3 w-3" /></button>
     </div>
   )
+
+  if (isGroup && annotation.collapsed) {
+    return (
+      <div
+        data-testid="annotation-group-folded"
+        data-annotation-id={annotation.id}
+        className="pointer-events-auto absolute flex items-center gap-1 rounded-lg shadow-sm"
+        style={{ left: x, top: y, width: COLLAPSED_PILL.width, height: COLLAPSED_PILL.height, background: colors.bg, border: `1.5px solid ${colors.border}`, color: colors.ink }}
+      >
+        <button
+          type="button" aria-label="Expand group" title="Show the steps in this group" data-testid="annotation-expand"
+          className="nodrag nopan ml-1 shrink-0 rounded p-0.5 hover:bg-black/10"
+          onPointerDown={event => event.stopPropagation()}
+          onClick={() => commit(def => expandGroup(def, annotation.id))}
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+        <div
+          className="nodrag nopan flex min-w-0 flex-1 cursor-grab touch-none items-center gap-1.5 active:cursor-grabbing"
+          onPointerDown={begin('move')} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
+        >
+          <span className="min-w-0 flex-1 select-none truncate text-xs font-semibold">{annotation.text || 'Group'}</span>
+          <span className="shrink-0 select-none rounded-full bg-black/10 px-1.5 text-[10px] font-medium">{foldedCount} {foldedCount === 1 ? 'step' : 'steps'}</span>
+        </div>
+        {controls}
+      </div>
+    )
+  }
 
   return (
     <div
@@ -198,9 +239,21 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
 /** Sticky notes and group frames, drawn in flow coordinates so they pan and zoom with the canvas. */
 export function AnnotationsLayer() {
   const annotations = useAppStore(s => s.workflowDefinition.annotations)
+  const definition = useAppStore(s => s.workflowDefinition)
+  const { getNodes } = useReactFlow()
   if (!annotations || annotations.length === 0) return null
+  const sizes = Object.fromEntries(getNodes().map(n => [n.id, { width: n.measured?.width, height: n.measured?.height }]))
+  const bridges = annotations.some(a => a.collapsed) ? bridgesForFolded(definition, sizes) : []
   return (
     <ViewportPortal>
+      {bridges.length > 0 && (
+        <svg data-testid="folded-bridges" width={1} height={1} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }}>
+          {bridges.map(bridge => {
+            const dx = Math.max(30, Math.abs(bridge.to.x - bridge.from.x) / 2)
+            return <path key={bridge.key} d={`M ${bridge.from.x} ${bridge.from.y} C ${bridge.from.x + dx} ${bridge.from.y}, ${bridge.to.x - dx} ${bridge.to.y}, ${bridge.to.x} ${bridge.to.y}`} fill="none" stroke="#94a3b8" strokeWidth={1.75} strokeDasharray="4 4" strokeLinecap="round" />
+          })}
+        </svg>
+      )}
       {/* Frames first so notes always sit on top of them. */}
       {[...annotations.filter(a => a.kind === 'group'), ...annotations.filter(a => a.kind === 'note')].map(annotation => <AnnotationView key={annotation.id} annotation={annotation} />)}
     </ViewportPortal>

@@ -115,6 +115,10 @@ export interface WorkflowAnnotation {
   /** Note text, or the frame title. */
   text: string
   color: string
+  /** Groups only: folded to a small pill that hides the steps inside. A view setting, never executed. */
+  collapsed?: boolean
+  /** Groups only: ids of the steps hidden while folded, captured when it was folded. */
+  members?: string[]
 }
 
 export interface WorkflowVariable {
