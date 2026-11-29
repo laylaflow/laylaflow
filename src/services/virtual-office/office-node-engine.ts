@@ -931,7 +931,7 @@ async function loadSeatedAgents(orgId: string): Promise<Map<string, AIEmployee>>
 }
 
 /** Execute a run by walking the org's Office Node Studio graph. */
-export async function executeOfficeGraphRun(orgId: string, userId: string, input: StartOfficeRunInput): Promise<OfficeRun> {
+export async function executeOfficeGraphRun(orgId: string, userId: string | null, input: StartOfficeRunInput): Promise<OfficeRun> {
   const subject = input.subject.trim().slice(0, 500) || 'Intake request'
   await assertOfficeRunAllowed(orgId, input.workflowId)
   await ensureOfficeGraph(orgId)
@@ -964,10 +964,10 @@ export async function executeOfficeGraphRun(orgId: string, userId: string, input
     event: 'run_started',
     message: `${run.triggerKind === 'manual_test' ? 'Test run' : 'Run'} started via the Office Node Studio graph: “${subject}”. Packet entered the Central Operations Hallway.`,
     payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName, graph: true },
-    actor: userId,
+    actor: userId ?? 'webhook',
   })
 
-  const outcome = await walkGraph(orgId, run.id, userId, trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: input.payload ?? {}, steps: {} })
+  const outcome = await walkGraph(orgId, run.id, userId ?? 'webhook', trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: input.payload ?? {}, steps: {} })
   if (outcome === 'done') {
     const fresh = await loadOfficeRunById(orgId, run.id)
     // If the walk ended without a dispatch/completion action, close the run out.
@@ -1129,7 +1129,7 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
 async function startIntakeRun(orgId: string, payload: Row, path: string): Promise<Response> {
   const subject = deriveSubjectFromPayload(payload)
   try {
-    const run = await executeOfficeGraphRun(orgId, 'webhook', {
+    const run = await executeOfficeGraphRun(orgId, null, {
       subject,
       triggerKind: 'webhook',
       workflowName: 'Office intake webhook',
