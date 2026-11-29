@@ -26,13 +26,11 @@ import { useAppStore } from '@/lib/store'
 
 export function CoEditingOverlay() {
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
-  // officeId = workflowId so the channel is the workflow's own room. This
-  // matches the convention used by the existing useCanvasSocket call site
-  // in canvas-editor.tsx (which passes officeId: selectedWorkflowId).
+  // The room key doubles as the workflow id: presence is org-wide, while
+  // node-position broadcasts are filtered per workflow by the hook.
   const { presence, cursors, broadcastCursor, connected } = useCanvasSocket({
-    officeId: selectedWorkflowId,
+    room: selectedWorkflowId,
     workflowId: selectedWorkflowId,
-    onDeskUpdate: () => {},
   })
 
   // Track the pane rect on every render so cursor coordinates stay accurate

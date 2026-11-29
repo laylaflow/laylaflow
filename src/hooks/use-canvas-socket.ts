@@ -5,13 +5,13 @@ import { createClient, type RealtimeChannel } from '@supabase/supabase-js'
 import { getAccessToken, onAccessTokenChange, tryRefreshSession } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 
-export type OfficePresence = {
+export type PresenceMember = {
   userId: string
   displayName: string
   status: 'online' | 'busy'
 }
 
-export type OfficeCursor = {
+export type PresenceCursor = {
   userId: string
   displayName: string
   x: number
@@ -19,9 +19,10 @@ export type OfficeCursor = {
 }
 
 type Options = {
-  officeId: string | null
+  /** The presence room to join (null = offline, no realtime). */
+  room: string | null
+  /** Node-position broadcasts for this workflow id are applied; others are ignored. */
   workflowId?: string | null
-  onDeskUpdate: () => void
   onWorkflowNodePosition?: (nodeId: string, position: { x: number; y: number }, committed: boolean) => void
 }
 
@@ -38,25 +39,25 @@ export function msUntilExpiry(token: string | null): number {
   }
 }
 
-export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflowNodePosition }: Options) {
+/**
+ * Canvas co-editing realtime: org-wide presence, live cursors and remote
+ * node-position updates for the selected workflow. The channel name is kept
+ * stable so concurrent tabs keep seeing each other across deploys.
+ */
+export function useCanvasSocket({ room, workflowId, onWorkflowNodePosition }: Options) {
   const user = useAppStore(state => state.user)
   const [connected, setConnected] = useState(false)
-  const [presence, setPresence] = useState<OfficePresence[]>([])
-  const [cursors, setCursors] = useState<Record<string, OfficeCursor>>({})
-  const [status, setStatus] = useState<'online' | 'busy'>('online')
+  const [presence, setPresence] = useState<PresenceMember[]>([])
+  const [cursors, setCursors] = useState<Record<string, PresenceCursor>>({})
   const channelRef = useRef<RealtimeChannel | null>(null)
-  const statusRef = useRef<'online' | 'busy'>('online')
   const lastCursorAt = useRef(0)
   const lastNodePositionAt = useRef(0)
-  const refreshRef = useRef(onDeskUpdate)
   const nodePositionRef = useRef(onWorkflowNodePosition)
 
-  useEffect(() => { refreshRef.current = onDeskUpdate }, [onDeskUpdate])
   useEffect(() => { nodePositionRef.current = onWorkflowNodePosition }, [onWorkflowNodePosition])
-  useEffect(() => { statusRef.current = status }, [status])
 
   useEffect(() => {
-    if (!officeId || !user?.id || !user.orgId) return
+    if (!room || !user?.id || !user.orgId) return
     const token = getAccessToken()
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -77,14 +78,13 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
 
       channel
         .on('presence', { event: 'sync' }, () => {
-          const values = Object.values(channel!.presenceState()).flat() as unknown as OfficePresence[]
+          const values = Object.values(channel!.presenceState()).flat() as unknown as PresenceMember[]
           const unique = new Map(values.filter(value => value.userId && value.userId !== user.id).map(value => [value.userId, value]))
           setPresence([...unique.values()])
           setCursors(current => Object.fromEntries(
             Object.entries(current).filter(([id]) => unique.has(id)),
           ))
         })
-        .on('broadcast', { event: 'desk-updated' }, () => refreshRef.current())
         .on('broadcast', { event: 'workflow-node-position' }, ({ payload }) => {
           const update = payload as { userId?: string; workflowId?: string; nodeId?: string; position?: { x: number; y: number }; committed?: boolean }
           if (!workflowId || update.workflowId !== workflowId || !update.nodeId ||
@@ -94,11 +94,11 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
           nodePositionRef.current?.(update.nodeId, { x: update.position!.x, y: update.position!.y }, Boolean(update.committed))
         })
         .on('broadcast', { event: 'cursor' }, ({ payload }) => {
-          const cursor = payload as OfficeCursor
+          const cursor = payload as PresenceCursor
           if (!cursor?.userId || cursor.userId === user.id) return
           const state = channel!.presenceState()
           if (!Object.prototype.hasOwnProperty.call(state, cursor.userId)) return
-          const member = (state[cursor.userId]?.[0] || {}) as unknown as OfficePresence
+          const member = (state[cursor.userId]?.[0] || {}) as unknown as PresenceMember
           setCursors(current => ({
             ...current,
             [cursor.userId]: { ...cursor, displayName: member.displayName || 'Team member' },
@@ -110,7 +110,7 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
             await channel!.track({
               userId: user.id,
               displayName: user.displayName || user.email,
-              status: statusRef.current,
+              status: 'online',
             })
           } else if (connectionState === 'CHANNEL_ERROR' || connectionState === 'TIMED_OUT' || connectionState === 'CLOSED') {
             setConnected(false)
@@ -146,7 +146,7 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
       setPresence([])
       setCursors({})
     }
-  }, [officeId, workflowId, user?.id, user?.orgId, user?.displayName, user?.email])
+  }, [room, workflowId, user?.id, user?.orgId, user?.displayName, user?.email])
 
   const broadcastCursor = useCallback((x: number, y: number) => {
     const now = Date.now()
@@ -166,12 +166,6 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
     })
   }, [user])
 
-  const broadcastDeskUpdate = useCallback(() => {
-    const channel = channelRef.current
-    if (!channel) return
-    void channel.send({ type: 'broadcast', event: 'desk-updated', payload: { at: Date.now() } })
-  }, [])
-
   const broadcastWorkflowNodePosition = useCallback((targetWorkflowId: string, nodeId: string, position: { x: number; y: number }, committed = false) => {
     const channel = channelRef.current
     if (!channel || !user?.id) return
@@ -185,17 +179,5 @@ export function useCanvasSocket({ officeId, workflowId, onDeskUpdate, onWorkflow
     })
   }, [user])
 
-  const changeStatus = useCallback(async (next: 'online' | 'busy') => {
-    setStatus(next)
-    const channel = channelRef.current
-    if (channel && user?.id) {
-      await channel.track({
-        userId: user.id,
-        displayName: user.displayName || user.email,
-        status: next,
-      })
-    }
-  }, [user])
-
-  return { connected, presence, cursors, status, changeStatus, broadcastCursor, broadcastDeskUpdate, broadcastWorkflowNodePosition }
+  return { connected, presence, cursors, broadcastCursor, broadcastWorkflowNodePosition }
 }

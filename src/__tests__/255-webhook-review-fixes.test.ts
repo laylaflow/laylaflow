@@ -90,46 +90,6 @@ describe('Figma token header', () => {
   })
 })
 
-describe('virtual office agent desks', () => {
-  test('every run gets a desk (children linked to their parent), a missing office is created on demand, late completions show failed', () => {
-    const audit = src('src/services/agent-run-audit.ts')
-    expect(audit).toContain('if (memberRow) {')
-    expect(audit).toContain('...(params.parentRunId ? { parentRunId: params.parentRunId } : {})')
-    expect(audit).toContain("status: committed ? params.status : 'failed'")
-    const desks = src('src/services/virtual-office-agent-desks.ts')
-    expect(desks).toContain("error.code === 'P0002'")
-    expect(desks).toContain("rpc('ensure_virtual_office_desks'")
-    expect(desks).toContain('ensureVirtualOffice(supabaseAdmin, params.orgId)')
-  })
-})
-
-describe('virtual office approvals', () => {
-  test('expired pending proposals are not listed as awaiting sign-off', () => {
-    const s = src('src/app/api/v1/virtual-office/approvals/route.ts')
-    expect(s).toContain('expires_at.is.null,expires_at.gt.')
-  })
-})
-
-describe('office pack install', () => {
-  test('creation failures are reported, not folded into skipped', () => {
-    const s = src('src/services/office-packs.ts')
-    expect(s).toContain('failed.push(roleInput.name)')
-    expect(s).toContain('existing.has(roleInput.name.toLowerCase())')
-    const r = src('src/app/api/v1/virtual-office/packs/[packKey]/install/route.ts')
-    expect(r).toContain('result.failed.length > 0')
-  })
-})
-
-describe('virtual office agent desk read failures', () => {
-  test('a failed agent desk read is flagged to the page instead of looking like no agents', () => {
-    expect(src('src/services/virtual-office-agent-desks.ts')).toContain('onError?.()')
-    expect(src('src/app/api/v1/virtual-office/route.ts')).toContain('ok({ office, desks, departments: [...departmentById.values()], agentDesks, agentDesksUnavailable })')
-    const page = src('src/components/virtual-office/virtual-office-page.tsx')
-    expect(page).toContain('agentDesksUnavailable')
-    expect(page).toContain('Live agent desks could not be loaded')
-  })
-})
-
 describe('HTTP node request body', () => {
   test('object bodies default to a JSON Content-Type unless the author set one', () => {
     const s = src('src/services/node-executors/http.ts')
@@ -186,35 +146,7 @@ describe('CircleCI auth header and extra connection tests', () => {
   })
 })
 
-describe('Hire Agent runs a role end to end', () => {
-  test('the role-run route is owner/admin only and goes through the governed agent run', () => {
-    const route = src('src/app/api/v1/virtual-office/agents/run/route.ts')
-    expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
-    expect(route).toContain("from '@/app/api/v1/ai/agent/run/route'")
-    expect(route).toContain('getOfficeAgentRole(roleId, ctx.orgId)')
-    expect(route).toContain('buildSystemPrompt(')
-    expect(route).toContain('loadStoredProviderKeys(ctx.orgId)')
-    // The provider key is never returned to the browser.
-    expect(route).not.toMatch(/ok\(\{[^}]*apiKey/)
-  })
-  test('roles in the Hire Agent menu are clickable and start a run; the floor refreshes while an agent works', () => {
-    const button = src('src/components/virtual-office/hire-agent-button.tsx')
-    expect(button).toContain("'/api/v1/virtual-office/agents/run'")
-    expect(button).toContain('onClick={() => { setOpen(false); setHiring(role) }}')
-    const page = src('src/components/virtual-office/virtual-office-page.tsx')
-    expect(page).toContain('<HireAgentButton onRunStateChange={onAgentRunState} />')
-    expect(page).toContain('setInterval(() => void refresh()')
-    expect(page).toContain('<ApprovalDeskBanner refreshToken={approvalsRefresh} />')
-  })
-})
-
-describe('Virtual Office floor review fixes', () => {
-  test('a desk cannot be dropped on an agent desk; the floor sizes rows for agent desks; minimap dots scroll to the desk', () => {
-    const page = src('src/components/virtual-office/virtual-office-page.tsx')
-    expect(page).toContain('deskAtCell(agentDesks, target)')
-    expect(page).toContain('...agentDesks.map(desk => desk.positionY + 2)')
-    expect(page).toContain('<OfficeMiniMap desks={floorDesks} agentDesks={floorAgentDesks} onSelectDesk={deskId => { if (floorView === \'arrange\') { showDesk(deskId); return }')
-  })
+describe('connector and model review fixes', () => {
   test('baserow and nocodb send the auth headers those APIs document; magento and nocodb have probes', () => {
     const baserow = src('src/services/connectors/baserow.ts')
     expect(baserow).toContain('`${scheme} ${token}`')

@@ -3,7 +3,6 @@ import { startExecutionWorker, stopExecutionWorker } from '@/services/execution-
 import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/services/stuck-execution-cleanup'
 import { startAgentMemorySweep, stopAgentMemorySweep } from '@/services/agent-memory-sweep'
 import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-sweep'
-import { startOfficeEscalationSweep, stopOfficeEscalationSweep } from '@/services/office-escalation-sweep'
 import { startAgentOrchestrationReconciliation, stopAgentOrchestrationReconciliation } from '@/services/agent-orchestration-reconciler'
 import { startAgentOrchestrationExecutor, stopAgentOrchestrationExecutor } from '@/services/agent-orchestration-executor'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
@@ -16,7 +15,6 @@ import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webh
 import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
 import { startEventReconciliationSweep, stopEventReconciliationSweep } from '@/services/event-reconciliation-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
-import { startVirtualOfficeExecutionWorker, stopVirtualOfficeExecutionWorker } from '@/services/virtual-office-runtime'
 import { closeQueueManager } from '@/services/queue-manager'
 import { reportError } from '@/lib/error-reporter'
 import logger from '@/lib/logger'
@@ -29,7 +27,6 @@ await startExecutionWorker()
 startStuckExecutionCleanup()
 startAgentMemorySweep()
 startAgentRunSweep()
-startOfficeEscalationSweep()
 startAgentOrchestrationReconciliation()
 startAgentOrchestrationExecutor()
 startReviewDigestSweep()
@@ -42,7 +39,6 @@ startWebhookHealthSweep()
 startBackupSweep()
 startEventDeliveryWorker()
 startEventReconciliationSweep()
-await startVirtualOfficeExecutionWorker()
 
 let shutdownPromise: Promise<void> | null = null
 
@@ -66,7 +62,6 @@ const shutdown = (): Promise<void> => {
       stopStuckExecutionCleanup()
       stopAgentMemorySweep()
       stopAgentRunSweep()
-      stopOfficeEscalationSweep()
       await stopAgentOrchestrationExecutor()
       await stopAgentOrchestrationReconciliation()
       stopReviewDigestSweep()
@@ -78,7 +73,6 @@ const shutdown = (): Promise<void> => {
       stopWebhookHealthSweep()
       stopBackupSweep()
       stopEventReconciliationSweep()
-      stopVirtualOfficeExecutionWorker()
 
       try {
         await closeQueueManager()

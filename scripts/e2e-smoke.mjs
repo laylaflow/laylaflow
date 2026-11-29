@@ -24,12 +24,7 @@ let workflowId = null
 const workflowIds = []
 const customConnectorIds = []
 const credentialIds = []
-let officeClientA = null
-let officeClientB = null
-let officeChannelA = null
-let officeChannelB = null
 let secondUser = null
-let secondUserDesk = null
 let localAdmin = null
 let localOrgId = null
 let fakeLlmServer = null
@@ -1738,41 +1733,6 @@ function waitFor(predicate, timeoutMs, description) {
   })
 }
 
-async function verifyRealtimeCollaboration(primary, secondary, officeId, orgId) {
-  officeClientA = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
-  officeClientB = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
-  await Promise.all([officeClientA.realtime.setAuth(primary.token), officeClientB.realtime.setAuth(secondary.token)])
-  let seenPresence = false
-  let receivedBroadcast = false
-  const channelName = `virtual-office:${orgId}`
-  officeChannelA = officeClientA.channel(channelName, { config: { private: true, presence: { key: primary.user.id } } })
-  officeChannelB = officeClientB.channel(channelName, { config: { private: true, presence: { key: secondary.user.id } } })
-  officeChannelA
-    .on('presence', { event: 'sync' }, () => {
-      const state = officeChannelA.presenceState()
-      seenPresence = Object.prototype.hasOwnProperty.call(state, secondary.user.id)
-    })
-    .on('broadcast', { event: 'desk-updated' }, ({ payload }) => {
-      receivedBroadcast = Number.isFinite(payload?.at)
-    })
-  await Promise.all([
-    new Promise((resolve, reject) => officeChannelA.subscribe(status => {
-      if (status === 'SUBSCRIBED') resolve()
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(`Primary realtime subscription failed: ${status}`))
-    })),
-    new Promise((resolve, reject) => officeChannelB.subscribe(status => {
-      if (status === 'SUBSCRIBED') resolve()
-      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(new Error(`Secondary realtime subscription failed: ${status}`))
-    })),
-  ])
-  await Promise.all([
-    officeChannelA.track({ userId: primary.user.id, displayName: primary.user.email, status: 'online' }),
-    officeChannelB.track({ userId: secondary.user.id, displayName: secondary.user.email, status: 'online' }),
-  ])
-  await waitFor(() => seenPresence, 10000, 'second authenticated member presence')
-  await officeChannelB.send({ type: 'broadcast', event: 'desk-updated', payload: { at: Date.now() } })
-  await waitFor(() => receivedBroadcast, 10000, 'authenticated cross-user realtime broadcast')
-}
 
 try {
   const healthResponse = await fetch(`${root}/api/v1/health`)
@@ -2477,55 +2437,9 @@ try {
     })
   })
 
-  const primaryOffice = await request('/api/v1/virtual-office')
-  const secondaryOffice = await request('/api/v1/virtual-office', { token: secondUser.token })
-  const primaryOfficeData = primaryOffice?.data
-  const secondaryOfficeData = secondaryOffice?.data
-  if (!primaryOfficeData?.office?.id || primaryOfficeData.office.id !== secondaryOfficeData?.office?.id ||
-      primaryOfficeData.office.org_id !== secondaryOfficeData?.office?.org_id) {
-    throw new Error('The two E2E users are not active members of the same organization and virtual office')
-  }
-  const desk = secondaryOfficeData.desks?.find(item => item.userId === secondUser.user.id)
-  if (!desk) throw new Error('Second authenticated user has no provisioned virtual-office desk')
-  await verifyRealtimeCollaboration(primary, secondUser, primaryOfficeData.office.id, primaryOfficeData.office.org_id)
 
-  const occupied = new Set(primaryOfficeData.desks.map(item => `${item.positionX},${item.positionY}`))
-  let freePosition = null
-  for (let y = 0; y < 100 && !freePosition; y += 1) {
-    for (let x = 0; x < 12; x += 1) {
-      if (!occupied.has(`${x},${y}`)) { freePosition = { x, y }; break }
-    }
-  }
-  if (!freePosition) throw new Error('No free virtual-office cell available for the collaboration test')
-  secondUserDesk = { ...desk }
-  const deskUpdate = await request(`/api/v1/virtual-office/desks/${encodeURIComponent(desk.id)}`, {
-    token: secondUser.token, method: 'PATCH',
-    body: JSON.stringify({ expectedRevision: desk.revision, positionX: freePosition.x, positionY: freePosition.y, assignedWorkflowId: desk.assignedWorkflowId }),
-  })
-  if (!deskUpdate?.success) throw new Error('Second user could not persist their own virtual-office desk update')
-  const sharedOffice = await request('/api/v1/virtual-office')
-  const sharedDesk = sharedOffice?.data?.desks?.find(item => item.id === desk.id)
-  if (!sharedDesk || sharedDesk.positionX !== freePosition.x || sharedDesk.positionY !== freePosition.y) {
-    throw new Error('First authenticated user did not observe the second user\'s persisted desk update')
-  }
-
-  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, legacy AWS CUR and CUR 2.0 Bedrock CSV imports, incomplete-page/stale/provisional provider report rejection with zero persisted lines, and authenticated Realtime collaboration.')
+  console.log('E2E passed: workflow execution/replay, branch checkpoints, duplicate-event idempotency, nested depth-three/concurrent execution, depth-four rejection, child failure/cancellation/restart recovery, instrumented AI budgets, pricing-profile API/RPC selection and fail-closed scope, normalized invoice API import/request-level reconciliation, OpenAI Cost CSV and Costs API JSON imports, flattened and legacy bucketed Anthropic Cost JSON imports with export-total checks, third-party normalized signed charge/fee/tax/discount/credit/refund/adjustment imports, legacy AWS CUR and CUR 2.0 Bedrock CSV imports, incomplete-page/stale/provisional provider report rejection with zero persisted lines.')
 } finally {
-  if (secondUserDesk && secondUser?.token) {
-    const currentOffice = await request('/api/v1/virtual-office', { token: secondUser.token }).catch(() => null)
-    const currentDesk = currentOffice?.data?.desks?.find(item => item.id === secondUserDesk.id)
-    if (currentDesk) {
-      await request(`/api/v1/virtual-office/desks/${encodeURIComponent(currentDesk.id)}`, {
-        token: secondUser.token, method: 'PATCH',
-        body: JSON.stringify({
-          expectedRevision: currentDesk.revision, positionX: secondUserDesk.positionX,
-          positionY: secondUserDesk.positionY, assignedWorkflowId: secondUserDesk.assignedWorkflowId,
-        }),
-      }).catch(error => console.error('Failed to restore E2E virtual-office desk:', error.message))
-    }
-  }
-  if (officeClientA && officeChannelA) await officeClientA.removeChannel(officeChannelA).catch(() => {})
-  if (officeClientB && officeChannelB) await officeClientB.removeChannel(officeChannelB).catch(() => {})
   if (fakeLlmServer) await new Promise(resolve => fakeLlmServer.close(resolve))
   if (localAdmin && credentialIds.length) {
     await localAdmin.from('credentials').delete().in('id', credentialIds).catch(() => {})

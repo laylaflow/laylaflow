@@ -3,7 +3,6 @@ import logger from '@/lib/logger'
 import { finalizeAiRunBudget } from '@/services/ai-budget'
 import type { RouteAttempt } from '@/services/ai-routing'
 import type { AgentRunTrace } from '@/services/agent-run-trace'
-import { provisionAgentDesk, completeAgentDesk } from '@/services/virtual-office-agent-desks'
 
 export type AgentRunStatus = 'running' | 'completed' | 'failed'
 export type AgentToolActionStatus = 'running' | 'succeeded' | 'failed'
@@ -29,7 +28,6 @@ export async function startAgentRunAudit(params: {
   userId: string
   projectId?: string
   parentRunId?: string
-  officeRoleId?: string
   provider: 'openai' | 'anthropic' | 'local'
   model: string
   enabledToolCount: number
@@ -40,7 +38,6 @@ export async function startAgentRunAudit(params: {
     user_id: params.userId,
     project_id: params.projectId || null,
     parent_run_id: params.parentRunId || null,
-    office_role_id: params.officeRoleId || null,
     provider: params.provider,
     model: params.model,
     status: 'running',
@@ -49,36 +46,6 @@ export async function startAgentRunAudit(params: {
   if (error) {
     logger.error({ runId: params.runId, orgId: params.orgId, error }, 'Could not create durable agent run audit record')
     throw new Error('Agent run audit storage is unavailable')
-  }
-
-  // Provision a virtual office agent desk for this run so the agent
-  // appears on the office grid alongside human desks. Best-effort: a
-  // provisioning failure (e.g. the member has no desk, the office is
-  // full) is logged and swallowed — the agent run still proceeds. The
-  // desk is keyed by runId; the RPC is idempotent so a retry is safe.
-  try {
-    // Look up the member id for this user in this org.
-    const { data: memberRow } = await supabaseAdmin
-      .from('organization_members')
-      .select('id')
-      .eq('org_id', params.orgId)
-      .eq('user_id', params.userId)
-      .eq('status', 'active')
-      .maybeSingle()
-    // Delegated child runs get their own desk next to the parent agent desk
-    // (parent_run_id links them so the floor can draw delegation lines).
-    if (memberRow) {
-      await provisionAgentDesk({
-        orgId: params.orgId,
-        agentRunId: params.runId,
-        memberId: String((memberRow as Record<string, unknown>).id),
-        model: params.model,
-        provider: params.provider,
-        ...(params.parentRunId ? { parentRunId: params.parentRunId } : {}),
-      })
-    }
-  } catch (deskErr) {
-    logger.warn({ deskErr, runId: params.runId, orgId: params.orgId }, 'Agent desk provisioning failed (non-blocking)')
   }
 }
 
@@ -156,38 +123,6 @@ export async function finishAgentRunAudit(params: {
     await finalizeAiRunBudget(params.orgId, params.budgetRunId || params.runId, params.totalTokens || 0, committed ? params.status : 'failed', { inputTokens: params.promptTokens, outputTokens: params.completionTokens, cacheReadInputTokens: params.cacheReadInputTokens, cacheWrite5mInputTokens: params.cacheWrite5mInputTokens, cacheWrite1hInputTokens: params.cacheWrite1hInputTokens, cacheWrite30mInputTokens: params.cacheWrite30mInputTokens, cacheWrite12hInputTokens: params.cacheWrite12hInputTokens, usageReported: params.usageReported, providerRequestIds: params.providerRequestIds, pricingRegion: params.pricingRegion, pricingTier: params.pricingTier, pricingRateType: params.pricingRateType, allowServerPricingScopeFallback: params.allowServerPricingScopeFallback })
   }
   if (!committed) logger.warn({ runId: params.runId, orgId: params.orgId }, 'Late agent completion fenced by recovery or cancellation')
-
-  // Complete the virtual office agent desk for this run. Best-effort:
-  // marks the desk as completed/failed on the office grid and
-  // snapshots the tool_calls, total_tokens, and child_count. A
-  // failure is logged and swallowed — the agent run is already
-  // committed; the desk just stays in 'active' status until the
-  // next office refresh surfaces the stale state.
-  try {
-    // Count depth-1 delegated children for the child_count snapshot.
-    let childCount = 0
-    try {
-      const { count } = await supabaseAdmin
-        .from('agent_delegation_runs')
-        .select('child_run_id', { count: 'exact', head: true })
-        .eq('org_id', params.orgId)
-        .eq('parent_run_id', params.runId)
-      childCount = count ?? 0
-    } catch {
-      // Non-blocking — child_count is a nice-to-have, not critical.
-    }
-    await completeAgentDesk({
-      orgId: params.orgId,
-      agentRunId: params.runId,
-      // A late completion fenced out by recovery or cancellation must not show the desk as completed.
-      status: committed ? params.status : 'failed',
-      toolCalls: Math.max(0, Math.min(20, Math.trunc(params.toolCount || 0))),
-      totalTokens: Math.max(0, Math.trunc(params.totalTokens || 0)),
-      childCount,
-    })
-  } catch (deskErr) {
-    logger.warn({ deskErr, runId: params.runId, orgId: params.orgId }, 'Agent desk completion failed (non-blocking)')
-  }
 
   return committed
 }

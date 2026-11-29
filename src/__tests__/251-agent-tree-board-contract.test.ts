@@ -1,10 +1,10 @@
 /**
  * Agent tree + task board — Gap #5: "Lean into Your Unfair Advantages:
- * Multi-Agent Virtual Office & Task Boards."
+ * Multi-agent task boards."
  *
  * Source-level contract tests for the new service and the two new API
  * routes that surface the live multi-agent collaboration to the
- * virtual-office UI.
+ * workflow UI.
  */
 
 import { describe, expect, it } from 'bun:test'

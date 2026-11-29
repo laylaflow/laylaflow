@@ -6,7 +6,6 @@ export type AppPage =
   | 'dashboard'
   | 'project'
   | 'canvas'
-  | 'virtual-office'
   | 'execution-history'
   | 'execution-detail'
   | 'ai-operations'

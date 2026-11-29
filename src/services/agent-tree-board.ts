@@ -195,15 +195,7 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
     officeRoleId: null,
     officeRoleName: null,
   }
-  const officeRoleIds = [...new Set(deduped.map(row => row.office_role_id ? String(row.office_role_id) : '').filter(Boolean))]
-  let officeRoleRows: Record<string, unknown>[] = []
-  if (officeRoleIds.length > 0) {
-    const { data: rolesData, error: rolesError } = await supabaseAdmin.from(TABLES.office_agent_roles)
-      .select('id,name').eq('org_id', orgId).in('id', officeRoleIds)
-    if (rolesError) logger.error({ rootRunId, orgId, error: rolesError }, 'Failed to load delegated office specialist names')
-    else officeRoleRows = (rolesData || []) as Record<string, unknown>[]
-  }
-  const officeRoleNameById = new Map(officeRoleRows.map(row => [String(row.id), String(row.name || '')]))
+  const officeRoleNameById = new Map<string, string>()
   const children: AgentTreeNode[] = []
   for (const row of deduped) {
     const childRunId = String(row.child_run_id)

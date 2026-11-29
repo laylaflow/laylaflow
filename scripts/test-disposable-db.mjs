@@ -5,7 +5,6 @@ import { resolve } from 'node:path'
 const root = process.cwd()
 
 const sqlTests = [
-  'supabase/tests/0053_virtual_office_workspace.sql',
   'supabase/tests/0043_ai_provider_invoice_reconciliation.sql',
   'supabase/tests/0063_ai_invoice_match_classification.sql',
   'supabase/tests/0064_ai_organization_pricing_profiles.sql',

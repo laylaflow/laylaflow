@@ -823,9 +823,8 @@ function CanvasArea() {
     }
   }, [setNodes])
   const { broadcastWorkflowNodePosition } = useCanvasSocket({
-    officeId: selectedWorkflowId,
+    room: selectedWorkflowId,
     workflowId: selectedWorkflowId,
-    onDeskUpdate: () => {},
     onWorkflowNodePosition: applyRemoteNodePosition,
   })
   const history = useRef(createCanvasHistory())

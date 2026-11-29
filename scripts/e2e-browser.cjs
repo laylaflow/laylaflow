@@ -19,18 +19,16 @@ async function waitForCount(locator, expected, timeoutMs, description) {
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-async function signInAndOpenOffice(page, email, password) {
+async function signInAndOpenCanvas(page, email, password) {
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
   await page.locator('#email').waitFor({ state: 'visible', timeout: 30000 })
   await page.locator('#email').fill(email)
   await page.locator('#password').fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  const officeNav = page.getByRole('button', { name: 'Virtual Office' })
-  await officeNav.waitFor({ state: 'visible', timeout: 30000 })
-  await officeNav.click()
-  await page.getByRole('heading', { name: 'Virtual Office', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
-  await page.getByTestId('virtual-office-grid').waitFor({ state: 'visible', timeout: 30000 })
-  await page.getByTestId('office-connection-status').getByText(/connected/).waitFor({ state: 'visible', timeout: 20000 })
+  const canvasNav = page.getByRole('button', { name: 'Canvas', exact: true })
+  await canvasNav.waitFor({ state: 'visible', timeout: 30000 })
+  await canvasNav.click()
+  await page.locator('.react-flow').first().waitFor({ state: 'visible', timeout: 30000 })
 }
 
 async function verifyAiOperationsWorkspace(page) {
@@ -233,21 +231,14 @@ async function main() {
 
   try {
     await Promise.all([
-      signInAndOpenOffice(pageA, primaryEmail, primaryPassword),
-      signInAndOpenOffice(pageB, secondaryEmail, secondaryPassword),
+      signInAndOpenCanvas(pageA, primaryEmail, primaryPassword),
+      signInAndOpenCanvas(pageB, secondaryEmail, secondaryPassword),
     ])
-    await pageA.getByText('2 connected', { exact: true }).waitFor({ state: 'visible', timeout: 20000 })
-    await pageB.getByText('2 connected', { exact: true }).waitFor({ state: 'visible', timeout: 20000 })
-
-    await pageB.getByRole('button', { name: 'Set Busy', exact: true }).click()
-    await waitForCount(pageA.getByTestId('office-member-status').filter({ hasText: /· busy$/ }), 1, 15000, 'second member busy presence in the first browser')
-    await pageB.getByRole('button', { name: 'Set Online', exact: true }).click()
-    await waitForCount(pageA.getByTestId('office-member-status').filter({ hasText: /· online$/ }), 2, 15000, 'both members online presence in the first browser')
 
     await verifyCanvasEditing(pageA)
     await verifyAiOperationsWorkspace(pageA)
     if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`)
-    console.log('Browser E2E passed: two authenticated users observed live Virtual Office presence; the owner edited, copied, pasted, undid, redid, auto-laid out, saved and reloaded a workflow canvas; AI Operations loaded its authenticated incident queue.')
+    console.log('Browser E2E passed: two authenticated users signed in; the owner edited, copied, pasted, undid, redid, auto-laid out, saved and reloaded a workflow canvas; AI Operations loaded its authenticated incident queue.')
   } finally {
     await Promise.all([contextA.close(), contextB.close()])
     await browser.close()

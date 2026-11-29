@@ -136,13 +136,6 @@ export const TOUR_STEPS: TourStep[] = [
     selector: '.react-flow__edge',
     preferredSide: 'top',
   },
-  {
-    id: 'walk-over',
-    title: 'Walk over to a teammate\'s workflow',
-    body: 'Visit the Virtual Office to see who\'s online, then click "Join live" on a teammate\'s desk to co-edit their workflow with live cursors.',
-    selector: 'a[href*="virtual-office"], button[href*="virtual-office"]',
-    preferredSide: 'bottom',
-  },
 ]
 
 /**
