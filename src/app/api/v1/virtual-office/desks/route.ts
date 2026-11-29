@@ -1,5 +1,8 @@
 import { badRequest, createHandlers, forbidden, ok, requireOrgRole, serverError } from '@/lib/api-handler'
+import { OFFICE_DESK_ROLE_SLOTS, type OfficeDesk } from '@/lib/office-types'
 import { addDesk, OfficeDeskError } from '@/services/virtual-office/desk-assignment'
+
+const ROLE_SLOTS = new Set<string>(OFFICE_DESK_ROLE_SLOTS)
 import type { OfficeAutonomyTier } from '@/lib/office-types'
 
 const TIERS: ReadonlySet<string> = new Set(['AUTO', 'SUPERVISED'])
@@ -21,10 +24,13 @@ export const { POST } = createHandlers({
     const autonomyTier = typeof body.autonomyTier === 'string' && TIERS.has(body.autonomyTier)
       ? (body.autonomyTier as OfficeAutonomyTier)
       : 'AUTO'
+    const roleSlot = typeof body.roleSlot === 'string' && ROLE_SLOTS.has(body.roleSlot)
+      ? (body.roleSlot as OfficeDesk['roleSlot'])
+      : undefined
     if (!roleTitle.trim()) return badRequest('roleTitle is required')
     if (!roomId) return badRequest('roomId is required')
     try {
-      const desk = await addDesk(ctx.orgId, ctx.userId, { roleTitle, roomId, autonomyTier })
+      const desk = await addDesk(ctx.orgId, ctx.userId, { roleTitle, roleSlot, roomId, autonomyTier })
       return ok({ desk })
     } catch (error) {
       if (error instanceof OfficeDeskError) {

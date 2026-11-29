@@ -11,6 +11,7 @@
 
 import type {
   OfficeAutonomyTier,
+  OfficeDesk,
   OfficeBounds,
   OfficeDoorway,
 } from '@/lib/office-types'
@@ -116,6 +117,7 @@ export const OFFICE_ROOM_SEEDS: readonly OfficeRoomSeed[] = Object.freeze([
 
 export interface OfficeDeskSeed {
   deskCode: string
+  roleSlot: OfficeDesk['roleSlot']
   roleTitle: string
   departmentKey: string
   roomKey: string
@@ -129,6 +131,7 @@ export interface OfficeDeskSeed {
 export const OFFICE_DESK_SEEDS: readonly OfficeDeskSeed[] = Object.freeze([
   {
     deskCode: 'DESK-01',
+    roleSlot: 'FRONT_DESK_TRIAGE',
     roleTitle: 'Front Desk Triage',
     departmentKey: 'reception',
     roomKey: 'reception',
@@ -139,6 +142,7 @@ export const OFFICE_DESK_SEEDS: readonly OfficeDeskSeed[] = Object.freeze([
   },
   {
     deskCode: 'DESK-02',
+    roleSlot: 'RESEARCH_OPS',
     roleTitle: 'Lead & Ops Researcher',
     departmentKey: 'operations',
     roomKey: 'bullpen',
@@ -149,6 +153,7 @@ export const OFFICE_DESK_SEEDS: readonly OfficeDeskSeed[] = Object.freeze([
   },
   {
     deskCode: 'DESK-03',
+    roleSlot: 'CONTENT_DRAFT',
     roleTitle: 'Content & Draft Specialist',
     departmentKey: 'operations',
     roomKey: 'bullpen',
@@ -159,6 +164,7 @@ export const OFFICE_DESK_SEEDS: readonly OfficeDeskSeed[] = Object.freeze([
   },
   {
     deskCode: 'DESK-04',
+    roleSlot: 'EXECUTION_DISPATCH',
     roleTitle: 'Execution & Dispatch',
     departmentKey: 'comms',
     roomKey: 'comms',
@@ -169,12 +175,13 @@ export const OFFICE_DESK_SEEDS: readonly OfficeDeskSeed[] = Object.freeze([
   },
   {
     deskCode: 'DESK-05',
+    roleSlot: 'EXECUTIVE_APPROVAL',
     roleTitle: 'Executive / Owner Desk',
     departmentKey: 'executive',
     roomKey: 'executive',
     posX: 760,
     posY: 84,
-    autonomyTier: 'EXECUTIVE',
+    autonomyTier: 'HUMAN_AUTHORITY',
     blurb: 'Human authority. Every supervised dispatch pauses here for Approve / Edit & Approve / Reject.',
   },
 ])

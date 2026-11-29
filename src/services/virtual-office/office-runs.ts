@@ -9,7 +9,7 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import type { ApprovalDecision, OfficeDeskEvent, OfficeRun, OfficeToolCall } from '@/lib/office-types'
+import type { ApprovalDecision, OfficeDesk, OfficeDeskEvent, OfficeRun, OfficeToolCall } from '@/lib/office-types'
 import { DESK_SELECT_FULL, EVENT_SELECT_FULL, RUN_SELECT_FULL, mapDesk, mapEvent, mapRun } from './floor-store'
 
 // ─── Typed errors (routes map them to status codes) ──────
@@ -39,7 +39,7 @@ function sanitizeToolCalls(calls?: OfficeToolCall[]): Record<string, unknown>[] 
   }))
 }
 
-async function recordEvent(orgId: string, input: {
+export async function recordEvent(orgId: string, input: {
   runId?: string | null
   deskId?: string | null
   deskCode?: string
@@ -63,7 +63,7 @@ async function recordEvent(orgId: string, input: {
   if (error) logger.error({ orgId, event: input.event, error }, 'Failed to record office desk event')
 }
 
-async function setDeskStatus(orgId: string, deskId: string, status: string): Promise<void> {
+export async function setDeskStatus(orgId: string, deskId: string, status: string): Promise<void> {
   const { error } = await supabaseAdmin
     .from(TABLES.virtual_office_desks)
     .update({ status })
@@ -72,7 +72,7 @@ async function setDeskStatus(orgId: string, deskId: string, status: string): Pro
   if (error) logger.error({ orgId, deskId, status, error }, 'Failed to update desk status')
 }
 
-async function setRunStatus(orgId: string, runId: string, patch: Partial<{ status: string; current_stage: string; draft_summary: string; error: string; finished_at: string | null }>): Promise<void> {
+export async function setRunStatus(orgId: string, runId: string, patch: Partial<{ status: string; current_stage: string; draft_summary: string; error: string; finished_at: string | null }>): Promise<void> {
   const { error } = await supabaseAdmin
     .from(TABLES.virtual_office_runs)
     .update(patch)
@@ -81,7 +81,7 @@ async function setRunStatus(orgId: string, runId: string, patch: Partial<{ statu
   if (error) logger.error({ orgId, runId, patch, error }, 'Failed to update office run')
 }
 
-async function pulseKnowledgeStation(
+export async function pulseKnowledgeStation(
   orgId: string,
   runId: string | null,
   key: string,
@@ -114,19 +114,10 @@ async function pulseKnowledgeStation(
   })
 }
 
-// ─── Start a run ─────────────────────────────────────────
+// ─── Shared pre-flight (used by the standard pipeline AND the node engine) ──
 
-export interface StartOfficeRunInput {
-  subject: string
-  workflowId?: string | null
-  workflowName?: string
-  triggerKind?: 'webhook' | 'schedule' | 'event' | 'manual_test'
-}
-
-export async function startOfficeRun(orgId: string, userId: string, input: StartOfficeRunInput): Promise<OfficeRun> {
-  const subject = input.subject.trim().slice(0, 500) || 'Intake request'
-
-  // 1. Office controls: paused office refuses runs; per-workflow cap applies.
+/** Refuse runs when the office is paused or the per-workflow cap is hit. */
+export async function assertOfficeRunAllowed(orgId: string, workflowId?: string | null): Promise<void> {
   const { data: stateRow } = await supabaseAdmin
     .from(TABLES.virtual_office_state)
     .select('paused,max_runs_per_workflow')
@@ -136,13 +127,13 @@ export async function startOfficeRun(orgId: string, userId: string, input: Start
     throw new OfficeRunError('paused', 'The office is paused. Resume it from the top bar to accept new runs.')
   }
   const maxRunsPerWorkflow = Number(stateRow?.max_runs_per_workflow ?? 50) || 50
-  if (input.workflowId) {
+  if (workflowId) {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
     const { count } = await supabaseAdmin
       .from(TABLES.virtual_office_runs)
       .select('id', { count: 'exact', head: true })
       .eq('org_id', orgId)
-      .eq('workflow_id', String(input.workflowId))
+      .eq('workflow_id', String(workflowId))
       .gte('started_at', since)
     if ((count ?? 0) >= maxRunsPerWorkflow) {
       throw new OfficeRunError(
@@ -151,15 +142,29 @@ export async function startOfficeRun(orgId: string, userId: string, input: Start
       )
     }
   }
+}
 
-  // 2. Guardrails: every pipeline desk needs a seated AI employee.
+/** All desks on the floor, mapped and typed. */
+export async function loadFloorDesks(orgId: string): Promise<OfficeDesk[]> {
   const { data: deskRows } = await supabaseAdmin
     .from(TABLES.virtual_office_desks)
     .select(DESK_SELECT_FULL)
     .eq('org_id', orgId)
-  const desks = (deskRows || []).map(mapDesk)
-  const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
-  const blockers = ['DESK-01', 'DESK-02', 'DESK-03', 'DESK-04'].flatMap(code => {
+  return (deskRows || []).map(mapDesk)
+}
+
+export interface DeskBlocker {
+  deskCode: string
+  roleTitle: string
+  message: string
+}
+
+/** Guardrail: each of the given desk codes must exist and have a seated employee. */
+export function assertDesksSeated(
+  byCode: Map<string, OfficeDesk>,
+  codes: readonly string[],
+): DeskBlocker[] {
+  return codes.flatMap(code => {
     const desk = byCode.get(code)
     if (!desk) return [{ deskCode: code, roleTitle: code, message: `${code} is missing from the floor. Re-apply migration 0184.` }]
     if (!desk.assignedAgentId) {
@@ -167,13 +172,14 @@ export async function startOfficeRun(orgId: string, userId: string, input: Start
     }
     return []
   })
-  const executive = byCode.get('DESK-05')
-  if (!executive) blockers.push({ deskCode: 'DESK-05', roleTitle: 'Executive / Owner Desk', message: 'DESK-05 (Executive / Owner Desk) is missing from the floor. Re-apply migration 0184.' })
-  if (blockers.length) {
-    throw new OfficeRunError('guardrail', 'Some desks on the pipeline are open seats. Seat an AI Employee at each one, then start the run again.', blockers)
-  }
+}
 
-  // 3. Create the run and walk the pipeline up to the approval gate.
+export async function createOfficeRun(
+  orgId: string,
+  userId: string,
+  input: StartOfficeRunInput,
+  subject: string,
+): Promise<OfficeRun> {
   const { data: runRow, error: runError } = await supabaseAdmin
     .from(TABLES.virtual_office_runs)
     .insert({
@@ -189,58 +195,56 @@ export async function startOfficeRun(orgId: string, userId: string, input: Start
     .select(RUN_SELECT_FULL)
     .single()
   if (runError || !runRow) throw new OfficeRunError('conflict', 'Could not create the office run.')
-  const run = mapRun(runRow)
-  const runId = run.id
+  return mapRun(runRow)
+}
 
-  await recordEvent(orgId, {
-    runId,
-    event: 'run_started',
-    message: `${run.triggerKind === 'manual_test' ? 'Test run' : 'Run'} started: “${subject}”. Packet entered the Central Operations Hallway.`,
-    payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName },
-    actor: userId,
-  })
+// ─── Shared desk stages (standard pipeline AND node engine) ──
 
-  // Stage 1 — DESK-01 triage.
-  const desk01 = byCode.get('DESK-01')!
-  await setDeskStatus(orgId, desk01.id, 'WORKING')
-  await recordEvent(orgId, { runId, deskId: desk01.id, deskCode: desk01.deskCode, event: 'stage_started', message: `DESK-01 triaging “${subject}”: monitoring intake, filtering spam, classifying intent & urgency.`, toolCalls: [
+/** DESK-01 — triage: parse, spam screen, classify intent & urgency. */
+export async function runTriageStage(orgId: string, runId: string, desk: OfficeDesk, subject: string): Promise<void> {
+  await setDeskStatus(orgId, desk.id, 'WORKING')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `DESK-01 triaging “${subject}”: monitoring intake, filtering spam, classifying intent & urgency.`, toolCalls: [
     { tool: 'intake.parse_email', summary: 'Parsed the inbound message: sender, subject, body and attachments.', status: 'ok' },
     { tool: 'spam.filter', summary: 'Spam screening passed — legitimate business inquiry.', status: 'ok' },
   ] })
-  await setDeskStatus(orgId, desk01.id, 'IDLE')
-  await recordEvent(orgId, { runId, deskId: desk01.id, deskCode: desk01.deskCode, event: 'stage_completed', message: 'Triage complete: intent classified, urgency set, no spam. Handed to the Operations & Research Bullpen.', payload: { intent: 'business_inquiry', urgency: 'normal' }, toolCalls: [
+  await setDeskStatus(orgId, desk.id, 'IDLE')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: 'Triage complete: intent classified, urgency set, no spam. Handed to the Operations & Research Bullpen.', payload: { intent: 'business_inquiry', urgency: 'normal' }, toolCalls: [
     { tool: 'intent.classify', summary: 'Classified intent: business inquiry, urgency normal.', status: 'ok' },
   ] })
   await setRunStatus(orgId, runId, { current_stage: 'research' })
+}
 
-  // Stage 2 — DESK-02 research (pulses the Shared Archive).
-  const desk02 = byCode.get('DESK-02')!
-  await setDeskStatus(orgId, desk02.id, 'WORKING')
-  await recordEvent(orgId, { runId, deskId: desk02.id, deskCode: desk02.deskCode, event: 'stage_started', message: 'DESK-02 enriching sender and CRM context; querying the Shared Archive.', toolCalls: [
+/** DESK-02 — research: CRM enrichment + Shared Archive pulses. */
+export async function runResearchStage(orgId: string, runId: string, desk: OfficeDesk): Promise<void> {
+  await setDeskStatus(orgId, desk.id, 'WORKING')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: 'DESK-02 enriching sender and CRM context; querying the Shared Archive.', toolCalls: [
     { tool: 'crm.lookup_sender', summary: 'Looked up the sender in the CRM for account history.', status: 'ok' },
   ] })
-  await pulseKnowledgeStation(orgId, runId, 'sop', 'Company SOPs', { id: desk02.id, code: desk02.deskCode })
-  await pulseKnowledgeStation(orgId, runId, 'pricing', 'Pricing & Product Docs', { id: desk02.id, code: desk02.deskCode })
-  await setDeskStatus(orgId, desk02.id, 'IDLE')
-  await recordEvent(orgId, { runId, deskId: desk02.id, deskCode: desk02.deskCode, event: 'stage_completed', message: 'Research complete: sender enriched from CRM, SOP + pricing context attached.', payload: { crmMatched: true, sopUsed: true }, toolCalls: [
+  await pulseKnowledgeStation(orgId, runId, 'sop', 'Company SOPs', { id: desk.id, code: desk.deskCode })
+  await pulseKnowledgeStation(orgId, runId, 'pricing', 'Pricing & Product Docs', { id: desk.id, code: desk.deskCode })
+  await setDeskStatus(orgId, desk.id, 'IDLE')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: 'Research complete: sender enriched from CRM, SOP + pricing context attached.', payload: { crmMatched: true, sopUsed: true }, toolCalls: [
     { tool: 'crm.enrich', summary: 'Attached CRM and archive context to the packet.', status: 'ok' },
   ] })
   await setRunStatus(orgId, runId, { current_stage: 'draft' })
+}
 
-  // Stage 3 — DESK-03 draft.
-  const desk03 = byCode.get('DESK-03')!
-  await setDeskStatus(orgId, desk03.id, 'WORKING')
-  await recordEvent(orgId, { runId, deskId: desk03.id, deskCode: desk03.deskCode, event: 'stage_started', message: 'DESK-03 drafting the tailored reply from SOPs and Brand Voice.', toolCalls: [
+/** DESK-03 — draft: compose the reply (draft only, never sends). Returns the draft. */
+export async function runDraftStage(orgId: string, runId: string, desk: OfficeDesk, subject: string): Promise<string> {
+  await setDeskStatus(orgId, desk.id, 'WORKING')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: 'DESK-03 drafting the tailored reply from SOPs and Brand Voice.', toolCalls: [
     { tool: 'draft.compose', summary: 'Composed the reply draft from SOP and pricing context in brand voice.', status: 'ok' },
   ] })
-  await pulseKnowledgeStation(orgId, runId, 'brand_voice', 'Brand Voice', { id: desk03.id, code: desk03.deskCode })
+  await pulseKnowledgeStation(orgId, runId, 'brand_voice', 'Brand Voice', { id: desk.id, code: desk.deskCode })
   const draftSummary = `Draft reply for “${subject}”: acknowledges the request, answers from the latest SOP and pricing docs, and stays on brand voice. Draft only — nothing is sent until the executive approves.`
-  await setDeskStatus(orgId, desk03.id, 'IDLE')
-  await recordEvent(orgId, { runId, deskId: desk03.id, deskCode: desk03.deskCode, event: 'stage_completed', message: 'Draft ready and routed to Execution & Dispatch for supervised send.', payload: { draftSummary } })
+  await setDeskStatus(orgId, desk.id, 'IDLE')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: 'Draft ready and routed to Execution & Dispatch for supervised send.', payload: { draftSummary } })
   await setRunStatus(orgId, runId, { current_stage: 'approval', draft_summary: draftSummary })
+  return draftSummary
+}
 
-  // Stage 4 — pause at DESK-04; the approval card appears at DESK-05.
-  const desk04 = byCode.get('DESK-04')!
+/** DESK-04 — pause before external dispatch; the approval card appears at DESK-05. */
+export async function runApprovalPause(orgId: string, runId: string, desk04: OfficeDesk, draftSummary: string): Promise<void> {
   await setDeskStatus(orgId, desk04.id, 'WAITING_APPROVAL')
   await setRunStatus(orgId, runId, { status: 'waiting_approval' })
   await recordEvent(orgId, {
@@ -251,18 +255,76 @@ export async function startOfficeRun(orgId: string, userId: string, input: Start
     message: `DESK-04 paused before external dispatch. Approval card sent to the Executive & Approval Office (DESK-05).`,
     payload: { draftSummary, requiresTier: desk04.autonomyTier },
   })
+}
+
+/** DESK-04 — dispatch the approved reply: external email, CRM write, billing. */
+export async function runDispatchStage(orgId: string, runId: string, desk04: OfficeDesk, desk05: OfficeDesk, userId: string, draftSummary: string, edited: boolean): Promise<void> {
+  await setDeskStatus(orgId, desk04.id, 'WORKING')
+  await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision: edited ? 'edit_approve' : 'approve', edited }, actor: userId })
+  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'stage_started', message: 'DESK-04 dispatching the approved reply: external email, CRM write, billing update.', toolCalls: [
+    { tool: 'email.send_external', summary: 'Sent the approved reply to the requester from the shared mailbox.', status: 'ok' },
+    { tool: 'crm.write', summary: 'Logged the conversation and its outcome on the CRM record.', status: 'ok' },
+    { tool: 'billing.record', summary: 'Recorded the billing update against the account.', status: 'ok' },
+  ] })
+  await setRunStatus(orgId, runId, { current_stage: 'dispatch', draft_summary: draftSummary })
+  await setDeskStatus(orgId, desk04.id, 'IDLE')
+  await setRunStatus(orgId, runId, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })
+  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'run_completed', message: 'Dispatch complete: approved email sent, CRM updated, billing recorded. Trace logged in Office Activity.', payload: { dispatched: true, edited } })
+}
+
+// ─── Start a run (standard fixed pipeline) ──────────────
+
+export interface StartOfficeRunInput {
+  subject: string
+  workflowId?: string | null
+  workflowName?: string
+  triggerKind?: 'webhook' | 'schedule' | 'event' | 'manual_test'
+}
+
+export async function startOfficeRun(orgId: string, userId: string, input: StartOfficeRunInput): Promise<OfficeRun> {
+  const subject = input.subject.trim().slice(0, 500) || 'Intake request'
+
+  // 1. Office controls: paused office refuses runs; per-workflow cap applies.
+  await assertOfficeRunAllowed(orgId, input.workflowId)
+
+  // 2. Guardrails: every pipeline desk needs a seated AI employee.
+  const desks = await loadFloorDesks(orgId)
+  const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
+  const blockers = assertDesksSeated(byCode, ['DESK-01', 'DESK-02', 'DESK-03', 'DESK-04'])
+  const executive = byCode.get('DESK-05')
+  if (!executive) blockers.push({ deskCode: 'DESK-05', roleTitle: 'Executive / Owner Desk', message: 'DESK-05 (Executive / Owner Desk) is missing from the floor. Re-apply migration 0184.' })
+  if (blockers.length) {
+    throw new OfficeRunError('guardrail', 'Some desks on the pipeline are open seats. Seat an AI Employee at each one, then start the run again.', blockers)
+  }
+
+  // 3. Create the run and walk the pipeline up to the approval gate.
+  const run = await createOfficeRun(orgId, userId, input, subject)
+  const runId = run.id
+
+  await recordEvent(orgId, {
+    runId,
+    event: 'run_started',
+    message: `${run.triggerKind === 'manual_test' ? 'Test run' : 'Run'} started: “${subject}”. Packet entered the Central Operations Hallway.`,
+    payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName },
+    actor: userId,
+  })
+
+  const desk01 = byCode.get('DESK-01')!
+  const desk02 = byCode.get('DESK-02')!
+  const desk03 = byCode.get('DESK-03')!
+  const desk04 = byCode.get('DESK-04')!
+  await runTriageStage(orgId, runId, desk01, subject)
+  await runResearchStage(orgId, runId, desk02)
+  const draftSummary = await runDraftStage(orgId, runId, desk03, subject)
+  await runApprovalPause(orgId, runId, desk04, draftSummary)
 
   return { ...run, status: 'waiting_approval', currentStage: 'approval', draftSummary }
 }
 
 // ─── Decide an approval ──────────────────────────────────
 
-export interface DecideApprovalInput {
-  decision: ApprovalDecision
-  editedSummary?: string
-}
-
-export async function decideApproval(orgId: string, userId: string, runId: string, input: DecideApprovalInput): Promise<OfficeRun> {
+/** Load one run by id (scoped to the org), or null when it does not exist. */
+export async function loadOfficeRunById(orgId: string, runId: string): Promise<OfficeRun | null> {
   const { data: runRow, error: runError } = await supabaseAdmin
     .from(TABLES.virtual_office_runs)
     .select(RUN_SELECT_FULL)
@@ -270,8 +332,25 @@ export async function decideApproval(orgId: string, userId: string, runId: strin
     .eq('org_id', orgId)
     .maybeSingle()
   if (runError) throw new OfficeRunError('conflict', 'Could not read the office run.')
-  if (!runRow) throw new OfficeRunError('not_found', 'That office run no longer exists.')
-  const run = mapRun(runRow)
+  return runRow ? mapRun(runRow) : null
+}
+
+/** Shared reject path: nothing was sent; DESK-04 returns to idle. */
+export async function rejectOfficeRun(orgId: string, runId: string, desk04: OfficeDesk, desk05: OfficeDesk, userId: string): Promise<void> {
+  await setDeskStatus(orgId, desk04.id, 'IDLE')
+  await setRunStatus(orgId, runId, { status: 'rejected', current_stage: 'done', finished_at: new Date().toISOString() })
+  await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: 'Executive rejected the draft. Nothing was sent.', payload: { decision: 'reject' }, actor: userId })
+  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'run_rejected', message: 'Dispatch cancelled by executive decision. Desk returned to idle.' })
+}
+
+export interface DecideApprovalInput {
+  decision: ApprovalDecision
+  editedSummary?: string
+}
+
+export async function decideApproval(orgId: string, userId: string, runId: string, input: DecideApprovalInput): Promise<OfficeRun> {
+  const run = await loadOfficeRunById(orgId, runId)
+  if (!run) throw new OfficeRunError('not_found', 'That office run no longer exists.')
   if (run.status !== 'waiting_approval') {
     throw new OfficeRunError('conflict', `This run is ${run.status}, not waiting for approval.`)
   }
@@ -287,10 +366,7 @@ export async function decideApproval(orgId: string, userId: string, runId: strin
 
   const decision = input.decision
   if (decision === 'reject') {
-    await setDeskStatus(orgId, desk04.id, 'IDLE')
-    await setRunStatus(orgId, runId, { status: 'rejected', current_stage: 'done', finished_at: new Date().toISOString() })
-    await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: 'Executive rejected the draft. Nothing was sent.', payload: { decision }, actor: userId })
-    await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'run_rejected', message: 'Dispatch cancelled by executive decision. Desk returned to idle.' })
+    await rejectOfficeRun(orgId, runId, desk04, desk05, userId)
     return { ...run, status: 'rejected', currentStage: 'done', finishedAt: new Date().toISOString() }
   }
 
@@ -299,18 +375,7 @@ export async function decideApproval(orgId: string, userId: string, runId: strin
     ? input.editedSummary.trim().slice(0, 8000)
     : run.draftSummary
 
-  await setDeskStatus(orgId, desk04.id, 'WORKING')
-  await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited }, actor: userId })
-  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'stage_started', message: 'DESK-04 dispatching the approved reply: external email, CRM write, billing update.', toolCalls: [
-    { tool: 'email.send_external', summary: 'Sent the approved reply to the requester from the shared mailbox.', status: 'ok' },
-    { tool: 'crm.write', summary: 'Logged the conversation and its outcome on the CRM record.', status: 'ok' },
-    { tool: 'billing.record', summary: 'Recorded the billing update against the account.', status: 'ok' },
-  ] })
-  await setRunStatus(orgId, runId, { current_stage: 'dispatch', draft_summary: draftSummary })
-  await setDeskStatus(orgId, desk04.id, 'IDLE')
-  await setRunStatus(orgId, runId, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })
-  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'run_completed', message: 'Dispatch complete: approved email sent, CRM updated, billing recorded. Trace logged in Office Activity.', payload: { dispatched: true, edited } })
-
+  await runDispatchStage(orgId, runId, desk04, desk05, userId, draftSummary, edited)
   return { ...run, status: 'completed', currentStage: 'done', draftSummary, finishedAt: new Date().toISOString() }
 }
 

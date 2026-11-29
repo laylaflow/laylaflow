@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
-import type { ApprovalDecision, OfficeAgent, OfficeBounds, OfficeDesk, OfficeDepartment, OfficeKnowledgeStation, OfficeRoom, OfficeRun } from '@/lib/office-types'
+import type { ApprovalDecision, AIEmployee, OfficeBounds, OfficeDesk, OfficeDeskEvent, OfficeDepartment, OfficeKnowledgeStation, OfficeRoom, OfficeRun, RunStepTrace } from '@/lib/office-types'
 import {
   DESK_TILE_HEIGHT,
   DESK_TILE_WIDTH,
@@ -26,7 +26,7 @@ interface FloorBlueprintProps {
   hallway: OfficeBounds
   rooms: OfficeRoom[]
   desks: OfficeDesk[]
-  agentsById: Map<string, OfficeAgent>
+  agentsById: Map<string, AIEmployee>
   departments: OfficeDepartment[]
   stations: OfficeKnowledgeStation[]
   pendingApprovals: OfficeRun[]
@@ -42,6 +42,8 @@ interface FloorBlueprintProps {
   onUnseat: (deskId: string) => void
   onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
   decidingRunId: string | null
+  activity?: OfficeDeskEvent[]
+  loadSteps?: (deskCode: string) => Promise<RunStepTrace[]>
   compact?: boolean
 }
 
@@ -78,6 +80,8 @@ export function FloorBlueprint({
   onDecide,
   decidingRunId,
   compact = false,
+  activity = [],
+  loadSteps,
 }: FloorBlueprintProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const dragState = useRef<{ deskId: string; startClientX: number; startClientY: number; startPosX: number; startPosY: number } | null>(null)
@@ -109,7 +113,7 @@ export function FloorBlueprint({
   }, [dragPositions])
 
   const beginDrag = useCallback((desk: OfficeDesk, e: React.PointerEvent<HTMLDivElement>) => {
-    if (!arrangeMode || desk.autonomyTier === 'EXECUTIVE') return
+    if (!arrangeMode || desk.autonomyTier === 'HUMAN_AUTHORITY') return
     e.preventDefault()
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
     dragState.current = {
@@ -168,7 +172,7 @@ export function FloorBlueprint({
   const nudgeSelected = useCallback((dx: number, dy: number) => {
     if (!arrangeMode || !selectedDeskId) return
     const desk = desks.find(d => d.id === selectedDeskId)
-    if (!desk || desk.autonomyTier === 'EXECUTIVE') return
+    if (!desk || desk.autonomyTier === 'HUMAN_AUTHORITY') return
     const current = deskPosition(desk)
     const room = roomById.get(desk.roomId)
     const clamped = room
@@ -366,7 +370,7 @@ export function FloorBlueprint({
                 'absolute',
                 dimmed && 'pointer-events-none opacity-35',
                 isDragging && 'z-30 cursor-grabbing',
-                arrangeMode && desk.autonomyTier !== 'EXECUTIVE' && 'cursor-grab',
+                arrangeMode && desk.autonomyTier !== 'HUMAN_AUTHORITY' && 'cursor-grab',
               )}
               style={{
                 left: `${(position.posX / canvas.width) * 100}%`,
@@ -381,7 +385,7 @@ export function FloorBlueprint({
                 desk={desk}
                 agent={agent}
                 ownerName={ownerName}
-                isExecutive={desk.autonomyTier === 'EXECUTIVE'}
+                isExecutive={desk.autonomyTier === 'HUMAN_AUTHORITY'}
                 pendingApprovals={desk.deskCode === 'DESK-05' ? pendingApprovals : []}
                 isRunStage={stageCode === desk.deskCode}
                 selected={selectedDeskId === desk.id}
@@ -390,6 +394,8 @@ export function FloorBlueprint({
                 onUnseat={onUnseat}
                 onDecide={onDecide}
                 deciding={decidingRunId}
+                activity={activity}
+                loadSteps={loadSteps}
               />
               {/* Room highlight ring while dragging over a different room */}
               {isDragging && hoverRoomId && room && hoverRoomId !== room.id && (

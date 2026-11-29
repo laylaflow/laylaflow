@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { badRequest, createHandlers, ok, requireOrgRole, serverError } from '@/lib/api-handler'
-import { OfficeRunError, listRuns, startOfficeRun } from '@/services/virtual-office/office-runs'
+import { OfficeRunError, listRuns } from '@/services/virtual-office/office-runs'
+import { executeOfficeGraphRun } from '@/services/virtual-office/office-node-engine'
 
 function runErrorStatus(error: OfficeRunError): number {
   if (error.code === 'paused' || error.code === 'run_cap' || error.code === 'guardrail') return 409
@@ -23,9 +24,10 @@ export const { GET } = createHandlers({
   },
 })
 
-// POST /api/v1/virtual-office/runs — start a run: the packet walks
-// DESK-01 → DESK-02 → DESK-03 and pauses at DESK-04 pending approval at
-// DESK-05. Guardrails (open seats, paused office, run cap) fail with 409.
+// POST /api/v1/virtual-office/runs — start a run: when the org has an
+// Office Node Studio graph the packet walks it (Trigger → Agents → HTTP →
+// Approval → Actions); otherwise the fixed pipeline runs. Both pause at
+// DESK-04 pending approval at DESK-05. Guardrails fail with 409.
 export const { POST } = createHandlers({
   async POST(req, ctx) {
     const denied = requireOrgRole(ctx, ['owner', 'admin', 'member'])
@@ -43,7 +45,9 @@ export const { POST } = createHandlers({
     const workflowId = typeof body.workflowId === 'string' && body.workflowId.trim() ? body.workflowId.trim() : null
     const workflowName = typeof body.workflowName === 'string' ? body.workflowName : undefined
     try {
-      const run = await startOfficeRun(ctx.orgId, ctx.userId, { subject, triggerKind, workflowId, workflowName })
+      // executeOfficeGraphRun falls back to the fixed pipeline internally
+      // when the org has no usable graph.
+      const run = await executeOfficeGraphRun(ctx.orgId, ctx.userId, { subject, triggerKind, workflowId, workflowName })
       return ok({ run })
     } catch (error) {
       if (error instanceof OfficeRunError) {

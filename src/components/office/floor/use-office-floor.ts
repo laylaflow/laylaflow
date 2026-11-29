@@ -11,10 +11,12 @@ import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import {
   floorIssueMessage,
+  OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
   type ApprovalDecision,
   type OfficeDesk,
   type OfficeFloorIssue,
   type OfficeSnapshot,
+  type RunStepTrace,
   type HireAgentInput,
 } from '@/lib/office-types'
 import { OFFICE_PACKET_ROUTE, buildPacketPath } from '@/services/virtual-office/floor-layout'
@@ -30,6 +32,8 @@ const EMPTY_SNAPSHOT: OfficeSnapshot = {
   knowledgeStations: [],
   runs: [],
   activity: [],
+  nodes: [],
+  connections: [],
   controls: { paused: false, maxRunsPerWorkflow: 50 },
   counters: { runningNow: 0, waitingForApproval: 0, failed24h: 0, runs24h: 0, agentsWorking: 0 },
   guardrailWarnings: [],
@@ -107,7 +111,7 @@ export function useOfficeFloor() {
     () => buildPacketPath(desksByCode, OFFICE_PACKET_ROUTE),
     [desksByCode],
   )
-  const openSeats = useMemo(() => snapshot.desks.filter(desk => !desk.assignedAgentId && desk.autonomyTier !== 'EXECUTIVE'), [snapshot.desks])
+  const openSeats = useMemo(() => snapshot.desks.filter(desk => !desk.assignedAgentId && desk.autonomyTier !== 'HUMAN_AUTHORITY'), [snapshot.desks])
 
   // ── Mutations (each refreshes the snapshot) ───────────
   const withRefresh = useCallback(async (action: () => Promise<unknown>): Promise<boolean> => {
@@ -159,6 +163,45 @@ export function useOfficeFloor() {
   const createDepartment = useCallback((name: string, color?: string) =>
     withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/departments', { name, color }))), [withRefresh])
 
+  // ── Node engine (Office Node Studio graph) ──────────
+  const createNode = useCallback((input: { type: 'trigger_webhook' | 'agent' | 'http' | 'action'; label?: string; deskCode?: string; position?: { x: number; y: number }; config?: unknown }) =>
+    withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/nodes', input))), [withRefresh])
+
+  const updateNode = useCallback((nodeId: string, patch: { label?: string; deskCode?: string | null; position?: { x: number; y: number }; config?: unknown }) =>
+    withRefresh(() => officeRequest(api.patch(`/api/v1/virtual-office/nodes/${nodeId}`, patch))), [withRefresh])
+
+  const deleteNode = useCallback((nodeId: string) =>
+    withRefresh(() => officeRequest(api.delete(`/api/v1/virtual-office/nodes/${nodeId}`))), [withRefresh])
+
+  const connectNodes = useCallback((sourceNodeId: string, targetNodeId: string, label?: string) =>
+    withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/connections', { sourceNodeId, targetNodeId, label }))), [withRefresh])
+
+  const deleteConnection = useCallback((connectionId: string) =>
+    withRefresh(() => officeRequest(api.delete(`/api/v1/virtual-office/connections/${connectionId}`))), [withRefresh])
+
+  /** Fire the built-in lead.submitted sample payload at the office intake webhook. */
+  const sendSampleWebhook = useCallback(async (): Promise<boolean> => {
+    return withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/webhooks/intake', OFFICE_SAMPLE_WEBHOOK_PAYLOAD)))
+  }, [withRefresh])
+
+  const loadRunSteps = useCallback(async (runId: string) => {
+    try {
+      const data = await officeRequest<{ steps: RunStepTrace[] }>(api.get(`/api/v1/virtual-office/steps?runId=${encodeURIComponent(runId)}`))
+      return data.steps || []
+    } catch {
+      return []
+    }
+  }, [])
+
+  const loadDeskSteps = useCallback(async (deskCode: string) => {
+    try {
+      const data = await officeRequest<{ steps: RunStepTrace[] }>(api.get(`/api/v1/virtual-office/steps?deskCode=${encodeURIComponent(deskCode)}&limit=10`))
+      return data.steps || []
+    } catch {
+      return []
+    }
+  }, [])
+
   const clearError = useCallback(() => setError(''), [])
 
   return {
@@ -186,6 +229,14 @@ export function useOfficeFloor() {
     decideApproval,
     updateControls,
     createDepartment,
+    createNode,
+    updateNode,
+    deleteNode,
+    connectNodes,
+    deleteConnection,
+    sendSampleWebhook,
+    loadRunSteps,
+    loadDeskSteps,
     clearError,
   }
 }
@@ -193,6 +244,6 @@ export function useOfficeFloor() {
 export type OfficeFloorController = ReturnType<typeof useOfficeFloor>
 
 /** The seated agent for a desk, if any. */
-export function seatedAgent(desk: OfficeDesk, agentsById: Map<string, import('@/lib/office-types').OfficeAgent>) {
+export function seatedAgent(desk: OfficeDesk, agentsById: Map<string, import('@/lib/office-types').AIEmployee>) {
   return desk.assignedAgentId ? agentsById.get(desk.assignedAgentId) ?? null : null
 }

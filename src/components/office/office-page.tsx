@@ -21,7 +21,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import type { OfficeDepartment } from '@/lib/office-types'
+import type { OfficeDepartment, OfficeViewMode } from '@/lib/office-types'
 import { floorIssueMessage } from '@/lib/office-types'
 import { AssignAgentDialog } from './floor/assign-agent-dialog'
 import { FloorBlueprint } from './floor/floor-blueprint'
@@ -67,6 +67,8 @@ export default function OfficePage() {
     desksByCode, agentsById, pendingApprovals, activeRun, packetPath, openSeats,
     refresh, assignAgent, unseatDesk, moveDesk, addDesk, hireAgent, offboardAgent,
     startRun, decideApproval, updateControls, createDepartment, clearError,
+    createNode, updateNode, deleteNode, connectNodes, deleteConnection,
+    sendSampleWebhook, loadDeskSteps,
   } = useOfficeFloor()
 
   const [view, setView] = useState<OfficeView>('floor')
@@ -110,7 +112,7 @@ export default function OfficePage() {
 
   const openAssignForDesk = useCallback((deskId: string) => {
     const desk = snapshot.desks.find(candidate => candidate.id === deskId)
-    if (!desk || desk.autonomyTier === 'EXECUTIVE') return
+    if (!desk || desk.autonomyTier === 'HUMAN_AUTHORITY') return
     setAssignDeskId(deskId)
   }, [snapshot.desks])
 
@@ -135,6 +137,11 @@ export default function OfficePage() {
     if (done) setNewDepartmentName('')
   }, [newDepartmentName, newDepartmentColor, createDepartment])
 
+  // Spec-exact floor canvas mode: blueprint / arrange / workflow / dual.
+  const floorViewMode: OfficeViewMode = view === 'floor'
+    ? (arrangeMode ? 'arrange' : 'blueprint')
+    : view === 'studio' ? 'workflow' : view === 'dual' ? 'dual' : 'blueprint'
+
   const floorDisabled = Boolean(floorIssue) || loading
 
   if (loading) {
@@ -147,7 +154,7 @@ export default function OfficePage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5" data-testid="office-page">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-5" data-testid="office-page" data-viewmode={floorViewMode}>
       {/* ── Title row ── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -354,6 +361,8 @@ export default function OfficePage() {
           onUnseat={deskId => unseatDesk(deskId)}
           onDecide={handleDecide}
           decidingRunId={decidingRunId}
+          activity={snapshot.activity}
+          loadSteps={loadDeskSteps}
           compact={view === 'dual'}
         />
       )}
@@ -371,6 +380,14 @@ export default function OfficePage() {
             onStartRun={subject => handleStartRun(subject)}
             onDecide={(runId, decision) => handleDecide(runId, decision)}
             decidingRunId={decidingRunId}
+            nodes={snapshot.nodes}
+            connections={snapshot.connections}
+            onCreateNode={createNode}
+            onUpdateNode={updateNode}
+            onDeleteNode={deleteNode}
+            onConnectNodes={connectNodes}
+            onDeleteConnection={deleteConnection}
+            onSendSampleWebhook={sendSampleWebhook}
             compact
           />
         </div>
@@ -387,6 +404,14 @@ export default function OfficePage() {
           onStartRun={subject => handleStartRun(subject)}
           onDecide={(runId, decision) => handleDecide(runId, decision)}
           decidingRunId={decidingRunId}
+          nodes={snapshot.nodes}
+          connections={snapshot.connections}
+          onCreateNode={createNode}
+          onUpdateNode={updateNode}
+          onDeleteNode={deleteNode}
+          onConnectNodes={connectNodes}
+          onDeleteConnection={deleteConnection}
+          onSendSampleWebhook={sendSampleWebhook}
         />
       )}
 
@@ -404,7 +429,7 @@ export default function OfficePage() {
           onOffboard={agentId => offboardAgent(agentId)}
           onSeat={agent => {
             // Seat from the employees tab: open the picker on the desk's current seat flow.
-            const target = openSeats.find(desk => desk.roleTitle === agent.role) || openSeats[0]
+            const target = openSeats.find(desk => desk.roleTitle === agent.roleTitle) || openSeats[0]
             if (target) {
               void assignAgent(target.id, agent.id)
             } else {
@@ -458,7 +483,7 @@ export default function OfficePage() {
         onAssign={agentId => (assignDesk ? assignAgent(assignDesk.id, agentId) : Promise.resolve(false))}
         onHireAndSeat={input => {
           setHireForDeskCode(assignDesk?.deskCode)
-          return hireAgent({ ...input, deskCode: assignDesk?.deskCode })
+          return hireAgent({ ...input, roleTitle: input.roleTitle, deskCode: assignDesk?.deskCode })
         }}
       />
 
@@ -632,17 +657,18 @@ function HireAgentDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   desks: import('@/lib/office-types').OfficeDesk[]
-  onHire: (input: { name: string; role: string; model?: string; systemPrompt?: string; deskCode?: string }) => Promise<boolean>
+  onHire: (input: { name: string; roleTitle: string; model?: string; systemPrompt?: string; deskCode?: string; approvalRequiredTools?: string[] }) => Promise<boolean>
 }) {
   const [name, setName] = useState('')
   const [role, setRole] = useState('')
   const [model, setModel] = useState('glm-4.6')
   const [systemPrompt, setSystemPrompt] = useState('')
   const [deskCode, setDeskCode] = useState<string>('none')
+  const [approvalTools, setApprovalTools] = useState('')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
 
-  const roleDeskOptions = desks.filter(desk => desk.autonomyTier !== 'EXECUTIVE')
+  const roleDeskOptions = desks.filter(desk => desk.autonomyTier !== 'HUMAN_AUTHORITY')
 
   const submit = async () => {
     if (!name.trim() || !role.trim()) {
@@ -653,10 +679,13 @@ function HireAgentDialog({
     setFormError('')
     const done = await onHire({
       name: name.trim(),
-      role: role.trim(),
+      roleTitle: role.trim(),
       model: model.trim() || undefined,
       systemPrompt: systemPrompt.trim() || undefined,
       deskCode: deskCode === 'none' ? undefined : deskCode,
+      approvalRequiredTools: approvalTools.trim()
+        ? approvalTools.split(',').map(tool => tool.trim()).filter(Boolean)
+        : undefined,
     })
     setSaving(false)
     if (done) {
@@ -698,6 +727,16 @@ function HireAgentDialog({
               <option value="glm-4.5-air" />
               <option value="glm-4-flash" />
             </datalist>
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="hireagent-approval-tools">Tools requiring approval (optional)</Label>
+            <Input
+              id="hireagent-approval-tools"
+              value={approvalTools}
+              onChange={e => setApprovalTools(e.target.value)}
+              placeholder="Comma-separated tool names the executive must sign off, e.g. email.send_external"
+            />
+            <p className="text-[11px] text-slate-400">Shown in the Desk Inspector as the tool approval matrix.</p>
           </div>
           <div className="grid gap-1">
             <Label htmlFor="hireagent-prompt">System prompt (optional)</Label>

@@ -76,8 +76,9 @@ describe('office floor — per-desk tool-call trail', () => {
   })
 
   test('archive pulses are attributed to the querying desk', () => {
-    expect(runs).toContain('{ id: desk02.id, code: desk02.deskCode }')
-    expect(runs).toContain('{ id: desk03.id, code: desk03.deskCode }')
+    // The shared desk stages pass the desk through to pulseKnowledgeStation.
+    expect((runs.match(/\{ id: desk\.id, code: desk\.deskCode \}/g) || []).length).toBeGreaterThanOrEqual(3)
+    expect(runs).toContain('desk?: { id: string; code: string }')
   })
 
   test('event mapping selects and surfaces tool calls to the client', () => {

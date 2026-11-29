@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
-import type { OfficeAgent, OfficeDesk, OfficeDeskEvent } from '@/lib/office-types'
+import type { AIEmployee, OfficeDesk, OfficeDeskEvent } from '@/lib/office-types'
 import { AlertTriangle, Bot, Crown, Loader2, Play, Plug, RefreshCw, ShieldAlert, UserPlus, Webhook, Wrench } from 'lucide-react'
 
 // ─── Triggers ────────────────────────────────────────────
@@ -210,12 +210,12 @@ export function EmployeesTab({
   canOffboard,
   hireStarting,
 }: {
-  agents: OfficeAgent[]
+  agents: AIEmployee[]
   desks: OfficeDesk[]
   onHire: () => void
   onOffboard: (agentId: string) => Promise<boolean>
-  onSeat: (agent: OfficeAgent) => void
-  onUnseat: (agent: OfficeAgent) => Promise<boolean>
+  onSeat: (agent: AIEmployee) => void
+  onUnseat: (agent: AIEmployee) => Promise<boolean>
   canOffboard: boolean
   hireStarting: boolean
 }) {
@@ -248,7 +248,7 @@ export function EmployeesTab({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-slate-800">{agent.name}</p>
-                    <p className="truncate text-xs text-slate-500">{agent.role} · {agent.model}</p>
+                    <p className="truncate text-xs text-slate-500">{agent.roleTitle} · {agent.model}</p>
                     <div className="mt-1.5">
                       {desk ? (
                         <Badge className="border-0 bg-emerald-100 text-emerald-700">
@@ -262,7 +262,7 @@ export function EmployeesTab({
                       <p className="mt-1.5 truncate text-[11px] text-slate-400">Tools: {agent.tools.map(t => t.name).join(', ')}</p>
                     )}
                   </div>
-                  {desk?.autonomyTier === 'EXECUTIVE' && <Crown className="h-4 w-4 text-amber-500" />}
+                  {desk?.autonomyTier === 'HUMAN_AUTHORITY' && <Crown className="h-4 w-4 text-amber-500" />}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {desk ? (

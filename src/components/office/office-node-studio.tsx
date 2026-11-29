@@ -12,15 +12,25 @@ import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import type { OfficeAgent, OfficeDesk, OfficeRun } from '@/lib/office-types'
+import type {
+  AIEmployee, ActionNodeConfig, AgentNodeConfig, HttpNodeConfig, OfficeDesk, OfficeNodeConnection,
+  OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, WorkflowNodeType,
+} from '@/lib/office-types'
 import { OFFICE_PIPELINE } from '@/lib/office-types'
-import { AlertTriangle, ArrowRight, Bot, Check, Loader2, Play, ShieldAlert, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bot, Check, Cog, Globe, Loader2, Play, Plus, Send, ShieldAlert, Trash2, Webhook, Wrench, X } from 'lucide-react'
 
 interface OfficeNodeStudioProps {
   desksByCode: Map<string, OfficeDesk>
-  agentsById: Map<string, OfficeAgent>
+  agentsById: Map<string, AIEmployee>
   activeRun: OfficeRun | null
   pendingApprovals: OfficeRun[]
   selectedDeskId: string | null
@@ -29,6 +39,15 @@ interface OfficeNodeStudioProps {
   onDecide: (runId: string, decision: 'approve' | 'reject') => Promise<boolean>
   decidingRunId: string | null
   compact?: boolean
+  // Node engine graph (persisted in office_workflow_nodes / office_node_connections).
+  nodes?: OfficeWorkflowNode[]
+  connections?: OfficeNodeConnection[]
+  onCreateNode?: (input: { type: WorkflowNodeType; label?: string; deskCode?: string; config?: unknown }) => Promise<boolean>
+  onUpdateNode?: (nodeId: string, patch: { label?: string; deskCode?: string | null; config?: unknown }) => Promise<boolean>
+  onDeleteNode?: (nodeId: string) => Promise<boolean>
+  onConnectNodes?: (sourceNodeId: string, targetNodeId: string) => Promise<boolean>
+  onDeleteConnection?: (connectionId: string) => Promise<boolean>
+  onSendSampleWebhook?: () => Promise<boolean>
 }
 
 const STATUS_BADGE: Record<OfficeDesk['status'], { label: string; className: string }> = {
@@ -50,6 +69,14 @@ export function OfficeNodeStudio({
   onDecide,
   decidingRunId,
   compact = false,
+  nodes,
+  connections,
+  onCreateNode,
+  onUpdateNode,
+  onDeleteNode,
+  onConnectNodes,
+  onDeleteConnection,
+  onSendSampleWebhook,
 }: OfficeNodeStudioProps) {
   const [subject, setSubject] = useState('Website contact form — enterprise pricing question')
   const [starting, setStarting] = useState(false)
@@ -127,7 +154,7 @@ export function OfficeNodeStudio({
                         <Bot className="h-3.5 w-3.5" />
                         {agent.name} · {agent.model}
                         {desk?.autonomyTier === 'SUPERVISED' && <ShieldAlert className="h-3.5 w-3.5 text-amber-500" aria-label="Supervised tier" />}
-                        {desk?.autonomyTier === 'EXECUTIVE' && <span className="text-amber-600" aria-label="Human authority">👑</span>}
+                        {desk?.autonomyTier === 'HUMAN_AUTHORITY' && <span className="text-amber-600" aria-label="Human authority">👑</span>}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
@@ -173,6 +200,533 @@ export function OfficeNodeStudio({
           )
         })}
       </ol>
+
+      {/* ── Execution graph: persisted nodes + directed connections ── */}
+      {nodes && connections && (
+        <NodeGraphEditor
+          nodes={nodes}
+          connections={connections}
+          desksByCode={desksByCode}
+          agentsById={agentsById}
+          compact={compact}
+          onSelectDesk={onSelectDesk}
+          onCreateNode={onCreateNode}
+          onUpdateNode={onUpdateNode}
+          onDeleteNode={onDeleteNode}
+          onConnectNodes={onConnectNodes}
+          onDeleteConnection={onDeleteConnection}
+          onSendSampleWebhook={onSendSampleWebhook}
+        />
+      )}
     </div>
+  )
+}
+
+// ─── Node graph editor (typed nodes, directed connections) ──
+
+const NODE_TYPE_META: Record<WorkflowNodeType, { label: string; icon: React.ElementType; className: string }> = {
+  trigger_webhook: { label: 'Trigger Webhook', icon: Webhook, className: 'bg-teal-100 text-teal-700' },
+  agent: { label: 'Agent', icon: Bot, className: 'bg-violet-100 text-violet-700' },
+  http: { label: 'HTTP', icon: Globe, className: 'bg-sky-100 text-sky-700' },
+  action: { label: 'Action', icon: Wrench, className: 'bg-emerald-100 text-emerald-700' },
+}
+
+function nodeConfigSummary(node: OfficeWorkflowNode): string {
+  const config = node.config as unknown as Record<string, unknown>
+  if (node.type === 'trigger_webhook') return `POST ${String(config.endpointPath || '/api/webhooks/office/intake')}`
+  if (node.type === 'agent') return `${String(config.deskId || '?')} · ${(config as unknown as AgentNodeConfig).useSharedMemory ? 'shared memory' : 'own memory'} · ${String(config.maxTurns ?? 3)} turns`
+  if (node.type === 'http') {
+    const url = String(config.url || '')
+    return url ? `${String(config.method)} ${url}` : `${String(config.method)} — url not configured (step is skipped)`
+  }
+  const action = config as unknown as ActionNodeConfig
+  return `${action.actionKind}${action.targetDeskId ? ` → ${action.targetDeskId}` : ''}`
+}
+
+function NodeGraphEditor({
+  nodes,
+  connections,
+  desksByCode,
+  agentsById,
+  compact,
+  onSelectDesk,
+  onCreateNode,
+  onUpdateNode,
+  onDeleteNode,
+  onConnectNodes,
+  onDeleteConnection,
+  onSendSampleWebhook,
+}: {
+  nodes: OfficeWorkflowNode[]
+  connections: OfficeNodeConnection[]
+  desksByCode: Map<string, OfficeDesk>
+  agentsById: Map<string, AIEmployee>
+  compact: boolean
+  onSelectDesk: (deskId: string) => void
+  onCreateNode?: (input: { type: WorkflowNodeType; label?: string; deskCode?: string; config?: unknown }) => Promise<boolean>
+  onUpdateNode?: (nodeId: string, patch: { label?: string; deskCode?: string | null; config?: unknown }) => Promise<boolean>
+  onDeleteNode?: (nodeId: string) => Promise<boolean>
+  onConnectNodes?: (sourceNodeId: string, targetNodeId: string) => Promise<boolean>
+  onDeleteConnection?: (connectionId: string) => Promise<boolean>
+  onSendSampleWebhook?: () => Promise<boolean>
+}) {
+  const [configNodeId, setConfigNodeId] = useState<string | null>(null)
+  const [addType, setAddType] = useState<WorkflowNodeType>('agent')
+  const [addLabel, setAddLabel] = useState('')
+  const [addDeskCode, setAddDeskCode] = useState('DESK-01')
+  const [connectSource, setConnectSource] = useState('')
+  const [connectTarget, setConnectTarget] = useState('')
+  const [sampleSending, setSampleSending] = useState(false)
+  const [error, setError] = useState('')
+
+  const editingNode = configNodeId ? nodes.find(node => node.id === configNodeId) ?? null : null
+  const nodesById = new Map(nodes.map(node => [node.id, node]))
+
+  const guard = async (action: () => Promise<boolean>) => {
+    setError('')
+    const done = await action()
+    if (!done) setError('The graph change failed — check the node config and try again.')
+  }
+
+  const fireSample = async () => {
+    if (!onSendSampleWebhook) return
+    setSampleSending(true)
+    setError('')
+    const done = await onSendSampleWebhook()
+    setSampleSending(false)
+    if (!done) setError('The sample webhook was not accepted — the office may be paused or a desk may be an open seat.')
+  }
+
+  return (
+    <Card className="border-slate-200" data-testid="office-node-graph">
+      <CardContent className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-slate-800">Execution graph</p>
+            <p className="text-xs text-slate-500">Typed nodes bound to pre-built desks, connected with directed edges. Runs walk this graph; a human_approval action pauses at DESK-05.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => void fireSample()} disabled={sampleSending || !onSendSampleWebhook}>
+            {sampleSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+            Send Sample Webhook
+          </Button>
+        </div>
+        {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
+
+        {/* Nodes */}
+        <div className={cn('grid gap-2', compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3')}>
+          {nodes.map(node => {
+            const meta = NODE_TYPE_META[node.type]
+            const Icon = meta.icon
+            const desk = node.deskId ? desksByCode.get(node.deskId) : undefined
+            const seated = desk?.assignedAgentId ? agentsById.get(desk.assignedAgentId) ?? null : null
+            const isTrigger = node.type === 'trigger_webhook'
+            return (
+              <div key={node.id} className="rounded-lg border border-slate-200 bg-white p-3" data-testid={`graph-node-${node.type}`}>
+                <div className="flex items-center gap-2">
+                  <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-md', meta.className)}>
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <p className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{node.label || meta.label}</p>
+                  <button
+                    type="button"
+                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    aria-label={`Configure ${node.label || meta.label}`}
+                    onClick={() => setConfigNodeId(node.id)}
+                  >
+                    <Cog className="h-3.5 w-3.5" />
+                  </button>
+                  {onDeleteNode && !isTrigger && (
+                    <button
+                      type="button"
+                      className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      aria-label={`Delete ${node.label || meta.label}`}
+                      onClick={() => void guard(() => onDeleteNode(node.id))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1.5 truncate font-mono text-[11px] text-slate-500">{nodeConfigSummary(node)}</p>
+                {node.type === 'agent' && node.deskId && (
+                  <div className="mt-1.5">
+                    {desk && seated ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
+                        <Check className="h-3 w-3" />
+                        {desk.deskCode} · {seated.name}
+                      </span>
+                    ) : desk ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                        onClick={() => { onSelectDesk(desk.id) }}
+                      >
+                        <AlertTriangle className="h-3 w-3" />
+                        {desk.deskCode} is an OPEN_SEAT — assign an agent
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700">
+                        <AlertTriangle className="h-3 w-3" />
+                        {node.deskId} is not on the floor
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          {nodes.length === 0 && (
+            <p className="col-span-full rounded-lg border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500">
+              No graph nodes yet. The default office pipeline seeds automatically on first load — or add a node below.
+            </p>
+          )}
+        </div>
+
+        <Separator />
+
+        {/* Directed connections */}
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold text-slate-600">Connections (source → target)</p>
+          {connections.map(connection => {
+            const source = nodesById.get(connection.sourceNodeId)
+            const target = nodesById.get(connection.targetNodeId)
+            return (
+              <div key={connection.id} className="flex items-center gap-2 rounded-md border border-slate-100 bg-slate-50/60 px-2.5 py-1.5">
+                <span className="min-w-0 flex-1 truncate text-xs text-slate-700">
+                  {source?.label || 'node'} <ArrowRight className="inline h-3 w-3 text-violet-500" /> {target?.label || 'node'}
+                </span>
+                {onDeleteConnection && (
+                  <button
+                    type="button"
+                    className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                    aria-label="Delete connection"
+                    onClick={() => void guard(() => onDeleteConnection(connection.id))}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {connections.length === 0 && <p className="text-xs text-slate-400">No connections yet — the packet cannot leave the trigger until nodes are linked.</p>}
+          {onConnectNodes && nodes.length >= 2 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Select value={connectSource} onValueChange={setConnectSource}>
+                <SelectTrigger className="h-8 w-[220px]" aria-label="Connection source"><SelectValue placeholder="From node" /></SelectTrigger>
+                <SelectContent>
+                  {nodes.map(node => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <ArrowRight className="h-4 w-4 text-slate-400" />
+              <Select value={connectTarget} onValueChange={setConnectTarget}>
+                <SelectTrigger className="h-8 w-[220px]" aria-label="Connection target"><SelectValue placeholder="To node" /></SelectTrigger>
+                <SelectContent>
+                  {nodes.map(node => <SelectItem key={node.id} value={node.id}>{node.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!connectSource || !connectTarget || connectSource === connectTarget}
+                onClick={() => void guard(async () => {
+                  const done = await onConnectNodes(connectSource, connectTarget)
+                  if (done) { setConnectSource(''); setConnectTarget('') }
+                  return done
+                })}
+              >
+                Connect
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Add node */}
+        {onCreateNode && (
+          <div className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-slate-200 bg-slate-50/40 p-3">
+            <div className="grid gap-1">
+              <Label className="text-[11px] text-slate-500">Node type</Label>
+              <Select value={addType} onValueChange={value => setAddType(value as WorkflowNodeType)}>
+                <SelectTrigger className="h-8 w-[170px]" aria-label="New node type"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="agent">Agent (desk)</SelectItem>
+                  <SelectItem value="http">HTTP request</SelectItem>
+                  <SelectItem value="action">Action</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1">
+              <Label className="text-[11px] text-slate-500">Label</Label>
+              <Input value={addLabel} onChange={e => setAddLabel(e.target.value)} placeholder="Optional label" className="h-8 w-[200px]" />
+            </div>
+            {addType === 'agent' && (
+              <div className="grid gap-1">
+                <Label className="text-[11px] text-slate-500">Desk</Label>
+                <Select value={addDeskCode} onValueChange={setAddDeskCode}>
+                  <SelectTrigger className="h-8 w-[150px]" aria-label="Node desk"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {[...desksByCode.values()].filter(desk => desk.autonomyTier !== 'HUMAN_AUTHORITY').map(desk => (
+                      <SelectItem key={desk.id} value={desk.deskCode}>{desk.deskCode} · {desk.roleTitle}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <Button size="sm" variant="outline" onClick={() => void guard(async () => {
+              const done = await onCreateNode({
+                type: addType,
+                label: addLabel.trim() || undefined,
+                deskCode: addType === 'agent' ? addDeskCode : undefined,
+                config: addType === 'agent'
+                  ? { deskId: addDeskCode, agentId: null, useSharedMemory: true, maxTurns: 3 }
+                  : addType === 'http'
+                    ? { method: 'POST', url: '', headers: {}, timeoutMs: 10000, maxRetries: 2 }
+                    : { actionKind: 'update_record', targetDeskId: 'DESK-04', payloadMapping: {} },
+              })
+              if (done) setAddLabel('')
+              return done
+            })}>
+              <Plus className="h-3.5 w-3.5" />
+              Add node
+            </Button>
+          </div>
+        )}
+
+        {/* Config dialog */}
+        <NodeConfigDialog
+          node={editingNode}
+          desksByCode={desksByCode}
+          open={Boolean(editingNode)}
+          onOpenChange={open => { if (!open) setConfigNodeId(null) }}
+          onSave={async patch => {
+            if (!onUpdateNode || !editingNode) return false
+            return onUpdateNode(editingNode.id, patch)
+          }}
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
+function NodeConfigDialog({
+  node,
+  desksByCode,
+  open,
+  onOpenChange,
+  onSave,
+}: {
+  node: OfficeWorkflowNode | null
+  desksByCode: Map<string, OfficeDesk>
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSave: (patch: { label?: string; config?: unknown }) => Promise<boolean>
+}) {
+  const [label, setLabel] = useState('')
+  const [deskId, setDeskId] = useState('DESK-01')
+  const [maxTurns, setMaxTurns] = useState('3')
+  const [method, setMethod] = useState<HttpNodeConfig['method']>('POST')
+  const [url, setUrl] = useState('')
+  const [headers, setHeaders] = useState('{}')
+  const [timeoutMs, setTimeoutMs] = useState('10000')
+  const [maxRetries, setMaxRetries] = useState('2')
+  const [endpointPath, setEndpointPath] = useState('/api/webhooks/office/intake')
+  const [secretHeader, setSecretHeader] = useState('')
+  const [actionKind, setActionKind] = useState<ActionNodeConfig['actionKind']>('send_message')
+  const [targetDeskId, setTargetDeskId] = useState('DESK-04')
+  const [payloadMapping, setPayloadMapping] = useState('{}')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [initializedFor, setInitializedFor] = useState<string | null>(null)
+
+  // Re-seed the form when a different node is opened.
+  if (node && open && initializedFor !== node.id) {
+    setInitializedFor(node.id)
+    setLabel(node.label)
+    setError('')
+    const config = node.config as unknown as Record<string, unknown>
+    if (node.type === 'agent') {
+      setDeskId(String(config.deskId || 'DESK-01'))
+      setMaxTurns(String(config.maxTurns ?? 3))
+    } else if (node.type === 'http') {
+      setMethod((String(config.method || 'POST')) as HttpNodeConfig['method'])
+      setUrl(String(config.url || ''))
+      setHeaders(JSON.stringify(config.headers ?? {}, null, 0))
+      setTimeoutMs(String(config.timeoutMs ?? 10000))
+      setMaxRetries(String(config.maxRetries ?? 2))
+    } else if (node.type === 'trigger_webhook') {
+      setEndpointPath(String(config.endpointPath || '/api/webhooks/office/intake'))
+      setSecretHeader(String(config.secretHeader || ''))
+    } else {
+      setActionKind((String(config.actionKind || 'send_message')) as ActionNodeConfig['actionKind'])
+      setTargetDeskId(String(config.targetDeskId || 'DESK-04'))
+      setPayloadMapping(JSON.stringify(config.payloadMapping ?? {}, null, 0))
+    }
+  }
+  if (!node) return null
+
+  const parseJson = (raw: string, fallback: Record<string, string>): Record<string, string> | null => {
+    if (!raw.trim()) return fallback
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+      return Object.fromEntries(Object.entries(parsed as Record<string, unknown>).map(([key, value]) => [key, String(value)]))
+    } catch {
+      return null
+    }
+  }
+
+  const submit = async () => {
+    if (!node) return
+    setSaving(true)
+    setError('')
+    let config: unknown = node.config
+    if (node.type === 'agent') {
+      const turns = Math.round(Number(maxTurns))
+      config = { deskId, agentId: null, useSharedMemory: true, maxTurns: Number.isFinite(turns) ? Math.min(Math.max(turns, 1), 25) : 3 } satisfies AgentNodeConfig
+    } else if (node.type === 'http') {
+      const parsedHeaders = parseJson(headers, {})
+      if (!parsedHeaders) { setSaving(false); setError('Headers must be a JSON object, e.g. {"x-api-key":"..."}.'); return }
+      const timeout = Math.round(Number(timeoutMs))
+      const retries = Math.round(Number(maxRetries))
+      config = {
+        method,
+        url: url.trim(),
+        headers: parsedHeaders,
+        timeoutMs: Number.isFinite(timeout) ? Math.min(Math.max(timeout, 1000), 60000) : 10000,
+        maxRetries: Number.isFinite(retries) ? Math.min(Math.max(retries, 0), 5) : 2,
+      } satisfies HttpNodeConfig
+    } else if (node.type === 'trigger_webhook') {
+      config = { endpointPath: endpointPath.trim() || '/api/webhooks/office/intake', method: 'POST', secretHeader: secretHeader.trim() || undefined, samplePayload: (node.config as TriggerWebhookConfig).samplePayload } satisfies TriggerWebhookConfig
+    } else {
+      const parsedMapping = parseJson(payloadMapping, {})
+      if (!parsedMapping) { setSaving(false); setError('Payload mapping must be a JSON object, e.g. {"subject":"subject"}.'); return }
+      config = { actionKind, targetDeskId: targetDeskId || undefined, payloadMapping: parsedMapping } satisfies ActionNodeConfig
+    }
+    const done = await onSave({ label: label.trim() || undefined, config })
+    setSaving(false)
+    if (done) onOpenChange(false)
+    else setError('The node could not be saved — check the values and try again.')
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg" data-testid="node-config-dialog">
+        <DialogHeader>
+          <DialogTitle>Configure {NODE_TYPE_META[node.type].label}</DialogTitle>
+          <DialogDescription>Changes persist immediately and apply to the next run.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="grid gap-1">
+            <Label htmlFor="node-label">Label</Label>
+            <Input id="node-label" value={label} onChange={e => setLabel(e.target.value)} />
+          </div>
+          {node.type === 'agent' && (
+            <>
+              <div className="grid gap-1">
+                <Label htmlFor="node-desk">Bound desk</Label>
+                <Select value={deskId} onValueChange={setDeskId}>
+                  <SelectTrigger id="node-desk" aria-label="Bound desk"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {[...desksByCode.values()].filter(desk => desk.autonomyTier !== 'HUMAN_AUTHORITY').map(desk => (
+                      <SelectItem key={desk.id} value={desk.deskCode}>{desk.deskCode} · {desk.roleTitle}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="node-max-turns">Max turns</Label>
+                <Input id="node-max-turns" type="number" min={1} max={25} value={maxTurns} onChange={e => setMaxTurns(e.target.value)} />
+              </div>
+            </>
+          )}
+          {node.type === 'http' && (
+            <>
+              <div className="grid gap-1 sm:grid-cols-[110px_1fr]">
+                <div className="grid gap-1">
+                  <Label htmlFor="node-method">Method</Label>
+                  <Select value={method} onValueChange={value => setMethod(value as HttpNodeConfig['method'])}>
+                    <SelectTrigger id="node-method" aria-label="HTTP method"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(verb => <SelectItem key={verb} value={verb}>{verb}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="node-url">URL</Label>
+                  <Input id="node-url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://api.example.com/endpoint (empty = step is skipped)" />
+                </div>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="node-headers">Headers (JSON)</Label>
+                <Textarea id="node-headers" value={headers} onChange={e => setHeaders(e.target.value)} rows={2} className="font-mono text-xs" />
+              </div>
+              <div className="grid gap-1 sm:grid-cols-2">
+                <div className="grid gap-1">
+                  <Label htmlFor="node-timeout">Timeout (ms)</Label>
+                  <Input id="node-timeout" type="number" min={1000} max={60000} value={timeoutMs} onChange={e => setTimeoutMs(e.target.value)} />
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="node-retries">Max retries</Label>
+                    <Input id="node-retries" type="number" min={0} max={5} value={maxRetries} onChange={e => setMaxRetries(e.target.value)} />
+                </div>
+              </div>
+            </>
+          )}
+          {node.type === 'trigger_webhook' && (
+            <>
+              <div className="grid gap-1">
+                <Label htmlFor="node-endpoint">Endpoint path</Label>
+                <Input id="node-endpoint" value={endpointPath} onChange={e => setEndpointPath(e.target.value)} className="font-mono text-xs" />
+                <p className="text-[11px] text-slate-400">The intake listener accepts POSTs at this path (also mounted at /api/webhooks/office/intake).</p>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="node-secret">Secret header (optional)</Label>
+                <Input id="node-secret" value={secretHeader} onChange={e => setSecretHeader(e.target.value)} placeholder="x-office-secret: whsec_…" className="font-mono text-xs" />
+                <p className="text-[11px] text-slate-400">Format "Name: Value" — incoming requests must send a matching header.</p>
+              </div>
+            </>
+          )}
+          {node.type === 'action' && (
+            <>
+              <div className="grid gap-1 sm:grid-cols-2">
+                <div className="grid gap-1">
+                  <Label htmlFor="node-action-kind">Action kind</Label>
+                  <Select value={actionKind} onValueChange={value => setActionKind(value as ActionNodeConfig['actionKind'])}>
+                    <SelectTrigger id="node-action-kind" aria-label="Action kind"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="human_approval">human_approval (pause at DESK-05)</SelectItem>
+                      <SelectItem value="send_message">send_message (dispatch)</SelectItem>
+                      <SelectItem value="update_record">update_record</SelectItem>
+                      <SelectItem value="transform_data">transform_data</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="node-target-desk">Target desk</Label>
+                  <Select value={targetDeskId} onValueChange={setTargetDeskId}>
+                    <SelectTrigger id="node-target-desk" aria-label="Target desk"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {[...desksByCode.values()].map(desk => (
+                        <SelectItem key={desk.id} value={desk.deskCode}>{desk.deskCode} · {desk.roleTitle}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="node-mapping">Payload mapping (JSON)</Label>
+                <Textarea id="node-mapping" value={payloadMapping} onChange={e => setPayloadMapping(e.target.value)} rows={2} className="font-mono text-xs" />
+              </div>
+            </>
+          )}
+          {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={() => void submit()} disabled={saving}>
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            Save node
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

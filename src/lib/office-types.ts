@@ -4,10 +4,25 @@
 
 // ─── Enums ───────────────────────────────────────────────
 
-/** How much oversight a desk needs. EXECUTIVE is the human authority desk. */
-export type OfficeAutonomyTier = 'AUTO' | 'SUPERVISED' | 'EXECUTIVE'
+/** How much oversight a desk needs. HUMAN_AUTHORITY is the executive desk. */
+export type OfficeAutonomyTier = 'AUTO' | 'SUPERVISED' | 'HUMAN_AUTHORITY'
 
-export const OFFICE_AUTONOMY_TIERS: readonly OfficeAutonomyTier[] = ['AUTO', 'SUPERVISED', 'EXECUTIVE']
+export const OFFICE_AUTONOMY_TIERS: readonly OfficeAutonomyTier[] = ['AUTO', 'SUPERVISED', 'HUMAN_AUTHORITY']
+
+/** The floor canvas mode: blueprint browsing, arrange mode, node studio, dual view. */
+export type OfficeViewMode = 'blueprint' | 'arrange' | 'workflow' | 'dual'
+
+/** The typed role slot a desk fills on the pre-built floor. */
+export type DeskRoleSlot =
+  | 'FRONT_DESK_TRIAGE'
+  | 'RESEARCH_OPS'
+  | 'CONTENT_DRAFT'
+  | 'EXECUTION_DISPATCH'
+  | 'EXECUTIVE_APPROVAL'
+
+export const OFFICE_DESK_ROLE_SLOTS: readonly DeskRoleSlot[] = [
+  'FRONT_DESK_TRIAGE', 'RESEARCH_OPS', 'CONTENT_DRAFT', 'EXECUTION_DISPATCH', 'EXECUTIVE_APPROVAL',
+]
 
 /** Desk lifecycle. OPEN_SEAT = built and furnished, but nobody sits there yet. */
 export type OfficeDeskStatus = 'OPEN_SEAT' | 'IDLE' | 'WORKING' | 'WAITING_APPROVAL' | 'ERROR'
@@ -66,6 +81,7 @@ export interface OfficeRoom {
 export interface OfficeDesk {
   id: string
   deskCode: string
+  roleSlot: DeskRoleSlot
   roleTitle: string
   departmentId: string
   roomId: string
@@ -80,14 +96,19 @@ export interface OfficeDesk {
   status: OfficeDeskStatus
 }
 
-export interface OfficeAgent {
+/** An AI Employee hired into the office; at most one seated desk each. */
+export interface AIEmployee {
   id: string
   name: string
-  role: string
+  roleTitle: string
   departmentId: string | null
   model: string
   systemPrompt: string
-  /** [{ name, description }] — the tools this employee uses at its desk. */
+  /** The tools this employee may use at its desk, by name. */
+  allowedTools: string[]
+  /** Subset of allowedTools that requires human sign-off before execution. */
+  approvalRequiredTools: string[]
+  /** Tool descriptions for tooltips/UI (mirrors allowedTools by name). */
   tools: Array<{ name: string; description: string }>
   assignedDeskId: string | null
   status: OfficeAgentStatus
@@ -168,15 +189,107 @@ export interface OfficeSnapshot {
   departments: OfficeDepartment[]
   rooms: OfficeRoom[]
   desks: OfficeDesk[]
-  agents: OfficeAgent[]
+  agents: AIEmployee[]
   knowledgeStations: OfficeKnowledgeStation[]
   runs: OfficeRun[]
   activity: OfficeDeskEvent[]
+  /** Office Node Studio graph (empty until migration 0186 is applied). */
+  nodes: OfficeWorkflowNode[]
+  connections: OfficeNodeConnection[]
   controls: OfficeControls
   counters: OfficeCounters
   guardrailWarnings: OfficeGuardrailWarning[]
   /** Set when the desks/rooms tables could not be read (see office-floor degradation). */
   floorIssue: 'table_missing' | 'schema_outdated' | 'unknown' | null
+}
+
+// ─── Node engine (Office Node Studio graph) ─────────────
+
+export type WorkflowNodeType = 'trigger_webhook' | 'agent' | 'http' | 'action'
+
+export type ActionKind = 'human_approval' | 'send_message' | 'update_record' | 'transform_data'
+
+export interface TriggerWebhookConfig {
+  endpointPath: string // e.g., "/api/webhooks/office/intake"
+  method: 'POST'
+  secretHeader?: string
+  samplePayload: Record<string, unknown>
+}
+
+export interface HttpNodeConfig {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  url: string
+  headers: Record<string, string>
+  bodyTemplate?: string
+  timeoutMs: number
+  maxRetries: number
+}
+
+export interface AgentNodeConfig {
+  /** Targets a pre-built desk by code, e.g., "DESK-01". */
+  deskId: string
+  /** Resolved from desk.assignedAgentId at run time; null while the seat is open. */
+  agentId: string | null
+  useSharedMemory: boolean
+  maxTurns: number
+}
+
+export interface ActionNodeConfig {
+  actionKind: ActionKind
+  /** e.g., "DESK-05" for human_approval, "DESK-04" for dispatch. */
+  targetDeskId?: string
+  connectorId?: string
+  payloadMapping: Record<string, string>
+}
+
+export type OfficeWorkflowNodeConfig = TriggerWebhookConfig | HttpNodeConfig | AgentNodeConfig | ActionNodeConfig
+
+export interface OfficeWorkflowNode {
+  id: string
+  type: WorkflowNodeType
+  label: string
+  /** Desk code this node binds to (e.g. "DESK-01"), when any. */
+  deskId?: string
+  position: { x: number; y: number }
+  config: OfficeWorkflowNodeConfig
+}
+
+export interface OfficeNodeConnection {
+  id: string
+  sourceNodeId: string
+  targetNodeId: string
+  sourceDeskId?: string
+  targetDeskId?: string
+  label?: string
+  condition?: string
+}
+
+/** One node execution inside a run — the RunStepTrace. */
+export interface RunStepTrace {
+  stepId: string
+  runId: string
+  nodeId: string
+  nodeType: WorkflowNodeType
+  deskId?: string
+  status: 'PENDING' | 'RUNNING' | 'PAUSED_APPROVAL' | 'COMPLETED' | 'FAILED'
+  input: unknown
+  output?: unknown
+  error?: string
+  startedAt: string
+  completedAt?: string
+}
+
+/** The built-in sample payload for the office intake webhook (lead.submitted). */
+export const OFFICE_SAMPLE_WEBHOOK_PAYLOAD: Record<string, unknown> = {
+  event: 'lead.submitted',
+  lead: {
+    name: 'Dana Whitfield',
+    email: 'dana@northwind-logistics.com',
+    company: 'Northwind Logistics',
+    message: 'We need enterprise pricing for 40 seats and onboarding across three teams.',
+    source: 'website_contact_form',
+  },
+  submittedAt: '2026-01-01T09:30:00.000Z',
 }
 
 // ─── Run pipeline definition (DESK role → stage) ─────────
@@ -205,16 +318,19 @@ export const OFFICE_REQUIRED_DESK_CODES: readonly string[] = ['DESK-01', 'DESK-0
 
 export interface HireAgentInput {
   name: string
-  role: string
+  roleTitle: string
   model?: string
   systemPrompt?: string
   tools?: Array<{ name: string; description: string }>
+  /** Tools from the list above that require human sign-off. */
+  approvalRequiredTools?: string[]
   /** Seat immediately at this desk (must be an OPEN_SEAT). */
   deskCode?: string
 }
 
 export interface AddDeskInput {
   roleTitle: string
+  roleSlot?: DeskRoleSlot
   roomId: string
   autonomyTier?: OfficeAutonomyTier
 }
@@ -254,7 +370,7 @@ export function floorIssueMessage(issue: OfficeFloorIssue): string {
     return 'The office floor tables are missing in this database. Apply the pending Supabase migrations (supabase/migrations, from 0184_virtual_office_floor.sql), then reload.'
   }
   if (issue === 'schema_outdated') {
-    return 'The office floor tables are behind this deployment. Apply migration 0184_virtual_office_floor.sql, then reload.'
+    return 'The office floor tables are behind this deployment. Apply the pending Supabase migrations (0184_virtual_office_floor.sql up to 0186_office_node_engine.sql), then reload.'
   }
   return 'The office floor could not be loaded. Check the API logs and reload.'
 }

@@ -33,6 +33,7 @@ describe('office floor layout — the pre-built blueprint', () => {
 
   test('five pre-built desks with the exact role slots and tiers', () => {
     expect(layout).toContain("deskCode: 'DESK-01'")
+    expect(layout).toContain("roleSlot: 'FRONT_DESK_TRIAGE'")
     expect(layout).toContain("roleTitle: 'Front Desk Triage'")
     expect(layout).toContain("deskCode: 'DESK-02'")
     expect(layout).toContain("roleTitle: 'Lead & Ops Researcher'")
@@ -43,7 +44,7 @@ describe('office floor layout — the pre-built blueprint', () => {
     expect(layout).toContain("autonomyTier: 'SUPERVISED'")
     expect(layout).toContain("deskCode: 'DESK-05'")
     expect(layout).toContain("roleTitle: 'Executive / Owner Desk'")
-    expect(layout).toContain("autonomyTier: 'EXECUTIVE'")
+    expect(layout).toContain("autonomyTier: 'HUMAN_AUTHORITY'")
   })
 
   test('central operations hallway exists with its centre line', () => {

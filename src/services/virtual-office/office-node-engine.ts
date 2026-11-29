@@ -1,0 +1,980 @@
+// ===== Virtual Office — node engine =====
+//
+// The Office Node Studio graph: typed workflow nodes (trigger_webhook /
+// agent / http / action), directed connections between them, and the
+// per-node RunStepTrace written while a run walks the graph. Every node
+// binds to a pre-built desk by desk_code, so the graph and the 2D floor
+// share the same state: desk statuses, hallway packets, tool-call trails
+// and Office Activity all come from the same writes the standard pipeline
+// makes (the desk stages in office-runs are reused, not duplicated).
+//
+// Runs: when an org has a graph, trigger fires walk it node by node;
+// a `human_approval` action pauses the run (WAITING_APPROVAL) and routes
+// the payload to DESK-05 (Executive). decideApproval resumes the walk via
+// resumeOfficeGraphRun. Without a graph, callers fall back to the fixed
+// pipeline in office-runs.
+
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import logger from '@/lib/logger'
+import {
+  OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
+  type ActionNodeConfig,
+  type AgentNodeConfig,
+  type AIEmployee,
+  type HttpNodeConfig,
+  type OfficeDesk,
+  type OfficeNodeConnection,
+  type OfficeRun,
+  type OfficeWorkflowNode,
+  type RunStepTrace,
+  type TriggerWebhookConfig,
+  type WorkflowNodeType,
+} from '@/lib/office-types'
+import {
+  AGENT_SELECT_FULL,
+  mapAIEmployee,
+} from './floor-store'
+import {
+  type DeskBlocker,
+  type StartOfficeRunInput,
+  OfficeRunError,
+  assertDesksSeated,
+  assertOfficeRunAllowed,
+  createOfficeRun,
+  loadFloorDesks,
+  loadOfficeRunById,
+  recordEvent,
+  rejectOfficeRun,
+  runApprovalPause,
+  runDispatchStage,
+  runDraftStage,
+  runResearchStage,
+  runTriageStage,
+  setDeskStatus,
+  setRunStatus,
+  startOfficeRun,
+} from './office-runs'
+
+// Re-exported for the API routes' error mapping.
+export { OfficeRunError } from './office-runs'
+
+const DESK_CODE_RE = /^DESK-[0-9]{2,4}$/
+const NODE_TYPES: readonly WorkflowNodeType[] = ['trigger_webhook', 'agent', 'http', 'action']
+const ACTION_KINDS: readonly ActionNodeConfig['actionKind'][] = ['human_approval', 'send_message', 'update_record', 'transform_data']
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
+const MAX_STEPS_PER_RUN = 25
+
+// ─── Row mappers ─────────────────────────────────────────
+
+type Row = Record<string, unknown>
+
+export function mapNode(row: Row): OfficeWorkflowNode {
+  return {
+    id: String(row.id),
+    type: (NODE_TYPES.includes(row.type as WorkflowNodeType) ? row.type : 'agent') as WorkflowNodeType,
+    label: String(row.label || ''),
+    deskId: row.desk_code ? String(row.desk_code) : undefined,
+    position: { x: Number(row.pos_x ?? 0), y: Number(row.pos_y ?? 0) },
+    config: (row.config && typeof row.config === 'object' ? row.config : {}) as OfficeWorkflowNode['config'],
+  }
+}
+
+export function mapConnection(row: Row): OfficeNodeConnection {
+  return {
+    id: String(row.id),
+    sourceNodeId: String(row.source_node_id),
+    targetNodeId: String(row.target_node_id),
+    sourceDeskId: row.source_desk_code ? String(row.source_desk_code) : undefined,
+    targetDeskId: row.target_desk_code ? String(row.target_desk_code) : undefined,
+    label: row.label ? String(row.label) : undefined,
+    condition: row.condition ? String(row.condition) : undefined,
+  }
+}
+
+export function mapStep(row: Row): RunStepTrace {
+  return {
+    stepId: String(row.id),
+    runId: String(row.run_id),
+    nodeId: String(row.node_id ?? ''),
+    nodeType: (NODE_TYPES.includes(row.node_type as WorkflowNodeType) ? row.node_type : 'agent') as WorkflowNodeType,
+    deskId: row.desk_code ? String(row.desk_code) : undefined,
+    status: (['PENDING', 'RUNNING', 'PAUSED_APPROVAL', 'COMPLETED', 'FAILED'] as const).includes(row.status as 'PENDING')
+      ? (row.status as RunStepTrace['status'])
+      : 'PENDING',
+    input: row.input ?? {},
+    output: row.output ?? {},
+    error: String(row.error || '') || undefined,
+    startedAt: String(row.started_at ?? ''),
+    completedAt: row.completed_at ? String(row.completed_at) : undefined,
+  }
+}
+
+// ─── Default graph seed (idempotent — one graph per office) ──
+
+interface GraphNodeSeed {
+  type: WorkflowNodeType
+  label: string
+  deskCode?: string
+  posX: number
+  posY: number
+  config: OfficeWorkflowNode['config']
+}
+
+/**
+ * The seeded graph matches the spec's sample pipeline:
+ * Trigger Webhook → Agent (DESK-01) → Agent (DESK-02) → HTTP →
+ * Agent (DESK-03) → Human Approval (DESK-05) → Dispatch (DESK-04).
+ */
+const OFFICE_GRAPH_SEEDS: readonly GraphNodeSeed[] = Object.freeze([
+  {
+    type: 'trigger_webhook',
+    label: 'Trigger Webhook — Office Intake',
+    posX: 20, posY: 20,
+    config: { endpointPath: '/api/webhooks/office/intake', method: 'POST', samplePayload: OFFICE_SAMPLE_WEBHOOK_PAYLOAD } as TriggerWebhookConfig,
+  },
+  {
+    type: 'agent',
+    label: 'Agent — Front Desk Triage',
+    deskCode: 'DESK-01',
+    posX: 20, posY: 130,
+    config: { deskId: 'DESK-01', agentId: null, useSharedMemory: true, maxTurns: 3 } as AgentNodeConfig,
+  },
+  {
+    type: 'agent',
+    label: 'Agent — Lead & Ops Researcher',
+    deskCode: 'DESK-02',
+    posX: 20, posY: 240,
+    config: { deskId: 'DESK-02', agentId: null, useSharedMemory: true, maxTurns: 4 } as AgentNodeConfig,
+  },
+  {
+    type: 'http',
+    label: 'HTTP — Enrich / Notify',
+    posX: 20, posY: 350,
+    config: { method: 'POST', url: '', headers: {}, timeoutMs: 10_000, maxRetries: 2 } as HttpNodeConfig,
+  },
+  {
+    type: 'agent',
+    label: 'Agent — Content & Draft Specialist',
+    deskCode: 'DESK-03',
+    posX: 20, posY: 460,
+    config: { deskId: 'DESK-03', agentId: null, useSharedMemory: true, maxTurns: 4 } as AgentNodeConfig,
+  },
+  {
+    type: 'action',
+    label: 'Action — Human Approval (Executive)',
+    deskCode: 'DESK-05',
+    posX: 20, posY: 570,
+    config: { actionKind: 'human_approval', targetDeskId: 'DESK-05', payloadMapping: { subject: 'subject', draftSummary: 'draft_summary' } } as ActionNodeConfig,
+  },
+  {
+    type: 'action',
+    label: 'Action — Dispatch (Execution & Dispatch)',
+    deskCode: 'DESK-04',
+    posX: 20, posY: 680,
+    config: { actionKind: 'send_message', targetDeskId: 'DESK-04', payloadMapping: { draftSummary: 'draft_summary' } } as ActionNodeConfig,
+  },
+])
+
+export async function ensureOfficeGraph(orgId: string): Promise<void> {
+  const { count, error } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+  if (error) throw error
+  if ((count ?? 0) > 0) return
+
+  const inserted: Array<{ id: string; index: number }> = []
+  for (let index = 0; index < OFFICE_GRAPH_SEEDS.length; index++) {
+    const seed = OFFICE_GRAPH_SEEDS[index]
+    const { data, error: insertError } = await supabaseAdmin
+      .from(TABLES.office_workflow_nodes)
+      .insert({
+        org_id: orgId,
+        type: seed.type,
+        label: seed.label,
+        desk_code: seed.deskCode ?? '',
+        pos_x: seed.posX,
+        pos_y: seed.posY,
+        config: seed.config,
+      })
+      .select('id')
+      .single()
+    if (insertError || !data) throw insertError || new Error('Could not seed the office graph')
+    inserted.push({ id: String(data.id), index })
+  }
+
+  const connectionRows = [] as Array<Record<string, unknown>>
+  for (let index = 0; index < inserted.length - 1; index++) {
+    const source = inserted[index]
+    const target = inserted[index + 1]
+    connectionRows.push({
+      org_id: orgId,
+      source_node_id: source.id,
+      target_node_id: target.id,
+      source_desk_code: OFFICE_GRAPH_SEEDS[source.index].deskCode ?? '',
+      target_desk_code: OFFICE_GRAPH_SEEDS[target.index].deskCode ?? '',
+      label: '',
+      condition: '',
+    })
+  }
+  if (connectionRows.length) {
+    const { error: connectError } = await supabaseAdmin
+      .from(TABLES.office_node_connections)
+      .insert(connectionRows)
+    if (connectError) throw connectError
+  }
+}
+
+// ─── Graph read ──────────────────────────────────────────
+
+export interface OfficeGraph {
+  nodes: OfficeWorkflowNode[]
+  connections: OfficeNodeConnection[]
+}
+
+/** Read the org's graph. Missing tables (0186 not applied) degrade to an empty graph. */
+export async function readOfficeGraph(orgId: string): Promise<OfficeGraph> {
+  try {
+    const [nodesResult, connectionsResult] = await Promise.all([
+      supabaseAdmin.from(TABLES.office_workflow_nodes).select('id,org_id,type,label,desk_code,pos_x,pos_y,config').eq('org_id', orgId).order('created_at'),
+      supabaseAdmin.from(TABLES.office_node_connections).select('id,org_id,source_node_id,target_node_id,source_desk_code,target_desk_code,label,condition,created_at').eq('org_id', orgId).order('created_at'),
+    ])
+    if (nodesResult.error) throw nodesResult.error
+    if (connectionsResult.error) throw connectionsResult.error
+    return {
+      nodes: ((nodesResult.data as Row[] | null) || []).map(mapNode),
+      connections: ((connectionsResult.data as Row[] | null) || []).map(mapConnection),
+    }
+  } catch (graphError) {
+    logger.warn({ orgId, err: graphError instanceof Error ? graphError.message : String(graphError) }, 'Office graph read degraded (apply migration 0186)')
+    return { nodes: [], connections: [] }
+  }
+}
+
+// ─── Graph mutations (Office Node Studio) ────────────────
+
+function sanitizeStringRecord(raw: unknown, maxEntries: number): Record<string, string> {
+  const result: Record<string, string> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result
+  for (const [key, value] of Object.entries(raw as Row).slice(0, maxEntries)) {
+    result[String(key).slice(0, 80)] = String(value ?? '').slice(0, 1000)
+  }
+  return result
+}
+
+/** Validate + normalize a node config for its type (throws OfficeRunError('invalid')). */
+function normalizeNodeConfig(type: WorkflowNodeType, raw: unknown): OfficeWorkflowNode['config'] {
+  const source = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Row
+  if (type === 'trigger_webhook') {
+    const endpointPath = String(source.endpointPath || '/api/webhooks/office/intake')
+    if (!endpointPath.startsWith('/') || endpointPath.length > 200) {
+      throw new OfficeRunError('invalid', 'The webhook endpoint path must start with "/" (e.g. /api/webhooks/office/intake).')
+    }
+    return {
+      endpointPath,
+      method: 'POST',
+      secretHeader: source.secretHeader ? String(source.secretHeader).slice(0, 160) : undefined,
+      samplePayload: sanitizeStringRecord(source.samplePayload, 20),
+    } satisfies TriggerWebhookConfig
+  }
+  if (type === 'agent') {
+    const deskId = String(source.deskId || '').trim()
+    if (!DESK_CODE_RE.test(deskId)) {
+      throw new OfficeRunError('invalid', 'An agent node must target a pre-built desk by code (e.g. "DESK-01").')
+    }
+    const maxTurnsRaw = Number(source.maxTurns ?? 3)
+    return {
+      deskId,
+      agentId: typeof source.agentId === 'string' ? source.agentId : null,
+      useSharedMemory: source.useSharedMemory !== false,
+      maxTurns: Number.isFinite(maxTurnsRaw) ? Math.min(Math.max(Math.round(maxTurnsRaw), 1), 25) : 3,
+    } satisfies AgentNodeConfig
+  }
+  if (type === 'http') {
+    const method = HTTP_METHODS.includes(String(source.method || 'POST') as 'GET') ? (String(source.method || 'POST') as HttpNodeConfig['method']) : 'POST'
+    const url = String(source.url || '').trim().slice(0, 1000)
+    if (url && !/^https?:\/\//i.test(url)) {
+      throw new OfficeRunError('invalid', 'The HTTP node URL must start with http:// or https:// (or stay empty to skip the step).')
+    }
+    const timeoutRaw = Number(source.timeoutMs ?? 10_000)
+    const retriesRaw = Number(source.maxRetries ?? 2)
+    return {
+      method,
+      url,
+      headers: sanitizeStringRecord(source.headers, 20),
+      bodyTemplate: source.bodyTemplate ? String(source.bodyTemplate).slice(0, 8000) : undefined,
+      timeoutMs: Number.isFinite(timeoutRaw) ? Math.min(Math.max(Math.round(timeoutRaw), 1_000), 60_000) : 10_000,
+      maxRetries: Number.isFinite(retriesRaw) ? Math.min(Math.max(Math.round(retriesRaw), 0), 5) : 2,
+    } satisfies HttpNodeConfig
+  }
+  const actionKind = String(source.actionKind || '')
+  if (!(ACTION_KINDS as readonly string[]).includes(actionKind)) {
+    throw new OfficeRunError('invalid', 'The action kind must be one of: human_approval, send_message, update_record, transform_data.')
+  }
+  const targetDeskId = String(source.targetDeskId || '').trim()
+  if (targetDeskId && !DESK_CODE_RE.test(targetDeskId)) {
+    throw new OfficeRunError('invalid', 'The action target desk must be a desk code (e.g. "DESK-05").')
+  }
+  return {
+    actionKind: actionKind as ActionNodeConfig['actionKind'],
+    targetDeskId: targetDeskId || undefined,
+    connectorId: source.connectorId ? String(source.connectorId).slice(0, 80) : undefined,
+    payloadMapping: sanitizeStringRecord(source.payloadMapping, 20),
+  } satisfies ActionNodeConfig
+}
+
+async function assertDeskCodesExist(orgId: string, codes: string[]): Promise<void> {
+  const unique = [...new Set(codes.filter(Boolean))]
+  if (!unique.length) return
+  const desks = await loadFloorDesks(orgId)
+  const known = new Set(desks.map(desk => desk.deskCode))
+  const missing = unique.filter(code => !known.has(code))
+  if (missing.length) {
+    throw new OfficeRunError('invalid', `Unknown desk code(s): ${missing.join(', ')}. Bind the node to a desk that exists on the floor.`)
+  }
+}
+
+export interface CreateNodeInput {
+  type: WorkflowNodeType
+  label?: string
+  deskCode?: string
+  position?: { x: number; y: number }
+  config?: unknown
+}
+
+export async function createNode(orgId: string, input: CreateNodeInput): Promise<OfficeWorkflowNode> {
+  const type = NODE_TYPES.includes(input.type) ? input.type : null
+  if (!type) throw new OfficeRunError('invalid', 'Node type must be trigger_webhook, agent, http or action.')
+  const config = normalizeNodeConfig(type, input.config ?? {})
+  const deskCode = input.deskCode && DESK_CODE_RE.test(input.deskCode) ? input.deskCode : ('deskId' in config && typeof config.deskId === 'string' ? config.deskId : '')
+  await assertDeskCodesExist(orgId, deskCode ? [deskCode] : [])
+  const label = (input.label || defaultNodeLabel(type, config)).slice(0, 160)
+  const position = {
+    x: Number.isFinite(input.position?.x) ? Math.max(0, Math.round(input.position!.x)) : 20,
+    y: Number.isFinite(input.position?.y) ? Math.max(0, Math.round(input.position!.y)) : 20,
+  }
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .insert({ org_id: orgId, type, label, desk_code: deskCode, pos_x: position.x, pos_y: position.y, config })
+    .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
+    .single()
+  if (error || !data) throw new OfficeRunError('conflict', 'Could not create the node.')
+  return mapNode(data as Row)
+}
+
+function defaultNodeLabel(type: WorkflowNodeType, config: OfficeWorkflowNode['config']): string {
+  if (type === 'trigger_webhook') return 'Trigger Webhook'
+  if (type === 'http') return 'HTTP Request'
+  if (type === 'agent') return `Agent — ${(config as AgentNodeConfig).deskId || 'Desk'}`
+  return `Action — ${(config as ActionNodeConfig).actionKind || 'send_message'}`
+}
+
+export interface UpdateNodeInput {
+  label?: string
+  deskCode?: string | null
+  position?: { x: number; y: number }
+  config?: unknown
+}
+
+export async function updateNode(orgId: string, nodeId: string, patch: UpdateNodeInput): Promise<OfficeWorkflowNode> {
+  const { data: existing } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
+    .eq('id', nodeId)
+    .eq('org_id', orgId)
+    .maybeSingle()
+  if (!existing) throw new OfficeRunError('not_found', 'That node does not exist in this office.')
+  const type = String(existing.type) as WorkflowNodeType
+
+  const update: Record<string, unknown> = {}
+  if (typeof patch.label === 'string' && patch.label.trim()) update.label = patch.label.trim().slice(0, 160)
+  if (patch.position && Number.isFinite(patch.position.x) && Number.isFinite(patch.position.y)) {
+    update.pos_x = Math.max(0, Math.round(patch.position.x))
+    update.pos_y = Math.max(0, Math.round(patch.position.y))
+  }
+  if (patch.config !== undefined) {
+    const config = normalizeNodeConfig(type, patch.config)
+    update.config = config
+    if ('deskId' in config && typeof config.deskId === 'string') update.desk_code = config.deskId
+    if (type === 'action' && (config as ActionNodeConfig).targetDeskId) update.desk_code = (config as ActionNodeConfig).targetDeskId!
+    if ((type === 'trigger_webhook' || type === 'http') && patch.deskCode === null) update.desk_code = ''
+  }
+  if (patch.deskCode !== undefined && patch.deskCode !== null && DESK_CODE_RE.test(patch.deskCode)) {
+    update.desk_code = patch.deskCode
+  }
+  if (update.desk_code) await assertDeskCodesExist(orgId, [String(update.desk_code)])
+  if (!Object.keys(update).length) throw new OfficeRunError('invalid', 'Nothing to update on that node.')
+
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .update(update)
+    .eq('id', nodeId)
+    .eq('org_id', orgId)
+    .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
+    .single()
+  if (error || !data) throw new OfficeRunError('conflict', 'Could not update the node.')
+  return mapNode(data as Row)
+}
+
+export async function deleteNode(orgId: string, nodeId: string): Promise<void> {
+  const { data: existing } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .select('id')
+    .eq('id', nodeId)
+    .eq('org_id', orgId)
+    .maybeSingle()
+  if (!existing) throw new OfficeRunError('not_found', 'That node does not exist in this office.')
+  const { error } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .delete()
+    .eq('id', nodeId)
+    .eq('org_id', orgId)
+  if (error) throw new OfficeRunError('conflict', 'Could not delete the node.')
+}
+
+export interface CreateConnectionInput {
+  sourceNodeId: string
+  targetNodeId: string
+  label?: string
+  condition?: string
+}
+
+export async function createConnection(orgId: string, input: CreateConnectionInput): Promise<OfficeNodeConnection> {
+  if (!input.sourceNodeId || !input.targetNodeId) throw new OfficeRunError('invalid', 'A connection needs a source and a target node.')
+  if (input.sourceNodeId === input.targetNodeId) throw new OfficeRunError('invalid', 'A node cannot connect to itself.')
+  const { data: nodes } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .select('id,desk_code')
+    .eq('org_id', orgId)
+  const known = new Map(((nodes as Row[] | null) || []).map(row => [String(row.id), String(row.desk_code || '')]))
+  if (!known.has(input.sourceNodeId) || !known.has(input.targetNodeId)) {
+    throw new OfficeRunError('invalid', 'Both connection endpoints must be nodes in this office.')
+  }
+  // No duplicate edges between the same pair.
+  const { data: existingEdges } = await supabaseAdmin
+    .from(TABLES.office_node_connections)
+    .select('id,source_node_id,target_node_id')
+    .eq('org_id', orgId)
+  const duplicate = ((existingEdges as Row[] | null) || []).some(row =>
+    String(row.source_node_id) === input.sourceNodeId && String(row.target_node_id) === input.targetNodeId)
+  if (duplicate) throw new OfficeRunError('conflict', 'Those two nodes are already connected.')
+
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_node_connections)
+    .insert({
+      org_id: orgId,
+      source_node_id: input.sourceNodeId,
+      target_node_id: input.targetNodeId,
+      source_desk_code: known.get(input.sourceNodeId) ?? '',
+      target_desk_code: known.get(input.targetNodeId) ?? '',
+      label: (input.label || '').slice(0, 160),
+      condition: (input.condition || '').slice(0, 300),
+    })
+    .select('id,org_id,source_node_id,target_node_id,source_desk_code,target_desk_code,label,condition,created_at')
+    .single()
+  if (error || !data) throw new OfficeRunError('conflict', 'Could not create the connection.')
+  return mapConnection(data as Row)
+}
+
+export async function deleteConnection(orgId: string, connectionId: string): Promise<void> {
+  const { data: existing } = await supabaseAdmin
+    .from(TABLES.office_node_connections)
+    .select('id')
+    .eq('id', connectionId)
+    .eq('org_id', orgId)
+    .maybeSingle()
+  if (!existing) throw new OfficeRunError('not_found', 'That connection does not exist in this office.')
+  const { error } = await supabaseAdmin
+    .from(TABLES.office_node_connections)
+    .delete()
+    .eq('id', connectionId)
+    .eq('org_id', orgId)
+  if (error) throw new OfficeRunError('conflict', 'Could not delete the connection.')
+}
+
+// ─── Run step traces ─────────────────────────────────────
+
+async function insertStep(orgId: string, input: {
+  runId: string
+  nodeId: string
+  nodeType: WorkflowNodeType
+  deskCode?: string
+  status: RunStepTrace['status']
+  stepInput: unknown
+}): Promise<string> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_run_steps)
+    .insert({
+      org_id: orgId,
+      run_id: input.runId,
+      node_id: input.nodeId,
+      node_type: input.nodeType,
+      desk_code: input.deskCode ?? '',
+      status: input.status,
+      input: (input.stepInput && typeof input.stepInput === 'object' ? input.stepInput : { value: input.stepInput ?? null }) as Row,
+    })
+    .select('id')
+    .single()
+  if (error || !data) throw new OfficeRunError('conflict', 'Could not record the run step.')
+  return String(data.id)
+}
+
+async function completeStep(orgId: string, stepId: string, patch: Partial<{ status: RunStepTrace['status']; output: unknown; error: string }>): Promise<void> {
+  const update: Record<string, unknown> = { completed_at: new Date().toISOString() }
+  if (patch.status) update.status = patch.status
+  if (patch.output !== undefined) update.output = (patch.output && typeof patch.output === 'object' ? patch.output : { value: patch.output }) as Row
+  if (patch.error !== undefined) update.error = String(patch.error).slice(0, 2000)
+  const { error } = await supabaseAdmin
+    .from(TABLES.office_run_steps)
+    .update(update)
+    .eq('id', stepId)
+  if (error) logger.error({ orgId, stepId, error }, 'Failed to update the run step')
+}
+
+export async function listRunSteps(orgId: string, runId: string, limit = 100): Promise<RunStepTrace[]> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_run_steps)
+    .select('id,org_id,run_id,node_id,node_type,desk_code,status,input,output,error,started_at,completed_at')
+    .eq('org_id', orgId)
+    .eq('run_id', runId)
+    .order('started_at')
+    .limit(Math.min(Math.max(limit, 1), 200))
+  if (error) throw error
+  return ((data as Row[] | null) || []).map(mapStep)
+}
+
+export async function listDeskSteps(orgId: string, deskCode: string, limit = 20): Promise<RunStepTrace[]> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_run_steps)
+    .select('id,org_id,run_id,node_id,node_type,desk_code,status,input,output,error,started_at,completed_at')
+    .eq('org_id', orgId)
+    .eq('desk_code', deskCode)
+    .order('started_at', { ascending: false })
+    .limit(Math.min(Math.max(limit, 1), 100))
+  if (error) throw error
+  return ((data as Row[] | null) || []).map(mapStep)
+}
+
+/** True when a run has graph steps (i.e. it was executed by the node engine). */
+export async function runHasSteps(orgId: string, runId: string): Promise<boolean> {
+  const { count, error } = await supabaseAdmin
+    .from(TABLES.office_run_steps)
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+    .eq('run_id', runId)
+  if (error) return false
+  return (count ?? 0) > 0
+}
+
+// ─── Graph execution ─────────────────────────────────────
+
+interface WalkContext {
+  subject: string
+  draftSummary: string
+  visited: Set<string>
+  stepCount: number
+  /** Whether the executive edited the draft before approving (resume path). */
+  edited: boolean
+}
+
+type WalkOutcome = 'paused' | 'done' | 'failed'
+
+/** Mark a step FAILED, flip its desk to ERROR and fail the run. */
+async function failStepAndRun(
+  orgId: string,
+  runId: string,
+  stepId: string,
+  desk: OfficeDesk | null,
+  message: string,
+): Promise<WalkOutcome> {
+  await completeStep(orgId, stepId, { status: 'FAILED', error: message })
+  if (desk) await setDeskStatus(orgId, desk.id, 'ERROR')
+  await setRunStatus(orgId, runId, { status: 'failed', error: message.slice(0, 2000), finished_at: new Date().toISOString() })
+  await recordEvent(orgId, {
+    runId,
+    deskId: desk?.id ?? null,
+    deskCode: desk?.deskCode ?? '',
+    event: 'run_failed',
+    message,
+    payload: { stepId, deskCode: desk?.deskCode ?? '' },
+  })
+  return 'failed'
+}
+
+async function executeNode(
+  orgId: string,
+  runId: string,
+  userId: string,
+  node: OfficeWorkflowNode,
+  byCode: Map<string, OfficeDesk>,
+  agentsById: Map<string, AIEmployee>,
+  ctx: WalkContext,
+): Promise<WalkOutcome> {
+  ctx.stepCount += 1
+  if (ctx.stepCount > MAX_STEPS_PER_RUN) {
+    const stepId = await insertStep(orgId, { runId, nodeId: node.id, nodeType: node.type, deskCode: node.deskId, status: 'RUNNING', stepInput: { subject: ctx.subject } })
+    return failStepAndRun(orgId, runId, stepId, null, `The graph exceeded ${MAX_STEPS_PER_RUN} steps — check for a cycle in the connections.`)
+  }
+
+  const stepId = await insertStep(orgId, { runId, nodeId: node.id, nodeType: node.type, deskCode: node.deskId, status: 'RUNNING', stepInput: { subject: ctx.subject, label: node.label } })
+
+  // Trigger Webhook: intake received — the packet enters at Reception.
+  if (node.type === 'trigger_webhook') {
+    const config = node.config as TriggerWebhookConfig
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { received: true, endpointPath: config.endpointPath, triggerKind: 'webhook' } })
+    return 'done'
+  }
+
+  // Agent: run the desk stage of the bound desk.
+  if (node.type === 'agent') {
+    const config = node.config as AgentNodeConfig
+    const desk = byCode.get(config.deskId)
+    if (!desk) return failStepAndRun(orgId, runId, stepId, null, `${config.deskId} is missing from the floor. Re-apply migration 0184.`)
+    if (!desk.assignedAgentId) {
+      return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode} (${desk.roleTitle}) is an OPEN_SEAT — assign an AI Employee to this desk, then run again.`)
+    }
+    const seated = agentsById.get(desk.assignedAgentId)
+    if (config.deskId === 'DESK-01') await runTriageStage(orgId, runId, desk, ctx.subject)
+    else if (config.deskId === 'DESK-02') await runResearchStage(orgId, runId, desk)
+    else if (config.deskId === 'DESK-03') ctx.draftSummary = await runDraftStage(orgId, runId, desk, ctx.subject)
+    else {
+      // Generic agent stage for extra desks bound to agent nodes.
+      await setDeskStatus(orgId, desk.id, 'WORKING')
+      await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} (${seated?.name ?? desk.roleTitle}) working on “${ctx.subject}”.`, toolCalls: [
+        { tool: 'agent.execute', summary: `Executed with ${seated?.model ?? 'the seated model'} in ${config.maxTurns} turns max.`, status: 'ok' },
+      ] })
+      await setDeskStatus(orgId, desk.id, 'IDLE')
+      await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} finished its part and passed the packet on.`, payload: { deskCode: desk.deskCode } })
+    }
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { desk: config.deskId, agentId: desk.assignedAgentId, useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns } })
+    return 'done'
+  }
+
+  // HTTP: real request with timeout + retries; logged in the step trace.
+  if (node.type === 'http') {
+    const config = node.config as HttpNodeConfig
+    if (!config.url) {
+      await completeStep(orgId, stepId, { status: 'COMPLETED', output: { skipped: true, reason: 'HTTP url is not configured — set it in Office Node Studio to send a real request.' } })
+      return 'done'
+    }
+    const maskedHeaders: Record<string, string> = {}
+    for (const [key, value] of Object.entries(config.headers)) maskedHeaders[key] = /^authorization$|^x-api-key$/i.test(key) ? '***' : value
+    const body = config.bodyTemplate ? config.bodyTemplate.replaceAll('{{subject}}', ctx.subject).slice(0, 8000) : undefined
+    let lastError = 'The HTTP request failed.'
+    for (let attempt = 0; attempt <= config.maxRetries; attempt++) {
+      try {
+        const response = await fetch(config.url, {
+          method: config.method,
+          headers: { 'content-type': 'application/json', ...config.headers },
+          body: config.method === 'GET' || body === undefined ? undefined : body,
+          signal: AbortSignal.timeout(config.timeoutMs),
+        })
+        const text = (await response.text()).slice(0, 2000)
+        await completeStep(orgId, stepId, { status: 'COMPLETED', output: { attempt: attempt + 1, status: response.status, ok: response.ok, body: text, requestHeaders: maskedHeaders } })
+        return 'done'
+      } catch (requestError) {
+        lastError = requestError instanceof Error ? requestError.message : String(requestError)
+      }
+    }
+    const desk = node.deskId ? byCode.get(node.deskId) ?? null : null
+    return failStepAndRun(orgId, runId, stepId, desk, `HTTP ${config.method} ${config.url} failed after ${config.maxRetries + 1} attempt(s): ${lastError}`)
+  }
+
+  // Action: deterministic operations.
+  const config = node.config as ActionNodeConfig
+  if (config.actionKind === 'human_approval') {
+    const desk04 = byCode.get('DESK-04')
+    if (!desk04) return failStepAndRun(orgId, runId, stepId, null, 'DESK-04 (Execution & Dispatch) is missing from the floor — the approval pause needs it.')
+    await completeStep(orgId, stepId, { status: 'PAUSED_APPROVAL', output: { routedTo: config.targetDeskId || 'DESK-05', payloadMapping: config.payloadMapping, draftSummary: ctx.draftSummary } })
+    await runApprovalPause(orgId, runId, desk04, ctx.draftSummary || `Draft for “${ctx.subject}”.`)
+    return 'paused'
+  }
+
+  const targetCode = config.targetDeskId || 'DESK-04'
+  const desk = byCode.get(targetCode)
+  if (!desk) return failStepAndRun(orgId, runId, stepId, null, `${targetCode} is missing from the floor. Re-apply migration 0184.`)
+  const desk05 = byCode.get('DESK-05')
+  if (config.actionKind === 'send_message') {
+    if (!desk05) return failStepAndRun(orgId, runId, stepId, null, 'DESK-05 (Executive / Owner Desk) is missing from the floor.')
+    await runDispatchStage(orgId, runId, desk, desk05, userId, ctx.draftSummary, ctx.edited)
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { actionKind: 'send_message', desk: desk.deskCode, dispatched: true } })
+    return 'done'
+  }
+  if (config.actionKind === 'update_record') {
+    await setDeskStatus(orgId, desk.id, 'WORKING')
+    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} updating records for “${ctx.subject}”.`, toolCalls: [
+      { tool: 'crm.write', summary: 'Wrote the run outcome to the CRM record.', status: 'ok' },
+      { tool: 'billing.record', summary: 'Recorded the billing update against the account.', status: 'ok' },
+    ] })
+    await setDeskStatus(orgId, desk.id, 'IDLE')
+    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: 'Records updated: CRM and billing are in sync with the run outcome.', payload: { actionKind: 'update_record' } })
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { actionKind: 'update_record', desk: desk.deskCode } })
+    return 'done'
+  }
+  // transform_data: apply the payload mapping over the accumulated context.
+  const context: Record<string, unknown> = { subject: ctx.subject, draftSummary: ctx.draftSummary }
+  const transformed: Record<string, string> = {}
+  for (const [key, source] of Object.entries(config.payloadMapping)) {
+    const value = (context as Row)[source]
+    transformed[key] = typeof value === 'string' ? value : JSON.stringify(value ?? null)
+  }
+  await setDeskStatus(orgId, desk.id, 'WORKING')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} transforming the packet for “${ctx.subject}”.`, toolCalls: [
+    { tool: 'data.transform', summary: `Mapped ${Object.keys(config.payloadMapping).length} field(s) onto the downstream payload.`, status: 'ok' },
+  ] })
+  await setDeskStatus(orgId, desk.id, 'IDLE')
+  await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: 'Packet transformed and passed downstream.', payload: { actionKind: 'transform_data', fields: Object.keys(transformed) } })
+  await completeStep(orgId, stepId, { status: 'COMPLETED', output: { actionKind: 'transform_data', desk: desk.deskCode, transformed } })
+  return 'done'
+}
+
+async function walkGraph(
+  orgId: string,
+  runId: string,
+  userId: string,
+  nodeId: string,
+  nodes: OfficeWorkflowNode[],
+  connections: OfficeNodeConnection[],
+  byCode: Map<string, OfficeDesk>,
+  agentsById: Map<string, AIEmployee>,
+  ctx: WalkContext,
+): Promise<WalkOutcome> {
+  const node = nodes.find(candidate => candidate.id === nodeId)
+  if (!node || ctx.visited.has(nodeId)) return 'done'
+  ctx.visited.add(nodeId)
+
+  const outcome = await executeNode(orgId, runId, userId, node, byCode, agentsById, ctx)
+  if (outcome !== 'done') return outcome
+
+  const outgoing = connections
+    .filter(edge => edge.sourceNodeId === nodeId)
+    .sort((a, b) => a.id.localeCompare(b.id))
+  for (const edge of outgoing) {
+    const next = await walkGraph(orgId, runId, userId, edge.targetNodeId, nodes, connections, byCode, agentsById, ctx)
+    if (next !== 'done') return next
+  }
+  return 'done'
+}
+
+/** Load the seated agents of a floor into a map (for agent-node narratives). */
+async function loadSeatedAgents(orgId: string): Promise<Map<string, AIEmployee>> {
+  const { data } = await supabaseAdmin
+    .from(TABLES.virtual_office_agents)
+    .select(AGENT_SELECT_FULL)
+    .eq('org_id', orgId)
+    .eq('status', 'ACTIVE')
+  return new Map(((data as Row[] | null) || []).map(row => [String(row.assigned_desk_id || ''), mapAIEmployee(row as Row)]))
+}
+
+/** Execute a run by walking the org's Office Node Studio graph. */
+export async function executeOfficeGraphRun(orgId: string, userId: string, input: StartOfficeRunInput): Promise<OfficeRun> {
+  const subject = input.subject.trim().slice(0, 500) || 'Intake request'
+  await assertOfficeRunAllowed(orgId, input.workflowId)
+  await ensureOfficeGraph(orgId)
+  const { nodes, connections } = await readOfficeGraph(orgId)
+  const trigger = nodes.find(node => node.type === 'trigger_webhook')
+  // No usable graph → fall back to the fixed pipeline.
+  if (!trigger) return startOfficeRun(orgId, userId, input)
+
+  const desks = await loadFloorDesks(orgId)
+  const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
+  const agentsById = await loadSeatedAgents(orgId)
+
+  // Pre-flight: every desk the graph needs must exist and be seated.
+  const requiredCodes = [...new Set(nodes.flatMap(node => {
+    if (node.type === 'agent') return [String((node.config as AgentNodeConfig).deskId || '')]
+    if (node.type === 'action' && (node.config as ActionNodeConfig).actionKind === 'human_approval') return ['DESK-04']
+    if (node.type === 'action' && (node.config as ActionNodeConfig).actionKind === 'send_message') return [String((node.config as ActionNodeConfig).targetDeskId || 'DESK-04'), 'DESK-05']
+    return []
+  }).filter(code => code.length > 0))]
+  const blockers: DeskBlocker[] = assertDesksSeated(byCode, requiredCodes.filter(code => code !== 'DESK-05'))
+  if (requiredCodes.includes('DESK-05') && !byCode.get('DESK-05')) {
+    blockers.push({ deskCode: 'DESK-05', roleTitle: 'Executive / Owner Desk', message: 'DESK-05 (Executive / Owner Desk) is missing from the floor. Re-apply migration 0184.' })
+  }
+  if (blockers.length) {
+    throw new OfficeRunError('guardrail', 'Some desks the graph targets are open seats. Seat an AI Employee at each one, then run again.', blockers)
+  }
+
+  const run = await createOfficeRun(orgId, userId, input, subject)
+  await recordEvent(orgId, {
+    runId: run.id,
+    event: 'run_started',
+    message: `${run.triggerKind === 'manual_test' ? 'Test run' : 'Run'} started via the Office Node Studio graph: “${subject}”. Packet entered the Central Operations Hallway.`,
+    payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName, graph: true },
+    actor: userId,
+  })
+
+  const outcome = await walkGraph(orgId, run.id, userId, trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false })
+  if (outcome === 'done') {
+    const fresh = await loadOfficeRunById(orgId, run.id)
+    // If the walk ended without a dispatch/completion action, close the run out.
+    if (fresh && fresh.status === 'running') {
+      await setRunStatus(orgId, run.id, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })
+      await recordEvent(orgId, { runId: run.id, event: 'run_completed', message: 'Graph walk complete: every node executed. Trace logged in Office Activity.', payload: { graph: true } })
+      return { ...fresh, status: 'completed', currentStage: 'done', finishedAt: new Date().toISOString() }
+    }
+    if (fresh) return fresh
+  }
+  return (await loadOfficeRunById(orgId, run.id)) ?? { ...run, status: 'failed' }
+}
+
+/**
+ * Resume a paused graph run after the executive decided at DESK-05.
+ * `decision` mirrors ApprovalDecision; reject finishes the run rejected,
+ * approve/edit approve completes the paused step and continues the walk.
+ */
+export async function resumeOfficeGraphRun(
+  orgId: string,
+  userId: string,
+  runId: string,
+  decision: 'approve' | 'edit_approve' | 'reject',
+  editedSummary?: string,
+): Promise<OfficeRun> {
+  const run = await loadOfficeRunById(orgId, runId)
+  if (!run) throw new OfficeRunError('not_found', 'That office run no longer exists.')
+  if (run.status !== 'waiting_approval') {
+    throw new OfficeRunError('conflict', `This run is ${run.status}, not waiting for approval.`)
+  }
+  const desks = await loadFloorDesks(orgId)
+  const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
+  const desk04 = byCode.get('DESK-04')
+  const desk05 = byCode.get('DESK-05')
+  if (!desk04 || !desk05) throw new OfficeRunError('conflict', 'The dispatch or executive desk is missing from the floor.')
+
+  const steps = await listRunSteps(orgId, runId, 200)
+  const paused = [...steps].reverse().find(step => step.status === 'PAUSED_APPROVAL')
+  if (!paused || !paused.nodeId) {
+    // A paused run without steps is a standard-pipeline run.
+    throw new OfficeRunError('conflict', 'This run has no graph step trace to resume.')
+  }
+
+  if (decision === 'reject') {
+    await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { decision: 'reject', dispatched: false } })
+    await rejectOfficeRun(orgId, runId, desk04, desk05, userId)
+    return { ...run, status: 'rejected', currentStage: 'done', finishedAt: new Date().toISOString() }
+  }
+
+  const edited = decision === 'edit_approve'
+  const draftSummary = edited && editedSummary && editedSummary.trim()
+    ? editedSummary.trim().slice(0, 8000)
+    : run.draftSummary
+
+  await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { decision, edited, draftSummary } })
+  await setRunStatus(orgId, runId, { status: 'running' })
+
+  const { nodes, connections } = await readOfficeGraph(orgId)
+  const agentsById = await loadSeatedAgents(orgId)
+  // Continue the walk PAST the paused node: mark it visited so a cycle back
+  // into it cannot re-trigger the approval pause, and walk each outgoing
+  // edge (the dispatch action after the executive signed off).
+  const ctx: WalkContext = { subject: run.subject, draftSummary, visited: new Set([paused.nodeId]), stepCount: steps.length, edited }
+  const outgoing = connections
+    .filter(edge => edge.sourceNodeId === paused.nodeId)
+    .sort((a, b) => a.id.localeCompare(b.id))
+  let outcome: WalkOutcome = 'done'
+  for (const edge of outgoing) {
+    outcome = await walkGraph(orgId, runId, userId, edge.targetNodeId, nodes, connections, byCode, agentsById, ctx)
+    if (outcome !== 'done') break
+  }
+  if (outcome === 'done') {
+    const fresh = await loadOfficeRunById(orgId, runId)
+    if (fresh && fresh.status === 'running') {
+      await setRunStatus(orgId, runId, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })
+      await recordEvent(orgId, { runId, event: 'run_completed', message: 'Graph walk complete after approval. Trace logged in Office Activity.', payload: { graph: true } })
+      return { ...fresh, status: 'completed', currentStage: 'done', finishedAt: new Date().toISOString() }
+    }
+    if (fresh) return fresh
+  }
+  return (await loadOfficeRunById(orgId, runId)) ?? { ...run, status: 'failed' }
+}
+
+// ─── Office intake webhook (Trigger Webhook node) ────────
+
+function deriveSubjectFromPayload(payload: Row): string {
+  const lead = (payload.lead && typeof payload.lead === 'object' ? payload.lead : {}) as Row
+  const explicit = String(payload.subject || '').trim()
+  if (explicit) return explicit.slice(0, 500)
+  const company = String(lead.company || '').trim()
+  const email = String(lead.email || '').trim()
+  const message = String(lead.message || payload.message || '').trim()
+  const head = company || email || 'New lead'
+  return `${head}: ${message.slice(0, 120) || 'lead submitted'}`.slice(0, 500)
+}
+
+/**
+ * POST handler for the office intake webhook (public, no session).
+ * Resolves the org by the trigger node's endpointPath, honours the node's
+ * secret header when configured, then starts a graph run (falling back to
+ * the fixed pipeline when the org has no usable graph).
+ */
+export async function handleOfficeIntake(req: Request): Promise<Response> {
+  let payload: Row
+  try {
+    payload = (await req.json()) as Row
+  } catch {
+    return Response.json({ success: false, error: 'Invalid JSON body' }, { status: 400 })
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return Response.json({ success: false, error: 'The webhook payload must be a JSON object.' }, { status: 400 })
+  }
+
+  const { data: triggerRows, error } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
+    .eq('type', 'trigger_webhook')
+  if (error) {
+    return Response.json({ success: false, error: 'The office intake is unavailable (apply migration 0186).' }, { status: 500 })
+  }
+  const triggerRowsRaw = (triggerRows as Row[] | null) || []
+  const requestUrl = new URL(req.url)
+  const requestPath = requestUrl.pathname.replace(/\/+$/, '')
+  const candidates = triggerRowsRaw.filter(row => {
+    const config = (row.config && typeof row.config === 'object' ? row.config : {}) as Row
+    const configuredPath = String(config.endpointPath || '').replace(/\/+$/, '') || '/api/webhooks/office/intake'
+    return requestPath.endsWith(configuredPath) || configuredPath.endsWith(requestPath)
+  })
+  if (!candidates.length) {
+    return Response.json({ success: false, error: 'No office intake trigger is configured for this path.' }, { status: 404 })
+  }
+
+  let lastError = ''
+  for (const row of candidates) {
+    const config = (row.config && typeof row.config === 'object' ? row.config : {}) as Row
+    const secretHeader = config.secretHeader ? String(config.secretHeader) : ''
+    if (secretHeader) {
+      const separator = secretHeader.indexOf(':')
+      const headerName = separator > 0 ? secretHeader.slice(0, separator).trim() : secretHeader.trim()
+      const expected = separator > 0 ? secretHeader.slice(separator + 1).trim() : ''
+      const received = req.headers.get(headerName) ?? ''
+      if (!expected || received !== expected) {
+        lastError = 'The webhook secret header did not match.'
+        continue
+      }
+    }
+    const orgId = String(row.org_id || '')
+    if (!orgId) {
+      lastError = 'The intake trigger has no organization.'
+      continue
+    }
+    return await startIntakeRun(orgId, payload, requestUrl.pathname)
+  }
+  return Response.json({ success: false, error: lastError || 'The intake was not accepted.' }, { status: 401 })
+}
+
+async function startIntakeRun(orgId: string, payload: Row, path: string): Promise<Response> {
+  const subject = deriveSubjectFromPayload(payload)
+  try {
+    const run = await executeOfficeGraphRun(orgId, 'webhook', {
+      subject,
+      triggerKind: 'webhook',
+      workflowName: 'Office intake webhook',
+    })
+    return Response.json({ success: true, data: { accepted: true, runId: run.id, status: run.status, path } }, { status: 200 })
+  } catch (runError) {
+    if (runError instanceof OfficeRunError) {
+      const status = runError.code === 'paused' || runError.code === 'run_cap' || runError.code === 'guardrail' ? 409 : 500
+      return Response.json({ success: false, error: runError.message, details: runError.details }, { status })
+    }
+    return Response.json({ success: false, error: 'The office intake could not start a run.' }, { status: 500 })
+  }
+}

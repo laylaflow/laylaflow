@@ -20,15 +20,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Loader2, Plus, UserRound } from 'lucide-react'
-import type { OfficeAgent, OfficeDesk } from '@/lib/office-types'
+import type { AIEmployee, OfficeDesk } from '@/lib/office-types'
 
 interface AssignAgentDialogProps {
   desk: OfficeDesk | null
-  agents: OfficeAgent[]
+  agents: AIEmployee[]
   open: boolean
   onOpenChange: (open: boolean) => void
   onAssign: (agentId: string) => Promise<boolean>
-  onHireAndSeat: (input: { name: string; role: string; model?: string; systemPrompt?: string }) => Promise<boolean>
+  onHireAndSeat: (input: { name: string; roleTitle: string; model?: string; systemPrompt?: string }) => Promise<boolean>
 }
 
 const ROLE_SUGGESTIONS = [
@@ -83,7 +83,7 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
     setHireError('')
     const done = await onHireAndSeat({
       name: hireName.trim(),
-      role: hireRole.trim(),
+      roleTitle: hireRole.trim(),
       model: hireModel,
       systemPrompt: hirePrompt.trim() || undefined,
     })
@@ -123,7 +123,7 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-slate-800">{agent.name}</span>
-                  <span className="block truncate text-xs text-slate-500">{agent.role} · {agent.model}</span>
+                  <span className="block truncate text-xs text-slate-500">{agent.roleTitle} · {agent.model}</span>
                 </span>
                 <UserRound className="h-4 w-4 text-slate-400" />
               </button>

@@ -8,13 +8,13 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import type { OfficeAgent, OfficeAutonomyTier, OfficeDepartment, OfficeDesk, OfficeRoom } from '@/lib/office-types'
+import type { AddDeskInput, AIEmployee, HireAgentInput, OfficeAutonomyTier, OfficeDepartment, OfficeDesk, OfficeRoom } from '@/lib/office-types'
 import {
   AGENT_SELECT_FULL,
   DEPARTMENT_SELECT_FULL,
   DESK_SELECT_FULL,
   ROOM_SELECT_FULL,
-  mapAgent,
+  mapAIEmployee,
   mapDepartment,
   mapDesk,
   mapRoom,
@@ -101,7 +101,7 @@ export async function listDepartments(orgId: string): Promise<OfficeDepartment[]
 
 export async function assignAgentToDesk(orgId: string, userId: string, deskId: string, agentId: string): Promise<OfficeDesk> {
   const desk = await getDesk(orgId, deskId)
-  if (desk.autonomyTier === 'EXECUTIVE') {
+  if (desk.autonomyTier === 'HUMAN_AUTHORITY') {
     throw new OfficeDeskError('forbidden', 'The executive desk is human authority — it stays with the workspace owner.')
   }
   if (desk.status === 'WORKING' || desk.status === 'WAITING_APPROVAL') {
@@ -115,7 +115,7 @@ export async function assignAgentToDesk(orgId: string, userId: string, deskId: s
     .eq('org_id', orgId)
     .maybeSingle()
   if (!agentRow) throw new OfficeDeskError('not_found', 'That AI Employee does not exist in this office.')
-  const agent = mapAgent(agentRow as Record<string, unknown>)
+  const agent = mapAIEmployee(agentRow as Record<string, unknown>)
   if (agent.status !== 'ACTIVE') throw new OfficeDeskError('conflict', 'That AI Employee is offboarded.')
 
   // If the employee is seated elsewhere, stand them up first (the old desk
@@ -152,7 +152,7 @@ export async function assignAgentToDesk(orgId: string, userId: string, deskId: s
     deskId: desk.id,
     deskCode: desk.deskCode,
     event: 'agent_seated',
-    message: `${agent.name} (${agent.role}) was seated at ${desk.deskCode} — ${desk.roleTitle}.`,
+    message: `${agent.name} (${agent.roleTitle}) was seated at ${desk.deskCode} — ${desk.roleTitle}.`,
     actor: userId,
     payload: { agentId: agent.id, agentName: agent.name },
   })
@@ -162,7 +162,7 @@ export async function assignAgentToDesk(orgId: string, userId: string, deskId: s
 
 export async function unseatDesk(orgId: string, userId: string, deskId: string): Promise<OfficeDesk> {
   const desk = await getDesk(orgId, deskId)
-  if (desk.autonomyTier === 'EXECUTIVE') {
+  if (desk.autonomyTier === 'HUMAN_AUTHORITY') {
     throw new OfficeDeskError('forbidden', 'The executive desk stays with the workspace owner.')
   }
   if (!desk.assignedAgentId) {
@@ -249,12 +249,6 @@ export async function moveDesk(orgId: string, userId: string, deskId: string, in
 
 // ─── Add an extra desk ───────────────────────────────────
 
-export interface AddDeskInput {
-  roleTitle: string
-  roomId: string
-  autonomyTier?: OfficeAutonomyTier
-}
-
 export async function addDesk(orgId: string, userId: string, input: AddDeskInput): Promise<OfficeDesk> {
   const roleTitle = input.roleTitle.trim().slice(0, 160)
   if (!roleTitle) throw new OfficeDeskError('invalid', 'Give the desk a role title.')
@@ -294,6 +288,7 @@ export async function addDesk(orgId: string, userId: string, input: AddDeskInput
     .insert({
       org_id: orgId,
       desk_code: deskCode,
+      role_slot: input.roleSlot && input.roleSlot.length > 0 ? input.roleSlot : 'RESEARCH_OPS',
       role_title: roleTitle,
       department_id: room.departmentId,
       room_id: room.id,
@@ -320,7 +315,7 @@ export async function addDesk(orgId: string, userId: string, input: AddDeskInput
 
 // ─── AI Employees (hire / offboard / list) ───────────────
 
-export async function listAgents(orgId: string): Promise<OfficeAgent[]> {
+export async function listAgents(orgId: string): Promise<AIEmployee[]> {
   const { data, error } = await supabaseAdmin
     .from(TABLES.virtual_office_agents)
     .select(AGENT_SELECT_FULL)
@@ -328,23 +323,13 @@ export async function listAgents(orgId: string): Promise<OfficeAgent[]> {
     .eq('status', 'ACTIVE')
     .order('created_at')
   if (error) throw error
-  return (data || []).map(mapAgent)
+  return (data || []).map(mapAIEmployee)
 }
 
-export interface HireAgentInput {
-  name: string
-  role: string
-  model?: string
-  systemPrompt?: string
-  tools?: Array<{ name: string; description: string }>
-  /** Seat immediately at this desk code (must be an OPEN_SEAT). */
-  deskCode?: string
-}
-
-export async function hireAgent(orgId: string, userId: string, input: HireAgentInput): Promise<OfficeAgent> {
+export async function hireAgent(orgId: string, userId: string, input: HireAgentInput): Promise<AIEmployee> {
   const name = input.name.trim().slice(0, 120)
-  const role = input.role.trim().slice(0, 160)
-  if (!name || !role) throw new OfficeDeskError('invalid', 'An AI Employee needs a name and a role.')
+  const roleTitle = input.roleTitle.trim().slice(0, 160)
+  if (!name || !roleTitle) throw new OfficeDeskError('invalid', 'An AI Employee needs a name and a role.')
 
   const tools = Array.isArray(input.tools)
     ? input.tools
@@ -361,7 +346,7 @@ export async function hireAgent(orgId: string, userId: string, input: HireAgentI
     const desk = desks.find(candidate => candidate.deskCode === input.deskCode)
     if (!desk) throw new OfficeDeskError('invalid', `No desk ${input.deskCode} on this floor.`)
     if (desk.assignedAgentId) throw new OfficeDeskError('conflict', `${desk.deskCode} already has a seated AI Employee.`)
-    if (desk.autonomyTier === 'EXECUTIVE') throw new OfficeDeskError('forbidden', 'The executive desk is reserved for the workspace owner.')
+    if (desk.autonomyTier === 'HUMAN_AUTHORITY') throw new OfficeDeskError('forbidden', 'The executive desk is reserved for the workspace owner.')
     departmentId = desk.departmentId
   }
 
@@ -370,18 +355,21 @@ export async function hireAgent(orgId: string, userId: string, input: HireAgentI
     .insert({
       org_id: orgId,
       name,
-      role,
+      role: roleTitle,
       department_id: departmentId,
       model,
       system_prompt: (input.systemPrompt || '').slice(0, 20000),
       tools_json: tools,
+      approval_required_tools: Array.isArray(input.approvalRequiredTools)
+        ? input.approvalRequiredTools.map(tool => String(tool).slice(0, 80)).filter(tool => tool.length > 0).slice(0, 30)
+        : [],
       created_by: userId,
       status: 'ACTIVE',
     })
     .select(AGENT_SELECT_FULL)
     .single()
   if (error || !data) throw new OfficeDeskError('conflict', 'Could not hire that AI Employee (is the name already taken?).')
-  const agent = mapAgent(data as Record<string, unknown>)
+  const agent = mapAIEmployee(data as Record<string, unknown>)
 
   if (input.deskCode) {
     const desks = await listDesks(orgId)
@@ -400,7 +388,7 @@ export async function offboardAgent(orgId: string, userId: string, agentId: stri
     .eq('org_id', orgId)
     .maybeSingle()
   if (!agentRow) throw new OfficeDeskError('not_found', 'That AI Employee does not exist in this office.')
-  const agent = mapAgent(agentRow as Record<string, unknown>)
+  const agent = mapAIEmployee(agentRow as Record<string, unknown>)
   if (agent.assignedDeskId) {
     await supabaseAdmin
       .from(TABLES.virtual_office_desks)
@@ -421,7 +409,7 @@ export async function offboardAgent(orgId: string, userId: string, agentId: stri
     .eq('org_id', orgId)
 }
 
-export async function updateAgent(orgId: string, userId: string, agentId: string, patch: { systemPrompt?: string; model?: string; tools?: Array<{ name: string; description: string }> }): Promise<OfficeAgent> {
+export async function updateAgent(orgId: string, userId: string, agentId: string, patch: { systemPrompt?: string; model?: string; tools?: Array<{ name: string; description: string }> }): Promise<AIEmployee> {
   const update: Record<string, unknown> = {}
   if (typeof patch.systemPrompt === 'string') update.system_prompt = patch.systemPrompt.slice(0, 20000)
   if (typeof patch.model === 'string' && patch.model.trim()) update.model = patch.model.trim().slice(0, 120)
@@ -441,7 +429,7 @@ export async function updateAgent(orgId: string, userId: string, agentId: string
     .single()
   if (error || !data) throw new OfficeDeskError('not_found', 'That AI Employee does not exist in this office.')
   void userId
-  return mapAgent(data as Record<string, unknown>)
+  return mapAIEmployee(data as Record<string, unknown>)
 }
 
 // ─── Departments (Manage departments) ────────────────────

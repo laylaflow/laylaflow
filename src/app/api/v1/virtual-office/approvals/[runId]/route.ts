@@ -1,5 +1,6 @@
 import { badRequest, createHandlers, forbidden, notFound, ok, serverError } from '@/lib/api-handler'
 import { decideApproval, OfficeRunError } from '@/services/virtual-office/office-runs'
+import { resumeOfficeGraphRun, runHasSteps } from '@/services/virtual-office/office-node-engine'
 
 const DECISIONS = new Set(['approve', 'edit_approve', 'reject'])
 
@@ -36,10 +37,12 @@ export const { POST } = createHandlers({
 
     const editedSummary = typeof body.editedSummary === 'string' ? body.editedSummary : undefined
     try {
-      const run = await decideApproval(ctx.orgId, ctx.userId, runId, {
-        decision: decision as 'approve' | 'edit_approve' | 'reject',
-        editedSummary,
-      })
+      const decisionTyped = decision as 'approve' | 'edit_approve' | 'reject'
+      // Graph runs (with a step trace) resume their node walk; fixed-pipeline
+      // runs dispatch directly from DESK-04.
+      const run = (await runHasSteps(ctx.orgId, runId))
+        ? await resumeOfficeGraphRun(ctx.orgId, ctx.userId, runId, decisionTyped, editedSummary)
+        : await decideApproval(ctx.orgId, ctx.userId, runId, { decision: decisionTyped, editedSummary })
       return ok({ run })
     } catch (error) {
       return decisionError(error)

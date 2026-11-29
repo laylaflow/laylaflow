@@ -12,13 +12,14 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { DeskInspectorDialog } from './desk-inspector'
 import { cn } from '@/lib/utils'
-import type { ApprovalDecision, OfficeAgent, OfficeDesk, OfficeRun } from '@/lib/office-types'
-import { Bot, Check, Crown, Lock, Loader2, Pencil, ShieldAlert, UserPlus, X } from 'lucide-react'
+import type { ApprovalDecision, AIEmployee, OfficeDesk, OfficeDeskEvent, OfficeRun, RunStepTrace } from '@/lib/office-types'
+import { Bot, Check, Crown, Info, Lock, Loader2, Pencil, ShieldAlert, UserPlus, X } from 'lucide-react'
 
 interface DeskTileProps {
   desk: OfficeDesk
-  agent: OfficeAgent | null
+  agent: AIEmployee | null
   ownerName?: string
   isExecutive: boolean
   pendingApprovals: OfficeRun[]
@@ -29,7 +30,15 @@ interface DeskTileProps {
   onUnseat: (deskId: string) => void
   onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
   deciding: string | null
+  /** Recent desk events for the inspector dialog (optional; empty until wired by the owner). */
+  activity?: OfficeDeskEvent[]
+  /** Caller-provided run step loader for the inspector (optional; absent = empty steps state). */
+  loadSteps?: (deskCode: string) => Promise<RunStepTrace[]>
 }
+
+// Fallbacks so the inspector opens even before the owner wires real data.
+const NO_DESK_EVENTS: OfficeDeskEvent[] = []
+const noopLoadSteps = async () => []
 
 const STATUS_RING: Record<OfficeDesk['status'], string> = {
   OPEN_SEAT: 'border-dashed border-slate-300',
@@ -64,9 +73,12 @@ export function DeskTile({
   onUnseat,
   onDecide,
   deciding,
+  activity,
+  loadSteps,
 }: DeskTileProps) {
   const [editDialogFor, setEditDialogFor] = useState<OfficeRun | null>(null)
   const [editedSummary, setEditedSummary] = useState('')
+  const [inspectorOpen, setInspectorOpen] = useState(false)
   const statusChip = STATUS_CHIP[desk.status]
   const isWorkingLike = desk.status === 'WORKING' || desk.status === 'WAITING_APPROVAL'
 
@@ -106,7 +118,7 @@ export function DeskTile({
               <ShieldAlert className="h-3 w-3 text-amber-500" />
             </span>
           )}
-          {desk.autonomyTier === 'EXECUTIVE' && (
+          {desk.autonomyTier === 'HUMAN_AUTHORITY' && (
             <span title="Human authority — the workspace owner">
               <Crown className="h-3 w-3 text-amber-300" />
             </span>
@@ -241,6 +253,42 @@ export function DeskTile({
           )}
         </div>
       )}
+
+      {/* Desk footer: open the inspector dialog */}
+      <div className="mt-0.5 flex shrink-0 items-center justify-end">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className={cn(
+            'h-5 gap-1 px-1.5 text-[9px] font-semibold',
+            isExecutive
+              ? 'border-white/25 bg-transparent text-slate-200 hover:bg-white/10 hover:text-white'
+              : 'border-slate-200 bg-white text-slate-600 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700',
+          )}
+          aria-label={`Inspect ${desk.deskCode}`}
+          title="Inspect — desk details, seated employee and run logs"
+          onClick={e => { e.stopPropagation(); setInspectorOpen(true) }}
+          onPointerDown={stopPointer}
+          onKeyDown={e => {
+            // Keep Enter/Space from also selecting the desk tile underneath.
+            if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+          }}
+        >
+          <Info className="h-2.5 w-2.5" />
+          Inspect
+        </Button>
+      </div>
+
+      {/* Desk inspector dialog (portaled; opened from the footer control) */}
+      <DeskInspectorDialog
+        desk={desk}
+        agent={agent}
+        activity={activity ?? NO_DESK_EVENTS}
+        loadSteps={loadSteps ?? noopLoadSteps}
+        open={inspectorOpen}
+        onOpenChange={setInspectorOpen}
+      />
 
       {/* Edit & approve dialog */}
       <Dialog open={Boolean(editDialogFor)} onOpenChange={open => { if (!open) setEditDialogFor(null) }}>

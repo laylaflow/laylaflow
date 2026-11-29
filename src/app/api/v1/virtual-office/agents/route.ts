@@ -26,18 +26,21 @@ export const { POST } = createHandlers({
       return badRequest('Invalid JSON body')
     }
     const name = typeof body.name === 'string' ? body.name : ''
-    const role = typeof body.role === 'string' ? body.role : ''
-    if (!name.trim() || !role.trim()) return badRequest('name and role are required')
+    const role = typeof body.roleTitle === 'string' ? body.roleTitle : typeof body.role === 'string' ? body.role : ''
+    if (!name.trim() || !role.trim()) return badRequest('name and roleTitle are required')
     const model = typeof body.model === 'string' ? body.model : undefined
     const systemPrompt = typeof body.systemPrompt === 'string' ? body.systemPrompt : undefined
     const deskCode = typeof body.deskCode === 'string' && body.deskCode.trim() ? body.deskCode.trim() : undefined
+    const approvalRequiredTools = Array.isArray(body.approvalRequiredTools)
+      ? body.approvalRequiredTools.map(t => String(t)).filter(Boolean)
+      : undefined
     const tools = Array.isArray(body.tools)
       ? body.tools
           .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === 'object')
           .map(t => ({ name: String(t.name ?? ''), description: String(t.description ?? '') }))
       : undefined
     try {
-      const agent = await hireAgent(ctx.orgId, ctx.userId, { name, role, model, systemPrompt, deskCode, tools })
+      const agent = await hireAgent(ctx.orgId, ctx.userId, { name, roleTitle: role, model, systemPrompt, deskCode, tools, approvalRequiredTools })
       return ok({ agent })
     } catch (error) {
       if (error instanceof OfficeDeskError) {

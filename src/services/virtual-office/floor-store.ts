@@ -13,7 +13,8 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import {
   classifyFloorLoadError,
-  type OfficeAgent,
+  type AIEmployee,
+  type DeskRoleSlot,
   type OfficeControls,
   type OfficeCounters,
   type OfficeDesk,
@@ -46,12 +47,12 @@ import {
 const DEPARTMENT_SELECT_FULL = 'id,org_id,key,name,color,position'
 const ROOM_SELECT_FULL = 'id,org_id,key,name,department_id,pos_x,pos_y,width,height,doorways,position'
 const DESK_SELECT_FULL =
-  'id,org_id,desk_code,role_title,department_id,room_id,pos_x,pos_y,autonomy_tier,assigned_agent_id,assigned_human_id,status'
+  'id,org_id,desk_code,role_slot,role_title,department_id,room_id,pos_x,pos_y,autonomy_tier,assigned_agent_id,assigned_human_id,status'
 // assigned_human_id arrived with 0184 too; the base list is the reduced
 // projection used when the database answers 42703 (a column it does not know).
 const DESK_SELECT_BASE =
   'id,org_id,desk_code,role_title,department_id,room_id,pos_x,pos_y,autonomy_tier,assigned_agent_id,status'
-const AGENT_SELECT_FULL = 'id,org_id,name,role,department_id,model,system_prompt,tools_json,assigned_desk_id,status,created_at'
+const AGENT_SELECT_FULL = 'id,org_id,name,role,department_id,model,system_prompt,tools_json,approval_required_tools,assigned_desk_id,status,created_at'
 const STATION_SELECT_FULL = 'id,org_id,key,name,pos_x,pos_y,last_queried_at'
 const RUN_SELECT_FULL = 'id,org_id,workflow_id,workflow_name,trigger_kind,subject,status,current_stage,draft_summary,error,started_at,finished_at'
 const EVENT_SELECT_FULL = 'id,org_id,run_id,desk_id,desk_code,event,message,payload,tool_calls,actor,created_at'
@@ -101,15 +102,17 @@ function mapRoom(row: Row): OfficeRoom {
 }
 
 function mapDesk(row: Row): OfficeDesk {
+  const roleSlots: readonly DeskRoleSlot[] = ['FRONT_DESK_TRIAGE', 'RESEARCH_OPS', 'CONTENT_DRAFT', 'EXECUTION_DISPATCH', 'EXECUTIVE_APPROVAL']
   return {
     id: String(row.id),
     deskCode: String(row.desk_code),
+    roleSlot: roleSlots.includes(row.role_slot as DeskRoleSlot) ? (row.role_slot as DeskRoleSlot) : 'RESEARCH_OPS',
     roleTitle: String(row.role_title),
     departmentId: String(row.department_id),
     roomId: String(row.room_id),
     posX: Number(row.pos_x ?? 0),
     posY: Number(row.pos_y ?? 0),
-    autonomyTier: (['AUTO', 'SUPERVISED', 'EXECUTIVE'] as const).includes(row.autonomy_tier as 'AUTO')
+    autonomyTier: (['AUTO', 'SUPERVISED', 'HUMAN_AUTHORITY'] as const).includes(row.autonomy_tier as 'AUTO')
       ? (row.autonomy_tier as OfficeAutonomyTier)
       : 'AUTO',
     assignedAgentId: row.assigned_agent_id ? String(row.assigned_agent_id) : null,
@@ -120,20 +123,29 @@ function mapDesk(row: Row): OfficeDesk {
   }
 }
 
-function mapAgent(row: Row): OfficeAgent {
-  let tools: OfficeAgent['tools'] = []
+function mapAIEmployee(row: Row): AIEmployee {
+  let tools: AIEmployee['tools'] = []
   if (Array.isArray(row.tools_json)) {
     tools = row.tools_json
       .filter((t): t is Row => Boolean(t) && typeof t === 'object')
       .map(t => ({ name: String(t.name ?? 'tool'), description: String(t.description ?? '') }))
   }
+  const allowedTools = tools.map(tool => tool.name)
+  let approvalRequiredTools: string[] = []
+  if (Array.isArray(row.approval_required_tools)) {
+    approvalRequiredTools = row.approval_required_tools
+      .map(tool => String(tool))
+      .filter(tool => tool.length > 0 && allowedTools.includes(tool))
+  }
   return {
     id: String(row.id),
     name: String(row.name),
-    role: String(row.role),
+    roleTitle: String(row.role),
     departmentId: row.department_id ? String(row.department_id) : null,
     model: String(row.model || 'glm-4.6'),
     systemPrompt: String(row.system_prompt || ''),
+    allowedTools,
+    approvalRequiredTools,
     tools,
     assignedDeskId: row.assigned_desk_id ? String(row.assigned_desk_id) : null,
     status: row.status === 'OFFBOARDED' ? 'OFFBOARDED' : 'ACTIVE',
@@ -255,10 +267,11 @@ export async function ensureOfficeFloor(orgId: string, userId: string): Promise<
     const { data: insertedDesks, error: insertError } = await supabaseAdmin
       .from(TABLES.virtual_office_desks)
       .insert(missingDesks.map(seed => {
-        const isExecutive = seed.autonomyTier === 'EXECUTIVE'
+        const isExecutive = seed.autonomyTier === 'HUMAN_AUTHORITY'
         return {
           org_id: orgId,
           desk_code: seed.deskCode,
+          role_slot: seed.roleSlot,
           role_title: seed.roleTitle,
           department_id: String(departmentByKey.get(seed.departmentKey)?.id),
           room_id: String(roomByKey.get(seed.roomKey)?.id),
@@ -430,7 +443,7 @@ async function buildSnapshotBody(orgId: string, floor: FloorReadResult, options:
     countRuns(orgId, { since }),
   ])
 
-  const agents = (agentsResult.data as Row[] | null || []).map(mapAgent)
+  const agents = (agentsResult.data as Row[] | null || []).map(mapAIEmployee)
   const runs = (runsResult.data as Row[] | null || []).map(mapRun)
   const events = (eventsResult.data as Row[] | null || []).map(mapEvent)
   const stateRow = (stateResult.data as Row | null) || {}
@@ -500,7 +513,7 @@ function pipelineStageForDeskCode(deskCode: string): OfficeRunStage {
 
 export {
   mapDesk,
-  mapAgent,
+  mapAIEmployee,
   mapRun,
   mapEvent,
   mapDepartment,

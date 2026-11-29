@@ -94,7 +94,7 @@ describe('virtual office snapshot — the pre-built floor', () => {
     expect(byCode.get('DESK-04')!.roleTitle).toBe('Execution & Dispatch')
     expect(byCode.get('DESK-04')!.autonomyTier).toBe('SUPERVISED')
     expect(byCode.get('DESK-05')!.roleTitle).toBe('Executive / Owner Desk')
-    expect(byCode.get('DESK-05')!.autonomyTier).toBe('EXECUTIVE')
+    expect(byCode.get('DESK-05')!.autonomyTier).toBe('HUMAN_AUTHORITY')
 
     // Desks exist BEFORE any agent: all AI seats open, the executive desk
     // pre-seated with the workspace owner.
