@@ -176,7 +176,7 @@ export function assertDesksSeated(
 
 export async function createOfficeRun(
   orgId: string,
-  userId: string,
+  userId: string | null,
   input: StartOfficeRunInput,
   subject: string,
 ): Promise<OfficeRun> {
@@ -281,7 +281,7 @@ export interface StartOfficeRunInput {
   triggerKind?: 'webhook' | 'schedule' | 'event' | 'manual_test'
 }
 
-export async function startOfficeRun(orgId: string, userId: string, input: StartOfficeRunInput): Promise<OfficeRun> {
+export async function startOfficeRun(orgId: string, userId: string | null, input: StartOfficeRunInput): Promise<OfficeRun> {
   const subject = input.subject.trim().slice(0, 500) || 'Intake request'
 
   // 1. Office controls: paused office refuses runs; per-workflow cap applies.
@@ -306,7 +306,7 @@ export async function startOfficeRun(orgId: string, userId: string, input: Start
     event: 'run_started',
     message: `${run.triggerKind === 'manual_test' ? 'Test run' : 'Run'} started: “${subject}”. Packet entered the Central Operations Hallway.`,
     payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName },
-    actor: userId,
+    actor: userId ?? 'webhook',
   })
 
   const desk01 = byCode.get('DESK-01')!
