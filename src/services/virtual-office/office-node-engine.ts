@@ -976,14 +976,27 @@ export function chooseEdges(
   return { edges: chosen }
 }
 
-/** Load the seated agents of a floor into a map (for agent-node narratives). */
+/** Active AI employees of a floor, keyed by agent id (a desk points at its agent via assignedAgentId). */
 async function loadSeatedAgents(orgId: string): Promise<Map<string, AIEmployee>> {
   const { data } = await supabaseAdmin
     .from(TABLES.virtual_office_agents)
     .select(AGENT_SELECT_FULL)
     .eq('org_id', orgId)
     .eq('status', 'ACTIVE')
-  return new Map(((data as Row[] | null) || []).map(row => [String(row.assigned_desk_id || ''), mapAIEmployee(row as Row)]))
+  return new Map(((data as Row[] | null) || []).map(row => [String(row.id || ''), mapAIEmployee(row as Row)]))
+}
+
+/**
+ * What the trigger hands to the steps. A test run with no data of its own uses
+ * the webhook trigger's sample payload, so "Run test" behaves like a real lead.
+ */
+function runTriggerData(input: StartOfficeRunInput, trigger: OfficeWorkflowNode): Record<string, unknown> {
+  if (input.payload) return input.payload
+  if (input.triggerKind === undefined || input.triggerKind === 'manual_test') {
+    const sample = (trigger.config as Partial<TriggerWebhookConfig>).samplePayload
+    if (sample && typeof sample === 'object') return sample as Record<string, unknown>
+  }
+  return {}
 }
 
 /** Execute a run by walking the org's Office Node Studio graph. */
@@ -1025,7 +1038,7 @@ export async function executeOfficeGraphRun(orgId: string, userId: string | null
     actor: userId ?? (input.triggerKind === 'schedule' ? 'schedule' : 'webhook'),
   })
 
-  const outcome = await walkGraph(orgId, run.id, userId ?? 'webhook', trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: input.payload ?? {}, steps: {} })
+  const outcome = await walkGraph(orgId, run.id, userId ?? 'webhook', trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: runTriggerData(input, trigger), steps: {} })
   if (outcome === 'done') {
     const fresh = await loadOfficeRunById(orgId, run.id)
     // If the walk ended without a dispatch/completion action, close the run out.
@@ -1070,7 +1083,7 @@ export async function resumeOfficeGraphRun(
   }
 
   if (decision === 'reject') {
-    await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { decision: 'reject', dispatched: false } })
+    await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision: 'reject', dispatched: false } })
     await rejectOfficeRun(orgId, runId, desk04, desk05, userId)
     return { ...run, status: 'rejected', currentStage: 'done', finishedAt: new Date().toISOString() }
   }
@@ -1080,7 +1093,7 @@ export async function resumeOfficeGraphRun(
     ? editedSummary.trim().slice(0, 8000)
     : run.draftSummary
 
-  await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { decision, edited, draftSummary } })
+  await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision, edited, draftSummary } })
   await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited }, actor: userId })
   await setRunStatus(orgId, runId, { status: 'running', draft_summary: draftSummary })
 

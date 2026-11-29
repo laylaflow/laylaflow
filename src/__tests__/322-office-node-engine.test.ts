@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NextRequest } from 'next/server'
@@ -15,6 +15,12 @@ import * as CONNECTION_DETAIL_ROUTE from '@/app/api/v1/virtual-office/connection
 import * as STEPS_ROUTE from '@/app/api/v1/virtual-office/steps/route'
 import * as INTAKE_ROUTE from '@/app/api/v1/virtual-office/webhooks/intake/route'
 import { OFFICE_SAMPLE_WEBHOOK_PAYLOAD } from '@/lib/office-types'
+
+// Desk agents call a real model in production. These tests walk the graph, so
+// the model call is replaced with a fixed answer (no network, key or budget).
+mock.module('@/services/virtual-office/desk-agent-runner', () => ({
+  runDeskAgentOnModel: async () => ({ ok: true, response: 'Test desk answer.', model: 'test-model', provider: 'test', tokens: 12, usage: {} }),
+}))
 
 // The node engine: the Office Node Studio graph (typed nodes + directed
 // connections persisted in 0186 tables), graph runs that walk the nodes and
