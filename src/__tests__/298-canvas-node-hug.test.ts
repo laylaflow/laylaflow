@@ -38,7 +38,7 @@ describe('step cards are compact pills that hug their content', () => {
   })
 
   it('the name stays readable: white, semibold, on the coloured pill', () => {
-    expect(card).toContain('text-xs font-semibold')
+    expect(card).toContain('text-[10.5px] font-semibold')
     expect(card).toContain('text-white')
   })
 })
