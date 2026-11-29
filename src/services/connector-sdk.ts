@@ -1,6 +1,8 @@
 import type { IntegrationCategory } from '@/lib/types'
 import { listConnectors as listRuntimeConnectors, listOperations as listRuntimeOperations } from './connectors/registry'
 import { getOAuthProvider } from './connectors/oauth-providers'
+import { appLogoFor } from '@/lib/app-logos'
+import { APP_LOGO_FILES } from '@/lib/app-logo-files'
 
 interface InputField {
   name: string
@@ -2399,6 +2401,12 @@ function isOperationRuntimeAvailable(integrationKey: string, operationKey: strin
     || INLINE_OPERATIONS[integrationKey]?.has(operationKey) === true
 }
 
+function manifestLogo(manifest: IntegrationManifest): string {
+  const own = manifest.logoUrl?.match(/^\/integrations\/([^/]+)\.svg$/)?.[1]
+  if (own && APP_LOGO_FILES.includes(own)) return manifest.logoUrl
+  return appLogoFor(manifest.key) ?? manifest.logoUrl ?? ''
+}
+
 function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationManifest {
   const oauthProvider = getOAuthProvider(manifest.key)
   const oauthManaged = Boolean(oauthProvider)
@@ -2409,6 +2417,8 @@ function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationMani
   if (authTypes.length === 0) authTypes.push('bearer_token')
   return {
     ...manifest,
+    // An app with no logo of its own (or one pointing at a missing file) gets the logo that matches its key, when there is one.
+    logoUrl: manifestLogo(manifest),
     authTypes,
     oauthManaged,
     oauthConfigured,

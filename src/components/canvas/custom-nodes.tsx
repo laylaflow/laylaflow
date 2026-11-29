@@ -43,6 +43,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
+import { stepLogo } from '@/lib/app-logos'
 import { AiCostBadge } from './ai-cost-badge'
 import { ExecutionStatusBadge, spineAccentColor, useNodeExecutionStatus } from './execution-status-badge'
 
@@ -379,6 +380,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const label = (data.label as string) || config?.label || 'Unknown Node'
   const preview = getNodePreview(type, data as CustomNodeData)
   const iconName = getNodeIconName(type, config?.icon)
+  const logo = stepLogo(type, data as Record<string, unknown>)
 
   const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
   // "Calm canvas, loud state": the left spine shows the step-type color while nothing runs, and
@@ -445,9 +447,12 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         <div className="flex items-center gap-1.5 mb-0.5">
           <div
             className="flex items-center justify-center w-5 h-5 rounded-md shrink-0"
-            style={disabled ? { backgroundColor: '#94a3b8' } : { backgroundImage: `linear-gradient(135deg, ${color}, ${color}B3)` }}
+            style={disabled ? { backgroundColor: '#94a3b8' } : logo ? { backgroundColor: '#ffffff', boxShadow: `inset 0 0 0 1px ${color}59` } : { backgroundImage: `linear-gradient(135deg, ${color}, ${color}B3)` }}
           >
-            <NodeIcon name={iconName} className="w-3 h-3 text-white" style={{ color: '#ffffff' }} />
+            {logo
+              // An app step shows the app's own logo on a white tile, so it reads at a glance which app it uses.
+              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className={cn('w-3.5 h-3.5 object-contain', disabled && 'grayscale opacity-60')} />
+              : <NodeIcon name={iconName} className="w-3 h-3 text-white" style={{ color: '#ffffff' }} />}
           </div>
           <span title={label} className={cn('text-xs font-semibold text-slate-800 leading-tight line-clamp-2 break-words min-w-0 flex-1', disabled && 'line-through')}>
             {label}

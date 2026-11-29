@@ -238,7 +238,7 @@ describe('Facebook Pages marketplace branding', () => {
     expect(sdk).toContain("logoUrl: '/integrations/facebook-pages.svg'")
     expect(hub).toContain('app.logoUrl ? <img')
     expect(hub).toContain("app.key === 'facebook_pages' ? '/integrations/facebook-pages.svg'")
-    expect(logo).toContain('#1877F2')
+    expect(logo.toUpperCase()).toContain('#1877F2')
     const panel = src('src/components/canvas/property-panel.tsx')
     expect(panel).toContain("'facebook_pages'")
     expect(panel).toContain("'publish_reel'")
