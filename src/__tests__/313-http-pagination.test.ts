@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, it } from 'bun:test'
 import { extractPageItems, getByPath, parseLinkNext, planNextPage, readPaginationConfig, validatePaginationConfig } from '@/lib/http-request-options'
 
 describe('pagination settings', () => {
@@ -66,18 +66,21 @@ describe('planning the next page', () => {
 
 const calls: string[] = []
 let responder: (url: string) => { status?: number; body: unknown; headers?: Record<string, string> } = () => ({ body: [] })
-mock.module('@/lib/safe-fetch', () => ({
-  safeFetch: async (url: string) => {
-    calls.push(url)
-    const r = responder(url)
-    return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { 'content-type': 'application/json', ...(r.headers ?? {}) } })
-  },
-}))
+// The page requests go through the real safeFetch. The address is an IP literal, so no name lookup happens and the only thing replaced is
+// fetch itself, which is put back when this file ends so no other test file sees it.
+const realFetch = globalThis.fetch
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input)
+  calls.push(url)
+  const r = responder(url)
+  return new Response(JSON.stringify(r.body), { status: r.status ?? 200, headers: { 'content-type': 'application/json', ...(r.headers ?? {}) } })
+}) as typeof fetch
+afterAll(() => { globalThis.fetch = realFetch })
 
 async function run(data: Record<string, unknown>) {
   const { httpRequestExecutor } = await import('@/services/node-executors/http')
   return httpRequestExecutor.execute({
-    node: { id: 'http', type: 'http_request', position: { x: 0, y: 0 }, data: { url: 'https://api.example.com/items', method: 'GET', ...data } },
+    node: { id: 'http', type: 'http_request', position: { x: 0, y: 0 }, data: { url: 'https://93.184.216.34/items', method: 'GET', ...data } },
     context: {}, executionId: 'exec-1', projectId: 'p', orgId: 'o', signal: new AbortController().signal,
   } as never) as Promise<{ output: Record<string, unknown>; error?: { code: string } }>
 }
@@ -106,7 +109,7 @@ describe('paged HTTP requests', () => {
     expect(calls).toHaveLength(3)
   })
   it('stops when a server keeps pointing at the same address', async () => {
-    responder = () => ({ body: { items: [1], next: 'https://api.example.com/items' } })
+    responder = () => ({ body: { items: [1], next: 'https://93.184.216.34/items' } })
     const r = await run({ pagination: { mode: 'next_url', itemsPath: 'items', nextPath: 'next' } })
     expect(r.output.pages).toBe(1)
   })

@@ -55,7 +55,7 @@ describe('disabled steps', () => {
 
   it('the engine bypasses disabled steps before folding sub-nodes and validating', () => {
     const engine = readFileSync('src/services/execution-engine.ts', 'utf8')
-    expect(engine).toContain('applyDefaultModelTier(foldAttachments(bypassDisabledSteps(storedDefinition)))')
+    expect(engine).toContain('applyDefaultModelTier(foldAttachments(stripStepNotes(bypassDisabledSteps(storedDefinition))))')
   })
 
   it('the canvas shows disabled steps and offers Disable/Enable only where it is allowed', () => {

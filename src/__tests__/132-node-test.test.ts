@@ -67,9 +67,9 @@ describe('running a node the way the route does', () => {
   it('evaluates against pinned upstream output and trigger data', async () => {
     let context: Record<string, unknown> = { triggerData: { name: 'Ada' } }
     context = mergeWorkflowNodeOutput(context, 'src', { items: [1, 2, 3] })
-    const node = n('f', 'formula', { expression: '$["src"].items.length', note: 'Hi {{ trigger.name }}', pinned: { result: '{{ trigger.name }}' } })
+    const node = n('f', 'formula', { expression: '$["src"].items.length', text: 'Hi {{ trigger.name }}', pinned: { result: '{{ trigger.name }}' } })
     const resolved = { ...node, data: resolveWorkflowTemplates(withoutPinned(node.data), context) }
-    expect(resolved.data.note).toBe('Hi Ada')
+    expect(resolved.data.text).toBe('Hi Ada')
     expect('pinned' in resolved.data).toBe(false)
     const result = await executeNode(resolved, context, undefined, 5000)
     expect(result.error).toBeUndefined()
