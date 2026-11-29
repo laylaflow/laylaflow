@@ -133,7 +133,7 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
   // though orgId is server-controlled).
   const { data: depth1Data, error: depth1Error } = await supabaseAdmin
     .from(TABLES.agent_delegation_runs)
-    .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at, office_role_id')
+    .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at')
     .eq('org_id', orgId)
     .eq('parent_run_id', rootRunId)
   if (depth1Error) {
@@ -146,7 +146,7 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
   if (depth1ChildIds.length > 0) {
     const { data: depth2Data, error: depth2Error } = await supabaseAdmin
       .from(TABLES.agent_delegation_runs)
-      .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at, office_role_id')
+      .select('child_run_id, parent_run_id, depth, status, tool_calls, total_tokens, started_at, finished_at')
       .eq('org_id', orgId)
       .in('parent_run_id', depth1ChildIds)
     if (!depth2Error && depth2Data) {
@@ -195,7 +195,6 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
     officeRoleId: null,
     officeRoleName: null,
   }
-  const officeRoleNameById = new Map<string, string>()
   const children: AgentTreeNode[] = []
   for (const row of deduped) {
     const childRunId = String(row.child_run_id)
@@ -213,8 +212,8 @@ export async function getAgentTree(rootRunId: string, orgId: string): Promise<Ag
       startedAt: String(row.started_at),
       finishedAt: row.finished_at ? String(row.finished_at) : null,
       childRunIds: [],
-      officeRoleId: row.office_role_id ? String(row.office_role_id) : null,
-      officeRoleName: row.office_role_id ? officeRoleNameById.get(String(row.office_role_id)) || null : null,
+      officeRoleId: null,
+      officeRoleName: null,
     }
     children.push(node)
   }

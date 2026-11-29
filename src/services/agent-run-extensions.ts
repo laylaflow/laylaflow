@@ -149,7 +149,7 @@ export function buildRunDelegationTool(input: {
       ])
       const { error } = await supabaseAdmin.from(TABLES.agent_delegation_runs).insert({
         child_run_id: record.childRunId, org_id: orgId, parent_run_id: record.parentRunId, depth: record.depth,
-        tool_names: record.toolNames.slice(0, 20), ...(record.specialistRoleId ? { office_role_id: record.specialistRoleId } : {}), status: 'running',
+        tool_names: record.toolNames.slice(0, 20), status: 'running',
       })
       if (error) {
         logger.error({ orgId, runId, childRunId: record.childRunId, error }, 'Delegation provenance could not be recorded')
