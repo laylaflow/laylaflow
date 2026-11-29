@@ -197,7 +197,7 @@ function PickerBody({ connected, onPick, onClose }: {
       : searching ? 'Search results' : sections.find(item => item.id === section)?.label ?? 'All apps'
 
   return (
-    <DialogContent className="flex h-[min(78vh,650px)] w-[min(94vw,1040px)] max-w-[1040px] sm:max-w-[1040px] flex-col gap-0 overflow-hidden p-0 sm:flex-row" data-testid="node-picker">
+    <DialogContent className="flex h-[min(78vh,650px)] w-[min(94vw,880px)] max-w-[880px] flex-col gap-0 overflow-hidden p-0 sm:flex-row" data-testid="node-picker">
       <DialogHeader className="sr-only">
         <DialogTitle>Add a workflow step</DialogTitle>
         <DialogDescription>Browse apps, social media integrations, lead generation tools and built-in workflow steps.</DialogDescription>
