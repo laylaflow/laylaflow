@@ -20,6 +20,8 @@ import { OfficeFloorPlan } from './office-floor-plan'
 import { VirtualOffice3D } from './virtual-office-3d'
 import { OfficeKpiStrip } from './office-kpi-strip'
 import { OfficeControlsPanel } from './office-controls-panel'
+import { OfficeSetupCard } from './office-setup-card'
+import { OfficeStandupCard } from './office-standup-card'
 import { liveActivity, type FlowNumbers, type LiveRun } from '@/lib/office-floor-plan'
 import { OfficeWorkflowStudio, type OfficeWorkflowSummary } from './office-workflow-studio'
 import { OfficeDualViewArea } from './office-dual-view'
@@ -356,7 +358,9 @@ export default function VirtualOfficePage() {
 
         <ApprovalDeskBanner refreshToken={approvalsRefresh} />
         <OfficeKpiStrip activeAgents={agentDesks.filter(desk => desk.status === 'active').length} onStats={setFlowNumbers} onRuns={setLiveRuns} />
+        <OfficeSetupCard canManage={canManageOffice} workflowCount={officeWorkflows.length} deskCount={desks.length} onOpenStudio={() => setActiveArea('studio')} onOpenEmployees={() => setActiveArea('employees')} />
         <OfficeControlsPanel canManage={canManageOffice} />
+        <OfficeStandupCard canManage={canManageOffice} />
         <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Filter by department">
           <button type="button" onClick={() => setDepartmentFilterId(null)} aria-pressed={departmentFilterId === null} className={departmentFilterId === null ? 'rounded-full bg-violet-500 px-3 py-1 text-[10px] font-medium text-white' : 'rounded-full border border-white/10 px-3 py-1 text-[10px] text-slate-400'}>All departments</button>
           {officeDepartments.filter(department => department.status === 'active').map(department => <button key={department.id} type="button" onClick={() => setDepartmentFilterId(department.id)} aria-pressed={departmentFilterId === department.id} className={departmentFilterId === department.id ? 'rounded-full px-3 py-1 text-[10px] font-medium text-slate-950' : 'rounded-full border border-white/10 px-3 py-1 text-[10px] text-slate-300'} style={departmentFilterId === department.id ? { background: department.color } : undefined}>{department.name}</button>)}
