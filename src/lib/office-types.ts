@@ -205,7 +205,7 @@ export interface OfficeSnapshot {
 
 // ─── Node engine (Office Node Studio graph) ─────────────
 
-export type WorkflowNodeType = 'trigger_webhook' | 'agent' | 'http' | 'action'
+export type WorkflowNodeType = 'trigger_webhook' | 'trigger_schedule' | 'agent' | 'http' | 'action'
 
 export type ActionKind = 'human_approval' | 'send_message' | 'update_record' | 'transform_data' | 'app_action'
 
@@ -226,6 +226,13 @@ export interface TriggerWebhookConfig {
   method: 'POST'
   secretHeader?: string
   samplePayload: Record<string, unknown>
+}
+
+export interface TriggerScheduleConfig {
+  /** 5-field cron expression, e.g. "0 9 * * 1-5". */
+  cron: string
+  /** IANA time zone the cron is read in, e.g. "Africa/Lagos". */
+  timezone: string
 }
 
 export interface HttpNodeConfig {
@@ -256,7 +263,7 @@ export interface ActionNodeConfig {
   app?: AppActionConfig
 }
 
-export type OfficeWorkflowNodeConfig = TriggerWebhookConfig | HttpNodeConfig | AgentNodeConfig | ActionNodeConfig
+export type OfficeWorkflowNodeConfig = TriggerWebhookConfig | TriggerScheduleConfig | HttpNodeConfig | AgentNodeConfig | ActionNodeConfig
 
 export interface OfficeWorkflowNode {
   id: string

@@ -23,11 +23,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type {
   AIEmployee, ActionNodeConfig, AgentNodeConfig, AppActionConfig, HttpNodeConfig, OfficeDesk, OfficeNodeConnection,
-  OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, WorkflowNodeType,
+  OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, TriggerScheduleConfig, WorkflowNodeType,
 } from '@/lib/office-types'
 import { AppStepFields, EMPTY_APP } from './app-step-fields'
+import { validateCron } from '@/services/cron'
 import { OFFICE_PIPELINE } from '@/lib/office-types'
-import { AlertTriangle, ArrowRight, Bot, Check, Cog, Crown, Globe, Loader2, Play, Plus, Send, ShieldAlert, Trash2, Webhook, Wrench, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bot, Check, Clock, Cog, Crown, Globe, Loader2, Play, Plus, Send, ShieldAlert, Trash2, Webhook, Wrench, X } from 'lucide-react'
 
 interface OfficeNodeStudioProps {
   desksByCode: Map<string, OfficeDesk>
@@ -234,6 +235,7 @@ export function OfficeNodeStudio({
 
 const NODE_TYPE_META: Record<WorkflowNodeType, { label: string; icon: React.ElementType; className: string }> = {
   trigger_webhook: { label: 'Trigger Webhook', icon: Webhook, className: 'bg-teal-100 text-teal-700' },
+  trigger_schedule: { label: 'Trigger Schedule', icon: Clock, className: 'bg-amber-100 text-amber-700' },
   agent: { label: 'Agent', icon: Bot, className: 'bg-violet-100 text-violet-700' },
   http: { label: 'HTTP', icon: Globe, className: 'bg-sky-100 text-sky-700' },
   action: { label: 'Action', icon: Wrench, className: 'bg-emerald-100 text-emerald-700' },
@@ -242,6 +244,7 @@ const NODE_TYPE_META: Record<WorkflowNodeType, { label: string; icon: React.Elem
 function nodeConfigSummary(node: OfficeWorkflowNode): string {
   const config = node.config as unknown as Record<string, unknown>
   if (node.type === 'trigger_webhook') return `POST ${String(config.endpointPath || '/api/webhooks/office/intake')}`
+  if (node.type === 'trigger_schedule') return `cron ${String(config.cron || '?')} · ${String(config.timezone || 'UTC')}`
   if (node.type === 'agent') return `${String(config.deskId || '?')} · ${(config as unknown as AgentNodeConfig).useSharedMemory ? 'shared memory' : 'own memory'} · ${String(config.maxTurns ?? 3)} turns`
   if (node.type === 'http') {
     const url = String(config.url || '')
@@ -465,6 +468,7 @@ function NodeGraphEditor({
               <Select value={addType} onValueChange={value => setAddType(value as WorkflowNodeType)}>
                 <SelectTrigger className="h-8 w-[170px]" aria-label="New node type"><SelectValue /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="trigger_schedule">Schedule trigger</SelectItem>
                   <SelectItem value="agent">Agent (desk)</SelectItem>
                   <SelectItem value="http">HTTP request</SelectItem>
                   <SelectItem value="action">Action</SelectItem>
@@ -495,6 +499,8 @@ function NodeGraphEditor({
                 deskCode: addType === 'agent' ? addDeskCode : undefined,
                 config: addType === 'agent'
                   ? { deskId: addDeskCode, agentId: null, useSharedMemory: true, maxTurns: 3 }
+                  : addType === 'trigger_schedule'
+                    ? { cron: '0 9 * * 1-5', timezone: 'Africa/Lagos' }
                   : addType === 'http'
                     ? { method: 'POST', url: '', headers: {}, timeoutMs: 10000, maxRetries: 2 }
                     : { actionKind: 'update_record', targetDeskId: 'DESK-04', payloadMapping: {} },
@@ -547,6 +553,8 @@ function NodeConfigDialog({
   const [maxRetries, setMaxRetries] = useState('2')
   const [endpointPath, setEndpointPath] = useState('/api/webhooks/office/intake')
   const [secretHeader, setSecretHeader] = useState('')
+  const [cron, setCron] = useState('0 9 * * 1-5')
+  const [timezone, setTimezone] = useState('UTC')
   const [actionKind, setActionKind] = useState<ActionNodeConfig['actionKind']>('send_message')
   const [targetDeskId, setTargetDeskId] = useState('DESK-04')
   const [payloadMapping, setPayloadMapping] = useState('{}')
@@ -570,6 +578,9 @@ function NodeConfigDialog({
       setHeaders(JSON.stringify(config.headers ?? {}, null, 0))
       setTimeoutMs(String(config.timeoutMs ?? 10000))
       setMaxRetries(String(config.maxRetries ?? 2))
+    } else if (node.type === 'trigger_schedule') {
+      setCron(String(config.cron || '0 9 * * 1-5'))
+      setTimezone(String(config.timezone || 'UTC'))
     } else if (node.type === 'trigger_webhook') {
       setEndpointPath(String(config.endpointPath || '/api/webhooks/office/intake'))
       setSecretHeader(String(config.secretHeader || ''))
@@ -613,6 +624,10 @@ function NodeConfigDialog({
         timeoutMs: Number.isFinite(timeout) ? Math.min(Math.max(timeout, 1000), 60000) : 10000,
         maxRetries: Number.isFinite(retries) ? Math.min(Math.max(retries, 0), 5) : 2,
       } satisfies HttpNodeConfig
+    } else if (node.type === 'trigger_schedule') {
+      if (!validateCron(cron.trim())) { setSaving(false); setError('Enter a valid 5-field cron expression, e.g. 0 9 * * 1-5 (minute hour day month weekday).'); return }
+      try { new Intl.DateTimeFormat('en-US', { timeZone: timezone.trim() || 'UTC' }) } catch { setSaving(false); setError('That time zone is not recognised. Use a name like Africa/Lagos or UTC.'); return }
+      config = { cron: cron.trim().replace(/\s+/g, ' '), timezone: timezone.trim() || 'UTC' } satisfies TriggerScheduleConfig
     } else if (node.type === 'trigger_webhook') {
       config = { endpointPath: endpointPath.trim() || '/api/webhooks/office/intake', method: 'POST', secretHeader: secretHeader.trim() || undefined, samplePayload: (node.config as TriggerWebhookConfig).samplePayload } satisfies TriggerWebhookConfig
     } else {
@@ -688,6 +703,19 @@ function NodeConfigDialog({
                   <Label htmlFor="node-retries">Max retries</Label>
                     <Input id="node-retries" type="number" min={0} max={5} value={maxRetries} onChange={e => setMaxRetries(e.target.value)} />
                 </div>
+              </div>
+            </>
+          )}
+          {node.type === 'trigger_schedule' && (
+            <>
+              <div className="grid gap-1">
+                <Label htmlFor="node-cron">Cron schedule</Label>
+                <Input id="node-cron" value={cron} onChange={e => setCron(e.target.value)} className="font-mono text-xs" />
+                <p className="text-[11px] text-slate-400">minute hour day month weekday. "0 9 * * 1-5" runs at 09:00 Monday to Friday. A missed time is not replayed; the next one runs.</p>
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="node-tz">Time zone</Label>
+                <Input id="node-tz" value={timezone} onChange={e => setTimezone(e.target.value)} placeholder="Africa/Lagos" className="font-mono text-xs" />
               </div>
             </>
           )}

@@ -1,3 +1,4 @@
+import { runDueOfficeSchedules } from '@/services/virtual-office/office-schedules'
 import { checkPlanLimit } from '@/lib/plan-limits'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
@@ -849,9 +850,10 @@ export async function startExecutionWorker(): Promise<void> {
     await recoverPendingExecutions()
     await resumeDueDelayWaits()
     await runDueSchedules()
+    await runDueOfficeSchedules()
     await runDueEventTriggers()
     void runAiBudgetReconciliationSweep()
-    scheduleTimer = setInterval(() => { void runDueSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
+    scheduleTimer = setInterval(() => { void runDueSchedules(); void runDueOfficeSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
     pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
     waitResumeTimer = setInterval(() => { void resumeDueDelayWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
     eventTriggerTimer = setInterval(() => { void runDueEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)

@@ -44,10 +44,17 @@ export const { POST } = createHandlers({
       : 'manual_test'
     const workflowId = typeof body.workflowId === 'string' && body.workflowId.trim() ? body.workflowId.trim() : null
     const workflowName = typeof body.workflowName === 'string' ? body.workflowName : undefined
+    // Optional test data the steps read as $.trigger.field, and which trigger to start from.
+    const rawPayload = body.payload
+    if (rawPayload !== undefined && (typeof rawPayload !== 'object' || rawPayload === null || Array.isArray(rawPayload))) {
+      return badRequest('payload must be a JSON object')
+    }
+    if (rawPayload && JSON.stringify(rawPayload).length > 100_000) return badRequest('payload is too large (100 KB max)')
+    const triggerNodeId = typeof body.triggerNodeId === 'string' && body.triggerNodeId.trim() ? body.triggerNodeId.trim().slice(0, 80) : undefined
     try {
       // executeOfficeGraphRun falls back to the fixed pipeline internally
       // when the org has no usable graph.
-      const run = await executeOfficeGraphRun(ctx.orgId, ctx.userId, { subject, triggerKind, workflowId, workflowName })
+      const run = await executeOfficeGraphRun(ctx.orgId, ctx.userId, { subject, triggerKind, workflowId, workflowName, payload: rawPayload as Record<string, unknown> | undefined, triggerNodeId })
       return ok({ run })
     } catch (error) {
       if (error instanceof OfficeRunError) {

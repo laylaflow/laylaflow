@@ -21,6 +21,7 @@ import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
 import { runDeskAgentOnModel } from './desk-agent-runner'
+import { nextCronOccurrence, validateCron } from '@/services/cron'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
   type ActionNodeConfig,
@@ -34,6 +35,7 @@ import {
   type OfficeWorkflowNode,
   type RunStepTrace,
   type TriggerWebhookConfig,
+  type TriggerScheduleConfig,
   type WorkflowNodeType,
 } from '@/lib/office-types'
 import {
@@ -62,7 +64,8 @@ import {
 export { OfficeRunError } from './office-runs'
 
 const DESK_CODE_RE = /^DESK-[0-9]{2,4}$/
-const NODE_TYPES: readonly WorkflowNodeType[] = ['trigger_webhook', 'agent', 'http', 'action']
+const NODE_TYPES: readonly WorkflowNodeType[] = ['trigger_webhook', 'trigger_schedule', 'agent', 'http', 'action']
+const isTriggerType = (type: WorkflowNodeType) => type === 'trigger_webhook' || type === 'trigger_schedule'
 const ACTION_KINDS: readonly ActionNodeConfig['actionKind'][] = ['human_approval', 'send_message', 'update_record', 'transform_data', 'app_action']
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const MAX_STEPS_PER_RUN = 25
@@ -318,6 +321,17 @@ function normalizeNodeConfig(type: WorkflowNodeType, raw: unknown): OfficeWorkfl
       samplePayload: sanitizeStringRecord(source.samplePayload, 20),
     } satisfies TriggerWebhookConfig
   }
+  if (type === 'trigger_schedule') {
+    const cron = String(source.cron || '').trim().replace(/\s+/g, ' ')
+    if (!validateCron(cron)) {
+      throw new OfficeRunError('invalid', 'The schedule needs a valid 5-field cron expression, e.g. "0 9 * * 1-5" (minute hour day month weekday).')
+    }
+    const timezone = String(source.timezone || 'UTC').trim()
+    try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }) } catch {
+      throw new OfficeRunError('invalid', `"${timezone.slice(0, 60)}" is not a known time zone. Use a name like Africa/Lagos or UTC.`)
+    }
+    return { cron, timezone } satisfies TriggerScheduleConfig
+  }
   if (type === 'agent') {
     const deskId = String(source.deskId || '').trim()
     if (!DESK_CODE_RE.test(deskId)) {
@@ -409,7 +423,7 @@ export interface CreateNodeInput {
 
 export async function createNode(orgId: string, input: CreateNodeInput): Promise<OfficeWorkflowNode> {
   const type = NODE_TYPES.includes(input.type) ? input.type : null
-  if (!type) throw new OfficeRunError('invalid', 'Node type must be trigger_webhook, agent, http or action.')
+  if (!type) throw new OfficeRunError('invalid', 'Node type must be trigger_webhook, trigger_schedule, agent, http or action.')
   const config = normalizeNodeConfig(type, input.config ?? {})
   const deskCode = input.deskCode && DESK_CODE_RE.test(input.deskCode) ? input.deskCode : ('deskId' in config && typeof config.deskId === 'string' ? config.deskId : '')
   await assertDeskCodesExist(orgId, deskCode ? [deskCode] : [])
@@ -429,6 +443,7 @@ export async function createNode(orgId: string, input: CreateNodeInput): Promise
 
 function defaultNodeLabel(type: WorkflowNodeType, config: OfficeWorkflowNode['config']): string {
   if (type === 'trigger_webhook') return 'Trigger Webhook'
+  if (type === 'trigger_schedule') return 'Trigger Schedule'
   if (type === 'http') return 'HTTP Request'
   if (type === 'agent') return `Agent — ${(config as AgentNodeConfig).deskId || 'Desk'}`
   return `Action — ${(config as ActionNodeConfig).actionKind || 'send_message'}`
@@ -462,7 +477,7 @@ export async function updateNode(orgId: string, nodeId: string, patch: UpdateNod
     update.config = config
     if ('deskId' in config && typeof config.deskId === 'string') update.desk_code = config.deskId
     if (type === 'action' && (config as ActionNodeConfig).targetDeskId) update.desk_code = (config as ActionNodeConfig).targetDeskId!
-    if ((type === 'trigger_webhook' || type === 'http') && patch.deskCode === null) update.desk_code = ''
+    if ((isTriggerType(type) || type === 'http') && patch.deskCode === null) update.desk_code = ''
   }
   if (patch.deskCode !== undefined && patch.deskCode !== null && DESK_CODE_RE.test(patch.deskCode)) {
     update.desk_code = patch.deskCode
@@ -718,7 +733,7 @@ async function failStepAndRun(
 async function executeNode(
   orgId: string,
   runId: string,
-  userId: string,
+  userId: string | null,
   node: OfficeWorkflowNode,
   byCode: Map<string, OfficeDesk>,
   agentsById: Map<string, AIEmployee>,
@@ -733,6 +748,12 @@ async function executeNode(
   const stepId = await insertStep(orgId, { runId, nodeId: node.id, nodeType: node.type, deskCode: node.deskId, status: 'RUNNING', stepInput: { subject: ctx.subject, label: node.label } })
 
   // Trigger Webhook: intake received — the packet enters at Reception.
+  if (node.type === 'trigger_schedule') {
+    const config = node.config as TriggerScheduleConfig
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { received: true, cron: config.cron, timezone: config.timezone, triggerKind: 'schedule' } })
+    await persistRunContext(orgId, runId, ctx)
+    return 'done'
+  }
   if (node.type === 'trigger_webhook') {
     const config = node.config as TriggerWebhookConfig
     await completeStep(orgId, stepId, { status: 'COMPLETED', output: { received: true, endpointPath: config.endpointPath, triggerKind: 'webhook' } })
@@ -876,7 +897,7 @@ async function executeNode(
 async function walkGraph(
   orgId: string,
   runId: string,
-  userId: string,
+  userId: string | null,
   nodeId: string,
   nodes: OfficeWorkflowNode[],
   connections: OfficeNodeConnection[],
@@ -966,12 +987,14 @@ async function loadSeatedAgents(orgId: string): Promise<Map<string, AIEmployee>>
 }
 
 /** Execute a run by walking the org's Office Node Studio graph. */
-export async function executeOfficeGraphRun(orgId: string, userId: string | null, input: StartOfficeRunInput): Promise<OfficeRun> {
+export async function executeOfficeGraphRun(orgId: string, userId: string | null, input: StartOfficeRunInput & { triggerNodeId?: string }): Promise<OfficeRun> {
   const subject = input.subject.trim().slice(0, 500) || 'Intake request'
   await assertOfficeRunAllowed(orgId, input.workflowId)
   await ensureOfficeGraph(orgId)
   const { nodes, connections } = await readOfficeGraph(orgId)
-  const trigger = nodes.find(node => node.type === 'trigger_webhook')
+  const trigger = (input.triggerNodeId ? nodes.find(node => node.id === input.triggerNodeId && isTriggerType(node.type)) : undefined)
+    ?? nodes.find(node => node.type === 'trigger_webhook')
+    ?? nodes.find(node => isTriggerType(node.type))
   // No usable graph → fall back to the fixed pipeline.
   if (!trigger) return startOfficeRun(orgId, userId, input)
 
@@ -999,7 +1022,7 @@ export async function executeOfficeGraphRun(orgId: string, userId: string | null
     event: 'run_started',
     message: `${run.triggerKind === 'manual_test' ? 'Test run' : 'Run'} started via the Office Node Studio graph: “${subject}”. Packet entered the Central Operations Hallway.`,
     payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName, graph: true },
-    actor: userId ?? 'webhook',
+    actor: userId ?? (input.triggerKind === 'schedule' ? 'schedule' : 'webhook'),
   })
 
   const outcome = await walkGraph(orgId, run.id, userId ?? 'webhook', trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: input.payload ?? {}, steps: {} })

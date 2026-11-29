@@ -17,6 +17,7 @@ import {
   type OfficeFloorIssue,
   type OfficeSnapshot,
   type RunStepTrace,
+  type WorkflowNodeType,
   type HireAgentInput,
 } from '@/lib/office-types'
 import { OFFICE_PACKET_ROUTE, buildPacketPath } from '@/services/virtual-office/floor-layout'
@@ -164,7 +165,7 @@ export function useOfficeFloor() {
     withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/departments', { name, color }))), [withRefresh])
 
   // ── Node engine (Office Node Studio graph) ──────────
-  const createNode = useCallback((input: { type: 'trigger_webhook' | 'agent' | 'http' | 'action'; label?: string; deskCode?: string; position?: { x: number; y: number }; config?: unknown }) =>
+  const createNode = useCallback((input: { type: WorkflowNodeType; label?: string; deskCode?: string; position?: { x: number; y: number }; config?: unknown }) =>
     withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/nodes', input))), [withRefresh])
 
   const updateNode = useCallback((nodeId: string, patch: { label?: string; deskCode?: string | null; position?: { x: number; y: number }; config?: unknown }) =>
