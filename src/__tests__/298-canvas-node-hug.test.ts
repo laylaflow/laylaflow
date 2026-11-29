@@ -17,13 +17,13 @@ describe('step cards hug their content', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
   const card = nodes.slice(nodes.indexOf('data-disabled-step'), nodes.indexOf('Plug-in ports'))
 
-  it('the card floor drops to 96px so short labels shrink to their text', () => {
-    expect(nodes).toContain('min-w-[96px] max-w-[156px]')
+  it('the card floor drops to 84px so short labels shrink to their text', () => {
+    expect(nodes).toContain('min-w-[84px] max-w-[112px]')
     expect(nodes).not.toContain('min-w-[180px]')
   })
 
-  it('the 156px ceiling keeps cards compact — long names wrap to two lines instead of widening the card', () => {
-    expect(nodes).toContain('max-w-[156px]')
+  it('the 112px ceiling keeps cards compact — long names wrap to two lines instead of widening the card', () => {
+    expect(nodes).toContain('max-w-[112px]')
     expect(nodes).toContain('line-clamp-2')
   })
 

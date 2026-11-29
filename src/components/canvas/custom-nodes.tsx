@@ -292,8 +292,8 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         data-testid={`port-${port.handle}`}
         className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
       />
-      <div className="pointer-events-none absolute text-[9px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
-        {port.label}{any ? '' : ' *'}
+      <div className="pointer-events-none absolute whitespace-nowrap text-[8px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
+        {port.label === 'Chat Model' ? 'Model' : port.label}{any ? '' : ' *'}
       </div>
       {!plugged && (
         <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
@@ -405,7 +405,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
       style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color}40 0%, ${color}12 100%)`, borderColor: `${color}A6` }}
       className={cn(
-        'relative min-w-[96px] max-w-[156px] rounded-md border shadow-sm transition-shadow',
+        'relative min-w-[84px] max-w-[112px] rounded-md border shadow-sm transition-shadow',
         'hover:shadow-md',
         disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
@@ -455,10 +455,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
           )}
-          {isAiNode && (
-            <AiCostBadge nodeType={type} data={effectiveData} />
-          )}
         </div>
+        {isAiNode && (
+          <div className="pl-[26px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>
+        )}
 
         {/* Preview body */}
         {preview && (
