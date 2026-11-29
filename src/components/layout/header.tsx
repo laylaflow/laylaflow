@@ -1,6 +1,7 @@
 'use client'
 
 import { useAppStore } from '@/lib/store'
+import { maskEmail } from '@/lib/utils'
 import { Bell, Search, Plus, ArrowLeft, Menu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -140,7 +141,9 @@ export function Header() {
               </AvatarFallback>
             </Avatar>
             <span className="hidden md:block text-sm font-medium text-slate-700 max-w-[120px] truncate">
-              {user?.displayName || user?.email}
+              {/* Privacy: mask raw email accounts so the identity stays readable
+                  without leaking the personal address on shared screens. */}
+              {maskEmail(user?.displayName) || maskEmail(user?.email) || 'Account'}
             </span>
           </Button>
         </DropdownMenuTrigger>

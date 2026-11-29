@@ -11,11 +11,13 @@
 // tilt — only a top-down architectural plan.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ShieldAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ApprovalDecision, AIEmployee, OfficeBounds, OfficeDesk, OfficeDeskEvent, OfficeDepartment, OfficeKnowledgeStation, OfficeRoom, OfficeRun, RunStepTrace } from '@/lib/office-types'
 import {
   DESK_TILE_HEIGHT,
   DESK_TILE_WIDTH,
+  buildPacketPath,
   clampDeskToRoom,
   roomAtPoint,
 } from '@/services/virtual-office/floor-layout'
@@ -53,6 +55,17 @@ const STAGE_DESK_CODES: Record<string, string> = {
   draft: 'DESK-03',
   approval: 'DESK-05',
   dispatch: 'DESK-04',
+}
+
+/** The hallway leg the packet travels for the active run stage, ending at the
+ *  desk that is currently working. The approval leg walks the full pipeline
+ *  and stops at the executive desk; dispatch is the return trip 05 → 04. */
+const STAGE_ROUTE: Record<string, readonly string[]> = {
+  triage: ['DESK-01'],
+  research: ['DESK-01', 'DESK-02'],
+  draft: ['DESK-01', 'DESK-02', 'DESK-03'],
+  approval: ['DESK-01', 'DESK-02', 'DESK-03', 'DESK-04', 'DESK-05'],
+  dispatch: ['DESK-05', 'DESK-04'],
 }
 
 const WALL = '#334155'
@@ -218,6 +231,19 @@ export function FloorBlueprint({
     return nowPulse - Date.parse(station.lastQueriedAt) < 120_000
   }, [nowPulse])
 
+  // The segment path for the active stage: a glowing packet travels it once
+  // (fill="freeze") and rests at the desk that is currently working. The key
+  // on activeRunStage restarts the motion every time the stage advances.
+  const stagePath = useMemo(() => {
+    if (!activeRunStage) return ''
+    const route = STAGE_ROUTE[activeRunStage]
+    if (!route) return ''
+    const deskMap = new Map(desks.map(desk => [desk.deskCode, { posX: desk.posX, posY: desk.posY } as const]))
+    return buildPacketPath(deskMap, route)
+  }, [activeRunStage, desks])
+
+  const showSignOffBadge = activeRunStage === 'approval' || pendingApprovals.length > 0
+
   return (
     <div className="w-full overflow-x-auto" data-testid="floor-blueprint-scroll">
       <div
@@ -255,6 +281,9 @@ export function FloorBlueprint({
             <marker id="packet-head" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
               <circle cx="4" cy="4" r="3" fill="#7c3aed" />
             </marker>
+            <filter id="packet-glow" x="-150%" y="-150%" width="400%" height="400%">
+              <feGaussianBlur stdDeviation="4" />
+            </filter>
           </defs>
 
           {/* Grid + outer walls */}
@@ -343,12 +372,29 @@ export function FloorBlueprint({
           {packetPath && (
             <>
               <path id="office-packet-path" d={packetPath} fill="none" stroke="#7c3aed" strokeOpacity="0.35" strokeWidth="2" strokeDasharray="6 6" />
-              {activeRunStage && (
-                <circle r="7" fill="#7c3aed" stroke="#ffffff" strokeWidth="2">
-                  <animateMotion dur="14s" repeatCount="indefinite" rotate="0">
-                    <mpath href="#office-packet-path" />
-                  </animateMotion>
-                </circle>
+              {activeRunStage && stagePath && (
+                <>
+                  {/* The leg currently being walked, drawn brighter than the resting route */}
+                  <path id="office-packet-stage-path" d={stagePath} fill="none" stroke="#7c3aed" strokeOpacity="0.55" strokeWidth="3" strokeDasharray="6 6">
+                    <animate attributeName="stroke-opacity" values="0.25;0.6;0.25" dur="1.6s" repeatCount="indefinite" />
+                  </path>
+                  <g key={activeRunStage}>
+                    {/* Glow halo travelling with the packet */}
+                    <circle r="9" fill="#7c3aed" opacity="0.35" filter="url(#packet-glow)">
+                      <animate attributeName="r" values="7;12;7" dur="1.4s" repeatCount="indefinite" />
+                      <animateMotion dur="3.2s" repeatCount="1" fill="freeze" rotate="0">
+                        <mpath href="#office-packet-stage-path" />
+                      </animateMotion>
+                    </circle>
+                    {/* Packet core — travels the stage leg once, then rests at the active desk */}
+                    <circle r="5.5" fill="#7c3aed" stroke="#ffffff" strokeWidth="2">
+                      <animate attributeName="fill" values="#7c3aed;#8b5cf6;#7c3aed" dur="1.2s" repeatCount="indefinite" />
+                      <animateMotion dur="3.2s" repeatCount="1" fill="freeze" rotate="0">
+                        <mpath href="#office-packet-stage-path" />
+                      </animateMotion>
+                    </circle>
+                  </g>
+                </>
               )}
             </>
           )}
@@ -400,6 +446,17 @@ export function FloorBlueprint({
               {/* Room highlight ring while dragging over a different room */}
               {isDragging && hoverRoomId && room && hoverRoomId !== room.id && (
                 <div className="pointer-events-none absolute inset-0 rounded-lg border-2 border-violet-500/70" />
+              )}
+              {/* Executive sign-off: a pulsing amber badge while a packet waits
+                  at DESK-05 for the owner's Approve / Edit & Approve / Reject. */}
+              {desk.deskCode === 'DESK-05' && showSignOffBadge && (
+                <div
+                  className="pointer-events-none absolute -top-3 left-1/2 z-20 flex -translate-x-1/2 animate-pulse items-center gap-1 whitespace-nowrap rounded-full border border-amber-500 bg-amber-400 px-2 py-0.5 shadow-lg shadow-amber-500/40"
+                  data-testid="sign-off-required-badge"
+                >
+                  <ShieldAlert className="h-3 w-3 text-slate-900" />
+                  <span className="text-[9px] font-bold uppercase tracking-wide text-slate-900">Sign-off Required</span>
+                </div>
               )}
             </div>
           )

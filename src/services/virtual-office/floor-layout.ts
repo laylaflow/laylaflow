@@ -27,9 +27,11 @@ export const OFFICE_HALLWAY: Readonly<OfficeBounds> = Object.freeze({ x: 20, y: 
 /** Centre line of the hallway — task packets travel along this y. */
 export const OFFICE_HALLWAY_CENTER_Y = OFFICE_HALLWAY.y + Math.round(OFFICE_HALLWAY.height / 2)
 
-/** Desk tile size in blueprint px. */
+/** Desk tile size in blueprint px. Tall enough that the open-seat body
+ *  (helper line + Assign Agent button) and the footer stack with zero text
+ *  collision — the open-seat column never squeezes against the footer. */
 export const DESK_TILE_WIDTH = 150
-export const DESK_TILE_HEIGHT = 104
+export const DESK_TILE_HEIGHT = 124
 
 /** Knowledge station tile size in blueprint px. */
 export const STATION_TILE_WIDTH = 190

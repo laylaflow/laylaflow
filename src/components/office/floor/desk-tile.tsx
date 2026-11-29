@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { DeskInspectorDialog } from './desk-inspector'
-import { cn } from '@/lib/utils'
+import { cn, isEmailLike } from '@/lib/utils'
 import type { ApprovalDecision, AIEmployee, OfficeDesk, OfficeDeskEvent, OfficeRun, RunStepTrace } from '@/lib/office-types'
 import { Bot, Check, Crown, Info, Lock, Loader2, Pencil, ShieldAlert, UserPlus, X } from 'lucide-react'
 
@@ -81,6 +81,10 @@ export function DeskTile({
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const statusChip = STATUS_CHIP[desk.status]
   const isWorkingLike = desk.status === 'WORKING' || desk.status === 'WAITING_APPROVAL'
+  // Privacy: the owner's account may be an email address — never render raw
+  // emails on the floor. Emails collapse to the neutral "Workspace Owner".
+  const ownerLabel = ownerName && !isEmailLike(ownerName) ? ownerName : 'Workspace Owner'
+  const ownerInitial = isEmailLike(ownerName) ? 'O' : (ownerName || 'O').charAt(0).toUpperCase()
 
   return (
     <div
@@ -100,7 +104,7 @@ export function DeskTile({
       onMouseDown={stopPointer}
       onTouchStart={stopPointer}
       className={cn(
-        'group relative flex h-full w-full flex-col rounded-lg border-2 bg-white/95 p-1.5 text-left transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500',
+        'group relative flex h-full w-full flex-col overflow-hidden rounded-lg border-2 bg-white/95 p-1.5 text-left transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500',
         isExecutive ? 'border-slate-800 bg-slate-900/95 text-white' : STATUS_RING[desk.status],
         isExecutive && desk.status === 'WAITING_APPROVAL' && 'border-amber-400 shadow-[0_0_0_3px_rgba(245,158,11,0.25)]',
         selected && 'ring-2 ring-violet-500 ring-offset-1',
@@ -175,24 +179,27 @@ export function DeskTile({
       ) : isExecutive ? (
         <div className="mt-1 flex min-h-0 flex-1 items-center gap-1.5">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-300/20 text-[10px] font-bold text-amber-200">
-            {(ownerName || 'O').charAt(0).toUpperCase()}
+            {ownerInitial}
           </span>
-          <p className="min-w-0 truncate text-[10px] font-semibold text-white" title={ownerName || 'Workspace Owner'}>
-            {ownerName || 'Workspace Owner'}
+          <p className="min-w-0 truncate text-[10px] font-semibold text-white" title={ownerLabel}>
+            {ownerLabel}
           </p>
         </div>
       ) : (
-        <div className="mt-1 flex min-h-0 flex-1 flex-col justify-center gap-1">
-          <span className="text-[9px] text-slate-400">Open seat — nobody assigned</span>
+        // Open seat: the helper line and the assign button are both shrink-0
+        // items on a non-squeezing column, so the text can never collide with
+        // the button or the Inspect footer at any rendered blueprint size.
+        <div className="mt-1 flex min-h-0 flex-1 flex-col items-stretch justify-center gap-1 overflow-hidden">
+          <span className="shrink-0 truncate text-[9px] leading-tight text-slate-400">Nobody seated yet</span>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            className="h-6 gap-1 border-dashed px-1.5 text-[10px]"
+            className="h-6 shrink-0 gap-1 border-dashed px-1.5 text-[10px]"
             onClick={e => { e.stopPropagation(); onAssign(desk.id) }}
             onPointerDown={stopPointer}
           >
-            <UserPlus className="h-3 w-3" />
+            <UserPlus className="h-3 w-3 shrink-0" />
             Assign Agent
           </Button>
         </div>

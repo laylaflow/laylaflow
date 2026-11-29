@@ -339,7 +339,7 @@ export default function OfficePage() {
       </div>
 
       {/* ── Views ── */}
-      {(view === 'floor' || view === 'dual') && (
+      {view === 'floor' && (
         <FloorBlueprint
           canvas={snapshot.canvas}
           hallway={snapshot.hallway}
@@ -352,7 +352,7 @@ export default function OfficePage() {
           activeRunStage={activeRun?.currentStage || null}
           packetPath={packetPath}
           ownerName={user?.displayName}
-          arrangeMode={view === 'floor' && arrangeMode}
+          arrangeMode={arrangeMode}
           departmentFilter={departmentFilter}
           selectedDeskId={selectedDeskId}
           onSelectDesk={setSelectedDeskId}
@@ -363,33 +363,63 @@ export default function OfficePage() {
           decidingRunId={decidingRunId}
           activity={snapshot.activity}
           loadSteps={loadDeskSteps}
-          compact={view === 'dual'}
         />
       )}
 
+      {/* Dual-View Engine: the floor and the Node Studio sit side by side
+          (sticky floor on desktop) instead of stacking into one long scroll. */}
       {view === 'dual' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4" data-testid="dual-view-studio">
-          <p className="mb-3 text-sm font-semibold text-slate-700">Office Node Studio — synced with the floor (click a step to find its desk)</p>
-          <OfficeNodeStudio
-            desksByCode={desksByCode}
-            agentsById={agentsById}
-            activeRun={activeRun}
-            pendingApprovals={pendingApprovals}
-            selectedDeskId={selectedDeskId}
-            onSelectDesk={setSelectedDeskId}
-            onStartRun={subject => handleStartRun(subject)}
-            onDecide={(runId, decision) => handleDecide(runId, decision)}
-            decidingRunId={decidingRunId}
-            nodes={snapshot.nodes}
-            connections={snapshot.connections}
-            onCreateNode={createNode}
-            onUpdateNode={updateNode}
-            onDeleteNode={deleteNode}
-            onConnectNodes={connectNodes}
-            onDeleteConnection={deleteConnection}
-            onSendSampleWebhook={sendSampleWebhook}
-            compact
-          />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,46fr)_minmax(0,54fr)]" data-testid="dual-view-engine">
+          <div className="min-w-0 lg:sticky lg:top-2">
+            <FloorBlueprint
+              canvas={snapshot.canvas}
+              hallway={snapshot.hallway}
+              rooms={snapshot.rooms}
+              desks={snapshot.desks}
+              agentsById={agentsById}
+              departments={snapshot.departments}
+              stations={snapshot.knowledgeStations}
+              pendingApprovals={pendingApprovals}
+              activeRunStage={activeRun?.currentStage || null}
+              packetPath={packetPath}
+              ownerName={user?.displayName}
+              arrangeMode={false}
+              departmentFilter={departmentFilter}
+              selectedDeskId={selectedDeskId}
+              onSelectDesk={setSelectedDeskId}
+              onDeskMove={moveDesk}
+              onAssign={openAssignForDesk}
+              onUnseat={deskId => unseatDesk(deskId)}
+              onDecide={handleDecide}
+              decidingRunId={decidingRunId}
+              activity={snapshot.activity}
+              loadSteps={loadDeskSteps}
+              compact
+            />
+          </div>
+          <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4" data-testid="dual-view-studio">
+            <p className="mb-3 text-sm font-semibold text-slate-700">Office Node Studio — synced with the floor (click a step to find its desk)</p>
+            <OfficeNodeStudio
+              desksByCode={desksByCode}
+              agentsById={agentsById}
+              activeRun={activeRun}
+              pendingApprovals={pendingApprovals}
+              selectedDeskId={selectedDeskId}
+              onSelectDesk={setSelectedDeskId}
+              onStartRun={subject => handleStartRun(subject)}
+              onDecide={(runId, decision) => handleDecide(runId, decision)}
+              decidingRunId={decidingRunId}
+              nodes={snapshot.nodes}
+              connections={snapshot.connections}
+              onCreateNode={createNode}
+              onUpdateNode={updateNode}
+              onDeleteNode={deleteNode}
+              onConnectNodes={connectNodes}
+              onDeleteConnection={deleteConnection}
+              onSendSampleWebhook={sendSampleWebhook}
+              compact
+            />
+          </div>
         </div>
       )}
 

@@ -3,8 +3,8 @@
 // ===== Virtual Office — seat an AI Employee at a desk =====
 //
 // Quick picker opened from an empty desk's "+ Assign Agent" button (or the
-// desk's reassign action): choose an unassigned AI Employee, or hire a new
-// one straight into that seat.
+// guardrail banner's yellow pills): one-click pre-built hires matched to the
+// desk's role slot, an existing unassigned employee, or the manual hire form.
 
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Loader2, Plus, UserRound } from 'lucide-react'
+import { Loader2, Plus, UserRound, Zap } from 'lucide-react'
 import type { AIEmployee, OfficeDesk } from '@/lib/office-types'
 
 interface AssignAgentDialogProps {
@@ -28,7 +28,77 @@ interface AssignAgentDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onAssign: (agentId: string) => Promise<boolean>
-  onHireAndSeat: (input: { name: string; roleTitle: string; model?: string; systemPrompt?: string }) => Promise<boolean>
+  onHireAndSeat: (input: { name: string; roleTitle: string; model?: string; systemPrompt?: string; approvalRequiredTools?: string[] }) => Promise<boolean>
+}
+
+// ─── One-click pre-built hires (the 10-second onboarding path) ───
+//
+// Each preset carries a ready system prompt so a brand-new workspace can fill
+// every open seat without configuring anything. Keyed by the desk role slot.
+
+interface QuickHirePreset {
+  name: string
+  headline: string
+  roleTitle: string
+  model: string
+  systemPrompt: string
+  approvalRequiredTools?: string[]
+}
+
+const QUICK_HIRE_PRESETS: Record<string, QuickHirePreset> = {
+  FRONT_DESK_TRIAGE: {
+    name: 'Maya',
+    headline: 'Triage Bot',
+    roleTitle: 'Front Desk Triage',
+    model: 'glm-4-flash',
+    systemPrompt:
+      'You are Maya, the front-desk triage assistant. Every inbound webhook or email lands on your desk. ' +
+      'Filter out spam and newsletters, classify the sender intent (sales, support, billing, partnership) and urgency ' +
+      '(low, normal, high, urgent), and write a one-line handoff summary for the research desk. Never send anything ' +
+      'external — triage only.',
+  },
+  RESEARCH_OPS: {
+    name: 'Rio',
+    headline: 'Research Analyst',
+    roleTitle: 'Lead & Ops Researcher',
+    model: 'glm-4.6',
+    systemPrompt:
+      'You are Rio, the lead & ops researcher. For every triaged request, enrich the sender and company context from ' +
+      'the CRM notes, query the Shared Archive stations (Company SOPs, Pricing & Product Docs, Brand Voice) and return ' +
+      'the facts the draft specialist needs: who the sender is, what they asked, pricing tier fit, and relevant SOP ' +
+      'clauses. Draft only — never send.',
+  },
+  CONTENT_DRAFT: {
+    name: 'Sana',
+    headline: 'Draft Writer',
+    roleTitle: 'Content & Draft Specialist',
+    model: 'glm-4.5-air',
+    systemPrompt:
+      'You are Sana, the content & draft specialist. Using the research handoff and the Brand Voice station, write the ' +
+      'tailored reply or quote. Follow Company SOPs exactly and never invent pricing. Your output is a DRAFT for the ' +
+      'executive desk — you never send anything yourself.',
+  },
+  EXECUTION_DISPATCH: {
+    name: 'Dex',
+    headline: 'Dispatch Operator',
+    roleTitle: 'Execution & Dispatch',
+    model: 'glm-4-flash',
+    approvalRequiredTools: ['email.send_external', 'crm.write'],
+    systemPrompt:
+      'You are Dex, the execution & dispatch operator. You only act on packets the executive has approved: send the ' +
+      'approved email, write the CRM record, update billing. If a packet has no approval, hold it at your desk and say ' +
+      'so. Every external send requires executive sign-off.',
+  },
+}
+
+const GENERIC_PRESET: QuickHirePreset = {
+  name: 'Alex',
+  headline: 'Operations Assistant',
+  roleTitle: '',
+  model: 'glm-4-flash',
+  systemPrompt:
+      'You are Alex, a general operations assistant seated at this desk. Follow the desk\u0027s role, keep outputs short ' +
+      'and structured, and never send anything external without approval.',
 }
 
 const ROLE_SUGGESTIONS = [
@@ -65,6 +135,12 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
 
   const unassigned = useMemo(() => agents.filter(agent => !agent.assignedDeskId), [agents])
 
+  // The pre-built hire for this desk's role slot (generic fallback for
+  // custom-built desks, with the desk's own role title pre-filled).
+  const preset: QuickHirePreset | null = desk
+    ? QUICK_HIRE_PRESETS[desk.roleSlot] ?? { ...GENERIC_PRESET, roleTitle: desk.roleTitle }
+    : null
+
   if (!desk) return null
 
   const seat = async (agentId: string) => {
@@ -92,6 +168,23 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
     else setHireError('Hire failed — check the name is unique and try again.')
   }
 
+  // One click: hire the pre-built employee straight into this seat.
+  const quickHire = async (candidate: QuickHirePreset) => {
+    if (!desk) return
+    setSeating(true)
+    setHireError('')
+    const done = await onHireAndSeat({
+      name: candidate.name,
+      roleTitle: candidate.roleTitle || desk.roleTitle,
+      model: candidate.model,
+      systemPrompt: candidate.systemPrompt,
+      approvalRequiredTools: candidate.approvalRequiredTools,
+    })
+    setSeating(false)
+    if (done) onOpenChange(false)
+    else setHireError('Quick hire failed — check the name is unique, or use the manual form below.')
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -105,9 +198,33 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
 
         {mode === 'pick' ? (
           <div className="max-h-72 space-y-2 overflow-y-auto pr-1" style={{ scrollbarWidth: 'thin' }}>
+            {preset && (
+              <div className="rounded-lg border border-violet-200 bg-violet-50/60 p-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-violet-700">One-click setup</p>
+                <button
+                  type="button"
+                  disabled={seating}
+                  onClick={() => void quickHire(preset)}
+                  className="mt-1.5 flex w-full items-center gap-3 rounded-lg border border-violet-300 bg-white p-3 text-left transition-colors hover:border-violet-400 hover:bg-violet-50 disabled:opacity-60"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-600 text-sm font-bold text-white">
+                    {preset.name.charAt(0)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-slate-800">
+                      Hire {preset.name} — {preset.headline}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500">
+                      {preset.roleTitle || desk.roleTitle} · {preset.model} · prompt pre-written, ready in one click
+                    </span>
+                  </span>
+                  {seating ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-600" /> : <Zap className="h-4 w-4 shrink-0 text-violet-600" />}
+                </button>
+              </div>
+            )}
             {unassigned.length === 0 && (
               <p className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">
-                No unassigned AI Employees on the payroll yet. Hire one straight into this seat.
+                No unassigned AI Employees on the payroll yet. Use the one-click hire above, or write your own below.
               </p>
             )}
             {unassigned.map(agent => (

@@ -26,7 +26,7 @@ import type {
   OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, WorkflowNodeType,
 } from '@/lib/office-types'
 import { OFFICE_PIPELINE } from '@/lib/office-types'
-import { AlertTriangle, ArrowRight, Bot, Check, Cog, Globe, Loader2, Play, Plus, Send, ShieldAlert, Trash2, Webhook, Wrench, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Bot, Check, Cog, Crown, Globe, Loader2, Play, Plus, Send, ShieldAlert, Trash2, Webhook, Wrench, X } from 'lucide-react'
 
 interface OfficeNodeStudioProps {
   desksByCode: Map<string, OfficeDesk>
@@ -154,7 +154,14 @@ export function OfficeNodeStudio({
                         <Bot className="h-3.5 w-3.5" />
                         {agent.name} · {agent.model}
                         {desk?.autonomyTier === 'SUPERVISED' && <ShieldAlert className="h-3.5 w-3.5 text-amber-500" aria-label="Supervised tier" />}
-                        {desk?.autonomyTier === 'HUMAN_AUTHORITY' && <span className="text-amber-600" aria-label="Human authority">👑</span>}
+                        {desk?.autonomyTier === 'HUMAN_AUTHORITY' && <Crown className="h-3.5 w-3.5 text-amber-500" aria-label="Human authority" />}
+                      </span>
+                    ) : desk?.autonomyTier === 'HUMAN_AUTHORITY' ? (
+                      // The executive desk is pre-seated with the workspace
+                      // owner — it is never an open seat, so no guardrail here.
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                        <Crown className="h-3.5 w-3.5 text-amber-500" />
+                        Human authority — the workspace owner decides at this desk: Approve / Edit &amp; Approve / Reject
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
