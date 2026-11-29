@@ -12,6 +12,7 @@ import * as NODES_ROUTE from '@/app/api/v1/virtual-office/nodes/route'
 import * as NODE_DETAIL_ROUTE from '@/app/api/v1/virtual-office/nodes/[nodeId]/route'
 import * as CONNECTIONS_ROUTE from '@/app/api/v1/virtual-office/connections/route'
 import * as CONNECTION_DETAIL_ROUTE from '@/app/api/v1/virtual-office/connections/[connectionId]/route'
+import * as DESKS_ROUTE from '@/app/api/v1/virtual-office/desks/route'
 import * as STEPS_ROUTE from '@/app/api/v1/virtual-office/steps/route'
 import * as INTAKE_ROUTE from '@/app/api/v1/virtual-office/webhooks/intake/route'
 import { OFFICE_SAMPLE_WEBHOOK_PAYLOAD } from '@/lib/office-types'
@@ -408,5 +409,58 @@ describe('office node engine — graph mutations (Office Node Studio)', () => {
     const removed = await routeParams(authedDelete(token, `/api/v1/virtual-office/connections/${connection.id}`)) as Response
     expect(removed.status).toBe(200)
     expect(tables.office_node_connections.some((row: Row) => row.id === connection.id)).toBe(false)
+  })
+})
+
+describe('office node engine — a team bigger than five desks', () => {
+  test('an extra desk can be built, staffed, and used by an agent step in a real run', async () => {
+    const token = await signIn('owner', 'org-big-team')
+    await seedFloor(token)
+    await hireIntoEverySeat(token)
+    const room = tables.virtual_office_rooms[0] as Row
+    const built = await DESKS_ROUTE.POST(
+      authedPost(token, '/api/v1/virtual-office/desks', { roleTitle: 'Billing Specialist', roomId: room.id }),
+      { params: Promise.resolve({}) } as never,
+    ) as Response
+    expect(built.status).toBe(200)
+    const deskCode = (await built.json()).data.desk.deskCode as string
+    expect(deskCode).toBe('DESK-06')
+    const hired = await AGENTS_ROUTE.POST(
+      authedPost(token, '/api/v1/virtual-office/agents', { name: 'Billing Bot', roleTitle: 'Billing', deskCode }),
+      { params: Promise.resolve({}) } as never,
+    ) as Response
+    expect(hired.status).toBe(200)
+
+    const snapshot = await seedFloor(token)
+    const node = await NODES_ROUTE.POST(
+      authedPost(token, '/api/v1/virtual-office/nodes', { type: 'agent', label: 'Agent — Billing', deskCode, config: { deskId: deskCode, agentId: null, useSharedMemory: true, maxTurns: 3 } }),
+      { params: Promise.resolve({}) } as never,
+    ) as Response
+    expect(node.status).toBe(200)
+    const nodeId = (await node.json()).data.node.id as string
+    const link = await CONNECTIONS_ROUTE.POST(
+      authedPost(token, '/api/v1/virtual-office/connections', { sourceNodeId: snapshot.nodes[0].id, targetNodeId: nodeId }),
+      { params: Promise.resolve({}) } as never,
+    ) as Response
+    expect(link.status).toBe(200)
+
+    const { runId } = await startGraphRun(token, 'Extra desk run')
+    const step = tables.office_run_steps.find((row: Row) => row.run_id === runId && row.node_id === nodeId) as Row | undefined
+    expect(step?.status).toBe('COMPLETED')
+    expect(String((step?.output as Row).agentName)).toBe('Billing Bot')
+  })
+
+  test('an extra desk with nobody seated stops the run before it starts', async () => {
+    const token = await signIn('owner', 'org-empty-desk')
+    await seedFloor(token)
+    await hireIntoEverySeat(token)
+    const room = tables.virtual_office_rooms[0] as Row
+    await DESKS_ROUTE.POST(authedPost(token, '/api/v1/virtual-office/desks', { roleTitle: 'Legal', roomId: room.id }), { params: Promise.resolve({}) } as never)
+    await NODES_ROUTE.POST(
+      authedPost(token, '/api/v1/virtual-office/nodes', { type: 'agent', deskCode: 'DESK-06', config: { deskId: 'DESK-06', agentId: null, useSharedMemory: true, maxTurns: 3 } }),
+      { params: Promise.resolve({}) } as never,
+    )
+    const response = await RUNS_ROUTE.POST(authedPost(token, '/api/v1/virtual-office/runs', { subject: 'x' }), { params: Promise.resolve({}) } as never) as Response
+    expect(response.status).toBe(409)
   })
 })

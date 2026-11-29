@@ -914,11 +914,32 @@ async function walkGraph(
 
   const picked = await pickOutgoingEdges(orgId, runId, node, connections, byCode, ctx)
   if (picked === 'failed') return 'failed'
-  for (const edge of picked) {
+  return walkEdges(orgId, runId, userId, picked, nodes, connections, byCode, agentsById, ctx)
+}
+
+/**
+ * Walk every branch that leaves a node. A branch that pauses for approval does not stop its
+ * siblings (they still run); a failure stops the walk. The result is 'paused' when any branch is
+ * waiting for a decision.
+ */
+async function walkEdges(
+  orgId: string,
+  runId: string,
+  userId: string | null,
+  edges: OfficeNodeConnection[],
+  nodes: OfficeWorkflowNode[],
+  connections: OfficeNodeConnection[],
+  byCode: Map<string, OfficeDesk>,
+  agentsById: Map<string, AIEmployee>,
+  ctx: WalkContext,
+): Promise<WalkOutcome> {
+  let paused = false
+  for (const edge of edges) {
     const next = await walkGraph(orgId, runId, userId, edge.targetNodeId, nodes, connections, byCode, agentsById, ctx)
-    if (next !== 'done') return next
+    if (next === 'failed') return 'failed'
+    if (next === 'paused') paused = true
   }
-  return 'done'
+  return paused ? 'paused' : 'done'
 }
 
 const ELSE_CONDITION = /^(else|otherwise)$/i
@@ -1107,10 +1128,16 @@ export async function resumeOfficeGraphRun(
   const ctx: WalkContext = { subject: run.subject, draftSummary, visited: new Set([paused.nodeId]), stepCount: steps.length, edited, trigger: (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown> }
   const pausedNode = nodes.find(candidate => candidate.id === paused.nodeId)
   const outgoing = pausedNode ? await pickOutgoingEdges(orgId, runId, pausedNode, connections, byCode, ctx) : []
-  let outcome: WalkOutcome = outgoing === 'failed' ? 'failed' : 'done'
-  for (const edge of outgoing === 'failed' ? [] : outgoing) {
-    outcome = await walkGraph(orgId, runId, userId, edge.targetNodeId, nodes, connections, byCode, agentsById, ctx)
-    if (outcome !== 'done') break
+  let outcome: WalkOutcome = outgoing === 'failed'
+    ? 'failed'
+    : await walkEdges(orgId, runId, userId, outgoing, nodes, connections, byCode, agentsById, ctx)
+  if (outcome === 'done') {
+    // Another branch may still be waiting for its own approval: keep the run open for it.
+    const remaining = await listRunSteps(orgId, runId, 200)
+    if (remaining.some(step => step.status === 'PAUSED_APPROVAL')) {
+      await setRunStatus(orgId, runId, { status: 'waiting_approval' })
+      outcome = 'paused'
+    }
   }
   if (outcome === 'done') {
     const fresh = await loadOfficeRunById(orgId, runId)
