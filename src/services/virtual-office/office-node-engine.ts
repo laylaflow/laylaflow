@@ -670,7 +670,14 @@ async function executeNode(
           signal: AbortSignal.timeout(config.timeoutMs),
         })
         const text = (await response.text()).slice(0, 2000)
-        await completeStep(orgId, stepId, { status: 'COMPLETED', output: { attempt: attempt + 1, status: response.status, ok: response.ok, body: text, requestHeaders: maskedHeaders } })
+        if (!response.ok) {
+          lastError = `HTTP response ${response.status}: ${text || response.statusText}`.slice(0, 2000)
+          // Retry transient server failures and rate limits; fail fast on
+          // permanent client errors so a misconfigured request is not repeated.
+          if (response.status < 500 && response.status !== 429) break
+          continue
+        }
+        await completeStep(orgId, stepId, { status: 'COMPLETED', output: { attempt: attempt + 1, status: response.status, ok: true, body: text, requestHeaders: maskedHeaders } })
         return 'done'
       } catch (requestError) {
         lastError = requestError instanceof Error ? requestError.message : String(requestError)
