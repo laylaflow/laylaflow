@@ -386,10 +386,11 @@ describe('POST /api/v1/api-tokens — api_token.created', () => {
     expect(rows[0].metadata.name).toBe('CI runner')
     expect(rows[0].metadata.scopes).toEqual(['workflows:read'])
     expect(typeof rows[0].metadata.expiresAt).toBe('string')
-    // resource_id is null here because the in-memory builder does not emulate
-    // DB id defaults; the real insert returns the DB-generated id, which is
-    // what the route passes (pinned by the revoke case below).
-    expect(rows[0].resource_id ?? null).toBe(null)
+    // The insert returns the DB-generated id, which is what the route passes
+    // (pinned by the revoke case below). The in-memory builder emulates the
+    // id default, so resource_id is set here like it is against Postgres.
+    expect(typeof rows[0].resource_id).toBe('string')
+    expect((rows[0].resource_id as string).length).toBeGreaterThan(0)
     // The raw token must never appear in the audit trail.
     expect(JSON.stringify(rows[0])).not.toContain(rawToken)
     expect(JSON.stringify(rows[0])).not.toContain('lf_live_')

@@ -1,0 +1,184 @@
+'use client'
+
+// ===== Virtual Office — the floor's data hook =====
+//
+// One hook owns the whole office snapshot: load, 12s polling refresh, and
+// every mutation (seating, arrangement, hiring, runs, approvals, controls).
+// The floor renders straight from this snapshot; nothing is faked client-side.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '@/lib/api-client'
+import {
+  floorIssueMessage,
+  type ApprovalDecision,
+  type OfficeDesk,
+  type OfficeFloorIssue,
+  type OfficeSnapshot,
+  type HireAgentInput,
+} from '@/lib/office-types'
+import { OFFICE_PACKET_ROUTE, buildPacketPath } from '@/services/virtual-office/floor-layout'
+
+const EMPTY_SNAPSHOT: OfficeSnapshot = {
+  canvas: { x: 0, y: 0, width: 1180, height: 860 },
+  hallway: { x: 20, y: 340, width: 1140, height: 90 },
+  departments: [],
+  rooms: [],
+  desks: [],
+  agents: [],
+  knowledgeStations: [],
+  runs: [],
+  activity: [],
+  controls: { paused: false, maxRunsPerWorkflow: 50 },
+  counters: { runningNow: 0, waitingForApproval: 0, failed24h: 0, runs24h: 0, agentsWorking: 0 },
+  guardrailWarnings: [],
+  floorIssue: null,
+}
+
+const POLL_INTERVAL_MS = 12_000
+
+export interface OfficeApiError extends Error {
+  status?: number
+  details?: Array<{ deskCode: string; roleTitle: string; message: string }>
+}
+
+async function officeRequest<T>(promise: Promise<{ success: boolean; error?: string; data?: T }>): Promise<T> {
+  const response = await promise
+  if (!response.success) throw new Error(response.error || 'The office request failed')
+  return response.data as T
+}
+
+export function useOfficeFloor() {
+  const [snapshot, setSnapshot] = useState<OfficeSnapshot>(EMPTY_SNAPSHOT)
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
+  const [floorIssue, setFloorIssue] = useState<OfficeFloorIssue | null>(null)
+  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) setRefreshing(true)
+    try {
+      const data = await officeRequest<OfficeSnapshot>(api.get('/api/v1/virtual-office'))
+      setSnapshot(data || EMPTY_SNAPSHOT)
+      setFloorIssue(data?.floorIssue ?? null)
+      setError('')
+    } catch (fetchError) {
+      setError(fetchError instanceof Error ? fetchError.message : 'The office floor could not be loaded')
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+    pollTimer.current = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      void refresh(true)
+    }, POLL_INTERVAL_MS)
+    return () => {
+      if (pollTimer.current) clearInterval(pollTimer.current)
+      pollTimer.current = null
+    }
+  }, [refresh])
+
+  // ── Derived ───────────────────────────────────────────
+  const desksByCode = useMemo(() => new Map(snapshot.desks.map(desk => [desk.deskCode, desk])), [snapshot.desks])
+  const agentsById = useMemo(() => new Map(snapshot.agents.map(agent => [agent.id, agent])), [snapshot.agents])
+  const pendingApprovals = useMemo(() => snapshot.runs.filter(run => run.status === 'waiting_approval'), [snapshot.runs])
+  const activeRun = useMemo(
+    () => snapshot.runs.find(run => run.status === 'running' || run.status === 'waiting_approval') || null,
+    [snapshot.runs],
+  )
+  const packetPath = useMemo(
+    () => buildPacketPath(desksByCode, OFFICE_PACKET_ROUTE),
+    [desksByCode],
+  )
+  const openSeats = useMemo(() => snapshot.desks.filter(desk => !desk.assignedAgentId && desk.autonomyTier !== 'EXECUTIVE'), [snapshot.desks])
+
+  // ── Mutations (each refreshes the snapshot) ───────────
+  const withRefresh = useCallback(async (action: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await action()
+      await refresh(true)
+      return true
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'The office action failed')
+      return false
+    }
+  }, [refresh])
+
+  const assignAgent = useCallback((deskId: string, agentId: string) =>
+    withRefresh(() => officeRequest(api.patch(`/api/v1/virtual-office/desks/${deskId}`, { action: 'assign', agentId }))), [withRefresh])
+
+  const unseatDesk = useCallback((deskId: string) =>
+    withRefresh(() => officeRequest(api.patch(`/api/v1/virtual-office/desks/${deskId}`, { action: 'unseat' }))), [withRefresh])
+
+  const moveDesk = useCallback((deskId: string, posX: number, posY: number, roomId?: string) =>
+    withRefresh(() => officeRequest(api.patch(`/api/v1/virtual-office/desks/${deskId}`, { action: 'move', posX, posY, roomId }))), [withRefresh])
+
+  const addDesk = useCallback((roleTitle: string, roomId: string, autonomyTier?: 'AUTO' | 'SUPERVISED') =>
+    withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/desks', { roleTitle, roomId, autonomyTier }))), [withRefresh])
+
+  const hireAgent = useCallback((input: HireAgentInput) =>
+    withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/agents', input))), [withRefresh])
+
+  const offboardAgent = useCallback((agentId: string) =>
+    withRefresh(() => officeRequest(api.delete(`/api/v1/virtual-office/agents/${agentId}`))), [withRefresh])
+
+  const startRun = useCallback((subject: string, triggerKind: 'manual_test' | 'webhook' = 'manual_test', workflowId?: string, workflowName?: string) =>
+    withRefresh(async () => {
+      try {
+        await officeRequest(api.post('/api/v1/virtual-office/runs', { subject, triggerKind, workflowId, workflowName }))
+      } catch (runError) {
+        // Guardrail/pause/cap responses arrive as non-2xx with a JSON body the
+        // generic client surfaces as ApiClientError; rethrow with its message.
+        throw runError instanceof Error ? runError : new Error('The run could not start')
+      }
+    }), [withRefresh])
+
+  const decideApproval = useCallback((runId: string, decision: ApprovalDecision, editedSummary?: string) =>
+    withRefresh(() => officeRequest(api.post(`/api/v1/virtual-office/approvals/${runId}`, { decision, editedSummary }))), [withRefresh])
+
+  const updateControls = useCallback((patch: { paused?: boolean; maxRunsPerWorkflow?: number }) =>
+    withRefresh(() => officeRequest(api.patch('/api/v1/virtual-office/controls', patch))), [withRefresh])
+
+  const createDepartment = useCallback((name: string, color?: string) =>
+    withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/departments', { name, color }))), [withRefresh])
+
+  const clearError = useCallback(() => setError(''), [])
+
+  return {
+    snapshot,
+    loading,
+    refreshing,
+    error,
+    floorIssue,
+    floorIssueText: floorIssue ? floorIssueMessage(floorIssue) : '',
+    desksByCode,
+    agentsById,
+    pendingApprovals,
+    activeRun,
+    packetPath,
+    openSeats,
+    refresh,
+    assignAgent,
+    unseatDesk,
+    moveDesk,
+    addDesk,
+    hireAgent,
+    offboardAgent,
+    startRun,
+    decideApproval,
+    updateControls,
+    createDepartment,
+    clearError,
+  }
+}
+
+export type OfficeFloorController = ReturnType<typeof useOfficeFloor>
+
+/** The seated agent for a desk, if any. */
+export function seatedAgent(desk: OfficeDesk, agentsById: Map<string, import('@/lib/office-types').OfficeAgent>) {
+  return desk.assignedAgentId ? agentsById.get(desk.assignedAgentId) ?? null : null
+}

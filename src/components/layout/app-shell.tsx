@@ -18,6 +18,7 @@ const LoginPage = dynamic(() => import('@/components/auth/login-page'), { ssr: f
 const RegisterPage = dynamic(() => import('@/components/auth/register-page'), { ssr: false })
 const ForgotPasswordPage = dynamic(() => import('@/components/auth/forgot-password-page'), { ssr: false })
 const DashboardPage = dynamic(() => import('@/components/dashboard/dashboard-page'), { ssr: false })
+const OfficePage = dynamic(() => import('@/components/office/office-page'), { ssr: false })
 const CanvasEditor = dynamic(() => import('@/components/canvas/canvas-editor'), { ssr: false })
 const ExecutionHistoryPage = dynamic(() => import('@/components/executions/execution-history-page'), { ssr: false })
 const AiOperationsPage = dynamic(() => import('@/components/ai-ops/ai-operations-page'), { ssr: false })
@@ -56,6 +57,7 @@ function PageRenderer() {
     case 'register': return <RegisterPage />
     case 'forgot-password': return <ForgotPasswordPage />
     case 'dashboard': return <DashboardPage />
+    case 'office': return <OfficePage />
     case 'canvas': return <CanvasEditor />
     case 'execution-history': return <ExecutionHistoryPage />
     case 'ai-operations': return <AiOperationsPage />

@@ -41,6 +41,7 @@ export interface FakeDbOptions {
 }
 
 /** In-memory stand-in for the PostgREST builder with persistent insert/update/upsert/delete. */
+let fakeIdCounter = 0
 export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
   const rpcCalls: Array<{ name: string; args: Row }> = []
   const from = (table: string) => {
@@ -50,6 +51,14 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
     let upsertKey: string | null = null
     let countRequested = false
     const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => {
+      if (field.startsWith('__gte__')) {
+        const realField = field.slice('__gte__'.length)
+        return String(getPath(row, realField) ?? '') >= String(value)
+      }
+      if (field.startsWith('__lte__')) {
+        const realField = field.slice('__lte__'.length)
+        return String(getPath(row, realField) ?? '') <= String(value)
+      }
       if (field.startsWith('__not__')) {
         const rest = field.slice('__not__'.length)
         const sep = rest.indexOf('__')
@@ -66,16 +75,31 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
       const failure = options.failure?.(table, op)
       if (failure) return Promise.resolve({ data: null, error: failure })
       let result: Row[] = []
+      // Rows stored by the fake DB get the Postgres defaults the real stack
+      // would generate: a primary key id and the standard timestamps.
+      const withDefaults = (row: Row): Row => ({
+        id: typeof row.id === 'string' && row.id ? row.id : `fake-${table}-${++fakeIdCounter}`,
+        created_at: row.created_at ?? new Date().toISOString(),
+        updated_at: row.updated_at ?? new Date().toISOString(),
+        started_at: row.started_at ?? new Date().toISOString(),
+        ...row,
+      })
       if (op === 'insert') {
-        const rows = (Array.isArray(payload) ? payload : [payload as Row]).map(row => ({ ...row }))
+        const rows = (Array.isArray(payload) ? payload : [payload as Row]).map(withDefaults)
         tables[table] = [...(tables[table] || []), ...rows]
         result = rows
       } else if (op === 'upsert') {
-        const row = { ...(payload as Row) }
-        const existing = (tables[table] || []).find(candidate => upsertKey && candidate[upsertKey] === row[upsertKey])
-        if (existing) Object.assign(existing, row)
-        else tables[table] = [...(tables[table] || []), row]
-        result = [row]
+        const rows = (Array.isArray(payload) ? payload : [payload as Row]).map(withDefaults)
+        const keyParts = (upsertKey || '').split(',').map(part => part.trim()).filter(Boolean)
+        result = []
+        for (const row of rows) {
+          const existing = keyParts.length
+            ? (tables[table] || []).find(candidate => keyParts.every(part => candidate[part] === row[part]))
+            : undefined
+          if (existing) Object.assign(existing, row)
+          else tables[table] = [...(tables[table] || []), row]
+          result.push(row)
+        }
       } else if (op === 'update') {
         result = matches()
         for (const row of result) Object.assign(row, payload)
@@ -97,6 +121,8 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
       not(field: string, operator: string, value: unknown) { filters.push([`__not__${operator}__${field}`, value]); return builder },
       in() { return builder }, order() { return builder }, limit() { return builder },
       range() { return builder },
+      gte(field: string, value: unknown) { filters.push([`__gte__${field}`, value]); return builder },
+      lte(field: string, value: unknown) { filters.push([`__lte__${field}`, value]); return builder },
       insert(row: Row | Row[]) { op = 'insert'; payload = row; return builder },
       update(row: Row) { op = 'update'; payload = row; return builder },
       upsert(row: Row, opts?: { onConflict?: string }) { op = 'upsert'; payload = row; upsertKey = opts?.onConflict ?? null; return builder },

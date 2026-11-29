@@ -11,6 +11,7 @@ export type ApiTokenScope =
   | 'conversations:read' | 'conversations:write'
   | 'knowledge_base:read' | 'knowledge_base:write'
   | 'webhooks:read' | 'webhooks:write'
+  | 'office:read' | 'office:write'
   | 'templates:read' | 'templates:write'
   | 'schedules:read' | 'schedules:write'
   | 'stats:read'
@@ -23,7 +24,7 @@ export const API_TOKEN_SCOPES: ApiTokenScope[] = [
   'credentials:read','credentials:write','contacts:read','contacts:write',
   'conversations:read','conversations:write','knowledge_base:read','knowledge_base:write',
   'webhooks:read','webhooks:write','templates:read','templates:write','stats:read',
-  'mcp:access','mcp:execute',
+  'office:read','office:write','mcp:access','mcp:execute',
 ]
 
 export const MCP_ENDPOINT_PATH = '/api/v1/mcp'
@@ -35,7 +36,7 @@ const ROUTE_PREFIXES: Array<[string, string]> = [
   ['/api/v1/credentials', 'credentials'], ['/api/v1/contacts', 'contacts'],
   ['/api/v1/conversations', 'conversations'], ['/api/v1/knowledge-base', 'knowledge_base'],
   ['/api/v1/webhooks', 'webhooks'], ['/api/v1/templates', 'templates'],
-  ['/api/v1/stats', 'stats'],
+  ['/api/v1/virtual-office', 'office'], ['/api/v1/stats', 'stats'],
 ]
 
 /** Unknown endpoints are denied for service tokens by default. */

@@ -6,7 +6,7 @@ import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
   LayoutDashboard, Workflow, PlayCircle, Puzzle, Database, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch
+  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
@@ -28,6 +28,7 @@ interface NavItem {
 
 const MAIN_NAV: NavItem[] = [
   { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { page: 'office', label: 'Office Workspace', icon: Building2 },
   { page: 'canvas', label: 'Canvas', icon: Workflow },
   { page: 'execution-history', label: 'Executions', icon: PlayCircle },
   { page: 'ai-operations', label: 'AI Operations', icon: Activity },

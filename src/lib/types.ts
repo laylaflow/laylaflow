@@ -4,6 +4,7 @@ export type AppPage =
   | 'register'
   | 'forgot-password'
   | 'dashboard'
+  | 'office'
   | 'project'
   | 'canvas'
   | 'execution-history'

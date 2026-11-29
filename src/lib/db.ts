@@ -56,6 +56,14 @@ export const TABLES = {
   conversations: 'conversations',
   conversation_messages: 'conversation_messages',
   api_tokens: 'api_tokens',
+  virtual_office_departments: 'virtual_office_departments',
+  virtual_office_rooms: 'virtual_office_rooms',
+  virtual_office_desks: 'virtual_office_desks',
+  virtual_office_agents: 'virtual_office_agents',
+  virtual_office_runs: 'virtual_office_runs',
+  virtual_office_desk_events: 'virtual_office_desk_events',
+  virtual_office_knowledge_stations: 'virtual_office_knowledge_stations',
+  virtual_office_state: 'virtual_office_state',
 } as const
 
 export type TableName = keyof typeof TABLES
