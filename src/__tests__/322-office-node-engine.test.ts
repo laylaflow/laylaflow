@@ -265,6 +265,7 @@ describe('office node engine — graph runs and traces', () => {
     expect(tables.virtual_office_runs.length).toBe(before + 1)
     const runRow = tables.virtual_office_runs[tables.virtual_office_runs.length - 1]
     expect(runRow.trigger_kind).toBe('webhook')
+    expect(runRow.started_by).toBeNull() // webhook runs have no authenticated user UUID
     expect(String(runRow.subject)).toContain('Northwind Logistics')
     expect(tables.office_run_steps.filter((row: Row) => row.run_id === runRow.id).length).toBeGreaterThan(3)
   })
