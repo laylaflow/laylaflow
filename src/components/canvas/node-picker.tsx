@@ -38,6 +38,67 @@ const sections: Array<{ id: PickerSectionId; label: string; icon: typeof Star }>
   ...PICKER_CATEGORIES.map(category => ({ id: category.id as PickerSectionId, label: category.label, icon: CATEGORY_ICONS[category.id] })),
 ]
 
+function NodeRow({ config, onAdd }: { config: NodeTypeConfig; onAdd: (type: string, dataPatch?: Record<string, unknown>) => void }) {
+  return (
+  <button type="button" className={rowClass} onClick={() => onAdd(config.type)}>
+    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ backgroundColor: `${config.color}22`, border: `1px solid ${config.color}55` }}>
+      <Zap className="h-4 w-4" style={{ color: config.color }} aria-hidden />
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{config.label}</span>
+      <span className="line-clamp-2 break-words text-xs text-slate-500" title={config.description}>{config.description}</span>
+    </span>
+    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+  </button>
+  )
+}
+
+function ChoiceRow({ choice, logoUrl, onAdd }: { choice: PickerChoice; logoUrl?: string; onAdd: (type: string, dataPatch?: Record<string, unknown>) => void }) {
+  return (
+  <button type="button" className={rowClass} onClick={() => onAdd(choice.type, choice.dataPatch)}>
+    {logoUrl
+      ? <img src={logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white object-contain p-0.5" />
+      : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+        <Zap className="h-4 w-4" aria-hidden />
+      </span>}
+    <span className="min-w-0 flex-1">
+      <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
+      <span className="line-clamp-2 break-words text-xs text-slate-500" title={choice.description}>{choice.description}</span>
+    </span>
+    <span className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide', choice.type.endsWith('_trigger') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
+      {choice.type.endsWith('_trigger') ? 'Trigger' : 'Action'}
+    </span>
+    <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+  </button>
+  )
+}
+
+function AppRow({ app, mode, starred, onOpen, onToggleStar }: { app: { key: string; name: string; logoUrl: string; triggerCount: number; actionCount: number }; mode: PickerMode; starred: boolean; onOpen: (key: string) => void; onToggleStar: (key: string) => void }) {
+  return (
+  <div className="group flex min-w-0 items-center gap-1 rounded-lg border border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-slate-700 dark:hover:bg-slate-800">
+    <button type="button" className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40" onClick={() => onOpen(app.key)}>
+      {app.logoUrl
+        ? <img src={app.logoUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1" />
+        : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-200">{app.name.slice(0, 1).toUpperCase()}</span>}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{app.name}</span>
+        <span className="block text-xs text-slate-500">{mode === 'trigger' ? `${app.triggerCount} trigger${app.triggerCount === 1 ? '' : 's'}` : `${app.actionCount} available action${app.actionCount === 1 ? '' : 's'}`}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+    </button>
+    <button
+      type="button"
+      aria-label={starred ? `Remove ${app.name} from starred apps` : `Star ${app.name}`}
+      aria-pressed={starred}
+      onClick={() => onToggleStar(app.key)}
+      className="mr-2 rounded-md p-2 text-slate-400 hover:bg-white hover:text-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:bg-slate-700"
+    >
+      <Star className={cn('h-4 w-4', starred && 'fill-amber-400 text-amber-500')} />
+    </button>
+  </div>
+  )
+}
+
 interface NodePickerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -135,61 +196,6 @@ function PickerBody({ connected, onPick, onClose }: {
     setView({ kind: 'app', key })
   }
 
-  const NodeRow = ({ config }: { config: NodeTypeConfig }) => (
-    <button type="button" className={rowClass} onClick={() => add(config.type)}>
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ backgroundColor: `${config.color}22`, border: `1px solid ${config.color}55` }}>
-        <Zap className="h-4 w-4" style={{ color: config.color }} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{config.label}</span>
-        <span className="line-clamp-2 break-words text-xs text-slate-500" title={config.description}>{config.description}</span>
-      </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-    </button>
-  )
-
-  const ChoiceRow = ({ choice, logoUrl }: { choice: PickerChoice; logoUrl?: string }) => (
-    <button type="button" className={rowClass} onClick={() => add(choice.type, choice.dataPatch)}>
-      {logoUrl
-        ? <img src={logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-md bg-white object-contain p-0.5" />
-        : <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-          <Zap className="h-4 w-4" aria-hidden />
-        </span>}
-      <span className="min-w-0 flex-1">
-        <span className="block break-words text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
-        <span className="line-clamp-2 break-words text-xs text-slate-500" title={choice.description}>{choice.description}</span>
-      </span>
-      <span className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide', choice.type.endsWith('_trigger') ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')}>
-        {choice.type.endsWith('_trigger') ? 'Trigger' : 'Action'}
-      </span>
-      <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-    </button>
-  )
-
-  const AppRow = ({ app }: { app: { key: string; name: string; logoUrl: string; triggerCount: number; actionCount: number } }) => (
-    <div className="group flex min-w-0 items-center gap-1 rounded-lg border border-transparent hover:border-slate-200 hover:bg-slate-50 dark:hover:border-slate-700 dark:hover:bg-slate-800">
-      <button type="button" className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40" onClick={() => openApp(app.key)}>
-        {app.logoUrl
-          ? <img src={app.logoUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1" />
-          : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-600 dark:bg-slate-700 dark:text-slate-200">{app.name.slice(0, 1).toUpperCase()}</span>}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{app.name}</span>
-          <span className="block text-xs text-slate-500">{mode === 'trigger' ? `${app.triggerCount} trigger${app.triggerCount === 1 ? '' : 's'}` : `${app.actionCount} available action${app.actionCount === 1 ? '' : 's'}`}</span>
-        </span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-      </button>
-      <button
-        type="button"
-        aria-label={starredSet.has(app.key) ? `Remove ${app.name} from starred apps` : `Star ${app.name}`}
-        aria-pressed={starredSet.has(app.key)}
-        onClick={() => toggleStar(app.key)}
-        className="mr-2 rounded-md p-2 text-slate-400 hover:bg-white hover:text-amber-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:hover:bg-slate-700"
-      >
-        <Star className={cn('h-4 w-4', starredSet.has(app.key) && 'fill-amber-400 text-amber-500')} />
-      </button>
-    </div>
-  )
-
   const title = view.kind === 'app'
     ? appIntegration?.name ?? 'Application'
     : view.kind === 'group'
@@ -246,10 +252,10 @@ function PickerBody({ connected, onPick, onClose }: {
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
           {searching ? (
             <>
-              {results.apps.map(app => <AppRow key={app.key} app={app} />)}
-              {results.choices.map(({ appKey, choice }) => <ChoiceRow key={`${appKey}-${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} logoUrl={integrations.find(integration => integration.key === appKey)?.logoUrl} />)}
-              {results.builtIn.map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} />)}
-              {results.nodes.map(config => <NodeRow key={config.type} config={config} />)}
+              {results.apps.map(app => <AppRow key={app.key} app={app} mode={mode} starred={starredSet.has(app.key)} onOpen={openApp} onToggleStar={toggleStar} />)}
+              {results.choices.map(({ appKey, choice }) => <ChoiceRow key={`${appKey}-${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} logoUrl={integrations.find(integration => integration.key === appKey)?.logoUrl} onAdd={add} />)}
+              {results.builtIn.map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} onAdd={add} />)}
+              {results.nodes.map(config => <NodeRow key={config.type} config={config} onAdd={add} />)}
               {results.apps.length === 0 && results.choices.length === 0 && results.builtIn.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
             </>
           ) : view.kind === 'app' && appIntegration ? (
@@ -260,7 +266,7 @@ function PickerBody({ connected, onPick, onClose }: {
               {groupOperations(appChoices(appIntegration, mode)).map(entry => (
                 <div key={entry.group ?? 'ungrouped'} className="space-y-1">
                   {entry.group && <h3 className="px-3 pb-0.5 pt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400" data-testid="picker-group-heading">{entry.group}</h3>}
-                  {entry.operations.map(choice => <ChoiceRow key={`${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} logoUrl={appIntegration.logoUrl} />)}
+                  {entry.operations.map(choice => <ChoiceRow key={`${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} logoUrl={appIntegration.logoUrl} onAdd={add} />)}
                 </div>
               ))}
               {appChoices(appIntegration, mode).length === 0 && (
@@ -269,8 +275,8 @@ function PickerBody({ connected, onPick, onClose }: {
             </>
           ) : view.kind === 'group' && selectedGroup ? (
             <>
-              {groupNodes(selectedGroup, mode).map(config => <NodeRow key={config.type} config={config} />)}
-              {selectedGroup.id === 'trigger' && builtInChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} />)}
+              {groupNodes(selectedGroup, mode).map(config => <NodeRow key={config.type} config={config} onAdd={add} />)}
+              {selectedGroup.id === 'trigger' && builtInChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} onAdd={add} />)}
             </>
           ) : section === 'built_in' ? (
             groups.filter(group => group.id !== 'apps').map(group => (
@@ -297,17 +303,17 @@ function PickerBody({ connected, onPick, onClose }: {
               {section === 'all' && builtInChoices(mode).length > 0 && (
                 <div className="space-y-1 pb-2" data-testid="picker-built-in">
                   <h3 className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Quick start</h3>
-                  {builtInChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} />)}
+                  {builtInChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} onAdd={add} />)}
                 </div>
               )}
               {section === 'all' && recentApps.length > 0 && (
                 <div className="space-y-1 pb-2" data-testid="picker-recent">
                   <h3 className="px-3 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Recent</h3>
-                  {recentApps.map(app => <AppRow key={`recent-${app.key}`} app={app} />)}
+                  {recentApps.map(app => <AppRow key={`recent-${app.key}`} app={app} mode={mode} starred={starredSet.has(app.key)} onOpen={openApp} onToggleStar={toggleStar} />)}
                   <h3 className="px-3 pb-0.5 pt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">All apps</h3>
                 </div>
               )}
-              {visibleApps.map(app => <AppRow key={app.key} app={app} />)}
+              {visibleApps.map(app => <AppRow key={app.key} app={app} mode={mode} starred={starredSet.has(app.key)} onOpen={openApp} onToggleStar={toggleStar} />)}
               {visibleApps.length === 0 && <p className="py-10 text-center text-sm text-slate-500">{section === 'starred' ? 'Star apps to keep them here for quick access.' : `No ${section === 'all' || section === 'popular' ? '' : (sections.find(item => item.id === section)?.label ?? '') + ' '}apps are available for this workflow position.`.replace('No  ', 'No ')}</p>}
             </>
           )}
