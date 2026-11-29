@@ -136,7 +136,7 @@ create table if not exists public.virtual_office_runs (
   id text primary key default ('vrun-' || replace(gen_random_uuid()::text, '-', '')),
   org_id text not null references public.organizations(id) on delete cascade,
   -- The workflow that fired, when the run came from a real trigger.
-  workflow_id uuid references public.workflows(id) on delete set null,
+  workflow_id text references public.workflows(id) on delete set null,
   workflow_name text not null default '' check (length(workflow_name) <= 300),
   -- 'webhook' | 'schedule' | 'event' | 'manual_test'
   trigger_kind text not null default 'manual_test' check (trigger_kind in ('webhook', 'schedule', 'event', 'manual_test')),
