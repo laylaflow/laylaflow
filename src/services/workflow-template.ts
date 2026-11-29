@@ -1,7 +1,7 @@
 import { isBlockedPathSegment } from '@/lib/template-path'
 const MAX_TEMPLATE_DEPTH = 20
 const MAX_TEMPLATE_STRING_LENGTH = 200_000
-const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url|pinned)$/i
+const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url|pinned|note)$/i
 
 export { isBlockedPathSegment }
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { STEP_NOTE_MAX } from '@/lib/step-notes'
 import { readStepOnError } from '@/lib/continue-on-error'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
@@ -1978,6 +1979,21 @@ function IntegrationActionFields({ nodeId, data }: { nodeId: string; data: Recor
   )
 }
 
+/** A note for the team on why this step exists. Shown on the canvas card; never sent to any app. */
+function StepNoteField({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  return (
+    <div className="space-y-1" data-testid="step-note-field">
+      <Label className="text-xs text-slate-600">Note</Label>
+      <Textarea
+        value={typeof data.note === 'string' ? data.note : ''} maxLength={STEP_NOTE_MAX} rows={2}
+        onChange={e => updateNodeData(nodeId, { note: e.target.value === '' ? undefined : e.target.value })}
+        className="text-xs" placeholder="Why this step exists (shown on the canvas)"
+      />
+    </div>
+  )
+}
+
 /** Per-step "what if this fails": stop the run (default) or carry on with the error as this step's output. */
 function OnErrorFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
@@ -2102,6 +2118,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
           <NodeLastRun nodeId={selectedNode.id} />
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
+          <StepNoteField nodeId={selectedNode.id} data={selectedNode.data} />
           {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>

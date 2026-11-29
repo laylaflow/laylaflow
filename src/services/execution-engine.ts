@@ -30,6 +30,7 @@ import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from 
 import { executionGate } from '@/lib/workflow-run-gate'
 import { executionCredentialCache, executionAbortControllers, clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
+import { stripStepNotes } from '@/lib/step-notes'
 import { canContinueAfterError, failedStepOutput, readStepOnError } from '@/lib/continue-on-error'
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
@@ -1293,7 +1294,7 @@ export async function runWorkflowExecution(
   if (!projectId) throw new Error('Execution requires a projectId')
   // Sub-nodes (a Chat Model plugged into an AI step) are never run as steps: their values are folded into the step
   // they plug into, so the model policy, budget and credential rules below apply to them unchanged.
-  const definition = applyDefaultModelTier(foldAttachments(bypassDisabledSteps(storedDefinition)))
+  const definition = applyDefaultModelTier(foldAttachments(stripStepNotes(bypassDisabledSteps(storedDefinition))))
 
   // Field-aware write boundary: seal executions.context/error at rest for every
   // caller. Null/undefined keep their semantics (encode passes them through);

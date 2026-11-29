@@ -1,6 +1,7 @@
 'use client'
 
 import { isStepDisabled } from '@/lib/disabled-steps'
+import { readStepNote } from '@/lib/step-notes'
 import { Fragment, memo } from 'react'
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
@@ -458,6 +459,12 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         </div>
         {isAiNode && (
           <div className="pl-[26px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>
+        )}
+
+        {readStepNote(data as Record<string, unknown>) && (
+          <div className="ml-[26px] mt-0.5 rounded bg-amber-50 px-1 py-0.5 text-[9px] italic leading-snug text-amber-800 line-clamp-2" data-testid="step-note">
+            {readStepNote(data as Record<string, unknown>)}
+          </div>
         )}
 
         {/* Preview body */}
