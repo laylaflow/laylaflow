@@ -148,11 +148,13 @@ function PickerBody({ connected, onPick, onClose }: {
     </button>
   )
 
-  const ChoiceRow = ({ choice }: { choice: PickerChoice }) => (
+  const ChoiceRow = ({ choice, logoUrl }: { choice: PickerChoice; logoUrl?: string }) => (
     <button type="button" className={rowClass} onClick={() => add(choice.type, choice.dataPatch)}>
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-        <Zap className="h-4 w-4" aria-hidden />
-      </span>
+      {logoUrl
+        ? <img src={logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-1" />
+        : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <Zap className="h-4 w-4" aria-hidden />
+        </span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{choice.label}</span>
         <span className="block truncate text-xs text-slate-500">{choice.description}</span>
@@ -228,7 +230,10 @@ function PickerBody({ connected, onPick, onClose }: {
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
+            <h2 className="flex items-center gap-2 truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {view.kind === 'app' && !searching && appIntegration?.logoUrl && <img src={appIntegration.logoUrl} alt="" className="h-5 w-5 shrink-0 object-contain" />}
+              {title}
+            </h2>
             <p className="text-xs text-slate-500">{mode === 'trigger' ? 'Choose what starts this workflow' : 'Choose an app and an action to add to your workflow'}</p>
           </div>
         </div>
@@ -242,7 +247,7 @@ function PickerBody({ connected, onPick, onClose }: {
           {searching ? (
             <>
               {results.apps.map(app => <AppRow key={app.key} app={app} />)}
-              {results.choices.map(({ appKey, choice }) => <ChoiceRow key={`${appKey}-${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} />)}
+              {results.choices.map(({ appKey, choice }) => <ChoiceRow key={`${appKey}-${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} logoUrl={integrations.find(integration => integration.key === appKey)?.logoUrl} />)}
               {results.builtIn.map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} />)}
               {results.nodes.map(config => <NodeRow key={config.type} config={config} />)}
               {results.apps.length === 0 && results.choices.length === 0 && results.builtIn.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
@@ -255,7 +260,7 @@ function PickerBody({ connected, onPick, onClose }: {
               {groupOperations(appChoices(appIntegration, mode)).map(entry => (
                 <div key={entry.group ?? 'ungrouped'} className="space-y-1">
                   {entry.group && <h3 className="px-3 pb-0.5 pt-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400" data-testid="picker-group-heading">{entry.group}</h3>}
-                  {entry.operations.map(choice => <ChoiceRow key={`${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} />)}
+                  {entry.operations.map(choice => <ChoiceRow key={`${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} logoUrl={appIntegration.logoUrl} />)}
                 </div>
               ))}
               {appChoices(appIntegration, mode).length === 0 && (
