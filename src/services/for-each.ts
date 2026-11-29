@@ -22,19 +22,24 @@ export const FOR_EACH_AI_DEFAULT_MAX = 20
 export const FOR_EACH_AI_HARD_MAX = 50
 export const FOR_EACH_AI_TYPES: ReadonlySet<string> = new Set(['openai_completion', 'ai_agent', 'rag_query', 'format_social'])
 
+/** A sub-workflow item is a whole durable run of its own, so its list is capped like AI steps. */
+export const FOR_EACH_SUBFLOW_TYPES: ReadonlySet<string> = new Set(['sub_workflow'])
+
 export function forEachLimits(nodeType?: string): { defaultMax: number; hardMax: number } {
-  return nodeType && FOR_EACH_AI_TYPES.has(nodeType)
+  return nodeType && (FOR_EACH_AI_TYPES.has(nodeType) || FOR_EACH_SUBFLOW_TYPES.has(nodeType))
     ? { defaultMax: FOR_EACH_AI_DEFAULT_MAX, hardMax: FOR_EACH_AI_HARD_MAX }
     : { defaultMax: FOR_EACH_DEFAULT_MAX, hardMax: FOR_EACH_HARD_MAX }
 }
 
 /**
  * Steps that may repeat. AI steps are included: each item reserves and settles its own
- * share of the organization's daily AI budget. Left out on purpose: approvals (one pause
- * per item makes no sense), triggers, sub-workflows and branching steps.
+ * share of the organization's daily AI budget. Sub-workflows are included: each item starts its own
+ * run, which is how a loop body of several steps is built. Left out on purpose: approvals (one pause
+ * per item makes no sense), triggers and branching steps.
  */
 export const FOR_EACH_ALLOWED_TYPES: ReadonlySet<string> = new Set([
   'spreadsheet', 'http_request', 'slack_message', 'whatsapp_message', 'gmail_send', 'set_variable', 'formula', 'code', 'javascript', 'custom_connector', 'integration_action',
+  ...FOR_EACH_SUBFLOW_TYPES,
   ...FOR_EACH_AI_TYPES,
 ])
 

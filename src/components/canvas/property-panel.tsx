@@ -2031,7 +2031,7 @@ function RepeatFields({ nodeId, nodeType, data }: { nodeId: string; nodeType: st
             <Label className="text-[11px] text-slate-500 whitespace-nowrap">Most items</Label>
             <Input type="number" min={1} max={limits.hardMax} value={String(data.forEachMax ?? '')} onChange={e => updateNodeData(nodeId, { forEachMax: e.target.value === '' ? undefined : Number(e.target.value) })} className="h-8 w-24 text-xs" placeholder={String(limits.defaultMax)} data-testid="for-each-max" />
           </div>
-          <p className="text-[11px] text-slate-500">This step repeats for every entry of the list. Use {'{{ item.field }}'} for the current entry and {'{{ index }}'} for its position. Items run one by one and stop at the first failure. The result is {'{{ this_step.results }}'}.</p>
+          <p className="text-[11px] text-slate-500">This step repeats for every entry of the list. Use {'{{ item.field }}'} for the current entry and {'{{ index }}'} for its position. Items run one by one and stop at the first failure.{nodeType === 'sub_workflow' ? ' Each item starts the chosen workflow as its own run and passes it the entry as {{ item }}.' : ''} The result is {'{{ this_step.results }}'}.</p>
         </>
       ) : (
         <p className="text-[11px] text-slate-400">Leave empty to run once. Point it at a list from an earlier step to repeat this step for each entry.</p>

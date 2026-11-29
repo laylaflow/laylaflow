@@ -1095,6 +1095,8 @@ async function executeSubWorkflow(
   timeoutMs: number,
   signal: AbortSignal,
   parentWorkerLeaseId?: string,
+  /** Set when "Run once per item" starts one child run per list entry. */
+  loopIndex?: number,
 ): Promise<{ output: Record<string, unknown>; error?: { message: string; code?: string; retryable?: boolean }; durationMs: number }> {
   const start = Date.now()
   const childWorkflowId = String(node.data.workflowId || '')
@@ -1124,15 +1126,19 @@ async function executeSubWorkflow(
     // The lookup uses the plaintext parent columns (migration 0101): the former
     // .contains('trigger_data', { parentExecutionId, parentNodeId: node.id })
     // containment filter cannot match once trigger_data is sealed at rest.
-    const { data: existingChild, error: existingChildError } = await supabaseAdmin
-      .from(TABLES.executions)
-      .select('id')
-      .eq('project_id', parentProjectId)
-      .eq('parent_execution_id', parentExecutionId)
-      .eq('parent_node_id', node.id)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
+    // In a per-item loop one node owns many children, so the lookup would hand every item the
+    // same child. Each item is identified by its own idempotency key instead (below).
+    const { data: existingChild, error: existingChildError } = loopIndex !== undefined
+      ? { data: null, error: null }
+      : await supabaseAdmin
+        .from(TABLES.executions)
+        .select('id')
+        .eq('project_id', parentProjectId)
+        .eq('parent_execution_id', parentExecutionId)
+        .eq('parent_node_id', node.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
     if (existingChildError) throw existingChildError
 
     if (existingChild?.id) {
@@ -1158,6 +1164,8 @@ async function executeSubWorkflow(
         // creation converge on one durable child even if both lookup queries
         // observed no row before either insert committed.
         triggerIdempotencyKey: `subworkflow:${crypto.createHash('sha256').update(JSON.stringify([parentExecutionId, node.id])).digest('hex')}`,
+        // A per-item loop owns one child per list entry, so the item position joins the key.
+        ...(loopIndex === undefined ? {} : { triggerIdempotencyKey: `subworkflow:${crypto.createHash('sha256').update(JSON.stringify([parentExecutionId, node.id, loopIndex])).digest('hex')}` }),
         requireActive: true,
         parentWorkerLeaseId,
       })
@@ -2012,7 +2020,9 @@ export async function runWorkflowExecution(
     } else if (forEachSetting) {
       const incomingIds = [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))]
       result = await runForEachStep(resolvedNode, forEachSetting, context,
-        (stepNode, stepContext) => executeNodeWithSafeRetries(stepNode, stepContext, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, incomingIds),
+        (stepNode, stepContext) => stepNode.type === 'sub_workflow'
+          ? executeSubWorkflow(stepNode, stepContext, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal, workerLeaseId, Number(stepContext.index))
+          : executeNodeWithSafeRetries(stepNode, stepContext, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, incomingIds),
         executionAbortController.signal)
     } else {
       result = node.type === 'sub_workflow'

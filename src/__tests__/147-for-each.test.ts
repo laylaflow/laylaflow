@@ -134,11 +134,15 @@ describe('validation', () => {
   test('allowed step with a reference passes', () => {
     expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}' })).errors).toEqual([])
   })
-  test('approval, trigger, sub-workflow and branching steps are refused', () => {
-    for (const type of ['human_approval', 'manual_trigger', 'sub_workflow', 'condition']) {
+  test('approval, trigger and branching steps are refused', () => {
+    for (const type of ['human_approval', 'manual_trigger', 'condition']) {
       expect(FOR_EACH_ALLOWED_TYPES.has(type)).toBe(false)
       expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}', prompt: 'x', workflowId: 'w', condition: 'true' }, type)).errors.join(' ')).toContain('cannot run once per item')
     }
+  })
+  test('sub-workflow steps may repeat and are validated like the others', () => {
+    expect(FOR_EACH_ALLOWED_TYPES.has('sub_workflow')).toBe(true)
+    expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}', workflowId: 'w' }, 'sub_workflow')).errors).toEqual([])
   })
   test('AI steps may repeat and are validated like the others', () => {
     for (const type of ['openai_completion', 'ai_agent', 'rag_query']) expect(FOR_EACH_ALLOWED_TYPES.has(type)).toBe(true)
