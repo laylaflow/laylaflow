@@ -15,4 +15,11 @@ describe('agent delegation after the old Office schema was retired', () => {
   it('the migration that dropped it is the reason', () => {
     expect(read('supabase/migrations/0191_retire_legacy_virtual_office.sql')).toContain('drop column if exists office_role_id')
   })
+  it('preserves the rebuilt floor and node-engine tables when migration history is replayed', () => {
+    const migration = read('supabase/migrations/0191_retire_legacy_virtual_office.sql')
+    const dropList = migration.split('drop table if exists')[1]?.split('cascade;')[0] || ''
+    for (const table of ['virtual_office_departments', 'virtual_office_desk_events', 'virtual_office_desks', 'virtual_office_agents', 'virtual_office_knowledge_stations', 'virtual_office_rooms', 'virtual_office_runs', 'virtual_office_state', 'office_workflow_nodes', 'office_node_connections', 'office_run_steps']) {
+      expect(dropList).not.toContain(`public.${table}`)
+    }
+  })
 })
