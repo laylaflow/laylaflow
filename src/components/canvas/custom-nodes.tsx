@@ -211,6 +211,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'delay': {
       const dur = data.duration ?? data.seconds
       const unit = (data.unit as string) || 'ms'
+      if (dur === undefined || dur === null || dur === '') return 'Set how long to wait'
       if (nodeType === 'delay') return `${dur}s delay`
       return `${dur}${unit}`
     }
@@ -406,11 +407,12 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
-      style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color}40 0%, ${color}12 100%)`, borderColor: `${color}A6` }}
+      style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color} 0%, ${color}D0 100%)`, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 6px ${color}55` }}
       className={cn(
-        'relative min-w-[84px] max-w-[112px] rounded-md border shadow-sm transition-shadow',
-        'hover:shadow-md',
-        disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
+        // A pill: fully rounded ends, filled with the step's own colour.
+        'relative min-w-[96px] max-w-[136px] rounded-[28px] transition-shadow',
+        'hover:brightness-105',
+        disabled && 'border border-dashed border-slate-300 bg-slate-100 opacity-60',
         selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
       )}
     >
@@ -418,11 +420,14 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           selected in the log panel; reads the store's nodeExecutions map. */}
       <ExecutionStatusBadge nodeId={id} />
 
-      {/* Left spine — step-type color when idle, run-state color while an execution is selected */}
-      <div
-        className={cn('absolute left-0 top-0 bottom-0 w-1 rounded-l-lg', spine.pulse && 'animate-pulse')}
-        style={{ backgroundColor: spine.color }}
-      />
+      {/* Run state: a ring around the pill while an execution is selected (pulsing while in flight). */}
+      {executionStatus && (
+        <div
+          data-testid="node-status-ring"
+          className={cn('pointer-events-none absolute -inset-[3px] rounded-[31px] border-[3px]', spine.pulse && 'animate-pulse')}
+          style={{ borderColor: spine.color }}
+        />
+      )}
 
       {/* Input handles. A trigger starts the workflow, so it has no input port. */}
       {!isTriggerNodeType(type) && <Handle
@@ -442,39 +447,39 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className="pl-3 pr-2 py-1">
+      <div className="pl-2 pr-4 py-1.5">
         {/* Header */}
-        <div className="flex items-center gap-1.5 mb-0.5">
+        <div className="flex items-center gap-1.5">
           <div
-            className="flex items-center justify-center w-5 h-5 rounded-md shrink-0"
-            style={disabled ? { backgroundColor: '#94a3b8' } : logo ? { backgroundColor: '#ffffff', boxShadow: `inset 0 0 0 1px ${color}59` } : { backgroundImage: `linear-gradient(135deg, ${color}, ${color}B3)` }}
+            className="flex items-center justify-center w-6 h-6 rounded-full shrink-0"
+            style={disabled ? { backgroundColor: '#94a3b8' } : logo ? { backgroundColor: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.18)' } : { backgroundColor: 'rgba(255,255,255,0.25)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.45)' }}
           >
             {logo
               // An app step shows the app's own logo on a white tile, so it reads at a glance which app it uses.
               ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className={cn('w-3.5 h-3.5 object-contain', disabled && 'grayscale opacity-60')} />
               : <NodeIcon name={iconName} className="w-3 h-3 text-white" style={{ color: '#ffffff' }} />}
           </div>
-          <span title={label} className={cn('text-xs font-semibold text-slate-800 leading-tight line-clamp-2 break-words min-w-0 flex-1', disabled && 'line-through')}>
+          <span title={label} className={cn('text-xs font-semibold leading-tight line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
             {label}
           </span>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-1 text-[9px] font-medium text-slate-600">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
-            <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
+            <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-white"><Pin className="w-3 h-3" /></span>
           )}
         </div>
         {isAiNode && (
-          <div className="pl-[26px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>
+          <div className="pl-[30px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>
         )}
 
         {readStepNote(data as Record<string, unknown>) && (
-          <div className="ml-[26px] mt-0.5 rounded bg-amber-50 px-1 py-0.5 text-[9px] italic leading-snug text-amber-800 line-clamp-2" data-testid="step-note">
+          <div className="ml-[30px] mt-0.5 rounded bg-amber-50 px-1 py-0.5 text-[9px] italic leading-snug text-amber-800 line-clamp-2" data-testid="step-note">
             {readStepNote(data as Record<string, unknown>)}
           </div>
         )}
 
         {/* Preview body */}
         {preview && (
-          <div className="text-[9px] text-slate-600 truncate pl-[26px]">
+          <div className={cn("text-[9px] truncate pl-[30px]", disabled ? "text-slate-500" : "text-white/85")}>
             {preview}
           </div>
         )}
@@ -494,14 +499,14 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
           <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
-          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
+          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px', marginRight: '-12px' }}>{route}</div>
         </Fragment>
       ))}
       {isCondition && (
         <>
           <div
             className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
           >
             true
           </div>
@@ -523,7 +528,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           <AddNextButton nodeId={id} handleId="false" top="75%" far />
           <div
             className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
           >
             false
           </div>

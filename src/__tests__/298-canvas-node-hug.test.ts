@@ -13,43 +13,43 @@
 import { describe, it, expect } from 'bun:test'
 import { readFileSync } from 'node:fs'
 
-describe('step cards hug their content', () => {
+describe('step cards are compact pills that hug their content', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
   const card = nodes.slice(nodes.indexOf('data-disabled-step'), nodes.indexOf('Plug-in ports'))
 
-  it('the card floor drops to 84px so short labels shrink to their text', () => {
-    expect(nodes).toContain('min-w-[84px] max-w-[112px]')
+  it('the card is a fully rounded pill with a modest floor and ceiling', () => {
+    expect(nodes).toContain('min-w-[96px] max-w-[136px] rounded-[28px]')
     expect(nodes).not.toContain('min-w-[180px]')
   })
 
-  it('the 112px ceiling keeps cards compact — long names wrap to two lines instead of widening the card', () => {
-    expect(nodes).toContain('max-w-[112px]')
+  it('long names wrap to two lines instead of widening the card', () => {
+    expect(nodes).toContain('max-w-[136px]')
     expect(nodes).toContain('line-clamp-2')
   })
 
-  it('card chrome tightens one notch: padding, icon chip, header gap', () => {
-    expect(card).toContain('pl-3 pr-2 py-1')
-    expect(card).toContain('w-5 h-5 rounded-md shrink-0')
-    expect(card).toContain('mb-0.5')
+  it('the pill is filled with the step colour and the icon sits in a round chip', () => {
+    expect(card).toContain('linear-gradient(135deg, ${color} 0%, ${color}D0 100%)')
+    expect(card).toContain('w-6 h-6 rounded-full shrink-0')
+    expect(card).toContain('pl-2 pr-4 py-1.5')
   })
 
-  it('the preview indent tracks the smaller icon so text stays aligned', () => {
-    // 20px icon chip + 8px header gap = 28px (pl-7), same alignment rule as before.
-    expect(card).toContain('pl-[26px]')
-    expect(card).not.toContain('pl-8')
+  it('the preview indent tracks the round icon so text stays aligned', () => {
+    expect(card).toContain('pl-[30px]')
   })
 
-  it('the primary label keeps its readable scale — we shrink chrome, not the name', () => {
-    expect(card).toContain('text-xs font-semibold text-slate-800')
+  it('the name stays readable: white, semibold, on the coloured pill', () => {
+    expect(card).toContain('text-xs font-semibold')
+    expect(card).toContain('text-white')
   })
 })
 
 describe('shrinking the card does not shrink the state', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
 
-  it('the loud-state spine wiring survives the resize', () => {
+  it('the run state is a ring around the pill that pulses while a step runs', () => {
     expect(nodes).toContain('spineAccentColor(executionStatus, color)')
-    expect(nodes).toContain("className={cn('absolute left-0 top-0 bottom-0 w-1 rounded-l-lg', spine.pulse && 'animate-pulse')}")
+    expect(nodes).toContain('data-testid="node-status-ring"')
+    expect(nodes).toContain("spine.pulse && 'animate-pulse'")
   })
 
   it('the corner execution badge stays mounted', () => {
