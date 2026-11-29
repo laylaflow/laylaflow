@@ -63,7 +63,7 @@ const VIEW_TABS: Array<{ value: OfficeView; label: string; icon: React.ElementTy
 export default function OfficePage() {
   const user = useAppStore(s => s.user)
   const {
-    snapshot, loading, refreshing, error, floorIssue, floorIssueText,
+    snapshot, loading, refreshing, error, floorIssue, floorIssueText, live,
     desksByCode, agentsById, pendingApprovals, activeRun, packetPath, openSeats,
     refresh, assignAgent, unseatDesk, moveDesk, addDesk, hireAgent, offboardAgent,
     startRun, decideApproval, updateControls, createDepartment, clearError,
@@ -199,6 +199,14 @@ export default function OfficePage() {
             />
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1"
+              title={live ? 'Live floor updates via Supabase Realtime' : 'Polling every 12s — realtime unavailable in this environment'}
+              data-testid="office-live-indicator"
+            >
+              <span className={cn('h-2 w-2 rounded-full', live ? 'animate-pulse bg-emerald-500' : 'bg-slate-300')} aria-hidden="true" />
+              <span className="text-xs font-medium text-slate-600">{live ? 'Live' : 'Polling'}</span>
+            </span>
             <Switch
               id="pause-office"
               checked={snapshot.controls.paused}

@@ -26,6 +26,7 @@ import {
   type OfficeRun,
   type OfficeRunStage,
   type OfficeRunStatus,
+  type OfficeToolCall,
   type OfficeTriggerKind,
   type OfficeAutonomyTier,
   type OfficeDeskStatus,
@@ -53,7 +54,7 @@ const DESK_SELECT_BASE =
 const AGENT_SELECT_FULL = 'id,org_id,name,role,department_id,model,system_prompt,tools_json,assigned_desk_id,status,created_at'
 const STATION_SELECT_FULL = 'id,org_id,key,name,pos_x,pos_y,last_queried_at'
 const RUN_SELECT_FULL = 'id,org_id,workflow_id,workflow_name,trigger_kind,subject,status,current_stage,draft_summary,error,started_at,finished_at'
-const EVENT_SELECT_FULL = 'id,org_id,run_id,desk_id,desk_code,event,message,payload,actor,created_at'
+const EVENT_SELECT_FULL = 'id,org_id,run_id,desk_id,desk_code,event,message,payload,tool_calls,actor,created_at'
 
 // ─── Row → entity mappers ────────────────────────────────
 
@@ -163,6 +164,19 @@ function mapRun(row: Row): OfficeRun {
   }
 }
 
+/** Map a raw tool_calls jsonb array into typed tool calls, dropping junk rows. */
+function mapToolCalls(raw: unknown): OfficeToolCall[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((entry): entry is Row => Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry))
+    .map(entry => ({
+      tool: String(entry.tool || ''),
+      summary: String(entry.summary || ''),
+      status: entry.status === 'error' ? ('error' as const) : ('ok' as const),
+    }))
+    .filter(call => call.tool.length > 0)
+}
+
 function mapEvent(row: Row): OfficeDeskEvent {
   return {
     id: String(row.id),
@@ -172,6 +186,7 @@ function mapEvent(row: Row): OfficeDeskEvent {
     event: String(row.event),
     message: String(row.message || ''),
     payload: row.payload && typeof row.payload === 'object' ? (row.payload as Row) : {},
+    toolCalls: mapToolCalls(row.tool_calls),
     actor: String(row.actor || 'system'),
     createdAt: String(row.created_at ?? ''),
   }

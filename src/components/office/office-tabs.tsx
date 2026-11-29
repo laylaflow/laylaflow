@@ -14,7 +14,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { api } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import type { OfficeAgent, OfficeDesk, OfficeDeskEvent } from '@/lib/office-types'
-import { AlertTriangle, Bot, Crown, Loader2, Play, Plug, RefreshCw, ShieldAlert, UserPlus, Webhook } from 'lucide-react'
+import { AlertTriangle, Bot, Crown, Loader2, Play, Plug, RefreshCw, ShieldAlert, UserPlus, Webhook, Wrench } from 'lucide-react'
 
 // ─── Triggers ────────────────────────────────────────────
 
@@ -323,6 +323,7 @@ export function ActivityTab({ activity }: { activity: OfficeDeskEvent[] }) {
       {activity.map(event => {
         const style = EVENT_STYLE[event.event] || EVENT_STYLE.stage_completed
         const Icon = style.icon
+        const toolCalls = event.toolCalls || []
         const payloadPreview = Object.keys(event.payload || {}).length
           ? JSON.stringify(event.payload, null, 2)
           : ''
@@ -337,6 +338,40 @@ export function ActivityTab({ activity }: { activity: OfficeDeskEvent[] }) {
                 <p className="mt-0.5 text-[11px] text-slate-400">
                   {event.deskCode ? `${event.deskCode} · ` : ''}{event.event} · {event.actor === 'system' ? 'Office runtime' : event.actor} · {new Date(event.createdAt).toLocaleString()}
                 </p>
+                {toolCalls.length > 0 && (
+                  <div className="mt-1.5">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:underline"
+                      aria-expanded={Boolean(expanded[`tools:${event.id}`])}
+                      onClick={() => setExpanded(prev => ({ ...prev, [`tools:${event.id}`]: !prev[`tools:${event.id}`] }))}
+                    >
+                      <Wrench className="h-3 w-3" aria-hidden="true" />
+                      {expanded[`tools:${event.id}`]
+                        ? 'Hide tool calls'
+                        : `${toolCalls.length} tool call${toolCalls.length === 1 ? '' : 's'}`}
+                    </button>
+                    {expanded[`tools:${event.id}`] && (
+                      <ul className="mt-1.5 space-y-1">
+                        {toolCalls.map((call, index) => (
+                          <li
+                            key={`${event.id}-${index}`}
+                            className="flex items-start gap-2 rounded-md border border-slate-100 bg-slate-50/60 px-2 py-1.5"
+                          >
+                            <span
+                              className={cn('mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full', call.status === 'error' ? 'bg-red-500' : 'bg-emerald-500')}
+                              aria-hidden="true"
+                            />
+                            <code className="shrink-0 rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                              {call.tool}
+                            </code>
+                            <span className="min-w-0 flex-1 text-[11px] leading-snug text-slate-600">{call.summary}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
                 {payloadPreview && (
                   <button
                     type="button"

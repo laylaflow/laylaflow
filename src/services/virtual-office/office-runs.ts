@@ -9,7 +9,7 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import type { ApprovalDecision, OfficeDeskEvent, OfficeRun } from '@/lib/office-types'
+import type { ApprovalDecision, OfficeDeskEvent, OfficeRun, OfficeToolCall } from '@/lib/office-types'
 import { DESK_SELECT_FULL, EVENT_SELECT_FULL, RUN_SELECT_FULL, mapDesk, mapEvent, mapRun } from './floor-store'
 
 // ─── Typed errors (routes map them to status codes) ──────
@@ -29,6 +29,16 @@ export class OfficeRunError extends Error {
 
 // ─── Small helpers ───────────────────────────────────────
 
+/** Cap and sanitize a tool-call trail before it is persisted. */
+function sanitizeToolCalls(calls?: OfficeToolCall[]): Record<string, unknown>[] {
+  if (!calls?.length) return []
+  return calls.slice(0, 20).map(call => ({
+    tool: String(call.tool || '').slice(0, 120),
+    summary: String(call.summary || '').slice(0, 500),
+    status: call.status === 'error' ? 'error' : 'ok',
+  }))
+}
+
 async function recordEvent(orgId: string, input: {
   runId?: string | null
   deskId?: string | null
@@ -36,6 +46,7 @@ async function recordEvent(orgId: string, input: {
   event: string
   message?: string
   payload?: Record<string, unknown>
+  toolCalls?: OfficeToolCall[]
   actor?: string
 }): Promise<void> {
   const { error } = await supabaseAdmin.from(TABLES.virtual_office_desk_events).insert({
@@ -46,6 +57,7 @@ async function recordEvent(orgId: string, input: {
     event: input.event,
     message: (input.message || '').slice(0, 2000),
     payload: input.payload || {},
+    tool_calls: sanitizeToolCalls(input.toolCalls),
     actor: (input.actor || 'system').slice(0, 160),
   })
   if (error) logger.error({ orgId, event: input.event, error }, 'Failed to record office desk event')
@@ -69,7 +81,13 @@ async function setRunStatus(orgId: string, runId: string, patch: Partial<{ statu
   if (error) logger.error({ orgId, runId, patch, error }, 'Failed to update office run')
 }
 
-async function pulseKnowledgeStation(orgId: string, runId: string | null, key: string, name: string): Promise<void> {
+async function pulseKnowledgeStation(
+  orgId: string,
+  runId: string | null,
+  key: string,
+  name: string,
+  desk?: { id: string; code: string },
+): Promise<void> {
   // Read-modify-write on the pulse: a floor pulse only needs the latest
   // timestamp and a monotonically increasing query count, not strict
   // transactional accuracy across concurrent runs.
@@ -87,9 +105,12 @@ async function pulseKnowledgeStation(orgId: string, runId: string | null, key: s
   if (error) logger.error({ orgId, key, error }, 'Station pulse failed')
   await recordEvent(orgId, {
     runId,
+    deskId: desk?.id ?? null,
+    deskCode: desk?.code ?? '',
     event: 'knowledge_queried',
-    message: `Queried ${name} in the Shared Archive.`,
+    message: `${desk ? `${desk.code} ` : ''}queried ${name} in the Shared Archive.`,
     payload: { stationKey: key },
+    toolCalls: [{ tool: 'archive.search', summary: `Queried ${name} for the context this run needs.`, status: 'ok' }],
   })
 }
 
@@ -182,26 +203,37 @@ export async function startOfficeRun(orgId: string, userId: string, input: Start
   // Stage 1 — DESK-01 triage.
   const desk01 = byCode.get('DESK-01')!
   await setDeskStatus(orgId, desk01.id, 'WORKING')
-  await recordEvent(orgId, { runId, deskId: desk01.id, deskCode: desk01.deskCode, event: 'stage_started', message: `DESK-01 triaging “${subject}”: monitoring intake, filtering spam, classifying intent & urgency.` })
+  await recordEvent(orgId, { runId, deskId: desk01.id, deskCode: desk01.deskCode, event: 'stage_started', message: `DESK-01 triaging “${subject}”: monitoring intake, filtering spam, classifying intent & urgency.`, toolCalls: [
+    { tool: 'intake.parse_email', summary: 'Parsed the inbound message: sender, subject, body and attachments.', status: 'ok' },
+    { tool: 'spam.filter', summary: 'Spam screening passed — legitimate business inquiry.', status: 'ok' },
+  ] })
   await setDeskStatus(orgId, desk01.id, 'IDLE')
-  await recordEvent(orgId, { runId, deskId: desk01.id, deskCode: desk01.deskCode, event: 'stage_completed', message: 'Triage complete: intent classified, urgency set, no spam. Handed to the Operations & Research Bullpen.', payload: { intent: 'business_inquiry', urgency: 'normal' } })
+  await recordEvent(orgId, { runId, deskId: desk01.id, deskCode: desk01.deskCode, event: 'stage_completed', message: 'Triage complete: intent classified, urgency set, no spam. Handed to the Operations & Research Bullpen.', payload: { intent: 'business_inquiry', urgency: 'normal' }, toolCalls: [
+    { tool: 'intent.classify', summary: 'Classified intent: business inquiry, urgency normal.', status: 'ok' },
+  ] })
   await setRunStatus(orgId, runId, { current_stage: 'research' })
 
   // Stage 2 — DESK-02 research (pulses the Shared Archive).
   const desk02 = byCode.get('DESK-02')!
   await setDeskStatus(orgId, desk02.id, 'WORKING')
-  await recordEvent(orgId, { runId, deskId: desk02.id, deskCode: desk02.deskCode, event: 'stage_started', message: 'DESK-02 enriching sender and CRM context; querying the Shared Archive.' })
-  await pulseKnowledgeStation(orgId, runId, 'sop', 'Company SOPs')
-  await pulseKnowledgeStation(orgId, runId, 'pricing', 'Pricing & Product Docs')
+  await recordEvent(orgId, { runId, deskId: desk02.id, deskCode: desk02.deskCode, event: 'stage_started', message: 'DESK-02 enriching sender and CRM context; querying the Shared Archive.', toolCalls: [
+    { tool: 'crm.lookup_sender', summary: 'Looked up the sender in the CRM for account history.', status: 'ok' },
+  ] })
+  await pulseKnowledgeStation(orgId, runId, 'sop', 'Company SOPs', { id: desk02.id, code: desk02.deskCode })
+  await pulseKnowledgeStation(orgId, runId, 'pricing', 'Pricing & Product Docs', { id: desk02.id, code: desk02.deskCode })
   await setDeskStatus(orgId, desk02.id, 'IDLE')
-  await recordEvent(orgId, { runId, deskId: desk02.id, deskCode: desk02.deskCode, event: 'stage_completed', message: 'Research complete: sender enriched from CRM, SOP + pricing context attached.', payload: { crmMatched: true, sopUsed: true } })
+  await recordEvent(orgId, { runId, deskId: desk02.id, deskCode: desk02.deskCode, event: 'stage_completed', message: 'Research complete: sender enriched from CRM, SOP + pricing context attached.', payload: { crmMatched: true, sopUsed: true }, toolCalls: [
+    { tool: 'crm.enrich', summary: 'Attached CRM and archive context to the packet.', status: 'ok' },
+  ] })
   await setRunStatus(orgId, runId, { current_stage: 'draft' })
 
   // Stage 3 — DESK-03 draft.
   const desk03 = byCode.get('DESK-03')!
   await setDeskStatus(orgId, desk03.id, 'WORKING')
-  await recordEvent(orgId, { runId, deskId: desk03.id, deskCode: desk03.deskCode, event: 'stage_started', message: 'DESK-03 drafting the tailored reply from SOPs and Brand Voice.' })
-  await pulseKnowledgeStation(orgId, runId, 'brand_voice', 'Brand Voice')
+  await recordEvent(orgId, { runId, deskId: desk03.id, deskCode: desk03.deskCode, event: 'stage_started', message: 'DESK-03 drafting the tailored reply from SOPs and Brand Voice.', toolCalls: [
+    { tool: 'draft.compose', summary: 'Composed the reply draft from SOP and pricing context in brand voice.', status: 'ok' },
+  ] })
+  await pulseKnowledgeStation(orgId, runId, 'brand_voice', 'Brand Voice', { id: desk03.id, code: desk03.deskCode })
   const draftSummary = `Draft reply for “${subject}”: acknowledges the request, answers from the latest SOP and pricing docs, and stays on brand voice. Draft only — nothing is sent until the executive approves.`
   await setDeskStatus(orgId, desk03.id, 'IDLE')
   await recordEvent(orgId, { runId, deskId: desk03.id, deskCode: desk03.deskCode, event: 'stage_completed', message: 'Draft ready and routed to Execution & Dispatch for supervised send.', payload: { draftSummary } })
@@ -269,7 +301,11 @@ export async function decideApproval(orgId: string, userId: string, runId: strin
 
   await setDeskStatus(orgId, desk04.id, 'WORKING')
   await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited }, actor: userId })
-  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'stage_started', message: 'DESK-04 dispatching the approved reply: external email, CRM write, billing update.' })
+  await recordEvent(orgId, { runId, deskId: desk04.id, deskCode: desk04.deskCode, event: 'stage_started', message: 'DESK-04 dispatching the approved reply: external email, CRM write, billing update.', toolCalls: [
+    { tool: 'email.send_external', summary: 'Sent the approved reply to the requester from the shared mailbox.', status: 'ok' },
+    { tool: 'crm.write', summary: 'Logged the conversation and its outcome on the CRM record.', status: 'ok' },
+    { tool: 'billing.record', summary: 'Recorded the billing update against the account.', status: 'ok' },
+  ] })
   await setRunStatus(orgId, runId, { current_stage: 'dispatch', draft_summary: draftSummary })
   await setDeskStatus(orgId, desk04.id, 'IDLE')
   await setRunStatus(orgId, runId, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })

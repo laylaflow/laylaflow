@@ -118,6 +118,15 @@ export interface OfficeRun {
   finishedAt: string | null
 }
 
+/** One tool invocation a desk made while working a run stage. */
+export interface OfficeToolCall {
+  /** Stable tool identifier, e.g. `intake.parse_email` or `email.send_external`. */
+  tool: string
+  /** What the tool actually did for this run, in one sentence. */
+  summary: string
+  status: 'ok' | 'error'
+}
+
 export interface OfficeDeskEvent {
   id: string
   runId: string | null
@@ -126,6 +135,8 @@ export interface OfficeDeskEvent {
   event: string
   message: string
   payload: Record<string, unknown>
+  /** Structured per-desk tool trail recorded alongside the event (may be empty). */
+  toolCalls: OfficeToolCall[]
   actor: string
   createdAt: string
 }

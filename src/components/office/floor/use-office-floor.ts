@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/lib/api-client'
+import { useAppStore } from '@/lib/store'
 import {
   floorIssueMessage,
   type ApprovalDecision,
@@ -17,6 +18,7 @@ import {
   type HireAgentInput,
 } from '@/lib/office-types'
 import { OFFICE_PACKET_ROUTE, buildPacketPath } from '@/services/virtual-office/floor-layout'
+import { useOfficeRealtime } from './use-office-realtime'
 
 const EMPTY_SNAPSHOT: OfficeSnapshot = {
   canvas: { x: 0, y: 0, width: 1180, height: 860 },
@@ -54,6 +56,8 @@ export function useOfficeFloor() {
   const [error, setError] = useState('')
   const [floorIssue, setFloorIssue] = useState<OfficeFloorIssue | null>(null)
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const user = useAppStore(s => s.user)
+  const orgId = user?.orgId ?? null
 
   const refresh = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true)
@@ -69,6 +73,15 @@ export function useOfficeFloor() {
       setRefreshing(false)
     }
   }, [])
+
+  // Live updates: any office table change (migration 0185 realtime
+  // publication) triggers a debounced silent refresh. The interval below
+  // remains as the fallback for environments without realtime.
+  const { live } = useOfficeRealtime({
+    orgId,
+    enabled: Boolean(orgId),
+    onInvalidate: () => { void refresh(true) },
+  })
 
   useEffect(() => {
     void refresh()
@@ -155,6 +168,7 @@ export function useOfficeFloor() {
     error,
     floorIssue,
     floorIssueText: floorIssue ? floorIssueMessage(floorIssue) : '',
+    live,
     desksByCode,
     agentsById,
     pendingApprovals,
