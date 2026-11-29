@@ -39,6 +39,7 @@ import { NodeTestPanel } from './node-test-panel'
 import { NodeLastRun } from './node-last-run'
 import { LeadFormPicker } from './lead-form-picker'
 import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
+import { readChatConfig, validateChatConfig } from '@/lib/chat-trigger'
 import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
 
 interface PropertyPanelProps {
@@ -87,6 +88,37 @@ function FormSettings({ data, path, update }: { data: Record<string, unknown>; p
             </div>
           ))}
           <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setForm({ fields: [...rawFields, { name: '', label: '', type: 'text', required: false }] })}>Add field</Button>
+          {problems.length > 0 && <ul role="alert" className="list-disc pl-4 text-[10px] text-rose-600">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
+        </>
+      )}
+    </div>
+  )
+}
+
+function ChatSettings({ data, path, update }: { data: Record<string, unknown>; path: string; update: (patch: Record<string, unknown>) => void }) {
+  const steps = useAppStore(s => s.workflowDefinition.nodes)
+  const raw = (data.chat && typeof data.chat === 'object' ? data.chat : {}) as Record<string, unknown>
+  const chat = readChatConfig(data) ?? { enabled: false, title: '', welcome: '', placeholder: '', replyFrom: '' }
+  const candidates = steps.filter(n => !n.type.endsWith('_trigger') && n.type !== 'trigger' && !['chat_model', 'memory', 'tool'].includes(n.type))
+  const setChat = (patch: Record<string, unknown>) => update({ chat: { ...raw, ...patch } })
+  const problems = chat.enabled ? validateChatConfig(chat, steps.map(n => n.id)) : []
+  return (
+    <div className="space-y-2 rounded-md border border-slate-200 p-2" data-testid="chat-settings">
+      <div className="flex items-center justify-between">
+        <Label className="text-xs text-slate-500">Public chat</Label>
+        <Switch checked={chat.enabled} onCheckedChange={v => setChat({ enabled: v, replyFrom: chat.replyFrom || candidates.find(n => n.type === 'ai_agent')?.id || '' })} aria-label="Public chat" />
+      </div>
+      {chat.enabled && (
+        <>
+          <p className="text-[10px] text-slate-500">Anyone with the link can chat and start a run per message. Link: <code>/c/{path || 'your-path'}</code>. The webhook endpoint must be active in Webhooks. The workflow reads {'{{ trigger.message }}'}, {'{{ trigger.history }}'} and {'{{ trigger.sessionId }}'}.</p>
+          <Input value={String(raw.title || '')} onChange={e => setChat({ title: e.target.value })} className="h-8 text-xs" placeholder="Chat title" />
+          <Input value={String(raw.welcome || '')} onChange={e => setChat({ welcome: e.target.value })} className="h-8 text-xs" placeholder="Welcome message (optional)" />
+          <Label className="text-[10px] text-slate-500">Reply comes from</Label>
+          <select value={chat.replyFrom} onChange={e => setChat({ replyFrom: e.target.value })} className="h-8 w-full rounded border border-slate-200 bg-transparent px-1 text-xs" data-testid="chat-reply-from" aria-label="Reply comes from">
+            <option value="">Choose a step...</option>
+            {candidates.map(n => <option key={n.id} value={n.id}>{String(n.data?.label || n.id)}</option>)}
+          </select>
+          <p className="text-[10px] text-slate-500">Visitors only see this step&apos;s text reply, nothing else from the run.</p>
           {problems.length > 0 && <ul role="alert" className="list-disc pl-4 text-[10px] text-rose-600">{problems.map(p => <li key={p}>{p}</li>)}</ul>}
         </>
       )}
@@ -149,6 +181,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             Webhook ingress currently accepts POST requests. Configure and activate the signed endpoint in Webhooks after publishing this workflow; adding this node alone does not provision an endpoint or secret.
           </div>
           <FormSettings data={data} path={path} update={update} />
+          <ChatSettings data={data} path={path} update={update} />
         </>
       )}
 

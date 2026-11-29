@@ -54,7 +54,7 @@ import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 
 describe('Form submission quick start', () => {
   it('is offered only when choosing what starts the workflow', () => {
-    expect(builtInChoices('trigger').map(c => c.label)).toEqual(['Form submission'])
+    expect(builtInChoices('trigger').map(c => c.label)).toEqual(['Form submission', 'Chat message'])
     expect(builtInChoices('next')).toEqual([])
   })
   it('creates a webhook trigger whose public form is switched on and valid', () => {

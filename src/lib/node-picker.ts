@@ -88,13 +88,24 @@ export const BUILT_IN_TRIGGER_CHOICES: PickerChoice[] = [
       },
     },
   },
+  {
+    type: 'webhook_trigger',
+    label: 'Chat message',
+    description: 'A public chat page; each message a visitor sends starts the workflow and the reply comes from a step you choose',
+    dataPatch: {
+      label: 'Chat message',
+      method: 'POST',
+      path: '',
+      chat: { enabled: true, title: 'Chat with us', welcome: 'Hi! How can I help?', replyFrom: '' },
+    },
+  },
 ]
 
 /** Built-in choices that fit the current position (triggers only appear when choosing what starts the workflow). */
 export function builtInChoices(mode: PickerMode, query = ''): PickerChoice[] {
   if (mode !== 'trigger') return []
   const q = query.trim().toLowerCase()
-  return BUILT_IN_TRIGGER_CHOICES.filter(choice => !q || `${choice.label} ${choice.description} form`.toLowerCase().includes(q))
+  return BUILT_IN_TRIGGER_CHOICES.filter(choice => !q || `${choice.label} ${choice.description} ${choice.dataPatch?.form ? 'form' : 'chat'}`.toLowerCase().includes(q))
 }
 
 const POPULAR_APP_KEYS = new Set([

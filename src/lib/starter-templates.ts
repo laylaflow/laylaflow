@@ -539,6 +539,28 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 
+  {
+    id: 'website-chat-assistant',
+    name: 'Website chat assistant (public chat page)',
+    description: 'A public chat page at /c/website-chat. Each visitor message looks up your knowledge base, an AI agent writes the reply from it, and the page shows that reply. Turn the endpoint on in Webhooks after saving.',
+    category: 'AI',
+    sampleInput: { message: 'What are your opening hours?', sessionId: 'visitor-session-1', history: 'Visitor: Hi\nAssistant: Hi! How can I help?' },
+    definition: {
+      nodes: [
+        n('webhook', 'webhook_trigger', 0, 100, { label: 'Chat message', method: 'POST', path: 'website-chat', chat: { enabled: true, title: 'Chat with us', welcome: 'Hi! Ask me anything about our business.', replyFrom: 'ai' } }),
+        n('rag', 'rag_query', 250, 100, { label: 'Search knowledge base', query: '{{ webhook.trigger.message }}', topK: 5, minScore: 0.4, model: 'gpt-4o-mini' }),
+        n('ai', 'ai_agent', 500, 100, { label: 'Write reply', systemPrompt: 'You answer questions from website visitors in a friendly, brief way. Use only the knowledge base notes you are given. If they do not contain the answer, say you are not sure and suggest contacting the team. Never invent prices, dates or policies.', userMessage: 'Conversation so far:\n{{ webhook.trigger.history }}\n\nKnowledge base notes:\n{{ rag.answer }}\n\nVisitor question: {{ webhook.trigger.message }}', maxIterations: 1 }),
+        chatModel('model', 400, 300, 'Chat Model', 'openai', 'gpt-4o-mini', { temperature: 0.2, maxTokens: 500 }),
+      ],
+      edges: [
+        e('e1', 'webhook', 'rag'),
+        e('e2', 'rag', 'ai'),
+        plug('p1', 'model', 'ai', 'model'),
+      ],
+      variables: [],
+    },
+  },
+
   // ── Template library expansion: Starter tier ──────────────────────────
   // Each template is production-ready: real triggers, real executors, real
   // connectors. Every write (WhatsApp, Slack, email, sheet append) is gated

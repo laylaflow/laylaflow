@@ -18,6 +18,7 @@
 
 import { analyzeRateLimitRisk } from '@/services/rate-limit-awareness'
 import { readFormConfig } from '@/lib/form-trigger'
+import { readChatConfig } from '@/lib/chat-trigger'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { computeEdgeTypeVerdicts } from '@/lib/typed-ports'
 import { computeWorkflowCostEstimate } from '@/lib/workflow-cost-estimate'
@@ -193,6 +194,21 @@ export function runDoctorChecks(definition: WorkflowDefinition): DoctorFinding[]
       severity: 'info',
       title: 'Public form',
       description: `Anyone with the link /f/${String(node.data?.path ?? '')} can submit this form and start a run. Submissions are rate limited, but treat every value as untrusted input and keep side-effect steps behind an approval.`,
+      category: 'security',
+      targetId: node.id,
+    })
+  }
+
+  // ── Public chat: anyone with the link can start a run per message ──
+  for (const node of definition.nodes) {
+    if (node.type !== 'webhook_trigger') continue
+    const chat = readChatConfig(node.data as Record<string, unknown>)
+    if (!chat?.enabled) continue
+    findings.push({
+      id: `public-chat-${node.id}`,
+      severity: 'info',
+      title: 'Public chat',
+      description: `Anyone with the link /c/${String(node.data?.path ?? '')} can send messages and start a run each time. Messages are rate limited, but treat every message as untrusted input, keep side-effect steps behind an approval, and remember each message uses AI credits.`,
       category: 'security',
       targetId: node.id,
     })
