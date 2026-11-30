@@ -2586,11 +2586,11 @@ function buildRuntimeManifests(): IntegrationManifest[] {
       isPremium: false,
       authTypes: runtimeAuthTypes(connector.key),
       operations,
-      triggers: connector.key === 'mastodon'
+      triggers: ['mastodon', 'bluesky'].includes(connector.key)
         ? [{
             key: 'new_mention',
             name: 'New Mention',
-            description: 'Triggered when someone mentions the connected Mastodon account. Requires a user token with read:notifications.',
+            description: connector.key === 'bluesky' ? 'Triggered when the connected Bluesky account is mentioned, replied to or quoted. Requires a valid session token or handle and app password.' : 'Triggered when someone mentions the connected Mastodon account. Requires a user token with read:notifications.',
             outputs: { id: 'string', text: 'string', senderId: 'string', username: 'string', createdAt: 'string', statusId: 'string', url: 'string' },
           }]
         : [],

@@ -33,6 +33,7 @@ import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
 import { xMentionsEventTriggerProvider } from './providers/x'
+import { blueskyMentionsEventTriggerProvider } from './providers/bluesky'
 import { mastodonMentionsEventTriggerProvider } from './providers/mastodon'
 import { instagramEventTriggerProvider } from './providers/instagram'
 import { facebookMessengerEventTriggerProvider } from './providers/facebook-messenger'
@@ -106,6 +107,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   convertkit: convertkitEventTriggerProvider,
   intercom: intercomEventTriggerProvider,
   x: xMentionsEventTriggerProvider,
+  bluesky: blueskyMentionsEventTriggerProvider,
   mastodon: mastodonMentionsEventTriggerProvider,
   instagram: instagramEventTriggerProvider,
   facebook_pages: facebookPagesEventTriggerProvider,
@@ -605,6 +607,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'convertkit') return {}
   if (integration === 'intercom') return {}
   if (integration === 'x') return {}
+  if (integration === 'bluesky') return {}
   if (integration === 'mastodon') return {}
   if (integration === 'instagram') return {}
   if (integration === 'facebook_pages') return { watch: 'posts' }

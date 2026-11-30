@@ -39,6 +39,7 @@ export type EventTriggerIntegration =
   | 'convertkit'
   | 'intercom'
   | 'x'
+  | 'bluesky'
   | 'mastodon'
   | 'instagram'
   | 'facebook_pages'
@@ -195,6 +196,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'convertkit',
   'intercom',
   'x',
+  'bluesky',
   'mastodon',
   'instagram',
   'facebook_pages',
@@ -292,6 +294,7 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   convertkit: 'new_subscriber',
   intercom: 'new_conversation',
   x: 'new_mention',
+  bluesky: 'new_mention',
   mastodon: 'new_mention',
   instagram: 'new_comment',
   facebook_pages: 'new_item',

@@ -145,6 +145,51 @@ const blueskyConnector: ConnectorDefinition = {
         }
       },
     },
+    reply_to_post: {
+      name: 'Reply to Post',
+      description: 'Reply to a Bluesky post using its AT Protocol URI and CID. Writes data.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const session = await bluesky_session(ctx)
+        if ('error' in session) return { data: null, error: session.error }
+        const text = typeof input.text === 'string' ? input.text.trim() : ''
+        const parentUri = String(input.parent_uri || input.parentUri || '')
+        const parentCid = String(input.parent_cid || input.parentCid || '')
+        const rootUri = String(input.root_uri || input.rootUri || parentUri)
+        const rootCid = String(input.root_cid || input.rootCid || parentCid)
+        const repo = String(input.repo || session.did || ctx.auth.username || '')
+        if (!text) return { data: null, error: 'Reply text is required' }
+        if (!repo) return { data: null, error: 'Bluesky repo (handle or DID) is required to reply' }
+        if (!parentUri || !parentCid || !rootUri || !rootCid) {
+          return { data: null, error: 'Reply requires parent_uri, parent_cid and (for threaded replies) root_uri and root_cid' }
+        }
+        const payload = {
+          repo,
+          collection: 'app.bsky.feed.post',
+          record: {
+            $type: 'app.bsky.feed.post',
+            text,
+            createdAt: new Date().toISOString(),
+            reply: {
+              root: { uri: rootUri, cid: rootCid },
+              parent: { uri: parentUri, cid: parentCid },
+            },
+          },
+        }
+        try {
+          const response = await fetchWithoutRedirects(`${BASE}/com.atproto.repo.createRecord`, {
+            method: 'POST',
+            headers: bluesky_headers(session.token, true),
+            body: JSON.stringify(payload),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: bluesky_error(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Bluesky reply failed' }
+        }
+      },
+    },
   },
 
   // Opening a session is the credential check: it validates a pasted token's presence or the handle + app password.
