@@ -16,7 +16,7 @@ const ctx = (accessToken = 'mastodon-token', baseUrl = 'https://mastodon.social'
 const cursor = {
   sinceId: '100',
   startedAt: '2026-11-30T08:00:00.000Z',
-  credentialFingerprint: crypto.createHash('sha256').update('https://mastodon.social\\nmastodon-token').digest('hex'),
+  credentialFingerprint: crypto.createHash('sha256').update('https://mastodon.social\nmastodon-token').digest('hex'),
 }
 
 describe('Mastodon mentions event trigger', () => {
