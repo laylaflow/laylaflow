@@ -212,6 +212,42 @@ describe('integration_action write operations are never retryable', () => {
     expect(claimInput).toMatchObject({ workspaceId: 'p1', platform: 'linkedin', accountId: 'cred-1', text: 'Duplicate caption', runId: 'run-1', nodeId: 'n1' })
   })
 
+  test('X reply actions use the social duplicate guard with the target Tweet in the identity', async () => {
+    store('x', 'bearer_token', { access_token: 'x-token' })
+    let claimInput: Record<string, unknown> | undefined
+    let providerCalled = false
+    const guardedExecutor = createIntegrationActionExecutor({
+      run: (async () => { providerCalled = true; return { data: { id: 'reply-1' }, error: null } }) as never,
+      claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'c'.repeat(64) } }) as never,
+    })
+    const result = await guardedExecutor.execute({
+      ...makeInput('x', 'reply_to_tweet', { tweet_id: 'tweet-200', text: 'Thanks for reaching out' }),
+      executionId: 'run-x-1',
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
+    expect(claimInput).toMatchObject({ platform: 'x', text: 'Thanks for reaching out', mediaIdentity: 'target:tweet-200' })
+    expect(providerCalled).toBe(false)
+  })
+
+  test('Mastodon replies use the social duplicate guard with nested runtime payloads', async () => {
+    store('mastodon', 'bearer_token', { access_token: 'mastodon-token', baseUrl: 'https://mastodon.social' })
+    let claimInput: Record<string, unknown> | undefined
+    let providerCalled = false
+    const guardedExecutor = createIntegrationActionExecutor({
+      run: (async () => { providerCalled = true; return { data: { id: 'status-1' }, error: null } }) as never,
+      claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'd'.repeat(64) } }) as never,
+    })
+    const result = await guardedExecutor.execute({
+      ...makeInput('mastodon', 'create_status', { payload: { status: 'Thanks for the mention', in_reply_to_id: 'status-200' } }),
+      executionId: 'run-mastodon-1',
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
+    expect(claimInput).toMatchObject({ platform: 'mastodon', text: 'Thanks for the mention', mediaIdentity: 'target:status-200' })
+    expect(providerCalled).toBe(false)
+  })
+
   test('publishing operations without a write prefix are never retryable either', async () => {
     store('instagram', 'bearer_token', { access_token: 'ig-token', instagram_account_id: '1784' })
     const retryingProvider = createIntegrationActionExecutor({
