@@ -718,6 +718,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     name: 'Mastodon',
     description: 'Federated social networking: monitor mentions, publish statuses and reply to conversations on the connected Mastodon instance.',
     category: 'social',
+    logoUrl: '/integrations/mastodon.svg',
     isPremium: false,
     authTypes: ['bearer_token'],
     operations: [
