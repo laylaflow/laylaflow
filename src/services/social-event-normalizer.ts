@@ -96,6 +96,15 @@ export function isNormalizedSocialEvent(value: unknown): value is NormalizedSoci
     && typeof raw.timestamp === 'string'
 }
  
+/** Add the same social-event access path to polling-trigger executions as webhook-trigger executions. */
+export function attachSocialEventToTriggerData<T extends Record<string, unknown>>(
+  triggerData: T,
+  payload: unknown,
+): T & { socialEvent?: NormalizedSocialEvent; socialEvents?: NormalizedSocialEvent[] } {
+  if (!isNormalizedSocialEvent(payload)) return triggerData
+  return { ...triggerData, socialEvent: payload, socialEvents: [payload] }
+}
+
 function baseEvent(platform: MetaSocialPlatform, kind: NormalizedSocialKind, accountId: string, sourceEventType: string): NormalizedSocialEvent {
   return {
     id: null, platform, kind, sourceEventType, direction: kind === 'message_status' ? 'system' : 'inbound',
