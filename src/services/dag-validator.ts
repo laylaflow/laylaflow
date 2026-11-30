@@ -5,7 +5,6 @@ import { foldAttachments, normalizeToolBinding, readAttachments, readToolBinding
 import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { findMappingsToLaterSteps } from '@/lib/node-references'
-import { isLoopSourceHandle, MAX_LOOP_MAX_ITERATIONS, MIN_LOOP_MAX_ITERATIONS, rejectedPortBlockReason } from '@/lib/loop-edges'
 
 interface DAGValidationResult {
   isValid: boolean
@@ -14,9 +13,14 @@ interface DAGValidationResult {
 }
 
 // Three-color DFS: 0 = white (unvisited), 1 = gray (in stack), 2 = black (done)
-// Loop edges (a `rejected` or `retry` port travelling backwards) are excluded:
-// they are activated at runtime under a per-node iteration cap, so they are
-// not static cycles. Every other back-edge stays a hard error.
+// Updated (Phase 1): backward edges from 'rejected' or 'retry' handles are
+// allowed — they form controlled revision loops. An edge is a "revision
+// back-edge" when it targets a node the DFS has already visited (gray) AND
+// its sourceHandle is 'rejected' or 'retry'. Such back-edges are skipped
+// by the cycle detector, but the engine enforces a maxIterations cap
+// (default 3) at runtime so the loop can't run forever.
+const REVISION_LOOP_HANDLES = new Set(['rejected', 'retry'])
+
 function validateNoCycles(
   nodes: WorkflowDefinition['nodes'],
   edges: WorkflowDefinition['edges'],
@@ -30,8 +34,16 @@ function validateNoCycles(
     adjList.set(node.id, [])
   }
 
+  // Build adjacency list, skipping revision-loop back-edges (they are
+  // intentional cycles from rejected/retry handles).
+  const revisionBackEdges = new Set<string>()
   for (const edge of edges) {
-    if (isLoopSourceHandle(edge.sourceHandle)) continue
+    if (edge.sourceHandle && REVISION_LOOP_HANDLES.has(edge.sourceHandle)) {
+      // This edge may form a revision loop. We still add it to the adjacency
+      // list, but mark it so the DFS can skip it when it would create a gray
+      // cycle — the loop is intentional, not a mistake.
+      revisionBackEdges.add(`${edge.source}:${edge.target}:${edge.sourceHandle}`)
+    }
     const targets = adjList.get(edge.source)
     if (targets) targets.push(edge.target)
   }
@@ -42,6 +54,13 @@ function validateNoCycles(
     for (const neighbor of neighbors) {
       const neighborColor = color.get(neighbor)
       if (neighborColor === 1) {
+        // Check if this back-edge is a revision loop (rejected/retry handle)
+        const edgeKey = `${nodeId}:${neighbor}:rejected`
+        const edgeKeyRetry = `${nodeId}:${neighbor}:retry`
+        if (revisionBackEdges.has(edgeKey) || revisionBackEdges.has(edgeKeyRetry)) {
+          // Intentional revision loop — allowed. The engine caps iterations at runtime.
+          continue
+        }
         errors.push(`Cycle detected: node '${nodeId}' → '${neighbor}' creates a cycle`)
       } else if (neighborColor === 0) {
         dfs(neighbor)
@@ -83,12 +102,6 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   for (const node of nodes) {
     if (node.type === 'ai_agent' && readToolBindings(node.data.toolBindings).length > 0 && !['openai', 'anthropic'].includes(String(node.data.provider || 'openai'))) {
       addConfigIssue(`AI step '${String(node.data.label || node.id)}' has Tools plugged in, which work with OpenAI and Anthropic models. Choose one of those in its Chat Model.`)
-    }
-  }
-
-  for (const node of nodes) {
-    if (node.type === 'ai_agent' && node.data.allowDelegation === true && readToolBindings(node.data.toolBindings).length === 0) {
-      addConfigIssue(`AI step '${String(node.data.label || node.id)}' lets helper agents work, but helpers borrow the step's Tools and none are plugged in. Plug in a Tool or turn helper agents off.`)
     }
   }
 
@@ -247,21 +260,6 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       const routes = String(sourceNode.data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean)
       if (!edge.sourceHandle || !routes.includes(edge.sourceHandle)) {
         errors.push(`Router edge '${edge.id}' must use a configured route handle (${routes.join(', ')})`)
-      }
-    }
-    // Revision loops: only the dedicated decision ports may travel backwards,
-    // and a rejected port exists on Human Approval steps only.
-    if (edge.sourceHandle === 'rejected') {
-      const portIssue = sourceNode ? rejectedPortBlockReason(sourceNode.type) : null
-      if (portIssue) errors.push(`Edge '${edge.id}' uses the rejected output, but ${portIssue.toLowerCase()}`)
-    }
-    if (isLoopSourceHandle(edge.sourceHandle) && sourceNode) {
-      const rawMax = sourceNode.data?.maxIterations
-      if (rawMax !== undefined && rawMax !== '') {
-        const maxIterations = Number(rawMax)
-        if (!Number.isFinite(maxIterations) || Math.trunc(maxIterations) < MIN_LOOP_MAX_ITERATIONS || Math.trunc(maxIterations) > MAX_LOOP_MAX_ITERATIONS) {
-          addConfigIssue(`Node '${edge.source}' needs "Most revisions" to be a whole number between ${MIN_LOOP_MAX_ITERATIONS} and ${MAX_LOOP_MAX_ITERATIONS}.`)
-        }
       }
     }
   }

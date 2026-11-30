@@ -391,6 +391,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const spine = spineAccentColor(executionStatus, color)
   const isCondition = type === 'condition'
   const isRouter = type === 'router'
+  const isApproval = type === 'human_approval'
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const isMerge = type === 'merge'
   // Two typed decision ports replace the single output on Human Approval:
@@ -588,6 +589,38 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
           >
             false
+          </div>
+        </>
+      )}
+      {isApproval && (
+        <>
+          <div
+            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
+            style={{ top: 'calc(40% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            approved
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="approved"
+            style={{ top: '40%' }}
+            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-emerald-600 hover:!scale-125 !cursor-crosshair transition-all"
+          />
+          <AddNextButton nodeId={id} handleId="approved" top="40%" far />
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="rejected"
+            style={{ top: '70%' }}
+            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-rose-600 hover:!scale-125 !cursor-crosshair transition-all"
+          />
+          <AddNextButton nodeId={id} handleId="rejected" top="70%" far />
+          <div
+            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
+            style={{ top: 'calc(70% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            rejected
           </div>
         </>
       )}

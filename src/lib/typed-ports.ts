@@ -80,10 +80,7 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
 
   // ── Actions ──────────────────────────────────────────────────────────────
   http_request: {
-    sources: [
-      { handle: '*', types: ['object', 'any'] },
-      { handle: 'error', types: ['object', 'any'] },
-    ],
+    sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['object', 'any'] }],
   },
   gmail_send: {
@@ -99,17 +96,11 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
   },
   integration_action: {
-    sources: [
-      { handle: '*', types: ['object', 'any'] },
-      { handle: 'error', types: ['object', 'any'] },
-    ],
+    sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
   },
   custom_connector: {
-    sources: [
-      { handle: '*', types: ['object', 'any'] },
-      { handle: 'error', types: ['object', 'any'] },
-    ],
+    sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['object', 'any'] }],
   },
   spreadsheet: {
@@ -147,24 +138,15 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
 
   // ── AI & LLM ──────────────────────────────────────────────────────────────
   ai_agent: {
-    sources: [
-      { handle: '*', types: ['ai_response', 'object'] },
-      { handle: 'error', types: ['object', 'any'] },
-    ],
+    sources: [{ handle: '*', types: ['ai_response', 'object'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
   },
   openai_completion: {
-    sources: [
-      { handle: '*', types: ['string', 'ai_response'] },
-      { handle: 'error', types: ['object', 'any'] },
-    ],
+    sources: [{ handle: '*', types: ['string', 'ai_response'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
   },
   rag_query: {
-    sources: [
-      { handle: '*', types: ['ai_response', 'object'] },
-      { handle: 'error', types: ['object', 'any'] },
-    ],
+    sources: [{ handle: '*', types: ['ai_response', 'object'] }],
     // The query is typed text on the node itself; the run never reads the
     // connected node's output into it, so no upstream shape can mismatch.
     targets: [{ handle: '*', types: ['any'] }],
@@ -201,10 +183,6 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     targets: [{ handle: '*', types: ['array', 'any'] }],
   },
   human_approval: {
-    // Two typed decision ports: a reviewer either approves (the workflow
-    // continues forward) or rejects (a revision loop travels back, or the
-    // run ends when no rejected edge is connected). The wildcard keeps
-    // pre-multiport edges (which carry no handle) validating as before.
     sources: [
       { handle: 'approved', types: ['approval_result'] },
       { handle: 'rejected', types: ['approval_result'] },

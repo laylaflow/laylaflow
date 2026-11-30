@@ -6,31 +6,12 @@ import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_CORNER_RADIUS, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_RETRY, PLANE_PATH } from '@/lib/connector-style'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
 import { connectorLaneOffset } from './flow-geometry'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
 export interface InsertOnEdgeDetail { edgeId: string }
-
-/** Build a rounded orthogonal SVG route through explicit waypoints. */
-function roundedOrthogonalPath(points: Array<{ x: number; y: number }>, radius = 10): string {
-  if (points.length < 2) return ''
-  let path = `M ${points[0].x} ${points[0].y}`
-  for (let index = 1; index < points.length - 1; index++) {
-    const previous = points[index - 1]
-    const corner = points[index]
-    const next = points[index + 1]
-    const beforeDistance = Math.hypot(corner.x - previous.x, corner.y - previous.y)
-    const afterDistance = Math.hypot(next.x - corner.x, next.y - corner.y)
-    const bend = Math.min(radius, beforeDistance / 2, afterDistance / 2)
-    const before = { x: corner.x - Math.sign(corner.x - previous.x) * bend, y: corner.y - Math.sign(corner.y - previous.y) * bend }
-    const after = { x: corner.x + Math.sign(next.x - corner.x) * bend, y: corner.y + Math.sign(next.y - corner.y) * bend }
-    path += ` L ${before.x} ${before.y} Q ${corner.x} ${corner.y} ${after.x} ${after.y}`
-  }
-  const last = points[points.length - 1]
-  return path + ` L ${last.x} ${last.y}`
-}
 
 /**
  * LaylaFlow's connection line. A smooth curve that fades from the colour of the
@@ -60,36 +41,26 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const from = CONNECTOR_FROM
-  const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE : sourceHandleId === 'false' ? CONNECTOR_FALSE : sourceHandleId === 'approved' ? CONNECTOR_APPROVED : sourceHandleId === 'rejected' ? CONNECTOR_REJECTED : sourceHandleId === 'error' ? CONNECTOR_ERROR : sourceHandleId === 'retry' ? CONNECTOR_RETRY : null
+  const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE
+    : sourceHandleId === 'false' ? CONNECTOR_FALSE
+    : sourceHandleId === 'approved' ? CONNECTOR_APPROVED
+    : sourceHandleId === 'rejected' ? CONNECTOR_REJECTED
+    : sourceHandleId === 'error' ? CONNECTOR_ERROR
+    : null
   // Branch identity is visible even when the workflow author has not supplied a custom edge label.
-  const branchLabel = sourceHandleId === 'true' ? 'True' : sourceHandleId === 'false' ? 'False' : sourceHandleId === 'approved' ? 'Approved' : sourceHandleId === 'rejected' ? 'Rejected' : sourceHandleId === 'error' ? 'Error' : sourceHandleId === 'retry' ? 'Retry loop' : null
-  const isErrorEdge = sourceHandleId === 'error'
-  const to = isErrorEdge ? CONNECTOR_FAILED : branchColor || CONNECTOR_TO
+  const branchLabel = sourceHandleId === 'true' ? 'True'
+    : sourceHandleId === 'false' ? 'False'
+    : sourceHandleId === 'approved' ? 'Approved'
+    : sourceHandleId === 'rejected' ? 'Rejected'
+    : sourceHandleId === 'error' ? 'Error'
+    : null
+  const to = branchColor || CONNECTOR_TO
   const canvasNodes = useStore(state => state.nodes)
-  const errorEdges = useStore(state => state.edges)
-  let laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
-  // Revision loops travel backwards; keep them in a clear stepped corridor.
-  if (targetX <= sourceX) laneOffset = Math.max(laneOffset, 36)
-  const [smoothPath, smoothLabelX, smoothLabelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
-  // Error recovery has its own dedicated lanes below every node. Each error
-  // edge gets a stable lane so parallel failures never sit on top of each other.
-  const errorIndex = Math.max(0, errorEdges.filter(edge => edge.sourceHandle === 'error').findIndex(edge => edge.id === id))
-  const canvasBottom = canvasNodes.reduce((bottom, node) => Math.max(bottom, node.position.y + (node.measured?.height ?? node.height ?? 80)), 0)
-  const errorLaneY = canvasBottom + 88 + errorIndex * 28
-  const errorPath = roundedOrthogonalPath([
-    { x: sourceX, y: sourceY },
-    { x: sourceX + 24, y: sourceY },
-    { x: sourceX + 24, y: errorLaneY },
-    { x: targetX - 24, y: errorLaneY },
-    { x: targetX - 24, y: targetY },
-    { x: targetX, y: targetY },
-  ])
-  const path = isErrorEdge ? errorPath : smoothPath
-  const labelX = isErrorEdge ? (sourceX + targetX) / 2 : smoothLabelX
-  const labelY = isErrorEdge ? errorLaneY : smoothLabelY
+  const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
-  const lineStroke = isErrorEdge ? CONNECTOR_FAILED : failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
+  const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
 
   return (
     <g
@@ -111,8 +82,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <stop offset="100%" stopColor={to} />
         </linearGradient>
       </defs>
-      {!isErrorEdge && (active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: isErrorEdge ? 2 : active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(isErrorEdge || branchColor === CONNECTOR_RETRY ? { strokeDasharray: isErrorEdge ? '7 5' : '6 4' } : {}), ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
       <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
       {flowing && (
         <>
@@ -191,7 +162,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <div
             data-testid={branchLabel ? 'edge-branch-label' : 'edge-label'}
             aria-label={branchLabel ? `${branchLabel} branch` : String(label)}
-            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' ? 'border-teal-200 bg-teal-50 text-teal-800' : branchLabel === 'False' ? 'border-rose-200 bg-rose-50 text-rose-800' : branchLabel === 'Approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : branchLabel === 'Rejected' ? 'border-rose-200 bg-rose-50 text-rose-800' : branchLabel === 'Error' ? 'border-rose-300 bg-rose-50 text-rose-700' : branchLabel === 'Retry loop' ? 'border-violet-200 bg-violet-50 text-violet-800' : 'border-slate-200 bg-white font-medium text-slate-600'}`}
+            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' ? 'border-teal-200 bg-teal-50 text-teal-800' : branchLabel === 'False' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-white font-medium text-slate-600'}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {branchLabel || String(label)}

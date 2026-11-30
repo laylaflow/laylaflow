@@ -60,7 +60,7 @@ describe('LaylaFlow Flight Path connectors', () => {
     expect(edge).toContain('completed ? CONNECTOR_TO')
     expect(edge).toContain('data-testid="edge-payload"')
     expect(edge).toContain('CONNECTOR_ATTACHMENT')
-    expect(edge).toContain('CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_CORNER_RADIUS')
+    expect(edge).toContain('CONNECTOR_FALSE, CONNECTOR_ATTACHMENT')
     expect(edge).toContain('data-testid="attach-edge"')
     expect(edge).toContain('strokeDasharray: \'5 4\'')
     expect(edge).toContain('<circle cx={sourceX}')
