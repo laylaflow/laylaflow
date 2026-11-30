@@ -11,6 +11,7 @@ import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhoo
 import { resolveWebhookEventType, resolveMetaDeliveryKey } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 import { captureWebhookSnapshot } from './webhook-capture'
+import { normalizeMetaSocialEvents } from './social-event-normalizer'
 import { verifyPayPalWebhookDelivery } from './paypal-webhook-verification'
 
 function parseUrlEncodedWebhookBody(rawBody: string): Record<string, unknown> {
@@ -352,8 +353,16 @@ export async function handleIncomingWebhook(
       return { success: true, message: 'Provider event ignored by configured event filter', statusCode: 202 }
     }
 
+    // Preserve the provider payload for existing workflows, and add a normalized
+    // event list for Meta social automation. Meta can batch several messages,
+    // comments or statuses into one delivery; workflows should not have to
+    // understand each platform's nested envelope to iterate over those events.
+    const enrichedBody = signatureType === 'meta' && payloadRecord
+      ? { ...payloadRecord, socialEvents: normalizeMetaSocialEvents(parsedBody) }
+      : parsedBody
+
     // C6: Validate webhook payload before enqueueing
-    const { sanitized: safeBody, errors: valErrors } = validateTriggerData(parsedBody)
+    const { sanitized: safeBody, errors: valErrors } = validateTriggerData(enrichedBody)
     if (valErrors.length > 0) {
       logger.warn({ webhookId: webhook.id, errors: valErrors }, 'Invalid payload from webhook')
       return { success: false, message: 'Webhook payload exceeds validation limits', statusCode: 413 }
