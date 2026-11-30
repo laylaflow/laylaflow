@@ -1,3 +1,5 @@
+import crypto from 'crypto'
+
 /** Resolve the provider's canonical event name for exact event allowlists. */
 export function resolveWebhookEventType(
   provider: string,
@@ -118,38 +120,111 @@ export function resolveWebhookEventType(
   return null
 }
 
-function firstEntry(payload: unknown): Record<string, unknown> | null {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
-  const entry = (payload as Record<string, unknown>).entry
-  const first = Array.isArray(entry) ? entry[0] : null
-  return first && typeof first === 'object' && !Array.isArray(first) ? first as Record<string, unknown> : null
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
 }
 
-/** "messages" / "comments" / "mentions" (changes[].field) or "messaging" (Messenger/Instagram DMs). */
+/** Return every Meta event field present in a batched webhook, preserving first-seen order. */
+export function resolveMetaEventTypes(payload: unknown): string[] {
+  const root = asRecord(payload)
+  const entries = Array.isArray(root?.entry) ? root.entry : []
+  const types: string[] = []
+  const seen = new Set<string>()
+  const add = (value: unknown) => {
+    if (typeof value !== 'string' || !value.trim() || seen.has(value.trim())) return
+    const normalized = value.trim()
+    seen.add(normalized)
+    types.push(normalized)
+  }
+
+  for (const rawEntry of entries) {
+    const entry = asRecord(rawEntry)
+    if (!entry) continue
+    for (const rawChange of Array.isArray(entry.changes) ? entry.changes : []) {
+      const change = asRecord(rawChange)
+      add(change?.field)
+    }
+    if (Array.isArray(entry.messaging) && entry.messaging.length > 0) add('messaging')
+  }
+  return types
+}
+
+/** Backwards-compatible first event name for callers that only need one label. */
 export function resolveMetaEventType(payload: unknown): string | null {
-  const entry = firstEntry(payload)
-  if (!entry) return null
-  const change = Array.isArray(entry.changes) ? entry.changes[0] : null
-  const field = change && typeof change === 'object' ? (change as Record<string, unknown>).field : null
-  if (typeof field === 'string' && field.trim()) return field.trim()
-  if (Array.isArray(entry.messaging) && entry.messaging.length > 0) return 'messaging'
-  return null
+  return resolveMetaEventTypes(payload)[0] || null
 }
 
-/** Stable per-delivery key: WhatsApp message id, comment id, or messaging mid. Null when none is present. */
+/** Keep only signed Meta fields selected by the webhook's configured event allowlist. */
+export function filterMetaWebhookPayload(payload: unknown, allowedTypes: readonly string[]): unknown {
+  if (allowedTypes.length === 0 || allowedTypes.includes('*')) return payload
+  const root = asRecord(payload)
+  if (!root || !Array.isArray(root.entry)) return payload
+  const allowed = new Set(allowedTypes)
+  const entry = root.entry.map((rawEntry) => {
+    const current = asRecord(rawEntry)
+    if (!current) return rawEntry
+    const nextEntry: Record<string, unknown> = { ...current }
+    if (Array.isArray(current.changes)) {
+      nextEntry.changes = current.changes.filter((rawChange) => {
+        const change = asRecord(rawChange)
+        return Boolean(change && typeof change.field === 'string' && allowed.has(change.field))
+      })
+    }
+    if (Array.isArray(current.messaging) && !allowed.has('messaging')) {
+      nextEntry.messaging = []
+    }
+    return nextEntry
+  })
+  return { ...root, entry }
+}
+
+/**
+ * Stable Meta delivery identity. Single-event keys keep their historical
+ * format for backwards compatibility. Batched deliveries hash the sorted,
+ * unique event IDs so a new event later in the batch is not hidden by an
+ * unchanged first message/comment ID.
+ */
 export function resolveMetaDeliveryKey(payload: unknown): string | null {
-  const entry = firstEntry(payload)
-  if (!entry) return null
-  const change = Array.isArray(entry.changes) ? entry.changes[0] : null
-  const value = change && typeof change === 'object' ? (change as Record<string, unknown>).value as Record<string, unknown> | undefined : undefined
-  const messages = value && Array.isArray(value.messages) ? value.messages[0] : null
-  const candidates: unknown[] = [
-    messages && typeof messages === 'object' ? (messages as Record<string, unknown>).id : null,
-    value?.id,
-  ]
-  const messaging = Array.isArray(entry.messaging) ? entry.messaging[0] : null
-  const message = messaging && typeof messaging === 'object' ? (messaging as Record<string, unknown>).message : null
-  candidates.push(message && typeof message === 'object' ? (message as Record<string, unknown>).mid : null)
-  const id = candidates.find((v): v is string => typeof v === 'string' && v.trim().length > 0)
-  return id ? `meta:${id.trim()}` : null
+  const root = asRecord(payload)
+  const entries = Array.isArray(root?.entry) ? root.entry : []
+  const identities = new Set<string>()
+  const add = (value: unknown) => {
+    if (typeof value === 'string' && value.trim()) identities.add(value.trim())
+  }
+
+  for (const rawEntry of entries) {
+    const entry = asRecord(rawEntry)
+    if (!entry) continue
+    for (const rawChange of Array.isArray(entry.changes) ? entry.changes : []) {
+      const change = asRecord(rawChange)
+      const value = asRecord(change?.value)
+      if (!value) continue
+      for (const rawMessage of Array.isArray(value.messages) ? value.messages : []) {
+        add(asRecord(rawMessage)?.id)
+      }
+      for (const rawStatus of Array.isArray(value.statuses) ? value.statuses : []) {
+        add(asRecord(rawStatus)?.id)
+      }
+      add(value.comment_id)
+      add(value.id)
+      add(value.media_id)
+    }
+    for (const rawMessaging of Array.isArray(entry.messaging) ? entry.messaging : []) {
+      const messaging = asRecord(rawMessaging)
+      if (!messaging) continue
+      add(asRecord(messaging.message)?.mid)
+      add(asRecord(messaging.read)?.mid)
+      add(asRecord(messaging.postback)?.mid)
+      const delivery = asRecord(messaging.delivery)
+      for (const mid of Array.isArray(delivery?.mids) ? delivery.mids : []) add(mid)
+    }
+  }
+
+  const ids = [...identities].sort()
+  if (ids.length === 0) return null
+  if (ids.length === 1) return `meta:${ids[0]}`
+  const digest = crypto.createHash('sha256').update(ids.join('|')).digest('hex')
+  return `meta:batch:${digest}`
 }
