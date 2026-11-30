@@ -2,7 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { verifyMetaWebhookSignature, verifyMetaVerifyToken } from '@/services/webhook-signatures'
-import { resolveWebhookEventType, resolveMetaDeliveryKey } from '@/services/webhook-event-type'
+import { resolveWebhookEventType, resolveMetaDeliveryKey, resolveMetaEventTypes, filterMetaWebhookPayload } from '@/services/webhook-event-type'
+import { normalizeMetaSocialEvents } from '@/services/social-event-normalizer'
 
 const waBody = { object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { messages: [{ id: 'wamid.ABC', from: '1555', type: 'text', text: { body: 'hi' } }] } }] }] }
 
@@ -33,6 +34,46 @@ describe('Meta (WhatsApp/Instagram/Messenger) webhooks', () => {
     expect(resolveWebhookEventType('meta', comment, new Headers())).toBe('comments')
     expect(resolveMetaDeliveryKey(comment)).toBe('meta:c1')
     expect(resolveMetaDeliveryKey({})).toBeNull()
+  })
+
+  it('resolves every event type and filters mixed Meta batches by the configured allowlist', () => {
+    const batch = {
+      object: 'page',
+      entry: [
+        { id: 'page-1', changes: [
+          { field: 'comments', value: { id: 'comment-1', text: 'hello' } },
+          { field: 'feed', value: { item: 'comment', verb: 'add', id: 'comment-2', message: 'another' } },
+        ], messaging: [{ message: { mid: 'messenger-1', text: 'hello' } }] },
+        { id: 'page-2', changes: [{ field: 'messages', value: { messages: [{ id: 'wamid-1', type: 'text', text: { body: 'WhatsApp' } }] } }] },
+      ],
+    }
+    expect(resolveMetaEventTypes(batch)).toEqual(['comments', 'feed', 'messages', 'messaging'])
+    expect(resolveWebhookEventType('meta', batch, new Headers())).toBe('comments')
+
+    const commentsOnly = filterMetaWebhookPayload(batch, ['comments', 'feed']) as typeof batch
+    expect(commentsOnly.entry[0].changes.map(change => change.field)).toEqual(['comments', 'feed'])
+    expect(commentsOnly.entry[0].messaging).toEqual([])
+    expect(commentsOnly.entry[1].changes).toEqual([])
+    expect(normalizeMetaSocialEvents(commentsOnly).map(event => event.sourceEventType)).toEqual(['comments', 'feed'])
+  })
+
+  it('uses a stable composite identity for Meta batches instead of only the first event ID', () => {
+    const first = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: 'business-1', changes: [{ field: 'messages', value: { messages: [{ id: 'm1' }, { id: 'm2' }] } }] }],
+    }
+    const reordered = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: 'business-1', changes: [{ field: 'messages', value: { messages: [{ id: 'm2' }, { id: 'm1' }] } }] }],
+    }
+    const extended = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: 'business-1', changes: [{ field: 'messages', value: { messages: [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }] } }] }],
+    }
+    const key = resolveMetaDeliveryKey(first)
+    expect(key).toMatch(/^meta:batch:/)
+    expect(resolveMetaDeliveryKey(reordered)).toBe(key)
+    expect(resolveMetaDeliveryKey(extended)).not.toBe(key)
   })
 
   it('test-event route signs meta deliveries with x-hub-signature-256', () => {
