@@ -130,6 +130,18 @@ describe('test-run packet — the hallway walk and the sign-off badge (fix 4)', 
     expect(bp).toContain('fill="#7c3aed"')
   })
 
+  test('the packet motion is started explicitly — SMIL default begin can never freeze it at the destination', () => {
+    // An <animateMotion> with the default begin="0s" resolves against the SVG
+    // document timeline: mounted long after load, its active interval is
+    // already past and fill="freeze" snaps the packet straight to the final
+    // desk — the walk never plays (found in live browser verification).
+    const bp = blueprint()
+    expect(bp).toContain('<animateMotion begin="indefinite"')
+    expect(bp).toContain('motion.beginElement()')
+    expect(bp.match(/<animateMotion begin="indefinite"/g)?.length).toBe(2)
+    expect(bp).not.toContain('<animateMotion dur="3.2s"')
+  })
+
   test('DESK-05 carries the pulsing amber Sign-off Required badge', () => {
     const bp = blueprint()
     expect(bp).toContain('data-testid="sign-off-required-badge"')

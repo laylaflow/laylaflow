@@ -117,7 +117,7 @@ export function DeskTile({
     >
       {/* Nameplate row */}
       <div className="flex items-center justify-between gap-1">
-        <span className={cn('rounded px-1 py-0.5 text-[9px] font-bold tracking-wider', isExecutive ? 'bg-white/15 text-white' : 'bg-slate-900/80 text-white')}>
+        <span className={cn('shrink-0 whitespace-nowrap rounded px-1 py-0.5 text-[9px] font-bold tracking-wider', isExecutive ? 'bg-white/15 text-white' : 'bg-slate-900/80 text-white')}>
           {desk.deskCode}
         </span>
         <div className="flex items-center gap-1">
@@ -131,7 +131,7 @@ export function DeskTile({
               <Crown className="h-3 w-3 text-amber-300" />
             </span>
           )}
-          <span className={cn('rounded px-1 py-0.5 text-[9px] font-medium', statusChip.className, isExecutive && 'bg-white/15 text-amber-200')}>
+          <span className={cn('whitespace-nowrap rounded px-1 py-0.5 text-[9px] font-medium', statusChip.className, isExecutive && 'bg-white/15 text-amber-200')}>
             {statusChip.label}
           </span>
         </div>

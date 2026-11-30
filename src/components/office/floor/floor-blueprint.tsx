@@ -246,6 +246,24 @@ export function FloorBlueprint({
     return buildPacketPath(deskMap, route)
   }, [activeRunStage, desks])
 
+  // SMIL resolves a default begin="0s" against the SVG document timeline, so
+  // an <animateMotion> mounted long after page load is already past its
+  // active interval and fill="freeze" snaps the packet straight to its final
+  // desk — the walk never plays. The elements therefore declare
+  // begin="indefinite" and are started explicitly on every stage leg change.
+  useEffect(() => {
+    if (!activeRunStage || !stagePath) return
+    const motions = wrapRef.current?.querySelectorAll<SVGAnimateMotionElement>('animateMotion')
+    motions?.forEach(motion => {
+      try {
+        motion.beginElement()
+      } catch {
+        // beginElement can throw if the element is not yet connected; the
+        // next stage change retries.
+      }
+    })
+  }, [activeRunStage, stagePath])
+
   const showSignOffBadge = activeRunStage === 'approval' || pendingApprovals.length > 0
 
   return (
@@ -386,14 +404,14 @@ export function FloorBlueprint({
                     {/* Glow halo travelling with the packet */}
                     <circle r="9" fill="#7c3aed" opacity="0.35" filter="url(#packet-glow)">
                       <animate attributeName="r" values="7;12;7" dur="1.4s" repeatCount="indefinite" />
-                      <animateMotion dur="3.2s" repeatCount="1" fill="freeze" rotate="0">
+                      <animateMotion begin="indefinite" dur="3.2s" repeatCount="1" fill="freeze" rotate="0">
                         <mpath href="#office-packet-stage-path" />
                       </animateMotion>
                     </circle>
                     {/* Packet core — travels the stage leg once, then rests at the active desk */}
                     <circle r="5.5" fill="#7c3aed" stroke="#ffffff" strokeWidth="2">
                       <animate attributeName="fill" values="#7c3aed;#8b5cf6;#7c3aed" dur="1.2s" repeatCount="indefinite" />
-                      <animateMotion dur="3.2s" repeatCount="1" fill="freeze" rotate="0">
+                      <animateMotion begin="indefinite" dur="3.2s" repeatCount="1" fill="freeze" rotate="0">
                         <mpath href="#office-packet-stage-path" />
                       </animateMotion>
                     </circle>
