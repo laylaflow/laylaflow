@@ -33,6 +33,7 @@ import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
 import { xMentionsEventTriggerProvider } from './providers/x'
+import { mastodonMentionsEventTriggerProvider } from './providers/mastodon'
 import { instagramEventTriggerProvider } from './providers/instagram'
 import { facebookMessengerEventTriggerProvider } from './providers/facebook-messenger'
 import { facebookPagesEventTriggerProvider, FACEBOOK_WATCH_KINDS } from './providers/facebook-pages'
@@ -105,6 +106,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   convertkit: convertkitEventTriggerProvider,
   intercom: intercomEventTriggerProvider,
   x: xMentionsEventTriggerProvider,
+  mastodon: mastodonMentionsEventTriggerProvider,
   instagram: instagramEventTriggerProvider,
   facebook_pages: facebookPagesEventTriggerProvider,
   facebook_messenger: facebookMessengerEventTriggerProvider,
@@ -380,6 +382,11 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'mastodon') {
+    // Mastodon polls the authenticated instance inbox; the credential needs read:notifications.
+    return warnings
+  }
+
   if (integration === 'box') {
     const folderId = data.folderId
     if (folderId !== undefined && typeof folderId !== 'string') warnings.push('Box folderId must be text.')
@@ -598,6 +605,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'convertkit') return {}
   if (integration === 'intercom') return {}
   if (integration === 'x') return {}
+  if (integration === 'mastodon') return {}
   if (integration === 'instagram') return {}
   if (integration === 'facebook_pages') return { watch: 'posts' }
   if (integration === 'facebook_messenger') return {}
