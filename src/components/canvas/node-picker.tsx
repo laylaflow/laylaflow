@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { MissingStepHelp } from './missing-step-help'
 import { useAppStore } from '@/lib/store'
 import { groupOperations } from '@/lib/operation-groups'
 import { getNodeTypeConfig } from '@/lib/node-config'
@@ -256,7 +257,9 @@ function PickerBody({ connected, onPick, onClose }: {
               {results.choices.map(({ appKey, choice }) => <ChoiceRow key={`${appKey}-${choice.type}-${choice.dataPatch.operation ?? choice.dataPatch.event}`} choice={choice} logoUrl={integrations.find(integration => integration.key === appKey)?.logoUrl} onAdd={add} />)}
               {results.builtIn.map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} onAdd={add} />)}
               {results.nodes.map(config => <NodeRow key={config.type} config={config} onAdd={add} />)}
-              {results.apps.length === 0 && results.choices.length === 0 && results.builtIn.length === 0 && results.nodes.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nothing matches that search.</p>}
+              {results.apps.length === 0 && results.choices.length === 0 && results.builtIn.length === 0 && results.nodes.length === 0 && (
+                <MissingStepHelp key={query.trim().toLowerCase()} query={query} canAddHttp={mode === 'next'} onAddHttp={() => add('http_request')} />
+              )}
             </>
           ) : view.kind === 'app' && appIntegration ? (
             <>
