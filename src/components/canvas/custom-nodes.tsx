@@ -7,6 +7,7 @@ import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/re
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
+import { exposesErrorPort } from '@/lib/error-edge'
 import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
 import { useMemo } from 'react'
@@ -392,6 +393,12 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const isRouter = type === 'router'
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const isMerge = type === 'merge'
+  // Two typed decision ports replace the single output on Human Approval:
+  // the reviewer either approves (forward) or rejects (revision loop back).
+  const isApproval = type === 'human_approval'
+  // Steps that opted into "Continue on Error" expose a second output: the
+  // failure travels down this port instead of stopping the run.
+  const withErrorPort = exposesErrorPort(type, data as Record<string, unknown>)
   // AI nodes surface a worst-case $/run cost chip on the canvas itself.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'
   // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
@@ -463,7 +470,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             {label}
           </span>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-0.5 text-[8px] font-medium text-slate-600">Off</span>}
-          {Boolean(data.pinned) && typeof data.pinned === 'object' && (
+          {Boolean(data.pinned || data.pinnedOutput) && typeof (data.pinned ?? data.pinnedOutput) === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-white"><Pin className="w-3 h-3" /></span>
           )}
         </div>
@@ -489,19 +496,69 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       <SubNodePorts nodeId={id} type={type} />
 
       {/* Output handles */}
-      {!isCondition && !isRouter && <Handle
+      {!isCondition && !isRouter && !isApproval && <Handle
         type="source"
         position={Position.Right}
         id="source-1"
         className={PORT_OUT}
       />}
-      {!isCondition && !isRouter && <AddNextButton nodeId={id} handleId="source-1" />}
+      {!isCondition && !isRouter && !isApproval && <AddNextButton nodeId={id} handleId="source-1" />}
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
           <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
           <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px', marginRight: '-12px' }}>{route}</div>
         </Fragment>
       ))}
+      {isApproval && (
+        <>
+          <div
+            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
+            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
+          >
+            approved
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="approved"
+            style={{ top: '50%' }}
+            className={PORT_OUT}
+          />
+          <AddNextButton nodeId={id} handleId="approved" top="50%" far />
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="rejected"
+            style={{ top: '75%' }}
+            className={PORT_OUT}
+          />
+          <AddNextButton nodeId={id} handleId="rejected" top="75%" far />
+          <div
+            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
+            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
+          >
+            rejected
+          </div>
+        </>
+      )}
+      {withErrorPort && (
+        <>
+          <div
+            className="absolute -right-0.5 text-[9px] text-amber-600 font-medium"
+            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
+          >
+            error
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="error"
+            style={{ top: '75%' }}
+            className={PORT_OUT}
+          />
+          <AddNextButton nodeId={id} handleId="error" top="75%" far />
+        </>
+      )}
       {isCondition && (
         <>
           <div

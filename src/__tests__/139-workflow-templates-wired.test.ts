@@ -14,6 +14,7 @@ import { referencedNodeIds } from '@/lib/node-references'
 import { foldAttachments, isSubNodeType } from '@/lib/sub-nodes'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { templateSetup } from '@/lib/template-insert'
+import { isLoopSourceHandle } from '@/lib/loop-edges'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
 type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown>; /** Rows a Find rows step returns, by step id. Without it a Find always finds one row. */ finds?: Record<string, { found: boolean }> }
@@ -56,7 +57,11 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'vendor-payment-approval': [{ input: { amount: 450 }, ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { input: { amount: 5000 }, ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { input: { amount: 450 }, ai: { ai: '{"risk": "high", "reasons": "domain mismatch"}' } }],
   'ai-lead-scoring-routing': [{ ai: { ai: '{"score": 85, "tier": "hot", "summary": "Strong fit", "next_step": "Call today"}' } }, { ai: { ai: '```json\n{"score": 40, "tier": "cold", "summary": "Weak fit", "next_step": "Nurture"}\n```' } }],
   'churn-warning-account-health': [{ ai: { ai: '{"high_risk": [{"account": "Acme", "reason": "Usage fell 60%"}], "summary": "Acme usage fell 60%."}' } }, { ai: { ai: '{"high_risk": [], "summary": "No high-risk accounts."}' } }],
-  'multi-channel-content-atomization': [{ input: { channel: 'linkedin' } }, { input: { channel: 'twitter' } }, { input: { channel: 'email' } }],
+  'multi-channel-content-atomization': [
+    { input: { title: 'Launch recap', transcript: 'We shipped three features this quarter: instant workflows, shared templates and a usage dashboard.', channel: 'linkedin' } },
+    { input: { title: 'Launch recap', transcript: 'We shipped three features this quarter: instant workflows, shared templates and a usage dashboard.', channel: 'twitter' } },
+    { input: { title: 'Launch recap', transcript: 'We shipped three features this quarter: instant workflows, shared templates and a usage dashboard.', channel: 'email' } },
+  ],
   'order-fraud-preflight': [{ ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { ai: { ai: '{"risk": "high", "reasons": "address mismatch"}' } }],
   'low-inventory-alert': [{ ai: { ai: '{"critical_skus": [{"sku": "A1", "days_until_out": 3, "current_stock": 5}], "warning_skus": [], "summary": "A1 has 3 days left."}' } }, { ai: { ai: '{"critical_skus": [], "warning_skus": [], "summary": "No critical stockouts."}' } }],
   'knowledge-base-auto-updater': [{ ai: { ai: '{"question": "Why does login loop on Safari?", "answer": "Clear cookies and update to v2.3.", "related": "", "duplicate": false}' } }, { ai: { ai: '{"question": "Login loop", "answer": "x", "related": "", "duplicate": true}' } }],
@@ -375,6 +380,10 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const replies = scenario.ai || {}
   // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
   const { nodes, edges } = foldAttachments(t.definition)
+  // Loop edges (`rejected` / `retry` decision ports) are activated at runtime
+  // across a resume under a per-node iteration cap; a single forward pass
+  // never traverses them, so they are excluded from scheduling and liveness.
+  const flowEdges = edges.filter(e => !isLoopSourceHandle(e.sourceHandle))
   const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger')!
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
@@ -382,14 +391,15 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const resolved: Result['resolved'] = {}
   const errors: string[] = []
   const done = new Set<string>()
+  const outputs = new Map<string, Record<string, unknown>>()
   // Nodes in dependency order; a node runs once every incoming edge has been decided.
   const order: string[] = []
-  const indegree = new Map(nodes.map(n => [n.id, edges.filter(e => e.target === n.id).length]))
+  const indegree = new Map(nodes.map(n => [n.id, flowEdges.filter(e => e.target === n.id).length]))
   const queue = nodes.filter(n => indegree.get(n.id) === 0).map(n => n.id)
   while (queue.length) {
     const id = queue.shift()!
     order.push(id)
-    for (const edge of edges.filter(e => e.source === id)) {
+    for (const edge of flowEdges.filter(e => e.source === id)) {
       indegree.set(edge.target, (indegree.get(edge.target) || 0) - 1)
       if (indegree.get(edge.target) === 0) queue.push(edge.target)
     }
@@ -397,7 +407,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const taken = new Map<string, string | null>() // node -> chosen handle (null = all)
   for (const id of order) {
     const node = nodes.find(n => n.id === id)!
-    const incoming = edges.filter(e => e.target === id)
+    const incoming = flowEdges.filter(e => e.target === id)
     if (id !== trigger.id) {
       const live = incoming.some(e => done.has(e.source) && (taken.get(e.source) == null || taken.get(e.source) === e.sourceHandle))
       if (!live) continue
@@ -408,9 +418,12 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
     visited.add(id)
     done.add(id)
     let output: Record<string, unknown> = {}
-    const pure = ['webhook_trigger', 'manual_trigger', 'schedule_trigger', 'condition', 'router', 'set_variable', 'iterator', 'mapper', 'aggregator'].includes(node.type)
+    const pure = ['webhook_trigger', 'manual_trigger', 'schedule_trigger', 'condition', 'router', 'set_variable', 'iterator', 'mapper', 'aggregator', 'merge'].includes(node.type)
     if (pure) {
-      const result = await get(node.type)!.execute({ node: { id, type: node.type, data }, context })
+      const incomingOutputs = flowEdges
+        .filter(e => e.target === id && done.has(e.source) && (taken.get(e.source) == null || taken.get(e.source) === e.sourceHandle))
+        .map(e => ({ nodeId: e.source, output: outputs.get(e.source) ?? {} }))
+      const result = await get(node.type)!.execute({ node: { id, type: node.type, data }, context, incoming: incomingOutputs })
       if (result.error) errors.push(`${id}: ${result.error.message}`)
       output = result.output
       if (node.type === 'router') taken.set(id, String(output.branch))
@@ -422,11 +435,15 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
       : { updatedRange: String(data.range), updatedRows: 1 }
     else if (node.type === 'data_store' && data.operation === 'find' && scenario.finds?.[id]) output = scenario.finds[id].found ? { found: true, first: { key: 'row_1', value: {} }, records: [{ key: 'row_1', value: {} }], count: 1 } : { found: false, first: null, records: [], count: 0 }
     else if (node.type === 'data_store' && data.operation === 'find') output = { found: true, first: { key: 'row_1', value: { Post: 'Draft text' } }, records: [{ key: 'row_1', value: { Post: 'Draft text' } }], count: 1 }
+    else if (node.type === 'data_store' && data.operation === 'query' && scenario.finds?.[id]) output = scenario.finds[id].found ? { found: true, first: { key: 'row_1', value: {} }, records: [{ key: 'row_1', value: {} }], count: 1 } : { found: false, first: null, records: [], count: 0 }
+    else if (node.type === 'data_store' && data.operation === 'query') output = { found: true, first: { key: 'row_1', value: { Post: 'Draft text' } }, records: [{ key: 'row_1', value: { Post: 'Draft text' } }], count: 1 }
+    else if (node.type === 'data_store' && (data.operation === 'add' || data.operation === 'update')) output = { key: 'row_1', created: data.operation === 'add', row: {}, updatedAt: '' }
     else if (node.type === 'data_store' && data.operation === 'list') output = { records: [{ key: 'row_1', Question: 'Do you ship to Canada?', Answer: 'Yes' }], count: 1 }
     else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: [] }
     else if (node.type === 'sub_workflow') output = { childExecutionId: 'c1', status: 'completed', context: { done: true } }
     else output = { ok: true }
     if (!taken.has(id)) taken.set(id, null)
+    outputs.set(id, output)
     context = mergeWorkflowNodeOutput(context, id, output)
   }
   return { visited, resolved, errors }
@@ -495,7 +512,11 @@ describe('built-in templates are wired', () => {
       // as cleared in the user's own sheet, and writing the whitelist
       // auto-clearance row for a payout whose recipient is on the user's own
       // pre-approved vendor sheet (deterministic sheet lookup, no AI, no send).
-      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger'])
+      // multi-channel-content-atomization/failure-alert: an internal Slack
+      // note to the operator's own channel that fires only when a step has
+      // ALREADY failed and its error port carried the run past it — it
+      // informs the operator, it never acts on their behalf.
+      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/notify'])
       for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }

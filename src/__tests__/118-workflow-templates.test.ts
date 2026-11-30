@@ -111,7 +111,21 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
           const iaWritePrefixes = ['create_', 'update_', 'delete_', 'send_', 'post_', 'add_', 'complete_', 'upload_', 'charge_', 'refund_', 'pay_', 'transfer_']
           const isIaWrite = node.type === 'integration_action' && iaWritePrefixes.some(p => String(node.data.operation || '').startsWith(p))
           if (node.type === 'slack_message' || node.type === 'gmail_send' || isIaWrite) {
-            expect(hasApprovalBefore as boolean).toBe(true)
+            // The direct-predecessor heuristic is not the whole rule: a write
+            // may sit anywhere behind an approval chain (e.g. approval →
+            // Insert Row → publish), and an internal failure alert to the
+            // operator's own channel that fires only after a step already
+            // failed is exempt. Use the same backward-walk gate as the 139
+            // wiring test so both tests enforce one convention.
+            const typeOf = new Map(t.definition.nodes.map(n => [n.id, n.type]))
+            const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/notify'])
+            const unguarded = (id: string, seen: Set<string> = new Set()): boolean => {
+              if (typeOf.get(id) === 'human_approval') return false
+              const parents = t.definition.edges.filter(e => e.target === id)
+              if (parents.length === 0) return true
+              return parents.some(e => !seen.has(e.source) && (seen.add(e.source), unguarded(e.source, seen)))
+            }
+            expect(AUTOMATIC_LOG.has(`${t.id}/${node.id}`) || !unguarded(node.id)).toBe(true)
           }
         }
       }

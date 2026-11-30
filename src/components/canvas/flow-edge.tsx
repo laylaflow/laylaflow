@@ -6,7 +6,7 @@ import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_CORNER_RADIUS, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_RETRY, PLANE_PATH } from '@/lib/connector-style'
 import { connectorLaneOffset } from './flow-geometry'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
@@ -41,12 +41,16 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const from = CONNECTOR_FROM
-  const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE : sourceHandleId === 'false' ? CONNECTOR_FALSE : null
+  const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE : sourceHandleId === 'false' ? CONNECTOR_FALSE : sourceHandleId === 'approved' ? CONNECTOR_APPROVED : sourceHandleId === 'rejected' ? CONNECTOR_REJECTED : sourceHandleId === 'error' ? CONNECTOR_ERROR : sourceHandleId === 'retry' ? CONNECTOR_RETRY : null
   // Branch identity is visible even when the workflow author has not supplied a custom edge label.
-  const branchLabel = sourceHandleId === 'true' ? 'True' : sourceHandleId === 'false' ? 'False' : null
+  const branchLabel = sourceHandleId === 'true' ? 'True' : sourceHandleId === 'false' ? 'False' : sourceHandleId === 'approved' ? 'Approved' : sourceHandleId === 'rejected' ? 'Rejected' : sourceHandleId === 'error' ? 'Error' : sourceHandleId === 'retry' ? 'Retry loop' : null
   const to = branchColor || CONNECTOR_TO
   const canvasNodes = useStore(state => state.nodes)
-  const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
+  let laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
+  // A revision loop travels backwards. When the target sits left of (or level
+  // with) the source, widen the lane so the stepped path visibly wraps back
+  // under the forward flow instead of hugging the nodes.
+  if (targetX <= sourceX) laneOffset = Math.max(laneOffset, 36)
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
@@ -73,7 +77,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
         </linearGradient>
       </defs>
       {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(branchColor === CONNECTOR_RETRY ? { strokeDasharray: '6 4' } : {}), ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
       <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
       {flowing && (
         <>
@@ -152,7 +156,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <div
             data-testid={branchLabel ? 'edge-branch-label' : 'edge-label'}
             aria-label={branchLabel ? `${branchLabel} branch` : String(label)}
-            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' ? 'border-teal-200 bg-teal-50 text-teal-800' : branchLabel === 'False' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-slate-200 bg-white font-medium text-slate-600'}`}
+            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' ? 'border-teal-200 bg-teal-50 text-teal-800' : branchLabel === 'False' ? 'border-rose-200 bg-rose-50 text-rose-800' : branchLabel === 'Approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : branchLabel === 'Rejected' ? 'border-rose-200 bg-rose-50 text-rose-800' : branchLabel === 'Error' ? 'border-amber-200 bg-amber-50 text-amber-800' : branchLabel === 'Retry loop' ? 'border-violet-200 bg-violet-50 text-violet-800' : 'border-slate-200 bg-white font-medium text-slate-600'}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {branchLabel || String(label)}

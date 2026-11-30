@@ -1,6 +1,8 @@
 import type { NodeTypeConfig, WorkflowDefinition, WorkflowEdge } from './types'
 import { getNodeTypeConfig } from './node-config'
 import { isSubNodeType, validateAttachmentConnection } from './sub-nodes'
+import { isLoopSourceHandle, rejectedPortBlockReason } from './loop-edges'
+import { supportsErrorPort } from './error-edge'
 
 export interface CanvasConnectionCandidate {
   source: string | null
@@ -79,6 +81,16 @@ export function validateCanvasConnection(
       return `Choose a configured router output (${routes.join(', ')}).`
     }
   }
+  // Decision ports: the rejected output exists on Human Approval steps only,
+  // and the error output belongs to steps that opted into "Continue on Error"
+  // capable types (the handle itself only renders when the setting is on).
+  if (sourceHandle === 'rejected') {
+    const portIssue = rejectedPortBlockReason(sourceNode.type)
+    if (portIssue) return portIssue
+  }
+  if (sourceHandle === 'error' && !supportsErrorPort(sourceNode.type)) {
+    return 'This step type has no error output. AI, HTTP and integration steps get one when "Continue on Error" is on.'
+  }
   if (targetHandle && !['target-1', 'target-2'].includes(targetHandle)) {
     return 'The target input handle is not supported.'
   }
@@ -89,7 +101,10 @@ export function validateCanvasConnection(
     (edge.targetHandle || null) === (targetHandle || null)
   )
   if (duplicate) return 'That connection already exists.'
-  if (reaches(definition, target, source)) return 'This connection would create a cycle. LaylaFlow workflows must be acyclic.'
+  // A revision-loop edge (a `rejected` or `retry` decision port) may travel
+  // backwards: the DAG validator and the runtime cap its repetitions per
+  // node, so a backward decision edge is a feature, not a cycle error.
+  if (!isLoopSourceHandle(sourceHandle) && reaches(definition, target, source)) return 'This connection would create a cycle. LaylaFlow workflows must be acyclic.'
   return null
 }
 

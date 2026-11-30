@@ -10,3 +10,14 @@ export const PLANE_PATH = 'M7 0 L-6 -5.5 L-3 0 L-6 5.5 Z'
 
 /** Violet identity reserved for AI, tool, memory and other attachment links. */
 export const CONNECTOR_ATTACHMENT = '#8b5cf6'
+
+/**
+ * Decision-port and loop identity. A Human Approval step leaves through the
+ * green approved port or the rose rejected port; a failed step that opted
+ * into "Continue on Error" leaves through the amber error port; a revision
+ * loop travelling backwards keeps the violet retry identity.
+ */
+export const CONNECTOR_APPROVED = '#16a34a'
+export const CONNECTOR_REJECTED = '#e11d48'
+export const CONNECTOR_ERROR = '#d97706'
+export const CONNECTOR_RETRY = '#7c3aed'

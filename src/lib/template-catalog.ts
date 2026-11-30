@@ -199,21 +199,23 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "multi-channel-content-atomization",
     "name": "Multi-channel content atomization",
-    "description": "Webhook with the content (title, transcript, and a \"channel\" of linkedin, twitter or email) → AI extracts the key insights → writes the draft for that channel → you approve → adds it to your content queue sheet.",
+    "description": "Webhook with the content (title, transcript, and a \"channel\" of linkedin, twitter or email) → a guard checks the input is non-empty before any AI token is spent → AI extracts key insights and reads your brand voice → each channel drafts copy AND fetches a visual in parallel, merged before review → you approve (rejecting sends it back to the drafting step with your feedback, up to 3 revisions) → the approved post is saved to the Content pipeline data store (status \"approved\") → published natively → the row flips to \"published\". AI and publishing steps carry their failures down an error port to a Slack alert instead of stopping the run.",
     "category": "Marketing",
-    "nodeCount": 13,
-    "edgeCount": 12,
+    "nodeCount": 27,
+    "edgeCount": 38,
     "nodeTypes": [
       "webhook_trigger",
+      "condition",
       "ai_agent",
       "rag_query",
-      "router",
-      "ai_agent"
+      "router"
     ],
     "needs": [
       "AI provider key (4 steps)",
-      "Google Sheets connection (3 steps)",
-      "Spreadsheet and range (3 steps)"
+      "Slack connection",
+      "App connection (2 steps)",
+      "Gmail connection",
+      "Email recipient"
     ]
   },
   {

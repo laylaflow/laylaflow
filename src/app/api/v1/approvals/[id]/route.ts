@@ -51,13 +51,26 @@ export const { PATCH } = createHandlers({
       }
     }
 
-    const { data: resolution, error } = await supabaseAdmin.rpc('resolve_human_approval', {
+    // Revision loop: the engine records, at pause time, whether this approval
+    // node carries a rejected edge and with what revision cap. A rejection
+    // then resumes the run (the RPC re-opens the loop under the cap) instead
+    // of cancelling it.
+    const rejectedLoopMeta = requestDataMeta.rejected_loop && typeof requestDataMeta.rejected_loop === 'object'
+      ? requestDataMeta.rejected_loop as Record<string, unknown>
+      : null
+    const loopMaxIterations = rejectedLoopMeta ? Number(rejectedLoopMeta.maxIterations) : NaN
+    const rpcParams: Record<string, unknown> = {
       p_approval_id: params.id,
       p_org_id: ctx.orgId,
       p_approver_id: ctx.userId,
       p_status: parsed.data.status,
       p_response_data: parsed.data.responseData,
-    })
+    }
+    if (rejectedLoopMeta && Number.isFinite(loopMaxIterations) && loopMaxIterations >= 1) {
+      rpcParams.p_max_iterations = Math.trunc(loopMaxIterations)
+      rpcParams.p_allow_rejected_loop = true
+    }
+    const { data: resolution, error } = await supabaseAdmin.rpc('resolve_human_approval', rpcParams)
     if (error) {
       logger.error({ error, approvalId: params.id, orgId: ctx.orgId }, 'Transactional approval resolution failed')
       return serverError('Failed to resolve approval')
@@ -87,7 +100,6 @@ export const { PATCH } = createHandlers({
     if (!approval || !execution) return serverError('Approval resolution result is incomplete')
 
     if (!shouldResume) return ok({ approval, executionStatus: 'cancelled', resumed: false })
-
     const executionId = String(execution.id)
     try {
       // The RPC returns the raw executions row; its trigger_data is sealed at rest.

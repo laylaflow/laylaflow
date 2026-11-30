@@ -1175,13 +1175,13 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'social-content-calendar',
     name: 'Social content calendar → LinkedIn',
-    description: 'Every weekday morning (off until you enable it) the workflow reads your "Content calendar" table for the first row with Status = Ready, polishes its Post column with AI, asks you to approve, posts to LinkedIn, then marks the row Posted.',
+    description: 'Every weekday morning (off until you enable it) the workflow queries your "Content calendar" table for rows that are due (Status = Ready and Scheduled at, when set, has passed), polishes the first match\'s Post column with AI, asks you to approve, posts to LinkedIn, then marks the row Posted.',
     category: 'Marketing',
     sampleInput: {},
     definition: {
       nodes: [
         n('start', 'schedule_trigger', 0, 100, { label: 'Weekday morning', cron: '0 9 * * 1-5', timezone: 'UTC', enabled: false }),
-        n('find', 'data_store', 250, 100, { label: 'Find next Ready post', operation: 'find', storeName: 'Content calendar', column: 'Status', equals: 'Ready', limit: 1 }),
+        n('find', 'data_store', 250, 100, { label: 'Query due posts', operation: 'query', storeName: 'Content calendar', limit: 1, conditions: [{ column: 'Status', op: 'eq', value: 'Ready' }, { column: 'Scheduled at', op: 'lte', value: 'now()' }] }),
         n('cond', 'condition', 500, 100, { label: 'Anything to post?', condition: 'String($["find"].found) === "true"' }),
         n('voice', 'rag_query', 750, 0, { label: 'Retrieve brand voice examples', query: 'Brand style guide and top five example social posts. Match tone, sentence length, and formatting.', tags: ['brand-voice'], topK: 5, minScore: 0.25 }),
         n('ai', 'ai_agent', 1000, 0, { label: 'Polish the post', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a natural LinkedIn post for the workspace brand. Match the tone, sentence length, and formatting of the real brand examples supplied in the user message. Do not use clichés or buzzwords such as delve, game-changer, unlock, or skyrocket. Use at most 2 relevant hashtags at the very end. Keep under 1,200 characters and reply with ONLY the post text.', userMessage: 'Brand voice examples retrieved from the brand-voice Knowledge Base tag:\n{{ voice.answer }}\n\nDraft:\n{{ find.first.value.Post }}', temperature: 0.5, maxTokens: 500 }),

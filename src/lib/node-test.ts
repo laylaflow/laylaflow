@@ -17,6 +17,8 @@ import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
 import { isReadOperationKey } from '@/lib/write-operations'
 
 export const PIN_KEY = 'pinned'
+/** Accept the `pinnedOutput` alias for the pinned sample (same value, either key). */
+export const PIN_OUTPUT_KEY = 'pinnedOutput'
 export const MAX_PIN_BYTES = 50_000
 export const MAX_TEST_BYTES = 500_000
 
@@ -65,14 +67,15 @@ export function testRetryGuidance(error: TestFailure | null | undefined): string
 }
 
 export function getPinned(node: Pick<WorkflowNode, 'data'> | undefined | null): Record<string, unknown> | null {
-  const value = node?.data?.[PIN_KEY]
+  const value = node?.data?.[PIN_KEY] ?? node?.data?.[PIN_OUTPUT_KEY]
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
 }
 
 /** Settings of a node without its pinned sample, which is not a setting. */
 export function withoutPinned(data: Record<string, unknown>): Record<string, unknown> {
-  const { [PIN_KEY]: _pinned, ...rest } = data
+  const { [PIN_KEY]: _pinned, [PIN_OUTPUT_KEY]: _pinnedOutput, ...rest } = data
   void _pinned
+  void _pinnedOutput
   return rest
 }
 
@@ -84,9 +87,12 @@ export function pinOutput(data: Record<string, unknown>, output: unknown): PinRe
   return { ok: true, data: { ...data, [PIN_KEY]: output } }
 }
 
-/** Patch for updateNodeData, which merges: an undefined value drops the key when saved. */
+/**
+ * Patch for updateNodeData, which merges: an undefined value drops the key when saved.
+ * Clears both the canonical key and the `pinnedOutput` alias.
+ */
 export function unpinPatch(): Record<string, unknown> {
-  return { [PIN_KEY]: undefined }
+  return { [PIN_KEY]: undefined, [PIN_OUTPUT_KEY]: undefined }
 }
 
 /**

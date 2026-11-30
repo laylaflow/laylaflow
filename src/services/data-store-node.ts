@@ -15,6 +15,7 @@
 
 import { checkDataStoreWritable } from '@/lib/plan-limits'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executors/types'
+import { matchRow } from '@/lib/data-store-query'
 import {
   resolveStore,
   upsertStoreRow,
@@ -29,8 +30,9 @@ import {
   validateRowValue,
   DATA_STORE_MAX_ROWS,
 } from './data-stores'
+import { parseQueryConditions } from '@/lib/data-store-query'
 
-const OPERATIONS = ['get', 'set', 'delete', 'list', 'increment', 'add', 'find', 'update'] as const
+const OPERATIONS = ['get', 'set', 'delete', 'list', 'increment', 'add', 'update', 'find', 'query'] as const
 type Operation = typeof OPERATIONS[number]
 
 function isOperation(value: unknown): value is Operation {
@@ -70,7 +72,7 @@ export const dataStoreExecutor: NodeExecutor = {
     }
 
     const keyRaw = str(data.key)
-    const needsKey = !['list', 'add', 'find'].includes(operation)
+    const needsKey = !['list', 'add', 'find', 'query'].includes(operation)
     if (needsKey && !keyRaw.trim()) {
       return fail('A row key is required for this operation. Use {{ }} expressions to build it from earlier steps.', 'KEY_REQUIRED')
     }
@@ -114,6 +116,29 @@ export const dataStoreExecutor: NodeExecutor = {
       const limitRaw = Number(data.limit)
       const limit = Number.isSafeInteger(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, 500) : 100
       const matches = filterRowsByColumn(await listAllStoreRows(store.id), columnCheck.column, data.equals).slice(0, limit)
+      const records = matches.map((row) => ({ key: row.key, value: row.value, updatedAt: row.updated_at }))
+      return {
+        output: { found: records.length > 0, first: records[0] ?? null, records, count: records.length, store: store.name },
+        durationMs: Date.now() - startedAt,
+      }
+    }
+
+    // query: multi-condition row matching (the ready-row pattern — pair it
+    // with a Schedule Trigger, publish the due rows, then update their
+    // status). The value token now() resolves to the current moment, so
+    // "scheduled_at <= now()" needs no date plumbing in the workflow.
+    if (operation === 'query') {
+      const parsed = parseQueryConditions(data.conditions)
+      if (!parsed.ok) return fail(`Data store: ${parsed.reason}`, 'CONDITIONS_INVALID')
+      const limitRaw = Number(data.limit)
+      const limit = Number.isSafeInteger(limitRaw) && limitRaw >= 1 ? Math.min(limitRaw, 500) : 100
+      const rows = await listAllStoreRows(store.id)
+      const matches = rows.filter((row) => {
+        const value = row.value && typeof row.value === 'object' && !Array.isArray(row.value)
+          ? row.value as Record<string, unknown>
+          : {}
+        return matchRow(value, parsed.conditions)
+      }).slice(0, limit)
       const records = matches.map((row) => ({ key: row.key, value: row.value, updatedAt: row.updated_at }))
       return {
         output: { found: records.length > 0, first: records[0] ?? null, records, count: records.length, store: store.name },

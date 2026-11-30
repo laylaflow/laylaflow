@@ -108,6 +108,27 @@ export function builtInChoices(mode: PickerMode, query = ''): PickerChoice[] {
   return BUILT_IN_TRIGGER_CHOICES.filter(choice => !q || `${choice.label} ${choice.description} ${choice.dataPatch?.form ? 'form' : 'chat'}`.toLowerCase().includes(q))
 }
 
+/**
+ * Ready-made starting points for the Data Store step's row operations.
+ * Insert / Update / Lookup / Query / Delete are each one operation on the
+ * same step; listing them makes each a one-click choice, like an app's
+ * operations, instead of a setting nobody finds.
+ */
+export const DATA_STORE_OPERATION_CHOICES: PickerChoice[] = [
+  { type: 'data_store', label: 'Insert Row', description: 'Add a new row to a persistent data store; the row gets a fresh key', dataPatch: { label: 'Insert Row', operation: 'add', storeName: '', value: '' } },
+  { type: 'data_store', label: 'Update Row', description: 'Merge new column values into an existing row by its key', dataPatch: { label: 'Update Row', operation: 'update', storeName: '', key: '', value: '' } },
+  { type: 'data_store', label: 'Lookup Row', description: 'Find rows where one column equals a value', dataPatch: { label: 'Lookup Row', operation: 'find', storeName: '', column: '', equals: '' } },
+  { type: 'data_store', label: 'Query Rows', description: 'Find rows matching several conditions, for example Status equals Approved and scheduled_at lte now()', dataPatch: { label: 'Query Rows', operation: 'query', storeName: '', conditions: [] } },
+  { type: 'data_store', label: 'Delete Row', description: 'Remove a row from a data store by its key', dataPatch: { label: 'Delete Row', operation: 'delete', storeName: '', key: '' } },
+]
+
+/** Built-in step choices for the current position (row operations never appear in trigger mode). */
+export function builtInStepChoices(mode: PickerMode, query = ''): PickerChoice[] {
+  if (mode === 'trigger') return []
+  const q = query.trim().toLowerCase()
+  return DATA_STORE_OPERATION_CHOICES.filter(choice => !q || `${choice.label} ${choice.description}`.toLowerCase().includes(q))
+}
+
 const POPULAR_APP_KEYS = new Set([
   'slack', 'gmail', 'google_sheets', 'notion', 'hubspot', 'salesforce',
   'facebook_pages', 'facebook_messenger', 'facebook_lead_ads', 'instagram', 'linkedin', 'whatsapp', 'shopify',
@@ -242,7 +263,7 @@ export function searchPicker(query: string, integrations: Integration[], mode: P
         appName: integration.name,
         choice: { ...choice, description: `${integration.name} · ${choice.description}` },
       })))
-  return { nodes, apps, choices, builtIn: builtInChoices(mode, q) }
+  return { nodes, apps, choices, builtIn: [...builtInChoices(mode, q), ...builtInStepChoices(mode, q)] }
 }
 
 /** Apps the person added most recently, newest first, no repeats, at most `limit`. */

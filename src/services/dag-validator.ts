@@ -5,6 +5,7 @@ import { foldAttachments, normalizeToolBinding, readAttachments, readToolBinding
 import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { findMappingsToLaterSteps } from '@/lib/node-references'
+import { isLoopSourceHandle, MAX_LOOP_MAX_ITERATIONS, MIN_LOOP_MAX_ITERATIONS, rejectedPortBlockReason } from '@/lib/loop-edges'
 
 interface DAGValidationResult {
   isValid: boolean
@@ -13,6 +14,9 @@ interface DAGValidationResult {
 }
 
 // Three-color DFS: 0 = white (unvisited), 1 = gray (in stack), 2 = black (done)
+// Loop edges (a `rejected` or `retry` port travelling backwards) are excluded:
+// they are activated at runtime under a per-node iteration cap, so they are
+// not static cycles. Every other back-edge stays a hard error.
 function validateNoCycles(
   nodes: WorkflowDefinition['nodes'],
   edges: WorkflowDefinition['edges'],
@@ -27,6 +31,7 @@ function validateNoCycles(
   }
 
   for (const edge of edges) {
+    if (isLoopSourceHandle(edge.sourceHandle)) continue
     const targets = adjList.get(edge.source)
     if (targets) targets.push(edge.target)
   }
@@ -242,6 +247,21 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       const routes = String(sourceNode.data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean)
       if (!edge.sourceHandle || !routes.includes(edge.sourceHandle)) {
         errors.push(`Router edge '${edge.id}' must use a configured route handle (${routes.join(', ')})`)
+      }
+    }
+    // Revision loops: only the dedicated decision ports may travel backwards,
+    // and a rejected port exists on Human Approval steps only.
+    if (edge.sourceHandle === 'rejected') {
+      const portIssue = sourceNode ? rejectedPortBlockReason(sourceNode.type) : null
+      if (portIssue) errors.push(`Edge '${edge.id}' uses the rejected output, but ${portIssue.toLowerCase()}`)
+    }
+    if (isLoopSourceHandle(edge.sourceHandle) && sourceNode) {
+      const rawMax = sourceNode.data?.maxIterations
+      if (rawMax !== undefined && rawMax !== '') {
+        const maxIterations = Number(rawMax)
+        if (!Number.isFinite(maxIterations) || Math.trunc(maxIterations) < MIN_LOOP_MAX_ITERATIONS || Math.trunc(maxIterations) > MAX_LOOP_MAX_ITERATIONS) {
+          addConfigIssue(`Node '${edge.source}' needs "Most revisions" to be a whole number between ${MIN_LOOP_MAX_ITERATIONS} and ${MAX_LOOP_MAX_ITERATIONS}.`)
+        }
       }
     }
   }

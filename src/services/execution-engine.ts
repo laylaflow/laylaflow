@@ -32,6 +32,9 @@ import { executionCredentialCache, executionAbortControllers, clearExecutionCred
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
 import { stripStepNotes } from '@/lib/step-notes'
 import { canContinueAfterError, failedStepOutput, readStepOnError } from '@/lib/continue-on-error'
+import { approvalBranchFromOutput, computeLoopReopen, isLoopSourceHandle, loopEdgeIsActive, loopReopenAllowed, readLoopIteration, readLoopMaxIterations, withLoopIteration } from '@/lib/loop-edges'
+import { ERROR_PORT_HANDLE, hasConnectedErrorPort, resolveErrorRoute } from '@/lib/error-edge'
+import { getPinned } from '@/lib/node-test'
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
 import { emitExecutionTerminalEvent } from './event-emitter'
@@ -1423,7 +1426,17 @@ export async function runWorkflowExecution(
     remainingPredecessors.set(node.id, 0)
     activePredecessors.set(node.id, 0)
   }
+  // Loop edges (`rejected` / `retry` ports) are runtime-activated: they are
+  // excluded from static scheduling so the Kahn topological order and the
+  // predecessor counts describe the acyclic forward skeleton only.
+  const loopEdgesBySource = new Map<string, WorkflowDefinition['edges']>()
   for (const edge of edges) {
+    if (isLoopSourceHandle(edge.sourceHandle) && nodeById.has(edge.source) && nodeById.has(edge.target)) {
+      const list = loopEdgesBySource.get(edge.source)
+      if (list) list.push(edge)
+      else loopEdgesBySource.set(edge.source, [edge])
+      continue
+    }
     adjList.get(edge.source)?.push(edge)
     remainingPredecessors.set(edge.target, (remainingPredecessors.get(edge.target) || 0) + 1)
   }
@@ -1447,7 +1460,14 @@ export async function runWorkflowExecution(
   }
   for (const [nodeId, state] of persistedByNode) {
     completedOrSkipped.add(nodeId)
-    if (state.status === 'success') context = mergeWorkflowNodeOutput(context, nodeId, state.output)
+    if (state.status === 'success') {
+      // A pinned output is the author's stand-in sample: partial-run replays
+      // ("run from this step") and resumed runs feed it downstream instead of
+      // the carried checkpoint, so later steps are exercised against the
+      // pinned JSON without re-executing upstream AI/API nodes.
+      const pinnedOutput = getPinned(nodeById.get(nodeId) ?? null)
+      context = mergeWorkflowNodeOutput(context, nodeId, (pinnedOutput as Record<string, unknown> | null) ?? state.output)
+    }
   }
 
   const topological: string[] = []
@@ -1464,15 +1484,19 @@ export async function runWorkflowExecution(
     }
   }
 
-  // Replay predecessor resolution for every durable node so condition branch
-  // choices from the previous worker are authoritative without re-running
-  // side-effecting nodes.
+  // Replay predecessor resolution for every durable node so condition,
+  // router AND human-approval branch choices from the previous worker are
+  // authoritative without re-running side-effecting nodes.
   for (const nodeId of topological) {
     const state = persistedByNode.get(nodeId)
     if (!state) continue
     const node = nodeById.get(nodeId)
-    const selectedBranch = (node?.type === 'condition' || node?.type === 'router') && state.status === 'success'
-      ? String(state.output.branch || state.output.route || '')
+    const selectedBranch = state.status === 'success'
+      ? (node?.type === 'condition' || node?.type === 'router')
+        ? String(state.output.branch || state.output.route || '')
+        : node?.type === 'human_approval'
+          ? approvalBranchFromOutput(state.output)
+          : null
       : null
     for (const edge of adjList.get(nodeId) || []) {
       const edgeIsActive = state.status === 'success' && (selectedBranch === null || edge.sourceHandle === selectedBranch)
@@ -1489,8 +1513,59 @@ export async function runWorkflowExecution(
 
   let hasError = false
 
+  /**
+   * Re-open a resolved node and its downstream closure so a revision loop
+   * re-runs it: the loop target (and everything after it that already ran)
+   * is cleared from the resolved set and its predecessor counts are rebuilt
+   * from the post-clear state, so the walker re-executes the forward path
+   * with the new revision data.
+   */
+  const reopenClosure = (loopTargetId: string): void => {
+    const plan = computeLoopReopen(loopTargetId, nodes, edges, completedOrSkipped)
+    if (!plan) return
+    for (const nodeId of plan.reopen) {
+      completedOrSkipped.delete(nodeId)
+      queued.delete(nodeId)
+    }
+    for (const [nodeId, remaining] of Object.entries(plan.remainingPredecessors)) {
+      remainingPredecessors.set(nodeId, remaining)
+      activePredecessors.set(nodeId, plan.activePredecessors[nodeId] ?? 0)
+      if (remaining === 0 && (plan.activePredecessors[nodeId] ?? 0) > 0 && !completedOrSkipped.has(nodeId) && !queued.has(nodeId)) {
+        queued.add(nodeId)
+        queue.push(nodeId)
+      }
+    }
+  }
+
+  // Revision loops activate across a resume: a replayed approval that was
+  // rejected (under its iteration cap) re-opens the loop target so the run
+  // revises the work instead of ending. The cap-exceeded case leaves the
+  // settled state untouched — the run completes with the rejection recorded.
+  for (const [nodeId, state] of persistedByNode) {
+    if (state.status !== 'success') continue
+    const sourceNode = nodeById.get(nodeId)
+    if (!sourceNode) continue
+    const loopEdges = loopEdgesBySource.get(nodeId) || []
+    if (loopEdges.length === 0) continue
+    const iteration = readLoopIteration(context, nodeId)
+    const maxIterations = readLoopMaxIterations(sourceNode.data)
+    for (const loopEdge of loopEdges) {
+      if (!isLoopSourceHandle(loopEdge.sourceHandle)) continue
+      if (!loopEdgeIsActive(loopEdge.sourceHandle, sourceNode.type, state.output)) continue
+      if (!loopReopenAllowed(iteration, maxIterations)) continue
+      reopenClosure(loopEdge.target)
+    }
+  }
+
   const propagateResolution = async (nodeId: string, active: boolean, rawSkipReason?: Record<string, unknown>): Promise<void> => {
-    if (completedOrSkipped.has(nodeId)) return
+    if (completedOrSkipped.has(nodeId)) {
+      // A loop-driven re-execution reaches an already-resolved node: an
+      // active edge re-opens it and its downstream closure so the revision
+      // flows through the forward path again. Inactive edges (a branch that
+      // was not selected this round) leave the settled state untouched.
+      if (active) reopenClosure(nodeId)
+      return
+    }
     if (active) activePredecessors.set(nodeId, (activePredecessors.get(nodeId) || 0) + 1)
     const remaining = (remainingPredecessors.get(nodeId) || 0) - 1
     remainingPredecessors.set(nodeId, remaining)
@@ -1788,6 +1863,13 @@ export async function runWorkflowExecution(
       const approvalId = 'apr-' + crypto.randomUUID()
       const nodeExecId = 'ne-' + crypto.randomUUID()
       const downstreamActions = isManualHandoff ? [] : buildDownstreamApprovalActions(nodes, edges, nodeId, context)
+      // Revision loop: when the approval node carries a rejected edge, a
+      // rejection resumes the run (up to the node's revision cap) instead of
+      // cancelling it. The cap travels with the approval so the resolver RPC
+      // can enforce it atomically with the decision.
+      const rejectedLoop = edges.some(edge => edge.source === nodeId && edge.sourceHandle === 'rejected')
+        ? { maxIterations: readLoopMaxIterations(resolvedNode.data) }
+        : undefined
       const manualPreview = isManualHandoff ? buildManualHandoffPreview(resolvedNode, context) : undefined
       const socialAction = manualPreview || downstreamActions.find(action => action.socialPreview)?.socialPreview
       const previewMetadata = socialAction && socialAction.caption.trim() ? {
@@ -1825,7 +1907,7 @@ export async function runWorkflowExecution(
         p_message: isManualHandoff
           ? ('Manual hand-off: ' + String(manualPreview?.action || 'Complete this social action') + ' on ' + String(manualPreview?.platform || 'social') + '. Complete it in the platform, then mark it as posted to resume.')
           : String(resolvedNode.data.message || 'Approval required').slice(0, 2000),
-        p_request_data: { nodeId, executionId, downstreamActions, ...(previewMetadata ? { preview_metadata: previewMetadata } : {}), ...(manualHandoffData ? { manual_handoff: manualHandoffData } : {}) },
+        p_request_data: { nodeId, executionId, downstreamActions, ...(rejectedLoop ? { rejected_loop: rejectedLoop } : {}), ...(previewMetadata ? { preview_metadata: previewMetadata } : {}), ...(manualHandoffData ? { manual_handoff: manualHandoffData } : {}) },
         p_expires_at: new Date(Date.now() + expiresMinutes * 60_000).toISOString(),
         p_worker_id: workerLeaseId || null,
       })
@@ -2081,10 +2163,39 @@ export async function runWorkflowExecution(
       return
     }
 
-    if (result.error && canContinueAfterError(node.type, node.data, result.error)) {
-      // The step opted in to "on error: continue": keep the run going with
-      // the error as the step's output.
-      result = { ...result, output: failedStepOutput(result.error, result.output && typeof result.output === 'object' ? result.output : {}), error: undefined }
+    const errorRoute = result.error
+      ? resolveErrorRoute(node.type, node.data, result.error, hasConnectedErrorPort(adjList.get(nodeId) || [], nodeId))
+      : 'fail'
+    if (result.error && errorRoute !== 'fail') {
+      const failedOutput = failedStepOutput(result.error, result.output && typeof result.output === 'object' ? result.output : {})
+      if (errorRoute === 'error-port') {
+        // The step's failure travels down its connected error port: the step
+        // is marked error (so the canvas shows the red path) while the run
+        // continues from the error edge instead of stopping.
+        const { error: routedPersistError } = await updateNodeExecution(nodeExecId, {
+          status: 'error',
+          output: failedOutput,
+          error: { message: sanitizeErrorMessage(result.error.message), code: result.error.code || 'NODE_EXECUTION_FAILED', retryable: result.error.retryable ?? false },
+          finished_at: new Date().toISOString(),
+          duration_ms: result.durationMs ?? Date.now() - nodeStart,
+        })
+        if (routedPersistError) throw routedPersistError
+        context = mergeWorkflowNodeOutput(context, nodeId, failedOutput)
+        completedOrSkipped.add(nodeId)
+        for (const edge of adjList.get(nodeId) || []) {
+          const edgeIsActive = edge.sourceHandle === ERROR_PORT_HANDLE
+          await propagateResolution(edge.target, edgeIsActive, edgeIsActive ? undefined : {
+            code: 'ERROR_PORT_SELECTED',
+            sourceNodeId: nodeId,
+            message: `Step ${nodeId} failed and routed its error down the error port, so this downstream step was not eligible to run.`,
+          })
+        }
+        clearExecutionCredentialCache(executionId)
+        continue
+      }
+      // No error port connected: keep the established behavior — the error
+      // becomes the step's output and the run continues from the normal edge.
+      result = { ...result, output: failedOutput, error: undefined }
     }
 
     if (result.error) {
@@ -2186,6 +2297,21 @@ export async function runWorkflowExecution(
         skippedHandle: edge.sourceHandle ?? null,
         message: `Branch ${String(edge.sourceHandle ?? '(default)')} was not selected by ${nodeId}; selected branch: ${selectedBranch || '(none)'}.`,
       })
+    }
+    // Retry loops: a step that asked for another pass re-opens its loop
+    // target under the per-node iteration cap. Approval rejections resolve
+    // across a resume, so their loop edges activate during replay instead.
+    const nodeLoopEdges = loopEdgesBySource.get(nodeId) || []
+    if (nodeLoopEdges.length > 0 && result.output && typeof result.output === 'object') {
+      const iteration = readLoopIteration(context, nodeId)
+      const maxIterations = readLoopMaxIterations(node.data)
+      for (const loopEdge of nodeLoopEdges) {
+        if (!isLoopSourceHandle(loopEdge.sourceHandle)) continue
+        if (!loopEdgeIsActive(loopEdge.sourceHandle, node.type, result.output)) continue
+        if (!loopReopenAllowed(iteration + 1, maxIterations)) continue
+        context = withLoopIteration(context, nodeId, iteration + 1)
+        reopenClosure(loopEdge.target)
+      }
     }
   }
 

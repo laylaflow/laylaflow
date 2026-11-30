@@ -56,6 +56,7 @@ import { BlastRadiusToolbar } from './blast-radius-toolbar'
 import { SketchLauncher } from './sketch-launcher'
 import { CoEditingOverlay } from './co-editing-overlay'
 import { TypedEdgesOverlay } from './typed-edges-overlay'
+import { EdgeInspectorPanel } from './edge-inspector-panel'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
 import { InlineNodeEditor } from './inline-node-editor'
@@ -720,6 +721,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
 function CanvasArea() {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
+  const setSelectedEdge = useAppStore(s => s.setSelectedEdge)
   const removeNode = useAppStore(s => s.removeNode)
   const addNode = useAppStore(s => s.addNode)
   const addEdge = useAppStore(s => s.addEdge)
@@ -1076,6 +1078,13 @@ function CanvasArea() {
     event.preventDefault()
     setContextMenu({ kind: 'edge', id: edge.id, x: event.clientX, y: event.clientY })
   }, [])
+  // Click-to-inspect: clicking a connection opens the edge inspector panel
+  // (schema + resolved payload + item count + duration). Selecting a node or
+  // the pane closes it again.
+  const onEdgeClick = useCallback((event: React.MouseEvent, edge: { id: string }) => {
+    if ((event.target as HTMLElement).closest('[data-testid="edge-insert"], [data-testid="edge-remove"], [data-testid="edge-data"]')) return
+    setSelectedEdge(edge.id)
+  }, [setSelectedEdge])
   // React Flow swallows the pane's own contextmenu because right-drag pans the canvas. So the wrapper listens
   // instead, and a press that moved is a pan, not a request for the menu.
   const rightPress = useRef<{ x: number; y: number } | null>(null)
@@ -1430,6 +1439,7 @@ function CanvasArea() {
       <SketchLauncher />
       <CoEditingOverlay />
       <TypedEdgesOverlay />
+      <EdgeInspectorPanel />
       <ReviewToolbar />
       <ReviewOverlay />
       <NextNodeSuggestions />
@@ -1524,6 +1534,7 @@ function CanvasArea() {
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
         onEdgeContextMenu={onEdgeContextMenu}
+        onEdgeClick={onEdgeClick}
         onPaneClick={onPaneClick}
         onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}

@@ -26,8 +26,16 @@ describe('continue on error', () => {
   })
   it('is wired into the engine before the failure checkpoint and into the panel', () => {
     const engine = read('src/services/execution-engine.ts')
-    expect(engine.indexOf('canContinueAfterError(node.type')).toBeGreaterThan(0)
-    expect(engine.indexOf('canContinueAfterError(node.type')).toBeLessThan(engine.lastIndexOf("rpc('fail_node_and_execution'"))
+    // The routing decision (which failures may continue, error port vs
+    // continue-with-output) is resolved before the failure checkpoint, so a
+    // continued error never reaches the stop-the-run path.
+    expect(engine.indexOf('resolveErrorRoute(node.type')).toBeGreaterThan(0)
+    expect(engine.indexOf('resolveErrorRoute(node.type')).toBeLessThan(engine.lastIndexOf("rpc('fail_node_and_execution'"))
+    // The safety rules stay in the shared helper: readStepOnError decides,
+    // canContinueAfterError gates, and triggers never continue.
+    const routing = read('src/lib/error-edge.ts')
+    expect(routing).toContain('canContinueAfterError(nodeType, data, error)')
+    expect(routing).toContain('readStepOnError(data)')
     expect(engine).toContain("readStepOnError(candidate.data) === 'continue') break")
     expect(read('src/components/canvas/property-panel.tsx')).toContain('on-error-select')
   })

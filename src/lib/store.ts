@@ -68,9 +68,12 @@ interface AppState {
   // Canvas (editor state stays local — only save hits the API)
   workflowDefinition: WorkflowDefinition
   selectedNodeId: string | null
+  /** The connection currently opened in the edge inspector panel (click-to-inspect). */
+  selectedEdgeId: string | null
   isDirty: boolean
   isSaving: boolean
   setSelectedNode: (id: string | null) => void
+  setSelectedEdge: (id: string | null) => void
   updateNodeData: (nodeId: string, data: Record<string, unknown>) => void
   addNode: (node: WorkflowDefinition['nodes'][0]) => void
   removeNode: (nodeId: string) => void
@@ -548,9 +551,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   // Canvas — editor state stays local, only save() hits the API
   workflowDefinition: EMPTY_WORKFLOW_DEF,
   selectedNodeId: null,
+  selectedEdgeId: null,
   isDirty: false,
   isSaving: false,
   setSelectedNode: (id) => set({ selectedNodeId: id }),
+  setSelectedEdge: (id) => set({ selectedEdgeId: id }),
   updateNodeData: (nodeId, data) => {
     const { workflowDefinition } = get()
     const nodes = workflowDefinition.nodes.map(n =>
@@ -567,6 +572,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   removeNode: (nodeId) => {
     const { workflowDefinition, selectedNodeId } = get()
+    const removedEdgeIds = new Set(
+      workflowDefinition.edges.filter(e => e.source === nodeId || e.target === nodeId).map(e => e.id),
+    )
     set({
       workflowDefinition: {
         ...workflowDefinition,
@@ -575,6 +583,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       },
       isDirty: true,
       selectedNodeId: selectedNodeId === nodeId ? null : selectedNodeId,
+      selectedEdgeId: get().selectedEdgeId && removedEdgeIds.has(get().selectedEdgeId!) ? null : get().selectedEdgeId,
     })
   },
   addEdge: (edge) => {
@@ -585,10 +594,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     })
   },
   removeEdge: (edgeId) => {
-    const { workflowDefinition } = get()
+    const { workflowDefinition, selectedEdgeId } = get()
     set({
       workflowDefinition: { ...workflowDefinition, edges: workflowDefinition.edges.filter(e => e.id !== edgeId) },
       isDirty: true,
+      selectedEdgeId: selectedEdgeId === edgeId ? null : selectedEdgeId,
     })
   },
   replaceEdge: (edgeId, edge) => {

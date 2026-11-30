@@ -167,6 +167,9 @@ export default function ApprovalInboxPage() {
   }
 
   const selectedPreview = selected?.request_data?.preview_metadata
+  // A revision loop: this approval node carries a rejected edge, so a
+  // rejection sends the work back for changes instead of ending the run.
+  const selectedRejectionLoop = Boolean(selected?.request_data?.rejected_loop)
   const selectedManualHandoff = selected?.request_data?.manual_handoff?.type === 'social' ? selected.request_data.manual_handoff : null
 
   if (!canCompleteHandoffs) {
@@ -232,11 +235,13 @@ export default function ApprovalInboxPage() {
       <Dialog open={Boolean(selected)} onOpenChange={open => { if (!open && !submitting) setSelected(null) }}>
         <DialogContent className={selectedPreview ? 'max-w-xl' : undefined}>
           <DialogHeader>
-            <DialogTitle>{selectedManualHandoff ? (decision === 'approved' ? 'Mark this action as posted?' : 'Cancel this hand-off?') : (decision === 'approved' ? 'Approve workflow action?' : 'Reject and stop workflow?')}</DialogTitle>
+            <DialogTitle>{selectedManualHandoff ? (decision === 'approved' ? 'Mark this action as posted?' : 'Cancel this hand-off?') : (decision === 'approved' ? 'Approve workflow action?' : selectedRejectionLoop ? 'Send back for changes?' : 'Reject and stop workflow?')}</DialogTitle>
             <DialogDescription>
               {decision === 'approved'
                 ? (selectedManualHandoff ? 'Confirm that you completed the action in the social app. This one-time decision resumes the workflow.' : 'Approval resumes the paused workflow. Downstream actions may perform external side effects.')
-                : 'Rejection is terminal for this execution. Downstream actions will not run.'}
+                : (selectedRejectionLoop
+                  ? 'Your note goes back to the drafting steps and the run revises its work with your feedback. Rejections stop looping after the step\'s revision cap, then the run ends.'
+                  : 'Rejection is terminal for this execution. Downstream actions will not run.')}
             </DialogDescription>
           </DialogHeader>
           {selectedPreview && <div className="rounded-xl border bg-white p-4 shadow-sm" data-testid="social-approval-preview">
@@ -245,11 +250,11 @@ export default function ApprovalInboxPage() {
             <Textarea aria-label="Edit social post caption" value={socialCaption} onChange={event => setSocialCaption(event.target.value)} maxLength={selectedPreview.constraints.max_chars} rows={6} />
             <div className="mt-2 flex justify-end text-xs tabular-nums text-slate-500">{socialCaption.length} / {selectedPreview.constraints.max_chars} characters</div>
           </div>}
-          <div className="space-y-2"><label htmlFor="approval-comment" className="text-sm font-medium">Decision note (optional)</label><Textarea id="approval-comment" value={comment} onChange={event => setComment(event.target.value)} maxLength={selectedPreview ? 500 : 4000} placeholder="Add context for the audit trail…" /></div>
+          <div className="space-y-2"><label htmlFor="approval-comment" className="text-sm font-medium">{decision === 'rejected' && selectedRejectionLoop ? 'Feedback for the drafting steps' : 'Decision note (optional)'}</label><Textarea id="approval-comment" value={comment} onChange={event => setComment(event.target.value)} maxLength={selectedPreview ? 500 : 4000} placeholder={decision === 'rejected' && selectedRejectionLoop ? 'Describe what should change — the drafting steps receive this note.' : 'Add context for the audit trail…'} /></div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSelected(null)} disabled={submitting}>Cancel</Button>
             <Button variant={decision === 'rejected' ? 'destructive' : 'default'} onClick={() => void resolve()} disabled={submitting}>
-              {submitting && <Loader2 className="size-4 animate-spin" />}{decision === 'approved' ? (selectedManualHandoff ? 'Mark as Posted & resume' : 'Approve & resume') : (selectedManualHandoff ? 'Cancel hand-off' : 'Reject & stop')}
+              {submitting && <Loader2 className="size-4 animate-spin" />}{decision === 'approved' ? (selectedManualHandoff ? 'Mark as Posted & resume' : 'Approve & resume') : (selectedManualHandoff ? 'Cancel hand-off' : selectedRejectionLoop ? 'Reject & send back' : 'Reject & stop')}
             </Button>
           </DialogFooter>
         </DialogContent>

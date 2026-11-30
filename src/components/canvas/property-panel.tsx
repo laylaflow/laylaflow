@@ -28,7 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Trash2, Settings2, Puzzle } from 'lucide-react'
+import { Trash2, Settings2, Puzzle, Plus, X } from 'lucide-react'
+import { DATA_STORE_QUERY_OPS } from '@/lib/data-store-query'
 import { groupOperations } from '@/lib/operation-groups'
 import { KeyValueEditor } from './key-value-editor'
 import { PAGINATION_LIMITS, objectFromPairs, pairsFromObject, readBodyType, readPaginationConfig, readResponseFormat, validatePaginationConfig } from '@/lib/http-request-options'
@@ -1381,6 +1382,20 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
   const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
   const update = set
   const operation = String(data.operation || 'get')
+  // Query Rows conditions: each row is { column, op, value }; edits replace
+  // one field in one condition without touching the others.
+  const updateQueryCondition = (_data: Record<string, unknown>, index: number, patch: Record<string, unknown>) => {
+    const conditions = Array.isArray(data.conditions) ? [...data.conditions as Array<Record<string, unknown>>] : []
+    if (index < 0 || index >= conditions.length) return
+    conditions[index] = { ...conditions[index], ...patch }
+    update({ conditions })
+  }
+  const removeQueryCondition = (_data: Record<string, unknown>, index: number) => {
+    const conditions = Array.isArray(data.conditions) ? [...data.conditions as Array<Record<string, unknown>>] : []
+    if (index < 0 || index >= conditions.length) return
+    conditions.splice(index, 1)
+    update({ conditions })
+  }
   const [stores, setStores] = useState<Array<{ id: string; name: string; rowCount: number }>>([])
   // Loading starts true: the effect below runs immediately after mount.
   const [storesLoading, setStoresLoading] = useState(true)
@@ -1417,6 +1432,7 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
           <SelectItem value="delete">Delete a key (writes)</SelectItem>
           <SelectItem value="list">List rows (optionally by prefix)</SelectItem>
           <SelectItem value="find">Find rows where a column matches</SelectItem>
+          <SelectItem value="query">Query rows matching several conditions</SelectItem>
           <SelectItem value="add">Add a row (writes)</SelectItem>
           <SelectItem value="update">Update columns of a row (writes)</SelectItem>
         </SelectContent>
@@ -1444,7 +1460,26 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
     {['add','update'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Columns to save (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??{},null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"Name": "{{ trigger.body.name }}", "Status": "New"}' data-testid="data-store-columns-json"/>{columns.length>0&&<button type="button" className="mt-1 text-[11px] text-blue-600 hover:underline" onClick={()=>update({value:JSON.parse(columnTemplate(columns))})} data-testid="data-store-fill-columns">Fill in all {columns.length} columns</button>}{operation==='update'&&<p className="text-[10px] text-slate-400">Only the columns you list change. The other columns keep their values.</p>}</FieldWrapper>}
-    {!['list','add','find'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><Input value={String(data.key||'')} onChange={e=>set({key:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:{{ trigger.query.user }}" data-testid="data-store-key"/></FieldWrapper>}
+    {operation==='query' && <>
+      <div className="space-y-1.5" data-testid="data-store-query-conditions">
+        <Label className="text-xs text-slate-500">Conditions (a row matches when all hold)</Label>
+        {(Array.isArray(data.conditions) ? data.conditions as Array<Record<string, unknown>> : []).map((condition, index) => (
+          <div key={index} className="flex items-center gap-1">
+            <Input value={String(condition.column ?? '')} onChange={e=>updateQueryCondition(data, index, { column: e.target.value })} className="h-8 flex-1 text-xs" placeholder="Status" aria-label={`Condition ${index + 1} column`} data-testid={`query-column-${index}`} />
+            <Select value={String(condition.op ?? 'eq')} onValueChange={value=>updateQueryCondition(data, index, { op: value })}>
+              <SelectTrigger size="sm" className="w-[72px] text-xs" aria-label={`Condition ${index + 1} operator`}><SelectValue /></SelectTrigger>
+              <SelectContent>{DATA_STORE_QUERY_OPS.map(op => <SelectItem key={op} value={op}>{op}</SelectItem>)}</SelectContent>
+            </Select>
+            <Input value={String(condition.value ?? '')} onChange={e=>updateQueryCondition(data, index, { value: e.target.value })} className="h-8 flex-1 text-xs font-mono" placeholder="Approved / now()" aria-label={`Condition ${index + 1} value`} data-testid={`query-value-${index}`} />
+            <button type="button" aria-label={`Remove condition ${index + 1}`} data-testid={`query-remove-${index}`} className="rounded p-1 text-slate-400 hover:text-rose-600" onClick={()=>removeQueryCondition(data, index)}><X className="h-3.5 w-3.5" /></button>
+          </div>
+        ))}
+        <button type="button" className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:underline" data-testid="query-add-condition" onClick={()=>update({ conditions: [...(Array.isArray(data.conditions) ? data.conditions as Array<Record<string, unknown>> : []), { column: '', op: 'eq', value: '' }] })}><Plus className="h-3 w-3" /> Add condition</button>
+        <p className="text-[10px] text-slate-400">Use <span className="font-mono">now()</span> as a value for &quot;up to the current moment&quot;. The output <span className="font-mono">records</span> holds the matches; use <span className="font-mono">first.key</span> to update a row afterwards.</p>
+      </div>
+      <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
+    </>}
+    {!['list','add','find','query'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><Input value={String(data.key||'')} onChange={e=>set({key:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:{{ trigger.query.user }}" data-testid="data-store-key"/></FieldWrapper>}
     {operation==='set' && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??null,null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"lastId": "{{ trigger.body.id }}"}'/></FieldWrapper>}
     {operation==='increment' && <FieldWrapper><Label className="text-xs text-slate-500">Amount</Label><Input type="number" value={Number(data.amount??1)} onChange={e=>set({amount:Number(e.target.value)||0})} className="h-8 text-xs"/></FieldWrapper>}
     {operation==='list' && <>

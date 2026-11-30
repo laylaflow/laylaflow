@@ -19,6 +19,7 @@
 
 import { getNodeTypeConfig } from '@/lib/node-config'
 import type { WorkflowDefinition } from '@/lib/types'
+import { supportsErrorPort } from '@/lib/error-edge'
 
 /** A single field in the derived JSON schema. */
 export interface SchemaField {
@@ -163,7 +164,25 @@ const NODE_OUTPUT_SHAPES: Record<string, (sourceHandle?: string) => SchemaField[
     { name: 'items', type: 'array', sample: [{ group: 'a', count: 3 }], description: 'Aggregated items' },
     { name: 'groups', type: 'object', sample: { a: 3, b: 5 }, description: 'Group counts' },
   ],
-  human_approval: () => DOMAIN_TYPE_DESCRIPTIONS.approval_result.fields,
+  human_approval: (handle) => {
+    // Decision-port aware: the rejected port resolves to a revision payload
+    // (the reviewer's feedback and the revision number), the approved port
+    // to the same approval result as before. No handle (legacy edges) keeps
+    // the original approval-result fields.
+    if (handle === 'rejected') {
+      return [
+        { name: 'status', type: 'string', sample: 'rejected', description: 'always rejected on this port' },
+        { name: 'response', type: 'object', sample: { decision: 'rejected', feedback: 'Make the intro shorter', iteration: 1 }, description: 'decision, feedback and revision number' },
+      ]
+    }
+    if (handle === 'approved') {
+      return [
+        { name: 'status', type: 'string', sample: 'approved', description: 'always approved on this port' },
+        { name: 'response', type: 'object', sample: { decision: 'approved', feedback: '', iteration: 0 }, description: 'decision and reviewer comment' },
+      ]
+    }
+    return DOMAIN_TYPE_DESCRIPTIONS.approval_result.fields
+  },
   sub_workflow: () => [
     { name: 'childOutput', type: 'object', sample: { result: '...' }, description: 'Sub-workflow output' },
   ],
@@ -232,10 +251,13 @@ const TYPED_PORTS_SOURCE_TYPES: Record<string, string[]> = {
   action: ['object', 'any'],
 }
 
-function lookupSourcePortType(nodeType: string, _handle: string | undefined): string | null {
+function lookupSourcePortType(nodeType: string, handle: string | undefined): string | null {
+  // Handle-specific ports first: the error output carries a plain failure
+  // object, and the approval decision ports carry the approval result.
+  if (handle === 'error' && supportsErrorPort(nodeType)) return 'object'
+  if (nodeType === 'human_approval' && (handle === 'approved' || handle === 'rejected')) return 'approval_result'
   const types = TYPED_PORTS_SOURCE_TYPES[nodeType]
   if (!types || types.length === 0) return null
-  void _handle // Reserved for future handle-specific source type lookup.
   return types[0]
 }
 
@@ -263,7 +285,15 @@ export function deriveEdgeSchema(
   const shapeFn = NODE_OUTPUT_SHAPES[sourceNode.type]
   if (!shapeFn) return null
 
-  const fields = shapeFn(edge.sourceHandle)
+  // An error-port edge describes the failure payload, not the step's normal
+  // output: { failed, error: { message, code } }.
+  const errorPortFields: SchemaField[] = [
+    { name: 'failed', type: 'boolean', sample: true, description: 'always true on the error port' },
+    { name: 'error', type: 'object', sample: { message: 'Provider timeout', code: 'PROVIDER_TIMEOUT' }, description: 'failure message and code' },
+  ]
+  const fields = edge.sourceHandle === 'error' && supportsErrorPort(sourceNode.type)
+    ? errorPortFields
+    : shapeFn(edge.sourceHandle)
   if (!fields || fields.length === 0) return null
 
   // The typed-port source type hint (best-effort; see lookupSourcePortType).
@@ -275,6 +305,10 @@ export function deriveEdgeSchema(
     title = `${config.label} → ${edge.sourceHandle ?? 'unknown'} branch`
   } else if (sourceNode.type === 'router') {
     title = `${config.label} → ${edge.sourceHandle ?? 'primary'} route`
+  } else if (sourceNode.type === 'human_approval' && (edge.sourceHandle === 'approved' || edge.sourceHandle === 'rejected')) {
+    title = `${config.label} → ${edge.sourceHandle} decision`
+  } else if (edge.sourceHandle === 'error') {
+    title = `${config.label} → error`
   } else {
     title = `${config.label} output`
   }

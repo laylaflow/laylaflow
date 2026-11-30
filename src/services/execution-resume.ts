@@ -64,8 +64,8 @@ function stable(value: unknown): string {
 
 /** What decides a step's result: its type and settings. Label, position and pinned samples do not. */
 function behaviour(node: WorkflowNode): string {
-  const { label: _label, pinned: _pinned, ...settings } = (node.data ?? {}) as Record<string, unknown>
-  void _label; void _pinned
+  const { label: _label, pinned: _pinned, pinnedOutput: _pinnedOutput, ...settings } = (node.data ?? {}) as Record<string, unknown>
+  void _label; void _pinned; void _pinnedOutput
   return stable({ type: node.type, settings })
 }
 
