@@ -50,10 +50,12 @@ describe('Meta (WhatsApp/Instagram/Messenger) webhooks', () => {
     expect(resolveMetaEventTypes(batch)).toEqual(['comments', 'feed', 'messages', 'messaging'])
     expect(resolveWebhookEventType('meta', batch, new Headers())).toBe('comments')
 
-    const commentsOnly = filterMetaWebhookPayload(batch, ['comments', 'feed']) as typeof batch
-    expect(commentsOnly.entry[0].changes.map(change => change.field)).toEqual(['comments', 'feed'])
-    expect(commentsOnly.entry[0].messaging).toEqual([])
-    expect(commentsOnly.entry[1].changes).toEqual([])
+    const commentsOnly = filterMetaWebhookPayload(batch, ['comments', 'feed']) as { entry: Array<Record<string, unknown>> }
+    const firstEntry = commentsOnly.entry[0]
+    const secondEntry = commentsOnly.entry[1]
+    expect((firstEntry.changes as Array<Record<string, unknown>>).map(change => change.field)).toEqual(['comments', 'feed'])
+    expect(firstEntry.messaging).toEqual([])
+    expect(secondEntry.changes).toEqual([])
     expect(normalizeMetaSocialEvents(commentsOnly).map(event => event.sourceEventType)).toEqual(['comments', 'feed'])
   })
 
