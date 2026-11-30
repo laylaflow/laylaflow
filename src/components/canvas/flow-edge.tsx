@@ -66,14 +66,14 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const isErrorEdge = sourceHandleId === 'error'
   const to = isErrorEdge ? CONNECTOR_FAILED : branchColor || CONNECTOR_TO
   const canvasNodes = useStore(state => state.nodes)
-  const errorEdges = useStore(state => state.edges.filter(edge => edge.sourceHandle === 'error'))
+  const errorEdges = useStore(state => state.edges)
   let laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
   // Revision loops travel backwards; keep them in a clear stepped corridor.
   if (targetX <= sourceX) laneOffset = Math.max(laneOffset, 36)
   const [smoothPath, smoothLabelX, smoothLabelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
   // Error recovery has its own dedicated lanes below every node. Each error
   // edge gets a stable lane so parallel failures never sit on top of each other.
-  const errorIndex = Math.max(0, errorEdges.findIndex(edge => edge.id === id))
+  const errorIndex = Math.max(0, errorEdges.filter(edge => edge.sourceHandle === 'error').findIndex(edge => edge.id === id))
   const canvasBottom = canvasNodes.reduce((bottom, node) => Math.max(bottom, node.position.y + (node.measured?.height ?? node.height ?? 80)), 0)
   const errorLaneY = canvasBottom + 88 + errorIndex * 28
   const errorPath = roundedOrthogonalPath([
