@@ -211,7 +211,10 @@ const webhookUiSourceV11 = read('src/components/webhooks/webhooks-page.tsx')
 // the UI marker is the credential picker rather than a manual secret field.
 for (const required of ['Create endpoint', 'Stripe API credential', 'GitHub webhook secret', 'Shopify API credential', 'Update secret', 'Rotate secret', '/api/v1/webhooks', 'owner/admin']) if (!webhookUiSourceV11.includes(required)) throw new Error(`Webhook management UI missing ${required}`)
 if (!read('src/components/layout/app-shell.tsx').includes("case 'webhooks': return <WebhooksPage />")) throw new Error('Webhook management page is not routed in the app shell')
-if (!read('src/components/layout/sidebar.tsx').includes("label: 'Webhook Triggers'")) throw new Error('Webhook management page is not reachable from navigation')
+// The Webhook Triggers sidebar entry was deliberately removed (b9ff15bf):
+// webhook management stays routed in the app shell and reachable by URL, with
+// the header breadcrumb still carrying its page title.
+if (!read('src/components/layout/header.tsx').includes("'webhooks': 'Webhook Triggers'")) throw new Error('Webhook management page lost its breadcrumb title')
 if (!fs.existsSync(path.join(root, 'src/app/api/webhooks/[path]/route.ts'))) throw new Error('Dynamic webhook endpoint route is missing')
 if (!read('src/app/api/webhooks/[path]/route.ts').includes("export { POST } from '../route'")) throw new Error('Dynamic webhook endpoint must share the secured ingress implementation')
 if (!fs.readFileSync(path.join(root, 'src/app/api/webhooks/route.ts'), 'utf8').includes("url.pathname.replace(/^\\/api\\/webhooks\\/?/, '').replace(/\\/$/, '')")) throw new Error('Webhook ingress path must be normalized before endpoint lookup')
@@ -834,7 +837,13 @@ for (const required of ['pause_execution_for_approval', 'resolve_human_approval'
 const approvalEngine = read('src/services/execution-engine.ts')
 if (!approvalEngine.includes("rpc('pause_execution_for_approval'")) throw new Error('Human approval pause must be atomic')
 const approvalRoute = read('src/app/api/v1/approvals/[id]/route.ts')
-if (!approvalRoute.includes("rpc('resolve_human_approval'") || !approvalRoute.includes("requireOrgRole(ctx, ['owner', 'admin'])")) throw new Error('Human approval resolution must be transactional and role-restricted')
+// Role restriction is conditional since manual hand-off links may let a member
+// decide: requireOrgRole(ctx, isManualHandoff ? ['owner', 'admin', 'member'] : ['owner', 'admin']).
+if (!approvalRoute.includes("rpc('resolve_human_approval'") || !approvalRoute.includes("requireOrgRole(ctx, isManualHandoff ? ['owner', 'admin', 'member'] : ['owner', 'admin'])")) throw new Error('Human approval resolution must be transactional and role-restricted')
+// Revision loop (migration 0198): the route forwards the engine-recorded
+// rejected-edge metadata as p_max_iterations + p_allow_rejected_loop so a
+// rejection resumes the run instead of cancelling it.
+for (const required of ['p_max_iterations', 'p_allow_rejected_loop', 'rejected_loop']) if (!approvalRoute.includes(required)) throw new Error(`Approval revision-loop contract missing ${required}`)
 const approvalUi = read('src/components/approvals/approval-inbox-page.tsx')
 if (!approvalUi.includes('Approve & resume') || !approvalUi.includes('Reject & stop') || !approvalUi.includes('/api/v1/approvals')) throw new Error('Approval inbox is not wired to the real API')
 const queueSource = read('src/services/queue-manager.ts')
@@ -1100,7 +1109,9 @@ console.log('Cross-route AI usage budget coverage invariants passed.')
 
 // Workflow execution AI nodes share the organization-level token budget.
 const workflowAiBudgetService = read('src/services/ai-budget.ts')
-for (const required of ['estimateWorkflowAiNodeBudget', 'reportedWorkflowAiUsageTokens', "['ai_agent', 'openai_completion', 'rag_query']", 'return reservedTokens']) {
+// format_social joined the shared workflow AI budget when social nodes started
+// spending tokens through the same helper.
+for (const required of ['estimateWorkflowAiNodeBudget', 'reportedWorkflowAiUsageTokens', "['ai_agent', 'openai_completion', 'rag_query', 'format_social']", 'return reservedTokens']) {
   if (!workflowAiBudgetService.includes(required)) throw new Error(`Workflow AI budget helper is missing ${required}`)
 }
 const workflowExecutionEngine = read('src/services/execution-engine.ts')

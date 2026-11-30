@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { normalizeMetaSocialEvents, attachSocialEventToTriggerData } from '@/services/social-event-normalizer'
+import { normalizeMetaSocialEvents, attachSocialEventToTriggerData, type NormalizedSocialEvent } from '@/services/social-event-normalizer'
 
 describe('Meta social event normalization', () => {
   it('normalizes every WhatsApp message in a batched webhook and keeps status updates separate', () => {
@@ -73,7 +73,7 @@ describe('Meta social event normalization', () => {
   })
 
   it('exposes polling-platform mentions through the same trigger.socialEvents path as Meta webhooks', () => {
-    const socialEvent = {
+    const socialEvent: NormalizedSocialEvent = {
       id: 'x-1', platform: 'x', kind: 'mention', sourceEventType: 'mentions',
       direction: 'inbound', accountId: 'account-1', senderId: 'sender-1',
       senderName: 'ada', recipientId: 'account-1', text: 'Hello', messageType: 'post',
