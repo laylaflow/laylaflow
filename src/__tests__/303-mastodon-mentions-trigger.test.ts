@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import crypto from 'crypto'
 import { EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from '@/services/event-triggers'
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import { INTEGRATION_EVENTS } from '@/services/event-triggers/types'
@@ -15,7 +16,7 @@ const ctx = (accessToken = 'mastodon-token', baseUrl = 'https://mastodon.social'
 const cursor = {
   sinceId: '100',
   startedAt: '2026-11-30T08:00:00.000Z',
-  credentialFingerprint: 'a'.repeat(64),
+  credentialFingerprint: crypto.createHash('sha256').update('https://mastodon.social\\nmastodon-token').digest('hex'),
 }
 
 describe('Mastodon mentions event trigger', () => {
