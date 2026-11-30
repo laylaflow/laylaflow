@@ -48,3 +48,12 @@ describe('office actions are real', () => {
     }
   })
 })
+
+describe('office studio shows a step that has no app', () => {
+  test('the card warns and the editor keeps long selector text inside its box', () => {
+    const studio = readFileSync('src/components/office/office-node-studio.tsx', 'utf8')
+    expect(studio).toContain('data-testid="node-needs-app"')
+    expect(studio).toContain('No app chosen yet')
+    expect(studio).toContain('[&>span]:truncate')
+  })
+})

@@ -241,6 +241,13 @@ const NODE_TYPE_META: Record<WorkflowNodeType, { label: string; icon: React.Elem
   action: { label: 'Action', icon: Wrench, className: 'bg-emerald-100 text-emerald-700' },
 }
 
+/** A message, record or app step that has no app configured: the run fails there by design. */
+function needsApp(node: OfficeWorkflowNode): boolean {
+  if (node.type !== 'action') return false
+  const config = node.config as ActionNodeConfig
+  return (config.actionKind === 'send_message' || config.actionKind === 'update_record' || config.actionKind === 'app_action') && !config.app
+}
+
 function nodeConfigSummary(node: OfficeWorkflowNode): string {
   const config = node.config as unknown as Record<string, unknown>
   if (node.type === 'trigger_webhook') return `POST ${String(config.endpointPath || '/api/webhooks/office/intake')}`
@@ -359,6 +366,11 @@ function NodeGraphEditor({
                   )}
                 </div>
                 <p className="mt-1.5 truncate font-mono text-[11px] text-slate-500">{nodeConfigSummary(node)}</p>
+                {needsApp(node) && (
+                  <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-amber-800" data-testid="node-needs-app">
+                    <AlertTriangle className="h-3 w-3 shrink-0" /> No app chosen yet. A run stops at this step and sends nothing.
+                  </p>
+                )}
                 {node.type === 'agent' && node.deskId && (
                   <div className="mt-1.5">
                     {desk && seated ? (
@@ -736,10 +748,10 @@ function NodeConfigDialog({
           {node.type === 'action' && (
             <>
               <div className="grid gap-1 sm:grid-cols-2">
-                <div className="grid gap-1">
+                <div className="grid min-w-0 gap-1">
                   <Label htmlFor="node-action-kind">Action kind</Label>
                   <Select value={actionKind} onValueChange={value => setActionKind(value as ActionNodeConfig['actionKind'])}>
-                    <SelectTrigger id="node-action-kind" aria-label="Action kind"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="node-action-kind" aria-label="Action kind" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="human_approval">human_approval (pause at DESK-05)</SelectItem>
                       <SelectItem value="app_action">app_action (run any connected app)</SelectItem>
@@ -749,10 +761,10 @@ function NodeConfigDialog({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-1">
+                <div className="grid min-w-0 gap-1">
                   <Label htmlFor="node-target-desk">Target desk</Label>
                   <Select value={targetDeskId} onValueChange={setTargetDeskId}>
-                    <SelectTrigger id="node-target-desk" aria-label="Target desk"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="node-target-desk" aria-label="Target desk" className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {[...desksByCode.values()].map(desk => (
                         <SelectItem key={desk.id} value={desk.deskCode}>{desk.deskCode} · {desk.roleTitle}</SelectItem>
