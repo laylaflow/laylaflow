@@ -7,6 +7,7 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'telegram', label: 'Telegram Bot — new message', event: 'new_message', defaultConfig: { chatIds: '' } },
   { id: 'discord', label: 'Discord — new channel message', event: 'new_message', defaultConfig: { channelId: '' } },
   { id: 'slack', label: 'Slack — new channel message', event: 'new_message', defaultConfig: { channelId: '', includeBots: false } },
+  { id: 'x', label: 'X — new mention', event: 'new_mention', defaultConfig: {} },
   { id: 'zendesk', label: 'Zendesk — new ticket', event: 'new_ticket', defaultConfig: { subdomain: '' } },
   { id: 'google_calendar', label: 'Google Calendar — new or updated event', event: 'new_event', defaultConfig: { calendarId: 'primary', includeCancelled: false } },
   { id: 'sentry', label: 'Sentry — new unresolved issue', event: 'new_unresolved_issue', defaultConfig: { organizationSlug: '', project: '' } },
