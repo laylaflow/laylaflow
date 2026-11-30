@@ -2472,7 +2472,7 @@ const CONNECTOR_CATEGORIES: Record<string, IntegrationCategory> = {
   pinterest: 'social', etsy: 'ecommerce', magento: 'ecommerce', marketo: 'marketing',
   pardot: 'marketing', insightly: 'crm', capsule_crm: 'crm', bitbucket: 'developer',
   circle_ci: 'developer', jenkins: 'developer', docker_hub: 'developer',
-  onedrive: 'storage', threads: 'social', bluesky: 'messaging', brex: 'accounting',
+  onedrive: 'storage', threads: 'social', brex: 'accounting',
   ramp: 'accounting', hibob: 'productivity', rippling: 'productivity', crisp: 'communication',
   chargebee: 'accounting', recurly: 'accounting', chargify: 'accounting',
   gohighlevel: 'crm', keap: 'crm', ontraport: 'crm', datadog: 'analytics',
