@@ -106,7 +106,14 @@ describe('the engine reads what the picker inserts', () => {
   test('quoted parts hold spaces and dots; malformed paths are refused', () => {
     expect(splitTemplatePath('leads.first.value["Post date"]')).toEqual(['leads', 'first', 'value', 'Post date'])
     expect(splitTemplatePath("x['a.b'].c")).toEqual(['x', 'a.b', 'c'])
-    for (const bad of ['a["b', 'a["b"]c', 'a[0]', 'a[]']) expect(splitTemplatePath(bad)).toBeNull()
+    expect(splitTemplatePath('items[0].text')).toEqual(['items', '0', 'text'])
+    expect(splitTemplatePath('items[1]["Post date"]')).toEqual(['items', '1', 'Post date'])
+    for (const bad of ['a["b', 'a["b"]c', 'a[]', 'a[-1]', 'a[1.2]', 'a[0]b']) expect(splitTemplatePath(bad)).toBeNull()
+  })
+
+  test('numeric bracket indexes resolve array items and quoted keys together', () => {
+    const context = { items: [{ text: 'first' }, { text: 'second', 'Post date': 'Tue' }] }
+    expect(resolveWorkflowTemplates('{{ items[0].text }} / {{ items[1]["Post date"] }}', context)).toBe('first / Tue')
   })
 
   test('a message built from picked columns resolves per item', () => {
