@@ -1,232 +1,676 @@
 'use client'
 
-/** React Flow node renderers and canvas interaction controls. */
-import { Fragment, memo, type ComponentType, type CSSProperties } from 'react'
+import { isStepDisabled } from '@/lib/disabled-steps'
+import { Fragment, memo } from 'react'
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
-import { useAppStore } from '@/lib/store'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
-import { exposesErrorPort } from '@/lib/error-edge'
-import { portsFor, type AttachmentPort } from '@/lib/sub-nodes'
-import { isStepDisabled } from '@/lib/disabled-steps'
-import { readStepNote } from '@/lib/step-notes'
-import { useNodeExecutionStatus } from './execution-status-badge'
-import { cn } from '@/lib/utils'
+import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
+import { useAppStore } from '@/lib/store'
+import { useMemo } from 'react'
 import {
-  Zap, Webhook, Brain, GitBranch, Database, Globe, Mail, MessageSquare,
-  Clock3, Code2, Braces, Repeat2, Merge, Timer, ShieldCheck, Plug,
-  Sparkles, Bot, Terminal, FileText, CalendarDays, Github, Table2,
-  Workflow, WandSparkles, Search, Send, UserRoundCheck, Puzzle, Flag,
-  Wrench, Plus,
+  Zap,
+  ArrowRight,
+  GitBranch,
+  Brain,
+  Wrench,
+  Wand2,
+  Code,
+  Repeat,
+  Timer,
+  Merge,
+  Hourglass,
+  Plug,
+  Webhook,
+  Clock,
+  Play,
+  Globe,
+  Mail,
+  MessageSquare,
+  Database,
+  FileEdit,
+  Bot,
+  Sparkles,
+  Search,
+  Braces,
+  Puzzle,
+  Table2,
+  GitPullRequest,
+  CalendarPlus,
+  LifeBuoy,
 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Plus, Pin } from 'lucide-react'
+import { AiCostBadge } from './ai-cost-badge'
+import { ExecutionStatusBadge } from './execution-status-badge'
 
-type CardData = { label?: string; description?: string; [key: string]: unknown }
-type Output = { handle: string; label: string; colour: string }
+type CustomNodeData = {
+  label?: string
+  [key: string]: unknown
+}
 
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
+  Zap,
+  Webhook,
+  Clock,
+  Play,
+  ArrowRight,
+  Globe,
+  Mail,
+  MessageSquare,
+  Database,
+  FileEdit,
+  Brain,
+  Wrench,
+  Bot,
+  Sparkles,
+  Search,
+  GitBranch,
+  Repeat,
+  Merge,
+  Timer,
+  Wand2,
+  Code,
+  Braces,
+  Hourglass,
+  Plug,
+  Table2,
+  GitPullRequest,
+  CalendarPlus,
+  LifeBuoy,
+  Variable: Puzzle,
+}
+
+function NodeIcon({ name, className, style }: { name: string; className: string; style?: React.CSSProperties }) {
+  const Comp = ICON_MAP[name] || Puzzle
+  return <Comp className={className} style={style} />
+}
+
+function getNodeIconName(nodeType: string, iconHint?: string): string {
+  switch (nodeType) {
+    case 'trigger': return 'Zap'
+    case 'webhook_trigger': return 'Webhook'
+    case 'manual_trigger': return 'Play'
+    case 'http_request': return 'Globe'
+    case 'gmail_send': return 'Mail'
+    case 'slack_message': return 'MessageSquare'
+    case 'whatsapp_message': return 'MessageSquare'
+    case 'integration_action': return 'Puzzle'
+    case 'openai_completion': return 'Brain'
+    case 'rag_query': return 'Search'
+    case 'format_social': return 'Sparkles'
+    case 'set_variable': return 'Variable'
+    case 'action': return 'ArrowRight'
+    case 'condition': return 'GitBranch'
+    case 'ai_agent': return 'Brain'
+    case 'transform': return 'Wand2'
+    case 'code': return 'Code'
+    case 'javascript': return 'Braces'
+    case 'loop': return 'Repeat'
+    case 'wait': return 'Timer'
+    case 'merge': return 'Merge'
+    case 'router': return 'GitBranch'
+    case 'iterator': return 'Repeat'
+    case 'aggregator': return 'Merge'
+    case 'formula': return 'Braces'
+    case 'mapper': return 'Wand2'
+    case 'human_approval': return 'Hourglass'
+    case 'manual_handoff': return 'Smartphone'
+    case 'custom_connector': return 'Puzzle'
+    case 'mcp_tool': return 'Plug'
+    case 'spreadsheet': return 'Table2'
+    case 'github': return 'GitPullRequest'
+    case 'calendar_event': return 'CalendarPlus'
+    case 'zendesk_ticket': return 'LifeBuoy'
+    case 'freshdesk_ticket': return 'LifeBuoy'
+    case 'helpscout_conversation': return 'LifeBuoy'
+    case 'sub_workflow': return 'Puzzle'
+    case 'delay': return 'Hourglass'
+    default: return iconHint || 'Puzzle'
+  }
+}
+
+function getNodePreview(nodeType: string, data: CustomNodeData): string {
+  switch (nodeType) {
+    case 'trigger':
+    case 'webhook_trigger':
+    case 'manual_trigger':
+    case 'schedule_trigger':
+    case 'event_trigger': {
+      const method = (data.method as string) || ''
+      const path = (data.path as string) || ''
+      const cron = (data.cron as string) || ''
+      if (nodeType === 'schedule_trigger') return cron ? `Cron: ${cron}` : 'No cron set'
+      if (nodeType === 'event_trigger') {
+        const integration = (data.integration as string) || ''
+        const event = (data.event as string) || ''
+        if (!integration) return 'No integration set'
+        return `${integration} · ${event}`
+      }
+      if (path) return `${method} ${path}`
+      if (cron) return `Cron: ${cron}`
+      return nodeType === 'manual_trigger' ? 'Manual start' : 'Webhook endpoint'
+    }
+    case 'action':
+    case 'http_request':
+    case 'gmail_send':
+    case 'slack_message':
+    case 'whatsapp_message':
+    case 'integration_action': {
+      if (nodeType === 'gmail_send') return `To: ${String(data.to || 'recipient')}`
+      if (nodeType === 'slack_message') return `#${String(data.channel || 'channel')}`
+      if (nodeType === 'whatsapp_message') return `WA: ${String(data.to || 'recipient')}`
+      if (nodeType === 'integration_action') return `${String(data.integration || 'app')} > ${String(data.operation || 'op')}`
+      if (nodeType === 'http_request') return `${String(data.method || 'GET')} ${String(data.url || 'URL not set')}`
+      const channel = (data.channel as string) || ''
+      const query = (data.query as string) || ''
+      const table = (data.table as string) || ''
+      if (channel) return `#${channel}`
+      if (query) return query.length > 30 ? query.slice(0, 30) + '…' : query
+      if (table) return `Table: ${table}`
+      return 'HTTP Request'
+    }
+    case 'condition': {
+      const condition = (data.condition as string) || ''
+      if (!condition) return 'No condition set'
+      return condition.length > 35 ? condition.slice(0, 35) + '…' : condition
+    }
+    case 'ai_agent':
+    case 'openai_completion':
+    case 'rag_query':
+    case 'format_social': {
+      if (nodeType === 'rag_query') return String(data.query || 'Query not set')
+      if (nodeType === 'format_social') return 'Format: ' + (Array.isArray(data.platforms) ? data.platforms.join(', ') : 'X, LinkedIn, Instagram')
+      const model = (data.model as string) || ''
+      return model || 'No model selected'
+    }
+    case 'transform':
+    case 'set_variable': {
+      const varName = (data.variableName as string) || ''
+      const expr = (data.expression as string) || ''
+      if (varName) return `Set: ${varName}`
+      if (expr) return expr.length > 30 ? expr.slice(0, 30) + '…' : expr
+      return 'Transform'
+    }
+    case 'code': {
+      const lang = (data.language as string) || 'js'
+      return lang.toUpperCase()
+    }
+    case 'loop': {
+      const items = (data.items as string) || ''
+      const conc = data.concurrency as number
+      if (items) return `Over: ${items.length > 25 ? items.slice(0, 25) + '…' : items}`
+      return conc > 1 ? `Concurrent (${conc})` : 'Sequential'
+    }
+    case 'wait':
+    case 'delay': {
+      const dur = data.duration ?? data.seconds
+      const unit = (data.unit as string) || 'ms'
+      if (nodeType === 'delay') return `${dur}s delay`
+      return `${dur}${unit}`
+    }
+    case 'router': return (data.routes as string) ? `Routes: ${String(data.routes).slice(0, 24)}` : 'Multi-route'
+    case 'iterator': return (data.items as string) ? `Items: ${String(data.items).slice(0, 24)}` : 'Iterate items'
+    case 'aggregator': return `Group: ${String(data.groupBy || 'none')}`
+    case 'formula': return String(data.expression || 'Formula')
+    case 'mapper': return String(data.mapping || 'Field mapping')
+    case 'human_approval': return String(data.approvers || 'Human approval')
+    case 'manual_handoff': return String(data.action || 'Manual hand-off')
+    case 'custom_connector': return String(data.operation || data.connectorKey || 'Custom connector')
+    case 'mcp_tool': return String(data.operation || 'MCP tool')
+    case 'spreadsheet': return data.operation === 'append_row' ? `Append to ${String(data.range || 'sheet').slice(0, 24)}` : `Read ${String(data.range || 'sheet').slice(0, 24)}`
+    case 'github': return data.operation === 'comment_pr' ? `Comment on ${String(data.repository || 'PR').slice(0, 24)}` : `Read PR files ${String(data.repository || '').slice(0, 24)}`
+    case 'calendar_event': return String(data.title || 'Create event').slice(0, 30)
+    case 'zendesk_ticket': return `${({ read_ticket: 'Read', reply: 'Reply to', internal_note: 'Note on', update_ticket: 'Update' } as Record<string, string>)[String(data.operation || 'read_ticket')] || 'Ticket'} #${String(data.ticketId || '').slice(0, 16)}`
+    case 'freshdesk_ticket': return `${({ read_ticket: 'Read', reply: 'Reply to', internal_note: 'Note on', update_ticket: 'Update' } as Record<string, string>)[String(data.operation || 'read_ticket')] || 'Ticket'} #${String(data.ticketId || '').slice(0, 16)}`
+    case 'helpscout_conversation': return `${({ read_conversation: 'Read', reply: 'Reply to', internal_note: 'Note on', update_conversation: 'Update' } as Record<string, string>)[String(data.operation || 'read_conversation')] || 'Conversation'} #${String(data.conversationId || '').slice(0, 16)}`
+    case 'sub_workflow': return String(data.workflowId || 'Select workflow')
+    case 'merge': {
+      const mode = (data.mode as string) || 'append'
+      return `Mode: ${mode}`
+    }
+    default:
+      return ''
+  }
+}
+
+/** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
+const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-indigo-600 hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_IN = 'laylaflow-port laylaflow-port !h-3.5 !w-2.5 !rounded-[5px] !border-2 !border-teal-500 !bg-white hover:!bg-teal-50 hover:!scale-125 !cursor-crosshair transition-all'
+
+/** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'laylaflow:add-next'
+/** `at` is where a dragged connection was let go, so the new step lands there instead of beside the source. */
 export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
-export const ADD_SUBNODE_EVENT = 'laylaflow:add-subnode'
-export interface AddSubNodeDetail { nodeId: string; handle: string }
-export const OPEN_NODE_PROPERTIES_EVENT = 'laylaflow:open-node-properties'
 
-const COLOURS = {
-  amber: { accent: '#F59E0B', soft: 'rgba(245,158,11,.12)', label: 'TRIGGER' },
-  violet: { accent: '#8B5CF6', soft: 'rgba(139,92,246,.13)', label: 'AI AGENT' },
-  cyan: { accent: '#06B6D4', soft: 'rgba(6,182,212,.12)', label: 'LOGIC' },
-  emerald: { accent: '#10B981', soft: 'rgba(16,185,129,.12)', label: 'ACTION' },
-  red: { accent: '#EF4444', soft: 'rgba(239,68,68,.12)', label: 'FALLBACK' },
-} as const
-
-function category(type: string, data: Record<string, unknown>) {
-  if (type === 'human_approval' || (type === 'slack_message' && String(data.route ?? '').toLowerCase().includes('reject'))) return COLOURS.red
-  if (isTriggerNodeType(type)) return COLOURS.cyan
-  if (['condition','router','merge','iterator','aggregator','formula','mapper','set_variable','transform'].includes(type)) return COLOURS.amber
-  if (['notify','notification','sales_notification','send_notification'].includes(type)) return COLOURS.emerald
-  return COLOURS.violet
-}
-
-const ICONS: Record<string, ComponentType<{ className?: string; style?: CSSProperties }>> = {
-  Zap, Webhook, Brain, GitBranch, Database, Globe, Mail, MessageSquare,
-  Clock3, Code2, Braces, Repeat2, Merge, Timer, ShieldCheck, Plug,
-  Sparkles, Bot, Terminal, FileText, CalendarDays, Github, Table2,
-  Workflow, WandSparkles, Search, Send, UserRoundCheck, Puzzle, Flag,
-}
-
-function iconFor(type: string, hint?: string) {
-  const byType: Record<string, ComponentType<{ className?: string; style?: CSSProperties }>> = {
-    trigger: Zap, webhook_trigger: Webhook, manual_trigger: Zap, schedule_trigger: Clock3,
-    event_trigger: Zap, conversation_trigger: MessageSquare, ai_agent: Brain,
-    openai_completion: Brain, rag_query: Search, condition: GitBranch, router: Workflow,
-    merge: Merge, iterator: Repeat2, aggregator: Merge, human_approval: ShieldCheck,
-    http_request: Globe, gmail_send: Mail, slack_message: MessageSquare,
-    whatsapp_message: MessageSquare, data_store: Database, spreadsheet: Table2,
-    github: Github, calendar_event: CalendarDays, code: Code2, javascript: Braces,
-    python: Terminal, wait: Timer, delay: Timer, transform: WandSparkles,
-    format_social: Sparkles, mcp_tool: Plug, tool: Wrench, memory: Brain,
-    action: Send, manual_handoff: UserRoundCheck, file: FileText, convert: WandSparkles,
-  }
-  return byType[type] || ICONS[hint || ''] || Puzzle
-}
-
-function outputPorts(type: string, data: Record<string, unknown>, accent: string): Output[] {
-  if (type === 'condition') return [
-    { handle: 'true', label: String(data.trueLabel ?? 'TRUE').toUpperCase(), colour: '#10B981' },
-    { handle: 'false', label: String(data.falseLabel ?? 'FALSE').toUpperCase(), colour: '#EF4444' },
-  ]
-  if (type === 'human_approval') return [
-    { handle: 'approved', label: 'APPROVED', colour: '#10B981' },
-    { handle: 'rejected', label: 'REJECTED', colour: '#EF4444' },
-  ]
-  if (type === 'router') {
-    const routes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 6)
-    if (routes.length) return routes.map((label, index) => ({
-      handle: label.toLowerCase().replace(/[^a-z0-9_-]/g, '_'),
-      label: label.toUpperCase(),
-      colour: index === 0 ? '#10B981' : accent,
-    }))
-  }
-  if (['file','respond_to_webhook'].includes(type) && data.isTerminal === true) return []
-  if (type === 'end') return []
-  return [{ handle: 'source-1', label: 'NEXT', colour: accent }]
-}
-
-function stateLabel(status: string | undefined, disabled: boolean, data: Record<string, unknown>) {
-  if (disabled) return { label: 'DISABLED', colour: '#64748B' }
-  if (status === 'completed' || status === 'success') return { label: 'SUCCESS', colour: '#10B981' }
-  if (status === 'running') return { label: 'RUNNING', colour: '#06B6D4' }
-  if (status === 'failed' || status === 'error' || status === 'timeout') return { label: 'FAILED', colour: '#EF4444' }
-  if (status === 'waiting' || typeApproval(data)) return { label: 'AWAITING APPROVAL', colour: '#F59E0B' }
-  if (status === 'pending') return { label: 'WAITING', colour: '#F59E0B' }
-  const raw = String(data.status ?? '')
-  if (/approved/i.test(raw)) return { label: 'APPROVED', colour: '#10B981' }
-  if (/rejected/i.test(raw)) return { label: 'REJECTED', colour: '#EF4444' }
-  if (/success|active|ready|pending|waiting/i.test(raw)) return { label: raw.toUpperCase(), colour: /success|ready|active/i.test(raw) ? '#10B981' : '#F59E0B' }
-  return { label: isTriggerData(data) ? 'ACTIVE' : 'READY', colour: '#10B981' }
-}
-function typeApproval(data: Record<string, unknown>) { return String(data.status ?? '').toLowerCase().includes('approval') }
-function isTriggerData(data: Record<string, unknown>) { return data.trigger === true }
-
-function AddNext({ nodeId, handleId, top }: { nodeId: string; handleId: string; top: string }) {
+/** Quick-add "+" on an output port that has nothing connected yet. */
+function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleId: string; top?: string; far?: boolean }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
-  return <button type="button" aria-label="Add next step" title="Add next step"
-    onClick={event => {
-      event.stopPropagation()
-      window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
-    }}
-    className="nodrag nopan absolute right-[-13px] z-20 grid h-4 w-4 place-items-center rounded-full border border-[#35445A] bg-[#111A27] text-[#91A4BD] opacity-0 transition hover:border-[#06B6D4] hover:text-white group-hover:opacity-100"
-    style={{ top, transform: 'translate(50%,-50%)' }}>+</button>
-}
-
-const PORT = 'laylaflow-port !h-[10px] !w-[10px] !rounded-[3px] !border-2 !border-[#101722] !cursor-crosshair !shadow-[0_0_8px_currentColor] transition-transform hover:!scale-125'
-
-
-const PLUG_COLOUR: Record<AttachmentPort['accepts'], string> = { chat_model: '#8B5CF6', memory: '#06B6D4', tool: '#F59E0B' }
-
-function PlugPorts({ nodeId, type }: { nodeId: string; type: string }) {
-  const ports = portsFor(type)
-  const tools = ports.filter(port => port.accepts === 'tool')
-  const used = useNodeConnections({ id: nodeId, handleType: 'target' }).map(connection => connection.targetHandle)
-  const usedTools = tools.filter(port => used.includes(port.handle))
-  const nextTool = tools.find(port => !used.includes(port.handle))
-  const visible = [...ports.filter(port => port.accepts !== 'tool'), ...usedTools, ...(nextTool ? [nextTool] : [])]
-  return <>{visible.map((port, index) => {
-    const left = `${((index + 1) / (visible.length + 1)) * 100}%`
-    const connected = used.includes(port.handle)
-    const label = port.accepts === 'chat_model' ? 'MODEL' : port.accepts === 'memory' ? 'MEMORY' : connected ? `TOOL ${usedTools.indexOf(port) + 1}` : 'ADD TOOL'
-    const colour = PLUG_COLOUR[port.accepts]
-    return <Fragment key={port.handle}>
-      <Handle type="target" position={Position.Bottom} id={port.handle} style={{ left, background: colour, color: colour }}
-        data-testid={`port-${port.handle}`} title={`${port.label}${connected ? ' connected' : ' not connected'}`}
-        className={cn(PORT, !connected && '!opacity-0 group-hover:!opacity-100')} />
-      <span className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap font-mono text-[7px] tracking-[.08em] opacity-0 group-hover:opacity-100"
-        style={{ left, top: 'calc(100% + 7px)', color: colour }}>{label}</span>
-      {!connected && <button type="button" data-testid="add-subnode" data-port={port.handle}
-        aria-label={`Add a ${port.label}`} title={`Add a ${port.label}`}
-        onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
-        className="nodrag nopan absolute z-10 grid h-4 w-4 -translate-x-1/2 place-items-center rounded-full border bg-[#0D1017] text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-        style={{ left, top: 'calc(100% + 20px)', borderColor: colour, color: colour }}>
-        <Plus className="h-2.5 w-2.5" />
-      </button>}
-    </Fragment>
-  })}</>
-}
-
-function CircuitCard({ id, data, type }: NodeProps & { type: string }) {
-  const record = data as CardData
-  const updateNodeData = useAppStore(state => state.updateNodeData)
-  const terminalActionLabels = new Set(['HUBSPOT_CRM_UPSERT', 'OUTREACH_SEQUENCE', 'EXECUTE_OUTREACH_SEND', 'LOG_REJECTION_SLACK', 'SLACK_SALES_ALERT', 'CALENDLY_ROUTER', 'NURTURE_CAMPAIGN'])
-  const hasActionToggle = terminalActionLabels.has(String(record.label ?? id))
-  const actionEnabled = record.disabled !== true
-  const config = getNodeTypeConfig(type)
-  const label = record.label || config?.label || type.replace(/_/g, ' ')
-  const disabled = isStepDisabled({ type, data: record })
-  const execution = useNodeExecutionStatus(id)
-  const state = stateLabel(execution ?? undefined, disabled, record)
-  const outputs = outputPorts(type, record, '#94A3B8')
-  if (exposesErrorPort(type, record) && !outputs.some(output => output.handle === 'error')) outputs.push({ handle: 'error', label: 'ERROR', colour: '#EF4444' })
-  const hasInput = !isTriggerNodeType(type)
-  const targets = useNodeConnections({ id, handleType: 'target' }).map(connection => connection.targetHandle)
-  const sources = useNodeConnections({ id, handleType: 'source' }).map(connection => connection.sourceHandle)
-  const note = readStepNote(data)
-  const outputTop = (index: number) => `${((index + 1) / (outputs.length + 1)) * 100}%`
-
   return (
-    <div data-testid="workflow-node-card" data-node-type={type} data-execution-state={state.label.toLowerCase().replace(/\\s+/g, '-')}
-      aria-label={`${label}. Execution status: ${state.label}`}
-      className="group relative overflow-visible"
-      style={{ width: 260, minHeight: 72 }}>
-      {hasInput && <Handle type="target" position={Position.Left} id="target-1" className={PORT} title="Input" />}
-      {type === 'merge' && <Handle type="target" position={Position.Left} id="target-2" className={PORT} title="Second input" />}
-      <span className="sr-only">{label}. Execution status: {state.label}</span>
-      {hasActionToggle && <button type="button" role="switch" aria-checked={actionEnabled}
-        aria-label={`${actionEnabled ? 'Disable' : 'Enable'} ${String(label)}`} data-testid="terminal-node-toggle"
-        onClick={event => { event.stopPropagation(); updateNodeData(id, { disabled: actionEnabled }) }}>
-        {actionEnabled ? 'Enabled' : 'Disabled'}
-      </button>}
-      {outputs.map((output, index) => (
-        <Fragment key={output.handle}>
-          <span className="pointer-events-none absolute right-3 z-[2] -translate-y-1/2 text-[10px] text-slate-400"
-            style={{ top: outputTop(index) }}>{output.label}</span>
-          <Handle type="source" position={Position.Right} id={output.handle} className={PORT}
-            style={{ top: outputTop(index) }} title={output.label}
-            aria-label={`${output.label} output`} data-testid={`output-port-${output.handle}`} />
-          <AddNext nodeId={id} handleId={output.handle} top={outputTop(index)} />
-        </Fragment>
-      ))}
-      {!isTriggerNodeType(type) && type !== 'merge' && (
-        <Handle type="target" position={Position.Top} id="target-2"
-          className={cn(PORT, !targets.includes('target-2') && '!opacity-0 group-hover:!opacity-100')}
-          title="Input from above" />
-      )}
-      {type === 'ai_agent' && (
-        <Handle type="source" position={Position.Bottom} id="source-2"
-          className={cn(PORT, !sources.includes('source-2') && '!opacity-0 group-hover:!opacity-100')}
-          title="Result from below" />
-      )}
-      {portsFor(type).length > 0 && !['memory','tool','chat_model'].includes(type) && <PlugPorts nodeId={id} type={type} />}
-      {note && <span className="absolute left-1/2 top-[calc(100%+6px)] z-10 -translate-x-1/2 text-xs text-amber-300">{note}</span>}
-      {disabled && <span className="absolute -left-2 -top-2 text-xs text-slate-400" aria-label="Disabled">Disabled</span>}
-      {Boolean(record.pinned || record.pinnedOutput) && <span className="absolute -bottom-2 -left-2 text-xs text-cyan-300" aria-label="Pinned">Pinned</span>}
+    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
+      <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />
+      <button
+        type="button"
+        aria-label="Add the next step"
+        title="Add the next step"
+        data-testid="add-next"
+        onClick={event => {
+          event.stopPropagation()
+          window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
+        }}
+        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+      >
+        <Plus className="h-3 w-3" />
+      </button>
     </div>
   )
 }
 
-function cardFor(type: string): ComponentType<NodeProps> {
-  const Card = memo((props: NodeProps) => <CircuitCard {...props} type={type} />)
-  Card.displayName = `${type}CircuitCard`
-  return Card
+/** Event the editor listens for: add a sub-node (for example a Chat Model) and plug it into this port. */
+export const ADD_SUBNODE_EVENT = 'laylaflow:add-subnode'
+export interface AddSubNodeDetail { nodeId: string; handle: string }
+
+/**
+ * One plug-in port under a step: a diamond, its name, and a "+" while nothing is plugged in. A name ending in * means
+ * the port is empty (the step then uses the model typed into the step itself).
+ */
+function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentPort; left: string }) {
+  const connections = useNodeConnections({ id: nodeId, handleType: 'target', handleId: port.handle })
+  const plugged = connections.length >= port.max
+  const any = connections.length > 0
+  return (
+    <>
+      <Handle
+        type="target"
+        position={Position.Bottom}
+        id={port.handle}
+        style={{ left }}
+        data-testid={`port-${port.handle}`}
+        className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
+      />
+      <div className="pointer-events-none absolute text-[9px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
+        {port.label}{any ? '' : ' *'}
+      </div>
+      {!plugged && (
+        <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
+          <button
+            type="button"
+            aria-label={`Add a ${port.label}`}
+            title={`Add a ${port.label}`}
+            data-testid="add-subnode"
+            data-port={port.handle}
+            onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
+            className="flex h-5 w-5 items-center justify-center rounded-full border border-violet-300 bg-white text-violet-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+          >
+            <Plus className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+    </>
+  )
 }
 
-const registeredTypes = [
-  'trigger','action','condition','ai_agent','transform','set_variable','code','javascript','python',
-  'loop','wait','merge','delay','http_request','sub_workflow','webhook_trigger','manual_trigger',
-  'schedule_trigger','event_trigger','conversation_trigger','slack_message','whatsapp_message',
-  'integration_action','openai_completion','rag_query','format_social','gmail_send','router','iterator',
-  'aggregator','formula','mapper','human_approval','manual_handoff','custom_connector','mcp_tool',
-  'chat_model','memory','tool','spreadsheet','github','calendar_event','zendesk_ticket',
-  'freshdesk_ticket','helpscout_conversation','data_store','convert','file','respond_to_webhook','glass_node',
-] as const
+function SubNodePorts({ nodeId, type }: { nodeId: string; type: string }) {
+  const ports = portsFor(type)
+  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} left={`${ports.length > 2 ? 14 + index * (72 / (ports.length - 1)) : ((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
+}
 
-export const nodeTypes = Object.fromEntries(registeredTypes.map(type => [type, cardFor(type)])) as Record<NodeType, ComponentType<NodeProps>>
+/** A sub-node: a small round node that hangs below the step it plugs into. */
+const ChatModelNode = memo(({ data, selected }: NodeProps) => {
+  const provider = String(data.provider || 'openai')
+  const model = String(data.model || '')
+  return (
+    <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+        <Brain className="h-6 w-6 text-violet-500" />
+      </div>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Chat Model')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-400">{provider}{model ? ` · ${model}` : ''}</span>
+    </div>
+  )
+})
+ChatModelNode.displayName = 'ChatModelNode'
+
+const MEMORY_SCOPE_TEXT: Record<string, string> = { both: 'org + project notes', org: 'org notes', project: 'project notes' }
+const MemoryNode = memo(({ data, selected }: NodeProps) => {
+  const settings = normalizeMemoryRecall(data)
+  return (
+    <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+        <Database className="h-6 w-6 text-sky-500" />
+      </div>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Memory')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-400">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
+    </div>
+  )
+})
+MemoryNode.displayName = 'MemoryNode'
+
+const ToolNode = memo(({ data, selected }: NodeProps) => {
+  const binding = normalizeToolBinding(data)
+  const credentials = useAppStore(state => state.credentials)
+  const credential = binding ? credentials.find(item => item.id === binding.credentialId) : undefined
+  return (
+    <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+        <Wrench className="h-6 w-6 text-amber-500" />
+      </div>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-400" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
+    </div>
+  )
+})
+ToolNode.displayName = 'ToolNode'
+
+function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
+  const config = getNodeTypeConfig(type)
+  const color = config?.color || '#6b7280'
+  const label = (data.label as string) || config?.label || 'Unknown Node'
+  const preview = getNodePreview(type, data as CustomNodeData)
+  const iconName = getNodeIconName(type, config?.icon)
+
+  const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
+  const isCondition = type === 'condition'
+  const isRouter = type === 'router'
+  const isApproval = type === 'human_approval'
+  const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
+  const isMerge = type === 'merge'
+  // AI nodes surface a worst-case $/run cost chip on the canvas itself.
+  const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'
+  // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
+  const definitionForCost = useAppStore(state => (type === 'ai_agent' ? state.workflowDefinition : undefined))
+  const effectiveData = useMemo(() => {
+    if (!definitionForCost) return data as Record<string, unknown>
+    // Fold only this step's plugged-in sub-nodes, the same way a run does, so the chip prices what will really run.
+    const folded = foldAttachments({ nodes: definitionForCost.nodes.filter(node => node.id === id || readAttachments(definitionForCost).valid.some(item => item.sub.id === node.id && item.parent.id === id)), edges: definitionForCost.edges })
+    return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
+  }, [definitionForCost, data, id])
+
+  return (
+    <div
+      data-disabled-step={disabled ? 'true' : undefined}
+      className={cn(
+        'relative min-w-[180px] max-w-[220px] rounded-lg border border-slate-200 bg-white shadow-sm transition-shadow',
+        'hover:shadow-md',
+        disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
+        selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
+      )}
+    >
+      {/* Per-node execution status overlay. Renders only when an execution is
+          selected in the log panel; reads the store's nodeExecutions map. */}
+      <ExecutionStatusBadge nodeId={id} />
+
+      {/* Colored left border */}
+      <div
+        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg"
+        style={{ backgroundColor: color }}
+      />
+
+      {/* Input handles. A trigger starts the workflow, so it has no input port. */}
+      {!isTriggerNodeType(type) && <Handle
+        type="target"
+        position={Position.Left}
+        id="target-1"
+        className={PORT_IN}
+      />}
+      {isMerge && (
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="target-2"
+          style={{ top: '75%' }}
+          className={PORT_IN}
+        />
+      )}
+
+      {/* Node content */}
+      <div className="pl-4 pr-3 py-2.5">
+        {/* Header */}
+        <div className="flex items-center gap-2 mb-1">
+          <div
+            className="flex items-center justify-center w-6 h-6 rounded-md shrink-0"
+            style={{ backgroundColor: `${color}15` }}
+          >
+            <NodeIcon name={iconName} className="w-3.5 h-3.5" style={{ color }} />
+          </div>
+          <span className={cn('text-xs font-semibold text-slate-800 truncate flex-1', disabled && 'line-through')}>
+            {label}
+          </span>
+          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-1 text-[9px] font-medium text-slate-600">Off</span>}
+          {Boolean(data.pinned) && typeof data.pinned === 'object' && (
+            <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
+          )}
+          {isAiNode && (
+            <AiCostBadge nodeType={type} data={effectiveData} />
+          )}
+        </div>
+
+        {/* Preview body */}
+        {preview && (
+          <div className="text-[10px] text-slate-500 truncate mt-0.5 pl-8">
+            {preview}
+          </div>
+        )}
+      </div>
+
+      {/* Plug-in ports (sub-nodes) hang below the step. */}
+      <SubNodePorts nodeId={id} type={type} />
+
+      {/* Output handles */}
+      {!isCondition && !isRouter && !isApproval && <Handle
+        type="source"
+        position={Position.Right}
+        id="source-1"
+        className={PORT_OUT}
+      />}
+      {!isCondition && !isRouter && !isApproval && <AddNextButton nodeId={id} handleId="source-1" />}
+      {isRouter && routerRoutes.map((route, index) => (
+        <Fragment key={route}>
+          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
+          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
+        </Fragment>
+      ))}
+      {isCondition && (
+        <>
+          <div
+            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
+            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            true
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="true"
+            style={{ top: '50%' }}
+            className={PORT_OUT}
+          />
+          <AddNextButton nodeId={id} handleId="true" top="50%" far />
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="false"
+            style={{ top: '75%' }}
+            className={PORT_OUT}
+          />
+          <AddNextButton nodeId={id} handleId="false" top="75%" far />
+          <div
+            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
+            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            false
+          </div>
+        </>
+      )}
+      {isApproval && (
+        <>
+          <div
+            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
+            style={{ top: 'calc(40% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            approved
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="approved"
+            style={{ top: '40%' }}
+            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-emerald-600 hover:!scale-125 !cursor-crosshair transition-all"
+          />
+          <AddNextButton nodeId={id} handleId="approved" top="40%" far />
+          <Handle
+            type="source"
+            position={Position.Right}
+            id="rejected"
+            style={{ top: '70%' }}
+            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-rose-600 hover:!scale-125 !cursor-crosshair transition-all"
+          />
+          <AddNextButton nodeId={id} handleId="rejected" top="70%" far />
+          <div
+            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
+            style={{ top: 'calc(70% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
+          >
+            rejected
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+const TriggerNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="trigger" />
+))
+TriggerNode.displayName = 'TriggerNode'
+
+const ActionNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="action" />
+))
+ActionNode.displayName = 'ActionNode'
+
+const ConditionNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="condition" />
+))
+ConditionNode.displayName = 'ConditionNode'
+
+const AIAgentNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="ai_agent" />
+))
+AIAgentNode.displayName = 'AIAgentNode'
+
+const TransformNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="transform" />
+))
+TransformNode.displayName = 'TransformNode'
+
+const CodeNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="code" />
+))
+CodeNode.displayName = 'CodeNode'
+
+const JavaScriptNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="javascript" />
+))
+JavaScriptNode.displayName = 'JavaScriptNode'
+
+const LoopNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="loop" />
+))
+LoopNode.displayName = 'LoopNode'
+
+const WaitNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="wait" />
+))
+WaitNode.displayName = 'WaitNode'
+
+const MergeNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="merge" />
+))
+MergeNode.displayName = 'MergeNode'
+
+const DelayNode = memo((props: NodeProps) => (
+  <BaseCustomNode {...props} type="delay" />
+))
+DelayNode.displayName = 'DelayNode'
+const RouterNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="router" />)
+const IteratorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="iterator" />)
+const AggregatorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="aggregator" />)
+const FormulaNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="formula" />)
+const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mapper" />)
+const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
+const ManualHandoffNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_handoff" />)
+const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
+const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="spreadsheet" />)
+const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="zendesk_ticket" />)
+const FreshdeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="freshdesk_ticket" />)
+const HelpScoutConversationNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="helpscout_conversation" />)
+const DataStoreNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="data_store" />)
+const CalendarEventNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="calendar_event" />)
+const GithubNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="github" />)
+const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
+const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="sub_workflow" />)
+const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
+const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
+const ScheduleTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="schedule_trigger" />)
+const EventTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="event_trigger" />)
+const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
+const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
+const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
+const WhatsappMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="whatsapp_message" />)
+const IntegrationActionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="integration_action" />)
+const OpenAICompletionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="openai_completion" />)
+const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rag_query" />)
+const FormatSocialNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="format_social" />)
+const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
+
+export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
+  trigger: TriggerNode,
+  action: ActionNode,
+  condition: ConditionNode,
+  ai_agent: AIAgentNode,
+  transform: TransformNode,
+  set_variable: SetVariableNode,
+  code: CodeNode,
+  javascript: JavaScriptNode,
+  loop: LoopNode,
+  wait: WaitNode,
+  merge: MergeNode,
+  delay: DelayNode,
+  http_request: HttpRequestNode,
+  sub_workflow: SubWorkflowNode,
+  webhook_trigger: WebhookTriggerNode,
+  manual_trigger: ManualTriggerNode,
+  schedule_trigger: ScheduleTriggerNode,
+  event_trigger: EventTriggerNode,
+  slack_message: SlackMessageNode,
+  whatsapp_message: WhatsappMessageNode,
+  integration_action: IntegrationActionNode,
+  openai_completion: OpenAICompletionNode,
+  rag_query: RagQueryNode,
+  format_social: FormatSocialNode,
+  gmail_send: GmailSendNode,
+  router: RouterNode,
+  iterator: IteratorNode,
+  aggregator: AggregatorNode,
+  formula: FormulaNode,
+  mapper: MapperNode,
+  human_approval: HumanApprovalNode,
+  manual_handoff: ManualHandoffNode,
+  custom_connector: CustomConnectorNode,
+  mcp_tool: McpToolNode,
+  chat_model: ChatModelNode,
+  memory: MemoryNode,
+  tool: ToolNode,
+  spreadsheet: SpreadsheetNode,
+  github: GithubNode,
+  calendar_event: CalendarEventNode,
+  zendesk_ticket: ZendeskTicketNode,
+  freshdesk_ticket: FreshdeskTicketNode,
+  helpscout_conversation: HelpScoutConversationNode,
+  data_store: DataStoreNode,
+}
