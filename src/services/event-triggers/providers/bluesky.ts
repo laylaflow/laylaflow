@@ -118,19 +118,42 @@ export const blueskyMentionsEventTriggerProvider: EventTriggerProvider = {
       if (!response.ok) throwForProviderStatus('Bluesky', response, data)
       return data
     }
-    if (!token && refreshToken) {
+    const refresh = async () => {
+      if (!refreshToken) return false
+      token = refreshToken
       const refreshed = await request('com.atproto.server.refreshSession')
-      token = str(refreshed.accessJwt, 4000)
+      const accessJwt = str(refreshed.accessJwt, 4000)
+      if (!accessJwt) return false
+      token = accessJwt
+      return true
     }
+    if (!token && refreshToken) await refresh()
     if (!token && identifier && password) {
-      const session = await request('com.atproto.server.createSession', undefined, { identifier, password })
-      token = str(session.accessJwt, 4000)
+      const created = await request('com.atproto.server.createSession', undefined, { identifier, password })
+      token = str(created.accessJwt, 4000)
     }
     if (!token) throw new EventTriggerPollError('auth', 'Bluesky requires an access token or a handle and app password', 401)
 
-    // Resolve the current DID on every poll; reconnecting a different account
-    // cannot inherit the previous account's event watermark.
-    const session = await request('com.atproto.server.getSession')
+    // Resolve the current DID on every poll. Expired access JWTs are refreshed
+    // once with the stored refresh token; a password-backed credential can
+    // establish a fresh session when no refresh token was stored.
+    let session: Record<string, unknown>
+    try {
+      session = await request('com.atproto.server.getSession')
+    } catch (error) {
+      const authFailure = error instanceof EventTriggerPollError && error.kind === 'auth'
+      if (!authFailure) throw error
+      if (refreshToken) {
+        await refresh()
+        session = await request('com.atproto.server.getSession')
+      } else if (identifier && password) {
+        const created = await request('com.atproto.server.createSession', undefined, { identifier, password })
+        token = str(created.accessJwt, 4000)
+        session = await request('com.atproto.server.getSession')
+      } else {
+        throw error
+      }
+    }
     const did = str(session.did, 200)
     if (!did) throw new EventTriggerPollError('permanent', 'Bluesky did not return the authenticated account DID')
     const fingerprint = createHash('sha256').update(did).digest('hex')
