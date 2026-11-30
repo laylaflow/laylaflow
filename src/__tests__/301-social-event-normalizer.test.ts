@@ -23,7 +23,7 @@ describe('Meta social event normalization', () => {
     })
     expect(events).toHaveLength(3)
     expect(events[0]).toMatchObject({
-      id: 'wamid.1', platform: 'whatsapp', kind: 'message', direction: 'inbound',
+      id: 'wamid.1', platform: 'whatsapp', kind: 'message', sourceEventType: 'messages', direction: 'inbound',
       senderId: '15550001', senderName: 'Ada', recipientId: 'phone-1', text: 'Hello',
     })
     expect(events[1]).toMatchObject({
@@ -46,7 +46,7 @@ describe('Meta social event normalization', () => {
       }],
     })
     expect(events).toHaveLength(2)
-    expect(events[0]).toMatchObject({ id: 'mid.in', platform: 'messenger', direction: 'inbound', text: 'Can you help?' })
+    expect(events[0]).toMatchObject({ id: 'mid.in', platform: 'messenger', sourceEventType: 'messaging', direction: 'inbound', text: 'Can you help?' })
     expect(events[1]).toMatchObject({ id: 'mid.out', platform: 'messenger', direction: 'outbound', text: 'Of course' })
   })
 
@@ -59,7 +59,7 @@ describe('Meta social event normalization', () => {
       ],
     })
     expect(events).toHaveLength(2)
-    expect(events[0]).toMatchObject({ id: 'comment-1', platform: 'instagram', kind: 'comment', senderName: 'Tunde', mediaId: 'media-1' })
+    expect(events[0]).toMatchObject({ id: 'comment-1', platform: 'instagram', kind: 'comment', sourceEventType: 'comments', senderName: 'Tunde', mediaId: 'media-1' })
     expect(events[1]).toMatchObject({ id: 'mention-1', kind: 'mention', mediaId: 'media-2' })
   })
 
