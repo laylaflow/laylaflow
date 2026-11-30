@@ -68,6 +68,7 @@ export const TABLES = {
   office_schedule_state: 'office_schedule_state',
   office_node_connections: 'office_node_connections',
   office_run_steps: 'office_run_steps',
+  office_intake_events: 'office_intake_events',
 } as const
 
 export type TableName = keyof typeof TABLES

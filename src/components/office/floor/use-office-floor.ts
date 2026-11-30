@@ -182,7 +182,7 @@ export function useOfficeFloor() {
 
   /** Fire the built-in lead.submitted sample payload at the office intake webhook. */
   const sendSampleWebhook = useCallback(async (): Promise<boolean> => {
-    return withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/webhooks/intake', OFFICE_SAMPLE_WEBHOOK_PAYLOAD)))
+    return withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/webhooks/intake', { ...OFFICE_SAMPLE_WEBHOOK_PAYLOAD, eventId: `sample-${crypto.randomUUID()}` })))
   }, [withRefresh])
 
   const loadRunSteps = useCallback(async (runId: string) => {

@@ -21,6 +21,7 @@ import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
 import { runDeskAgentOnModel } from './desk-agent-runner'
+import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
 import { checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
 import {
@@ -1208,10 +1209,19 @@ function deriveSubjectFromPayload(payload: Row): string {
  * secret header when configured, then starts a graph run (falling back to
  * the fixed pipeline when the org has no usable graph).
  */
+/** The biggest intake payload accepted (256 KB). */
+const INTAKE_MAX_BYTES = 256 * 1024
+
 export async function handleOfficeIntake(req: Request): Promise<Response> {
   let payload: Row
+  let rawBody = ''
+  // The intake is public, so refuse an oversized body before reading it.
+  const declared = Number(req.headers.get('content-length') || 0)
+  if (declared > INTAKE_MAX_BYTES) return Response.json({ success: false, error: 'The webhook payload is too large.' }, { status: 413 })
   try {
-    payload = (await req.json()) as Row
+    rawBody = await req.text()
+    if (rawBody.length > INTAKE_MAX_BYTES) return Response.json({ success: false, error: 'The webhook payload is too large.' }, { status: 413 })
+    payload = JSON.parse(rawBody) as Row
   } catch {
     return Response.json({ success: false, error: 'Invalid JSON body' }, { status: 400 })
   }
@@ -1247,7 +1257,7 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
       const headerName = separator > 0 ? secretHeader.slice(0, separator).trim() : secretHeader.trim()
       const expected = separator > 0 ? secretHeader.slice(separator + 1).trim() : ''
       const received = req.headers.get(headerName) ?? ''
-      if (!expected || received !== expected) {
+      if (!expected || !secretsMatch(received, expected)) {
         lastError = 'The webhook secret header did not match.'
         continue
       }
@@ -1257,13 +1267,21 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
       lastError = 'The intake trigger has no organization.'
       continue
     }
-    return await startIntakeRun(orgId, payload, requestUrl.pathname)
+    return await startIntakeRun(orgId, payload, requestUrl.pathname, intakeEventKey(req.headers, payload, rawBody))
   }
   return Response.json({ success: false, error: lastError || 'The intake was not accepted.' }, { status: 401 })
 }
 
-async function startIntakeRun(orgId: string, payload: Row, path: string): Promise<Response> {
+async function startIntakeRun(orgId: string, payload: Row, path: string, eventKey: string): Promise<Response> {
   const subject = deriveSubjectFromPayload(payload)
+  // The same event delivered twice starts one run. If the event cannot be recorded it is not processed.
+  const claim = await claimIntakeEvent(orgId, eventKey)
+  if (claim.status === 'duplicate') {
+    return Response.json({ success: true, data: { accepted: true, duplicate: true, runId: claim.runId, path } }, { status: 200 })
+  }
+  if (claim.status === 'unavailable') {
+    return Response.json({ success: false, error: 'The office intake could not record this event. Try again in a moment.' }, { status: 503 })
+  }
   try {
     const run = await executeOfficeGraphRun(orgId, null, {
       subject,
@@ -1271,8 +1289,11 @@ async function startIntakeRun(orgId: string, payload: Row, path: string): Promis
       workflowName: 'Office intake webhook',
       payload,
     })
+    await attachRunToIntakeEvent(orgId, eventKey, run.id)
     return Response.json({ success: true, data: { accepted: true, runId: run.id, status: run.status, path } }, { status: 200 })
   } catch (runError) {
+    // No run started, so let the sender's retry through.
+    await releaseIntakeEvent(orgId, eventKey)
     if (runError instanceof OfficeRunError) {
       const status = runError.code === 'paused' || runError.code === 'run_cap' || runError.code === 'guardrail' ? 409 : 500
       return Response.json({ success: false, error: runError.message, details: runError.details }, { status })
