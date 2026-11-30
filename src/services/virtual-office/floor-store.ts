@@ -135,7 +135,7 @@ function mapAIEmployee(row: Row): AIEmployee {
   if (Array.isArray(row.approval_required_tools)) {
     approvalRequiredTools = row.approval_required_tools
       .map(tool => String(tool))
-      .filter(tool => tool.length > 0 && allowedTools.includes(tool))
+      .filter(tool => tool.length > 0)
   }
   return {
     id: String(row.id),

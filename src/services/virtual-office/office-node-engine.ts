@@ -21,8 +21,10 @@ import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
 import { runDeskAgentOnModel } from './desk-agent-runner'
+import { consultKnowledge } from './desk-knowledge'
+import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
 import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
-import { checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
+import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
@@ -664,6 +666,8 @@ interface WalkContext {
   steps: Record<string, unknown>
   /** The executive approval this run is waiting on or was given: what was approved, by whom, and until when. */
   approval?: ApprovalRecord
+  /** App steps the executive approved to run as proposed (an approval-required tool). */
+  approvedNodes?: Set<string>
 }
 
 const MAX_CONTEXT_BYTES = 200_000
@@ -786,10 +790,11 @@ async function executeNode(
         label: `${String(out.agentName ?? (out.actionKind === 'transform_data' ? 'Lead context enrichment' : 'an earlier desk'))} (${String(out.desk ?? 'desk')})`,
         output: out,
       }))
+    const lookup = await consultKnowledge({ orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, desk: { id: desk.id, deskCode: desk.deskCode }, query: `${ctx.subject}\n${typeof ctx.trigger.message === 'string' ? ctx.trigger.message : ''}`.trim(), stations: stationsForDesk(seated.allowedTools, desk.roleSlot) })
     const result = await runDeskAgentOnModel({
       orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model,
       roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',
-      subject: ctx.subject, trigger: ctx.trigger, previous,
+      subject: ctx.subject, trigger: ctx.trigger, previous, knowledge: lookup.notes,
     })
     if (!result.ok) {
       await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: result.message, toolCalls: [{ tool: 'model.generate', summary: result.message.slice(0, 300), status: 'error' }] })
@@ -800,6 +805,7 @@ async function executeNode(
     ctx.draftSummary = result.response
     await setDeskStatus(orgId, desk.id, 'IDLE')
     await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} (${seated.name}) finished and passed its answer on.`, payload: { deskCode: desk.deskCode, model: result.model, tokens: result.tokens, draftSummary: result.response.slice(0, 2000) }, toolCalls: [
+      ...lookup.toolCalls,
       { tool: 'model.generate', summary: `Ran ${result.model} (${result.provider}) · ${result.tokens} tokens.`, status: 'ok' },
     ] })
     if (config.deskId === 'DESK-01') await setRunStatus(orgId, runId, { current_stage: 'research' })
@@ -869,8 +875,29 @@ async function executeNode(
       return failStepAndRun(orgId, runId, stepId, desk, `This "${config.actionKind === 'send_message' ? 'Send message' : config.actionKind === 'update_record' ? 'Update record' : 'App'}" step has no app yet. Open it in Office Node Studio and choose the app, the action and a saved connection. Nothing was sent or changed.`)
     }
     const tool = `${config.app.integration}.${config.app.operation}`
+    // The seated agent's "approval required" list is enforced: those tools never run without a human decision.
+    // The executive approves the exact input shown; a changed input is refused and nothing runs.
+    const actor = desk.assignedAgentId ? agentsById.get(desk.assignedAgentId) : undefined
+    if (actor && appStepNeedsApproval(actor.approvalRequiredTools, { actionKind: config.actionKind, integration: config.app.integration, operation: config.app.operation })) {
+      const proposal = `${actor.name} wants to run ${tool} for “${ctx.subject}”. Input: ${JSON.stringify(resolveWorkflowTemplates(config.app.input, templateContext(ctx))).slice(0, 1500)}`
+      const subject = { runId, subject: ctx.subject, draftSummary: proposal, recipient: recipientOf(ctx.trigger) }
+      if (!ctx.approvedNodes?.has(node.id)) {
+        ctx.approval = requestApproval({ ...subject, nodeId: node.id, now: new Date() })
+        await persistRunContext(orgId, runId, ctx)
+        await completeStep(orgId, stepId, { status: 'PAUSED_APPROVAL', output: { gate: 'tool_approval', tool, agent: actor.name, proposal, originalDraft: ctx.draftSummary, contentHash: ctx.approval.contentHash, expiresAt: ctx.approval.expiresAt } })
+        await setDeskStatus(orgId, desk.id, 'WAITING_APPROVAL')
+        await setRunStatus(orgId, runId, { status: 'waiting_approval', draft_summary: proposal.slice(0, 8000) })
+        await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'approval_requested', message: `${desk.deskCode} paused: ${tool} is on ${actor.name}'s approval-required list. Nothing was sent or changed.`, payload: { draftSummary: proposal, tool, gate: 'tool_approval' } })
+        return 'paused'
+      }
+      if (ctx.approval?.approvedHash !== approvalHash(subject)) {
+        const message = `The input of ${tool} no longer matches what the executive approved, so it was not run. Start the run again.`
+        await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message, toolCalls: [{ tool, summary: message, status: 'error' }], payload: { blocked: 'changed' } })
+        return failStepAndRun(orgId, runId, stepId, desk, message)
+      }
+    }
     // A step that sends a message may only send exactly what the executive approved.
-    if (config.actionKind === 'send_message') {
+    if (config.actionKind === 'send_message' && !ctx.approvedNodes?.has(node.id)) {
       const gate = checkApprovedForDispatch(ctx.approval, { runId, subject: ctx.subject, draftSummary: ctx.draftSummary, recipient: recipientOf(ctx.trigger) })
       if (!gate.ok) {
         await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: gate.message, toolCalls: [{ tool, summary: gate.message.slice(0, 300), status: 'error' }], payload: { blocked: gate.reason } })
@@ -1147,6 +1174,8 @@ export async function resumeOfficeGraphRun(
     return { ...run, status: 'rejected', currentStage: 'done', finishedAt: new Date().toISOString() }
   }
 
+  const toolGate = Boolean(paused.output && typeof paused.output === 'object' && (paused.output as Row).gate === 'tool_approval')
+  const originalDraft = toolGate ? String((paused.output as Row).originalDraft ?? '') : ''
   const edited = decision === 'edit_approve'
   const draftSummary = edited && editedSummary && editedSummary.trim()
     ? editedSummary.trim().slice(0, 8000)
@@ -1163,10 +1192,13 @@ export async function resumeOfficeGraphRun(
   // Continue the walk PAST the paused node: mark it visited so a cycle back
   // into it cannot re-trigger the approval pause, and walk each outgoing
   // edge (the dispatch action after the executive signed off).
-  const ctx: WalkContext = { subject: run.subject, draftSummary, visited: new Set([paused.nodeId]), stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided }
+  const ctx: WalkContext = { subject: run.subject, draftSummary: toolGate ? originalDraft : draftSummary, visited: toolGate ? new Set() : new Set([paused.nodeId]), approvedNodes: toolGate ? new Set([paused.nodeId]) : undefined, stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided }
   await persistRunContext(orgId, runId, ctx)
   const pausedNode = nodes.find(candidate => candidate.id === paused.nodeId)
-  const outgoing = pausedNode ? await pickOutgoingEdges(orgId, runId, pausedNode, connections, byCode, ctx) : []
+  // An approved app step still has to run itself; every other pause continues past the approval node.
+  const outgoing = toolGate && pausedNode
+    ? [{ targetNodeId: pausedNode.id } as OfficeNodeConnection]
+    : pausedNode ? await pickOutgoingEdges(orgId, runId, pausedNode, connections, byCode, ctx) : []
   let outcome: WalkOutcome = outgoing === 'failed'
     ? 'failed'
     : await walkEdges(orgId, runId, userId, outgoing, nodes, connections, byCode, agentsById, ctx)
