@@ -169,7 +169,8 @@ export const mastodonMentionsEventTriggerProvider: EventTriggerProvider = {
     const token = String(auth.accessToken || auth.access_token || auth.apiKey || auth.token || '')
     if (!token) throw new EventTriggerPollError('auth', 'Mastodon credential has no access token', 401)
     const baseUrl = normalizeBaseUrl(String(auth.baseUrl || auth.base_url || ''))
-    const credentialFingerprint = crypto.createHash('sha256').update(`${baseUrl}\n${token}`).digest('hex')
+    const stableCredential = String(auth.refreshToken || auth.refresh_token || auth.accountId || auth.account_id || token)
+    const credentialFingerprint = crypto.createHash('sha256').update(`${baseUrl}\n${stableCredential}`).digest('hex')
 
     const request = async (params: URLSearchParams): Promise<unknown[]> => {
       const url = new URL('/api/v1/notifications', baseUrl)
@@ -183,7 +184,7 @@ export const mastodonMentionsEventTriggerProvider: EventTriggerProvider = {
       if (response.status === 403) {
         throw new EventTriggerPollError('auth', 'Mastodon token requires the read:notifications OAuth scope', 403)
       }
-      throwForProviderStatus('Mastodon', response, body)
+      throwForProviderStatus('Mastodon', response, record(body))
       if (!Array.isArray(body)) throw new EventTriggerPollError('permanent', 'Mastodon returned an invalid notifications response', response.status)
       return body
     }
