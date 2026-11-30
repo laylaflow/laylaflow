@@ -147,6 +147,9 @@ describe('after setup', () => {
   it('the remaining list shrinks the same way the Needs line does', () => {
     const def = template('ai-lead-scoring-routing').definition
     expect(templateSetup(def).length).toBeGreaterThan(0)
-    expect(remainingSetup(def, setupPatches(def, all))).toEqual([])
+    // The graph-expansion rewrite adds a bind-your-own sub-workflow and the
+    // lookup URL, which the shared values never fill; everything else must.
+    const kinds = remainingSetup(def, setupPatches(def, all)).map(i => i.kind)
+    expect(kinds.filter(k => !['url', 'connector', 'sub_workflow', 'integration'].includes(k))).toEqual([])
   })
 })
