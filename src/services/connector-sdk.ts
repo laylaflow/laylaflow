@@ -714,6 +714,24 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [],
   },
   {
+    key: 'mastodon',
+    name: 'Mastodon',
+    description: 'Federated social networking: monitor mentions, publish statuses and reply to conversations on the connected Mastodon instance.',
+    category: 'social',
+    isPremium: false,
+    authTypes: ['bearer_token'],
+    operations: [
+      { key: 'get_account', name: 'Get Account', description: 'Get the authenticated Mastodon account', inputs: [], outputs: { account: 'object' } },
+      { key: 'list_statuses', name: 'List Statuses', description: 'List statuses by account', inputs: [{ name: 'account_id', type: 'string', label: 'Account ID', required: true }], outputs: { statuses: 'array' } },
+      { key: 'create_status', name: 'Create Status', description: 'Publish a new status. For a reply, set in_reply_to_id. Writes data — put a Human Approval step before this.', inputs: [{ name: 'status', type: 'string', label: 'Status text', required: true }, { name: 'visibility', type: 'string', label: 'Visibility (public, unlisted, private, direct)' }, { name: 'in_reply_to_id', type: 'string', label: 'Status ID to reply to' }], outputs: { status: 'object' } },
+      { key: 'reply_to_status', name: 'Reply to Status', description: 'Reply to an existing Mastodon status. Writes data — put a Human Approval step before this.', inputs: [{ name: 'status_id', type: 'string', label: 'Status ID to reply to', required: true }, { name: 'text', type: 'string', label: 'Reply text', required: true }, { name: 'visibility', type: 'string', label: 'Visibility' }], outputs: { status: 'object' } },
+    ],
+    triggers: [
+      { key: 'new_mention', name: 'New Mention', description: 'Triggered when someone mentions the connected Mastodon account (requires read:notifications)', outputs: { id: 'string', text: 'string', senderId: 'string', username: 'string', createdAt: 'string', statusId: 'string', url: 'string' } },
+    ],
+    inputFields: [{ name: 'baseUrl', type: 'string', label: 'Mastodon instance URL', required: true, placeholder: 'https://mastodon.social' }],
+  },
+  {
     key: 'linkedin',
     name: 'LinkedIn',
     description: 'Post shares to the user\'s LinkedIn feed and read profile/posts (Bearer OAuth2 access token)',
