@@ -212,6 +212,24 @@ describe('integration_action write operations are never retryable', () => {
     expect(claimInput).toMatchObject({ workspaceId: 'p1', platform: 'linkedin', accountId: 'cred-1', text: 'Duplicate caption', runId: 'run-1', nodeId: 'n1' })
   })
 
+  test('X post_tweet actions use the social duplicate guard', async () => {
+    store('x', 'bearer_token', { access_token: 'x-token' })
+    let claimInput: Record<string, unknown> | undefined
+    let providerCalled = false
+    const guardedExecutor = createIntegrationActionExecutor({
+      run: (async () => { providerCalled = true; return { data: { id: 'tweet-1' }, error: null } }) as never,
+      claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'e'.repeat(64) } }) as never,
+    })
+    const result = await guardedExecutor.execute({
+      ...makeInput('x', 'post_tweet', { text: 'A new LaylaFlow update' }),
+      executionId: 'run-x-post-1',
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
+    expect(claimInput).toMatchObject({ platform: 'x', text: 'A new LaylaFlow update', mediaIdentity: '' })
+    expect(providerCalled).toBe(false)
+  })
+
   test('X reply actions use the social duplicate guard with the target Tweet in the identity', async () => {
     store('x', 'bearer_token', { access_token: 'x-token' })
     let claimInput: Record<string, unknown> | undefined
