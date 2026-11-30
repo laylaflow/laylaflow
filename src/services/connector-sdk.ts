@@ -696,18 +696,21 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
   {
     key: 'x',
     name: 'X (Twitter)',
-    description: 'Post tweets, search recent tweets, and get tweet/user info on the customer\'s X account (Bearer access token)',
+    description: 'Publish posts, reply to mentions, search recent posts, and read account/post data on X (Bearer OAuth user access token)',
     category: 'social',
     logoUrl: '/integrations/x.svg',
     isPremium: false,
     authTypes: ['bearer_token', 'oauth2'],
     operations: [
       { key: 'post_tweet', name: 'Post Tweet', description: 'Post a tweet. Writes data — put a Human Approval step before this.', inputs: [{ name: 'text', type: 'string', label: 'Tweet text', required: true }], outputs: { tweet: 'object' } },
+      { key: 'reply_to_tweet', name: 'Reply to Tweet', description: 'Reply to a Tweet by ID. X may restrict replies unless the original author mentioned your account or quoted one of your posts. Writes data — put a Human Approval step before this.', inputs: [{ name: 'tweet_id', type: 'string', label: 'Tweet ID to reply to', required: true }, { name: 'text', type: 'string', label: 'Reply text', required: true }], outputs: { tweet: 'object' } },
       { key: 'search_recent', name: 'Search Recent Tweets', description: 'Search recent tweets (last 7 days) for a query', inputs: [{ name: 'query', type: 'string', label: 'Search query', required: true }, { name: 'max_results', type: 'number', label: 'Max results (10-100)' }], outputs: { tweets: 'array', meta: 'object' } },
       { key: 'get_tweet', name: 'Get Tweet', description: 'Get a single tweet by id', inputs: [{ name: 'tweet_id', type: 'string', label: 'Tweet ID', required: true }], outputs: { tweet: 'object' } },
       { key: 'get_user', name: 'Get User', description: 'Get a single X user by username', inputs: [{ name: 'username', type: 'string', label: 'Username', required: true }], outputs: { user: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_mention', name: 'New Mention', description: 'Triggered when a new post mentions the connected X account (requires tweet.read and users.read)', outputs: { id: 'string', text: 'string', authorId: 'string', username: 'string', createdAt: 'string', conversationId: 'string', url: 'string' } },
+    ],
     inputFields: [],
   },
   {
