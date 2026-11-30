@@ -46,6 +46,33 @@ const xConnector: ConnectorDefinition = {
         }
       },
     },
+    reply_to_tweet: {
+      name: 'Reply to Tweet',
+      description: 'Reply to a Tweet by ID. X may restrict replies unless the original author mentioned your account or quoted one of your posts.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const auth = ctx.auth as Record<string, unknown>
+        const token = String(auth.accessToken || auth.access_token || ctx.auth.apiKey || auth.token || '')
+        if (!token) return { data: null, error: 'X (Twitter) access token is required' }
+        const tweetId = String(input.tweet_id || input.in_reply_to_tweet_id || '').trim()
+        if (!/^\\d{1,19}$/.test(tweetId)) return { data: null, error: 'tweet_id must be a numeric X post ID' }
+        const text = String(input.text || '').trim()
+        if (!text) return { data: null, error: 'text (the reply content) is required' }
+
+        try {
+          const response = await fetchWithoutRedirects('https://api.x.com/2/tweets', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ text, reply: { in_reply_to_tweet_id: tweetId } }),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data: null, error: (data as Record<string, unknown>)?.detail as string || (data as Record<string, unknown>)?.title as string || (data as Record<string, unknown>)?.message as string || `X API error ${response.status}`, ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'X reply request failed' }
+        }
+      },
+    },
     search_recent: {
       name: 'Search Recent Tweets',
       description: 'Search recent tweets (last 7 days) for a query (max 100 per page)',
