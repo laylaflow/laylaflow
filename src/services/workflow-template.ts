@@ -21,7 +21,7 @@ export function splitTemplatePath(path: string): string[] | null {
     if (!match || match[0].length === 0) return null
     // After the first part, a plain word needs its dot: a["b"]d is not a path.
     if (match[1] !== undefined && parts.length > 0 && !match[0].trimStart().startsWith('.')) return null
-    parts.push(match[1] ?? match[3])
+    parts.push(match[1] ?? match[3] ?? match[4])
     at = token.lastIndex
   }
   return parts
