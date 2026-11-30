@@ -90,11 +90,14 @@ function buildSocialPostDraft(
     .find(value => typeof value === 'string' && value.trim().length > 0)
   const mediaUrl = typeof mediaUrlValue === 'string' ? mediaUrlValue : ''
   const mediaHashes = stagedMedia.map(item => item.contentHash).filter(Boolean)
-  const targetValue = ['tweet_id', 'in_reply_to_tweet_id', 'comment_id', 'status_id', 'in_reply_to_id', 'thing_id', 'parent_id', 'parentId', 'video_id', 'videoId', 'reply_to', 'replyTo']
+  const targetValue = ['tweet_id', 'in_reply_to_tweet_id', 'comment_id', 'status_id', 'in_reply_to_id', 'thing_id', 'post_id', 'media_id', 'mediaId', 'parent_id', 'parentId', 'video_id', 'videoId', 'reply_to', 'replyTo']
     .map(key => input[key])
     .find(value => typeof value === 'string' ? value.trim().length > 0 : Boolean(value && typeof value === 'object'))
   const targetIdentity = typeof targetValue === 'string' ? targetValue : targetValue ? JSON.stringify(targetValue) : ''
-  const mediaIdentity = mediaHashes.length > 0 ? 'sha256:' + mediaHashes.join(':') : mediaUrl || (targetIdentity ? 'target:' + targetIdentity : '')
+  const mediaIdentity = [
+    mediaHashes.length > 0 ? 'sha256:' + mediaHashes.join(':') : mediaUrl,
+    targetIdentity ? 'target:' + targetIdentity : '',
+  ].filter(Boolean).join('|')
   const accountValue = ['platform_account_id', 'account_id', 'instagram_account_id', 'page_id', 'user_id', 'organization_id', 'accountId']
     .map(key => input[key])
     .find(value => typeof value === 'string' && value.trim().length > 0)
