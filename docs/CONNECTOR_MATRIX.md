@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **206** · Operations: **964** · Polling-trigger integrations: **69**
+Integrations: **207** · Operations: **975** · Polling-trigger integrations: **72**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -128,12 +128,11 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Pardot (`pardot`) | marketing | api_key, bearer_token | 2 (2/0) | — | — | yes |  |
 | Postmark (`postmark`) | marketing | api_key | 5 (5/0) | new_bounce | — | yes |  |
 | SendGrid (`sendgrid`) | marketing | api_key | 2 (2/0) | — | — | yes |  |
+| WordPress (`wordpress`) | marketing | basic_auth | 8 (8/0) | — | — | yes |  |
 | Attentive (`attentive`) | messaging | api_key, bearer_token | 3 (3/0) | new_subscriber | — | yes |  |
-| Bluesky (`bluesky`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Discord (`discord`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
 | Facebook Messenger (`facebook_messenger`) | messaging | oauth2, bearer_token, api_key | 3 (3/0) | new_message | — | yes |  |
 | Mailchimp Transactional (Mandrill) (`mandrill`) | messaging | api_key | 3 (3/0) | — | — | yes |  |
-| Mastodon (`mastodon`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | OneSignal (`onesignal`) | messaging | api_key | 6 (6/0) | — | — | yes |  |
 | Podium (`podium`) | messaging | bearer_token | 10 (10/0) | new_message | — | yes |  |
 | Reddit Extra (`reddit_extra`) | messaging | api_key, bearer_token | 3 (3/0) | — | — | NO |  |
@@ -182,14 +181,16 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | When I Work (`when_i_work`) | productivity | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Workable (`workable`) | productivity | bearer_token | 5 (5/0) | — | — | yes |  |
 | Workday (`workday`) | productivity | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
+| Bluesky (`bluesky`) | social | api_key, bearer_token | 4 (4/0) | new_mention | — | yes |  |
 | Facebook Pages (`facebook_pages`) | social | oauth2, bearer_token, api_key | 27 (27/0) | new_item | — | yes |  |
 | Instagram (`instagram`) | social | oauth2, bearer_token, api_key | 25 (25/0) | new_comment | — | yes |  |
 | LinkedIn (`linkedin`) | social | bearer_token | 3 (3/0) | — | — | yes |  |
+| Mastodon (`mastodon`) | social | bearer_token | 4 (4/0) | new_mention | — | yes |  |
 | Pinterest (`pinterest`) | social | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Reddit (`reddit`) | social | basic_auth | 3 (3/0) | — | — | yes |  |
 | Threads (`threads`) | social | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | TikTok (`tiktok`) | social | bearer_token | 5 (5/0) | — | — | yes |  |
-| X (Twitter) (`x`) | social | bearer_token | 4 (4/0) | — | — | yes |  |
+| X (Twitter) (`x`) | social | bearer_token | 5 (5/0) | new_mention | — | yes |  |
 | YouTube (`youtube`) | social | bearer_token | 4 (4/0) | — | — | yes |  |
 | Box (`box`) | storage | oauth2 | 6 (6/0) | new_file | — | yes |  |
 | Box Extra (`box_extra`) | storage | api_key, bearer_token | 3 (3/0) | — | — | NO |  |

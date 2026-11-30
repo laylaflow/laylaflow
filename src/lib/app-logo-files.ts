@@ -150,6 +150,7 @@ export const APP_LOGO_FILES: readonly string[] = [
   'when-i-work',
   'wise',
   'woocommerce',
+  'wordpress',
   'workable',
   'wufoo',
   'x',

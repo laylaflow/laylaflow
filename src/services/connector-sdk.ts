@@ -714,6 +714,27 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [],
   },
   {
+    key: 'wordpress',
+    name: 'WordPress',
+    description: 'Publish and update posts, read comments and reply to them on your own WordPress site. Connect with a username and an Application Password.',
+    category: 'marketing',
+    logoUrl: '/integrations/wordpress.svg',
+    isPremium: false,
+    authTypes: ['basic_auth'],
+    operations: [
+      { key: 'get_user', name: 'Get Current User', description: 'Get the WordPress user the credentials belong to', inputs: [], outputs: { user: 'object' } },
+      { key: 'list_posts', name: 'List Posts', description: 'List posts, newest first', inputs: [{ name: 'per_page', type: 'number', label: 'Per page (max 100)' }, { name: 'status', type: 'string', label: 'Status (draft, publish, pending, private, future)' }, { name: 'search', type: 'string', label: 'Search text' }], outputs: { posts: 'array' } },
+      { key: 'get_post', name: 'Get Post', description: 'Get one post by ID', inputs: [{ name: 'post_id', type: 'string', label: 'Post ID', required: true }], outputs: { post: 'object' } },
+      { key: 'create_post', name: 'Create Post', description: 'Create a post. Saved as a draft unless Status is publish. Writes data — put a Human Approval step before publishing.', inputs: [{ name: 'title', type: 'string', label: 'Title', required: true }, { name: 'content', type: 'string', label: 'Content (HTML)' }, { name: 'excerpt', type: 'string', label: 'Excerpt' }, { name: 'status', type: 'string', label: 'Status (default draft)' }, { name: 'categories', type: 'string', label: 'Category IDs, comma separated' }], outputs: { post: 'object' } },
+      { key: 'update_post', name: 'Update Post', description: 'Change a post. Writes data — put a Human Approval step before this.', inputs: [{ name: 'post_id', type: 'string', label: 'Post ID', required: true }, { name: 'title', type: 'string', label: 'Title' }, { name: 'content', type: 'string', label: 'Content (HTML)' }, { name: 'excerpt', type: 'string', label: 'Excerpt' }, { name: 'status', type: 'string', label: 'Status' }, { name: 'categories', type: 'string', label: 'Category IDs, comma separated' }], outputs: { post: 'object' } },
+      { key: 'list_comments', name: 'List Comments', description: 'List comments, newest first', inputs: [{ name: 'post_id', type: 'string', label: 'Only on this post ID' }, { name: 'per_page', type: 'number', label: 'Per page (max 100)' }], outputs: { comments: 'array' } },
+      { key: 'reply_to_comment', name: 'Reply to Comment', description: 'Reply to a comment as the connected user. Writes data — put a Human Approval step before this.', inputs: [{ name: 'post_id', type: 'string', label: 'Post ID', required: true }, { name: 'comment_id', type: 'string', label: 'Comment ID to reply to', required: true }, { name: 'content', type: 'string', label: 'Reply text', required: true }], outputs: { comment: 'object' } },
+      { key: 'list_categories', name: 'List Categories', description: 'List post categories', inputs: [{ name: 'per_page', type: 'number', label: 'Per page (max 100)' }], outputs: { categories: 'array' } },
+    ],
+    triggers: [],
+    inputFields: [{ name: 'baseUrl', type: 'string', label: 'WordPress site URL', required: true, placeholder: 'https://example.com' }],
+  },
+  {
     key: 'mastodon',
     name: 'Mastodon',
     description: 'Federated social networking: monitor mentions, publish statuses and reply to conversations on the connected Mastodon instance.',
@@ -2459,7 +2480,7 @@ function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationMani
 // editor preserves each connector's native input contract until a richer,
 // typed form is added for that provider.
 const NO_AUTH_CONNECTORS = new Set(['webhook_sender', 'http_poller'])
-const BASIC_AUTH_CONNECTORS = new Set(['jenkins', 'chargebee', 'shipstation', 'woocommerce_extra'])
+const BASIC_AUTH_CONNECTORS = new Set(['jenkins', 'chargebee', 'shipstation', 'woocommerce_extra', 'wordpress'])
 const API_KEY_ONLY_CONNECTORS = new Set([
   'etsy', 'insightly', 'circle_ci', 'recurly', 'chargify', 'ontraport',
   'datadog', 'new_relic', 'pagerduty', 'statuspage', 'moosend', 'mandrill',
@@ -2478,7 +2499,7 @@ const CONNECTOR_CATEGORIES: Record<string, IntegrationCategory> = {
   chargebee: 'accounting', recurly: 'accounting', chargify: 'accounting',
   gohighlevel: 'crm', keap: 'crm', ontraport: 'crm', datadog: 'analytics',
   new_relic: 'analytics', pagerduty: 'developer', statuspage: 'developer',
-  twitch: 'messaging', mastodon: 'social', bluesky: 'social', google_docs: 'productivity',
+  twitch: 'messaging', wordpress: 'marketing', mastodon: 'social', bluesky: 'social', google_docs: 'productivity',
   google_slides: 'productivity', google_meet: 'communication', squarespace: 'ecommerce',
   workday: 'productivity', nocodb: 'database', baserow: 'database',
   moosend: 'marketing', mandrill: 'messaging', shipstation: 'ecommerce',
@@ -2507,6 +2528,7 @@ const CONNECTOR_CREDENTIAL_FIELDS: Record<string, InputField[]> = {
   chargebee: [{ name: 'baseUrl', type: 'string', label: 'Chargebee site base URL', required: true }],
   chargify: [{ name: 'baseUrl', type: 'string', label: 'Chargify site base URL', required: true }],
   mastodon: [{ name: 'baseUrl', type: 'string', label: 'Mastodon instance URL', required: true }],
+  wordpress: [{ name: 'baseUrl', type: 'string', label: 'WordPress site URL', required: true }],
   workday: [{ name: 'baseUrl', type: 'string', label: 'Workday tenant API base URL', required: true }],
   nocodb: [{ name: 'baseUrl', type: 'string', label: 'NocoDB instance URL', required: true }],
   baserow: [{ name: 'baseUrl', type: 'string', label: 'Baserow instance URL', required: true }],
