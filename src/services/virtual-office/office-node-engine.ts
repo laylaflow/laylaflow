@@ -21,7 +21,7 @@ import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
 import { runDeskAgentOnModel } from './desk-agent-runner'
-import { consultKnowledge } from './desk-knowledge'
+import { consultKnowledge, recallSharedMemory } from './desk-knowledge'
 import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
 import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
 import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
@@ -792,6 +792,11 @@ async function executeNode(
         output: out,
       }))
     const lookup = await consultKnowledge({ orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, desk: { id: desk.id, deskCode: desk.deskCode }, query: `${ctx.subject}\n${typeof ctx.trigger.message === 'string' ? ctx.trigger.message : ''}`.trim(), stations: stationsForDesk(seated.allowedTools, desk.roleSlot) })
+    if (config.useSharedMemory) {
+      const memory = await recallSharedMemory(orgId, ctx.subject)
+      lookup.notes.push(...memory.notes)
+      lookup.toolCalls.push(...memory.toolCalls)
+    }
     const result = await runDeskAgentOnModel({
       orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model,
       roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',

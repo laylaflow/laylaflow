@@ -11,6 +11,7 @@ import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, rese
 import { gateAiModel } from '@/services/ai-model-gate'
 import { KNOWLEDGE_STATIONS, type KnowledgeStationKey } from './desk-agent-model'
 import { pulseKnowledgeStation } from './office-runs'
+import { recallForWorkflowStep } from '@/services/workflow-memory'
 
 export interface KnowledgeLookup {
   notes: Array<{ station: string; text: string }>
@@ -78,5 +79,26 @@ export async function consultKnowledge(input: {
     out.notes.push({ station: station.name, text: String(result.output.answer ?? '') })
     out.toolCalls.push({ tool, summary: `Searched ${station.name}: ${sources.length} passage${sources.length === 1 ? '' : 's'} found.`, status: 'ok' })
   }
+  return out
+}
+
+/**
+ * Shared memory: the organization's approved notes (read-only, never private ones), the same governed
+ * store canvas Memory uses. Off unless the organization turned agent memory on; the trace says so.
+ */
+export async function recallSharedMemory(orgId: string, query: string): Promise<KnowledgeLookup> {
+  const out: KnowledgeLookup = { notes: [], toolCalls: [] }
+  if (!query.trim()) return out
+  const recall = await recallForWorkflowStep({ orgId, query: query.slice(0, 4000), settings: { scopes: 'org', limit: 5 } })
+  if (!recall.ok) {
+    out.toolCalls.push({ tool: 'memory.recall', summary: `Skipped: ${recall.message}`.slice(0, 300), status: 'error' })
+    return out
+  }
+  if (recall.entries.length === 0) {
+    out.toolCalls.push({ tool: 'memory.recall', summary: 'Checked shared memory: nothing relevant.', status: 'ok' })
+    return out
+  }
+  out.notes.push({ station: 'Shared organization memory', text: JSON.stringify(recall.context.retrieved_memory) })
+  out.toolCalls.push({ tool: 'memory.recall', summary: `Recalled ${recall.entries.length} shared note${recall.entries.length === 1 ? '' : 's'}.`, status: 'ok' })
   return out
 }

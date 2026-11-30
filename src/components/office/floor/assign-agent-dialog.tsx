@@ -101,6 +101,47 @@ const GENERIC_PRESET: QuickHirePreset = {
       'and structured, and never send anything external without approval.',
 }
 
+/** Extra roles for any desk, picked in the hire form. They only fill in the name, role and instructions. */
+export const EXTRA_ROLE_PRESETS: ReadonlyArray<QuickHirePreset> = [
+  {
+    name: 'Nia',
+    headline: 'Social Media Responder',
+    roleTitle: 'Social Media Responder',
+    model: 'glm-4.6',
+    systemPrompt:
+      'You are Nia, the social media responder. For each comment or message, write a short, warm reply in the brand voice, ' +
+      'using only facts from the company knowledge you are given. Skip spam and abuse, and say so. Never promise prices or ' +
+      'dates you were not given. Draft only: a person approves anything that gets posted.',
+  },
+  {
+    name: 'Leo',
+    headline: 'Lead Qualifier',
+    roleTitle: 'Lead Qualifier',
+    model: 'glm-4.6',
+    systemPrompt:
+      'You are Leo, the lead qualifier. Read the incoming lead and score fit (high, medium, low) with one sentence of reasons, ' +
+      'list what is missing (budget, timeline, contact), and suggest the next step. Never invent details about the lead.',
+  },
+  {
+    name: 'Sol',
+    headline: 'Support Replier',
+    roleTitle: 'Support Replier',
+    model: 'glm-4.5-air',
+    systemPrompt:
+      'You are Sol, the support replier. Answer the customer from the SOP and product knowledge you are given, in plain steps. ' +
+      'If the answer is not in that knowledge, say what you could not find and hand the case to a human. Draft only.',
+  },
+  {
+    name: 'Ada',
+    headline: 'Summary Writer',
+    roleTitle: 'Summary Writer',
+    model: 'glm-4-flash',
+    systemPrompt:
+      'You are Ada, the summary writer. Turn the earlier desks\u0027 notes into a short, structured summary: what happened, ' +
+      'what was decided, and what needs a human. Do not add facts that are not in the notes.',
+  },
+]
+
 const ROLE_SUGGESTIONS = [
   'Front Desk Triage',
   'Lead & Ops Researcher',
@@ -252,6 +293,28 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
           </div>
         ) : (
           <div className="space-y-3">
+            <div className="grid gap-1">
+              <Label>Start from a role</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {EXTRA_ROLE_PRESETS.map(preset => (
+                  <Button
+                    key={preset.name}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => {
+                      setHireName(preset.name)
+                      setHireRole(preset.roleTitle)
+                      setHireModel(preset.model)
+                      setHirePrompt(preset.systemPrompt)
+                    }}
+                  >
+                    {preset.headline}
+                  </Button>
+                ))}
+              </div>
+            </div>
             <div className="grid gap-1">
               <Label htmlFor="hire-name">Name</Label>
               <Input id="hire-name" value={hireName} onChange={e => setHireName(e.target.value)} placeholder="e.g. Ada the Intake Specialist" autoFocus />
