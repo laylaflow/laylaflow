@@ -138,7 +138,8 @@ export function insertableGroups(
       title: 'Incoming trigger data',
       items: [
         { label: 'All incoming data', ref: ref('trigger'), hint: 'The full payload that started this workflow.' },
-        { label: 'Normalized social events (Meta)', ref: ref('trigger.socialEvents'), hint: 'WhatsApp, Messenger, Instagram and Facebook webhook events. Use "Run once per item" to process each event.' },
+        { label: 'Current social event', ref: ref('trigger.socialEvent'), hint: 'The single normalized mention/message/comment from a polling social trigger.' },
+        { label: 'Normalized social events', ref: ref('trigger.socialEvents'), hint: 'Meta webhooks provide a batch; X and Mastodon polling provide one item. Use a Sub Workflow step with Run once per item when each event needs its own AI, approval and reply path.' },
       ],
     })
   }
