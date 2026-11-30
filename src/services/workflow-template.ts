@@ -13,7 +13,7 @@ export function splitTemplatePath(path: string): string[] | null {
   const text = path.trim()
   if (!text.includes('[')) return text.split('.').filter(Boolean)
   const parts: string[] = []
-  const token = /\s*(?:\.?([^.\[\]"'\s]+)|\[\s*(["'])((?:(?!\2).)*)\2\s*\])/y
+  const token = /\s*(?:\.?([^.\[\]"'\s]+)|\[\s*(?:(["'])((?:(?!\2).)*)\2|(\d+))\s*\])/y
   let at = 0
   while (at < text.length) {
     token.lastIndex = at
