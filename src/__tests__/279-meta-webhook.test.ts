@@ -59,6 +59,24 @@ describe('Meta (WhatsApp/Instagram/Messenger) webhooks', () => {
     expect(normalizeMetaSocialEvents(commentsOnly).map(event => event.sourceEventType)).toEqual(['comments', 'feed'])
   })
 
+  it('does not deduplicate a WhatsApp delivery status as the original inbound message', () => {
+    const message = {
+      object: 'whatsapp_business_account',
+      entry: [{ changes: [{ field: 'messages', value: { messages: [{ id: 'wamid-shared' }] } }] }],
+    }
+    const status = {
+      object: 'whatsapp_business_account',
+      entry: [{ changes: [{ field: 'messages', value: { statuses: [{ id: 'wamid-shared', status: 'delivered' }] } }] }],
+    }
+    const combined = {
+      object: 'whatsapp_business_account',
+      entry: [{ changes: [{ field: 'messages', value: { messages: [{ id: 'wamid-shared' }], statuses: [{ id: 'wamid-shared', status: 'delivered' }] } }] }],
+    }
+    expect(resolveMetaDeliveryKey(message)).toBe('meta:wamid-shared')
+    expect(resolveMetaDeliveryKey(status)).toBe('meta:status:wamid-shared')
+    expect(resolveMetaDeliveryKey(combined)).toMatch(/^meta:batch:/)
+  })
+
   it('uses a stable composite identity for Meta batches instead of only the first event ID', () => {
     const first = {
       object: 'whatsapp_business_account',
