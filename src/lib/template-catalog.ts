@@ -2945,55 +2945,76 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "teams-incident-broadcast",
     "name": "Teams incident broadcast",
-    "description": "Webhook (Sentry, custom monitor) → AI writes a one-paragraph summary and impact list → you approve → posts the message to a Microsoft Teams channel via the Graph API. Set the team_id and channel_id on the Teams step before running.",
+    "description": "Incident webhook → normalizes the event → reads your escalation policy and incident history → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved broadcast posts to Microsoft Teams, the on-call engineer gets an email, and the incident lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed Teams call alerts your ops channel.",
     "category": "DevOps",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "human_approval",
-      "integration_action"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "App connection"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "discord-new-member-welcome",
     "name": "Discord new member welcome",
-    "description": "Manual trigger (run on join) → looks up the new member by ID → AI writes a personalized welcome message → you approve → posts it to a Discord channel via the bot.",
+    "description": "New member joins → the join event is normalized → reads your welcome rules and welcome history → looks up the member public profile → AI tiers the newcomer (high/medium/low engagement) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved welcome posts to Discord, the community manager gets an email and the welcome lands in your log → a follow-up AI checks whether the member engaged and, if they went silent, a WhatsApp nudge to the manager goes out after approval → a failed Discord call alerts your ops channel.",
     "category": "Community",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "manual_trigger",
-      "ai_agent",
-      "human_approval",
-      "integration_action"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "App connection"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "telegram-customer-reply",
     "name": "Telegram customer reply assistant",
-    "description": "Webhook (your bot forwards incoming Telegram messages) → AI drafts a polite reply → you approve → sends the reply to the same chat through the Telegram Bot API.",
+    "description": "Telegram webhook → normalizes the conversation → reads your support policy and conversation history → looks up the customer in your CRM → AI triages the message (high/medium/low priority) → the router sends each tier down its own lane: high gets a solution-verification pass before approval, medium and low go straight to approval → the approved reply goes to the same chat, the support lead gets an email transcript and the exchange lands in your log → a follow-up AI checks whether the customer responded and, if they went quiet, a WhatsApp nudge goes out after approval → a failed Telegram call alerts your ops channel.",
     "category": "Customer Support",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "human_approval",
-      "integration_action"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "App connection"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -3019,20 +3040,26 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "paypal-refund-on-approval",
     "name": "PayPal refund on approval",
-    "description": "Webhook (your support tool escalates a refund request) → looks up the PayPal capture → you approve the refund amount → issues the refund through PayPal and logs it in your Sheet.",
+    "description": "Refund webhook → normalizes the request → reads your refund policy and refund history → looks up the customer in your CRM → AI triages the refund risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a fraud-verification pass before approval, medium and low go straight to approval → the approved refund is issued through PayPal, the customer gets an email receipt and the refund lands in your log → a follow-up AI checks whether the customer confirmed and, if they did not, a WhatsApp nudge goes out after approval → a failed PayPal call alerts your ops channel.",
     "category": "Ecommerce",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -3080,58 +3107,76 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "razorpay-capture-on-approval",
     "name": "Razorpay capture on approval",
-    "description": "Webhook (Razorpay authorization webhook) → you approve the final amount → captures the payment in Razorpay and logs the result in your Sheet.",
+    "description": "Razorpay authorization webhook → normalizes the payment → reads your capture policy and capture history → looks up the order in your CRM → AI triages the capture risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved capture is executed in Razorpay, the customer gets an email confirmation and the capture lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed capture call alerts your ops channel.",
     "category": "Ecommerce",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "square-order-on-webhook",
     "name": "Square order on webhook",
-    "description": "Webhook (your storefront order event — sends location_id and items array) → you approve → creates an order in Square for the same items and logs the order ID in your Sheet.",
+    "description": "Storefront order webhook → normalizes the event → reads your order policy and Square order history → looks up the order context in your CRM → AI triages the create risk (high/medium/low) → the router sends each tier down its own lane: high gets an item-verification pass before approval, medium and low go straight to approval → the approved order is created in Square, the customer gets an email confirmation and the order lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed Square call alerts your ops channel.",
     "category": "Ecommerce",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "woocommerce-order-status-update",
     "name": "WooCommerce order status update",
-    "description": "Webhook (your fulfillment tool marks an order shipped) → you approve → updates the WooCommerce order status to \"completed\" and logs the change.",
+    "description": "Fulfillment webhook → normalizes the event → reads your fulfillment policy and Woo order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-match verification before approval, medium and low go straight to approval → the approved update lands on the WooCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel.",
     "category": "Ecommerce",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -3200,20 +3245,26 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "sentry-resolve-on-deploy",
     "name": "Sentry resolve issue on deploy",
-    "description": "Webhook (your deploy webhook) → AI matches the deployed commit to recent Sentry issues → you approve → marks the matched issues as resolved in Sentry.",
+    "description": "Deploy webhook → normalizes the release event → reads your release policy and resolve history → checks the latest release metadata → AI triages the match confidence (high/medium/low) → the router sends each tier down its own lane: high gets a commit-to-issue verification before approval, medium and low go straight to approval → the approved issues are marked resolved in Sentry, the on-call engineer gets an email and the resolution lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed resolve call alerts your ops channel.",
     "category": "DevOps",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -3386,39 +3437,51 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "mixpanel-track-on-event",
     "name": "Mixpanel track on product event",
-    "description": "Webhook (your product event) → you approve → tracks the event in Mixpanel with the supplied properties, so you can measure it without instrumenting the client.",
+    "description": "Product event webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Mixpanel, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.",
     "category": "Analytics",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "box-share-on-approval",
     "name": "Box share file on approval",
-    "description": "Webhook (your request tool) → you approve → shares the requested Box file by creating an open shared link and logs the link in your Sheet.",
+    "description": "Share-request webhook → normalizes the request → reads your sharing policy and share history → looks up the request context in your CRM → AI triages the over-sharing risk (high/medium/low) → the router sends each tier down its own lane: high gets a sensitivity check before approval, medium and low go straight to approval → the approved file gets an open shared link in Box, the requester gets an email with the link and the share lands in your log → a follow-up AI checks whether the requester used the link and, if not, a WhatsApp nudge goes out after approval → a failed share call alerts your IT channel.",
     "category": "Productivity",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -3445,20 +3508,26 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "docusign-send-contract-on-approval",
     "name": "DocuSign send contract on approval",
-    "description": "Webhook (your CRM fires when a deal closes with `signer_email`, `signer_name`, `document_id`, `document_name`, `document_extension`) → you approve → creates and sends a DocuSign envelope for the signer. The webhook must carry document details (documentId, name, fileExtension) — DocuSign needs those to attach the file.",
+    "description": "Deal-closed webhook → normalizes the contract request → reads your contract policy and sent-contract history → looks up the deal in your CRM → AI triages the send risk (high/medium/low) → the router sends each tier down its own lane: high gets an envelope-detail verification before approval, medium and low go straight to approval → the approved envelope is sent through DocuSign, the sales lead gets an email and the send lands in your log → a follow-up AI checks whether the signer started and, if not, a WhatsApp nudge goes out after approval → a failed send call alerts your sales channel.",
     "category": "Sales",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -3570,58 +3639,76 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "vercel-rollback-on-failure",
     "name": "Vercel rollback on deployment failure",
-    "description": "Webhook (your monitoring tool fires when the latest production deployment is erroring with `project_id`, `deployment_id`, `team_id`, `error_rate`) → you approve → cancels the deployment and logs the rollback.",
+    "description": "Deployment-failure webhook → normalizes the incident → reads your deploy policy and rollback history → checks the deployment metadata → AI triages the rollback risk (high/medium/low) → the router sends each tier down its own lane: high gets a blast-radius verification before approval, medium and low go straight to approval → the approved deployment is cancelled in Vercel, the on-call engineer gets an email and the rollback lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed cancel call alerts your ops channel.",
     "category": "DevOps",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "wise-transfer-on-approval",
     "name": "Wise transfer on approval",
-    "description": "Webhook (your payout tool requests a Wise transfer with `transfer_id`, `profile_id`) → you approve → cancels the transfer if it was misrouted (Wise transfers cannot be created via the API; this template demonstrates the cancel operation).",
+    "description": "Payout-request webhook → normalizes the request → reads your payout policy and cancellation history → looks up the payout in your CRM → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a misroute-evidence verification before approval, medium and low go straight to approval → the approved transfer is cancelled in Wise, the finance lead gets an email and the cancellation lands in your log → a follow-up AI checks whether the bank confirmed and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your finance channel. (Wise transfers cannot be created via the API; this template demonstrates the cancel operation.)",
     "category": "Finance",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "amplitude-track-on-purchase",
     "name": "Amplitude track on purchase",
-    "description": "Webhook (your checkout fires on purchase with `user_id`, `event_type`, `event_properties`) → you approve → tracks the event in Amplitude and logs it.",
+    "description": "Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Amplitude, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.",
     "category": "Analytics",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -3648,210 +3735,276 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "segment-track-on-purchase",
     "name": "Segment track on purchase",
-    "description": "Webhook (your checkout fires on purchase with `user_id`, `event_name`, `properties`) → you approve → tracks the event in Segment.",
+    "description": "Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Segment, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event hit the warehouse and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.",
     "category": "Analytics",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "cloudinary-upload-on-form",
     "name": "Cloudinary upload on form submission",
-    "description": "Webhook (your form sends `file_url` and optional `public_id`) → you approve → uploads the image to Cloudinary.",
+    "description": "Form webhook → normalizes the asset request → reads your asset policy and upload history → looks up the asset id in your records → AI triages the upload risk (high/medium/low) → the router sends each tier down its own lane: high gets a rights-and-duplicate verification before approval, medium and low go straight to approval → the approved image is uploaded to Cloudinary, the marketer gets an email and the upload lands in your log → a follow-up AI checks whether the asset went live and, if not, a WhatsApp nudge goes out after approval → a failed upload call alerts your marketing channel.",
     "category": "Marketing",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "bigcommerce-fulfill-order",
     "name": "BigCommerce fulfill order on webhook",
-    "description": "Webhook (your fulfillment tool sends `order_id` and `status`) → you approve → updates the BigCommerce order status.",
+    "description": "Fulfillment webhook → normalizes the event → reads your fulfillment policy and order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-transition verification before approval, medium and low go straight to approval → the approved status lands on the BigCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel.",
     "category": "Ecommerce",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "mailerlite-welcome-on-signup",
     "name": "MailerLite welcome on signup",
-    "description": "Webhook (your form sends a new signup with `email`, `name`, `group_id`) → you approve → adds the subscriber to a MailerLite group.",
+    "description": "Signup webhook → normalizes the signup → reads your list policy and signup history → looks up the subscriber in your records → AI triages the subscribe risk (high/medium/low) → the router sends each tier down its own lane: high gets a consent-and-duplicate verification before approval, medium and low go straight to approval → the approved subscriber joins the MailerLite group, the list owner gets an email and the signup lands in your log → a follow-up AI checks whether the welcome email was opened and, if not, a WhatsApp nudge goes out after approval → a failed subscribe call alerts your marketing channel.",
     "category": "Marketing",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "close-crm-lead-on-form",
     "name": "Close CRM lead on form submission",
-    "description": "Webhook (your Typeform or webform sends `company_name`, `contact_email`, `contact_name`) → you approve → creates a lead in Close CRM with a contact.",
+    "description": "Form webhook → normalizes the lead → reads your lead policy and lead history → checks for an existing lead in Close CRM → AI triages the duplicate risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate verification before approval, medium and low go straight to approval → the approved lead is created in Close CRM, the sales lead gets an email and the lead lands in your log → a follow-up AI checks whether the lead was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your sales channel.",
     "category": "Sales",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "workable-candidate-from-referral",
     "name": "Workable candidate from referral",
-    "description": "Webhook (your referral form sends `job_shortcode`, `name`, `email`, `resume_url`) → you approve → creates a candidate in Workable.",
+    "description": "Referral webhook → normalizes the referral → reads your referral policy and referral history → checks for an existing application → AI triages the referral risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-eligibility verification before approval, medium and low go straight to approval → the approved candidate is created in Workable, the recruiter gets an email and the referral lands in your log → a follow-up AI checks whether the candidate was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your HR channel.",
     "category": "HR",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "deel-payment-on-approval",
     "name": "Deel payment on approval",
-    "description": "Webhook (your payroll tool sends `contract_id`, `amount`, `currency`) → you approve → creates a Deel payment.",
+    "description": "Payroll webhook → normalizes the payout request → reads your payroll policy and payment history → looks up the contract in your records → AI triages the payment risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-mismatch verification before approval, medium and low go straight to approval → the approved payment is created in Deel, the payroll lead gets an email and the payment lands in your log → a follow-up AI checks whether the payout settled and, if not, a WhatsApp nudge goes out after approval → a failed payment call alerts your finance channel.",
     "category": "Finance",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "stripe-billing-cancel-on-churn",
     "name": "Stripe Billing cancel on churn signal",
-    "description": "Webhook (your analytics tool fires a churn signal with `subscription_id`) → you approve → cancels the Stripe subscription.",
+    "description": "Churn-signal webhook → normalizes the signal → reads your retention policy and cancellation history → looks up the subscription in your records → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a winback-and-identity verification before approval, medium and low go straight to approval → the approved subscription is cancelled in Stripe, the customer gets a confirmation email and the cancellation lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your billing channel.",
     "category": "Ecommerce",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "supabase-insert-on-webhook",
     "name": "Supabase insert row on webhook",
-    "description": "Webhook (your external tool sends `table` and `row` data) → you approve → inserts the row into a Supabase table.",
+    "description": "External webhook → normalizes the payload → reads your data policy and insert history → looks up the table schema in your records → AI triages the insert risk (high/medium/low) → the router sends each tier down its own lane: high gets a schema-and-duplicate verification before approval, medium and low go straight to approval → the approved row is inserted into Supabase, the data steward gets an email and the insert lands in your log → a follow-up AI checks whether the row is queryable and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your data channel.",
     "category": "Database",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "smartsheet-add-row-on-form",
     "name": "Smartsheet add row on form submission",
-    "description": "Webhook (your form sends `sheet_id` and `cells` array with columnId/value pairs) → you approve → adds the row to Smartsheet.",
+    "description": "Form webhook → normalizes the row request → reads your sheet policy and row history → looks up the sheet in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a column-match verification before approval, medium and low go straight to approval → the approved row is added to Smartsheet, the sheet owner gets an email and the row lands in your log → a follow-up AI checks whether the row was actioned and, if not, a WhatsApp nudge goes out after approval → a failed add call alerts your IT channel.",
     "category": "Productivity",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "coda-add-row-on-task",
     "name": "Coda add row on task creation",
-    "description": "Webhook (your task tool sends `doc_id`, `table_id`, and `row` data) → you approve → inserts the row into a Coda table.",
+    "description": "Task webhook → normalizes the task → reads your doc policy and row history → looks up the doc in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a table-match verification before approval, medium and low go straight to approval → the approved row is inserted into the Coda table, the doc owner gets an email and the row lands in your log → a follow-up AI checks whether the task was picked up and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your IT channel.",
     "category": "Productivity",
-    "nodeCount": 4,
-    "edgeCount": 3,
+    "nodeCount": 26,
+    "edgeCount": 30,
     "nodeTypes": [
       "webhook_trigger",
-      "human_approval",
-      "integration_action",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "App connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection",
+      "Twilio (WhatsApp) connection",
+      "App connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
