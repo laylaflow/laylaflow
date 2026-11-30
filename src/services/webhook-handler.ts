@@ -8,7 +8,7 @@ import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
 import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyMetaWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyTwilioWebhookSignatureWithBody, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
-import { resolveWebhookEventType, resolveMetaDeliveryKey } from './webhook-event-type'
+import { resolveWebhookEventType, resolveMetaDeliveryKey, resolveMetaEventTypes, filterMetaWebhookPayload } from './webhook-event-type'
 import { encodeSensitiveField } from './data-encryption'
 import { captureWebhookSnapshot } from './webhook-capture'
 import { normalizeMetaSocialEvents } from './social-event-normalizer'
@@ -344,21 +344,30 @@ export async function handleIncomingWebhook(
       }
     }
     const eventType = resolveWebhookEventType(signatureType, parsedBody, headers)
+    const actualEventTypes = signatureType === 'meta'
+      ? resolveMetaEventTypes(parsedBody)
+      : eventType ? [eventType] : []
     // GitHub's X-GitHub-Event and Shopify's X-Shopify-Topic are transport
     // headers, not part of the provider's body HMAC. Never use either as a
     // local authorization/filter boundary. Klaviyo's topic allowlist is
-    // applied against signed per-event topics above.
+    // applied against signed per-event topics above. Meta batches can contain
+    // multiple entry/change types, so accept a delivery when any configured
+    // type is present and remove the other types before workflow execution.
     const locallyAuthenticatedEventType = signatureType !== 'github' && signatureType !== 'shopify' && signatureType !== 'klaviyo'
-    if (filtersEvents && locallyAuthenticatedEventType && (!eventType || !eventTypes.includes(eventType))) {
+    const eventMatches = signatureType === 'meta'
+      ? actualEventTypes.some(type => eventTypes.includes(type))
+      : Boolean(eventType && eventTypes.includes(eventType))
+    if (filtersEvents && locallyAuthenticatedEventType && !eventMatches) {
       return { success: true, message: 'Provider event ignored by configured event filter', statusCode: 202 }
     }
 
-    // Preserve the provider payload for existing workflows, and add a normalized
-    // event list for Meta social automation. Meta can batch several messages,
-    // comments or statuses into one delivery; workflows should not have to
-    // understand each platform's nested envelope to iterate over those events.
-    const enrichedBody = signatureType === 'meta' && payloadRecord
-      ? { ...payloadRecord, socialEvents: normalizeMetaSocialEvents(parsedBody) }
+    // Preserve the signed Meta envelope, but apply the configured allowlist to
+    // its batched entries and expose a normalized, secret-free event array.
+    const metaFilteredBody = signatureType === 'meta'
+      ? filterMetaWebhookPayload(parsedBody, eventTypes)
+      : parsedBody
+    const enrichedBody = signatureType === 'meta' && payloadRecord && metaFilteredBody && typeof metaFilteredBody === 'object' && !Array.isArray(metaFilteredBody)
+      ? { ...(metaFilteredBody as Record<string, unknown>), socialEvents: normalizeMetaSocialEvents(metaFilteredBody) }
       : parsedBody
 
     // C6: Validate webhook payload before enqueueing
