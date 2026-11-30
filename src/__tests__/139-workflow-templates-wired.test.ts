@@ -16,7 +16,7 @@ import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { templateSetup } from '@/lib/template-insert'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
-type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
+type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown>; /** Rows a Find rows step returns, by step id. Without it a Find always finds one row. */ finds?: Record<string, { found: boolean }> }
 const SCENARIOS: Record<string, Scenario[]> = {
   'faq-auto-answer': [{ ai: { ai: '{"answer": "Yes, we ship to Canada in 5 to 7 days.", "confident": true}' } }, { ai: { ai: '{"answer": "", "confident": false}' } }],
   'customer-reply-approval': [
@@ -40,6 +40,11 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'instagram-comment-lead-capture': [{ ai: { ai: '{"lead": true, "interest": "Blue item price and ordering"}' } }, { ai: { ai: '{"lead": false, "interest": ""}' } }],
   'social-content-calendar': [{ ai: { ai: 'Our new range is here. Come and see it.' } }],
   'facebook-page-content-calendar': [{ ai: { ai: 'Our new collection has arrived. Explore it today.' } }],
+  'facebook-comment-auto-reply-from-knowledge': [
+    { finds: { seen: { found: false } }, ai: { ai: '{"post": true, "reply": "Thank you, Ana. We are glad it encouraged you."}' } },
+    { finds: { seen: { found: false } }, ai: { ai: '{"post": false, "reply": ""}' } },
+    { finds: { seen: { found: true } } },
+  ],
   'facebook-page-comment-faq-reply': [{ ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } }, { ai: { ai: '{"reply": "", "confident": false}' } }],
   'outgoing-invoice-approval': [{ ai: { ai: 'Acme Ltd is billed 1200 USD for the November support retainer. Nothing looks unusual.' } }],
   'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],
@@ -415,6 +420,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
     else if (node.type === 'spreadsheet') output = data.operation === 'read_rows'
       ? { rows: [['key', 'value'], ['a', '1']], headers: ['key', 'value'], records: [{ key: 'a', value: '1' }], count: 1, truncated: false, range: String(data.range) }
       : { updatedRange: String(data.range), updatedRows: 1 }
+    else if (node.type === 'data_store' && data.operation === 'find' && scenario.finds?.[id]) output = scenario.finds[id].found ? { found: true, first: { key: 'row_1', value: {} }, records: [{ key: 'row_1', value: {} }], count: 1 } : { found: false, first: null, records: [], count: 0 }
     else if (node.type === 'data_store' && data.operation === 'find') output = { found: true, first: { key: 'row_1', value: { Post: 'Draft text' } }, records: [{ key: 'row_1', value: { Post: 'Draft text' } }], count: 1 }
     else if (node.type === 'data_store' && data.operation === 'list') output = { records: [{ key: 'row_1', Question: 'Do you ship to Canada?', Answer: 'Yes' }], count: 1 }
     else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: [] }
