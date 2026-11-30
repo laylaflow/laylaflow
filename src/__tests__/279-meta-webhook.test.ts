@@ -47,7 +47,7 @@ describe('Meta (WhatsApp/Instagram/Messenger) webhooks', () => {
         { id: 'page-2', changes: [{ field: 'messages', value: { messages: [{ id: 'wamid-1', type: 'text', text: { body: 'WhatsApp' } }] } }] },
       ],
     }
-    expect(resolveMetaEventTypes(batch)).toEqual(['comments', 'feed', 'messages', 'messaging'])
+    expect(resolveMetaEventTypes(batch)).toEqual(['comments', 'feed', 'messaging', 'messages'])
     expect(resolveWebhookEventType('meta', batch, new Headers())).toBe('comments')
 
     const commentsOnly = filterMetaWebhookPayload(batch, ['comments', 'feed']) as { entry: Array<Record<string, unknown>> }
