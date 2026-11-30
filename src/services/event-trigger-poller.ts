@@ -35,6 +35,7 @@
 //   triggerData, and last_error is sanitized.
 
 import { isMetaOAuthKey } from '@/services/meta-oauth'
+import { attachSocialEventToTriggerData } from './social-event-normalizer'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isFeatureEnabled, FEATURE_FLAGS } from '@/lib/feature-flags'
@@ -364,13 +365,13 @@ async function processClaimedTrigger(
       return
     }
     const payload = truncateEventPayload(event.payload ?? {})
-    const triggerData = {
+    const triggerData = attachSocialEventToTriggerData({
       eventTriggerId: trigger.id,
       integration: trigger.integration,
       event: trigger.event,
       eventId: event.id,
       data: payload,
-    }
+    }, payload)
     let executionId: string
     try {
       executionId = await startExecutionFn({
