@@ -6,6 +6,7 @@ import { INTEGRATION_EVENTS } from '@/services/event-triggers/types'
 import { parseMastodonMentions, mastodonMentionsEventTriggerProvider } from '@/services/event-triggers/providers/mastodon'
 import { setPublicHostFetchForTest } from '@/services/connectors/http-client'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
+import mastodonConnector from '@/services/connectors/mastodon'
 import type { ConnectorContext } from '@/services/connectors/types'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -30,6 +31,7 @@ describe('Mastodon mentions event trigger', () => {
     const manifest = loadIntegrationManifest('mastodon')
     expect(manifest?.triggers.some(trigger => trigger.key === 'new_mention')).toBe(true)
     expect(manifest?.operations.some(operation => operation.key === 'create_status')).toBe(true)
+    expect(manifest?.operations.some(operation => operation.key === 'reply_to_status')).toBe(true)
   })
 
   it('normalizes mention notifications oldest first and strips HTML from the status content', () => {
@@ -106,6 +108,30 @@ describe('Mastodon mentions event trigger', () => {
     setPublicHostFetchForTest(async () => json({ error: 'insufficient_scope' }, 403))
     await expect(mastodonMentionsEventTriggerProvider.poll(ctx(), {}, null)).rejects.toThrow('read:notifications')
     await expect(mastodonMentionsEventTriggerProvider.poll(ctx('mastodon-token', 'http://mastodon.social'), {}, null)).rejects.toThrow('HTTPS origin')
+  })
+
+  it('replies to a Mastodon status using the correct API payload', async () => {
+    let requestedUrl = ''
+    let requestInit: RequestInit | undefined
+    setPublicHostFetchForTest(async (url, init) => {
+      requestedUrl = url
+      requestInit = init
+      return json({ id: 'reply-300', content: '<p>Thanks</p>' }, 201)
+    })
+    const result = await mastodonConnector.operations.reply_to_status.execute(ctx(), {
+      status_id: 'status-200',
+      text: 'Thanks for mentioning us',
+      visibility: 'unlisted',
+    })
+    expect(requestedUrl).toBe('https://mastodon.social/api/v1/statuses')
+    expect(requestInit?.method).toBe('POST')
+    expect(JSON.parse(String(requestInit?.body))).toEqual({
+      status: 'Thanks for mentioning us',
+      in_reply_to_id: 'status-200',
+      visibility: 'unlisted',
+    })
+    expect(new Headers(requestInit?.headers).get('authorization')).toBe('Bearer mastodon-token')
+    expect(result.error).toBeUndefined()
   })
 
   it('requires an access token', async () => {
