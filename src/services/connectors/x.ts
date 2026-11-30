@@ -54,7 +54,7 @@ const xConnector: ConnectorDefinition = {
         const token = String(auth.accessToken || auth.access_token || ctx.auth.apiKey || auth.token || '')
         if (!token) return { data: null, error: 'X (Twitter) access token is required' }
         const tweetId = String(input.tweet_id || input.in_reply_to_tweet_id || '').trim()
-        if (!/^\\d{1,19}$/.test(tweetId)) return { data: null, error: 'tweet_id must be a numeric X post ID' }
+        if (!/^\d{1,19}$/.test(tweetId)) return { data: null, error: 'tweet_id must be a numeric X post ID' }
         const text = String(input.text || '').trim()
         if (!text) return { data: null, error: 'text (the reply content) is required' }
 
