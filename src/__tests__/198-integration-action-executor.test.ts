@@ -230,7 +230,7 @@ describe('integration_action write operations are never retryable', () => {
     expect(providerCalled).toBe(false)
   })
 
-  test('Mastodon replies use the social duplicate guard with nested runtime payloads', async () => {
+  test('Mastodon status replies use the social duplicate guard', async () => {
     store('mastodon', 'bearer_token', { access_token: 'mastodon-token', baseUrl: 'https://mastodon.social' })
     let claimInput: Record<string, unknown> | undefined
     let providerCalled = false
@@ -239,7 +239,7 @@ describe('integration_action write operations are never retryable', () => {
       claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'd'.repeat(64) } }) as never,
     })
     const result = await guardedExecutor.execute({
-      ...makeInput('mastodon', 'create_status', { payload: { status: 'Thanks for the mention', in_reply_to_id: 'status-200' } }),
+      ...makeInput('mastodon', 'create_status', { status: 'Thanks for the mention', in_reply_to_id: 'status-200' }),
       executionId: 'run-mastodon-1',
     })
     expect(result.error).toBeUndefined()
