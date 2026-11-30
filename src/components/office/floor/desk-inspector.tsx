@@ -18,7 +18,8 @@ import { cn } from '@/lib/utils'
 import type { AIEmployee, OfficeDesk, OfficeDeskEvent, RunStepTrace } from '@/lib/office-types'
 import { AgentChatPanel } from './agent-chat-panel'
 import { AgentHistoryPanel } from './agent-history-panel'
-import { Check, Loader2, ShieldAlert, UserRound } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Check, Loader2, ShieldAlert, Trash2, UserRound } from 'lucide-react'
 
 export interface DeskInspectorDialogProps {
   desk: OfficeDesk | null
@@ -29,7 +30,14 @@ export interface DeskInspectorDialogProps {
   loadSteps: (deskCode: string) => Promise<RunStepTrace[]>
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Rename the desk's role title. Resolves with the server's reason when refused, null when done. */
+  onRename?: (deskId: string, roleTitle: string) => Promise<string | null>
+  /** Remove an added desk. Resolves with the reason when refused (seated, mid-run, still used by a step), null when done. */
+  onRemove?: (deskId: string) => Promise<string | null>
 }
+
+/** The five pre-built desks run the fixed pipeline and cannot be removed. */
+const PREBUILT_DESK_CODES = new Set(['DESK-01', 'DESK-02', 'DESK-03', 'DESK-04', 'DESK-05'])
 
 // Desk status badge — dot colors per lifecycle stage.
 const DESK_STATUS_DOT: Record<OfficeDesk['status'], string> = {
@@ -108,7 +116,18 @@ function formatDateTime(iso: string): string {
   return date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, onOpenChange }: DeskInspectorDialogProps) {
+export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, onOpenChange, onRename, onRemove }: DeskInspectorDialogProps) {
+  const [titleDraft, setTitleDraft] = useState('')
+  const [manageBusy, setManageBusy] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [manageError, setManageError] = useState<string | null>(null)
+  const draftSource = desk ? `${desk.id}:${desk.roleTitle}` : ''
+  useEffect(() => {
+    setTitleDraft(desk?.roleTitle ?? '')
+    setConfirmRemove(false)
+    setManageError(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftSource, open])
   const [steps, setSteps] = useState<RunStepTrace[]>([])
   const [stepsForDesk, setStepsForDesk] = useState<string | null>(null)
   const [stepsLoading, setStepsLoading] = useState(false)
@@ -198,6 +217,58 @@ export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, on
           </div>
           <p className="text-xs text-slate-500">Blueprint position ({desk.posX}, {desk.posY})</p>
         </section>
+
+        {(onRename || onRemove) && (
+          <section aria-label="Manage desk" className="space-y-2" data-testid="desk-manage">
+            {onRename && (
+              <div className="flex items-center gap-2">
+                <Input
+                  value={titleDraft}
+                  onChange={event => setTitleDraft(event.target.value)}
+                  maxLength={160}
+                  aria-label="Desk role title"
+                  className="h-8 text-xs"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={manageBusy || !titleDraft.trim() || titleDraft.trim() === desk.roleTitle}
+                  onClick={async () => { setManageBusy(true); setManageError(null); const reason = await onRename(desk.id, titleDraft); setManageBusy(false); if (reason) setManageError(reason) }}
+                >
+                  Rename
+                </Button>
+              </div>
+            )}
+            {onRemove && !PREBUILT_DESK_CODES.has(desk.deskCode) && desk.autonomyTier !== 'HUMAN_AUTHORITY' && (
+              confirmRemove ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+                  <span className="min-w-0 flex-1">Remove {desk.deskCode} from the floor? This cannot be undone.</span>
+                  <Button size="sm" variant="outline" disabled={manageBusy} onClick={() => setConfirmRemove(false)}>Keep it</Button>
+                  <Button
+                    size="sm"
+                    disabled={manageBusy}
+                    className="bg-red-600 text-white hover:bg-red-700"
+                    onClick={async () => {
+                      setManageBusy(true)
+                      setManageError(null)
+                      const reason = await onRemove(desk.id)
+                      setManageBusy(false)
+                      if (reason) { setManageError(reason); setConfirmRemove(false) }
+                      else onOpenChange(false)
+                    }}
+                  >
+                    Remove desk
+                  </Button>
+                </div>
+              ) : (
+                <Button size="sm" variant="outline" className="text-red-700" onClick={() => setConfirmRemove(true)}>
+                  <Trash2 className="mr-1 h-3.5 w-3.5" /> Remove this desk
+                </Button>
+              )
+            )}
+            {manageError && <p className="text-xs text-red-600" role="alert" data-testid="desk-manage-error">{manageError}</p>}
+          </section>
+        )}
 
         <Separator />
 

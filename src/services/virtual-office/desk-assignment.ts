@@ -313,6 +313,68 @@ export async function addDesk(orgId: string, userId: string, input: AddDeskInput
   return desk
 }
 
+// ─── Rename / remove a desk ──────────────────────────────
+
+/** The five pre-built desks run the fixed pipeline; only desks added later can be removed. */
+const PREBUILT_DESK_CODES: ReadonlySet<string> = new Set(['DESK-01', 'DESK-02', 'DESK-03', 'DESK-04', 'DESK-05'])
+
+export async function renameDesk(orgId: string, userId: string, deskId: string, roleTitle: string): Promise<OfficeDesk> {
+  const title = roleTitle.replace(/\s+/g, ' ').trim().slice(0, 160)
+  if (!title) throw new OfficeDeskError('invalid', 'Give the desk a role title.')
+  const desk = await getDesk(orgId, deskId)
+  if (title === desk.roleTitle) return desk
+  const { error } = await supabaseAdmin.from(TABLES.virtual_office_desks).update({ role_title: title }).eq('id', desk.id).eq('org_id', orgId)
+  if (error) throw new OfficeDeskError('conflict', 'Could not rename the desk.')
+  await recordDeskEvent(orgId, {
+    deskId: desk.id,
+    deskCode: desk.deskCode,
+    event: 'desk_renamed',
+    message: `${desk.deskCode} renamed from “${desk.roleTitle}” to “${title}”.`,
+    actor: userId,
+  })
+  return { ...desk, roleTitle: title }
+}
+
+/**
+ * Take an added desk off the floor. Refused for the pre-built five, a desk with someone seated,
+ * a desk mid-run, and a desk any workflow step still points at (so no step is left aimed at nothing).
+ */
+export async function removeDesk(orgId: string, userId: string, deskId: string): Promise<{ deskCode: string }> {
+  const desk = await getDesk(orgId, deskId)
+  if (PREBUILT_DESK_CODES.has(desk.deskCode) || desk.autonomyTier === 'HUMAN_AUTHORITY') {
+    throw new OfficeDeskError('forbidden', `${desk.deskCode} is one of the five pre-built desks the pipeline runs on and cannot be removed.`)
+  }
+  if (desk.assignedAgentId || desk.assignedHumanId) {
+    throw new OfficeDeskError('conflict', `${desk.deskCode} has someone seated. Unseat them first.`)
+  }
+  if (desk.status === 'WORKING' || desk.status === 'WAITING_APPROVAL') {
+    throw new OfficeDeskError('conflict', `${desk.deskCode} is mid-run. Wait for the run to finish.`)
+  }
+  const { data: nodes, error: nodeError } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .select('label,desk_code,config')
+    .eq('org_id', orgId)
+  if (nodeError) throw new OfficeDeskError('conflict', 'Could not check which steps use this desk.')
+  const users = ((nodes as Record<string, unknown>[] | null) ?? []).filter(node => {
+    const config = (node.config && typeof node.config === 'object' ? node.config : {}) as Record<string, unknown>
+    return node.desk_code === desk.deskCode || config.deskId === desk.deskCode || config.targetDeskId === desk.deskCode
+  })
+  if (users.length > 0) {
+    const names = users.slice(0, 3).map(node => `“${String(node.label || 'step')}”`).join(', ')
+    throw new OfficeDeskError('conflict', `${desk.deskCode} is used by ${users.length} workflow step${users.length === 1 ? '' : 's'} (${names}). Delete or repoint them first.`)
+  }
+  const { error } = await supabaseAdmin.from(TABLES.virtual_office_desks).delete().eq('id', desk.id).eq('org_id', orgId)
+  if (error) throw new OfficeDeskError('conflict', 'Could not remove the desk.')
+  await recordDeskEvent(orgId, {
+    deskId: null,
+    deskCode: desk.deskCode,
+    event: 'desk_removed',
+    message: `${desk.deskCode} (${desk.roleTitle}) was removed from the floor.`,
+    actor: userId,
+  })
+  return { deskCode: desk.deskCode }
+}
+
 // ─── AI Employees (hire / offboard / list) ───────────────
 
 export async function listAgents(orgId: string): Promise<AIEmployee[]> {

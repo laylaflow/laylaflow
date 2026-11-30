@@ -65,7 +65,7 @@ export default function OfficePage() {
   const {
     snapshot, loading, refreshing, error, floorIssue, floorIssueText, live,
     desksByCode, agentsById, pendingApprovals, activeRun, packetPath, openSeats,
-    refresh, assignAgent, unseatDesk, moveDesk, addDesk, hireAgent, offboardAgent,
+    refresh, assignAgent, unseatDesk, renameDesk, removeDesk, moveDesk, addDesk, hireAgent, offboardAgent,
     startRun, decideApproval, updateControls, createDepartment, clearError,
     createNode, updateNode, deleteNode, connectNodes, deleteConnection,
     sendSampleWebhook, loadDeskSteps,
@@ -359,6 +359,8 @@ export default function OfficePage() {
           onDeskMove={moveDesk}
           onAssign={openAssignForDesk}
           onUnseat={deskId => unseatDesk(deskId)}
+          onRenameDesk={renameDesk}
+          onRemoveDesk={removeDesk}
           onDecide={handleDecide}
           decidingRunId={decidingRunId}
           activity={snapshot.activity}
@@ -390,6 +392,8 @@ export default function OfficePage() {
               onDeskMove={moveDesk}
               onAssign={openAssignForDesk}
               onUnseat={deskId => unseatDesk(deskId)}
+              onRenameDesk={renameDesk}
+              onRemoveDesk={removeDesk}
               onDecide={handleDecide}
               decidingRunId={decidingRunId}
               activity={snapshot.activity}

@@ -42,6 +42,8 @@ interface FloorBlueprintProps {
   onDeskMove: (deskId: string, posX: number, posY: number, roomId?: string) => Promise<boolean>
   onAssign: (deskId: string) => void
   onUnseat: (deskId: string) => void
+  onRenameDesk?: (deskId: string, roleTitle: string) => Promise<string | null>
+  onRemoveDesk?: (deskId: string) => Promise<string | null>
   onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
   decidingRunId: string | null
   activity?: OfficeDeskEvent[]
@@ -90,6 +92,8 @@ export function FloorBlueprint({
   onDeskMove,
   onAssign,
   onUnseat,
+  onRenameDesk,
+  onRemoveDesk,
   onDecide,
   decidingRunId,
   compact = false,
@@ -438,6 +442,8 @@ export function FloorBlueprint({
                 onSelect={onSelectDesk}
                 onAssign={onAssign}
                 onUnseat={onUnseat}
+                onRenameDesk={onRenameDesk}
+                onRemoveDesk={onRemoveDesk}
                 onDecide={onDecide}
                 deciding={decidingRunId}
                 activity={activity}

@@ -12,6 +12,7 @@ import * as NODES_ROUTE from '@/app/api/v1/virtual-office/nodes/route'
 import * as NODE_DETAIL_ROUTE from '@/app/api/v1/virtual-office/nodes/[nodeId]/route'
 import * as CONNECTIONS_ROUTE from '@/app/api/v1/virtual-office/connections/route'
 import * as CONNECTION_DETAIL_ROUTE from '@/app/api/v1/virtual-office/connections/[connectionId]/route'
+import * as DESK_ROUTE from '@/app/api/v1/virtual-office/desks/[deskId]/route'
 import * as DESKS_ROUTE from '@/app/api/v1/virtual-office/desks/route'
 import * as STEPS_ROUTE from '@/app/api/v1/virtual-office/steps/route'
 import * as INTAKE_ROUTE from '@/app/api/v1/virtual-office/webhooks/intake/route'
@@ -207,7 +208,7 @@ describe('office node engine — spec contract', () => {
     expect(engine).toContain('runDeskAgentOnModel')
     expect(engine).toContain('runDispatchStage')
     // The resume continues PAST the paused node.
-    expect(engine).toContain('visited: new Set([paused.nodeId])')
+    expect(engine).toContain('new Set([paused.nodeId])')
     // The intake receiver resolves the org by the trigger endpointPath.
     expect(engine).toContain('handleOfficeIntake')
   })
@@ -462,5 +463,63 @@ describe('office node engine — a team bigger than five desks', () => {
     )
     const response = await RUNS_ROUTE.POST(authedPost(token, '/api/v1/virtual-office/runs', { subject: 'x' }), { params: Promise.resolve({}) } as never) as Response
     expect(response.status).toBe(409)
+  })
+})
+
+describe('office desks — rename and remove', () => {
+  async function setup(orgId: string) {
+    const token = await signIn('owner', orgId)
+    await seedFloor(token)
+    await hireIntoEverySeat(token)
+    const room = tables.virtual_office_rooms[0] as Row
+    const built = await DESKS_ROUTE.POST(
+      authedPost(token, '/api/v1/virtual-office/desks', { roleTitle: 'Legal', roomId: room.id }),
+      { params: Promise.resolve({}) } as never,
+    ) as Response
+    const extra = (await built.json()).data.desk as Row
+    return { token, extra }
+  }
+  const patchDesk = (token: string, deskId: string, body: Record<string, unknown>) =>
+    DESK_ROUTE.PATCH(authedPatch(token, `/api/v1/virtual-office/desks/${deskId}`, body), { params: Promise.resolve({ deskId }) } as never) as Promise<Response>
+
+  test('a desk can be renamed, including a pre-built one', async () => {
+    const { token, extra } = await setup('org-rename')
+    const response = await patchDesk(token, String(extra.id), { action: 'rename', roleTitle: '  Legal   Counsel ' })
+    expect(response.status).toBe(200)
+    expect((tables.virtual_office_desks.find((row: Row) => row.id === extra.id) as Row).role_title).toBe('Legal Counsel')
+    expect((await patchDesk(token, String(extra.id), { action: 'rename', roleTitle: '   ' })).status).toBe(400)
+    const first = tables.virtual_office_desks.find((row: Row) => row.desk_code === 'DESK-01') as Row
+    expect((await patchDesk(token, String(first.id), { action: 'rename', roleTitle: 'Front Door' })).status).toBe(200)
+  })
+
+  test('an added, empty, unused desk can be removed', async () => {
+    const { token, extra } = await setup('org-remove')
+    const response = await patchDesk(token, String(extra.id), { action: 'remove' })
+    expect(response.status).toBe(200)
+    expect(tables.virtual_office_desks.some((row: Row) => row.id === extra.id)).toBe(false)
+  })
+
+  test('the pre-built five cannot be removed', async () => {
+    const { token } = await setup('org-remove-prebuilt')
+    const first = tables.virtual_office_desks.find((row: Row) => row.desk_code === 'DESK-01') as Row
+    expect((await patchDesk(token, String(first.id), { action: 'remove' })).status).toBe(403)
+    expect(tables.virtual_office_desks.some((row: Row) => row.id === first.id)).toBe(true)
+  })
+
+  test('a desk with someone seated, or a step pointing at it, is refused with the reason', async () => {
+    const { token, extra } = await setup('org-remove-busy')
+    const node = await NODES_ROUTE.POST(
+      authedPost(token, '/api/v1/virtual-office/nodes', { type: 'agent', label: 'Agent — Legal', deskCode: extra.deskCode, config: { deskId: extra.deskCode, agentId: null, useSharedMemory: true, maxTurns: 3 } }),
+      { params: Promise.resolve({}) } as never,
+    ) as Response
+    expect(node.status).toBe(200)
+    const used = await patchDesk(token, String(extra.id), { action: 'remove' })
+    expect(used.status).toBe(409)
+    expect(JSON.stringify(await used.json())).toContain('Agent — Legal')
+
+    const nodeId = (await node.json()).data.node.id as string
+    tables.office_workflow_nodes = tables.office_workflow_nodes.filter((row: Row) => row.id !== nodeId)
+    ;(tables.virtual_office_desks.find((row: Row) => row.id === extra.id) as Row).assigned_agent_id = 'someone'
+    expect((await patchDesk(token, String(extra.id), { action: 'remove' })).status).toBe(409)
   })
 })

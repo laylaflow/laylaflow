@@ -28,6 +28,8 @@ interface DeskTileProps {
   onSelect: (deskId: string) => void
   onAssign: (deskId: string) => void
   onUnseat: (deskId: string) => void
+  onRenameDesk?: (deskId: string, roleTitle: string) => Promise<string | null>
+  onRemoveDesk?: (deskId: string) => Promise<string | null>
   onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
   deciding: string | null
   /** Recent desk events for the inspector dialog (optional; empty until wired by the owner). */
@@ -71,6 +73,8 @@ export function DeskTile({
   onSelect,
   onAssign,
   onUnseat,
+  onRenameDesk,
+  onRemoveDesk,
   onDecide,
   deciding,
   activity,
@@ -295,6 +299,8 @@ export function DeskTile({
         loadSteps={loadSteps ?? noopLoadSteps}
         open={inspectorOpen}
         onOpenChange={setInspectorOpen}
+        onRename={onRenameDesk}
+        onRemove={onRemoveDesk}
       />
 
       {/* Edit & approve dialog */}

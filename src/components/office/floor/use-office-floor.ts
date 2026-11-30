@@ -132,6 +132,23 @@ export function useOfficeFloor() {
   const unseatDesk = useCallback((deskId: string) =>
     withRefresh(() => officeRequest(api.patch(`/api/v1/virtual-office/desks/${deskId}`, { action: 'unseat' }))), [withRefresh])
 
+  // Rename / remove answer with the server's reason (or null on success) so the desk dialog can show it.
+  const deskAction = useCallback(async (action: () => Promise<unknown>): Promise<string | null> => {
+    try {
+      await action()
+      await refresh(true)
+      return null
+    } catch (actionError) {
+      return actionError instanceof Error ? actionError.message : 'The office action failed'
+    }
+  }, [refresh])
+
+  const renameDesk = useCallback((deskId: string, roleTitle: string) =>
+    deskAction(() => officeRequest(api.patch(`/api/v1/virtual-office/desks/${deskId}`, { action: 'rename', roleTitle }))), [deskAction])
+
+  const removeDesk = useCallback((deskId: string) =>
+    deskAction(() => officeRequest(api.patch(`/api/v1/virtual-office/desks/${deskId}`, { action: 'remove' }))), [deskAction])
+
   const moveDesk = useCallback((deskId: string, posX: number, posY: number, roomId?: string) =>
     withRefresh(() => officeRequest(api.patch(`/api/v1/virtual-office/desks/${deskId}`, { action: 'move', posX, posY, roomId }))), [withRefresh])
 
@@ -222,6 +239,8 @@ export function useOfficeFloor() {
     refresh,
     assignAgent,
     unseatDesk,
+    renameDesk,
+    removeDesk,
     moveDesk,
     addDesk,
     hireAgent,
