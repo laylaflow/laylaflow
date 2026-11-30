@@ -2459,7 +2459,7 @@ const CONNECTOR_CATEGORIES: Record<string, IntegrationCategory> = {
   chargebee: 'accounting', recurly: 'accounting', chargify: 'accounting',
   gohighlevel: 'crm', keap: 'crm', ontraport: 'crm', datadog: 'analytics',
   new_relic: 'analytics', pagerduty: 'developer', statuspage: 'developer',
-  twitch: 'messaging', mastodon: 'messaging', google_docs: 'productivity',
+  twitch: 'messaging', mastodon: 'social', bluesky: 'social', google_docs: 'productivity',
   google_slides: 'productivity', google_meet: 'communication', squarespace: 'ecommerce',
   workday: 'productivity', nocodb: 'database', baserow: 'database',
   moosend: 'marketing', mandrill: 'messaging', shipstation: 'ecommerce',
@@ -2567,7 +2567,14 @@ function buildRuntimeManifests(): IntegrationManifest[] {
       isPremium: false,
       authTypes: runtimeAuthTypes(connector.key),
       operations,
-      triggers: [],
+      triggers: connector.key === 'mastodon'
+        ? [{
+            key: 'new_mention',
+            name: 'New Mention',
+            description: 'Triggered when someone mentions the connected Mastodon account. Requires a user token with read:notifications.',
+            outputs: { id: 'string', text: 'string', senderId: 'string', username: 'string', createdAt: 'string', statusId: 'string', url: 'string' },
+          }]
+        : [],
       inputFields: CONNECTOR_CREDENTIAL_FIELDS[connector.key] || [],
     })
   }
