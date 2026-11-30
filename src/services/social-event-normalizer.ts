@@ -11,7 +11,7 @@ export type NormalizedSocialKind = 'message' | 'comment' | 'mention' | 'message_
 
 export interface NormalizedSocialEvent {
   id: string | null
-  platform: MetaSocialPlatform
+  platform: string
   kind: NormalizedSocialKind
   sourceEventType: string
   direction: 'inbound' | 'outbound' | 'system'
@@ -86,6 +86,16 @@ function attachmentsFrom(items: unknown, includeUrl: boolean): NormalizedSocialE
   }).filter(item => item.type || item.id || item.url)
 }
 
+/** Runtime guard for the shared social-event envelope used by webhook and polling triggers. */
+export function isNormalizedSocialEvent(value: unknown): value is NormalizedSocialEvent {
+  const raw = record(value)
+  return typeof raw.id === 'string' && raw.id.length > 0
+    && typeof raw.platform === 'string' && raw.platform.length > 0
+    && (raw.kind === 'message' || raw.kind === 'comment' || raw.kind === 'mention' || raw.kind === 'message_status')
+    && typeof raw.text === 'string'
+    && typeof raw.timestamp === 'string'
+}
+ 
 function baseEvent(platform: MetaSocialPlatform, kind: NormalizedSocialKind, accountId: string, sourceEventType: string): NormalizedSocialEvent {
   return {
     id: null, platform, kind, sourceEventType, direction: kind === 'message_status' ? 'system' : 'inbound',
