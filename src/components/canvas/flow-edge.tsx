@@ -63,10 +63,10 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE : sourceHandleId === 'false' ? CONNECTOR_FALSE : sourceHandleId === 'approved' ? CONNECTOR_APPROVED : sourceHandleId === 'rejected' ? CONNECTOR_REJECTED : sourceHandleId === 'error' ? CONNECTOR_ERROR : sourceHandleId === 'retry' ? CONNECTOR_RETRY : null
   // Branch identity is visible even when the workflow author has not supplied a custom edge label.
   const branchLabel = sourceHandleId === 'true' ? 'True' : sourceHandleId === 'false' ? 'False' : sourceHandleId === 'approved' ? 'Approved' : sourceHandleId === 'rejected' ? 'Rejected' : sourceHandleId === 'error' ? 'Error' : sourceHandleId === 'retry' ? 'Retry loop' : null
+  const isErrorEdge = sourceHandleId === 'error'
   const to = isErrorEdge ? CONNECTOR_FAILED : branchColor || CONNECTOR_TO
   const canvasNodes = useStore(state => state.nodes)
   const errorEdges = useStore(state => state.edges.filter(edge => edge.sourceHandle === 'error'))
-  const isErrorEdge = sourceHandleId === 'error'
   let laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
   // Revision loops travel backwards; keep them in a clear stepped corridor.
   if (targetX <= sourceX) laneOffset = Math.max(laneOffset, 36)
