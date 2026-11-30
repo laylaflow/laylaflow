@@ -544,7 +544,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {withErrorPort && (
         <>
           <div
-            className="absolute -right-0.5 text-[9px] text-amber-600 font-medium"
+            className="absolute -right-0.5 text-[9px] text-rose-600 font-medium"
             style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
           >
             error
@@ -554,7 +554,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             position={Position.Right}
             id="error"
             style={{ top: '75%' }}
-            className={PORT_OUT}
+            className={cn(PORT_OUT, '!bg-rose-600')}
           />
           <AddNextButton nodeId={id} handleId="error" top="75%" far />
         </>
