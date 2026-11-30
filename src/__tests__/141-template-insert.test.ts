@@ -21,7 +21,7 @@ describe('what a template still needs', () => {
     expect(templateSetup(template('webhook-to-slack').definition).map(describeSetupItem)).toEqual(['Slack connection'])
     expect(templateSetup(template('rag-knowledge-lookup').definition)).toEqual([])
     const incident = templateSetup(template('incident-triage-root-cause').definition).map(describeSetupItem)
-    expect(incident).toEqual(['AI provider key', 'Slack connection', 'Google Sheets connection (2 steps)', 'Spreadsheet and range (2 steps)'])
+    expect(incident).toEqual(['AI provider key (3 steps)', 'Slack connection (4 steps)', 'Twilio (WhatsApp) connection', 'Gmail connection (3 steps)', 'Google Sheets connection (5 steps)', 'Spreadsheet and range (5 steps)', 'Sub-workflow'])
   })
 
   test('a recipient already taken from the payload is not asked for', () => {
