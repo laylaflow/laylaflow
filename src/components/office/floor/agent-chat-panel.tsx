@@ -28,8 +28,12 @@ export function AgentChatPanel({ agent }: { agent: AIEmployee }) {
     setDraft('')
     const response = await api.post<{ reply: string; model: string; tokens: number; searched: string[] }>(`/api/v1/virtual-office/agents/${agent.id}/chat`, { message, history })
     setSending(false)
-    if (!response.success || !response.data) {
+    if (response.success === false) {
       setError(response.error || 'The chat could not run.')
+      return
+    }
+    if (!response.data) {
+      setError('The chat returned an empty response.')
       return
     }
     const data = response.data
