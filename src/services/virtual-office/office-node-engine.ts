@@ -724,8 +724,9 @@ async function failStepAndRun(
   stepId: string,
   desk: OfficeDesk | null,
   message: string,
+  output?: Row,
 ): Promise<WalkOutcome> {
-  await completeStep(orgId, stepId, { status: 'FAILED', error: message })
+  await completeStep(orgId, stepId, { status: 'FAILED', error: message, ...(output ? { output } : {}) })
   if (desk) await setDeskStatus(orgId, desk.id, 'ERROR')
   await setRunStatus(orgId, runId, { status: 'failed', error: message.slice(0, 2000), finished_at: new Date().toISOString() })
   await recordEvent(orgId, {
@@ -798,7 +799,7 @@ async function executeNode(
     })
     if (!result.ok) {
       await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: result.message, toolCalls: [{ tool: 'model.generate', summary: result.message.slice(0, 300), status: 'error' }] })
-      return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode} (${seated.name}) could not run: ${result.message}`)
+      return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode} (${seated.name}) could not run: ${result.message}`, { desk: config.deskId, agentId: seated.id, agentName: seated.name })
     }
     const output: Row = { desk: config.deskId, agentId: desk.assignedAgentId, agentName: seated.name, response: result.response, model: result.model, provider: result.provider, tokens: result.tokens, useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns }
     ctx.steps[node.id] = output

@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
 import type { AIEmployee, OfficeDesk, OfficeDeskEvent, RunStepTrace } from '@/lib/office-types'
 import { AgentChatPanel } from './agent-chat-panel'
+import { AgentHistoryPanel } from './agent-history-panel'
 import { Check, Loader2, ShieldAlert, UserRound } from 'lucide-react'
 
 export interface DeskInspectorDialogProps {
@@ -266,6 +267,9 @@ export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, on
 
                 <Separator />
                 <AgentChatPanel key={agent.id} agent={agent} />
+
+                <Separator />
+                <AgentHistoryPanel key={`history-${agent.id}`} agent={agent} />
               </div>
             ) : desk.assignedHumanId ? (
               <div className="flex items-center gap-3 rounded-md border border-amber-200 bg-amber-50 p-3">
