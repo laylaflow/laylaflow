@@ -131,6 +131,18 @@ export function insertableGroups(
   const groups: InsertGroup[] = []
   const current = definition.nodes.find(node => node.id === nodeId)
 
+  const hasTrigger = definition.nodes.some(node => ['webhook_trigger', 'event_trigger', 'manual_trigger', 'trigger', 'schedule_trigger', 'form_trigger'].includes(node.type))
+  if (hasTrigger) {
+    groups.push({
+      id: '__trigger',
+      title: 'Incoming trigger data',
+      items: [
+        { label: 'All incoming data', ref: ref('trigger'), hint: 'The full payload that started this workflow.' },
+        { label: 'Normalized social events (Meta)', ref: ref('trigger.socialEvents'), hint: 'WhatsApp, Messenger, Instagram and Facebook webhook events. Use "Run once per item" to process each event.' },
+      ],
+    })
+  }
+
   const forEach = str(current?.data?.forEach).trim()
   if (current && forEach) {
     const columns = itemColumns(definition, forEach, columnsByStore)
