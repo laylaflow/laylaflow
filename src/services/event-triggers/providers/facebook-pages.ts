@@ -26,6 +26,16 @@ export function readWatchKind(config: Record<string, unknown>): FacebookWatchKin
   return (FACEBOOK_WATCH_KINDS as readonly string[]).includes(String(config.watch)) ? (config.watch as FacebookWatchKind) : 'posts'
 }
 
+/**
+ * The Page's own comments (its replies, including the ones an automation posts) are skipped for a
+ * comments trigger unless the trigger is explicitly set to keep them. Without this, an auto-reply
+ * flow can answer its own reply forever.
+ */
+export function dropOwnComments(items: FacebookItem[], pageId: string, config: Record<string, unknown>): FacebookItem[] {
+  if (config.ignoreOwnComments === false) return items
+  return items.filter(item => item.kind !== 'comments' || item.fromId !== pageId)
+}
+
 export interface FacebookCursor { lastTimestamp: string; seenAtLast: string[] }
 
 export interface FacebookItem {
@@ -128,7 +138,7 @@ export const facebookPagesEventTriggerProvider: EventTriggerProvider = {
         items.push({ id: str(raw.id), kind, text, createdTime: str(raw.created_time), url: str(raw.permalink_url) || str(raw.link), postId: '', fromName: '', fromId: '' })
       }
     }
-    const { events } = selectNewFacebookItems(items, current)
+    const { events } = selectNewFacebookItems(dropOwnComments(items, pageId, config), current)
     return { events, nextCursor: events.length > 0 ? events[events.length - 1].cursor : current }
   },
 }

@@ -378,6 +378,15 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
                   <SelectItem value="comments">New comments (on the 10 latest posts)</SelectItem>
                 </SelectContent>
               </Select>
+              {String(eventConfig.watch ?? 'posts') === 'comments' && (
+                <div className="mt-3 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Label className="text-xs text-slate-500">Ignore the Page's own comments</Label>
+                    <p className="mt-0.5 text-[11px] text-slate-400">Keeps an auto-reply from answering its own reply.</p>
+                  </div>
+                  <Switch checked={eventConfig.ignoreOwnComments !== false} onCheckedChange={ignoreOwnComments => updateConfig({ ignoreOwnComments })} aria-label="Ignore the Page's own comments" />
+                </div>
+              )}
             </FieldWrapper>
           )}
           {eventIntegration === 'facebook_lead_ads' && (
