@@ -4,6 +4,7 @@ import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import { INTEGRATION_EVENTS } from '@/services/event-triggers/types'
 import { parseXMentionsResponse, xMentionsEventTriggerProvider } from '@/services/event-triggers/providers/x'
 import xConnector from '@/services/connectors/x'
+import { loadIntegrationManifest } from '@/services/connector-sdk'
 import type { ConnectorContext } from '@/services/connectors/types'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -18,6 +19,9 @@ describe('X mentions event trigger', () => {
     expect(INTEGRATION_EVENTS.x).toBe('new_mention')
     expect(EVENT_TRIGGER_INTEGRATION_OPTIONS.some(option => option.id === 'x' && option.event === 'new_mention')).toBe(true)
     expect(validateEventTriggerConfig('x', {})).toEqual([])
+    const manifest = loadIntegrationManifest('x')
+    expect(manifest?.operations.some(operation => operation.key === 'reply_to_tweet')).toBe(true)
+    expect(manifest?.triggers.some(trigger => trigger.key === 'new_mention')).toBe(true)
   })
 
   it('parses mentions oldest first, keeps author names, and advances one event at a time', () => {
