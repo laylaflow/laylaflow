@@ -1,4 +1,5 @@
 import { badRequest, createHandlers, ok, requireOrgRole, serverError } from '@/lib/api-handler'
+import { NextResponse } from 'next/server'
 import { chatWithAgent, cleanHistory } from '@/services/virtual-office/agent-chat'
 
 // POST /api/v1/virtual-office/agents/[agentId]/chat — test conversation with a seated AI Employee.
@@ -18,7 +19,7 @@ export const { POST } = createHandlers({
     if (typeof body.message !== 'string' || !body.message.trim()) return badRequest('message is required')
     try {
       const result = await chatWithAgent(ctx.orgId, agentId, body.message, cleanHistory(body.history))
-      if (!result.ok) return Response.json({ success: false, error: result.message }, { status: result.status })
+      if (!result.ok) return NextResponse.json({ success: false, error: result.message }, { status: result.status })
       return ok({ reply: result.reply, model: result.model, tokens: result.tokens, searched: result.searched })
     } catch {
       return serverError('The chat could not run')
