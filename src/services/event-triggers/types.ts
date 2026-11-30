@@ -41,6 +41,7 @@ export type EventTriggerIntegration =
   | 'x'
   | 'bluesky'
   | 'mastodon'
+  | 'wordpress'
   | 'instagram'
   | 'facebook_pages'
   | 'facebook_messenger'
@@ -198,6 +199,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'x',
   'bluesky',
   'mastodon',
+  'wordpress',
   'instagram',
   'facebook_pages',
   'facebook_messenger',
@@ -296,6 +298,7 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   x: 'new_mention',
   bluesky: 'new_mention',
   mastodon: 'new_mention',
+  wordpress: 'new_comment',
   instagram: 'new_comment',
   facebook_pages: 'new_item',
   facebook_messenger: 'new_message',

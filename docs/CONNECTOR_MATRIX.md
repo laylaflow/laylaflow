@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **207** · Operations: **975** · Polling-trigger integrations: **72**
+Integrations: **207** · Operations: **975** · Polling-trigger integrations: **73**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -128,7 +128,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Pardot (`pardot`) | marketing | api_key, bearer_token | 2 (2/0) | — | — | yes |  |
 | Postmark (`postmark`) | marketing | api_key | 5 (5/0) | new_bounce | — | yes |  |
 | SendGrid (`sendgrid`) | marketing | api_key | 2 (2/0) | — | — | yes |  |
-| WordPress (`wordpress`) | marketing | basic_auth | 8 (8/0) | — | — | yes |  |
+| WordPress (`wordpress`) | marketing | basic_auth | 8 (8/0) | new_comment | — | yes |  |
 | Attentive (`attentive`) | messaging | api_key, bearer_token | 3 (3/0) | new_subscriber | — | yes |  |
 | Discord (`discord`) | messaging | api_key | 5 (5/0) | new_message | — | yes |  |
 | Facebook Messenger (`facebook_messenger`) | messaging | oauth2, bearer_token, api_key | 3 (3/0) | new_message | — | yes |  |

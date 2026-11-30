@@ -35,6 +35,7 @@ import { intercomEventTriggerProvider } from './providers/intercom'
 import { xMentionsEventTriggerProvider } from './providers/x'
 import { blueskyMentionsEventTriggerProvider } from './providers/bluesky'
 import { mastodonMentionsEventTriggerProvider } from './providers/mastodon'
+import { wordpressEventTriggerProvider } from './providers/wordpress'
 import { instagramEventTriggerProvider } from './providers/instagram'
 import { facebookMessengerEventTriggerProvider } from './providers/facebook-messenger'
 import { facebookPagesEventTriggerProvider, FACEBOOK_WATCH_KINDS } from './providers/facebook-pages'
@@ -109,6 +110,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   x: xMentionsEventTriggerProvider,
   bluesky: blueskyMentionsEventTriggerProvider,
   mastodon: mastodonMentionsEventTriggerProvider,
+  wordpress: wordpressEventTriggerProvider,
   instagram: instagramEventTriggerProvider,
   facebook_pages: facebookPagesEventTriggerProvider,
   facebook_messenger: facebookMessengerEventTriggerProvider,
@@ -384,6 +386,12 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'wordpress') {
+    // WordPress polls approved comments on the connected site; ignoreOwnComments defaults to on.
+    if (data.ignoreOwnComments !== undefined && typeof data.ignoreOwnComments !== 'boolean') warnings.push('WordPress ignoreOwnComments must be true or false.')
+    return warnings
+  }
+
   if (integration === 'mastodon') {
     // Mastodon polls the authenticated instance inbox; the credential needs read:notifications.
     return warnings
@@ -609,6 +617,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'x') return {}
   if (integration === 'bluesky') return {}
   if (integration === 'mastodon') return {}
+  if (integration === 'wordpress') return { ignoreOwnComments: true }
   if (integration === 'instagram') return {}
   if (integration === 'facebook_pages') return { watch: 'posts' }
   if (integration === 'facebook_messenger') return {}

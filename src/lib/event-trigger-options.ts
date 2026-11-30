@@ -10,6 +10,7 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'x', label: 'X — new mention', event: 'new_mention', defaultConfig: {} },
   { id: 'bluesky', label: 'Bluesky — new mention, reply or quote', event: 'new_mention', defaultConfig: {} },
   { id: 'mastodon', label: 'Mastodon — new mention', event: 'new_mention', defaultConfig: {} },
+  { id: 'wordpress', label: 'WordPress — new comment', event: 'new_comment', defaultConfig: { ignoreOwnComments: true } },
   { id: 'zendesk', label: 'Zendesk — new ticket', event: 'new_ticket', defaultConfig: { subdomain: '' } },
   { id: 'google_calendar', label: 'Google Calendar — new or updated event', event: 'new_event', defaultConfig: { calendarId: 'primary', includeCancelled: false } },
   { id: 'sentry', label: 'Sentry — new unresolved issue', event: 'new_unresolved_issue', defaultConfig: { organizationSlug: '', project: '' } },

@@ -731,7 +731,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'reply_to_comment', name: 'Reply to Comment', description: 'Reply to a comment as the connected user. Writes data — put a Human Approval step before this.', inputs: [{ name: 'post_id', type: 'string', label: 'Post ID', required: true }, { name: 'comment_id', type: 'string', label: 'Comment ID to reply to', required: true }, { name: 'content', type: 'string', label: 'Reply text', required: true }], outputs: { comment: 'object' } },
       { key: 'list_categories', name: 'List Categories', description: 'List post categories', inputs: [{ name: 'per_page', type: 'number', label: 'Per page (max 100)' }], outputs: { categories: 'array' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_comment', name: 'New Comment', description: 'Triggered when a new approved comment appears on your site. Comments written by the connected user are ignored by default.', outputs: { id: 'string', text: 'string', postId: 'string', parentId: 'string', authorId: 'string', authorName: 'string', createdAt: 'string', url: 'string' } },
+    ],
     inputFields: [{ name: 'baseUrl', type: 'string', label: 'WordPress site URL', required: true, placeholder: 'https://example.com' }],
   },
   {

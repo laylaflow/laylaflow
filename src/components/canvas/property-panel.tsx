@@ -390,6 +390,17 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               )}
             </FieldWrapper>
           )}
+          {eventIntegration === 'wordpress' && (
+            <FieldWrapper>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <Label className="text-xs text-slate-500">Ignore the site's own comments</Label>
+                  <p className="mt-0.5 text-[11px] text-slate-400">Keeps an auto-reply from answering its own reply.</p>
+                </div>
+                <Switch checked={eventConfig.ignoreOwnComments !== false} onCheckedChange={ignoreOwnComments => updateConfig({ ignoreOwnComments })} aria-label="Ignore the site's own comments" />
+              </div>
+            </FieldWrapper>
+          )}
           {eventIntegration === 'facebook_lead_ads' && (
             <LeadFormPicker
               credentialId={String(data.credentialId ?? '')}
