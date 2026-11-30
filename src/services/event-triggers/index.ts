@@ -32,6 +32,7 @@ import { mailchimpEventTriggerProvider } from './providers/mailchimp'
 import { klaviyoEventTriggerProvider } from './providers/klaviyo'
 import { convertkitEventTriggerProvider } from './providers/convertkit'
 import { intercomEventTriggerProvider } from './providers/intercom'
+import { xMentionsEventTriggerProvider } from './providers/x'
 import { instagramEventTriggerProvider } from './providers/instagram'
 import { facebookMessengerEventTriggerProvider } from './providers/facebook-messenger'
 import { facebookPagesEventTriggerProvider, FACEBOOK_WATCH_KINDS } from './providers/facebook-pages'
@@ -103,6 +104,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   klaviyo: klaviyoEventTriggerProvider,
   convertkit: convertkitEventTriggerProvider,
   intercom: intercomEventTriggerProvider,
+  x: xMentionsEventTriggerProvider,
   instagram: instagramEventTriggerProvider,
   facebook_pages: facebookPagesEventTriggerProvider,
   facebook_messenger: facebookMessengerEventTriggerProvider,
@@ -373,6 +375,11 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
 
+  if (integration === 'x') {
+    // X polls the authenticated account's mentions timeline; requires tweet.read and users.read.
+    return warnings
+  }
+
   if (integration === 'box') {
     const folderId = data.folderId
     if (folderId !== undefined && typeof folderId !== 'string') warnings.push('Box folderId must be text.')
@@ -590,6 +597,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'klaviyo') return {}
   if (integration === 'convertkit') return {}
   if (integration === 'intercom') return {}
+  if (integration === 'x') return {}
   if (integration === 'instagram') return {}
   if (integration === 'facebook_pages') return { watch: 'posts' }
   if (integration === 'facebook_messenger') return {}
