@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { normalizeMetaSocialEvents } from '@/services/social-event-normalizer'
+import { normalizeMetaSocialEvents, attachSocialEventToTriggerData } from '@/services/social-event-normalizer'
 
 describe('Meta social event normalization', () => {
   it('normalizes every WhatsApp message in a batched webhook and keeps status updates separate', () => {
@@ -70,5 +70,24 @@ describe('Meta social event normalization', () => {
       entry: [{ id: 'b', changes: [{ field: 'messages', value: { messages } }] }],
     })
     expect(events).toHaveLength(100)
+  })
+
+  it('exposes polling-platform mentions through the same trigger.socialEvents path as Meta webhooks', () => {
+    const socialEvent = {
+      id: 'x-1', platform: 'x', kind: 'mention', sourceEventType: 'mentions',
+      direction: 'inbound', accountId: 'account-1', senderId: 'sender-1',
+      senderName: 'ada', recipientId: 'account-1', text: 'Hello', messageType: 'post',
+      timestamp: '2026-11-30T08:00:00Z', conversationId: 'x-1', postId: 'x-1',
+      mediaId: '', status: '', attachments: [],
+    }
+    const triggerData = attachSocialEventToTriggerData({
+      eventTriggerId: 'trigger-1', integration: 'x', event: 'new_mention', eventId: 'x-1', data: socialEvent,
+    }, socialEvent)
+    expect(triggerData.socialEvent).toEqual(socialEvent)
+    expect(triggerData.socialEvents).toEqual([socialEvent])
+    expect(triggerData.data).toEqual(socialEvent)
+
+    const ordinary = attachSocialEventToTriggerData({ eventTriggerId: 'trigger-2', data: { id: 'plain' } }, { id: 'plain' })
+    expect('socialEvents' in ordinary).toBe(false)
   })
 })
