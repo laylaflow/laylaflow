@@ -106,7 +106,7 @@ describe('Bluesky login', () => {
     expect(s).toContain('com.atproto.server.createSession')
     expect(s).toContain('async function bluesky_session')
     expect(s).toContain("collection: 'app.bsky.feed.post'")
-    expect(s.match(/await bluesky_session\(ctx\)/g)?.length).toBe(4)
+    expect(s.match(/await bluesky_session\(ctx\)/g)?.length).toBe(5)
     expect(s).not.toContain("if (!token) return { data: null, error: 'Bluesky API key is required' }")
   })
 })
