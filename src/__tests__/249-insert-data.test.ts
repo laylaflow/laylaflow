@@ -27,7 +27,9 @@ describe('insert data list', () => {
     const groups = insertableGroups(def, 'send')
     const trigger = groups.find(group => group.id === '__trigger')!
     expect(trigger.items.map(item => item.ref)).toContain('{{ trigger }}')
+    expect(trigger.items.map(item => item.ref)).toContain('{{ trigger.socialEvent }}')
     expect(trigger.items.map(item => item.ref)).toContain('{{ trigger.socialEvents }}')
+    expect(trigger.items.find(item => item.ref === '{{ trigger.socialEvents }}')?.hint).toContain('Sub Workflow')
     expect(trigger.items.find(item => item.ref === '{{ trigger.socialEvents }}')?.hint).toContain('Run once per item')
   })
 
