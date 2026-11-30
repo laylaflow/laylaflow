@@ -44,10 +44,10 @@ type SocialPostDraft = {
   mediaIdentity: string
 }
 
-const SOCIAL_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'facebook_pages', 'threads'])
+const SOCIAL_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'facebook_pages', 'threads', 'mastodon', 'bluesky', 'reddit', 'youtube', 'pinterest'])
 const SOCIAL_PUBLISH_OPERATIONS = new Set([
-  'create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video',
-  'publish_media', 'publish_media_container', 'reply_to_comment', 'create_comment',
+  'create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video', 'create_status', 'create_pin',
+  'publish_media', 'publish_media_container', 'reply_to_comment', 'reply_to_tweet', 'create_comment',
   'post_comment', 'send_reply', 'publish', 'publish_reel', 'upload_photo', 'upload_video',
 ])
 
@@ -81,7 +81,7 @@ function buildSocialPostDraft(
   input: Record<string, unknown>,
   stagedMedia: StagedEphemeralMedia[],
 ): SocialPostDraft | undefined {
-  const captionValue = ['text', 'caption', 'message', 'post_text', 'description', 'content']
+  const captionValue = ['text', 'caption', 'message', 'post_text', 'description', 'content', 'status', 'title', 'textOriginal']
     .map(key => input[key])
     .find(value => typeof value === 'string')
   const caption = typeof captionValue === 'string' ? captionValue : ''
@@ -90,7 +90,11 @@ function buildSocialPostDraft(
     .find(value => typeof value === 'string' && value.trim().length > 0)
   const mediaUrl = typeof mediaUrlValue === 'string' ? mediaUrlValue : ''
   const mediaHashes = stagedMedia.map(item => item.contentHash).filter(Boolean)
-  const mediaIdentity = mediaHashes.length > 0 ? 'sha256:' + mediaHashes.join(':') : mediaUrl
+  const targetValue = ['tweet_id', 'in_reply_to_tweet_id', 'comment_id', 'status_id', 'in_reply_to_id', 'thing_id', 'parent_id', 'parentId', 'video_id', 'videoId', 'reply_to', 'replyTo']
+    .map(key => input[key])
+    .find(value => typeof value === 'string' ? value.trim().length > 0 : Boolean(value && typeof value === 'object'))
+  const targetIdentity = typeof targetValue === 'string' ? targetValue : targetValue ? JSON.stringify(targetValue) : ''
+  const mediaIdentity = mediaHashes.length > 0 ? 'sha256:' + mediaHashes.join(':') : mediaUrl || (targetIdentity ? 'target:' + targetIdentity : '')
   const accountValue = ['platform_account_id', 'account_id', 'instagram_account_id', 'page_id', 'user_id', 'organization_id', 'accountId']
     .map(key => input[key])
     .find(value => typeof value === 'string' && value.trim().length > 0)
@@ -212,9 +216,12 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       const normalizedOperation = operation.toLowerCase()
       let socialDraft: SocialPostDraft | undefined
       const isSocialPublish = isSocialPlatform && SOCIAL_PUBLISH_OPERATIONS.has(normalizedOperation)
+      const draftInput = opInput.payload && typeof opInput.payload === 'object' && !Array.isArray(opInput.payload)
+        ? { ...opInput, ...(opInput.payload as Record<string, unknown>) }
+        : opInput
       if (isSocialPublish) {
         socialDraft = normalizedOperation === 'publish_media_container' ? findSocialPostDraft(context) : undefined
-        socialDraft = socialDraft || buildSocialPostDraft(platform, credentialId, opInput, stagedMedia)
+        socialDraft = socialDraft || buildSocialPostDraft(platform, credentialId, draftInput, stagedMedia)
         if (!socialDraft) {
           return fail('Could not verify the caption or media for the duplicate guard. Provide the post text or media before publishing.', 'SOCIAL_IDEMPOTENCY_INPUT_MISSING', started)
         }
@@ -261,7 +268,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       }
 
       const containerDraft = isSocialPlatform && normalizedOperation === 'create_media_container'
-        ? buildSocialPostDraft(platform, credentialId, opInput, stagedMedia)
+        ? buildSocialPostDraft(platform, credentialId, draftInput, stagedMedia)
         : undefined
 
       const scope = { projectId, integrationId: integration, requireValid: true, orgId }
