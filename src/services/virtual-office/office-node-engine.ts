@@ -16,6 +16,8 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isIP } from 'node:net'
+import { safeFetch } from '@/lib/safe-fetch'
+import { UnsafeUrlError } from '@/lib/url-safety'
 import { resolveWorkflowTemplates } from '@/services/workflow-template'
 import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
@@ -86,6 +88,61 @@ function isBlockedOfficeHttpHost(hostname: string): boolean {
   if (octets.length !== 4 || octets.some(value => !Number.isInteger(value) || value < 0 || value > 255)) return true
   const [a, b, d] = octets
   return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 0 || b === 168)) || (a === 198 && (b === 18 || b === 19 || b === 51)) || (a === 203 && b === 0 && d === 113)
+}
+
+const HTTP_RESPONSE_PREVIEW_BYTES = 2000
+
+/** Read at most `max` characters of a response without pulling a huge body into memory. */
+async function readBoundedText(response: Response, max: number): Promise<string> {
+  const reader = response.body?.getReader()
+  if (!reader) return (await response.text()).slice(0, max)
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (total < max * 4) {
+    const { done, value } = await reader.read()
+    if (done || !value) break
+    chunks.push(value)
+    total += value.byteLength
+  }
+  await reader.cancel().catch(() => undefined)
+  return Buffer.concat(chunks).toString('utf8').slice(0, max)
+}
+
+/**
+ * The Office HTTP step's request, with timeout and retries. It goes through safeFetch: the host is
+ * resolved once, every address must be public and the request goes to that exact address, so a name
+ * that later points at an internal address (DNS rebinding) or a redirect cannot reach the private
+ * network. Redirects are not followed; a 3xx is reported as the answer.
+ */
+export async function sendOfficeHttpRequest(
+  config: Pick<HttpNodeConfig, 'url' | 'method' | 'headers' | 'timeoutMs' | 'maxRetries'>,
+  body: string | undefined,
+): Promise<{ ok: true; attempt: number; status: number; body: string } | { ok: false; error: string }> {
+  let lastError = 'The HTTP request failed.'
+  for (let attempt = 0; attempt <= config.maxRetries; attempt++) {
+    try {
+      const response = await safeFetch(config.url, {
+        method: config.method,
+        headers: { 'content-type': 'application/json', ...config.headers },
+        body: config.method === 'GET' || body === undefined ? undefined : body,
+        signal: AbortSignal.timeout(config.timeoutMs),
+      }, { allowHttp: true })
+      const text = await readBoundedText(response, HTTP_RESPONSE_PREVIEW_BYTES)
+      if (!response.ok) {
+        lastError = `HTTP response ${response.status}: ${text || response.statusText}`.slice(0, 2000)
+        // Retry transient server failures and rate limits; fail fast on
+        // permanent client errors (and redirects) so a misconfigured request is not repeated.
+        if (response.status < 500 && response.status !== 429) break
+        continue
+      }
+      return { ok: true, attempt: attempt + 1, status: response.status, body: text }
+    } catch (requestError) {
+      lastError = requestError instanceof Error ? requestError.message : String(requestError)
+      // A refused address will be refused again: do not retry it.
+      if (requestError instanceof UnsafeUrlError) break
+    }
+  }
+  return { ok: false, error: lastError }
 }
 
 // ─── Row mappers ─────────────────────────────────────────
@@ -833,29 +890,12 @@ async function executeNode(
     const maskedHeaders: Record<string, string> = {}
     for (const [key, value] of Object.entries(config.headers)) maskedHeaders[key] = /^authorization$|^x-api-key$/i.test(key) ? '***' : value
     const body = config.bodyTemplate ? config.bodyTemplate.replaceAll('{{subject}}', ctx.subject).slice(0, 8000) : undefined
-    let lastError = 'The HTTP request failed.'
-    for (let attempt = 0; attempt <= config.maxRetries; attempt++) {
-      try {
-        const response = await fetch(config.url, {
-          method: config.method,
-          headers: { 'content-type': 'application/json', ...config.headers },
-          body: config.method === 'GET' || body === undefined ? undefined : body,
-          signal: AbortSignal.timeout(config.timeoutMs),
-        })
-        const text = (await response.text()).slice(0, 2000)
-        if (!response.ok) {
-          lastError = `HTTP response ${response.status}: ${text || response.statusText}`.slice(0, 2000)
-          // Retry transient server failures and rate limits; fail fast on
-          // permanent client errors so a misconfigured request is not repeated.
-          if (response.status < 500 && response.status !== 429) break
-          continue
-        }
-        await completeStep(orgId, stepId, { status: 'COMPLETED', output: { attempt: attempt + 1, status: response.status, ok: true, body: text, requestHeaders: maskedHeaders } })
-        return 'done'
-      } catch (requestError) {
-        lastError = requestError instanceof Error ? requestError.message : String(requestError)
-      }
+    const sent = await sendOfficeHttpRequest(config, body)
+    if (sent.ok) {
+      await completeStep(orgId, stepId, { status: 'COMPLETED', output: { attempt: sent.attempt, status: sent.status, ok: true, body: sent.body, requestHeaders: maskedHeaders } })
+      return 'done'
     }
+    const lastError = sent.error
     const desk = node.deskId ? byCode.get(node.deskId) ?? null : null
     return failStepAndRun(orgId, runId, stepId, desk, `HTTP ${config.method} ${config.url} failed after ${config.maxRetries + 1} attempt(s): ${lastError}`)
   }
