@@ -38,6 +38,7 @@ export type EventTriggerIntegration =
   | 'klaviyo'
   | 'convertkit'
   | 'intercom'
+  | 'x'
   | 'instagram'
   | 'facebook_pages'
   | 'facebook_messenger'
@@ -102,6 +103,7 @@ export type EventTriggerEvent =
   | 'new_profile'
   | 'new_conversation'
   | 'new_comment'
+  | 'new_mention'
   | 'new_ticket'
   | 'new_file'
   | 'new_todo'
@@ -191,6 +193,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'klaviyo',
   'convertkit',
   'intercom',
+  'x',
   'instagram',
   'facebook_pages',
   'facebook_messenger',
@@ -248,7 +251,7 @@ export function isEventTriggerIntegration(value: unknown): value is EventTrigger
 const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_email', 'new_row', 'new_issue', 'new_message', 'new_unresolved_issue',
   'new_item', 'new_event', 'new_deal', 'new_order', 'new_task', 'new_page',
-  'new_card', 'new_subscriber', 'new_profile', 'new_conversation', 'new_comment', 'new_ticket', 'new_file',
+  'new_card', 'new_subscriber', 'new_profile', 'new_conversation', 'new_comment', 'new_mention', 'new_ticket', 'new_file',
   'new_todo', 'new_candidate', 'new_employee', 'new_invitee',
   'new_envelope', 'new_merge_request', 'new_deployment', 'new_transfer',
   'new_report_row', 'new_transaction', 'new_bounce',
@@ -286,6 +289,7 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   klaviyo: 'new_profile',
   convertkit: 'new_subscriber',
   intercom: 'new_conversation',
+  x: 'new_mention',
   instagram: 'new_comment',
   facebook_pages: 'new_item',
   facebook_messenger: 'new_message',
