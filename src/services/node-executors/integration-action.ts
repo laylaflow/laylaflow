@@ -47,7 +47,7 @@ type SocialPostDraft = {
 const SOCIAL_PLATFORMS = new Set(['x', 'twitter', 'linkedin', 'instagram', 'tiktok', 'facebook', 'facebook_pages', 'threads', 'mastodon', 'bluesky', 'reddit', 'youtube', 'pinterest'])
 const SOCIAL_PUBLISH_OPERATIONS = new Set([
   'create_post', 'create_tweet', 'post_share', 'publish_post', 'publish_video', 'create_status', 'create_pin',
-  'publish_media', 'publish_media_container', 'reply_to_comment', 'reply_to_tweet', 'create_comment',
+  'publish_media', 'publish_media_container', 'reply_to_comment', 'reply_to_tweet', 'reply_to_status', 'create_comment',
   'post_comment', 'send_reply', 'publish', 'publish_reel', 'upload_photo', 'upload_video',
 ])
 
