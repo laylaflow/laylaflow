@@ -78,9 +78,45 @@ const mastodonConnector: ConnectorDefinition = {
         }
       },
     },
+    reply_to_status: {
+      name: 'Reply to Status',
+      description: 'Reply to an existing Mastodon status by ID. Requires write:statuses. Writes data.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = mastodon_token(ctx)
+        if (!token) return { data: null, error: 'Mastodon API key is required' }
+        const baseUrl = String((ctx.auth as Record<string, unknown>).baseUrl || input.baseUrl || '')
+        if (!baseUrl) return { data: null, error: 'Mastodon base URL is required' }
+        const statusId = String(input.status_id || input.in_reply_to_id || '').trim()
+        if (!statusId) return { data: null, error: 'status_id (the status to reply to) is required' }
+        const text = String(input.text || '').trim()
+        if (!text) return { data: null, error: 'text (the reply content) is required' }
+        const visibility = String(input.visibility || '').trim()
+        if (visibility && !['public', 'unlisted', 'private', 'direct'].includes(visibility)) {
+          return { data: null, error: 'visibility must be public, unlisted, private, or direct' }
+        }
+        const body: Record<string, unknown> = { status: text, in_reply_to_id: statusId }
+        if (visibility) body.visibility = visibility
+        if (typeof input.spoiler_text === 'string' && input.spoiler_text.trim()) body.spoiler_text = input.spoiler_text.trim().slice(0, 500)
+        if (typeof input.sensitive === 'boolean') body.sensitive = input.sensitive
+        const url = `${baseUrl}/api/v1/statuses`
+        try {
+          const response = await fetchToPublicHost(url, {
+            method: 'POST',
+            headers: mastodon_headers(token, true),
+            body: JSON.stringify(body),
+            signal: ctx.signal ?? AbortSignal.timeout(30000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: mastodon_error(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          return { data }
+        } catch (err) {
+          return { data: null, error: err instanceof Error ? err.message : 'Mastodon reply failed' }
+        }
+      },
+    },
     create_status: {
       name: 'Create Status',
-      description: 'Post a new status. Writes data.',
+      description: 'Post a new status or reply to an existing status by including in_reply_to_id. Writes data.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = mastodon_token(ctx)
         if (!token) return { data: null, error: 'Mastodon API key is required' }
