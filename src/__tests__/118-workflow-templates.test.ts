@@ -118,7 +118,22 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
             // failed is exempt. Use the same backward-walk gate as the 139
             // wiring test so both tests enforce one convention.
             const typeOf = new Map(t.definition.nodes.map(n => [n.id, n.type]))
-            const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/notify'])
+            const AUTOMATIC_LOG = new Set([
+              'order-fraud-preflight/cleared',
+              'transfer-whitelist-gate/ledger',
+              'multi-channel-content-atomization/notify',
+              'bamboohr-time-off-reminder/alert',
+              'blog-to-newsletter-draft/alert',
+              'competitor-social-analyzer/alert',
+              'daily-pipeline-summary-executive/alert',
+              'daily-remote-standup-digest/alert',
+              'linkedin-icebreaker-draft/alert',
+              'monthly-pnl-summary-founders/alert',
+              'odometer-maintenance-alert/alert',
+              'patient-intake-ehr-sync/alert',
+              'plaid-transaction-alert/alert',
+              'podcast-to-show-notes/alert',
+            ])
             const unguarded = (id: string, seen: Set<string> = new Set()): boolean => {
               if (typeOf.get(id) === 'human_approval') return false
               const parents = t.definition.edges.filter(e => e.target === id)
