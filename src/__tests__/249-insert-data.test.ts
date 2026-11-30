@@ -23,6 +23,14 @@ const def = {
 const columns = { Leads: ['Name', 'Post date', 'Status', 'Password', "it's"] }
 
 describe('insert data list', () => {
+  test('exposes the incoming trigger payload and normalized Meta social events', () => {
+    const groups = insertableGroups(def, 'send')
+    const trigger = groups.find(group => group.id === '__trigger')!
+    expect(trigger.items.map(item => item.ref)).toContain('{{ trigger }}')
+    expect(trigger.items.map(item => item.ref)).toContain('{{ trigger.socialEvents }}')
+    expect(trigger.items.find(item => item.ref === '{{ trigger.socialEvents }}')?.hint).toContain('Run once per item')
+  })
+
   test('earlier steps are listed nearest first, and a step never lists itself', () => {
     expect(upstreamNodeIds(def, 'send')).toEqual(['leads', 'hook'])
     expect(upstreamNodeIds(def, 'hook')).toEqual([])
