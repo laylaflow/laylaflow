@@ -105,7 +105,7 @@ export function useOfficeFloor() {
   const agentsById = useMemo(() => new Map(snapshot.agents.map(agent => [agent.id, agent])), [snapshot.agents])
   const pendingApprovals = useMemo(() => snapshot.runs.filter(run => run.status === 'waiting_approval'), [snapshot.runs])
   const activeRun = useMemo(
-    () => snapshot.runs.find(run => run.status === 'running' || run.status === 'waiting_approval') || null,
+    () => snapshot.runs.find(run => run.status === 'queued' || run.status === 'running' || run.status === 'waiting_approval') || null,
     [snapshot.runs],
   )
   const packetPath = useMemo(

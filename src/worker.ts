@@ -15,6 +15,7 @@ import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webh
 import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
 import { startEventReconciliationSweep, stopEventReconciliationSweep } from '@/services/event-reconciliation-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
+import { startOfficeRunWorker, startOfficeRunSweep, stopOfficeRunSweep } from '@/services/virtual-office/office-run-worker'
 import { closeQueueManager } from '@/services/queue-manager'
 import { reportError } from '@/lib/error-reporter'
 import logger from '@/lib/logger'
@@ -39,6 +40,8 @@ startWebhookHealthSweep()
 startBackupSweep()
 startEventDeliveryWorker()
 startEventReconciliationSweep()
+await startOfficeRunWorker()
+startOfficeRunSweep()
 
 let shutdownPromise: Promise<void> | null = null
 
@@ -73,6 +76,7 @@ const shutdown = (): Promise<void> => {
       stopWebhookHealthSweep()
       stopBackupSweep()
       stopEventReconciliationSweep()
+      stopOfficeRunSweep()
 
       try {
         await closeQueueManager()

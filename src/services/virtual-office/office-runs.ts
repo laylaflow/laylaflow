@@ -85,10 +85,10 @@ export async function setRunStatus(orgId: string, runId: string, patch: Partial<
  * Take the run out of "waiting for approval" in one conditional update. Only one caller can win it, so two clicks on
  * Approve (or an Approve and a Reject at the same moment) can never both go on to send or cancel the same run.
  */
-export async function claimWaitingApproval(orgId: string, runId: string): Promise<boolean> {
+export async function claimWaitingApproval(orgId: string, runId: string, patch: Record<string, unknown> = {}): Promise<boolean> {
   const { data, error } = await supabaseAdmin
     .from(TABLES.virtual_office_runs)
-    .update({ status: 'running' })
+    .update({ status: 'running', ...patch })
     .eq('id', runId)
     .eq('org_id', orgId)
     .eq('status', 'waiting_approval')
@@ -195,6 +195,8 @@ export async function createOfficeRun(
   userId: string | null,
   input: StartOfficeRunInput,
   subject: string,
+  /** Queued mode: save the run as 'queued' together with the work a worker has to do. */
+  queuedJob?: Record<string, unknown>,
 ): Promise<OfficeRun> {
   const { data: runRow, error: runError } = await supabaseAdmin
     .from(TABLES.virtual_office_runs)
@@ -204,9 +206,10 @@ export async function createOfficeRun(
       workflow_name: (input.workflowName || '').slice(0, 300),
       trigger_kind: input.triggerKind || 'manual_test',
       subject,
-      status: 'running',
+      status: queuedJob ? 'queued' : 'running',
       current_stage: 'triage',
       started_by: userId,
+      ...(queuedJob ? { job: queuedJob, heartbeat_at: new Date().toISOString() } : {}),
     })
     .select(RUN_SELECT_FULL)
     .single()
@@ -417,4 +420,44 @@ export async function listActivity(orgId: string, limit = 100): Promise<OfficeDe
     .limit(Math.min(Math.max(limit, 1), 200))
   if (error) throw error
   return (data || []).map(mapEvent)
+}
+
+
+// ─── Durable run queue (the row is the source of truth, the queue job is a nudge) ──
+
+export const OFFICE_RUN_MAX_ATTEMPTS = 5
+
+export interface ClaimedOfficeRun {
+  id: string
+  orgId: string
+  startedBy: string | null
+  job: Record<string, unknown>
+}
+
+/** A worker takes a queued run. Only one worker can: the update only matches while the run is still queued. */
+export async function claimQueuedRun(orgId: string, runId: string, workerId: string): Promise<ClaimedOfficeRun | null> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.virtual_office_runs)
+    .update({ status: 'running', claimed_by: workerId, heartbeat_at: new Date().toISOString() })
+    .eq('id', runId)
+    .eq('org_id', orgId)
+    .eq('status', 'queued')
+    .select('id,org_id,started_by,job')
+  if (error) { logger.error({ orgId, runId, error }, 'Failed to claim queued office run'); return null }
+  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined
+  if (!row) return null
+  const job = row.job && typeof row.job === 'object' && !Array.isArray(row.job) ? row.job as Record<string, unknown> : {}
+  return { id: String(row.id), orgId: String(row.org_id), startedBy: row.started_by ? String(row.started_by) : null, job }
+}
+
+/** Sign of life from the worker that owns the run; the recovery sweep fails runs that stop beating. */
+export async function touchRunHeartbeat(orgId: string, runId: string, workerId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from(TABLES.virtual_office_runs)
+    .update({ heartbeat_at: new Date().toISOString() })
+    .eq('id', runId)
+    .eq('org_id', orgId)
+    .eq('claimed_by', workerId)
+    .eq('status', 'running')
+  if (error) logger.warn({ orgId, runId, error }, 'Office run heartbeat failed')
 }

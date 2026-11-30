@@ -163,7 +163,7 @@ function mapRun(row: Row): OfficeRun {
       ? (row.trigger_kind as OfficeTriggerKind)
       : 'manual_test',
     subject: String(row.subject || 'Intake request'),
-    status: (['running', 'waiting_approval', 'completed', 'rejected', 'failed'] as const).includes(row.status as 'running')
+    status: (['queued', 'running', 'waiting_approval', 'completed', 'rejected', 'failed'] as const).includes(row.status as 'running')
       ? (row.status as OfficeRunStatus)
       : 'running',
     currentStage: (stages as readonly string[]).includes(String(row.current_stage))
@@ -437,7 +437,7 @@ async function buildSnapshotBody(orgId: string, floor: FloorReadResult, options:
       ? supabaseAdmin.from(TABLES.virtual_office_desk_events).select(EVENT_SELECT_FULL).eq('org_id', orgId).order('created_at', { ascending: false }).limit(40)
       : Promise.resolve({ data: [], error: null }),
     supabaseAdmin.from(TABLES.virtual_office_state).select('paused,max_runs_per_workflow').eq('org_id', orgId).maybeSingle(),
-    countRuns(orgId, { status: 'running' }),
+    countRuns(orgId, { status: 'running' }).then(async running => running + await countRuns(orgId, { status: 'queued' })),
     countRuns(orgId, { status: 'waiting_approval' }),
     countRuns(orgId, { status: 'failed', since }),
     countRuns(orgId, { since }),

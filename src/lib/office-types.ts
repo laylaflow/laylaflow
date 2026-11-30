@@ -29,8 +29,8 @@ export type OfficeDeskStatus = 'OPEN_SEAT' | 'IDLE' | 'WORKING' | 'WAITING_APPRO
 
 export const OFFICE_DESK_STATUSES: readonly OfficeDeskStatus[] = ['OPEN_SEAT', 'IDLE', 'WORKING', 'WAITING_APPROVAL', 'ERROR']
 
-/** Office run lifecycle. waiting_approval = paused at the executive desk. */
-export type OfficeRunStatus = 'running' | 'waiting_approval' | 'completed' | 'rejected' | 'failed'
+/** Office run lifecycle. queued = saved and waiting for a worker; waiting_approval = paused at the executive desk. */
+export type OfficeRunStatus = 'queued' | 'running' | 'waiting_approval' | 'completed' | 'rejected' | 'failed'
 
 /** Pipeline stage a run is at (maps 1:1 onto desk roles). */
 export type OfficeRunStage = 'triage' | 'research' | 'draft' | 'approval' | 'dispatch' | 'done'

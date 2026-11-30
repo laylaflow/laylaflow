@@ -26,6 +26,7 @@ import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
 import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
 import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
+import { officeRunDispatch, publishOfficeRun } from './office-run-queue'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
   type ActionNodeConfig,
@@ -1078,7 +1079,14 @@ function runTriggerData(input: StartOfficeRunInput, trigger: OfficeWorkflowNode)
   return {}
 }
 
-/** Execute a run by walking the org's Office Node Studio graph. */
+/** Biggest trigger payload a queued run carries in its saved job. */
+const MAX_QUEUED_TRIGGER_BYTES = 150_000
+
+/**
+ * Start a run on the org's Office Node Studio graph. With a worker queue the run is saved as
+ * 'queued' and returned straight away (a worker walks it, and it survives restarts); without one
+ * (local development) the walk happens inside this call.
+ */
 export async function executeOfficeGraphRun(orgId: string, userId: string | null, input: StartOfficeRunInput & { triggerNodeId?: string }): Promise<OfficeRun> {
   const subject = input.subject.trim().slice(0, 500) || 'Intake request'
   await assertOfficeRunAllowed(orgId, input.workflowId)
@@ -1108,16 +1116,42 @@ export async function executeOfficeGraphRun(orgId: string, userId: string | null
     throw new OfficeRunError('guardrail', 'Some desks the graph targets are open seats. Seat an AI Employee at each one, then run again.', blockers)
   }
 
-  const run = await createOfficeRun(orgId, userId, input, subject)
+  const triggerData = runTriggerData(input, trigger)
+  const dispatch = officeRunDispatch()
+  if (dispatch === 'queued' && JSON.stringify(triggerData).length > MAX_QUEUED_TRIGGER_BYTES) {
+    throw new OfficeRunError('invalid', 'The request data is too large to run (150 KB max).')
+  }
+  const run = await createOfficeRun(orgId, userId, input, subject, dispatch === 'queued'
+    ? { kind: 'start', triggerNodeId: trigger.id, userId, trigger: triggerData }
+    : undefined)
   await recordEvent(orgId, {
     runId: run.id,
     event: 'run_started',
     message: `${run.triggerKind === 'manual_test' ? 'Test run' : 'Run'} started via the Office Node Studio graph: “${subject}”. Packet entered the Central Operations Hallway.`,
-    payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName, graph: true },
+    payload: { subject, triggerKind: run.triggerKind, workflowName: run.workflowName, graph: true, queued: dispatch === 'queued' },
     actor: userId ?? (input.triggerKind === 'schedule' ? 'schedule' : 'webhook'),
   })
 
-  const outcome = await walkGraph(orgId, run.id, userId ?? 'webhook', trigger.id, nodes, connections, byCode, agentsById, { subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: runTriggerData(input, trigger), steps: {} })
+  if (dispatch === 'queued') {
+    await publishOfficeRun(orgId, run.id)
+    return run
+  }
+  return walkFromTrigger(orgId, userId, run, trigger, nodes, connections, byCode, agentsById, triggerData)
+}
+
+/** Walk the graph from its trigger and close the run out. */
+async function walkFromTrigger(
+  orgId: string,
+  userId: string | null,
+  run: OfficeRun,
+  trigger: OfficeWorkflowNode,
+  nodes: OfficeWorkflowNode[],
+  connections: OfficeNodeConnection[],
+  byCode: Map<string, OfficeDesk>,
+  agentsById: Map<string, AIEmployee>,
+  triggerData: Row,
+): Promise<OfficeRun> {
+  const outcome = await walkGraph(orgId, run.id, userId ?? 'webhook', trigger.id, nodes, connections, byCode, agentsById, { subject: run.subject, draftSummary: '', visited: new Set(), stepCount: 0, edited: false, trigger: triggerData, steps: {} })
   if (outcome === 'done') {
     const fresh = await loadOfficeRunById(orgId, run.id)
     // If the walk ended without a dispatch/completion action, close the run out.
@@ -1131,10 +1165,34 @@ export async function executeOfficeGraphRun(orgId: string, userId: string | null
   return (await loadOfficeRunById(orgId, run.id)) ?? { ...run, status: 'failed' }
 }
 
+/** Worker side of a queued start: walk the graph from the trigger the run was saved with. */
+export async function runQueuedGraphStart(orgId: string, runId: string, job: Row): Promise<void> {
+  const run = await loadOfficeRunById(orgId, runId)
+  if (!run) return
+  const { nodes, connections } = await readOfficeGraph(orgId)
+  const trigger = nodes.find(node => node.id === String(job.triggerNodeId || '') && isTriggerType(node.type))
+  if (!trigger) {
+    await failOfficeRun(orgId, runId, 'The trigger this run was started from was removed from the graph before it began. Nothing ran.')
+    return
+  }
+  const desks = await loadFloorDesks(orgId)
+  const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
+  const agentsById = await loadSeatedAgents(orgId)
+  const triggerData = (job.trigger && typeof job.trigger === 'object' && !Array.isArray(job.trigger) ? job.trigger : {}) as Row
+  await walkFromTrigger(orgId, typeof job.userId === 'string' ? job.userId : null, run, trigger, nodes, connections, byCode, agentsById, triggerData)
+}
+
+/** End a run as failed with a plain reason, and say so in Office Activity. */
+export async function failOfficeRun(orgId: string, runId: string, message: string): Promise<void> {
+  await setRunStatus(orgId, runId, { status: 'failed', current_stage: 'done', error: message.slice(0, 2000), finished_at: new Date().toISOString() })
+  await recordEvent(orgId, { runId, event: 'run_failed', message: message.slice(0, 500), payload: { graph: true } })
+}
+
 /**
  * Resume a paused graph run after the executive decided at DESK-05.
  * `decision` mirrors ApprovalDecision; reject finishes the run rejected,
- * approve/edit approve completes the paused step and continues the walk.
+ * approve/edit approve completes the paused step and continues the walk
+ * (in a worker when the queue is available, otherwise inside this call).
  */
 export async function resumeOfficeGraphRun(
   orgId: string,
@@ -1171,14 +1229,6 @@ export async function resumeOfficeGraphRun(
     const check = checkDecision(savedApproval, { runId, subject: run.subject, draftSummary: run.draftSummary, recipient: recipientOf(savedTrigger), decision, now: decidedAt })
     if (!check.ok) throw new OfficeRunError('conflict', check.message)
   }
-  // Only one decision can ever win: a second click, or an Approve racing a Reject, stops here.
-  if (!(await claimWaitingApproval(orgId, runId))) throw new OfficeRunError('conflict', 'This run has already been decided.')
-
-  if (decision === 'reject') {
-    await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision: 'reject', dispatched: false } })
-    await rejectOfficeRun(orgId, runId, desk04, desk05, userId)
-    return { ...run, status: 'rejected', currentStage: 'done', finishedAt: new Date().toISOString() }
-  }
 
   const toolGate = Boolean(paused.output && typeof paused.output === 'object' && (paused.output as Row).gate === 'tool_approval')
   const originalDraft = toolGate ? String((paused.output as Row).originalDraft ?? '') : ''
@@ -1186,21 +1236,66 @@ export async function resumeOfficeGraphRun(
   const draftSummary = edited && editedSummary && editedSummary.trim()
     ? editedSummary.trim().slice(0, 8000)
     : run.draftSummary
+  const dispatch = decision === 'reject' ? 'inline' : officeRunDispatch()
+  // What a worker needs to carry on past the approval, saved on the run itself.
+  const job: Row = { kind: 'resume', userId, pausedNodeId: paused.nodeId, toolGate, originalDraft, edited, draftSummary }
+
+  // Only one decision can ever win: a second click, or an Approve racing a Reject, stops here.
+  const claimed = await claimWaitingApproval(orgId, runId, dispatch === 'queued'
+    ? { status: 'queued', job, claimed_by: null, heartbeat_at: new Date().toISOString() }
+    : {})
+  if (!claimed) throw new OfficeRunError('conflict', 'This run has already been decided.')
+
+  if (decision === 'reject') {
+    await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision: 'reject', dispatched: false } })
+    await rejectOfficeRun(orgId, runId, desk04, desk05, userId)
+    return { ...run, status: 'rejected', currentStage: 'done', finishedAt: new Date().toISOString() }
+  }
 
   // Record exactly what was approved, by whom and when. Anything sent later must match this fingerprint.
   const decided = recordDecision(savedApproval as ApprovalRecord, { runId, subject: run.subject, draftSummary, recipient: recipientOf(savedTrigger), decision, userId, now: decidedAt })
   await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision, edited, draftSummary, approvedHash: decided.approvedHash, approvedBy: userId, approvedAt: decided.approvedAt } })
   await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited, approvedHash: decided.approvedHash }, actor: userId })
+  await persistRunContext(orgId, runId, { subject: run.subject, draftSummary, visited: new Set(), stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided })
+  if (dispatch === 'queued') {
+    await setRunStatus(orgId, runId, { draft_summary: draftSummary })
+    await publishOfficeRun(orgId, runId)
+    return { ...run, status: 'queued', draftSummary }
+  }
   await setRunStatus(orgId, runId, { status: 'running', draft_summary: draftSummary })
+  return continueAfterApproval(orgId, userId, runId, job)
+}
+
+/** Worker side of a queued resume: carry on past the approval the executive just gave. */
+export async function runQueuedApprovalResume(orgId: string, runId: string, job: Row): Promise<void> {
+  await continueAfterApproval(orgId, typeof job.userId === 'string' ? job.userId : 'webhook', runId, job)
+}
+
+/** Continue the walk past the approval the run was paused on, then close the run out. */
+async function continueAfterApproval(orgId: string, userId: string, runId: string, job: Row): Promise<OfficeRun> {
+  const run = await loadOfficeRunById(orgId, runId)
+  if (!run) throw new OfficeRunError('not_found', 'That office run no longer exists.')
+  const pausedNodeId = String(job.pausedNodeId || '')
+  const toolGate = job.toolGate === true
+  const originalDraft = String(job.originalDraft || '')
+  const edited = job.edited === true
+  const draftSummary = typeof job.draftSummary === 'string' ? job.draftSummary : run.draftSummary
+  const desks = await loadFloorDesks(orgId)
+  const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
+  const steps = await listRunSteps(orgId, runId, 200)
+  const { data: savedRun } = await supabaseAdmin.from(TABLES.virtual_office_runs).select('context').eq('id', runId).eq('org_id', orgId).maybeSingle()
+  const savedContext = ((savedRun as Row | null)?.context && typeof (savedRun as Row).context === 'object' ? (savedRun as Row).context : {}) as Row
+  const savedTrigger = (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row
+  const approval = (savedContext.approval && typeof savedContext.approval === 'object' ? savedContext.approval : undefined) as ApprovalRecord | undefined
 
   const { nodes, connections } = await readOfficeGraph(orgId)
   const agentsById = await loadSeatedAgents(orgId)
   // Continue the walk PAST the paused node: mark it visited so a cycle back
   // into it cannot re-trigger the approval pause, and walk each outgoing
   // edge (the dispatch action after the executive signed off).
-  const ctx: WalkContext = { subject: run.subject, draftSummary: toolGate ? originalDraft : draftSummary, visited: toolGate ? new Set() : new Set([paused.nodeId]), approvedNodes: toolGate ? new Set([paused.nodeId]) : undefined, stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided }
+  const ctx: WalkContext = { subject: run.subject, draftSummary: toolGate ? originalDraft : draftSummary, visited: toolGate ? new Set() : new Set([pausedNodeId]), approvedNodes: toolGate ? new Set([pausedNodeId]) : undefined, stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval }
   await persistRunContext(orgId, runId, ctx)
-  const pausedNode = nodes.find(candidate => candidate.id === paused.nodeId)
+  const pausedNode = nodes.find(candidate => candidate.id === pausedNodeId)
   // An approved app step still has to run itself; every other pause continues past the approval node.
   const outgoing = toolGate && pausedNode
     ? [{ targetNodeId: pausedNode.id } as OfficeNodeConnection]
