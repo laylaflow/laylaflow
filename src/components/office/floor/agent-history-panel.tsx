@@ -19,7 +19,8 @@ export function AgentHistoryPanel({ agent }: { agent: AIEmployee }) {
     let cancelled = false
     void api.get<AgentHistory>(`/api/v1/virtual-office/agents/${agent.id}/history`).then(response => {
       if (cancelled) return
-      if (!response.success || !response.data) setError(response.error || 'Could not load the history.')
+      if (response.success === false) setError(response.error || 'Could not load the history.')
+      else if (!response.data) setError('The history response was empty.')
       else setHistory(response.data)
     })
     return () => { cancelled = true }
