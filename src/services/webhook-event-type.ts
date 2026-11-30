@@ -190,8 +190,8 @@ export function resolveMetaDeliveryKey(payload: unknown): string | null {
   const root = asRecord(payload)
   const entries = Array.isArray(root?.entry) ? root.entry : []
   const identities = new Set<string>()
-  const add = (value: unknown) => {
-    if (typeof value === 'string' && value.trim()) identities.add(value.trim())
+  const add = (kind: string, value: unknown) => {
+    if (typeof value === 'string' && value.trim()) identities.add(`${kind}:${value.trim()}`)
   }
 
   for (const rawEntry of entries) {
@@ -201,30 +201,44 @@ export function resolveMetaDeliveryKey(payload: unknown): string | null {
       const change = asRecord(rawChange)
       const value = asRecord(change?.value)
       if (!value) continue
+      const field = typeof change?.field === 'string' ? change.field : 'event'
       for (const rawMessage of Array.isArray(value.messages) ? value.messages : []) {
-        add(asRecord(rawMessage)?.id)
+        add('message', asRecord(rawMessage)?.id)
       }
       for (const rawStatus of Array.isArray(value.statuses) ? value.statuses : []) {
-        add(asRecord(rawStatus)?.id)
+        // A WhatsApp delivery/read status shares the original message ID.
+        // Keep it distinct from the inbound message so it cannot be deduped away.
+        add('status', asRecord(rawStatus)?.id)
       }
-      add(value.comment_id)
-      add(value.id)
-      add(value.media_id)
+      if (field === 'comments' || field === 'feed') {
+        add('comment', value.comment_id || value.id)
+      } else if (field === 'mentions' || field === 'mention') {
+        add('mention', value.comment_id || value.id || value.media_id)
+      } else if (field !== 'messages') {
+        add(field, value.comment_id || value.id || value.media_id)
+      }
     }
     for (const rawMessaging of Array.isArray(entry.messaging) ? entry.messaging : []) {
       const messaging = asRecord(rawMessaging)
       if (!messaging) continue
-      add(asRecord(messaging.message)?.mid)
-      add(asRecord(messaging.read)?.mid)
-      add(asRecord(messaging.postback)?.mid)
+      add('message', asRecord(messaging.message)?.mid)
+      add('read', asRecord(messaging.read)?.mid)
+      add('postback', asRecord(messaging.postback)?.mid)
       const delivery = asRecord(messaging.delivery)
-      for (const mid of Array.isArray(delivery?.mids) ? delivery.mids : []) add(mid)
+      for (const mid of Array.isArray(delivery?.mids) ? delivery.mids : []) add('delivery', mid)
     }
   }
 
-  const ids = [...identities].sort()
-  if (ids.length === 0) return null
-  if (ids.length === 1) return `meta:${ids[0]}`
-  const digest = crypto.createHash('sha256').update(ids.join('|')).digest('hex')
+  const keys = [...identities].sort()
+  if (keys.length === 0) return null
+  if (keys.length === 1) {
+    const separator = keys[0].indexOf(':')
+    const kind = keys[0].slice(0, separator)
+    const id = keys[0].slice(separator + 1)
+    if (kind === 'status' || kind === 'delivery' || kind === 'read' || kind === 'postback') return `meta:${kind}:${id}`
+    // Preserve the historical single-message/comment/mention key format.
+    return `meta:${id}`
+  }
+  const digest = crypto.createHash('sha256').update(keys.join('|')).digest('hex')
   return `meta:batch:${digest}`
 }
