@@ -13,6 +13,7 @@ export interface NormalizedSocialEvent {
   id: string | null
   platform: MetaSocialPlatform
   kind: NormalizedSocialKind
+  sourceEventType: string
   direction: 'inbound' | 'outbound' | 'system'
   accountId: string
   senderId: string
@@ -85,9 +86,9 @@ function attachmentsFrom(items: unknown, includeUrl: boolean): NormalizedSocialE
   }).filter(item => item.type || item.id || item.url)
 }
 
-function baseEvent(platform: MetaSocialPlatform, kind: NormalizedSocialKind, accountId: string): NormalizedSocialEvent {
+function baseEvent(platform: MetaSocialPlatform, kind: NormalizedSocialKind, accountId: string, sourceEventType: string): NormalizedSocialEvent {
   return {
-    id: null, platform, kind, direction: kind === 'message_status' ? 'system' : 'inbound',
+    id: null, platform, kind, sourceEventType, direction: kind === 'message_status' ? 'system' : 'inbound',
     accountId, senderId: '', senderName: '', recipientId: '', text: '',
     messageType: '', timestamp: '', conversationId: '', postId: '', mediaId: '',
     status: '', attachments: [],
@@ -118,7 +119,7 @@ export function normalizeMetaSocialEvents(payload: unknown): NormalizedSocialEve
       const recipient = record(item.recipient)
       if (Object.keys(message).length > 0) {
         const isEcho = message.is_echo === true
-        const event = baseEvent(platform === 'instagram' ? 'instagram' : 'messenger', 'message', accountId)
+        const event = baseEvent(platform === 'instagram' ? 'instagram' : 'messenger', 'message', accountId, 'messaging')
         event.id = string(message.mid) || null
         event.direction = isEcho ? 'outbound' : 'inbound'
         event.senderId = string(sender.id)
@@ -132,7 +133,7 @@ export function normalizeMetaSocialEvents(payload: unknown): NormalizedSocialEve
       } else if (Object.keys(record(item.delivery)).length || Object.keys(record(item.read)).length) {
         const delivery = record(item.delivery)
         const read = record(item.read)
-        const event = baseEvent(platform === 'instagram' ? 'instagram' : 'messenger', 'message_status', accountId)
+        const event = baseEvent(platform === 'instagram' ? 'instagram' : 'messenger', 'message_status', accountId, 'messaging')
         event.id = string((Array.isArray(delivery.mids) ? delivery.mids[0] : null) || read.mid) || null
         event.senderId = string(sender.id)
         event.recipientId = string(recipient.id)
@@ -160,7 +161,7 @@ export function normalizeMetaSocialEvents(payload: unknown): NormalizedSocialEve
         for (const rawMessage of Array.isArray(value.messages) ? value.messages : []) {
           if (events.length >= MAX_EVENTS) return events
           const message = record(rawMessage)
-          const event = baseEvent('whatsapp', 'message', accountId)
+          const event = baseEvent('whatsapp', 'message', accountId, 'messages')
           event.id = string(message.id) || null
           event.senderId = string(message.from)
           event.senderName = contacts.get(event.senderId) || ''
@@ -182,7 +183,7 @@ export function normalizeMetaSocialEvents(payload: unknown): NormalizedSocialEve
         for (const rawStatus of Array.isArray(value.statuses) ? value.statuses : []) {
           if (events.length >= MAX_EVENTS) return events
           const status = record(rawStatus)
-          const event = baseEvent('whatsapp', 'message_status', accountId)
+          const event = baseEvent('whatsapp', 'message_status', accountId, 'messages')
           event.id = string(status.id) || null
           event.recipientId = string(status.recipient_id)
           event.status = string(status.status, 40)
@@ -199,7 +200,7 @@ export function normalizeMetaSocialEvents(payload: unknown): NormalizedSocialEve
         if (field === 'feed' && item && item !== 'comment') continue
         if (field === 'feed' && verb && verb !== 'add') continue
         const from = record(value.from)
-        const event = baseEvent(platform, 'comment', accountId)
+        const event = baseEvent(platform, 'comment', accountId, field)
         event.id = string(value.comment_id || value.id) || null
         event.senderId = string(from.id)
         event.senderName = string(from.name, 200)
@@ -214,7 +215,7 @@ export function normalizeMetaSocialEvents(payload: unknown): NormalizedSocialEve
 
       if (field === 'mentions' || field === 'mention') {
         const from = record(value.from)
-        const event = baseEvent(platform, 'mention', accountId)
+        const event = baseEvent(platform, 'mention', accountId, field)
         event.id = string(value.comment_id || value.id || value.media_id) || null
         event.senderId = string(from.id)
         event.senderName = string(from.name, 200)
