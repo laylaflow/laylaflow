@@ -7,6 +7,7 @@
 
 import type { EventTriggerIntegration, EventTriggerProviderMap } from './types'
 import { INTEGRATION_EVENTS } from './types'
+import { rssEventTriggerProvider, validateRssConfig } from './providers/rss'
 import { gmailEventTriggerProvider } from './providers/gmail'
 import { googleSheetsEventTriggerProvider } from './providers/google-sheets'
 import { githubEventTriggerProvider } from './providers/github'
@@ -159,6 +160,11 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   freshdesk_tickets: freshdeskTicketsEventTriggerProvider,
 }
 
+/** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */
+export const CREDENTIALLESS_EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
+  rss: rssEventTriggerProvider,
+}
+
 const MAX_CONFIG_STRING = 500
 const GITHUB_REPO_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\/[A-Za-z0-9._-]{1,100}$/
 const SHEETS_ID_PATTERN = /^[A-Za-z0-9_-]{10,}$/
@@ -178,6 +184,8 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     : {}
 
   const badString = (value: unknown) => typeof value === 'string' && value.trim().length > MAX_CONFIG_STRING
+
+  if (integration === 'rss') return validateRssConfig(data)
 
   if (integration === 'gmail') {
     const query = data.query
@@ -664,6 +672,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'linear_projects') return {}
   if (integration === 'monday_updates') return {}
   if (integration === 'freshdesk_tickets') return {}
+  if (integration === 'rss') return { feedUrl: '' }
   return {}
 }
 

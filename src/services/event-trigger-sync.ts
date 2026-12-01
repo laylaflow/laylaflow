@@ -23,7 +23,7 @@ import {
   EVENT_TRIGGER_PROVIDERS,
   validateEventTriggerConfig,
 } from './event-triggers'
-import { INTEGRATION_EVENTS, isEventTriggerIntegration, type EventTriggerIntegration } from './event-triggers/types'
+import { INTEGRATION_EVENTS, isCredentiallessEventTrigger, isEventTriggerIntegration, type EventTriggerIntegration } from './event-triggers/types'
 
 /** Enabled event triggers an org can run per plan. null = unlimited. */
 const EVENT_TRIGGER_PLAN_CAPS: Record<PlanTier, number | null> = {
@@ -141,11 +141,11 @@ export async function syncEventTriggerForWorkflow(params: {
     warnings.push(`Event trigger event "${node.event || '(missing)'}" does not match the ${node.integration} integration; trigger not provisioned.`)
     return { synced: false, warnings }
   }
-  if (!node.credentialId) {
+  if (!node.credentialId && !isCredentiallessEventTrigger(node.integration)) {
     warnings.push('Event trigger node has no credential; select one so the trigger can poll.')
     return { synced: false, warnings }
   }
-  if (!(node.integration in EVENT_TRIGGER_PROVIDERS && EVENT_TRIGGER_PROVIDERS[node.integration])) {
+  if (!isCredentiallessEventTrigger(node.integration) && !(node.integration in EVENT_TRIGGER_PROVIDERS && EVENT_TRIGGER_PROVIDERS[node.integration])) {
     warnings.push(`The ${node.integration} event trigger has no provider implementation; trigger not provisioned.`)
     return { synced: false, warnings }
   }
@@ -169,7 +169,7 @@ export async function syncEventTriggerForWorkflow(params: {
   const configChanged = !existingRow
     || existingRow.integration !== node.integration
     || existingRow.event !== node.event
-    || existingRow.credential_id !== node.credentialId
+    || (existingRow.credential_id ?? '') !== (isCredentiallessEventTrigger(node.integration) ? '' : node.credentialId)
     || stableStringify(existingRow.config ?? {}) !== stableStringify(node.config)
 
   // Plan cap on ENABLED triggers. Over the cap the row is still written —
@@ -196,7 +196,7 @@ export async function syncEventTriggerForWorkflow(params: {
     const patch: Record<string, unknown> = {
       integration: node.integration,
       event: node.event,
-      credential_id: node.credentialId,
+      credential_id: isCredentiallessEventTrigger(node.integration) ? null : node.credentialId,
       config: node.config,
       enabled,
       poll_interval_seconds: pollIntervalSeconds,
@@ -236,7 +236,7 @@ export async function syncEventTriggerForWorkflow(params: {
       node_id: node.nodeId,
       integration: node.integration,
       event: node.event,
-      credential_id: node.credentialId,
+      credential_id: isCredentiallessEventTrigger(node.integration) ? null : node.credentialId,
       config: node.config,
       enabled,
       poll_interval_seconds: pollIntervalSeconds,

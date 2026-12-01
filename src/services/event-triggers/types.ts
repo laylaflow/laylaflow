@@ -88,6 +88,7 @@ export type EventTriggerIntegration =
   | 'linear_projects'
   | 'monday_updates'
   | 'freshdesk_tickets'
+  | 'rss'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -246,6 +247,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'linear_projects',
   'monday_updates',
   'freshdesk_tickets',
+  'rss',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -345,4 +347,10 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   linear_projects: 'new_task',
   monday_updates: 'new_update',
   freshdesk_tickets: 'new_event',
+  rss: 'new_item',
 }
+
+/** Triggers that read a public source and need no connection (no credential, no token). */
+export const CREDENTIALLESS_EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = ['rss']
+export const isCredentiallessEventTrigger = (integration: unknown): boolean =>
+  typeof integration === 'string' && (CREDENTIALLESS_EVENT_TRIGGER_INTEGRATIONS as string[]).includes(integration)

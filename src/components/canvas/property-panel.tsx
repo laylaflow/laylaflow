@@ -318,12 +318,25 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             </Select>
             <p className="text-[10px] text-slate-500">Polls for new events every interval. First poll records a baseline and fires nothing.</p>
           </FieldWrapper>
-          <CredentialSelect
-            nodeId={nodeId}
-            data={data}
-            label="Connection"
-            integrationIds={[eventIntegration]}
-          />
+          {eventIntegration === 'rss' ? (
+            <FieldWrapper>
+              <Label className="text-xs text-slate-500">Feed URL</Label>
+              <Input
+                value={String(eventConfig.feedUrl ?? '')}
+                onChange={e => updateConfig({ feedUrl: e.target.value })}
+                className="h-8 text-xs"
+                placeholder="https://example.com/feed.xml"
+              />
+              <p className="text-[10px] text-slate-500">Public RSS or Atom feed over https. No connection is needed. Items already in the feed when you activate the workflow are skipped; each new item starts a run with title, link, summary, author and publishedAt.</p>
+            </FieldWrapper>
+          ) : (
+            <CredentialSelect
+              nodeId={nodeId}
+              data={data}
+              label="Connection"
+              integrationIds={[eventIntegration]}
+            />
+          )}
           {eventIntegration === 'gmail' && (
             <FieldWrapper>
               <Label className="text-xs text-slate-500">Gmail search (optional)</Label>

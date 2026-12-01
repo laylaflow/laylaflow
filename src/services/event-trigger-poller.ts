@@ -44,7 +44,8 @@ import { loadFreshCredentialData, pickConnectorCredentialFields } from './integr
 import { startExecution, IdempotencyConflictError } from './execution-engine'
 import type { WorkflowDefinition } from '@/lib/types'
 import type { ConnectorContext } from './connectors/types'
-import { EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from './event-triggers'
+import { CREDENTIALLESS_EVENT_TRIGGER_PROVIDERS, EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from './event-triggers'
+import { isCredentiallessEventTrigger } from './event-triggers/types'
 import {
   EVENT_TRIGGER_MAX_CONSECUTIVE_FAILURES,
   EVENT_TRIGGER_MAX_EVENTS_PER_POLL,
@@ -246,54 +247,61 @@ async function processClaimedTrigger(
   }
 
   // ── Credential: org + project scoped, verified on every poll ─────────────
-  const credentialId = trigger.credential_id ? String(trigger.credential_id) : ''
-  if (!credentialId) {
-    await disableTrigger(trigger, 'Disabled automatically: the trigger has no credential.')
-    return
-  }
-  const { data: credential, error: credentialError } = await supabaseAdmin
-    .from(TABLES.credentials)
-    .select('id, encrypted_data, integration_id, auth_type, is_valid')
-    .eq('id', credentialId)
-    .eq('project_id', String(wf.project_id))
-    .maybeSingle()
-  if (credentialError) throw credentialError
-  if (!credential) {
-    await disableTrigger(trigger, 'Disabled automatically: the credential was not found in this project. It may have been deleted or moved.')
-    return
-  }
-  const credentialRow = credential as Record<string, unknown>
-  if (String(credentialRow.integration_id || '') !== trigger.integration) {
-    await disableTrigger(trigger, `Disabled automatically: the selected credential is not a ${trigger.integration} credential.`)
-    return
-  }
-  if (credentialRow.is_valid !== true) {
-    await disableTrigger(trigger, 'Disabled automatically: the credential is marked invalid. Reconnect it, then re-save this node.')
-    return
-  }
-  // Same decrypt + OAuth refresh path every other credential spend uses — an
-  // expired Google token is refreshed here, not sent and rejected.
-  const fresh = await loadFreshCredentialData(credentialRow as { id: unknown; auth_type: unknown; encrypted_data: unknown }, trigger.integration)
-  if (!fresh.ok) {
-    if (fresh.code === 'REFRESH_IN_PROGRESS' || fresh.code === 'OAUTH_REFRESH_FAILED' || fresh.code === 'OAUTH_CREDENTIAL_STATE_UPDATE_FAILED') {
-      // Transient: back off and count toward the auto-disable like any failed poll.
-      await handlePollFailure(trigger, new EventTriggerPollError('server', fresh.error))
+  // A credential-less trigger (RSS) reads a public source: there is nothing to look up or decrypt.
+  const credentialless = isCredentiallessEventTrigger(trigger.integration)
+  let credentialRow: Record<string, unknown> = {}
+  let decrypted: Record<string, unknown> = {}
+  let accessToken = ''
+  if (!credentialless) {
+    const credentialId = trigger.credential_id ? String(trigger.credential_id) : ''
+    if (!credentialId) {
+      await disableTrigger(trigger, 'Disabled automatically: the trigger has no credential.')
       return
     }
-    await disableTrigger(trigger, `Disabled automatically: ${fresh.error}.`)
-    return
-  }
-  const decrypted = fresh.data
-  const accessToken = typeof decrypted.access_token === 'string' && decrypted.access_token
-    ? decrypted.access_token
-    : typeof decrypted.token === 'string' && decrypted.token
-      ? decrypted.token
-      : typeof decrypted.accessToken === 'string'
-        ? decrypted.accessToken
-        : ''
-  if (!accessToken) {
-    await disableTrigger(trigger, 'Disabled automatically: the credential has no access token.')
-    return
+    const { data: credential, error: credentialError } = await supabaseAdmin
+      .from(TABLES.credentials)
+      .select('id, encrypted_data, integration_id, auth_type, is_valid')
+      .eq('id', credentialId)
+      .eq('project_id', String(wf.project_id))
+      .maybeSingle()
+    if (credentialError) throw credentialError
+    if (!credential) {
+      await disableTrigger(trigger, 'Disabled automatically: the credential was not found in this project. It may have been deleted or moved.')
+      return
+    }
+    credentialRow = credential as Record<string, unknown>
+    if (String(credentialRow.integration_id || '') !== trigger.integration) {
+      await disableTrigger(trigger, `Disabled automatically: the selected credential is not a ${trigger.integration} credential.`)
+      return
+    }
+    if (credentialRow.is_valid !== true) {
+      await disableTrigger(trigger, 'Disabled automatically: the credential is marked invalid. Reconnect it, then re-save this node.')
+      return
+    }
+    // Same decrypt + OAuth refresh path every other credential spend uses — an
+    // expired Google token is refreshed here, not sent and rejected.
+    const fresh = await loadFreshCredentialData(credentialRow as { id: unknown; auth_type: unknown; encrypted_data: unknown }, trigger.integration)
+    if (!fresh.ok) {
+      if (fresh.code === 'REFRESH_IN_PROGRESS' || fresh.code === 'OAUTH_REFRESH_FAILED' || fresh.code === 'OAUTH_CREDENTIAL_STATE_UPDATE_FAILED') {
+        // Transient: back off and count toward the auto-disable like any failed poll.
+        await handlePollFailure(trigger, new EventTriggerPollError('server', fresh.error))
+        return
+      }
+      await disableTrigger(trigger, `Disabled automatically: ${fresh.error}.`)
+      return
+    }
+    decrypted = fresh.data
+    accessToken = typeof decrypted.access_token === 'string' && decrypted.access_token
+      ? decrypted.access_token
+      : typeof decrypted.token === 'string' && decrypted.token
+        ? decrypted.token
+        : typeof decrypted.accessToken === 'string'
+          ? decrypted.accessToken
+          : ''
+    if (!accessToken) {
+      await disableTrigger(trigger, 'Disabled automatically: the credential has no access token.')
+      return
+    }
   }
 
   // ── Config: fail closed on a broken one (counts toward auto-disable) ─────
@@ -303,7 +311,7 @@ async function processClaimedTrigger(
     return
   }
 
-  const provider = providers[trigger.integration]
+  const provider = credentialless ? CREDENTIALLESS_EVENT_TRIGGER_PROVIDERS[trigger.integration] : providers[trigger.integration]
   if (!provider) {
     await disableTrigger(trigger, `Disabled automatically: no provider for ${trigger.integration}.`)
     return

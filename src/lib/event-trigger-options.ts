@@ -64,4 +64,5 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'aircall', label: 'Aircall — new call', event: 'new_call', defaultConfig: {} },
   { id: 'ringcentral', label: 'RingCentral — new call', event: 'new_call', defaultConfig: {} },
   { id: 'getresponse', label: 'GetResponse — new subscriber', event: 'new_subscriber', defaultConfig: {} },
+  { id: 'rss', label: 'RSS feed — new item (no connection needed)', event: 'new_item', defaultConfig: { feedUrl: '' } },
 ] as const
