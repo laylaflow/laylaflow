@@ -70,6 +70,7 @@ export const TABLES = {
   office_node_connections: 'office_node_connections',
   office_run_steps: 'office_run_steps',
   office_intake_events: 'office_intake_events',
+  office_blueprint_conversations: 'office_blueprint_conversations',
 } as const
 
 export type TableName = keyof typeof TABLES
