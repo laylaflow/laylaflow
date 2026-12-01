@@ -22,6 +22,15 @@ describe('shared application workspace layout', () => {
     expect(appShell).not.toContain('if (!isAuthenticated || isAuth)')
   })
 
+  test('uses a standalone dark sidebar with distinctive feature icon colours', () => {
+    expect(sidebar).toContain('bg-[#111827]')
+    expect(sidebar).toContain("bg-[#29234B] text-white")
+    expect(sidebar).toContain('NAV_ICON_STYLES[item.page]')
+    for (const feature of ['dashboard:', 'canvas:', 'office:', "'execution-history':", "'agent-playground':", 'integrations:', "'knowledge-base':"]) {
+      expect(sidebar).toContain(feature)
+    }
+  })
+
   test('exposes an accessible persistent sidebar with grouped navigation', () => {
     expect(sidebar).toContain('aria-label="Primary navigation"')
     expect(sidebar).toContain("data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}")
