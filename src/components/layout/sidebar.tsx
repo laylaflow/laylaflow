@@ -65,6 +65,34 @@ const SETTINGS_NAV: NavItem[] = [
   { page: 'profile', label: 'Profile', icon: User },
 ]
 
+// Each destination has a stable brand colour so users can scan the sidebar by icon.
+const NAV_ICON_STYLES: Partial<Record<AppPage, string>> = {
+  dashboard: 'bg-violet-500/15 text-violet-300 ring-violet-400/20',
+  canvas: 'bg-sky-500/15 text-sky-300 ring-sky-400/20',
+  office: 'bg-teal-500/15 text-teal-300 ring-teal-400/20',
+  'execution-history': 'bg-amber-500/15 text-amber-300 ring-amber-400/20',
+  'ai-operations': 'bg-cyan-500/15 text-cyan-300 ring-cyan-400/20',
+  'approval-inbox': 'bg-rose-500/15 text-rose-300 ring-rose-400/20',
+  'agent-playground': 'bg-fuchsia-500/15 text-fuchsia-300 ring-fuchsia-400/20',
+  'api-tokens': 'bg-orange-500/15 text-orange-300 ring-orange-400/20',
+  'mcp-servers': 'bg-indigo-500/15 text-indigo-300 ring-indigo-400/20',
+  'ai-governance': 'bg-purple-500/15 text-purple-300 ring-purple-400/20',
+  'workflow-governance': 'bg-lime-500/15 text-lime-300 ring-lime-400/20',
+  'agent-memory': 'bg-pink-500/15 text-pink-300 ring-pink-400/20',
+  'ai-model-policy': 'bg-blue-500/15 text-blue-300 ring-blue-400/20',
+  'agent-tool-policy': 'bg-red-500/15 text-red-300 ring-red-400/20',
+  project: 'bg-sky-500/15 text-sky-300 ring-sky-400/20',
+  'automation-hub': 'bg-orange-500/15 text-orange-300 ring-orange-400/20',
+  conversations: 'bg-emerald-500/15 text-emerald-300 ring-emerald-400/20',
+  integrations: 'bg-violet-500/15 text-violet-300 ring-violet-400/20',
+  credentials: 'bg-amber-500/15 text-amber-300 ring-amber-400/20',
+  'knowledge-base': 'bg-cyan-500/15 text-cyan-300 ring-cyan-400/20',
+  'data-stores': 'bg-blue-500/15 text-blue-300 ring-blue-400/20',
+  'git-sync': 'bg-slate-500/15 text-slate-300 ring-slate-400/20',
+  'org-settings': 'bg-slate-500/15 text-slate-300 ring-slate-400/20',
+  profile: 'bg-teal-500/15 text-teal-300 ring-teal-400/20',
+}
+
 const ALL_NAV_SECTIONS = [
   { label: 'Workspace', items: MAIN_NAV },
   { label: 'Projects', items: PROJECT_NAV },
@@ -121,15 +149,17 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
       key={item.page}
       onClick={handleClick}
       className={cn(
-        'flex items-center gap-3 rounded-lg text-sm font-medium transition-all duration-150 w-full',
+        'flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 w-full',
         collapsed ? 'justify-center px-2 py-2' : 'px-3 py-2',
         isActive
-          ? 'bg-violet-50 text-violet-700'
-          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+          ? 'bg-[#29234B] text-white shadow-sm shadow-black/10'
+          : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
       )}
       title={collapsed ? item.label : undefined}
     >
-      <Icon className={cn('h-5 w-5 shrink-0', isActive ? 'text-violet-600' : 'text-slate-400')} />
+      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset', NAV_ICON_STYLES[item.page] || 'bg-slate-500/15 text-slate-300 ring-slate-400/20')}>
+        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+      </span>
       {!collapsed && (
         <>
           <span className="flex-1 text-left truncate">{item.label}</span>
@@ -162,14 +192,14 @@ export function Sidebar() {
       animate={{ width: sidebarOpen ? 260 : 68 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
       className={cn(
-        'fixed left-0 top-0 bottom-0 z-40 flex flex-none flex-col overflow-hidden border-r border-slate-200 bg-white shadow-[0_8px_30px_-18px_rgba(15,23,42,0.28)] transition-transform duration-200 lg:translate-x-0',
+        'fixed left-0 top-0 bottom-0 z-40 flex flex-none flex-col overflow-hidden border-r border-slate-800 bg-[#111827] shadow-[0_8px_30px_-18px_rgba(15,23,42,0.55)] transition-transform duration-200 lg:translate-x-0',
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       )}
       aria-label="Primary navigation"
       data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}
     >
       {/* Brand logo */}
-      <div className={cn('flex items-center h-16 px-4 border-b border-slate-100 shrink-0', sidebarOpen ? 'justify-start' : 'justify-center')}>
+      <div className={cn('flex items-center h-16 px-4 border-b border-slate-200 bg-white shrink-0', sidebarOpen ? 'justify-start' : 'justify-center')}>
         {sidebarOpen ? (
           <Image
             src="/brand/laylaflow-logo.svg"
@@ -195,7 +225,7 @@ export function Sidebar() {
           className="ml-auto lg:hidden p-2 rounded-lg hover:bg-slate-100 transition-colors"
           aria-label="Close sidebar"
         >
-          <ChevronLeft className="h-4 w-4 text-slate-500" />
+          <ChevronLeft className="h-4 w-4 text-slate-300" />
         </button>
       </div>
 
@@ -204,7 +234,7 @@ export function Sidebar() {
           {ALL_NAV_SECTIONS.map((section, idx) => (
             <div key={section.label} className="space-y-1.5">
               {sidebarOpen && (
-                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
                   {section.label}
                 </p>
               )}
@@ -214,7 +244,7 @@ export function Sidebar() {
                 ))}
               </div>
               {idx < ALL_NAV_SECTIONS.length - 1 && sidebarOpen && (
-                <Separator className="mt-2" />
+                <Separator className="mt-2 bg-white/10" />
               )}
             </div>
           ))}
@@ -222,20 +252,20 @@ export function Sidebar() {
       </ScrollArea>
 
       {/* User section at bottom */}
-      <div className="border-t border-slate-100 p-3 shrink-0">
+      <div className="border-t border-slate-800 p-3 shrink-0">
         {sidebarOpen && user && org ? (
           <div className="flex items-center gap-3 px-2 py-1">
-            <div className="h-8 w-8 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-sm font-semibold shrink-0">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-teal-400 via-blue-500 to-violet-500 text-white flex items-center justify-center text-sm font-semibold shrink-0">
               {user.displayName?.charAt(0)?.toUpperCase() || 'U'}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-slate-900 truncate">{user.displayName || user.email}</p>
+              <p className="text-sm font-medium text-white truncate">{user.displayName || user.email}</p>
               <p className="text-xs text-slate-400 truncate">{org.name}</p>
             </div>
           </div>
         ) : (
           <div className="flex justify-center">
-            <div className="h-8 w-8 rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-sm font-semibold">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-teal-400 via-blue-500 to-violet-500 text-white flex items-center justify-center text-sm font-semibold">
               {user?.displayName?.charAt(0)?.toUpperCase() || 'U'}
             </div>
           </div>
@@ -245,7 +275,7 @@ export function Sidebar() {
       {/* Collapse toggle */}
       <button
         onClick={toggleSidebar}
-        className="absolute -right-3 top-20 h-6 w-6 rounded-full bg-white border border-slate-200 flex items-center justify-center shadow-sm hover:bg-slate-50 transition-colors z-50"
+        className="absolute -right-3 top-20 h-6 w-6 rounded-full bg-[#1F2937] border border-slate-700 flex items-center justify-center shadow-sm hover:bg-slate-700 transition-colors z-50"
       >
         {sidebarOpen ? (
           <ChevronLeft className="h-3.5 w-3.5 text-slate-500" />
