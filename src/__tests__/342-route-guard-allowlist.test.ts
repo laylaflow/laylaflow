@@ -26,6 +26,7 @@ const PUBLIC_INGRESS = [
   'api/v1/live/route.ts',
   'api/v1/oauth-server/register/route.ts',
   'api/v1/oauth-server/token/route.ts',
+  'api/webhooks/email/resend/route.ts',
   'api/webhooks/meta-leads/route.ts',
   'api/webhooks/office/intake/[token]/route.ts',
   'api/webhooks/office/intake/route.ts',

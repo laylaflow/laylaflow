@@ -13,7 +13,7 @@ describe('Facebook Messenger connector', () => {
 
   it('is registered, in the catalog, and connectable with Facebook sign-in', () => {
     expect(listConnectors().some(c => c.key === 'facebook_messenger')).toBe(true)
-    expect(Object.keys(messenger.operations)).toEqual(['send_message', 'get_profile', 'mark_seen'])
+    expect(Object.keys(messenger.operations)).toEqual(['send_message', 'get_profile', 'mark_seen', 'send_typing'])
     const manifest = loadIntegrationManifest('facebook_messenger')
     expect(manifest?.category).toBe('messaging')
     expect(manifest?.operations.every(o => o.runtimeAvailable === true)).toBe(true)
