@@ -30,6 +30,7 @@ export type AppPage =
   | 'org-settings'
   | 'upgrade'
   | 'billing'
+  | 'operator-app-requests'
   | 'profile'
 
 // ===== Workflow Types =====

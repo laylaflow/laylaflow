@@ -9,6 +9,8 @@ import {
   LayoutDashboard, Workflow, PlayCircle, Puzzle, Database, KeyRound, BookOpen, 
   Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2
 } from 'lucide-react'
+import { Inbox } from 'lucide-react'
+import { usePlatformOperator } from '@/lib/use-platform-operator'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import { Separator } from '@/components/ui/separator'
@@ -195,6 +197,7 @@ export function Sidebar() {
   const currentPage = useAppStore(s => s.currentPage)
   const org = useAppStore(s => s.org)
   const user = useAppStore(s => s.user)
+  const isOperator = usePlatformOperator(Boolean(user))
   // Collapsed groups persist across reloads. A group is always rendered open
   // while it holds the active page, so the current destination never hides.
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
@@ -301,6 +304,12 @@ export function Sidebar() {
               </div>
             )
           })}
+          {isOperator && (
+            <div className="space-y-1" data-testid="operator-nav">
+              {sidebarOpen && <Separator className="bg-white/10" />}
+              <NavItemButton item={{ page: 'operator-app-requests', label: 'App requests', icon: Inbox }} collapsed={!sidebarOpen} />
+            </div>
+          )}
         </div>
       </ScrollArea>
 
