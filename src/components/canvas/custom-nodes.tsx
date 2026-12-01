@@ -407,9 +407,6 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const isApproval = type === 'human_approval'
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const isMerge = type === 'merge'
-  // Two typed decision ports replace the single output on Human Approval:
-  // the reviewer either approves (forward) or rejects (revision loop back).
-  const isApproval = type === 'human_approval'
   // Steps that opted into "Continue on Error" expose a second output: the
   // failure travels down this port instead of stopping the run.
   const withErrorPort = exposesErrorPort(type, data as Record<string, unknown>)
