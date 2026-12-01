@@ -23,7 +23,10 @@ describe('LaylaFlow Flight Path connectors', () => {
     expect(edge).toContain('const canvasNodes = useStore(state => state.nodes)')
     expect(edge).toContain('canvasNodes, [source, target]')
     expect(edge).toContain('offset: laneOffset')
-    expect(edge.slice(edge.indexOf('export function FlowEdge'), edge.indexOf('export function AttachEdge'))).not.toContain('getBezierPath')
+    // Bezier curves belong to the neon look only; the classic look keeps the lane-routed step lines.
+    const flowEdge = edge.slice(edge.indexOf('export function FlowEdge'), edge.indexOf('export function AttachEdge'))
+    expect(flowEdge).toContain('neon\n    ? getBezierPath(')
+    expect(flowEdge).toContain(': getSmoothStepPath(')
     expect(live).toContain('getSmoothStepPath')
     expect(live).toContain('CONNECTOR_CORNER_RADIUS')
     expect(live).toContain('connectorLaneOffset')
@@ -31,7 +34,9 @@ describe('LaylaFlow Flight Path connectors', () => {
     expect(live).toContain('CONNECTOR_FAILED')
     expect(live).toContain('CONNECTOR_FROM')
     expect(live).toContain('CONNECTOR_TO')
-    expect(live).not.toContain('getBezierPath')
+    // Same rule for the line you drag: curves only in the neon branch.
+    expect(live).toContain('if (neon) {')
+    expect(live.slice(0, live.indexOf('if (neon) {'))).not.toContain('getBezierPath(')
   })
 
   test('branch paths and runtime states use distinct connector colors', () => {

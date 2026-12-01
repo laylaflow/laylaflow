@@ -53,6 +53,7 @@ import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
 import { stepLogo } from '@/lib/app-logos'
 import { AiCostBadge } from './ai-cost-badge'
+import { NEON, useCanvasStyle } from '@/lib/canvas-style'
 import { ExecutionStatusBadge, spineAccentColor, useNodeExecutionStatus } from './execution-status-badge'
 
 type CustomNodeData = {
@@ -264,12 +265,12 @@ export const ADD_NEXT_EVENT = 'laylaflow:add-next'
 export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
 
 /** Quick-add "+" on an output port that has nothing connected yet. */
-function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleId: string; top?: string; far?: boolean }) {
+function AddNextButton({ nodeId, handleId, top, far, neon }: { nodeId: string; handleId: string; top?: string; far?: boolean; neon?: boolean }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
   return (
     <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
-      <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />
+      <span aria-hidden className={cn('h-0 w-4 border-t border-dashed', neon ? 'border-slate-600' : 'border-slate-300')} />
       <button
         type="button"
         aria-label="Add the next step"
@@ -279,7 +280,9 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
           event.stopPropagation()
           window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
         }}
-        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+        className={cn('flex h-5 w-5 items-center justify-center rounded-full border shadow-sm transition-colors', neon
+          ? 'border-cyan-400/50 bg-slate-900/80 text-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.35)] hover:border-cyan-300 hover:bg-cyan-400 hover:text-slate-900'
+          : 'border-slate-300 bg-white text-slate-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white')}
       >
         <Plus className="h-3 w-3" />
       </button>
@@ -295,7 +298,7 @@ export interface AddSubNodeDetail { nodeId: string; handle: string }
  * One plug-in port under a step: a diamond, its name, and a "+" while nothing is plugged in. A name ending in * means
  * the port is empty (the step then uses the model typed into the step itself).
  */
-function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentPort; left: string }) {
+function SubNodePort({ nodeId, port, left, neon }: { nodeId: string; port: AttachmentPort; left: string; neon?: boolean }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'target', handleId: port.handle })
   const plugged = connections.length >= port.max
   const any = connections.length > 0
@@ -307,9 +310,11 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         id={port.handle}
         style={{ left }}
         data-testid={`port-${port.handle}`}
-        className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
+        className={cn('laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !cursor-crosshair transition-all', neon
+          ? '!border-purple-300 !bg-[#0d111c] !shadow-[0_0_8px_rgba(168,85,247,0.8)] hover:!border-cyan-300'
+          : '!border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50')}
       />
-      <div className="pointer-events-none absolute whitespace-nowrap text-[8px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
+      <div className={cn('pointer-events-none absolute whitespace-nowrap text-[8px] font-medium', neon ? 'text-slate-400' : 'text-slate-500')} style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
         {port.label === 'Chat Model' ? 'Model' : port.label}{any ? '' : ' *'}
       </div>
       {!plugged && (
@@ -321,7 +326,9 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
             data-testid="add-subnode"
             data-port={port.handle}
             onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
-            className="flex h-5 w-5 items-center justify-center rounded-full border border-violet-300 bg-white text-violet-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+            className={cn('flex h-5 w-5 items-center justify-center rounded-full border shadow-sm transition-colors', neon
+              ? 'border-purple-400/50 bg-slate-900/80 text-purple-300 shadow-[0_0_8px_rgba(168,85,247,0.35)] hover:border-purple-300 hover:bg-purple-400 hover:text-slate-900'
+              : 'border-violet-300 bg-white text-violet-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white')}
           >
             <Plus className="h-3 w-3" />
           </button>
@@ -331,9 +338,9 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
   )
 }
 
-function SubNodePorts({ nodeId, type }: { nodeId: string; type: string }) {
+function SubNodePorts({ nodeId, type, neon }: { nodeId: string; type: string; neon?: boolean }) {
   const ports = portsFor(type)
-  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} left={`${ports.length > 2 ? 14 + index * (72 / (ports.length - 1)) : ((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
+  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} neon={neon} left={`${ports.length > 2 ? 14 + index * (72 / (ports.length - 1)) : ((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
 }
 
 /** A sub-node: a small round node that hangs below the step it plugs into. */
@@ -389,8 +396,146 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
 })
 ToolNode.displayName = 'ToolNode'
 
+
+// ─── Neon card: the compact dark-glass look of the canvas ────────────
+const NEON_PORT_IN = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-cyan-300 !bg-[#0d111c] !shadow-[0_0_10px_rgba(56,189,248,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
+const NEON_PORT_OUT = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-purple-300 !bg-[#0d111c] !shadow-[0_0_10px_rgba(168,85,247,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
+const NEON_STATE_DOT: Record<string, { color: string; label: string; pulse?: boolean }> = {
+  success: { color: '#34d399', label: 'Success' },
+  error: { color: '#fb7185', label: 'Error' },
+  running: { color: '#fbbf24', label: 'Running', pulse: true },
+  waiting: { color: '#c084fc', label: 'Waiting' },
+  skipped: { color: '#94a3b8', label: 'Skipped' },
+  pending: { color: '#cbd5e1', label: 'Pending' },
+  timeout: { color: '#fb923c', label: 'Timed out' },
+}
+/** The ring: a 1.5px purple-to-cyan border drawn with a mask so the glass fill stays dark and see-through. */
+const NEON_RING_STYLE: React.CSSProperties = {
+  padding: '1.5px',
+  background: `linear-gradient(135deg, ${NEON.purple}, ${NEON.cyan})`,
+  WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
+  WebkitMaskComposite: 'xor',
+  mask: 'linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0)',
+}
+
+interface NeonCardProps {
+  id: string
+  type: string
+  data: Record<string, unknown>
+  selected?: boolean
+  label: string
+  preview: string
+  logo: string | null | undefined
+  iconName: string
+  disabled: boolean
+  executionStatus: string | null
+  routerRoutes: string[]
+  isCondition: boolean
+  isRouter: boolean
+  isApproval: boolean
+  isMerge: boolean
+  withErrorPort: boolean
+  isAiNode: boolean
+  effectiveData: Record<string, unknown>
+}
+
+function NeonCard({ id, type, data, selected, label, preview, logo, iconName, disabled, executionStatus, routerRoutes, isCondition, isRouter, isApproval, isMerge, withErrorPort, isAiNode, effectiveData }: NeonCardProps) {
+  const accent = isTriggerNodeType(type) || type === 'ai_agent' || isApproval ? NEON.purple : NEON.cyan
+  const state = executionStatus ? NEON_STATE_DOT[executionStatus] : null
+  const dot = disabled ? { color: '#64748b', label: 'Off: this step is skipped when the workflow runs', pulse: false }
+    : state ? { color: state.color, label: state.label, pulse: Boolean(state.pulse) }
+    : { color: accent, label: 'Ready', pulse: false }
+  const note = readStepNote(data)
+  const hasSubPorts = portsFor(type).length > 0
+  const pinned = Boolean(data.pinned || data.pinnedOutput) && typeof (data.pinned ?? data.pinnedOutput) === 'object'
+  const branches: Array<{ handle: string; label: string; top: string; tone: string }> = isCondition
+    ? [{ handle: 'true', label: 'true', top: '36%', tone: 'text-emerald-300' }, { handle: 'false', label: 'false', top: '64%', tone: 'text-rose-300' }]
+    : isApproval
+      ? [{ handle: 'approved', label: 'approved', top: '36%', tone: 'text-emerald-300' }, { handle: 'rejected', label: 'rejected', top: '64%', tone: 'text-rose-300' }]
+      : isRouter
+        ? routerRoutes.map((route, index) => ({ handle: route, label: route, top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, tone: 'text-slate-300' }))
+        : []
+  return (
+    <div
+      data-testid="neon-node"
+      data-disabled-step={disabled ? 'true' : undefined}
+      className={cn('group relative h-[130px] w-[130px] rounded-[22px] backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
+      style={{
+        background: NEON.glass,
+        boxShadow: selected
+          ? '0 0 0 2px rgba(56,189,248,0.55), 0 0 26px rgba(56,189,248,0.4), 0 0 44px rgba(168,85,247,0.25)'
+          : '0 0 18px rgba(168,85,247,0.22), 0 0 34px rgba(56,189,248,0.12), inset 0 1px 0 rgba(255,255,255,0.06)',
+      }}
+    >
+      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[22px]" style={{ ...NEON_RING_STYLE, ...(disabled ? { background: '#475569' } : {}) }} />
+
+      {/* Status dot pill, floating above the top-right corner. */}
+      <div
+        data-testid="node-status-dot"
+        data-state={disabled ? 'off' : executionStatus ?? 'ready'}
+        title={dot.label}
+        aria-label={dot.label}
+        className="absolute -top-2.5 right-3 flex items-center rounded-full border border-slate-600/50 bg-slate-900/85 px-1.5 py-1 backdrop-blur-sm"
+      >
+        <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color, boxShadow: `0 0 6px ${dot.color}` }} />
+      </div>
+
+      {/* Ports: input on the left, output on the right. A trigger starts the workflow, so it has no input. */}
+      {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" style={isMerge ? { top: '36%' } : undefined} className={NEON_PORT_IN} />}
+      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '64%' }} className={NEON_PORT_IN} />}
+
+      <div className={cn('relative flex h-full w-full flex-col items-center justify-center gap-1.5 pl-3 text-center', branches.length > 0 ? 'pr-11' : 'pr-3', isAiNode && 'pb-4')}>
+        {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute left-3 top-3 text-cyan-300"><Pin className="h-3 w-3" /></span>}
+        <div
+          className="flex h-11 w-11 items-center justify-center rounded-xl border"
+          style={{ background: `${accent}1f`, borderColor: `${accent}40`, boxShadow: `0 0 14px ${accent}33` }}
+        >
+          {logo
+            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 rounded-md bg-white/95 object-contain p-0.5" />
+            : <NodeIcon name={iconName} className="h-5 w-5" style={{ color: accent, filter: `drop-shadow(0 0 5px ${accent}aa)` }} />}
+        </div>
+        <div className="min-w-0 max-w-full">
+          <p title={label} className={cn('line-clamp-2 break-words text-[11px] font-semibold leading-tight', disabled ? 'text-slate-400 line-through' : 'text-white')}>{label}</p>
+          {preview && <p title={preview} className="mt-0.5 line-clamp-1 break-all text-[9px] leading-tight text-slate-400">{preview}</p>}
+        </div>
+        {isAiNode && <div className="absolute bottom-2 left-1/2 -translate-x-1/2"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
+      </div>
+
+      {branches.map(branch => (
+        <Fragment key={branch.handle}>
+          <span className={cn('pointer-events-none absolute right-3 -translate-y-1/2 text-[8px] font-medium', branch.tone)} style={{ top: branch.top }}>{branch.label}</span>
+          <Handle type="source" position={Position.Right} id={branch.handle} style={{ top: branch.top }} className={NEON_PORT_OUT} />
+          <AddNextButton nodeId={id} handleId={branch.handle} top={branch.top} far neon />
+        </Fragment>
+      ))}
+      {branches.length === 0 && (
+        <>
+          <Handle type="source" position={Position.Right} id="source-1" className={NEON_PORT_OUT} />
+          <AddNextButton nodeId={id} handleId="source-1" neon />
+        </>
+      )}
+      {withErrorPort && (
+        <>
+          <span className="pointer-events-none absolute right-3.5 -translate-y-1/2 text-[8px] font-medium text-amber-300" style={{ top: '86%' }}>error</span>
+          <Handle type="source" position={Position.Right} id="error" style={{ top: '86%' }} className={cn(NEON_PORT_OUT, '!border-amber-300 !shadow-[0_0_10px_rgba(251,191,36,0.85)]')} />
+          <AddNextButton nodeId={id} handleId="error" top="86%" far neon />
+        </>
+      )}
+
+      <SubNodePorts nodeId={id} type={type} neon />
+
+      {note && (
+        <div className={cn('absolute left-1/2 w-[150px] -translate-x-1/2 rounded-md border border-amber-400/25 bg-amber-400/10 px-1.5 py-1 text-center text-[9px] italic leading-snug text-amber-200', hasSubPorts ? 'top-[calc(100%+3.25rem)]' : 'top-[calc(100%+0.5rem)]')} data-testid="step-note">
+          <span className="line-clamp-2">{note}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
+  const neon = useCanvasStyle() === 'neon'
   const color = config?.color || '#6b7280'
   const label = (data.label as string) || config?.label || 'Unknown Node'
   const preview = getNodePreview(type, data as CustomNodeData)
@@ -420,6 +565,17 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     const folded = foldAttachments({ nodes: definitionForCost.nodes.filter(node => node.id === id || readAttachments(definitionForCost).valid.some(item => item.sub.id === node.id && item.parent.id === id)), edges: definitionForCost.edges })
     return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
   }, [definitionForCost, data, id])
+
+  if (neon) {
+    return (
+      <NeonCard
+        id={id} type={type} data={data as Record<string, unknown>} selected={selected} label={label} preview={preview} logo={logo}
+        iconName={iconName} disabled={disabled} executionStatus={executionStatus} routerRoutes={routerRoutes}
+        isCondition={isCondition} isRouter={isRouter} isApproval={isApproval} isMerge={isMerge} withErrorPort={withErrorPort}
+        isAiNode={isAiNode} effectiveData={effectiveData}
+      />
+    )
+  }
 
   return (
     <div

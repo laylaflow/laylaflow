@@ -117,8 +117,11 @@ import {
   Group,
   Library,
   Search,
+  Moon,
+  Sun,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { NEON, setCanvasStyle, useCanvasStyle } from '@/lib/canvas-style'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
@@ -723,6 +726,7 @@ function CanvasArea() {
 
   // Touch screens have no middle or right button, so one finger pans the canvas and two fingers pinch to zoom.
   const [touchDevice, setTouchDevice] = useState(false)
+  const neon = useCanvasStyle() === 'neon'
   useEffect(() => {
     const query = window.matchMedia('(pointer: coarse)')
     const update = () => setTouchDevice(query.matches)
@@ -1365,7 +1369,7 @@ function CanvasArea() {
 
   return (
     <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
-      <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+      <div className={cn('absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border p-1 shadow-sm', neon ? 'border-slate-700 bg-slate-900/80 backdrop-blur [&>span]:!bg-slate-700 [&_button]:text-slate-200 [&_button:hover]:!bg-slate-800 [&_button:hover]:text-white [&_button:disabled]:text-slate-500 [&_kbd]:border-slate-600 [&_kbd]:bg-slate-800 [&_kbd]:text-slate-400' : 'border-slate-200 bg-white/95')}>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
@@ -1380,6 +1384,8 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Simple workflow wizard — no canvas needed" onClick={() => setWizardOpen(true)}><WandSparkles className="mr-1 h-3.5 w-3.5" />Simple</Button>
+        <span className="mx-1 h-4 w-px bg-slate-200" />
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" data-testid="canvas-style-toggle" aria-pressed={neon} title={neon ? 'Neon canvas on. Click for the classic light canvas' : 'Classic canvas on. Click for the dark neon canvas'} onClick={() => setCanvasStyle(neon ? 'classic' : 'neon')}>{neon ? <Sun className="mr-1 h-3.5 w-3.5" /> : <Moon className="mr-1 h-3.5 w-3.5" />}{neon ? 'Classic' : 'Neon'}</Button>
       </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
@@ -1506,18 +1512,30 @@ function CanvasArea() {
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-white"
+        className={neon ? 'bg-[#0d111c]' : 'bg-white'}
+        data-canvas-style={neon ? 'neon' : 'classic'}
+        style={neon ? { background: `radial-gradient(55% 50% at 18% 28%, rgba(168,85,247,0.16), transparent 70%), radial-gradient(55% 50% at 82% 72%, rgba(56,189,248,0.13), transparent 70%), ${NEON.background}` } : undefined}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={20}
-          size={1}
-          color="#e2e8f0"
-        />
+        {neon ? (
+          <>
+            {/* A faint grid of 128px squares with a dot matrix inside each one. */}
+            <Background id="neon-grid" variant={BackgroundVariant.Lines} gap={128} lineWidth={1} color="rgba(148,163,184,0.09)" />
+            <Background id="neon-dots" variant={BackgroundVariant.Dots} gap={16} size={1} color="rgba(148,163,184,0.16)" />
+          </>
+        ) : (
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={20}
+            size={1}
+            color="#e2e8f0"
+          />
+        )}
         <AnnotationsLayer />
         <Controls
           showInteractive={false}
-          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300"
+          className={neon
+            ? '!bg-slate-900/80 !border !border-slate-700 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-transparent [&>button]:!border-slate-700 [&>button]:!rounded [&>button]:!text-slate-300 [&>button:hover]:!bg-slate-800'
+            : '!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300'}
         />
         {!touchDevice && <MiniMap
           nodeStrokeWidth={2}
@@ -1536,8 +1554,8 @@ function CanvasArea() {
               default: return '#94a3b8'
             }
           }}
-          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm"
-          maskColor="rgba(255,255,255,0.7)"
+          className={neon ? '!bg-slate-900/80 !border !border-slate-700 !rounded-lg !shadow-sm' : '!bg-white !border-slate-200 !rounded-lg !shadow-sm'}
+          maskColor={neon ? 'rgba(13,17,28,0.72)' : 'rgba(255,255,255,0.7)'}
         />}
       </ReactFlow>
     </div>
