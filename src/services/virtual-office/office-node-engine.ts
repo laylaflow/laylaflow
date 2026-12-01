@@ -850,7 +850,7 @@ async function failStepAndRun(
   if (active && policy === 'human') {
     // Ask a person: approve = try this step again, reject = stop the run.
     const proposal = `${desk?.deskCode ?? 'A desk'} failed: ${message}\nApprove to try this step again, or reject to stop the run.`
-    active.ctx.approval = requestApproval({ runId, subject: active.ctx.subject, draftSummary: proposal, nodeId: active.node.id, now: new Date() })
+    active.ctx.approval = requestApproval({ runId, subject: active.ctx.subject, draftSummary: proposal, recipient: recipientOf(active.ctx.trigger), nodeId: active.node.id, now: new Date() })
     await persistRunContext(orgId, runId, active.ctx)
     await completeStep(orgId, stepId, { status: 'PAUSED_APPROVAL', error: message, output: { gate: 'failure_review', error: message, proposal, originalDraft: active.ctx.draftSummary, ...(output ?? {}) } })
     if (desk) await setDeskStatus(orgId, desk.id, 'WAITING_APPROVAL')

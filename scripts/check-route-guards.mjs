@@ -43,9 +43,9 @@ const ALLOWLIST = new Map([
   ['api/v1/live/route.ts', 'process liveness ping: fixed-shape payload, deliberately independent of Supabase/Redis, no tenant data'],
   ['api/v1/oauth-server/register/route.ts', 'RFC 7591 dynamic client registration: 20/min/IP; registration grants nothing until a person approves the app on the consent page'],
   ['api/v1/oauth-server/token/route.ts', 'OAuth 2.0 token endpoint: 60/min/IP; client authentication happens inside the grant itself'],
-  ['api/v1/virtual-office/webhooks/intake/route.ts', 'office intake webhook: optional constant-time secret header + one-run-per-event dedupe + body size cap'],
   ['api/webhooks/meta-leads/route.ts', 'Meta Lead Ads webhook: X-Hub-Signature-256 verification + per-IP limit + 256KB body cap'],
-  ['api/webhooks/office/intake/route.ts', 'same office intake handler on a static segment so the trigger node default endpointPath matches verbatim'],
+  ['api/webhooks/office/intake/route.ts', 'legacy shared office intake address: refused when more than one office holds it, so it can never guess an office'],
+  ['api/webhooks/office/intake/[token]/route.ts', 'private office intake address: the secret code in the path identifies the office; optional constant-time secret header + one-run-per-event dedupe + body size cap'],
 ])
 
 function walkRoutes(dir) {

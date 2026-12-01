@@ -749,7 +749,7 @@ function NodeConfigDialog({
               <div className="grid gap-1">
                 <Label htmlFor="node-endpoint">Endpoint path</Label>
                 <Input id="node-endpoint" value={endpointPath} onChange={e => setEndpointPath(e.target.value)} className="font-mono text-xs" />
-                <p className="text-[11px] text-slate-400">The intake listener accepts POSTs at this path (also mounted at /api/webhooks/office/intake).</p>
+                <p className="text-[11px] text-slate-400">This is your office's private address: POST requests sent here start a run in your office only. Keep it private, and add a secret header below for extra safety.</p>
               </div>
               <div className="grid gap-1">
                 <Label htmlFor="node-secret">Secret header (optional)</Label>

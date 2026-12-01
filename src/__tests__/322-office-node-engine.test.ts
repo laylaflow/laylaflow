@@ -208,7 +208,7 @@ describe('office node engine — spec contract', () => {
     expect(engine).toContain('runDeskAgentOnModel')
     expect(engine).toContain('runDispatchStage')
     // The resume continues PAST the paused node.
-    expect(engine).toContain('visited: toolGate ? new Set() : new Set([pausedNodeId])')
+    expect(engine).toContain('visited: rerun ? new Set() : new Set([pausedNodeId])')
     // The intake receiver resolves the org by the trigger endpointPath.
     expect(engine).toContain('handleOfficeIntake')
   })
