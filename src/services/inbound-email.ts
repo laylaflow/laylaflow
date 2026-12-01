@@ -116,3 +116,9 @@ export function buildEmailPayload(notice: ReceivedNotice, full: Record<string, u
     attachments,
   }
 }
+
+/** Office intake triggers get their own address, office-<tag>@domain, tagged by the trigger node id. */
+export const officeNodeKey = (nodeId: string) => `office:${nodeId}`
+export function officeEmailAddress(nodeId: string, domain: string, serverSecret: string): string {
+  return `office-${addressTag(serverSecret, officeNodeKey(nodeId))}@${domain.toLowerCase()}`
+}

@@ -91,7 +91,7 @@ export function newIntakePath(): string {
 const trimPath = (path: string) => path.replace(/\/+$/, '')
 
 /** The webhook triggers of every organization (the table is small): who owns which address. */
-async function loadWebhookTriggers(): Promise<Row[]> {
+export async function loadWebhookTriggers(): Promise<Row[]> {
   const { data, error } = await supabaseAdmin
     .from(TABLES.office_workflow_nodes)
     .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
@@ -1554,7 +1554,7 @@ export async function handleOrgIntake(req: Request, orgId: string): Promise<Resp
   return startIntakeRun(orgId, body.payload, '/api/v1/virtual-office/webhooks/intake', intakeEventKey(req.headers, body.payload, body.rawBody))
 }
 
-async function startIntakeRun(orgId: string, payload: Row, path: string, eventKey: string): Promise<Response> {
+export async function startIntakeRun(orgId: string, payload: Row, path: string, eventKey: string): Promise<Response> {
   const subject = deriveSubjectFromPayload(payload)
   // The same event delivered twice starts one run. If the event cannot be recorded it is not processed.
   const claim = await claimIntakeEvent(orgId, eventKey)

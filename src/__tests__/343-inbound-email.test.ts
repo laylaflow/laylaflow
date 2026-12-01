@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import crypto from 'node:crypto'
-import { addressTag, buildEmailPayload, emailAddressFor, parseReceivedNotice, parseRecipient, splitSender, tagMatches, verifySvixSignature } from '../src/services/inbound-email'
+import { officeEmailAddress, addressTag, buildEmailPayload, emailAddressFor, parseReceivedNotice, parseRecipient, splitSender, tagMatches, verifySvixSignature } from '@/services/inbound-email'
 
 const secretBytes = crypto.randomBytes(24)
 const secret = `whsec_${secretBytes.toString('base64')}`
@@ -57,5 +57,15 @@ describe('inbound email: payload', () => {
     expect((payload.text as string).length).toBe(20_000)
     expect(payload.attachments).toEqual([{ filename: 'a.pdf', contentType: 'application/pdf', size: 5 }])
     expect(buildEmailPayload(notice, null).subject).toBe('Hi')
+  })
+})
+
+describe('inbound email: office address', () => {
+  test('is bound to the trigger and parses back to the office route', () => {
+    const address = officeEmailAddress('node-1', 'in.example.com', 'srv')
+    const parsed = parseRecipient(address, 'in.example.com')!
+    expect(parsed.path).toBe('office')
+    expect(tagMatches('srv', 'office:node-1', parsed.tag)).toBe(true)
+    expect(tagMatches('srv', 'office:node-2', parsed.tag)).toBe(false)
   })
 })

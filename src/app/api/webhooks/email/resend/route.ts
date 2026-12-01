@@ -4,6 +4,7 @@ import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
 import { decryptCredentialAsync } from '@/services/credential-vault'
+import { deliverEmailToOffice } from '@/services/virtual-office/office-email'
 import { buildEmailPayload, parseReceivedNotice, parseRecipient, tagMatches, verifySvixSignature } from '@/services/inbound-email'
 
 // POST /api/webhooks/email/resend — Resend's `email.received` notice for the inbound domain.
@@ -59,6 +60,14 @@ export async function POST(req: NextRequest) {
   let retry = false
   const results: Array<{ path: string; status: number }> = []
   for (const [path, tag] of targets) {
+    if (path === 'office') {
+      const response = await deliverEmailToOffice(tag, JSON.parse(payload) as Record<string, unknown>, addressSecret)
+      if (response) {
+        results.push({ path, status: response.status })
+        if (response.status >= 500) retry = true
+        continue
+      }
+    }
     const { data: webhook } = await supabaseAdmin
       .from(TABLES.webhooks)
       .select('id, signature_type, integration_id, secret, secret_encrypted, is_active')

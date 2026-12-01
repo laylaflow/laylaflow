@@ -38,6 +38,7 @@ export function TriggersTab({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [firingId, setFiringId] = useState<string | null>(null)
+  const [emailAddresses, setEmailAddresses] = useState<Array<{ nodeId: string; label: string; address: string }>>([])
 
   const fetchWebhooks = useCallback(async () => {
     setLoading(true)
@@ -54,6 +55,13 @@ export function TriggersTab({
   }, [])
 
   useEffect(() => { void fetchWebhooks() }, [fetchWebhooks])
+  useEffect(() => {
+    let active = true
+    api.get<{ configured: boolean; addresses: Array<{ nodeId: string; label: string; address: string }> }>('/api/v1/virtual-office/email-address')
+      .then(response => { if (active && response.success && response.data?.configured) setEmailAddresses(response.data.addresses) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
 
   const fire = async (webhook: WebhookRow) => {
     setFiringId(webhook.id)
@@ -71,11 +79,22 @@ export function TriggersTab({
             </span>
             <div>
               <p className="text-sm font-semibold text-slate-800">Everything lands at DESK-01 — Front Desk Triage</p>
-              <p className="text-xs text-slate-500">Webhooks and schedules start a run at the reception desk, which filters spam and classifies intent &amp; urgency before the packet walks the hallway. Email and app-event triggers are not available in the Office yet.</p>
+              <p className="text-xs text-slate-500">Webhooks and schedules start a run at the reception desk, which filters spam and classifies intent &amp; urgency before the packet walks the hallway. Email sent to an address below starts a run the same way. App-event triggers are not available in the Office yet.</p>
             </div>
           </div>
         </CardContent>
       </Card>
+
+      {emailAddresses.length > 0 && (
+        <Card className="border-slate-200">
+          <CardContent className="space-y-1 p-3">
+            <p className="text-sm font-medium text-slate-800">Start a run by email</p>
+            {emailAddresses.map(item => (
+              <p key={item.nodeId} className="text-xs text-slate-500">{item.label}: <code className="select-all break-all text-slate-800">{item.address}</code></p>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {loading && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading webhooks…</p>}
       {error && (
@@ -123,7 +142,7 @@ interface IntegrationRow {
 }
 
 const DESK_INTEGRATION_MAP = [
-  { desk: 'DESK-01', text: 'Receives webhook and schedule triggers (email and app events are not available yet)' },
+  { desk: 'DESK-01', text: 'Receives webhook, email and schedule triggers (app events are not available yet)' },
   { desk: 'DESK-02', text: 'Searches your SOP and pricing documents in Knowledge before it answers' },
   { desk: 'DESK-03', text: 'Searches your brand-voice documents in Knowledge before it drafts' },
   { desk: 'DESK-04', text: 'Runs the app steps you connect (send, update record); steps on an agent\u0027s approval-required list wait for a person' },
