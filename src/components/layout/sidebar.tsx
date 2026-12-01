@@ -149,16 +149,16 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
       key={item.page}
       onClick={handleClick}
       className={cn(
-        'flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150 w-full',
-        collapsed ? 'justify-center px-2 py-2' : 'px-3 py-2',
+        'flex min-h-9 items-center gap-2.5 rounded-xl text-xs font-medium transition-all duration-150 w-full',
+        collapsed ? 'justify-center px-1.5 py-0.5' : 'px-2.5 py-0.5',
         isActive
           ? 'bg-[#29234B] text-white shadow-sm shadow-black/10'
           : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
       )}
       title={collapsed ? item.label : undefined}
     >
-      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset', NAV_ICON_STYLES[item.page] || 'bg-slate-500/15 text-slate-300 ring-slate-400/20')}>
-        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+      <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset', NAV_ICON_STYLES[item.page] || 'bg-slate-500/15 text-slate-300 ring-slate-400/20')}>
+        <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
       {!collapsed && (
         <>
@@ -229,22 +229,22 @@ export function Sidebar() {
         </button>
       </div>
 
-      <ScrollArea className="flex-1 py-3 px-3">
-        <div className="flex flex-col gap-3">
+      <ScrollArea className="min-h-0 flex-1 overflow-hidden py-2 px-2">
+        <div className="flex flex-col gap-2">
           {ALL_NAV_SECTIONS.map((section, idx) => (
-            <div key={section.label} className="space-y-1.5">
+            <div key={section.label} className="space-y-1">
               {sidebarOpen && (
-                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                <p className="px-2.5 pt-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                   {section.label}
                 </p>
               )}
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-0.5">
                 {section.items.map(item => (
                   <NavItemButton key={item.page} item={item} collapsed={!sidebarOpen} />
                 ))}
               </div>
               {idx < ALL_NAV_SECTIONS.length - 1 && sidebarOpen && (
-                <Separator className="mt-2 bg-white/10" />
+                <Separator className="mt-1.5 bg-white/10" />
               )}
             </div>
           ))}
