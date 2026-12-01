@@ -235,7 +235,11 @@ export interface TriggerScheduleConfig {
   timezone: string
 }
 
+/** What a desk does when its step fails: stop the run (default), carry on without it, or ask a person. */
+export type DeskFailurePolicy = 'stop' | 'continue' | 'human'
+
 export interface HttpNodeConfig {
+  onError?: DeskFailurePolicy
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   url: string
   headers: Record<string, string>
@@ -245,6 +249,7 @@ export interface HttpNodeConfig {
 }
 
 export interface AgentNodeConfig {
+  onError?: DeskFailurePolicy
   /** Targets a pre-built desk by code, e.g., "DESK-01". */
   deskId: string
   /** Resolved from desk.assignedAgentId at run time; null while the seat is open. */
@@ -254,6 +259,7 @@ export interface AgentNodeConfig {
 }
 
 export interface ActionNodeConfig {
+  onError?: DeskFailurePolicy
   actionKind: ActionKind
   /** e.g., "DESK-05" for human_approval, "DESK-04" for dispatch. */
   targetDeskId?: string

@@ -22,7 +22,7 @@ import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type {
-  AIEmployee, ActionNodeConfig, AgentNodeConfig, AppActionConfig, HttpNodeConfig, OfficeDesk, OfficeNodeConnection,
+  AIEmployee, DeskFailurePolicy, ActionNodeConfig, AgentNodeConfig, AppActionConfig, HttpNodeConfig, OfficeDesk, OfficeNodeConnection,
   OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, TriggerScheduleConfig, WorkflowNodeType,
 } from '@/lib/office-types'
 import { AppStepFields, EMPTY_APP } from './app-step-fields'
@@ -571,6 +571,7 @@ function NodeConfigDialog({
   const [targetDeskId, setTargetDeskId] = useState('DESK-04')
   const [payloadMapping, setPayloadMapping] = useState('{}')
   const [app, setApp] = useState<AppActionConfig>(EMPTY_APP)
+  const [onError, setOnError] = useState<DeskFailurePolicy>('stop')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [initializedFor, setInitializedFor] = useState<string | null>(null)
@@ -581,6 +582,7 @@ function NodeConfigDialog({
     setLabel(node.label)
     setError('')
     const config = node.config as unknown as Record<string, unknown>
+    setOnError(config.onError === 'continue' || config.onError === 'human' ? config.onError : 'stop')
     if (node.type === 'agent') {
       setDeskId(String(config.deskId || 'DESK-01'))
       setMaxTurns(String(config.maxTurns ?? 3))
@@ -623,7 +625,7 @@ function NodeConfigDialog({
     let config: unknown = node.config
     if (node.type === 'agent') {
       const turns = Math.round(Number(maxTurns))
-      config = { deskId, agentId: null, useSharedMemory: true, maxTurns: Number.isFinite(turns) ? Math.min(Math.max(turns, 1), 25) : 3 } satisfies AgentNodeConfig
+      config = { deskId, agentId: null, useSharedMemory: true, maxTurns: Number.isFinite(turns) ? Math.min(Math.max(turns, 1), 25) : 3, onError } satisfies AgentNodeConfig
     } else if (node.type === 'http') {
       const parsedHeaders = parseJson(headers, {})
       if (!parsedHeaders) { setSaving(false); setError('Headers must be a JSON object, e.g. {"x-api-key":"..."}.'); return }
@@ -635,6 +637,7 @@ function NodeConfigDialog({
         headers: parsedHeaders,
         timeoutMs: Number.isFinite(timeout) ? Math.min(Math.max(timeout, 1000), 60000) : 10000,
         maxRetries: Number.isFinite(retries) ? Math.min(Math.max(retries, 0), 5) : 2,
+        onError,
       } satisfies HttpNodeConfig
     } else if (node.type === 'trigger_schedule') {
       if (!validateCron(cron.trim())) { setSaving(false); setError('Enter a valid 5-field cron expression, e.g. 0 9 * * 1-5 (minute hour day month weekday).'); return }
@@ -646,7 +649,7 @@ function NodeConfigDialog({
       const parsedMapping = parseJson(payloadMapping, {})
       if (!parsedMapping) { setSaving(false); setError('Payload mapping must be a JSON object, e.g. {"subject":"subject"}.'); return }
       const needsApp = actionKind === 'send_message' || actionKind === 'update_record' || actionKind === 'app_action'
-      config = { actionKind, targetDeskId: targetDeskId || undefined, payloadMapping: parsedMapping, app: needsApp && app.integration ? app : undefined } satisfies ActionNodeConfig
+      config = { actionKind, targetDeskId: targetDeskId || undefined, payloadMapping: parsedMapping, app: needsApp && app.integration ? app : undefined, onError } satisfies ActionNodeConfig
     }
     const done = await onSave({ label: label.trim() || undefined, config })
     setSaving(false)
@@ -779,6 +782,24 @@ function NodeConfigDialog({
                 <Textarea id="node-mapping" value={payloadMapping} onChange={e => setPayloadMapping(e.target.value)} rows={2} className="font-mono text-xs" />
               </div>
             </>
+          )}
+          {(node.type === 'agent' || node.type === 'http' || node.type === 'action') && (
+            <div className="grid gap-1">
+              <Label htmlFor="node-on-error">If this step fails</Label>
+              <Select value={onError} onValueChange={value => setOnError(value as DeskFailurePolicy)}>
+                <SelectTrigger id="node-on-error" aria-label="If this step fails"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="stop">Stop the run</SelectItem>
+                  <SelectItem value="continue">Carry on without it</SelectItem>
+                  <SelectItem value="human">Ask a person (approve = try again)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-slate-400">
+                {onError === 'continue' ? 'The run goes on; later steps see {failed: true, error} where this step\u0027s output would be.'
+                  : onError === 'human' ? 'The run waits at an approval. Approve to run this step again, reject to stop the run.'
+                  : 'The run is marked failed with the reason.'}
+              </p>
+            </div>
           )}
           {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
         </div>

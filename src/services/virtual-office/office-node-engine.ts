@@ -776,6 +776,14 @@ async function runAppStep(
 type WalkOutcome = 'paused' | 'done' | 'failed'
 
 /** Mark a step FAILED, flip its desk to ERROR and fail the run. */
+/** The failure policy of the step being run for each run (a run walks one step at a time). */
+const activeFailurePolicies = new Map<string, { stepId: string; node: OfficeWorkflowNode; ctx: WalkContext }>()
+
+export function readFailurePolicy(config: unknown): 'stop' | 'continue' | 'human' {
+  const value = config && typeof config === 'object' ? (config as Row).onError : undefined
+  return value === 'continue' || value === 'human' ? value : 'stop'
+}
+
 async function failStepAndRun(
   orgId: string,
   runId: string,
@@ -784,6 +792,28 @@ async function failStepAndRun(
   message: string,
   output?: Row,
 ): Promise<WalkOutcome> {
+  const active = activeFailurePolicies.get(runId)
+  const policy = active && active.stepId === stepId ? readFailurePolicy(active.node.config) : 'stop'
+  if (active && policy === 'continue') {
+    // Carry on without this step: later steps see {failed, error} where its output would be.
+    active.ctx.steps[active.node.id] = { ...(output ?? {}), failed: true, error: message }
+    await completeStep(orgId, stepId, { status: 'FAILED', error: message, output: active.ctx.steps[active.node.id] as Row })
+    if (desk) await setDeskStatus(orgId, desk.id, 'IDLE')
+    await recordEvent(orgId, { runId, deskId: desk?.id ?? null, deskCode: desk?.deskCode ?? '', event: 'stage_failed', message: `${message} The run carries on without this step.`, payload: { stepId, onError: 'continue' }, toolCalls: [{ tool: 'step.failed', summary: message.slice(0, 300), status: 'error' }] })
+    await persistRunContext(orgId, runId, active.ctx)
+    return 'done'
+  }
+  if (active && policy === 'human') {
+    // Ask a person: approve = try this step again, reject = stop the run.
+    const proposal = `${desk?.deskCode ?? 'A desk'} failed: ${message}\nApprove to try this step again, or reject to stop the run.`
+    active.ctx.approval = requestApproval({ runId, subject: active.ctx.subject, draftSummary: proposal, nodeId: active.node.id, now: new Date() })
+    await persistRunContext(orgId, runId, active.ctx)
+    await completeStep(orgId, stepId, { status: 'PAUSED_APPROVAL', error: message, output: { gate: 'failure_review', error: message, proposal, originalDraft: active.ctx.draftSummary, ...(output ?? {}) } })
+    if (desk) await setDeskStatus(orgId, desk.id, 'WAITING_APPROVAL')
+    await setRunStatus(orgId, runId, { status: 'waiting_approval', draft_summary: proposal.slice(0, 8000) })
+    await recordEvent(orgId, { runId, deskId: desk?.id ?? null, deskCode: desk?.deskCode ?? '', event: 'approval_requested', message: `${desk?.deskCode ?? 'A desk'} failed and is waiting for a person to decide.`, payload: { draftSummary: proposal, gate: 'failure_review', stepId } })
+    return 'paused'
+  }
   await completeStep(orgId, stepId, { status: 'FAILED', error: message, ...(output ? { output } : {}) })
   if (desk) await setDeskStatus(orgId, desk.id, 'ERROR')
   await setRunStatus(orgId, runId, { status: 'failed', error: message.slice(0, 2000), finished_at: new Date().toISOString() })
@@ -814,6 +844,7 @@ async function executeNode(
   }
 
   const stepId = await insertStep(orgId, { runId, nodeId: node.id, nodeType: node.type, deskCode: node.deskId, status: 'RUNNING', stepInput: { subject: ctx.subject, label: node.label } })
+  if (node.type === 'agent' || node.type === 'http' || node.type === 'action') activeFailurePolicies.set(runId, { stepId, node, ctx })
 
   // Trigger Webhook: intake received — the packet enters at Reception.
   if (node.type === 'trigger_schedule') {
@@ -1008,7 +1039,12 @@ async function walkGraph(
   if (!node || ctx.visited.has(nodeId)) return 'done'
   ctx.visited.add(nodeId)
 
-  const outcome = await executeNode(orgId, runId, userId, node, byCode, agentsById, ctx)
+  let outcome: WalkOutcome
+  try {
+    outcome = await executeNode(orgId, runId, userId, node, byCode, agentsById, ctx)
+  } finally {
+    activeFailurePolicies.delete(runId)
+  }
   if (outcome !== 'done') return outcome
 
   const picked = await pickOutgoingEdges(orgId, runId, node, connections, byCode, ctx)
@@ -1270,15 +1306,18 @@ export async function resumeOfficeGraphRun(
     if (!check.ok) throw new OfficeRunError('conflict', check.message)
   }
 
-  const toolGate = Boolean(paused.output && typeof paused.output === 'object' && (paused.output as Row).gate === 'tool_approval')
-  const originalDraft = toolGate ? String((paused.output as Row).originalDraft ?? '') : ''
+  const gate = paused.output && typeof paused.output === 'object' ? (paused.output as Row).gate : undefined
+  const toolGate = gate === 'tool_approval'
+  // A step that failed and was sent to a person is tried again when they approve.
+  const rerun = toolGate || gate === 'failure_review'
+  const originalDraft = rerun ? String((paused.output as Row).originalDraft ?? '') : ''
   const edited = decision === 'edit_approve'
   const draftSummary = edited && editedSummary && editedSummary.trim()
     ? editedSummary.trim().slice(0, 8000)
     : run.draftSummary
   const dispatch = decision === 'reject' ? 'inline' : officeRunDispatch()
   // What a worker needs to carry on past the approval, saved on the run itself.
-  const job: Row = { kind: 'resume', userId, pausedNodeId: paused.nodeId, toolGate, originalDraft, edited, draftSummary }
+  const job: Row = { kind: 'resume', userId, pausedNodeId: paused.nodeId, toolGate, rerun, originalDraft, edited, draftSummary }
 
   // Only one decision can ever win: a second click, or an Approve racing a Reject, stops here.
   const claimed = await claimWaitingApproval(orgId, runId, dispatch === 'queued'
@@ -1317,6 +1356,7 @@ async function continueAfterApproval(orgId: string, userId: string, runId: strin
   if (!run) throw new OfficeRunError('not_found', 'That office run no longer exists.')
   const pausedNodeId = String(job.pausedNodeId || '')
   const toolGate = job.toolGate === true
+  const rerun = toolGate || job.rerun === true
   const originalDraft = String(job.originalDraft || '')
   const edited = job.edited === true
   const draftSummary = typeof job.draftSummary === 'string' ? job.draftSummary : run.draftSummary
@@ -1333,11 +1373,11 @@ async function continueAfterApproval(orgId: string, userId: string, runId: strin
   // Continue the walk PAST the paused node: mark it visited so a cycle back
   // into it cannot re-trigger the approval pause, and walk each outgoing
   // edge (the dispatch action after the executive signed off).
-  const ctx: WalkContext = { subject: run.subject, draftSummary: toolGate ? originalDraft : draftSummary, visited: toolGate ? new Set() : new Set([pausedNodeId]), approvedNodes: toolGate ? new Set([pausedNodeId]) : undefined, stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval }
+  const ctx: WalkContext = { subject: run.subject, draftSummary: rerun ? originalDraft : draftSummary, visited: rerun ? new Set() : new Set([pausedNodeId]), approvedNodes: toolGate ? new Set([pausedNodeId]) : undefined, stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval }
   await persistRunContext(orgId, runId, ctx)
   const pausedNode = nodes.find(candidate => candidate.id === pausedNodeId)
   // An approved app step still has to run itself; every other pause continues past the approval node.
-  const outgoing = toolGate && pausedNode
+  const outgoing = rerun && pausedNode
     ? [{ targetNodeId: pausedNode.id } as OfficeNodeConnection]
     : pausedNode ? await pickOutgoingEdges(orgId, runId, pausedNode, connections, byCode, ctx) : []
   let outcome: WalkOutcome = outgoing === 'failed'
