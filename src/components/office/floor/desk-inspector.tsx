@@ -73,6 +73,7 @@ const AUTONOMY_BADGE: Record<OfficeDesk['autonomyTier'], string> = {
 const NODE_TYPE_BADGE: Record<RunStepTrace['nodeType'], string> = {
   trigger_webhook: 'border-violet-200 bg-violet-50 text-violet-700',
   trigger_schedule: 'border-amber-200 bg-amber-50 text-amber-700',
+  trigger_event: 'border-rose-200 bg-rose-50 text-rose-700',
   agent: 'border-violet-600 bg-violet-600 text-white',
   http: 'border-slate-200 bg-slate-100 text-slate-700',
   action: 'border-slate-200 bg-slate-200 text-slate-600',

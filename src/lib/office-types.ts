@@ -205,7 +205,7 @@ export interface OfficeSnapshot {
 
 // ─── Node engine (Office Node Studio graph) ─────────────
 
-export type WorkflowNodeType = 'trigger_webhook' | 'trigger_schedule' | 'agent' | 'http' | 'action'
+export type WorkflowNodeType = 'trigger_webhook' | 'trigger_schedule' | 'trigger_event' | 'agent' | 'http' | 'action'
 
 export type ActionKind = 'human_approval' | 'send_message' | 'update_record' | 'transform_data' | 'app_action'
 
@@ -233,6 +233,17 @@ export interface TriggerScheduleConfig {
   cron: string
   /** IANA time zone the cron is read in, e.g. "Africa/Lagos". */
   timezone: string
+}
+
+export interface TriggerEventConfig {
+  /** Event trigger provider key, e.g. 'gmail', 'slack' or 'rss'. */
+  integration: string
+  /** The saved connection to poll with. Empty for sources that need none (RSS). */
+  credentialId: string
+  /** Provider settings, e.g. { query: 'is:unread' } or { feedUrl: 'https://…' }. */
+  config: Record<string, unknown>
+  /** Seconds between polls (60 to 86400). */
+  pollIntervalSeconds: number
 }
 
 /** What a desk does when its step fails: stop the run (default), carry on without it, or ask a person. */
@@ -269,7 +280,7 @@ export interface ActionNodeConfig {
   app?: AppActionConfig
 }
 
-export type OfficeWorkflowNodeConfig = TriggerWebhookConfig | TriggerScheduleConfig | HttpNodeConfig | AgentNodeConfig | ActionNodeConfig
+export type OfficeWorkflowNodeConfig = TriggerWebhookConfig | TriggerScheduleConfig | TriggerEventConfig | HttpNodeConfig | AgentNodeConfig | ActionNodeConfig
 
 export interface OfficeWorkflowNode {
   id: string

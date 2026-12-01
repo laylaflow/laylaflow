@@ -29,6 +29,7 @@ import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
 import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
 import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
+import { isCredentiallessEventTrigger, isEventTriggerIntegration } from '@/services/event-triggers/types'
 import { officeRunDispatch, publishOfficeRun } from './office-run-queue'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
@@ -44,6 +45,7 @@ import {
   type RunStepTrace,
   type TriggerWebhookConfig,
   type TriggerScheduleConfig,
+  type TriggerEventConfig,
   type WorkflowNodeType,
 } from '@/lib/office-types'
 import {
@@ -73,8 +75,8 @@ import {
 export { OfficeRunError } from './office-runs'
 
 const DESK_CODE_RE = /^DESK-[0-9]{2,4}$/
-const NODE_TYPES: readonly WorkflowNodeType[] = ['trigger_webhook', 'trigger_schedule', 'agent', 'http', 'action']
-const isTriggerType = (type: WorkflowNodeType) => type === 'trigger_webhook' || type === 'trigger_schedule'
+const NODE_TYPES: readonly WorkflowNodeType[] = ['trigger_webhook', 'trigger_schedule', 'trigger_event', 'agent', 'http', 'action']
+const isTriggerType = (type: WorkflowNodeType) => type === 'trigger_webhook' || type === 'trigger_schedule' || type === 'trigger_event'
 const ACTION_KINDS: readonly ActionNodeConfig['actionKind'][] = ['human_approval', 'send_message', 'update_record', 'transform_data', 'app_action']
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const MAX_STEPS_PER_RUN = 25
@@ -429,6 +431,23 @@ function normalizeNodeConfig(type: WorkflowNodeType, raw: unknown): OfficeWorkfl
     }
     return { cron, timezone } satisfies TriggerScheduleConfig
   }
+  if (type === 'trigger_event') {
+    const integration = String(source.integration || '').trim()
+    if (!isEventTriggerIntegration(integration)) {
+      throw new OfficeRunError('invalid', 'Choose the app whose new events should start this trigger.')
+    }
+    // A half-set-up trigger can be saved (the Studio marks it); it polls nothing until the connection and settings are complete.
+    const credentialId = String(source.credentialId || '').trim().slice(0, 80)
+    const config = (source.config && typeof source.config === 'object' && !Array.isArray(source.config) ? source.config : {}) as Record<string, unknown>
+    if (JSON.stringify(config).length > 4000) throw new OfficeRunError('invalid', 'The trigger settings are too large.')
+    const interval = Number(source.pollIntervalSeconds ?? 300)
+    return {
+      integration,
+      credentialId: isCredentiallessEventTrigger(integration) ? '' : credentialId,
+      config,
+      pollIntervalSeconds: Number.isFinite(interval) ? Math.min(86_400, Math.max(60, Math.trunc(interval))) : 300,
+    } satisfies TriggerEventConfig
+  }
   if (type === 'agent') {
     const deskId = String(source.deskId || '').trim()
     if (!DESK_CODE_RE.test(deskId)) {
@@ -520,7 +539,7 @@ export interface CreateNodeInput {
 
 export async function createNode(orgId: string, input: CreateNodeInput): Promise<OfficeWorkflowNode> {
   const type = NODE_TYPES.includes(input.type) ? input.type : null
-  if (!type) throw new OfficeRunError('invalid', 'Node type must be trigger_webhook, trigger_schedule, agent, http or action.')
+  if (!type) throw new OfficeRunError('invalid', 'Node type must be trigger_webhook, trigger_schedule, trigger_event, agent, http or action.')
   const config = normalizeNodeConfig(type, input.config ?? {})
   if (type === 'trigger_webhook') await assertIntakePathFree(orgId, (config as TriggerWebhookConfig).endpointPath)
   const deskCode = input.deskCode && DESK_CODE_RE.test(input.deskCode) ? input.deskCode : ('deskId' in config && typeof config.deskId === 'string' ? config.deskId : '')
@@ -542,6 +561,7 @@ export async function createNode(orgId: string, input: CreateNodeInput): Promise
 function defaultNodeLabel(type: WorkflowNodeType, config: OfficeWorkflowNode['config']): string {
   if (type === 'trigger_webhook') return 'Trigger Webhook'
   if (type === 'trigger_schedule') return 'Trigger Schedule'
+  if (type === 'trigger_event') return `Trigger — new ${(config as TriggerEventConfig).integration || 'app'} event`
   if (type === 'http') return 'HTTP Request'
   if (type === 'agent') return `Agent — ${(config as AgentNodeConfig).deskId || 'Desk'}`
   return `Action — ${(config as ActionNodeConfig).actionKind || 'send_message'}`
@@ -894,6 +914,12 @@ async function executeNode(
   if (node.type === 'trigger_schedule') {
     const config = node.config as TriggerScheduleConfig
     await completeStep(orgId, stepId, { status: 'COMPLETED', output: { received: true, cron: config.cron, timezone: config.timezone, triggerKind: 'schedule' } })
+    await persistRunContext(orgId, runId, ctx)
+    return 'done'
+  }
+  if (node.type === 'trigger_event') {
+    const config = node.config as TriggerEventConfig
+    await completeStep(orgId, stepId, { status: 'COMPLETED', output: { received: true, integration: config.integration, triggerKind: 'event' } })
     await persistRunContext(orgId, runId, ctx)
     return 'done'
   }

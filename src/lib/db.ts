@@ -67,6 +67,7 @@ export const TABLES = {
   virtual_office_state: 'virtual_office_state',
   office_workflow_nodes: 'office_workflow_nodes',
   office_schedule_state: 'office_schedule_state',
+  office_event_trigger_state: 'office_event_trigger_state',
   office_node_connections: 'office_node_connections',
   office_run_steps: 'office_run_steps',
   office_intake_events: 'office_intake_events',

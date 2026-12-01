@@ -23,9 +23,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import type {
   AIEmployee, DeskFailurePolicy, ActionNodeConfig, AgentNodeConfig, AppActionConfig, HttpNodeConfig, OfficeDesk, OfficeNodeConnection,
-  OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, TriggerScheduleConfig, WorkflowNodeType,
+  OfficeRun, OfficeWorkflowNode, TriggerWebhookConfig, TriggerScheduleConfig, TriggerEventConfig, WorkflowNodeType,
 } from '@/lib/office-types'
 import { AppStepFields, EMPTY_APP } from './app-step-fields'
+import { EMPTY_EVENT, EventTriggerFields } from './event-trigger-fields'
+import { eventTriggerGap } from '@/lib/office-event-gap'
 import { validateCron } from '@/services/cron'
 import { OFFICE_PIPELINE } from '@/lib/office-types'
 import { AlertTriangle, ArrowRight, Bot, Check, Clock, Cog, Crown, Globe, Loader2, Play, Plus, Send, ShieldAlert, Trash2, Webhook, Wrench, X } from 'lucide-react'
@@ -236,6 +238,7 @@ export function OfficeNodeStudio({
 const NODE_TYPE_META: Record<WorkflowNodeType, { label: string; icon: React.ElementType; className: string }> = {
   trigger_webhook: { label: 'Trigger Webhook', icon: Webhook, className: 'bg-teal-100 text-teal-700' },
   trigger_schedule: { label: 'Trigger Schedule', icon: Clock, className: 'bg-amber-100 text-amber-700' },
+  trigger_event: { label: 'Trigger App event', icon: Webhook, className: 'bg-rose-100 text-rose-700' },
   agent: { label: 'Agent', icon: Bot, className: 'bg-violet-100 text-violet-700' },
   http: { label: 'HTTP', icon: Globe, className: 'bg-sky-100 text-sky-700' },
   action: { label: 'Action', icon: Wrench, className: 'bg-emerald-100 text-emerald-700' },
@@ -251,6 +254,7 @@ function needsApp(node: OfficeWorkflowNode): boolean {
 function nodeConfigSummary(node: OfficeWorkflowNode): string {
   const config = node.config as unknown as Record<string, unknown>
   if (node.type === 'trigger_webhook') return `POST ${String(config.endpointPath || '/api/webhooks/office/intake')}`
+  if (node.type === 'trigger_event') return eventTriggerGap(config as unknown as Partial<TriggerEventConfig>) ? 'App event — not set up yet (checks nothing)' : `new ${String(config.integration)} event · every ${Math.round(Number(config.pollIntervalSeconds || 300) / 60)} min`
   if (node.type === 'trigger_schedule') return `cron ${String(config.cron || '?')} · ${String(config.timezone || 'UTC')}`
   if (node.type === 'agent') return `${String(config.deskId || '?')} · ${(config as unknown as AgentNodeConfig).useSharedMemory ? 'shared memory' : 'own memory'} · ${String(config.maxTurns ?? 3)} turns`
   if (node.type === 'http') {
@@ -491,6 +495,7 @@ function NodeGraphEditor({
                 <SelectTrigger className="h-8 w-[170px]" aria-label="New node type"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="trigger_schedule">Schedule trigger</SelectItem>
+                  <SelectItem value="trigger_event">App event trigger</SelectItem>
                   <SelectItem value="agent">Agent (desk)</SelectItem>
                   <SelectItem value="http">HTTP request</SelectItem>
                   <SelectItem value="action">Action</SelectItem>
@@ -523,6 +528,8 @@ function NodeGraphEditor({
                   ? { deskId: addDeskCode, agentId: null, useSharedMemory: true, maxTurns: 3 }
                   : addType === 'trigger_schedule'
                     ? { cron: '0 9 * * 1-5', timezone: 'Africa/Lagos' }
+                  : addType === 'trigger_event'
+                    ? { ...EMPTY_EVENT }
                   : addType === 'http'
                     ? { method: 'POST', url: '', headers: {}, timeoutMs: 10000, maxRetries: 2 }
                     : { actionKind: 'update_record', targetDeskId: 'DESK-04', payloadMapping: {} },
@@ -581,6 +588,7 @@ function NodeConfigDialog({
   const [targetDeskId, setTargetDeskId] = useState('DESK-04')
   const [payloadMapping, setPayloadMapping] = useState('{}')
   const [app, setApp] = useState<AppActionConfig>(EMPTY_APP)
+  const [eventConfig, setEventConfig] = useState<TriggerEventConfig>(EMPTY_EVENT)
   const [onError, setOnError] = useState<DeskFailurePolicy>('stop')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -602,6 +610,8 @@ function NodeConfigDialog({
       setHeaders(JSON.stringify(config.headers ?? {}, null, 0))
       setTimeoutMs(String(config.timeoutMs ?? 10000))
       setMaxRetries(String(config.maxRetries ?? 2))
+    } else if (node.type === 'trigger_event') {
+      setEventConfig({ ...EMPTY_EVENT, ...(config as unknown as Partial<TriggerEventConfig>), config: ((config.config as Record<string, unknown> | undefined) ?? {}) })
     } else if (node.type === 'trigger_schedule') {
       setCron(String(config.cron || '0 9 * * 1-5'))
       setTimezone(String(config.timezone || 'UTC'))
@@ -649,6 +659,8 @@ function NodeConfigDialog({
         maxRetries: Number.isFinite(retries) ? Math.min(Math.max(retries, 0), 5) : 2,
         onError,
       } satisfies HttpNodeConfig
+    } else if (node.type === 'trigger_event') {
+      config = eventConfig
     } else if (node.type === 'trigger_schedule') {
       if (!validateCron(cron.trim())) { setSaving(false); setError('Enter a valid 5-field cron expression, e.g. 0 9 * * 1-5 (minute hour day month weekday).'); return }
       try { new Intl.DateTimeFormat('en-US', { timeZone: timezone.trim() || 'UTC' }) } catch { setSaving(false); setError('That time zone is not recognised. Use a name like Africa/Lagos or UTC.'); return }
@@ -731,6 +743,7 @@ function NodeConfigDialog({
               </div>
             </>
           )}
+          {node.type === 'trigger_event' && <EventTriggerFields value={eventConfig} onChange={setEventConfig} />}
           {node.type === 'trigger_schedule' && (
             <>
               <div className="grid gap-1">
