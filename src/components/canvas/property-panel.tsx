@@ -53,6 +53,32 @@ function FieldWrapper({ children, className }: { children: React.ReactNode; clas
   return <div className={cn('space-y-1.5', className)}>{children}</div>
 }
 
+function EmailAddress({ path }: { path: string }) {
+  const [state, setState] = useState<{ configured: boolean; address: string | null; reason?: string } | null>(null)
+  useEffect(() => {
+    if (!path.trim()) { setState(null); return }
+    let active = true
+    const timer = setTimeout(() => {
+      api.get<{ configured: boolean; address: string | null; reason?: string }>(`/api/v1/webhooks/email-address?path=${encodeURIComponent(path.trim())}`)
+        .then(response => { if (active) setState(response.success && response.data ? response.data : null) })
+        .catch(() => { if (active) setState(null) })
+    }, 400)
+    return () => { active = false; clearTimeout(timer) }
+  }, [path])
+  if (!state || !state.configured) return null
+  return (
+    <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-600">
+      <p className="font-medium text-slate-700">Start this workflow by email</p>
+      {state.address ? (
+        <>
+          <p>Mail sent to this address runs the workflow, with <code>fromAddress</code>, <code>subject</code>, <code>text</code> and <code>attachments</code> as trigger data.</p>
+          <code className="mt-1 block break-all select-all text-slate-800">{state.address}</code>
+        </>
+      ) : <p>{state.reason || 'No address yet.'}</p>}
+    </div>
+  )
+}
+
 function FormSettings({ data, path, update }: { data: Record<string, unknown>; path: string; update: (patch: Record<string, unknown>) => void }) {
   const raw = (data.form && typeof data.form === 'object' ? data.form : {}) as Record<string, unknown>
   const form = readFormConfig(data) ?? { enabled: false, title: '', description: '', successMessage: '', fields: [] as FormField[] }
@@ -183,6 +209,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[10px] leading-relaxed text-amber-900">
             Webhook ingress currently accepts POST requests. Configure and activate the signed endpoint in Webhooks after publishing this workflow; adding this node alone does not provision an endpoint or secret.
           </div>
+          <EmailAddress path={path} />
           <FormSettings data={data} path={path} update={update} />
           <ChatSettings data={data} path={path} update={update} />
         </>
