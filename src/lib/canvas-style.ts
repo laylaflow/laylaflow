@@ -59,7 +59,7 @@ export function useCanvasStyle(): CanvasStyle {
 
 /** Colours shared by the neon cards, connections and canvas so the design reads as one system. */
 export const NEON = Object.freeze({
-  background: '#0d111c',
+  background: '#1b2638',
   purple: '#a855f7',
   cyan: '#38bdf8',
   glass: 'rgba(17, 24, 39, 0.75)',
