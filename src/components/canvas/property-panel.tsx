@@ -155,6 +155,45 @@ function ChatSettings({ data, path, update }: { data: Record<string, unknown>; p
   )
 }
 
+function RespondToWebhookFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  const asText = data.contentType === 'text'
+  const status = data.statusCode === undefined || data.statusCode === '' ? 200 : Number(data.statusCode)
+  const statusBad = !Number.isInteger(status) || status < 200 || status > 599 || (status >= 300 && status < 400)
+  const bodyText = typeof data.body === 'string' ? data.body : data.body === undefined ? '' : JSON.stringify(data.body, null, 2)
+  const headersText = typeof data.headers === 'string' ? data.headers : JSON.stringify(data.headers || {}, null, 2)
+  return (
+    <>
+      <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2 text-[10px] leading-relaxed text-emerald-900">
+        Sends the answer back to whoever called this workflow&apos;s webhook. On the webhook trigger, set &quot;Answer the caller&quot; to &quot;When a Respond to Webhook step runs&quot;, otherwise the caller already got its answer.
+      </div>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Status code</Label>
+        <Input value={String(data.statusCode ?? 200)} onChange={e => update({ statusCode: e.target.value })} className="h-8 text-xs font-mono" aria-invalid={statusBad} />
+        {statusBad && <p role="alert" className="text-[10px] text-rose-600">Use 200-299, 400-499 or 500-599.</p>}
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Answer type</Label>
+        <Select value={asText ? 'text' : 'json'} onValueChange={value => update({ contentType: value })}>
+          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectItem value="json">JSON</SelectItem><SelectItem value="text">Plain text</SelectItem></SelectContent>
+        </Select>
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Answer body</Label>
+        <Textarea value={bodyText} onChange={e => update({ body: e.target.value })} className="min-h-[90px] text-xs font-mono" placeholder={asText ? 'Thanks, we got it' : '{"ok":true,"id":"{{...}}"}'} />
+        <p className="text-[10px] text-slate-500">Up to 256 KB. Never HTML: browsers will show it as {asText ? 'text' : 'data'}.</p>
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">Extra headers (JSON, optional)</Label>
+        <Textarea value={headersText === '{}' ? '' : headersText} onChange={e => update({ headers: e.target.value })} className="min-h-[56px] text-xs font-mono" placeholder='{"x-request-id":"abc"}' />
+        <p className="text-[10px] text-slate-500">Cookies, redirects and security headers are not allowed.</p>
+      </FieldWrapper>
+    </>
+  )
+}
+
 function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Record<string, unknown>; nodeType?: NodeType }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
@@ -209,6 +248,23 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[10px] leading-relaxed text-amber-900">
             Webhook ingress currently accepts POST requests. Configure and activate the signed endpoint in Webhooks after publishing this workflow; adding this node alone does not provision an endpoint or secret.
           </div>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Answer the caller</Label>
+            <Select value={data.responseMode === 'respond_node' ? 'respond_node' : 'immediately'} onValueChange={value => update({ responseMode: value })}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="immediately">Right away (the run continues in the background)</SelectItem>
+                <SelectItem value="respond_node">When a Respond to Webhook step runs</SelectItem>
+              </SelectContent>
+            </Select>
+            {data.responseMode === 'respond_node' && (
+              <>
+                <Label className="text-xs text-slate-500">Wait at most (seconds, 1-50)</Label>
+                <Input value={String(data.responseTimeoutSeconds ?? 20)} onChange={e => update({ responseTimeoutSeconds: e.target.value })} className="h-8 text-xs font-mono" />
+                <p className="text-[10px] text-slate-500">Add a Respond to Webhook step. If the run is slower, ends without one, or fails, the caller gets a plain acknowledgement instead of hanging.</p>
+              </>
+            )}
+          </FieldWrapper>
           <EmailAddress path={path} />
           <FormSettings data={data} path={path} update={update} />
           <ChatSettings data={data} path={path} update={update} />
@@ -1887,6 +1943,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">Details to send (JSON)</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='respond_to_webhook' && <RespondToWebhookFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='data_store' && <DataStoreFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='zendesk_ticket' && <ZendeskFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='freshdesk_ticket' && <FreshdeskFields key={nodeId} nodeId={nodeId} data={data} />}

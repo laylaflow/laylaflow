@@ -234,6 +234,10 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     sources: [{ handle: '*', types: ['any'] }],
     targets: [{ handle: '*', types: ['any'] }],
   },
+  respond_to_webhook: {
+    sources: [{ handle: '*', types: ['object', 'any'] }],
+    targets: [{ handle: '*', types: ['object', 'any'] }],
+  },
   delay: {
     // Delay passes through its input unchanged.
     sources: [{ handle: '*', types: ['object', 'any'] }],

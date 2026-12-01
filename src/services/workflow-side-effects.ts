@@ -161,6 +161,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   aggregator: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Aggregates a list' },
   formula: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Evaluates a formula' },
   mapper: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Maps fields between nodes' },
+  respond_to_webhook: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Sends the reply to the caller of the webhook' },
   data_store: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Reads or writes LaylaFlow data store records' },
   human_approval: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Pauses for a human approval' },
   sub_workflow: {

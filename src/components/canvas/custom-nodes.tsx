@@ -23,6 +23,7 @@ import {
   Timer,
   Merge,
   Hourglass,
+  Reply,
   Plug,
   Webhook,
   Clock,
@@ -85,6 +86,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Code,
   Braces,
   Hourglass,
+  Reply,
   Plug,
   Table2,
   GitPullRequest,
@@ -137,6 +139,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'freshdesk_ticket': return 'LifeBuoy'
     case 'helpscout_conversation': return 'LifeBuoy'
     case 'sub_workflow': return 'Puzzle'
+    case 'respond_to_webhook': return 'Reply'
     case 'delay': return 'Hourglass'
     default: return iconHint || 'Puzzle'
   }
@@ -222,6 +225,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
       if (items) return `Over: ${items.length > 25 ? items.slice(0, 25) + '…' : items}`
       return conc > 1 ? `Concurrent (${conc})` : 'Sequential'
     }
+    case 'respond_to_webhook': return `Reply ${String(data.statusCode ?? 200)} (${data.contentType === 'text' ? 'text' : 'JSON'})`
     case 'wait':
     case 'delay': {
       const dur = data.duration ?? data.seconds
@@ -861,6 +865,7 @@ const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} 
 const FreshdeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="freshdesk_ticket" />)
 const HelpScoutConversationNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="helpscout_conversation" />)
 const DataStoreNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="data_store" />)
+const RespondToWebhookNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="respond_to_webhook" />)
 const CalendarEventNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="calendar_event" />)
 const GithubNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="github" />)
 const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
@@ -962,5 +967,6 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   freshdesk_ticket: FreshdeskTicketNode,
   helpscout_conversation: HelpScoutConversationNode,
   data_store: DataStoreNode,
+  respond_to_webhook: RespondToWebhookNode,
   glass_node: GlassNode,
 }

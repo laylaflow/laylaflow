@@ -202,6 +202,10 @@ const NODE_OUTPUT_SHAPES: Record<string, (sourceHandle?: string) => SchemaField[
   code: () => [
     { name: 'result', type: 'any', sample: 'code expression result', description: 'Code expression result' },
   ],
+  respond_to_webhook: () => [
+    { name: 'responded', type: 'boolean', sample: true, description: 'True when this step sent the reply' },
+    { name: 'statusCode', type: 'number', sample: 200, description: 'Status code sent to the caller' },
+  ],
   delay: () => [
     { name: 'delayedOutput', type: 'any', sample: 'passed-through value', description: 'Upstream input after the delay' },
   ],
@@ -245,6 +249,7 @@ const TYPED_PORTS_SOURCE_TYPES: Record<string, string[]> = {
   formula: ['any'],
   mapper: ['object', 'any'],
   code: ['any'],
+  respond_to_webhook: ['object', 'any'],
   delay: ['object', 'any'],
   loop: ['object', 'any'],
   wait: ['object', 'any'],

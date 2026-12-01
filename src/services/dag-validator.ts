@@ -199,6 +199,10 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       if (routes.length === 0) addConfigIssue(`Router node '${node.id}' requires at least one output route.`)
       if (!routes.includes(String(data.defaultRoute || 'primary'))) addConfigIssue(`Router node '${node.id}' default route must be one of its configured routes.`)
     }
+    if (node.type === 'respond_to_webhook') {
+      const status = data.statusCode === undefined || data.statusCode === '' ? 200 : Number(data.statusCode)
+      if (!Number.isInteger(status) || status < 200 || status > 599 || (status >= 300 && status < 400)) addConfigIssue(`Respond to Webhook node '${node.id}' needs a status code of 200-299, 400-499 or 500-599.`)
+    }
     if (node.type === 'set_variable' && !hasText('variableName')) addConfigIssue(`Set Variable node '${node.id}' requires a variable name.`)
     if (node.type === 'formula' && !hasText('expression')) addConfigIssue(`Formula node '${node.id}' requires an expression.`)
     if (node.type === 'code' && !hasText('code')) addConfigIssue(`Safe Expression node '${node.id}' requires an expression.`)

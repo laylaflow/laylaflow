@@ -13,6 +13,7 @@ import { encodeSensitiveField } from './data-encryption'
 import { captureWebhookSnapshot } from './webhook-capture'
 import { normalizeMetaSocialEvents } from './social-event-normalizer'
 import { verifyPayPalWebhookDelivery } from './paypal-webhook-verification'
+import { discardWebhookReply, readResponseMode, replyHeaders, waitForWebhookReply, type WebhookReply } from './webhook-response'
 
 function parseUrlEncodedWebhookBody(rawBody: string): Record<string, unknown> {
   const result: Record<string, unknown> = {}
@@ -43,6 +44,8 @@ interface WebhookResult {
   message: string
   executionId?: string
   statusCode?: number
+  /** Set when a Respond to Webhook step answered: the route sends this instead of the JSON acknowledgement. */
+  reply?: { status: number; headers: Record<string, string>; body: string }
 }
 
 export function generateWebhookSecret(): string {
@@ -75,6 +78,7 @@ export async function handleIncomingWebhook(
   body: string,
   headers: Headers,
   requestUrl?: string,
+  options?: { waitForReply?: boolean },
 ): Promise<WebhookResult> {
   try {
     const { data: webhook, error: lookupError } = await lookupWebhookEndpoint(path)
@@ -658,6 +662,28 @@ export async function handleIncomingWebhook(
       }
     } catch (captureError) {
       logger.warn({ captureError, webhookId: webhook.id, executionId }, 'Webhook capture snapshot failed (non-blocking)')
+    }
+
+    // A webhook trigger set to "respond with a Respond to Webhook step" holds the caller until that step
+    // answers. Only the public ingress waits; every other path acknowledges at once, as before.
+    const responseMode = options?.waitForReply ? readResponseMode(workflow.definition, path) : null
+    if (responseMode?.mode === 'respond_node') {
+      const outcome = await waitForWebhookReply(executionId, responseMode.timeoutSeconds * 1000)
+      if (outcome.kind === 'reply') {
+        await discardWebhookReply(executionId)
+        const reply: WebhookReply = outcome.reply
+        return { success: true, message: 'Replied by the workflow', executionId, statusCode: reply.status, reply: { status: reply.status, headers: replyHeaders(reply), body: reply.body } }
+      }
+      if (outcome.kind === 'finished') {
+        const failed = outcome.status !== 'completed'
+        return {
+          success: !failed,
+          message: failed ? 'The workflow stopped before it could reply' : 'The workflow finished without a Respond to Webhook step',
+          executionId,
+          statusCode: failed ? (outcome.status === 'timeout' ? 504 : 500) : 200,
+        }
+      }
+      return { success: true, message: 'Webhook received; the workflow is still running', executionId, statusCode: 202 }
     }
 
     return {

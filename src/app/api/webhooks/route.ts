@@ -104,7 +104,11 @@ export async function POST(req: NextRequest) {
       throw err
     }
 
-    const result = await handleIncomingWebhook(path, body, req.headers, getExternalRequestUrl(req))
+    const result = await handleIncomingWebhook(path, body, req.headers, getExternalRequestUrl(req), { waitForReply: true })
+
+    if (result.reply) {
+      return new NextResponse(result.reply.status === 204 || result.reply.status === 205 ? null : result.reply.body, { status: result.reply.status, headers: result.reply.headers })
+    }
 
     return NextResponse.json(
       { success: result.success, message: result.message, executionId: result.executionId },

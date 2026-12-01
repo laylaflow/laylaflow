@@ -68,6 +68,7 @@ export const TABLES = {
   office_workflow_nodes: 'office_workflow_nodes',
   office_schedule_state: 'office_schedule_state',
   office_event_trigger_state: 'office_event_trigger_state',
+  webhook_responses: 'webhook_responses',
   office_node_connections: 'office_node_connections',
   office_run_steps: 'office_run_steps',
   office_intake_events: 'office_intake_events',

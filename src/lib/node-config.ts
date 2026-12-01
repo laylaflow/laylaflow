@@ -12,7 +12,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
     nodeTypes: [
       {
         type: 'webhook_trigger', editor: 'trigger', label: 'Webhook Trigger', description: 'Start a workflow from a verified webhook', icon: 'Webhook', color: '#10b981',
-        defaultData: { label: 'Webhook Trigger', method: 'POST', path: '' }, inputs: [], outputs: ['trigger'],
+        defaultData: { label: 'Webhook Trigger', method: 'POST', path: '', responseMode: 'immediately', responseTimeoutSeconds: 20 }, inputs: [], outputs: ['trigger'],
       },
       {
         type: 'manual_trigger', editor: 'trigger', label: 'Manual Trigger', description: 'Start a workflow manually or through the API', icon: 'Play', color: '#10b981',
@@ -145,6 +145,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         type: 'manual_handoff', editor: 'advanced', label: 'Manual Hand-off', description: 'Pause for an unsupported social action; complete it in the platform and mark it posted', icon: 'Smartphone', color: '#ef4444',
         defaultData: { label: 'Manual Hand-off', platform: 'instagram', action: 'Finish this action manually', recipient: '', instructions: '', accountHandle: '', caption: '', mediaUrl: '', expiresInMinutes: 1440 },
         inputs: ['recipient', 'instructions', 'caption', 'mediaUrl'], outputs: ['status', 'response'],
+      },
+      {
+        type: 'respond_to_webhook', editor: 'advanced', label: 'Respond to Webhook', description: 'Send a status, headers and body back to the caller of this workflow\'s webhook. Set the webhook trigger to wait for it.', icon: 'Reply', color: '#10b981',
+        defaultData: { label: 'Respond to Webhook', statusCode: 200, contentType: 'json', body: '{"ok":true}', headers: {} }, inputs: ['body'], outputs: ['responded', 'statusCode'],
       },
       {
         type: 'data_store', editor: 'advanced', label: 'Data Store', description: 'Read or write a persistent key/value store: cursors, dedup lists, counters, lookup tables. Set and increment change data: put a Human Approval step before them when the write matters', icon: 'Database', color: '#0ea5e9',

@@ -11,6 +11,7 @@ import { zendeskExecutor } from './zendesk-node'
 import { freshdeskExecutor } from './freshdesk-node'
 import { helpscoutExecutor } from './helpscout-node'
 import { dataStoreExecutor } from './data-store-node'
+import { respondToWebhookExecutor } from './webhook-response-node'
 
 import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor, eventTriggerExecutor } from './node-executors/triggers'
 import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
@@ -76,6 +77,7 @@ const builtInExecutors: NodeExecutor[] = [
   freshdeskExecutor,
   helpscoutExecutor,
   dataStoreExecutor,
+  respondToWebhookExecutor,
 ]
 
 for (const executor of builtInExecutors) {

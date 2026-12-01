@@ -73,6 +73,7 @@ export type NodeType =
   | 'freshdesk_ticket'
   | 'helpscout_conversation'
   | 'data_store'
+  | 'respond_to_webhook'
   | 'glass_node'
   | 'router'
   | 'iterator'
