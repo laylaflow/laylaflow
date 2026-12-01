@@ -289,6 +289,8 @@ export interface OfficeNodeConnection {
   targetDeskId?: string
   label?: string
   condition?: string
+  /** A hand-off: the next desk gets this note and only this desk's answer, not the whole history. */
+  handoffNote?: string
 }
 
 /** One node execution inside a run — the RunStepTrace. */

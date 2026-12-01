@@ -191,8 +191,8 @@ export function useOfficeFloor() {
   const deleteNode = useCallback((nodeId: string) =>
     withRefresh(() => officeRequest(api.delete(`/api/v1/virtual-office/nodes/${nodeId}`))), [withRefresh])
 
-  const connectNodes = useCallback((sourceNodeId: string, targetNodeId: string, label?: string, condition?: string) =>
-    withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/connections', { sourceNodeId, targetNodeId, label, condition }))), [withRefresh])
+  const connectNodes = useCallback((sourceNodeId: string, targetNodeId: string, label?: string, condition?: string, handoffNote?: string) =>
+    withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/connections', { sourceNodeId, targetNodeId, label, condition, handoffNote }))), [withRefresh])
 
   const deleteConnection = useCallback((connectionId: string) =>
     withRefresh(() => officeRequest(api.delete(`/api/v1/virtual-office/connections/${connectionId}`))), [withRefresh])

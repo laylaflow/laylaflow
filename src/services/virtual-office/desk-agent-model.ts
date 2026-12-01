@@ -53,6 +53,8 @@ export interface DeskPromptInput {
   previous: Array<{ label: string; output: unknown }>
   /** What the desk found in the company knowledge stations before writing. */
   knowledge?: Array<{ station: string; text: string }>
+  /** A hand-off: the note the previous desk left for this one (its answer is then the only earlier output). */
+  handoffNote?: { from: string; note: string }
 }
 
 export type KnowledgeStationKey = 'sop' | 'pricing' | 'brand_voice'
@@ -92,6 +94,7 @@ export function buildDeskSystemPrompt(input: Pick<DeskPromptInput, 'roleTitle' |
 export function buildDeskUserMessage(input: DeskPromptInput): string {
   const parts: string[] = [`Subject: ${input.subject}`]
   if (Object.keys(input.trigger).length > 0) parts.push(`Trigger data:\n${clip(asText(input.trigger), MAX_PART_CHARS)}`)
+  if (input.handoffNote) parts.push(`Hand-off note from ${input.handoffNote.from}: ${clip(input.handoffNote.note, 600)}`)
   for (const item of input.previous) {
     parts.push(`From ${item.label}:\n${clip(deskOutputText(item.output), MAX_PART_CHARS)}`)
   }

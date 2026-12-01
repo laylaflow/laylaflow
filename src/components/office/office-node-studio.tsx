@@ -47,7 +47,7 @@ interface OfficeNodeStudioProps {
   onCreateNode?: (input: { type: WorkflowNodeType; label?: string; deskCode?: string; config?: unknown }) => Promise<boolean>
   onUpdateNode?: (nodeId: string, patch: { label?: string; deskCode?: string | null; config?: unknown }) => Promise<boolean>
   onDeleteNode?: (nodeId: string) => Promise<boolean>
-  onConnectNodes?: (sourceNodeId: string, targetNodeId: string, label?: string, condition?: string) => Promise<boolean>
+  onConnectNodes?: (sourceNodeId: string, targetNodeId: string, label?: string, condition?: string, handoffNote?: string) => Promise<boolean>
   onDeleteConnection?: (connectionId: string) => Promise<boolean>
   onSendSampleWebhook?: () => Promise<boolean>
 }
@@ -284,7 +284,7 @@ function NodeGraphEditor({
   onCreateNode?: (input: { type: WorkflowNodeType; label?: string; deskCode?: string; config?: unknown }) => Promise<boolean>
   onUpdateNode?: (nodeId: string, patch: { label?: string; deskCode?: string | null; config?: unknown }) => Promise<boolean>
   onDeleteNode?: (nodeId: string) => Promise<boolean>
-  onConnectNodes?: (sourceNodeId: string, targetNodeId: string, label?: string, condition?: string) => Promise<boolean>
+  onConnectNodes?: (sourceNodeId: string, targetNodeId: string, label?: string, condition?: string, handoffNote?: string) => Promise<boolean>
   onDeleteConnection?: (connectionId: string) => Promise<boolean>
   onSendSampleWebhook?: () => Promise<boolean>
 }) {
@@ -295,6 +295,7 @@ function NodeGraphEditor({
   const [connectSource, setConnectSource] = useState('')
   const [connectTarget, setConnectTarget] = useState('')
   const [connectCondition, setConnectCondition] = useState('')
+  const [connectHandoff, setConnectHandoff] = useState('')
   const [sampleSending, setSampleSending] = useState(false)
   const [error, setError] = useState('')
 
@@ -418,6 +419,7 @@ function NodeGraphEditor({
                 <span className="min-w-0 flex-1 truncate text-xs text-slate-700">
                   {source?.label || 'node'} <ArrowRight className="inline h-3 w-3 text-violet-500" /> {target?.label || 'node'}
                   {connection.condition ? <span className="ml-2 rounded bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] text-amber-700">only when {connection.condition}</span> : null}
+                  {connection.handoffNote ? <span className="ml-2 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-700" title={connection.handoffNote}>hand-off: {connection.handoffNote.length > 60 ? `${connection.handoffNote.slice(0, 60)}…` : connection.handoffNote}</span> : null}
                 </span>
                 {onDeleteConnection && (
                   <button
@@ -456,13 +458,21 @@ function NodeGraphEditor({
                 placeholder={'Only when… e.g. $.trigger.lead.seats > 10 (or: else)'}
                 className="h-8 min-w-[220px] flex-1 rounded-md border border-slate-200 px-2 font-mono text-xs"
               />
+              <input
+                value={connectHandoff}
+                onChange={event => setConnectHandoff(event.target.value)}
+                maxLength={500}
+                aria-label="Hand-off note for the next desk"
+                placeholder="Hand-off note to the next desk (optional): it gets this note and only this desk's answer"
+                className="h-8 min-w-[220px] flex-1 basis-full rounded-md border border-slate-200 px-2 text-xs"
+              />
               <Button
                 size="sm"
                 variant="outline"
                 disabled={!connectSource || !connectTarget || connectSource === connectTarget}
                 onClick={() => void guard(async () => {
-                  const done = await onConnectNodes(connectSource, connectTarget, undefined, connectCondition.trim() || undefined)
-                  if (done) { setConnectSource(''); setConnectTarget(''); setConnectCondition('') }
+                  const done = await onConnectNodes(connectSource, connectTarget, undefined, connectCondition.trim() || undefined, connectHandoff.trim() || undefined)
+                  if (done) { setConnectSource(''); setConnectTarget(''); setConnectCondition(''); setConnectHandoff('') }
                   return done
                 })}
               >

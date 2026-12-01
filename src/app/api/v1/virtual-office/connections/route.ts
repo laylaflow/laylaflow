@@ -37,6 +37,7 @@ export const { POST } = createHandlers({
       targetNodeId: typeof body.targetNodeId === 'string' ? body.targetNodeId : '',
       label: typeof body.label === 'string' ? body.label : undefined,
       condition: typeof body.condition === 'string' ? body.condition : undefined,
+      handoffNote: typeof body.handoffNote === 'string' ? body.handoffNote : undefined,
     }
     try {
       const connection = await createConnection(ctx.orgId, input)

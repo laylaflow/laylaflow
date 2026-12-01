@@ -169,6 +169,7 @@ export function mapConnection(row: Row): OfficeNodeConnection {
     targetDeskId: row.target_desk_code ? String(row.target_desk_code) : undefined,
     label: row.label ? String(row.label) : undefined,
     condition: row.condition ? String(row.condition) : undefined,
+    handoffNote: row.handoff_note ? String(row.handoff_note) : undefined,
   }
 }
 
@@ -344,7 +345,7 @@ export async function readOfficeGraph(orgId: string): Promise<OfficeGraph> {
   try {
     const [nodesResult, connectionsResult] = await Promise.all([
       supabaseAdmin.from(TABLES.office_workflow_nodes).select('id,org_id,type,label,desk_code,pos_x,pos_y,config').eq('org_id', orgId).order('created_at'),
-      supabaseAdmin.from(TABLES.office_node_connections).select('id,org_id,source_node_id,target_node_id,source_desk_code,target_desk_code,label,condition,created_at').eq('org_id', orgId).order('created_at'),
+      supabaseAdmin.from(TABLES.office_node_connections).select('id,org_id,source_node_id,target_node_id,source_desk_code,target_desk_code,label,condition,handoff_note,created_at').eq('org_id', orgId).order('created_at'),
     ])
     if (nodesResult.error) throw nodesResult.error
     if (connectionsResult.error) throw connectionsResult.error
@@ -580,6 +581,7 @@ export interface CreateConnectionInput {
   targetNodeId: string
   label?: string
   condition?: string
+  handoffNote?: string
 }
 
 export async function createConnection(orgId: string, input: CreateConnectionInput): Promise<OfficeNodeConnection> {
@@ -612,8 +614,9 @@ export async function createConnection(orgId: string, input: CreateConnectionInp
       target_desk_code: known.get(input.targetNodeId) ?? '',
       label: (input.label || '').slice(0, 160),
       condition: (input.condition || '').slice(0, 300),
+      handoff_note: (input.handoffNote || '').trim().slice(0, 500),
     })
-    .select('id,org_id,source_node_id,target_node_id,source_desk_code,target_desk_code,label,condition,created_at')
+    .select('id,org_id,source_node_id,target_node_id,source_desk_code,target_desk_code,label,condition,handoff_note,created_at')
     .single()
   if (error || !data) throw new OfficeRunError('conflict', 'Could not create the connection.')
   return mapConnection(data as Row)
@@ -726,16 +729,22 @@ interface WalkContext {
   approval?: ApprovalRecord
   /** App steps the executive approved to run as proposed (an approval-required tool). */
   approvedNodes?: Set<string>
+  /** Hand-off notes by receiving node: the desk that left it and what it said. */
+  handoffs?: Record<string, { fromNodeId: string; fromLabel: string; note: string }>
 }
 
 const MAX_CONTEXT_BYTES = 200_000
 
 /** Save the run's working data so a pause or a restart does not lose it. */
 async function persistRunContext(orgId: string, runId: string, ctx: WalkContext): Promise<void> {
-  let context: Row = { trigger: ctx.trigger, steps: ctx.steps, ...(ctx.approval ? { approval: ctx.approval } : {}) }
+  let context: Row = { trigger: ctx.trigger, steps: ctx.steps, ...(ctx.handoffs ? { handoffs: ctx.handoffs } : {}), ...(ctx.approval ? { approval: ctx.approval } : {}) }
   if (JSON.stringify(context).length > MAX_CONTEXT_BYTES) context = { trigger: ctx.trigger, steps: {}, truncated: true, ...(ctx.approval ? { approval: ctx.approval } : {}) }
   const { error } = await supabaseAdmin.from(TABLES.virtual_office_runs).update({ context }).eq('id', runId).eq('org_id', orgId)
   if (error) logger.error({ orgId, runId, error }, 'Failed to save office run context')
+}
+
+function readHandoffs(saved: Row): WalkContext['handoffs'] {
+  return saved.handoffs && typeof saved.handoffs === 'object' ? saved.handoffs as WalkContext['handoffs'] : undefined
 }
 
 function templateContext(ctx: WalkContext): Row {
@@ -872,7 +881,10 @@ async function executeNode(
     if (!seated) return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode}: the seated AI Employee could not be loaded. Re-assign the desk and run again.`)
     await setDeskStatus(orgId, desk.id, 'WORKING')
     await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_started', message: `${desk.deskCode} (${seated.name}) working on “${ctx.subject}”.`, toolCalls: [] })
-    const previous = Object.values(ctx.steps)
+    // A hand-off narrows the input: this desk gets the note and only what the handing-off desk produced.
+    const handoff = ctx.handoffs?.[node.id]
+    const handedOver = handoff ? ctx.steps[handoff.fromNodeId] : undefined
+    const previous = (handoff && handedOver ? [handedOver] : Object.values(ctx.steps))
       .filter((out): out is Row => Boolean(out) && typeof out === 'object' && (
         typeof (out as Row).response === 'string' || (out as Row).actionKind === 'transform_data'
       ))
@@ -889,7 +901,7 @@ async function executeNode(
     const result = await runDeskAgentOnModel({
       orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model,
       roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',
-      subject: ctx.subject, trigger: ctx.trigger, previous, knowledge: lookup.notes,
+      subject: ctx.subject, trigger: ctx.trigger, previous, knowledge: lookup.notes, handoffNote: handoff ? { from: handoff.fromLabel, note: handoff.note } : undefined,
     })
     if (!result.ok) {
       await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: result.message, toolCalls: [{ tool: 'model.generate', summary: result.message.slice(0, 300), status: 'error' }] })
@@ -1070,6 +1082,10 @@ async function walkEdges(
 ): Promise<WalkOutcome> {
   let paused = false
   for (const edge of edges) {
+    if (edge.handoffNote) {
+      const from = nodes.find(candidate => candidate.id === edge.sourceNodeId)
+      ctx.handoffs = { ...ctx.handoffs, [edge.targetNodeId]: { fromNodeId: edge.sourceNodeId, fromLabel: from?.label ?? 'the previous desk', note: edge.handoffNote } }
+    }
     const next = await walkGraph(orgId, runId, userId, edge.targetNodeId, nodes, connections, byCode, agentsById, ctx)
     if (next === 'failed') return 'failed'
     if (next === 'paused') paused = true
@@ -1335,7 +1351,7 @@ export async function resumeOfficeGraphRun(
   const decided = recordDecision(savedApproval as ApprovalRecord, { runId, subject: run.subject, draftSummary, recipient: recipientOf(savedTrigger), decision, userId, now: decidedAt })
   await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision, edited, draftSummary, approvedHash: decided.approvedHash, approvedBy: userId, approvedAt: decided.approvedAt } })
   await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited, approvedHash: decided.approvedHash }, actor: userId })
-  await persistRunContext(orgId, runId, { subject: run.subject, draftSummary, visited: new Set(), stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided })
+  await persistRunContext(orgId, runId, { subject: run.subject, draftSummary, visited: new Set(), stepCount: steps.length, handoffs: readHandoffs(savedContext), edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided })
   if (dispatch === 'queued') {
     await setRunStatus(orgId, runId, { draft_summary: draftSummary })
     await publishOfficeRun(orgId, runId)
@@ -1373,7 +1389,7 @@ async function continueAfterApproval(orgId: string, userId: string, runId: strin
   // Continue the walk PAST the paused node: mark it visited so a cycle back
   // into it cannot re-trigger the approval pause, and walk each outgoing
   // edge (the dispatch action after the executive signed off).
-  const ctx: WalkContext = { subject: run.subject, draftSummary: rerun ? originalDraft : draftSummary, visited: rerun ? new Set() : new Set([pausedNodeId]), approvedNodes: toolGate ? new Set([pausedNodeId]) : undefined, stepCount: steps.length, edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval }
+  const ctx: WalkContext = { subject: run.subject, draftSummary: rerun ? originalDraft : draftSummary, visited: rerun ? new Set() : new Set([pausedNodeId]), approvedNodes: toolGate ? new Set([pausedNodeId]) : undefined, stepCount: steps.length, handoffs: readHandoffs(savedContext), edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval }
   await persistRunContext(orgId, runId, ctx)
   const pausedNode = nodes.find(candidate => candidate.id === pausedNodeId)
   // An approved app step still has to run itself; every other pause continues past the approval node.
