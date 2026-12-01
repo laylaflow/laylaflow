@@ -633,7 +633,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
               ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className={cn('w-3 h-3 object-contain', disabled && 'grayscale opacity-60')} />
               : <NodeIcon name={iconName} className="w-2.5 h-2.5 text-white" style={{ color: '#ffffff' }} />}
           </div>
-          <span title={label} className={cn('text-[10.5px] font-semibold leading-[1.15] line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
+          <span title={label} className={cn('canvas-node-copy text-[10.5px] font-semibold leading-[1.15] line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
             {label}
           </span>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-0.5 text-[8px] font-medium text-slate-600">Off</span>}
@@ -653,7 +653,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
 
         {/* Preview body */}
         {preview && (
-          <div className={cn("text-[8px] leading-tight truncate pl-[24px]", disabled ? "text-slate-500" : "text-white/85")}>
+          <div className={cn("canvas-node-copy text-[8px] leading-tight truncate pl-[24px]", disabled ? "text-slate-500" : "text-white/85")}>
             {preview}
           </div>
         )}
@@ -907,8 +907,8 @@ const GlassNode = memo(({ data, selected }: NodeProps) => {
       <Handle type="target" position={Position.Left} id="input" className={GLASS_PORTS_IN} />
       <div className="flex flex-col items-center px-3 py-3.5 text-center">
         <div className="mb-1.5 flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: variant === 'cyan' ? 'rgba(56,189,248,0.12)' : 'rgba(168,85,247,0.12)' }}><Icon className="h-4 w-4" style={{ color: variant === 'cyan' ? '#38bdf8' : '#a855f7' }} /></div>
-        <p className="text-[10px] font-bold uppercase tracking-wide text-white">{category}</p>
-        <p className="mt-0.5 text-[9px] text-slate-400 leading-tight">{subtitle}</p>
+        <p className="canvas-node-copy text-[10px] font-bold uppercase tracking-wide text-white">{category}</p>
+        <p className="canvas-node-copy mt-0.5 text-[9px] text-slate-400 leading-tight">{subtitle}</p>
       </div>
       <Handle type="source" position={Position.Right} id="output" className={GLASS_PORTS_OUT} />
     </div>
