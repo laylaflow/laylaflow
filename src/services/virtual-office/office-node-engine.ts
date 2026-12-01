@@ -16,6 +16,7 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isIP } from 'node:net'
+import { randomBytes } from 'node:crypto'
 import { safeFetch } from '@/lib/safe-fetch'
 import { UnsafeUrlError } from '@/lib/url-safety'
 import { resolveWorkflowTemplates } from '@/services/workflow-template'
@@ -77,6 +78,36 @@ const isTriggerType = (type: WorkflowNodeType) => type === 'trigger_webhook' || 
 const ACTION_KINDS: readonly ActionNodeConfig['actionKind'][] = ['human_approval', 'send_message', 'update_record', 'transform_data', 'app_action']
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 const MAX_STEPS_PER_RUN = 25
+
+/** The shared address every office used to get. It cannot say which organization a request is for. */
+export const LEGACY_INTAKE_PATH = '/api/webhooks/office/intake'
+const INTAKE_PATH_RE = /^\/api\/webhooks\/office\/intake\/[A-Za-z0-9_-]{16,120}$/
+
+/** A private, unguessable intake address for one organization's webhook trigger. */
+export function newIntakePath(): string {
+  return `${LEGACY_INTAKE_PATH}/${randomBytes(18).toString('base64url')}`
+}
+
+const trimPath = (path: string) => path.replace(/\/+$/, '')
+
+/** The webhook triggers of every organization (the table is small): who owns which address. */
+async function loadWebhookTriggers(): Promise<Row[]> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.office_workflow_nodes)
+    .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
+    .eq('type', 'trigger_webhook')
+  if (error) throw error
+  return (data as Row[] | null) || []
+}
+
+const triggerPath = (row: Row) => trimPath(String(((row.config && typeof row.config === 'object' ? row.config : {}) as Row).endpointPath || '')) || LEGACY_INTAKE_PATH
+
+/** An address belongs to one organization. Refuse one another organization already uses. */
+async function assertIntakePathFree(orgId: string, path: string, exceptNodeId?: string): Promise<void> {
+  const rows = await loadWebhookTriggers()
+  const taken = rows.some(row => String(row.org_id) !== orgId && String(row.id) !== exceptNodeId && triggerPath(row) === trimPath(path))
+  if (taken) throw new OfficeRunError('conflict', 'That webhook address is already in use. Choose a different one, or leave it empty to get a private one.')
+}
 
 function isBlockedOfficeHttpHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '')
@@ -303,7 +334,7 @@ export async function ensureOfficeGraph(orgId: string): Promise<void> {
         desk_code: seed.deskCode ?? '',
         pos_x: seed.posX,
         pos_y: seed.posY,
-        config: seed.config,
+        config: seed.type === 'trigger_webhook' ? { ...seed.config, endpointPath: newIntakePath() } : seed.config,
       })
       .select('id')
       .single()
@@ -374,9 +405,11 @@ function sanitizeStringRecord(raw: unknown, maxEntries: number): Record<string, 
 function normalizeNodeConfig(type: WorkflowNodeType, raw: unknown): OfficeWorkflowNode['config'] {
   const source = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Row
   if (type === 'trigger_webhook') {
-    const endpointPath = String(source.endpointPath || '/api/webhooks/office/intake')
-    if (!endpointPath.startsWith('/') || endpointPath.length > 200) {
-      throw new OfficeRunError('invalid', 'The webhook endpoint path must start with "/" (e.g. /api/webhooks/office/intake).')
+    // The shared default (or nothing) means "give me my own address"; anything else must be a private address under the intake.
+    const requested = trimPath(String(source.endpointPath || ''))
+    const endpointPath = !requested || requested === LEGACY_INTAKE_PATH ? newIntakePath() : requested
+    if (!INTAKE_PATH_RE.test(endpointPath)) {
+      throw new OfficeRunError('invalid', `The webhook address must look like ${LEGACY_INTAKE_PATH}/ followed by a private code of 16 or more letters and numbers. Leave it empty to get one.`)
     }
     return {
       endpointPath,
@@ -489,6 +522,7 @@ export async function createNode(orgId: string, input: CreateNodeInput): Promise
   const type = NODE_TYPES.includes(input.type) ? input.type : null
   if (!type) throw new OfficeRunError('invalid', 'Node type must be trigger_webhook, trigger_schedule, agent, http or action.')
   const config = normalizeNodeConfig(type, input.config ?? {})
+  if (type === 'trigger_webhook') await assertIntakePathFree(orgId, (config as TriggerWebhookConfig).endpointPath)
   const deskCode = input.deskCode && DESK_CODE_RE.test(input.deskCode) ? input.deskCode : ('deskId' in config && typeof config.deskId === 'string' ? config.deskId : '')
   await assertDeskCodesExist(orgId, deskCode ? [deskCode] : [])
   const label = (input.label || defaultNodeLabel(type, config)).slice(0, 160)
@@ -538,6 +572,7 @@ export async function updateNode(orgId: string, nodeId: string, patch: UpdateNod
   }
   if (patch.config !== undefined) {
     const config = normalizeNodeConfig(type, patch.config)
+    if (type === 'trigger_webhook') await assertIntakePathFree(orgId, (config as TriggerWebhookConfig).endpointPath, nodeId)
     update.config = config
     if ('deskId' in config && typeof config.deskId === 'string') update.desk_code = config.deskId
     if (type === 'action' && (config as ActionNodeConfig).targetDeskId) update.desk_code = (config as ActionNodeConfig).targetDeskId!
@@ -1441,12 +1476,13 @@ function deriveSubjectFromPayload(payload: Row): string {
 /** The biggest intake payload accepted (256 KB). */
 const INTAKE_MAX_BYTES = 256 * 1024
 
-export async function handleOfficeIntake(req: Request): Promise<Response> {
-  let payload: Row
-  let rawBody = ''
-  // The intake is public, so refuse an oversized body before reading it.
+/** Read and check an intake body (shared by the public webhook and the signed-in sample sender). */
+async function readIntakeBody(req: Request): Promise<{ payload: Row; rawBody: string } | Response> {
+  // Refuse an oversized body before reading it.
   const declared = Number(req.headers.get('content-length') || 0)
   if (declared > INTAKE_MAX_BYTES) return Response.json({ success: false, error: 'The webhook payload is too large.' }, { status: 413 })
+  let rawBody = ''
+  let payload: Row
   try {
     rawBody = await req.text()
     if (rawBody.length > INTAKE_MAX_BYTES) return Response.json({ success: false, error: 'The webhook payload is too large.' }, { status: 413 })
@@ -1457,24 +1493,34 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return Response.json({ success: false, error: 'The webhook payload must be a JSON object.' }, { status: 400 })
   }
+  return { payload, rawBody }
+}
 
-  const { data: triggerRows, error } = await supabaseAdmin
-    .from(TABLES.office_workflow_nodes)
-    .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
-    .eq('type', 'trigger_webhook')
-  if (error) {
+/**
+ * The public intake webhook. The address decides the organization, and only an exact match counts:
+ * a request is never handed to "the first organization that looks like it". An address that more than
+ * one organization holds (the old shared default) is refused rather than guessed.
+ */
+export async function handleOfficeIntake(req: Request): Promise<Response> {
+  const body = await readIntakeBody(req)
+  if (body instanceof Response) return body
+  const { payload, rawBody } = body
+
+  let triggerRowsRaw: Row[]
+  try {
+    triggerRowsRaw = await loadWebhookTriggers()
+  } catch {
     return Response.json({ success: false, error: 'The office intake is unavailable (apply migration 0186).' }, { status: 500 })
   }
-  const triggerRowsRaw = (triggerRows as Row[] | null) || []
   const requestUrl = new URL(req.url)
-  const requestPath = requestUrl.pathname.replace(/\/+$/, '')
-  const candidates = triggerRowsRaw.filter(row => {
-    const config = (row.config && typeof row.config === 'object' ? row.config : {}) as Row
-    const configuredPath = String(config.endpointPath || '').replace(/\/+$/, '') || '/api/webhooks/office/intake'
-    return requestPath.endsWith(configuredPath) || configuredPath.endsWith(requestPath)
-  })
+  const requestPath = trimPath(requestUrl.pathname)
+  const candidates = triggerRowsRaw.filter(row => triggerPath(row) === requestPath)
   if (!candidates.length) {
     return Response.json({ success: false, error: 'No office intake trigger is configured for this path.' }, { status: 404 })
+  }
+  if (new Set(candidates.map(row => String(row.org_id || ''))).size > 1) {
+    logger.warn({ path: requestPath }, 'Office intake address is shared by several organizations; request refused')
+    return Response.json({ success: false, error: 'This webhook address is shared and cannot tell which office it is for. Open Office Node Studio and use the private address shown on the trigger.' }, { status: 409 })
   }
 
   let lastError = ''
@@ -1499,6 +1545,13 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
     return await startIntakeRun(orgId, payload, requestUrl.pathname, intakeEventKey(req.headers, payload, rawBody))
   }
   return Response.json({ success: false, error: lastError || 'The intake was not accepted.' }, { status: 401 })
+}
+
+/** A signed-in member sends a payload to their own office's intake (the "Send sample" button). */
+export async function handleOrgIntake(req: Request, orgId: string): Promise<Response> {
+  const body = await readIntakeBody(req)
+  if (body instanceof Response) return body
+  return startIntakeRun(orgId, body.payload, '/api/v1/virtual-office/webhooks/intake', intakeEventKey(req.headers, body.payload, body.rawBody))
 }
 
 async function startIntakeRun(orgId: string, payload: Row, path: string, eventKey: string): Promise<Response> {

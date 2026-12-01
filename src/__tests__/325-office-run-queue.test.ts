@@ -5,7 +5,7 @@ import { createFakeDb, startSessionAuth, type Row, type Tables } from './session
 import * as SNAPSHOT_ROUTE from '@/app/api/v1/virtual-office/route'
 import * as AGENTS_ROUTE from '@/app/api/v1/virtual-office/agents/route'
 import * as RUNS_ROUTE from '@/app/api/v1/virtual-office/runs/route'
-import * as INTAKE_ROUTE from '@/app/api/v1/virtual-office/webhooks/intake/route'
+import * as PUBLIC_INTAKE from '@/app/api/webhooks/office/intake/[token]/route'
 import { OFFICE_SAMPLE_WEBHOOK_PAYLOAD } from '@/lib/office-types'
 import { getJobStatus } from '@/services/queue-manager'
 import { resumeOfficeGraphRun, listRunSteps } from '@/services/virtual-office/office-node-engine'
@@ -54,8 +54,9 @@ beforeEach(() => {
 
 const get = (token: string, path: string) => new NextRequest(`http://localhost${path}`, { headers: { authorization: `Bearer ${token}` } })
 const post = (token: string, path: string, body: Record<string, unknown>) => new NextRequest(`http://localhost${path}`, { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } })
-const intake = (body: unknown, headers: Record<string, string> = {}) =>
-  INTAKE_ROUTE.POST(new NextRequest('http://localhost/api/webhooks/office/intake', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }))
+const intakePath = (orgId?: string) => String(((tables.office_workflow_nodes ?? []).find((n: Row) => n.type === 'trigger_webhook' && (!orgId || n.org_id === orgId))?.config as Row).endpointPath)
+const intake = (body: unknown, headers: Record<string, string> = {}, orgId?: string) =>
+  PUBLIC_INTAKE.POST(new NextRequest(`http://localhost${intakePath(orgId)}`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }))
 
 async function staffedOffice(orgId: string) {
   const token = await signIn(orgId)

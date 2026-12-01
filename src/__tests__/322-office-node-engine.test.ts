@@ -15,7 +15,7 @@ import * as CONNECTION_DETAIL_ROUTE from '@/app/api/v1/virtual-office/connection
 import * as DESK_ROUTE from '@/app/api/v1/virtual-office/desks/[deskId]/route'
 import * as DESKS_ROUTE from '@/app/api/v1/virtual-office/desks/route'
 import * as STEPS_ROUTE from '@/app/api/v1/virtual-office/steps/route'
-import * as INTAKE_ROUTE from '@/app/api/v1/virtual-office/webhooks/intake/route'
+import * as INTAKE_ROUTE from '@/app/api/webhooks/office/intake/[token]/route'
 import { OFFICE_SAMPLE_WEBHOOK_PAYLOAD } from '@/lib/office-types'
 
 // Desk agents call a real model in production. These tests walk the graph, so
@@ -224,7 +224,7 @@ describe('office node engine — spec contract', () => {
       'src/app/api/v1/virtual-office/connections/[connectionId]/route.ts',
       'src/app/api/v1/virtual-office/steps/route.ts',
       'src/app/api/v1/virtual-office/webhooks/intake/route.ts',
-      'src/app/api/webhooks/office/intake/route.ts',
+      'src/app/api/webhooks/office/intake/[token]/route.ts',
     ]) {
       expect(read(route).length).toBeGreaterThan(0)
     }
@@ -243,7 +243,7 @@ describe('office node engine — graph runs and traces', () => {
     expect(snapshot.nodes[1].deskId).toBe('DESK-01')
     const triggerNode = snapshot.nodes[0]
     const config = triggerNode.config as Record<string, unknown>
-    expect(config.endpointPath).toBe('/api/webhooks/office/intake')
+    expect(String(config.endpointPath)).toMatch(/^\/api\/webhooks\/office\/intake\/[A-Za-z0-9_-]{16,}$/)
     expect((config.samplePayload as Record<string, unknown>).event).toBe('lead.submitted')
 
     await hireIntoEverySeat(token)
@@ -274,7 +274,7 @@ describe('office node engine — graph runs and traces', () => {
     await hireIntoEverySeat(token)
     const before = tables.virtual_office_runs?.length ?? 0
     const response = await INTAKE_ROUTE.POST(
-      new NextRequest('http://localhost/api/webhooks/office/intake', {
+      new NextRequest(`http://localhost${String((tables.office_workflow_nodes.find((n: Row) => n.type === 'trigger_webhook')!.config as Row).endpointPath)}`, {
         method: 'POST',
         body: JSON.stringify(OFFICE_SAMPLE_WEBHOOK_PAYLOAD),
         headers: { 'content-type': 'application/json' },
