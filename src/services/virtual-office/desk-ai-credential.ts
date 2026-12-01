@@ -8,17 +8,13 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 
-type Provider = 'openai' | 'anthropic' | 'gemini'
+import { missingDeskAiKeyMessage, type DeskAiProvider as Provider } from './desk-ai-key-message'
+
+export { missingDeskAiKeyMessage }
 
 export type DeskAiCredential =
   | { found: true; vault: Record<string, unknown> }
   | { found: false }
-
-const PROVIDER_LABEL: Record<Provider, string> = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Gemini' }
-
-export function missingDeskAiKeyMessage(provider: Provider): string {
-  return `This desk needs an ${PROVIDER_LABEL[provider]} API key. Connect an ${PROVIDER_LABEL[provider]} API-key credential in Integrations, then run the desk again. Nothing was run.`
-}
 
 /** The newest self-contained API-key connection for this provider inside the organization. */
 export async function resolveDeskAiCredential(orgId: string, provider: Provider): Promise<DeskAiCredential> {

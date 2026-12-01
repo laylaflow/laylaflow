@@ -13,7 +13,7 @@ export interface ChatTurn { role: 'user' | 'agent'; content: string }
 
 export type AgentChatResult =
   | { ok: true; reply: string; model: string; tokens: number; searched: string[] }
-  | { ok: false; status: 404 | 422 | 429; message: string }
+  | { ok: false; status: 404 | 422 | 429; message: string; code?: string }
 
 const MAX_TURNS = 12
 const MAX_MESSAGE = 4000
@@ -49,7 +49,7 @@ export async function chatWithAgent(orgId: string, agentId: string, message: str
     knowledge: lookup.notes,
   })
   if (!result.ok) {
-    return { ok: false, status: result.code === 'AI_BUDGET_EXCEEDED' ? 429 : 422, message: result.message }
+    return { ok: false, status: result.code === 'AI_BUDGET_EXCEEDED' ? 429 : 422, message: result.message, code: result.code }
   }
   return { ok: true, reply: result.response, model: result.model, tokens: result.tokens, searched: lookup.toolCalls.filter(call => call.status === 'ok').map(call => call.summary) }
 }

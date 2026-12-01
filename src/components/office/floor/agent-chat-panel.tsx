@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api-client'
+import { useAppStore } from '@/lib/store'
 import { Loader2, Send } from 'lucide-react'
 import type { AIEmployee } from '@/lib/office-types'
 
@@ -16,6 +17,8 @@ export function AgentChatPanel({ agent }: { agent: AIEmployee }) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [needsKey, setNeedsKey] = useState(false)
+  const navigate = useAppStore((state) => state.navigate)
   const endRef = useRef<HTMLDivElement | null>(null)
 
   async function send() {
@@ -23,6 +26,7 @@ export function AgentChatPanel({ agent }: { agent: AIEmployee }) {
     if (!message || sending) return
     setSending(true)
     setError('')
+    setNeedsKey(false)
     const history = turns.map(({ role, content }) => ({ role, content }))
     setTurns(prev => [...prev, { role: 'user', content: message }])
     setDraft('')
@@ -30,6 +34,7 @@ export function AgentChatPanel({ agent }: { agent: AIEmployee }) {
     setSending(false)
     if (response.success === false) {
       setError(response.error || 'The chat could not run.')
+      setNeedsKey(response.code === 'MISSING_CREDENTIALS')
       return
     }
     if (!response.data) {
@@ -56,7 +61,12 @@ export function AgentChatPanel({ agent }: { agent: AIEmployee }) {
           <div ref={endRef} />
         </div>
       )}
-      {error && <p className="rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700">{error}</p>}
+      {error && (
+        <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700" role="alert">
+          <p>{error}</p>
+          {needsKey && <Button type="button" size="sm" variant="outline" onClick={() => navigate('integrations')} data-testid="connect-ai-key">Connect AI key</Button>}
+        </div>
+      )}
       <div className="flex gap-2">
         <textarea
           value={draft}

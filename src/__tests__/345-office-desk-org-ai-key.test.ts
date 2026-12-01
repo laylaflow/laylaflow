@@ -32,3 +32,29 @@ describe('Office desk agents use the organization\'s own AI key', () => {
     expect(missingDeskAiKeyMessage('gemini')).toContain('Nothing was run')
   })
 })
+
+import { isMissingDeskAiKeyMessage } from '@/services/virtual-office/desk-ai-key-message'
+
+describe('the Office offers a one-click fix when a desk has no AI key', () => {
+  const chat = readFileSync('src/components/office/floor/agent-chat-panel.tsx', 'utf8')
+  const inspector = readFileSync('src/components/office/floor/desk-inspector.tsx', 'utf8')
+  const route = readFileSync('src/app/api/v1/virtual-office/agents/[agentId]/chat/route.ts', 'utf8')
+
+  it('recognises the missing-key message for every provider and nothing else', () => {
+    for (const provider of ['openai', 'anthropic', 'gemini'] as const) expect(isMissingDeskAiKeyMessage(`DESK-01 (Maya) could not run: ${missingDeskAiKeyMessage(provider)}`)).toBe(true)
+    expect(isMissingDeskAiKeyMessage('The model returned an empty answer.')).toBe(false)
+    expect(isMissingDeskAiKeyMessage(undefined)).toBe(false)
+  })
+
+  it('the chat panel shows a Connect AI key button from the error code', () => {
+    expect(route).toContain('code: result.code')
+    expect(chat).toContain("response.code === 'MISSING_CREDENTIALS'")
+    expect(chat).toContain("navigate('integrations')")
+    expect(chat).toContain('data-testid="connect-ai-key"')
+  })
+
+  it('the desk inspector shows it on a failed step and closes itself first', () => {
+    expect(inspector).toContain('isMissingDeskAiKeyMessage(step.error)')
+    expect(inspector).toContain("onOpenChange(false); navigateTo('integrations')")
+  })
+})

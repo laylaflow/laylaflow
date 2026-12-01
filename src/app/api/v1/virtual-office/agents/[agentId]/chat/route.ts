@@ -19,7 +19,7 @@ export const { POST } = createHandlers({
     if (typeof body.message !== 'string' || !body.message.trim()) return badRequest('message is required')
     try {
       const result = await chatWithAgent(ctx.orgId, agentId, body.message, cleanHistory(body.history))
-      if (!result.ok) return NextResponse.json({ success: false, error: result.message }, { status: result.status })
+      if (!result.ok) return NextResponse.json({ success: false, error: result.message, ...(result.code ? { code: result.code } : {}) }, { status: result.status })
       return ok({ reply: result.reply, model: result.model, tokens: result.tokens, searched: result.searched })
     } catch {
       return serverError('The chat could not run')

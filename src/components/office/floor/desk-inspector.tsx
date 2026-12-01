@@ -15,6 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
 import { cn } from '@/lib/utils'
+import { useAppStore } from '@/lib/store'
+import { isMissingDeskAiKeyMessage } from '@/services/virtual-office/desk-ai-key-message'
 import type { AIEmployee, OfficeDesk, OfficeDeskEvent, RunStepTrace } from '@/lib/office-types'
 import { AgentChatPanel } from './agent-chat-panel'
 import { AgentHistoryPanel } from './agent-history-panel'
@@ -118,6 +120,7 @@ function formatDateTime(iso: string): string {
 }
 
 export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, onOpenChange, onRename, onRemove }: DeskInspectorDialogProps) {
+  const navigateTo = useAppStore((state) => state.navigate)
   const [titleDraft, setTitleDraft] = useState('')
   const [manageBusy, setManageBusy] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -397,6 +400,9 @@ export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, on
                     </div>
                     {step.error && (
                       <p className="mt-1 truncate text-[10px] text-red-600" title={step.error}>{step.error}</p>
+                    )}
+                    {isMissingDeskAiKeyMessage(step.error) && (
+                      <Button type="button" size="sm" variant="outline" className="mt-1 h-6 text-[10px]" onClick={() => { onOpenChange(false); navigateTo('integrations') }} data-testid="connect-ai-key">Connect AI key</Button>
                     )}
                   </li>
                 ))}

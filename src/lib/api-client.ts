@@ -9,6 +9,8 @@
 export interface ApiError {
   success: false
   error: string
+  /** Machine-readable reason, set by routes that offer a fix (for example MISSING_CREDENTIALS). */
+  code?: string
   errors?: unknown
 }
 
