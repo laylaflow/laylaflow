@@ -225,7 +225,7 @@ export function Sidebar() {
           className="ml-auto lg:hidden p-2 rounded-lg hover:bg-slate-100 transition-colors"
           aria-label="Close sidebar"
         >
-          <ChevronLeft className="h-4 w-4 text-slate-300" />
+          <ChevronLeft className="h-4 w-4 text-slate-500" />
         </button>
       </div>
 
@@ -234,7 +234,7 @@ export function Sidebar() {
           {ALL_NAV_SECTIONS.map((section, idx) => (
             <div key={section.label} className="space-y-1.5">
               {sidebarOpen && (
-                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                   {section.label}
                 </p>
               )}
@@ -278,7 +278,7 @@ export function Sidebar() {
         className="absolute -right-3 top-20 h-6 w-6 rounded-full bg-[#1F2937] border border-slate-700 flex items-center justify-center shadow-sm hover:bg-slate-700 transition-colors z-50"
       >
         {sidebarOpen ? (
-          <ChevronLeft className="h-3.5 w-3.5 text-slate-500" />
+          <ChevronLeft className="h-3.5 w-3.5 text-slate-300" />
         ) : (
           <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
         )}
