@@ -135,3 +135,12 @@
 .react-flow__edge:hover .react-flow__edgeupdater,
 .react-flow__edge.selected .react-flow__edgeupdater { fill: #ffffff; stroke: #6366f1; r: 6; }
 .react-flow__edgeupdater:active { cursor: grabbing; }
+
+/* Keep workflow-node typography crisp while React Flow scales and positions nodes. */
+.canvas-node-copy {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
+  font-kerning: normal;
+  transform: translateZ(0);
+}
