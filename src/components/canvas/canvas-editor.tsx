@@ -1512,15 +1512,15 @@ function CanvasArea() {
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className={neon ? 'bg-[#0d111c]' : 'bg-white'}
+        className={neon ? 'bg-[#f5f6ff]' : 'bg-white'}
         data-canvas-style={neon ? 'neon' : 'classic'}
-        style={neon ? { background: `radial-gradient(55% 50% at 18% 28%, rgba(168,85,247,0.16), transparent 70%), radial-gradient(55% 50% at 82% 72%, rgba(56,189,248,0.13), transparent 70%), ${NEON.background}` } : undefined}
+        style={neon ? { background: `radial-gradient(55% 50% at 18% 28%, rgba(168,85,247,0.045), transparent 70%), radial-gradient(55% 50% at 82% 72%, rgba(56,189,248,0.04), transparent 70%), ${NEON.background}` } : undefined}
       >
         {neon ? (
           <>
             {/* A faint grid of 128px squares with a dot matrix inside each one. */}
-            <Background id="neon-grid" variant={BackgroundVariant.Lines} gap={128} lineWidth={1} color="rgba(148,163,184,0.09)" />
-            <Background id="neon-dots" variant={BackgroundVariant.Dots} gap={16} size={1} color="rgba(148,163,184,0.16)" />
+            <Background id="neon-grid" variant={BackgroundVariant.Lines} gap={52} lineWidth={1} color="rgba(100,116,139,0.18)" />
+            <Background id="neon-dots" variant={BackgroundVariant.Dots} gap={16} size={0.7} color="rgba(100,116,139,0.07)" />
           </>
         ) : (
           <Background
