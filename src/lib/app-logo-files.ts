@@ -111,6 +111,7 @@ export const APP_LOGO_FILES: readonly string[] = [
   'pipedrive',
   'plaid',
   'podium',
+  'postgres',
   'posthog',
   'postmark',
   'quickbooks',

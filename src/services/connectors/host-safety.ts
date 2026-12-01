@@ -1,4 +1,5 @@
 import { assertSafeOutboundUrl } from '@/lib/url-safety'
+import { postgresHostProblem } from './databases/postgres-target'
 
 /**
  * Validation for the host-like fields connectors take from a credential (shop, site, account,
@@ -88,6 +89,11 @@ export function validateConnectorHostFields(integrationId: string, data: Record<
       const value = firstFilled(data, ['shop', 'site'])
       return value !== undefined && !publicHttpsBaseUrl(value)
         ? 'shop must be the public https:// URL of your WooCommerce store' : null
+    }
+    case 'postgres': {
+      const value = firstFilled(data, ['apiKey', 'api_key', 'connectionString'])
+      if (value === undefined) return null
+      return postgresHostProblem(value)
     }
     case 'magento': case 'marketo': case 'insightly': case 'jenkins':
     case 'chargebee': case 'chargify': case 'mastodon': case 'workday':

@@ -737,6 +737,22 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [{ name: 'baseUrl', type: 'string', label: 'WordPress site URL', required: true, placeholder: 'https://example.com' }],
   },
   {
+    key: 'postgres',
+    name: 'Postgres',
+    description: 'Read rows from your own Postgres database and, behind a Human Approval step, insert, update or delete. Connect with a connection string. Public hosts only, TLS required.',
+    category: 'database',
+    logoUrl: '/integrations/postgres.svg',
+    isPremium: false,
+    authTypes: ['api_key'],
+    operations: [
+      { key: 'list_tables', name: 'List Tables', description: 'List the tables and columns in the database', inputs: [], outputs: { tables: 'array' } },
+      { key: 'fetch_rows', name: 'Fetch Rows', description: 'Run a SELECT query. Read only: the database refuses any change. Put values in Parameters ($1, $2, ...), not in the SQL text.', inputs: [{ name: 'sql', type: 'string', label: 'SELECT query', required: true, placeholder: 'SELECT id, email FROM customers WHERE plan = $1' }, { name: 'params', type: 'string', label: 'Parameters (JSON list)', placeholder: '["pro"]' }, { name: 'max_rows', type: 'number', label: 'Max rows (default 100, up to 1000)' }], outputs: { rows: 'array', rowCount: 'number', truncated: 'boolean', columns: 'array' } },
+      { key: 'update_data', name: 'Update Data', description: 'Run one INSERT, UPDATE or DELETE. Writes data: put a Human Approval step before this. An UPDATE or DELETE with no WHERE is refused, and a change touching more than Max rows affected is rolled back.', inputs: [{ name: 'sql', type: 'string', label: 'INSERT, UPDATE or DELETE', required: true, placeholder: 'UPDATE customers SET plan = $1 WHERE id = $2' }, { name: 'params', type: 'string', label: 'Parameters (JSON list)', placeholder: '["pro", 42]' }, { name: 'max_rows_affected', type: 'number', label: 'Max rows affected (default 1000)' }, { name: 'allow_all_rows', type: 'boolean', label: 'Allow UPDATE/DELETE without WHERE' }], outputs: { rowCount: 'number', rows: 'array' } },
+    ],
+    triggers: [],
+    inputFields: [{ name: 'sslMode', type: 'select', label: 'SSL mode (verify checks the certificate; no-verify only if your provider uses its own certificate authority)', options: ['verify', 'no-verify'] }],
+  },
+  {
     key: 'mastodon',
     name: 'Mastodon',
     description: 'Federated social networking: monitor mentions, publish statuses and reply to conversations on the connected Mastodon instance.',

@@ -58,6 +58,7 @@ import razorpayConnector from './razorpay'
 import squareConnector from './square'
 import woocommerceConnector from './woocommerce'
 import wordpressConnector from './wordpress'
+import postgresConnector from './databases/postgres'
 import pipedriveConnector from './pipedrive'
 import zohoCrmConnector from './zoho-crm'
 import intercomConnector from './intercom'
@@ -289,6 +290,7 @@ const connectorList: ConnectorDefinition[] = [
   squareConnector,
   woocommerceConnector,
   wordpressConnector,
+  postgresConnector,
   pipedriveConnector,
   zohoCrmConnector,
   intercomConnector,

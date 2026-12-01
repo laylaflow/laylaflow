@@ -64,6 +64,7 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   // Wave-8 connectors
   'workspace_id', // Split workspace id (admin console)
   'appKey', 'app_key', 'identifier', 'tier', // Datadog app key and Crisp token pair metadata
+  'sslMode', // Postgres TLS verification mode (verify | no-verify)
   'baseUrl', // User-hosted connector API base URL (validated before use)
 ] as const
 
