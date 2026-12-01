@@ -1,12 +1,13 @@
 'use client'
 
 import Image from 'next/image'
+import { useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
   LayoutDashboard, Workflow, PlayCircle, Puzzle, Database, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, Zap, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2
+  Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
@@ -26,41 +27,50 @@ interface NavItem {
   badgeColor?: string
 }
 
-const MAIN_NAV: NavItem[] = [
-  { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { page: 'canvas', label: 'Canvas', icon: Workflow },
-  { page: 'office', label: 'Virtual Office', icon: Building2 },
-  { page: 'execution-history', label: 'Executions', icon: PlayCircle },
-  { page: 'ai-operations', label: 'AI Operations', icon: Activity },
-  { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
-  { page: 'agent-playground', label: 'AI Agent', icon: Bot },
-  { page: 'api-tokens', label: 'API Tokens', icon: KeySquare },
-  { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
-  { page: 'ai-governance', label: 'AI Governance', icon: Gauge },
-  { page: 'workflow-governance', label: 'Workflow Governance', icon: ScanSearch },
-  { page: 'agent-memory', label: 'Agent Memory', icon: Brain },
-  { page: 'ai-model-policy', label: 'Model Policy', icon: Route },
-  { page: 'agent-tool-policy', label: 'Agent Tool Policy', icon: ShieldHalf },
-]
+interface NavSection {
+  id: string
+  label: string
+  items: NavItem[]
+}
 
-const PROJECT_NAV: NavItem[] = [
+// localStorage key for the collapse state of the four nav groups.
+const COLLAPSED_GROUPS_KEY = 'laylaflow.sidebar.collapsedGroups'
+
+// The sidebar is organised into four collapsible groups so the ~20 destinations
+// stay scannable instead of one long flat list. Every destination appears in
+// exactly one group.
+const WORKSPACE_NAV: NavItem[] = [
+  { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { page: 'office', label: 'Virtual Office', icon: Building2 },
   { page: 'project', label: 'Projects', icon: FolderOpen },
 ]
 
-const PLATFORM_NAV: NavItem[] = [
+const BUILD_NAV: NavItem[] = [
+  { page: 'canvas', label: 'Canvas', icon: Workflow },
   { page: 'automation-hub', label: 'Automation Platform', icon: Rocket },
-  { page: 'conversations', label: 'Conversations', icon: MessageSquare },
-]
-
-const TOOLS_NAV: NavItem[] = [
   { page: 'integrations', label: 'Integrations', icon: Puzzle },
-  { page: 'credentials', label: 'Credentials', icon: KeyRound },
+  { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
   { page: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
   { page: 'data-stores', label: 'Data Stores', icon: Database },
   { page: 'git-sync', label: 'Git Sync', icon: GitBranch },
 ]
 
+const AI_GOVERNANCE_NAV: NavItem[] = [
+  { page: 'agent-playground', label: 'AI Agent', icon: Bot },
+  { page: 'ai-operations', label: 'AI Operations', icon: Activity },
+  { page: 'approval-inbox', label: 'Approvals', icon: ShieldCheck },
+  { page: 'agent-memory', label: 'Agent Memory', icon: Brain },
+  { page: 'ai-model-policy', label: 'Model Policy', icon: Route },
+  { page: 'agent-tool-policy', label: 'Agent Tool Policy', icon: ShieldHalf },
+  { page: 'ai-governance', label: 'AI Governance', icon: Gauge },
+  { page: 'workflow-governance', label: 'Workflow Governance', icon: ScanSearch },
+]
+
 const SETTINGS_NAV: NavItem[] = [
+  { page: 'execution-history', label: 'Executions', icon: PlayCircle },
+  { page: 'conversations', label: 'Conversations', icon: MessageSquare },
+  { page: 'credentials', label: 'Credentials', icon: KeyRound },
+  { page: 'api-tokens', label: 'API Tokens', icon: KeySquare },
   { page: 'org-settings', label: 'Organization', icon: Settings },
   { page: 'profile', label: 'Profile', icon: User },
 ]
@@ -94,11 +104,10 @@ const NAV_ICON_STYLES: Partial<Record<AppPage, string>> = {
 }
 
 const ALL_NAV_SECTIONS = [
-  { label: 'Workspace', items: MAIN_NAV },
-  { label: 'Projects', items: PROJECT_NAV },
-  { label: 'Platform', items: PLATFORM_NAV },
-  { label: 'Resources', items: TOOLS_NAV },
-  { label: 'Settings', items: SETTINGS_NAV },
+  { id: 'workspace', label: 'Workspace', items: WORKSPACE_NAV },
+  { id: 'build', label: 'Build', items: BUILD_NAV },
+  { id: 'ai-governance', label: 'AI & Governance', items: AI_GOVERNANCE_NAV },
+  { id: 'settings', label: 'Settings', items: SETTINGS_NAV },
 ]
 
 function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; collapsed: boolean }) {
@@ -183,8 +192,33 @@ export function Sidebar() {
   const sidebarOpen = useAppStore(s => s.sidebarOpen)
   const toggleSidebar = useAppStore(s => s.toggleSidebar)
   const setSidebarOpen = useAppStore(s => s.setSidebarOpen)
+  const currentPage = useAppStore(s => s.currentPage)
   const org = useAppStore(s => s.org)
   const user = useAppStore(s => s.user)
+  // Collapsed groups persist across reloads. A group is always rendered open
+  // while it holds the active page, so the current destination never hides.
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return []
+    try {
+      const stored = window.localStorage.getItem(COLLAPSED_GROUPS_KEY)
+      const parsed: unknown = stored ? JSON.parse(stored) : []
+      return Array.isArray(parsed) ? parsed.filter(x => typeof x === 'string') : []
+    } catch {
+      return []
+    }
+  })
+
+  const toggleGroup = (id: string) => {
+    setCollapsedGroups(prev => {
+      const next = prev.includes(id) ? prev.filter(g => g !== id) : [...prev, id]
+      try {
+        window.localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(next))
+      } catch {
+        // Private mode or full storage — the collapse state simply does not persist.
+      }
+      return next
+    })
+  }
 
   return (
     <motion.aside
@@ -231,23 +265,42 @@ export function Sidebar() {
 
       <ScrollArea className="min-h-0 flex-1 overflow-hidden py-2 px-2">
         <div className="flex flex-col gap-2">
-          {ALL_NAV_SECTIONS.map((section, idx) => (
-            <div key={section.label} className="space-y-1">
-              {sidebarOpen && (
-                <p className="px-2.5 pt-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                  {section.label}
-                </p>
-              )}
-              <div className="flex flex-col gap-0.5">
-                {section.items.map(item => (
-                  <NavItemButton key={item.page} item={item} collapsed={!sidebarOpen} />
-                ))}
+          {ALL_NAV_SECTIONS.map((section, idx) => {
+            // The group holding the active page always renders open so the
+            // current destination never disappears from view.
+            const holdsActivePage = section.items.some(item => item.page === currentPage)
+            const groupOpen = !collapsedGroups.includes(section.id) || holdsActivePage
+            const itemsId = `nav-group-${section.id}`
+            return (
+              <div key={section.id} className="space-y-1">
+                {sidebarOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(section.id)}
+                    aria-expanded={groupOpen}
+                    aria-controls={itemsId}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 pt-0.5 pb-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400 hover:bg-white/[0.05] hover:text-slate-200 transition-colors"
+                    title={groupOpen ? `Collapse ${section.label}` : `Expand ${section.label}`}
+                  >
+                    <span>{section.label}</span>
+                    <ChevronDown className={cn('h-3 w-3 transition-transform duration-150', groupOpen ? 'rotate-0' : '-rotate-90')} aria-hidden="true" />
+                  </button>
+                ) : (
+                  idx > 0 && <Separator className="bg-white/10" />
+                )}
+                {groupOpen && (
+                  <div id={itemsId} className="flex flex-col gap-0.5">
+                    {section.items.map(item => (
+                      <NavItemButton key={item.page} item={item} collapsed={!sidebarOpen} />
+                    ))}
+                  </div>
+                )}
+                {idx < ALL_NAV_SECTIONS.length - 1 && sidebarOpen && (
+                  <Separator className="mt-1.5 bg-white/10" />
+                )}
               </div>
-              {idx < ALL_NAV_SECTIONS.length - 1 && sidebarOpen && (
-                <Separator className="mt-1.5 bg-white/10" />
-              )}
-            </div>
-          ))}
+            )
+          })}
         </div>
       </ScrollArea>
 

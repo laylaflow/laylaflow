@@ -41,10 +41,27 @@ describe('shared application workspace layout', () => {
   test('exposes an accessible persistent sidebar with grouped navigation', () => {
     expect(sidebar).toContain('aria-label="Primary navigation"')
     expect(sidebar).toContain("data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}")
-    for (const label of ['Workspace', 'Projects', 'Platform', 'Resources', 'Settings']) {
+    for (const label of ['Workspace', 'Build', 'AI & Governance', 'Settings']) {
       expect(sidebar).toContain(`label: '${label}'`)
     }
     expect(sidebar).toContain('section.items.map')
+  })
+
+  test('the four nav groups are collapsible and remember their state', () => {
+    // Every destination stays reachable: each page id appears exactly once across the groups.
+    const pageIds = [...sidebar.matchAll(/page: '([a-z-]+)'/g)].map(match => match[1])
+    expect(new Set(pageIds).size).toBe(pageIds.length)
+    // Group headers are real buttons with disclosure semantics.
+    expect(sidebar).toContain('aria-expanded={groupOpen}')
+    expect(sidebar).toContain('aria-controls={itemsId}')
+    expect(sidebar).toContain('toggleGroup(section.id)')
+    // The collapse state persists in localStorage and is restored on mount.
+    expect(sidebar).toContain("localStorage.getItem(COLLAPSED_GROUPS_KEY)")
+    // The group holding the active page never collapses away.
+    expect(sidebar).toContain('holdsActivePage')
+    expect(sidebar).toContain('|| holdsActivePage')
+    // In the icon rail the groups always render their items.
+    expect(sidebar).toContain('groupOpen && (')
   })
 
   test('dashboard content uses one bounded workspace container without nested full-screen main', () => {
