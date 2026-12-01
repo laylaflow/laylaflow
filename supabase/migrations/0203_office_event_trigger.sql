@@ -1,4 +1,4 @@
--- 0201_office_event_trigger.sql
+-- 0203_office_event_trigger.sql
 -- Virtual Office: an App event trigger node. A graph can start when something new
 -- happens in a connected app (a new Gmail message, a new Slack message, a new
 -- RSS item ...), polled with the same providers the canvas event triggers use.

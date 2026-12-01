@@ -23,7 +23,7 @@ describe('Office app-event trigger', () => {
     expect(eventTriggerGap({ integration: 'rss', credentialId: '', config: { feedUrl: 'https://x.com/f' } })).toBeNull()
   })
   test('the migration, node type and worker are wired together', () => {
-    const migration = readFileSync('supabase/migrations/0201_office_event_trigger.sql', 'utf8')
+    const migration = readFileSync('supabase/migrations/0203_office_event_trigger.sql', 'utf8')
     expect(migration).toContain("'trigger_event'")
     expect(migration).toContain('claim_due_office_event_triggers')
     expect(migration).toContain('for update skip locked')
