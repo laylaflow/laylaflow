@@ -81,6 +81,16 @@ const facebookMessengerConnector: ConnectorDefinition = {
         return result.error ? result : { data: { recipient_id: recipient, seen: true } }
       },
     },
+    send_typing: {
+      name: 'Send Typing Indicator',
+      description: 'Show the "typing…" bubble in the conversation while the AI agent drafts a reply. Pairs with the conversation trigger to keep customers engaged during the pipeline.',
+      async execute(ctx, input) {
+        const recipient = String(input.recipient_id || '').trim()
+        if (!ID.test(recipient)) return bad('recipient_id must be the sender id (PSID) from the incoming message')
+        const result = await graph(ctx, 'me/messages', 'POST', {}, { recipient: { id: recipient }, sender_action: 'typing_on' })
+        return result.error ? result : { data: { recipient_id: recipient, typing: true } }
+      },
+    },
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
     if (!tokenFrom(ctx)) return false

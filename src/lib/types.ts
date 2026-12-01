@@ -59,6 +59,7 @@ export type NodeType =
   | 'manual_trigger'
   | 'schedule_trigger'
   | 'event_trigger'
+  | 'conversation_trigger'
   | 'slack_message'
   | 'openai_completion'
   | 'rag_query'

@@ -53,6 +53,31 @@ const whatsappConnector: ConnectorDefinition = {
         } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'WhatsApp send failed' } }
       },
     },
+    send_typing: {
+      name: 'Send Placeholder (Typing)',
+      description: 'WhatsApp Cloud API does not support typing indicators. This sends a placeholder text message (e.g. "Let me check that for you…") that keeps the customer engaged while the AI pipeline runs. The real reply replaces it when the pipeline completes.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = String(ctx.auth.apiKey || ctx.auth.accessToken || '')
+        if (!token) return { data: null, error: 'WhatsApp Cloud API access token is required' }
+        const phoneId = phoneNumberId(ctx, input)
+        if (!phoneId) return { data: null, error: 'phone_number_id is required (credential field or input)' }
+        const to = String(input.to || '').replace(/[^\d]/g, '')
+        if (!to) return { data: null, error: 'to (recipient phone number in international format, digits only) is required' }
+        const text = String(input.text || 'Let me check that for you…')
+        try {
+          const response = await fetchWithoutRedirects(`${GRAPH}/${encodeURIComponent(phoneId)}/messages`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { body: text } }),
+            signal: ctx.signal ?? AbortSignal.timeout(10000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) return { data, error: metaError(data, response.status), ...providerStatusFields(response.status, response.headers.get('retry-after')) }
+          const sent = (data as Record<string, unknown>).messages as Array<Record<string, unknown>> | undefined
+          return { data: { messageId: sent?.[0]?.id ?? null, placeholder: true } }
+        } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'WhatsApp send failed' } }
+      },
+    },
     send_template: {
       name: 'Send Template Message',
       description: 'Send an approved WhatsApp template with variables — required to start a conversation outside the 24-hour service window. Writes data — put a Human Approval step before this.',

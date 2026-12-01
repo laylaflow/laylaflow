@@ -45,6 +45,30 @@ const telegramConnector: ConnectorDefinition = {
         } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'Telegram request failed' } }
       },
     },
+    send_typing: {
+      name: 'Send Typing Indicator',
+      description: 'Show the "typing…" status in the chat while the AI agent drafts a reply. Pairs with the conversation trigger to keep customers engaged during the pipeline.',
+      async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
+        const token = String(ctx.auth.botToken || ctx.auth.apiKey || '')
+        if (!token) return { data: null, error: 'Telegram bot token is required' }
+        const chatId = String(input.chat_id || '')
+        if (!chatId) return { data: null, error: 'chat_id is required' }
+        try {
+          const response = await fetchWithoutRedirects(`https://api.telegram.org/bot${token}/sendChatAction`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, action: 'typing' }),
+            signal: ctx.signal ?? AbortSignal.timeout(10000),
+          })
+          const data = await readBoundedJson(response)
+          if (!response.ok) {
+            const desc = typeof (data as Record<string, unknown>)?.description === 'string' ? String((data as Record<string, unknown>).description) : `Telegram API error ${response.status}`
+            return { data, error: desc }
+          }
+          return { data: { chat_id: chatId, typing: true } }
+        } catch (err) { return { data: null, error: err instanceof Error ? err.message : 'Telegram request failed' } }
+      },
+    },
     send_photo: {
       name: 'Send Photo',
       description: 'Send a photo to a chat. Writes data — put a Human Approval step before this.',

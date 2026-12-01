@@ -27,6 +27,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Event Trigger', integration: 'gmail', event: 'new_email', credentialId: '', config: { query: 'is:unread' }, pollIntervalSeconds: 300, enabled: true }, inputs: [], outputs: ['trigger'],
       },
       {
+        type: 'conversation_trigger', editor: 'trigger', label: 'Conversation Trigger', description: 'Start a workflow from a customer message on WhatsApp, Messenger, Telegram, or Instagram. Sends a typing indicator and fast-path replies for simple queries.', icon: 'MessageSquare', color: '#10b981',
+        defaultData: { label: 'Conversation Trigger', channel: 'whatsapp', credentialId: '', fastPathEnabled: true, fastPathTimeoutMs: 5000, typingIndicator: true, typingMessage: 'Let me check that for you…' }, inputs: [], outputs: ['message', 'customerId', 'channel', 'conversationId', 'history'],
+      },
+      {
         type: 'trigger', editor: 'trigger', label: 'Legacy Trigger', description: 'Legacy saved workflow trigger', icon: 'Play', color: '#10b981', hidden: true,
         defaultData: { label: 'Trigger' }, inputs: [], outputs: ['trigger'],
       },
@@ -227,6 +231,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   manual_trigger: 'executor',
   schedule_trigger: 'executor',
   event_trigger: 'executor',
+  conversation_trigger: 'executor',
   trigger: 'adapter',
   action: 'adapter',
   http_request: 'executor',

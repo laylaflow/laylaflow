@@ -140,11 +140,17 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
     case 'webhook_trigger':
     case 'manual_trigger':
     case 'schedule_trigger':
-    case 'event_trigger': {
+    case 'event_trigger':
+    case 'conversation_trigger': {
       const method = (data.method as string) || ''
       const path = (data.path as string) || ''
       const cron = (data.cron as string) || ''
       if (nodeType === 'schedule_trigger') return cron ? `Cron: ${cron}` : 'No cron set'
+      if (nodeType === 'conversation_trigger') {
+        const channel = (data.channel as string) || ''
+        const fastPath = (data.fastPathEnabled as boolean) ?? true
+        return `${channel || 'No channel'}${fastPath ? ' · fast-path' : ''}`
+      }
       if (nodeType === 'event_trigger') {
         const integration = (data.integration as string) || ''
         const event = (data.event as string) || ''
@@ -703,6 +709,7 @@ const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props}
 const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
 const ScheduleTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="schedule_trigger" />)
 const EventTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="event_trigger" />)
+const ConversationTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="conversation_trigger" />)
 const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
 const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
 const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
@@ -732,6 +739,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   manual_trigger: ManualTriggerNode,
   schedule_trigger: ScheduleTriggerNode,
   event_trigger: EventTriggerNode,
+  conversation_trigger: ConversationTriggerNode,
   slack_message: SlackMessageNode,
   whatsapp_message: WhatsappMessageNode,
   integration_action: IntegrationActionNode,
