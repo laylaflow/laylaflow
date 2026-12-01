@@ -737,6 +737,23 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [{ name: 'baseUrl', type: 'string', label: 'WordPress site URL', required: true, placeholder: 'https://example.com' }],
   },
   {
+    key: 'redis',
+    name: 'Redis',
+    description: 'Read, list, set and delete keys in your own Redis. Connect with a rediss:// address (TLS is required). Only a fixed set of safe commands is available.',
+    category: 'database',
+    logoUrl: '/integrations/redis.svg',
+    isPremium: false,
+    authTypes: ['api_key'],
+    operations: [
+      { key: 'get_value', name: 'Get Value', description: 'Read one key. Works for text values, hashes, lists, sets and sorted sets (up to 200 items of a collection).', inputs: [{ name: 'key', type: 'string', label: 'Key', required: true }], outputs: { exists: 'boolean', type: 'string', value: 'object', ttlSeconds: 'number' } },
+      { key: 'list_keys', name: 'List Keys', description: 'List key names matching a pattern (for example user:*). Uses SCAN, so it never blocks the server.', inputs: [{ name: 'pattern', type: 'string', label: 'Pattern (default *)', placeholder: 'user:*' }, { name: 'limit', type: 'number', label: 'Limit (default 50, max 500)' }], outputs: { keys: 'array', count: 'number', truncated: 'boolean' } },
+      { key: 'update_value', name: 'Set Value', description: 'Set one text key, replacing any value it holds. Writes data — put a Human Approval step before this.', inputs: [{ name: 'key', type: 'string', label: 'Key', required: true }, { name: 'value', type: 'string', label: 'Value', required: true }, { name: 'ttl_seconds', type: 'number', label: 'Expire after (seconds)' }, { name: 'only_if_missing', type: 'boolean', label: 'Only if the key does not exist' }], outputs: { key: 'string', set: 'boolean' } },
+      { key: 'delete_key', name: 'Delete Key', description: 'Delete one key. Writes data — put a Human Approval step before this.', inputs: [{ name: 'key', type: 'string', label: 'Key', required: true }], outputs: { key: 'string', deleted: 'boolean' } },
+    ],
+    triggers: [],
+    inputFields: [{ name: 'sslMode', type: 'select', label: 'SSL mode (verify checks the certificate; no-verify only if your provider uses its own certificate authority)', options: ['verify', 'no-verify'] }],
+  },
+  {
     key: 'odoo',
     name: 'Odoo',
     description: 'Read and update contacts, orders, products and any other record in your own Odoo. Connect with your login, an API key and the database name.',

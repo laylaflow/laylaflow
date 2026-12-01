@@ -120,6 +120,7 @@ export const APP_LOGO_FILES: readonly string[] = [
   'quickbooks',
   'razorpay',
   'reddit',
+  'redis',
   'ringcentral',
   's3',
   'salesforce',

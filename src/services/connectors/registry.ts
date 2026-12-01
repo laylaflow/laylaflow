@@ -60,6 +60,7 @@ import woocommerceConnector from './woocommerce'
 import wordpressConnector from './wordpress'
 import postgresConnector from './databases/postgres'
 import mysqlConnector from './databases/mysql'
+import redisConnector from './databases/redis'
 import cloudflareConnector from './cloudflare'
 import odooConnector from './odoo'
 import pipedriveConnector from './pipedrive'
@@ -295,6 +296,7 @@ const connectorList: ConnectorDefinition[] = [
   wordpressConnector,
   postgresConnector,
   mysqlConnector,
+  redisConnector,
   cloudflareConnector,
   odooConnector,
   pipedriveConnector,

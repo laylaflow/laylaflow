@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **211** · Operations: **991** · Polling-trigger integrations: **73**
+Integrations: **212** · Operations: **995** · Polling-trigger integrations: **73**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -77,6 +77,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | MySQL (`mysql`) | database | api_key | 3 (3/0) | — | — | yes |  |
 | NocoDB (`nocodb`) | database | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | Postgres (`postgres`) | database | api_key | 3 (3/0) | — | — | yes |  |
+| Redis (`redis`) | database | api_key | 4 (4/0) | — | — | yes |  |
 | Supabase (`supabase`) | database | api_key | 6 (6/0) | new_row | — | yes |  |
 | Supabase Extra (`supabase_extra`) | database | api_key | 2 (2/0) | — | — | NO |  |
 | Generic API Proxy (`api_proxy`) | developer | api_key, bearer_token | 2 (2/0) | — | — | NO |  |

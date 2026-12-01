@@ -12,7 +12,7 @@ export interface DatabaseTarget {
 export type PostgresTarget = DatabaseTarget
 
 /** Parse scheme://user:pass@host:port/db for the given schemes. Returns null for anything else. */
-export function parseDatabaseConnectionString(raw: unknown, schemes: string[], defaultPort: number): DatabaseTarget | null {
+export function parseDatabaseConnectionString(raw: unknown, schemes: string[], defaultPort: number, opts: { requireUser?: boolean; requireDatabase?: boolean } = {}): DatabaseTarget | null {
   const value = String(raw ?? '').trim()
   if (!value || value.length > 2000) return null
   let url: URL
@@ -36,7 +36,7 @@ export function parseDatabaseConnectionString(raw: unknown, schemes: string[], d
   } catch {
     return null
   }
-  if (!user || !database) return null
+  if ((opts.requireUser !== false && !user) || (opts.requireDatabase !== false && !database)) return null
   return { host, port, user, password, database }
 }
 
@@ -67,4 +67,13 @@ export function parseMysqlConnectionString(raw: unknown): DatabaseTarget | null 
 
 export function mysqlHostProblem(raw: unknown): string | null {
   return databaseHostProblem(parseMysqlConnectionString(raw), 'mysql://user:password@host:3306/database')
+}
+
+/** rediss://[user:]password@host:6379[/db]. Plain redis:// is refused: LaylaFlow only connects over TLS. */
+export function parseRedisConnectionString(raw: unknown): DatabaseTarget | null {
+  return parseDatabaseConnectionString(raw, ['rediss:'], 6379, { requireUser: false, requireDatabase: false })
+}
+
+export function redisHostProblem(raw: unknown): string | null {
+  return databaseHostProblem(parseRedisConnectionString(raw), 'rediss://default:password@host:6379 (rediss with two s, because TLS is required)')
 }
