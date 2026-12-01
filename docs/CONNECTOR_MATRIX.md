@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **209** · Operations: **981** · Polling-trigger integrations: **73**
+Integrations: **210** · Operations: **987** · Polling-trigger integrations: **73**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -81,6 +81,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Generic API Proxy (`api_proxy`) | developer | api_key, bearer_token | 2 (2/0) | — | — | NO |  |
 | Bitbucket (`bitbucket`) | developer | api_key, bearer_token | 4 (4/0) | — | — | yes |  |
 | CircleCI (`circle_ci`) | developer | api_key | 3 (3/0) | — | — | yes |  |
+| Cloudflare (`cloudflare`) | developer | api_key | 6 (6/0) | — | — | yes |  |
 | Docker Hub (`docker_hub`) | developer | api_key, bearer_token | 3 (3/0) | — | — | yes |  |
 | GitHub (`github`) | developer | bearer_token | 6 (6/0) | new_issue | push, pull_request | yes |  |
 | GitLab (`gitlab`) | developer | bearer_token | 8 (8/0) | new_merge_request | — | yes |  |

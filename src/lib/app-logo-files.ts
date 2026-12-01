@@ -22,6 +22,7 @@ export const APP_LOGO_FILES: readonly string[] = [
   'circle-ci',
   'clickup',
   'close-crm',
+  'cloudflare',
   'cloudinary',
   'coda',
   'constant-contact',
