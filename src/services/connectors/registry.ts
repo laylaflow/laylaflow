@@ -61,6 +61,7 @@ import wordpressConnector from './wordpress'
 import postgresConnector from './databases/postgres'
 import mysqlConnector from './databases/mysql'
 import cloudflareConnector from './cloudflare'
+import odooConnector from './odoo'
 import pipedriveConnector from './pipedrive'
 import zohoCrmConnector from './zoho-crm'
 import intercomConnector from './intercom'
@@ -295,6 +296,7 @@ const connectorList: ConnectorDefinition[] = [
   postgresConnector,
   mysqlConnector,
   cloudflareConnector,
+  odooConnector,
   pipedriveConnector,
   zohoCrmConnector,
   intercomConnector,

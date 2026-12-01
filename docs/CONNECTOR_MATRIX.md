@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **210** · Operations: **987** · Polling-trigger integrations: **73**
+Integrations: **211** · Operations: **991** · Polling-trigger integrations: **73**
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
 
@@ -64,6 +64,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Insightly (`insightly`) | crm | api_key | 3 (3/0) | — | — | yes |  |
 | Intercom (`intercom`) | crm | oauth2, api_key | 6 (6/0) | new_conversation | — | yes |  |
 | Keap (`keap`) | crm | api_key, bearer_token | 4 (4/0) | — | — | yes |  |
+| Odoo (`odoo`) | crm | basic_auth | 4 (4/0) | — | — | yes |  |
 | Ontraport (`ontraport`) | crm | api_key | 3 (3/0) | — | — | yes |  |
 | Outreach (`outreach`) | crm | bearer_token | 8 (8/0) | new_prospect | — | yes |  |
 | Pipedrive (`pipedrive`) | crm | api_key | 7 (7/0) | new_deal | — | yes |  |

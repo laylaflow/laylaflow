@@ -96,6 +96,7 @@ export const APP_LOGO_FILES: readonly string[] = [
   'nocodb',
   'notion',
   'notion-databases',
+  'odoo',
   'omnisend',
   'onedrive',
   'onesignal',

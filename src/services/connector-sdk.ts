@@ -737,6 +737,23 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [{ name: 'baseUrl', type: 'string', label: 'WordPress site URL', required: true, placeholder: 'https://example.com' }],
   },
   {
+    key: 'odoo',
+    name: 'Odoo',
+    description: 'Read and update contacts, orders, products and any other record in your own Odoo. Connect with your login, an API key and the database name.',
+    category: 'crm',
+    logoUrl: '/integrations/odoo.svg',
+    isPremium: false,
+    authTypes: ['basic_auth'],
+    operations: [
+      { key: 'list_records', name: 'List Records', description: 'Search records of any Odoo model, for example res.partner (contacts), sale.order, product.template', inputs: [{ name: 'model', type: 'string', label: 'Odoo model (for example res.partner)', required: true, placeholder: 'res.partner' }, { name: 'domain', type: 'string', label: 'Filter (JSON list)', placeholder: '[["email","ilike","@acme.com"]]' }, { name: 'fields', type: 'string', label: 'Fields, comma separated', placeholder: 'name,email,phone' }, { name: 'limit', type: 'number', label: 'Limit (default 20, max 100)' }, { name: 'offset', type: 'number', label: 'Skip this many' }, { name: 'order', type: 'string', label: 'Order, for example create_date desc' }], outputs: { records: 'array' } },
+      { key: 'get_record', name: 'Get Record', description: 'Get one record by ID', inputs: [{ name: 'model', type: 'string', label: 'Odoo model (for example res.partner)', required: true, placeholder: 'res.partner' }, { name: 'record_id', type: 'number', label: 'Record ID', required: true }, { name: 'fields', type: 'string', label: 'Fields, comma separated' }], outputs: { record: 'object' } },
+      { key: 'create_record', name: 'Create Record', description: 'Create a record in any Odoo model. Writes data — put a Human Approval step before this.', inputs: [{ name: 'model', type: 'string', label: 'Odoo model (for example res.partner)', required: true, placeholder: 'res.partner' }, { name: 'values', type: 'string', label: 'Values (JSON object)', required: true, placeholder: '{"name":"Acme","email":"hello@acme.com"}' }], outputs: { id: 'number' } },
+      { key: 'update_record', name: 'Update Record', description: 'Change fields of one record. Writes data — put a Human Approval step before this.', inputs: [{ name: 'model', type: 'string', label: 'Odoo model (for example res.partner)', required: true, placeholder: 'res.partner' }, { name: 'record_id', type: 'number', label: 'Record ID', required: true }, { name: 'values', type: 'string', label: 'Values (JSON object)', required: true }], outputs: { updated: 'boolean', id: 'number' } },
+    ],
+    triggers: [],
+    inputFields: [{ name: 'baseUrl', type: 'string', label: 'Odoo server URL', required: true, placeholder: 'https://mycompany.odoo.com' }, { name: 'database', type: 'string', label: 'Database name', required: true }],
+  },
+  {
     key: 'cloudflare',
     name: 'Cloudflare',
     description: 'Manage your domains on Cloudflare: list zones and DNS records, add, change or remove records, and purge the cache. Connect with an API token limited to the zones you choose.',
@@ -2533,7 +2550,7 @@ function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationMani
 // editor preserves each connector's native input contract until a richer,
 // typed form is added for that provider.
 const NO_AUTH_CONNECTORS = new Set(['webhook_sender', 'http_poller'])
-const BASIC_AUTH_CONNECTORS = new Set(['jenkins', 'chargebee', 'shipstation', 'woocommerce_extra', 'wordpress'])
+const BASIC_AUTH_CONNECTORS = new Set(['jenkins', 'chargebee', 'shipstation', 'woocommerce_extra', 'wordpress', 'odoo'])
 const API_KEY_ONLY_CONNECTORS = new Set([
   'etsy', 'insightly', 'circle_ci', 'recurly', 'chargify', 'ontraport',
   'datadog', 'new_relic', 'pagerduty', 'statuspage', 'moosend', 'mandrill',

@@ -99,6 +99,11 @@ export function validateConnectorHostFields(integrationId: string, data: Record<
       const value = firstFilled(data, ['apiKey', 'api_key', 'connectionString'])
       return value === undefined ? null : mysqlHostProblem(value)
     }
+    case 'wordpress': case 'odoo': {
+      const value = firstFilled(data, ['baseUrl'])
+      return value !== undefined && !publicHttpsBaseUrl(value)
+        ? 'baseUrl must be a public https:// address (private, local, and credential-bearing URLs are not allowed)' : null
+    }
     case 'magento': case 'marketo': case 'insightly': case 'jenkins':
     case 'chargebee': case 'chargify': case 'mastodon': case 'workday':
     case 'nocodb': case 'baserow': case 'deputy': case 'mailchimp_extra':
