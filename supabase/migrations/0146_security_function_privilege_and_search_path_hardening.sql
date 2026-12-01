@@ -6,7 +6,15 @@ ALTER FUNCTION public.match_knowledge_base(text, extensions.vector, integer, rea
   SET search_path = pg_catalog, public, extensions, pg_temp;
 
 -- Event-trigger maintenance function must never be exposed as an RPC.
-REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated, service_role;
+-- The function is created by the hosted Supabase platform; a clean local or CI database does not have it,
+-- so the revoke only runs where it exists.
+DO $$
+BEGIN
+  IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated, service_role';
+  END IF;
+END
+$$;
 
 -- Pin search_path for every function identified by the security advisor.
 ALTER FUNCTION public.set_updated_at()
