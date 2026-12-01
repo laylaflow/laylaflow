@@ -31,6 +31,13 @@ describe('shared application workspace layout', () => {
     }
   })
 
+  test('keeps the navigation inside the available sidebar height and scrollable', () => {
+    expect(sidebar).toContain('min-h-0 flex-1 overflow-hidden')
+    expect(sidebar).toContain('flex min-h-9 items-center')
+    expect(sidebar).toContain('flex h-7 w-7')
+    expect(sidebar).toContain('flex flex-col gap-0.5')
+  })
+
   test('exposes an accessible persistent sidebar with grouped navigation', () => {
     expect(sidebar).toContain('aria-label="Primary navigation"')
     expect(sidebar).toContain("data-sidebar-state={sidebarOpen ? 'expanded' : 'collapsed'}")
