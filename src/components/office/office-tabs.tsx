@@ -71,7 +71,7 @@ export function TriggersTab({
             </span>
             <div>
               <p className="text-sm font-semibold text-slate-800">Everything lands at DESK-01 — Front Desk Triage</p>
-              <p className="text-xs text-slate-500">Webhooks, schedules and event subscriptions feed the reception desk, which filters spam and classifies intent &amp; urgency before the packet walks the hallway.</p>
+              <p className="text-xs text-slate-500">Webhooks and schedules start a run at the reception desk, which filters spam and classifies intent &amp; urgency before the packet walks the hallway. Email and app-event triggers are not available in the Office yet.</p>
             </div>
           </div>
         </CardContent>
@@ -123,10 +123,10 @@ interface IntegrationRow {
 }
 
 const DESK_INTEGRATION_MAP = [
-  { desk: 'DESK-01', text: 'Receives webhook & email intake triggers' },
-  { desk: 'DESK-02', text: 'Reads CRM context and the Shared Archive (knowledge base)' },
-  { desk: 'DESK-03', text: 'Reads SOPs, pricing docs and brand voice' },
-  { desk: 'DESK-04', text: 'Sends approved email, writes CRM records, updates billing — credentials checked at send time' },
+  { desk: 'DESK-01', text: 'Receives webhook and schedule triggers (email and app events are not available yet)' },
+  { desk: 'DESK-02', text: 'Searches your SOP and pricing documents in Knowledge before it answers' },
+  { desk: 'DESK-03', text: 'Searches your brand-voice documents in Knowledge before it drafts' },
+  { desk: 'DESK-04', text: 'Runs the app steps you connect (send, update record); steps on an agent\u0027s approval-required list wait for a person' },
 ] as const
 
 export function IntegrationsTab() {
