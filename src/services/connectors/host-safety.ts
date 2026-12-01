@@ -1,5 +1,5 @@
 import { assertSafeOutboundUrl } from '@/lib/url-safety'
-import { postgresHostProblem } from './databases/postgres-target'
+import { mysqlHostProblem, postgresHostProblem } from './databases/postgres-target'
 
 /**
  * Validation for the host-like fields connectors take from a credential (shop, site, account,
@@ -94,6 +94,10 @@ export function validateConnectorHostFields(integrationId: string, data: Record<
       const value = firstFilled(data, ['apiKey', 'api_key', 'connectionString'])
       if (value === undefined) return null
       return postgresHostProblem(value)
+    }
+    case 'mysql': {
+      const value = firstFilled(data, ['apiKey', 'api_key', 'connectionString'])
+      return value === undefined ? null : mysqlHostProblem(value)
     }
     case 'magento': case 'marketo': case 'insightly': case 'jenkins':
     case 'chargebee': case 'chargify': case 'mastodon': case 'workday':

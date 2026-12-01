@@ -90,6 +90,7 @@ export const APP_LOGO_FILES: readonly string[] = [
   'monday-updates',
   'monnify',
   'mpesa',
+  'mysql',
   'new-relic',
   'nocodb',
   'notion',

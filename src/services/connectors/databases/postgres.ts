@@ -2,6 +2,7 @@ import { Client, type ClientConfig } from 'pg'
 import { UnsafeUrlError, isPrivateAddress, resolvePublicAddresses } from '@/lib/url-safety'
 import type { ConnectorContext, ConnectorDefinition, ConnectorResponse } from '../types'
 import { parsePostgresConnectionString, postgresHostProblem } from './postgres-target'
+import { DatabaseInputError, boundRows, checkedSql, clampRows, paramList } from './shared'
 
 /**
  * Postgres connector: the customer's own database, reached with a connection string
@@ -21,11 +22,8 @@ import { parsePostgresConnectionString, postgresHostProblem } from './postgres-t
 const CONNECT_TIMEOUT_MS = 10_000
 const STATEMENT_TIMEOUT_MS = 15_000
 const QUERY_TIMEOUT_MS = 20_000
-const MAX_SQL_LENGTH = 20_000
-const MAX_PARAMS = 100
 const DEFAULT_ROWS = 100
 const MAX_ROWS = 1000
-const MAX_RESULT_BYTES = 2_000_000
 const DEFAULT_MAX_AFFECTED = 1000
 
 export interface PostgresLike {
@@ -49,10 +47,9 @@ export function setPostgresLookupForTest(fn: ((hostname: string) => Promise<Arra
   resolveForTest = fn
 }
 
-class PostgresInputError extends Error {}
 
 function friendlyError(err: unknown): string {
-  if (err instanceof PostgresInputError || err instanceof UnsafeUrlError) return err.message
+  if (err instanceof DatabaseInputError || err instanceof UnsafeUrlError) return err.message
   const e = err as { code?: string; message?: string; severity?: string }
   const code = String(e?.code || '')
   if (code === '28P01' || code === '28000') return 'The database refused the user name or password'
@@ -76,15 +73,15 @@ function friendlyError(err: unknown): string {
 async function connect(ctx: ConnectorContext): Promise<PostgresLike> {
   const auth = ctx.auth as Record<string, unknown>
   const target = parsePostgresConnectionString(auth.connectionString || auth.apiKey || auth.api_key)
-  if (!target) throw new PostgresInputError('A connection string is required, for example postgresql://user:password@host:5432/database')
+  if (!target) throw new DatabaseInputError('A connection string is required, for example postgresql://user:password@host:5432/database')
   const hostProblem = postgresHostProblem(auth.connectionString || auth.apiKey || auth.api_key)
-  if (hostProblem) throw new PostgresInputError(hostProblem)
+  if (hostProblem) throw new DatabaseInputError(hostProblem)
   const verify = String(auth.sslMode || 'verify') !== 'no-verify'
   const isIp = /^[\d.]+$/.test(target.host) || target.host.includes(':')
   const addresses = isIp
     ? [{ address: target.host }]
     : await resolvePublicAddresses(target.host, { lookupFn: resolveForTest ?? undefined })
-  if (isIp && isPrivateAddress(target.host)) throw new PostgresInputError('The database host must be a public address')
+  if (isIp && isPrivateAddress(target.host)) throw new DatabaseInputError('The database host must be a public address')
 
   let lastError: unknown
   for (const { address } of addresses.slice(0, 3)) {
@@ -110,55 +107,6 @@ async function connect(ctx: ConnectorContext): Promise<PostgresLike> {
     }
   }
   throw lastError
-}
-
-/** Remove comments and string contents so keyword and semicolon checks cannot be fooled by them. */
-function stripSql(sql: string): string {
-  return sql
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/--[^\n]*/g, ' ')
-    .replace(/'(?:[^']|'')*'/g, "''")
-    .replace(/\$([A-Za-z_]*)\$[\s\S]*?\$\1\$/g, "''")
-    .replace(/"(?:[^"]|"")*"/g, '""')
-}
-
-function checkedSql(input: Record<string, unknown>): { sql: string; stripped: string } {
-  const sql = String(input.sql ?? input.query ?? '').trim().replace(/;+\s*$/, '')
-  if (!sql) throw new PostgresInputError('sql is required')
-  if (sql.length > MAX_SQL_LENGTH) throw new PostgresInputError(`sql is too long (${MAX_SQL_LENGTH} characters maximum)`)
-  const stripped = stripSql(sql)
-  if (stripped.includes(';')) throw new PostgresInputError('Only one statement per step. Remove the extra ";" (put values in parameters, not in the text)')
-  return { sql, stripped }
-}
-
-function paramList(input: Record<string, unknown>): unknown[] {
-  let raw = input.params ?? input.values ?? []
-  if (typeof raw === 'string') {
-    const text = raw.trim()
-    if (!text) raw = []
-    else {
-      try { raw = JSON.parse(text) } catch { throw new PostgresInputError('params must be a JSON array, for example ["a@b.com", 5]') }
-    }
-  }
-  if (!Array.isArray(raw)) throw new PostgresInputError('params must be a list of values, matching $1, $2, ... in the SQL')
-  if (raw.length > MAX_PARAMS) throw new PostgresInputError(`At most ${MAX_PARAMS} parameters`)
-  return raw.map(value => (value === undefined ? null : value))
-}
-
-function clampRows(value: unknown, fallback: number, max: number): number {
-  const n = Math.floor(Number(value))
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback
-}
-
-function boundRows(rows: Record<string, unknown>[]): { rows: Record<string, unknown>[]; truncatedBySize: boolean } {
-  let size = 0
-  const kept: Record<string, unknown>[] = []
-  for (const row of rows) {
-    size += JSON.stringify(row, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)).length
-    if (size > MAX_RESULT_BYTES) return { rows: kept, truncatedBySize: true }
-    kept.push(row)
-  }
-  return { rows: kept, truncatedBySize: false }
 }
 
 async function withClient(
