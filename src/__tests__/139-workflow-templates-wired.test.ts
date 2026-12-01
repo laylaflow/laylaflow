@@ -17,7 +17,7 @@ import { templateSetup } from '@/lib/template-insert'
 import { isLoopSourceHandle } from '@/lib/loop-edges'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
-type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown>; /** Rows a Find rows step returns, by step id. Without it a Find always finds one row. */ finds?: Record<string, { found: boolean }> }
+type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown>; /** Rows a Find rows step returns, by step id. Without it a Find always finds one row. */ finds?: Record<string, { found: boolean }>; /** Whether a Search knowledge step finds sources, by step id. Default: none. */ sources?: Record<string, number> }
 const SCENARIOS: Record<string, Scenario[]> = {
   'security-preflight-monitor': [
     { ai: { ai: '{"severity": "high", "reasons": "SQL injection in the new query builder", "review": "The patch concatenates user input into SQL. Parameterize the query and add an integration test."}', verify: '{"verified": "yes", "checks": "1. The injection is visible in the changed file. 2. The fix is parameterized queries. 3. No secrets were reviewed."}' } },
@@ -48,8 +48,9 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'social-content-calendar': [{ ai: { ai: 'Our new range is here. Come and see it.' } }],
   'facebook-page-content-calendar': [{ ai: { ai: 'Our new collection has arrived. Explore it today.' } }],
   'facebook-comment-auto-reply-from-knowledge': [
-    { finds: { seen: { found: false } }, ai: { ai: '{"post": true, "reply": "Thank you, Ana. We are glad it encouraged you."}' } },
-    { finds: { seen: { found: false } }, ai: { ai: '{"post": false, "reply": ""}' } },
+    { finds: { seen: { found: false } }, sources: { knowledge: 3 }, ai: { ai: '{"post": true, "reply": "Thank you, Ana. We are glad it encouraged you."}' } },
+    { finds: { seen: { found: false } }, sources: { knowledge: 3 }, ai: { ai: '{"post": false, "reply": ""}' } },
+    { finds: { seen: { found: false } }, sources: { knowledge: 0 } },
     { finds: { seen: { found: true } } },
   ],
   'facebook-page-comment-faq-reply': [{ ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } }, { ai: { ai: '{"reply": "", "confident": false}' } }],
@@ -1210,7 +1211,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
     else if (node.type === 'data_store' && data.operation === 'query') output = { found: true, first: { key: 'row_1', value: { Post: 'Draft text' } }, records: [{ key: 'row_1', value: { Post: 'Draft text' } }], count: 1 }
     else if (node.type === 'data_store' && (data.operation === 'add' || data.operation === 'update')) output = { key: 'row_1', created: data.operation === 'add', row: {}, updatedAt: '' }
     else if (node.type === 'data_store' && data.operation === 'list') output = { records: [{ key: 'row_1', Question: 'Do you ship to Canada?', Answer: 'Yes' }], count: 1 }
-    else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: [] }
+    else if (node.type === 'rag_query') output = { answer: 'Sample answer', sources: Array.from({ length: scenario.sources?.[id] ?? 0 }, (_, i) => ({ id: String(i) })) }
     else if (node.type === 'sub_workflow') output = { childExecutionId: 'c1', status: 'completed', context: { done: true } }
     else output = { ok: true }
     if (!taken.has(id)) taken.set(id, null)
@@ -1288,7 +1289,10 @@ describe('built-in templates are wired', () => {
       // channel that fires only when a step has ALREADY failed and its error
       // port carried the run past it — it informs the operator, it never
       // acts on their behalf.
+      // facebook-comment-auto-reply-from-knowledge/reply: the owner chose fully automatic replies for this template. It only
+      // posts a reply grounded in the owner's own knowledge, never for spam or links, and saves the comment ID before posting.
       const AUTOMATIC_LOG = new Set([
+        'facebook-comment-auto-reply-from-knowledge/reply',
         'order-fraud-preflight/cleared',
         'transfer-whitelist-gate/ledger',
         'multi-channel-content-atomization/notify',

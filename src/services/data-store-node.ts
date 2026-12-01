@@ -25,6 +25,9 @@ import {
   newRowKey,
   validateColumnName,
   deleteStoreRows,
+  getStoreRow,
+  deleteOldestStoreRow,
+  createStoreIfMissing,
   validateStoreName,
   validateRowKey,
   validateRowValue,
@@ -66,7 +69,13 @@ export const dataStoreExecutor: NodeExecutor = {
     const storeName = str(data.storeName).trim()
     const nameCheck = validateStoreName(storeName)
     if (!nameCheck.ok) return fail(`Data store: ${nameCheck.reason}`, 'STORE_NAME_INVALID')
-    const store = await resolveStore(orgId, { name: nameCheck.name })
+    let store = await resolveStore(orgId, { name: nameCheck.name })
+    // A template that keeps its own log (e.g. "Replied comments") sets createIfMissing so it works on the first run.
+    if (!store && data.createIfMissing === true) {
+      const created = await createStoreIfMissing(orgId, nameCheck.name, 'Created automatically by a workflow step')
+      if ('error' in created) return fail(`Data store "${storeName}" could not be created: ${created.error}`, 'STORE_CREATE_FAILED')
+      store = created
+    }
     if (!store) {
       return fail(`No data store named "${storeName}" exists in this organization. Create it under Data Stores first.`, 'STORE_NOT_FOUND')
     }
@@ -80,8 +89,8 @@ export const dataStoreExecutor: NodeExecutor = {
     if (operation === 'get') {
       const keyCheck = validateRowKey(keyRaw)
       if (!keyCheck.ok) return fail(`Data store: ${keyCheck.reason}`, 'KEY_INVALID')
-      const rows = await listStoreRows(store.id, { limit: 500 })
-      const row = rows.find((candidate) => candidate.key === keyCheck.key)
+      let row: Awaited<ReturnType<typeof getStoreRow>>
+      try { row = await getStoreRow(store.id, keyCheck.key) } catch { return fail('Failed to read the data store', 'STORE_READ_FAILED', true) }
       return {
         output: { found: Boolean(row), value: row?.value ?? null, key: keyCheck.key, store: store.name },
         durationMs: Date.now() - startedAt,
@@ -196,7 +205,11 @@ export const dataStoreExecutor: NodeExecutor = {
       if (!valueCheck.ok) return fail(`Data store: ${valueCheck.reason}`, 'VALUE_INVALID')
       const writable = await checkDataStoreWritable(orgId, store.id)
       if (!writable.allowed) return fail(writable.reason ?? 'This data store is read only on your plan', 'STORE_READ_ONLY')
-      const result = await upsertStoreRow(store.id, keyCheck.key, valueCheck.json)
+      let result = await upsertStoreRow(store.id, keyCheck.key, valueCheck.json)
+      // A log-style store (evictOldest) drops its longest-untouched row instead of stopping when full.
+      if (!result.ok && result.error?.code === 'STORE_FULL' && data.evictOldest === true && await deleteOldestStoreRow(store.id)) {
+        result = await upsertStoreRow(store.id, keyCheck.key, valueCheck.json)
+      }
       if (!result.ok) {
         return fail(result.error?.message || 'Failed to write the data store', result.error?.code ?? 'STORE_WRITE_FAILED', result.error?.code === 'STORE_READ_FAILED')
       }

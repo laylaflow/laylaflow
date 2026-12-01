@@ -17,6 +17,7 @@
  */
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
+import { checkDataStoreLimit } from '@/lib/plan-limits'
 import { validateColumnName, newRowKey } from '@/lib/table-grid'
 
 export const DATA_STORE_MAX_NAME_CHARS = 120
@@ -155,6 +156,52 @@ export async function listStoreRows(storeId: string, options?: { limit?: number;
   const { data, error } = await query
   if (error || !data) return []
   return data as unknown as DataStoreRow[]
+}
+
+/** One row by exact key (no row-count window, unlike listing). Null when absent. Throws on a read failure. */
+export async function getStoreRow(storeId: string, key: string): Promise<DataStoreRow | null> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.data_store_rows)
+    .select('id, store_id, key, value, created_at, updated_at')
+    .eq('store_id', storeId)
+    .eq('key', key)
+    .maybeSingle()
+  if (error) throw new Error('Failed to read the data store')
+  return (data as unknown as DataStoreRow | null) ?? null
+}
+
+/** Delete the longest-untouched row so a log-style store keeps working at its row limit. */
+export async function deleteOldestStoreRow(storeId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin
+    .from(TABLES.data_store_rows)
+    .select('id')
+    .eq('store_id', storeId)
+    .order('updated_at', { ascending: true })
+    .limit(1)
+  const id = data?.[0]?.id
+  if (!id) return false
+  const { error } = await supabaseAdmin.from(TABLES.data_store_rows).delete().eq('id', id)
+  return !error
+}
+
+/**
+ * Create a store on first use (for templates that keep their own log). Same rules as the
+ * Data Stores page: plan limit first, then the hard cap. A concurrent create is tolerated.
+ */
+export async function createStoreIfMissing(orgId: string, name: string, description: string): Promise<{ id: string; name: string } | { error: string }> {
+  const planCheck = await checkDataStoreLimit(orgId)
+  if (!planCheck.allowed) return { error: planCheck.reason ?? 'Your plan does not allow another data store' }
+  const { count } = await supabaseAdmin.from(TABLES.data_stores).select('id', { count: 'exact', head: true }).eq('org_id', orgId)
+  if ((count ?? 0) >= DATA_STORE_MAX_STORES_HARD_CAP) return { error: `An organization can have at most ${DATA_STORE_MAX_STORES_HARD_CAP} data stores` }
+  const { data, error } = await supabaseAdmin.from(TABLES.data_stores).insert({ org_id: orgId, name, description }).select('id, name').single()
+  if (error) {
+    if (error.code === '23505') {
+      const existing = await resolveStore(orgId, { name })
+      if (existing) return existing
+    }
+    return { error: 'Could not create the data store' }
+  }
+  return { id: String(data.id), name: String(data.name) }
 }
 
 /** Delete rows by exact keys; returns the number of rows actually deleted. */
