@@ -41,6 +41,13 @@ import {
   GitPullRequest,
   CalendarPlus,
   LifeBuoy,
+  FileText,
+  Save,
+  Send,
+  Table,
+  Filter,
+  CheckCircle,
+  type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
@@ -720,6 +727,42 @@ const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type=
 const FormatSocialNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="format_social" />)
 const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
 
+// ─── Glassmorphic Node (dark-mode showcase card) ────────────────────
+const GLASS_ICON_MAP: Record<string, LucideIcon> = {
+  FileText, GitMerge: Merge, Save, Send, Table, Filter, CheckCircle,
+  Webhook, Clock, Play, Globe, Mail, Database, Bot, Sparkles, Zap, GitBranch,
+  Hourglass, ArrowRight, Search, FileEdit, Brain, Code, Puzzle, MessageSquare,
+}
+const GLASS_PORTS_IN = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-cyan-400 !bg-cyan-500/30 !shadow-[0_0_8px_rgba(56,189,248,0.6)] hover:!scale-125 !cursor-crosshair transition-all'
+const GLASS_PORTS_OUT = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-purple-400 !bg-purple-500/30 !shadow-[0_0_8px_rgba(168,85,247,0.6)] hover:!scale-125 !cursor-crosshair transition-all'
+const GlassNode = memo(({ data, selected }: NodeProps) => {
+  const d = (data || {}) as Record<string, unknown>
+  const category = String(d.glassCategory || 'Node')
+  const subtitle = String(d.glassSubtitle || d.label || '')
+  const iconName = String(d.glassIcon || 'Zap')
+  const variant = String(d.glassVariant || 'gradient')
+  const status = String(d.glassStatus || 'pending')
+  const Icon = GLASS_ICON_MAP[iconName] || Zap
+  const borderStyle = variant === 'cyan'
+    ? { border: '1.5px solid #38bdf8', boxShadow: '0 0 12px rgba(56,189,248,0.35), 0 0 24px rgba(56,189,248,0.15)' }
+    : { border: '1.5px solid transparent', backgroundImage: 'linear-gradient(135deg, #a855f7, #38bdf8)', backgroundOrigin: 'border-box', backgroundClip: 'padding-box, border-box', boxShadow: '0 0 12px rgba(168,85,247,0.3), 0 0 24px rgba(56,189,248,0.12)' }
+  const statusColor = status === 'active' ? '#34d399' : status === 'done' ? '#38bdf8' : '#fbbf24'
+  const statusLabel = status === 'active' ? 'Active' : status === 'done' ? 'Done' : 'Pending'
+  return (
+    <div data-testid="glass-node" className={cn('relative w-[160px] rounded-xl backdrop-blur-[14px] transition-all', selected && 'ring-2 ring-cyan-400/60')} style={{ background: 'rgba(17, 24, 39, 0.75)', ...borderStyle }}>
+      <div className="absolute -top-2.5 right-2 flex items-center gap-1 rounded-full border border-slate-600/40 bg-slate-900/80 px-2 py-0.5 text-[8px] font-medium text-slate-300 backdrop-blur-sm"><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusColor, boxShadow: `0 0 4px ${statusColor}` }} />{statusLabel}</div>
+      <Handle type="target" position={Position.Left} id="input" className={GLASS_PORTS_IN} />
+      <div className="flex flex-col items-center px-3 py-3.5 text-center">
+        <div className="mb-1.5 flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: variant === 'cyan' ? 'rgba(56,189,248,0.12)' : 'rgba(168,85,247,0.12)' }}><Icon className="h-4 w-4" style={{ color: variant === 'cyan' ? '#38bdf8' : '#a855f7' }} /></div>
+        <p className="text-[10px] font-bold uppercase tracking-wide text-white">{category}</p>
+        <p className="mt-0.5 text-[9px] text-slate-400 leading-tight">{subtitle}</p>
+      </div>
+      <Handle type="source" position={Position.Right} id="output" className={GLASS_PORTS_OUT} />
+    </div>
+  )
+})
+GlassNode.displayName = 'GlassNode'
+
 export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   trigger: TriggerNode,
   action: ActionNode,
@@ -766,4 +809,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   freshdesk_ticket: FreshdeskTicketNode,
   helpscout_conversation: HelpScoutConversationNode,
   data_store: DataStoreNode,
+  glass_node: GlassNode,
 }

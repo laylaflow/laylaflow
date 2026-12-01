@@ -72,6 +72,7 @@ export type NodeType =
   | 'freshdesk_ticket'
   | 'helpscout_conversation'
   | 'data_store'
+  | 'glass_node'
   | 'router'
   | 'iterator'
   | 'aggregator'

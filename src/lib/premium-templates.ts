@@ -8,6 +8,74 @@
 import { n, e, labelIn, aiLabel, aiJson, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
 
 export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
+  // ── Specification Approval Pipeline (glassmorphic dark-mode showcase) ──
+  {
+    id: 'spec-approval-pipeline',
+    name: 'Specification Approval Pipeline',
+    description: 'Three parallel draft branches (1/2/3) each merge → approval gate → save → publish → note in spreadsheet, cross-connected to a bottom conflict-resolution path (pre-conflict check → merge conflicts → conflict resolve check) ending at a final submit step. Glassmorphic dark-mode showcase card design.',
+    category: 'DevOps',
+    sampleInput: { draft: 1, requirements: 'API spec v2 — authentication, rate limiting, webhooks' },
+    premium: true,
+    definition: {
+      nodes: [
+        // ── Single trigger that fans to 3 lanes ──────────────────────
+        n('trigger', 'glass_node', 0, 180, { label: 'Draft requirements', glassCategory: 'Trigger', glassSubtitle: 'Draft requirements', glassIcon: 'FileText', glassVariant: 'gradient', glassStatus: 'active' }),
+
+        // ── Lane 1 (top) ──────────────────────────────────────────────
+        n('merge-1', 'glass_node', 280, 0, { label: 'Merge branch 1', glassCategory: 'Process', glassSubtitle: 'Merge branch 1', glassIcon: 'GitMerge', glassVariant: 'gradient', glassStatus: 'pending' }),
+        n('save-1', 'glass_node', 560, 0, { label: 'Save approved spec 1', glassCategory: 'Action', glassSubtitle: 'Save approved spec 1', glassIcon: 'Save', glassVariant: 'cyan', glassStatus: 'pending' }),
+        n('publish-1', 'glass_node', 840, 0, { label: 'Publish to document 1', glassCategory: 'Action', glassSubtitle: 'Publish to document 1', glassIcon: 'Send', glassVariant: 'cyan', glassStatus: 'pending' }),
+        n('note-1', 'glass_node', 1120, 0, { label: 'Note in spreadsheet 1', glassCategory: 'Action', glassSubtitle: 'Note in spreadsheet 1', glassIcon: 'Table', glassVariant: 'cyan', glassStatus: 'pending' }),
+
+        // ── Lane 2 (middle) ───────────────────────────────────────────
+        n('merge-2', 'glass_node', 280, 180, { label: 'Merge branch 2', glassCategory: 'Process', glassSubtitle: 'Merge branch 2', glassIcon: 'GitMerge', glassVariant: 'gradient', glassStatus: 'pending' }),
+        n('save-2', 'glass_node', 560, 180, { label: 'Save approved spec 2', glassCategory: 'Action', glassSubtitle: 'Save approved spec 2', glassIcon: 'Save', glassVariant: 'cyan', glassStatus: 'pending' }),
+        n('publish-2', 'glass_node', 840, 180, { label: 'Publish to document 2', glassCategory: 'Action', glassSubtitle: 'Publish to document 2', glassIcon: 'Send', glassVariant: 'cyan', glassStatus: 'pending' }),
+        n('note-2', 'glass_node', 1120, 180, { label: 'Note in spreadsheet 2', glassCategory: 'Action', glassSubtitle: 'Note in spreadsheet 2', glassIcon: 'Table', glassVariant: 'cyan', glassStatus: 'pending' }),
+
+        // ── Lane 3 (bottom) ──────────────────────────────────────────
+        n('merge-3', 'glass_node', 280, 360, { label: 'Merge branch 3', glassCategory: 'Process', glassSubtitle: 'Merge branch 3', glassIcon: 'GitMerge', glassVariant: 'gradient', glassStatus: 'pending' }),
+        n('save-3', 'glass_node', 560, 360, { label: 'Save approved spec 3', glassCategory: 'Action', glassSubtitle: 'Save approved spec 3', glassIcon: 'Save', glassVariant: 'cyan', glassStatus: 'pending' }),
+        n('publish-3', 'glass_node', 840, 360, { label: 'Publish to document 3', glassCategory: 'Action', glassSubtitle: 'Publish to document 3', glassIcon: 'Send', glassVariant: 'cyan', glassStatus: 'pending' }),
+        n('note-3', 'glass_node', 1120, 360, { label: 'Note in spreadsheet 3', glassCategory: 'Action', glassSubtitle: 'Note in spreadsheet 3', glassIcon: 'Table', glassVariant: 'cyan', glassStatus: 'pending' }),
+
+        // ── Conflict resolution branch (bottom) ──────────────────────
+        n('pre-conflict', 'glass_node', 140, 540, { label: 'Pre-conflict Check', glassCategory: 'Filter', glassSubtitle: 'Pre-conflict Check', glassIcon: 'Filter', glassVariant: 'gradient', glassStatus: 'pending' }),
+        n('merge-conflicts', 'glass_node', 420, 540, { label: 'Merge conflicts', glassCategory: 'Process', glassSubtitle: 'Merge conflicts', glassIcon: 'GitMerge', glassVariant: 'gradient', glassStatus: 'pending' }),
+        n('conflict-resolve', 'glass_node', 700, 540, { label: 'Conflict Resolve Check', glassCategory: 'Filter', glassSubtitle: 'Conflict Resolve Check', glassIcon: 'CheckCircle', glassVariant: 'gradient', glassStatus: 'pending' }),
+        n('final-note-check', 'glass_node', 1120, 540, { label: 'Final Note Check', glassCategory: 'Filter', glassSubtitle: 'Final Note Check', glassIcon: 'Filter', glassVariant: 'gradient', glassStatus: 'pending' }),
+        n('submit-final', 'glass_node', 1120, 720, { label: 'Submit final draft', glassCategory: 'Action', glassSubtitle: 'Submit final draft', glassIcon: 'Send', glassVariant: 'gradient', glassStatus: 'pending' }),
+      ],
+      edges: [
+        // Trigger fans to 3 merge branches
+        e('f1', 'trigger', 'merge-1'),
+        e('f2', 'trigger', 'merge-2'),
+        e('f3', 'trigger', 'merge-3'),
+        // Lane 1
+        e('l1-2', 'merge-1', 'save-1'),
+        e('l1-3', 'save-1', 'publish-1'),
+        e('l1-4', 'publish-1', 'note-1'),
+        // Lane 2
+        e('l2-2', 'merge-2', 'save-2'),
+        e('l2-3', 'save-2', 'publish-2'),
+        e('l2-4', 'publish-2', 'note-2'),
+        // Lane 3
+        e('l3-2', 'merge-3', 'save-3'),
+        e('l3-3', 'save-3', 'publish-3'),
+        e('l3-4', 'publish-3', 'note-3'),
+        // Conflict branch — trigger feeds into pre-conflict check
+        e('conf-0', 'trigger', 'pre-conflict'),
+        e('conf-4', 'pre-conflict', 'merge-conflicts'),
+        e('conf-5', 'merge-conflicts', 'conflict-resolve'),
+        // Conflict resolve feeds into lane 3 (after save-3)
+        e('conf-6', 'conflict-resolve', 'publish-3'),
+        // Lane 3 final node drops to final note check → submit
+        e('final-1', 'note-3', 'final-note-check'),
+        e('final-2', 'final-note-check', 'submit-final'),
+      ],
+      variables: [],
+    },
+  },
   // ── Batch B (Commit 24) — 5 engineering/finance premium templates ────
 
   {

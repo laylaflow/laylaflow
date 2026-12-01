@@ -150,6 +150,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         type: 'data_store', editor: 'advanced', label: 'Data Store', description: 'Read or write a persistent key/value store: cursors, dedup lists, counters, lookup tables. Set and increment change data: put a Human Approval step before them when the write matters', icon: 'Database', color: '#0ea5e9',
         defaultData: { label: 'Data Store', operation: 'get', storeName: '', key: '', value: null, amount: 1, prefix: '', limit: 100 }, inputs: ['key', 'value'], outputs: ['value', 'records', 'count'],
       },
+      { type: 'glass_node', editor: 'advanced', label: 'Glass Node', description: 'A glassmorphic dark-mode showcase card for the Specification Approval Pipeline template. Not a runtime node — use it for visual demos only.', icon: 'Sparkles', color: '#a855f7', hidden: true, defaultData: { label: 'Glass Node', glassCategory: 'Action', glassSubtitle: '', glassIcon: 'Zap', glassVariant: 'gradient', glassStatus: 'pending' }, inputs: [], outputs: ['output'] },
       { type: 'loop', editor: 'loop', label: 'Legacy Loop', description: 'Legacy workflow node', icon: 'Repeat', color: '#f59e0b', hidden: true, defaultData: { label: 'Loop' }, inputs: [], outputs: [] },
       { type: 'wait', editor: 'wait', label: 'Legacy Wait', description: 'Legacy workflow node', icon: 'Timer', color: '#f59e0b', hidden: true, defaultData: { label: 'Wait' }, inputs: [], outputs: [] },
       { type: 'sub_workflow', editor: 'advanced', label: 'Sub-workflow', description: 'Run another active workflow in the same project', icon: 'Puzzle', color: '#6366f1', defaultData: { label: 'Sub-workflow', workflowId: '' }, inputs: ['workflowId'], outputs: ['childOutput'] },
@@ -273,6 +274,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   javascript: 'executor',
   delay: 'executor',
   data_store: 'executor',
+  glass_node: 'unsupported',
 }
 
 export function getNodeRuntimeSupport(type: string): NodeRuntimeSupport | undefined {

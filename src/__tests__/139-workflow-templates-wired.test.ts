@@ -52,6 +52,7 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'ai-lead-scoring-routing': [{ ai: { ai: '{"score": 85, "tier": "hot", "summary": "Strong fit", "next_step": "Call today"}' } }, { ai: { ai: '```json\n{"score": 40, "tier": "cold", "summary": "Weak fit", "next_step": "Nurture"}\n```' } }],
   'churn-warning-account-health': [{ ai: { ai: '{"high_risk": [{"account": "Acme", "reason": "Usage fell 60%"}], "summary": "Acme usage fell 60%."}' } }, { ai: { ai: '{"high_risk": [], "summary": "No high-risk accounts."}' } }],
   'multi-channel-content-atomization': [{ input: { title: 'Launch recap', transcript: 'We shipped three features this quarter...', channel: 'linkedin' } }, { input: { title: 'Launch recap', transcript: 'We shipped three features this quarter...', channel: 'twitter' } }, { input: { title: 'Launch recap', transcript: 'We shipped three features this quarter...', channel: 'email' } }],
+  'spec-approval-pipeline': [{ input: { draft: 1, requirements: 'API spec v2' } }, { input: { draft: 2, requirements: 'Auth spec' } }, { input: { draft: 3, requirements: 'Webhook spec' } }],
   'order-fraud-preflight': [{ ai: { ai: '{"risk": "low", "reasons": "none"}' } }, { ai: { ai: '{"risk": "high", "reasons": "address mismatch"}' } }],
   'low-inventory-alert': [{ ai: { ai: '{"critical_skus": [{"sku": "A1", "days_until_out": 3, "current_stock": 5}], "warning_skus": [], "summary": "A1 has 3 days left."}' } }, { ai: { ai: '{"critical_skus": [], "warning_skus": [], "summary": "No critical stockouts."}' } }],
   'knowledge-base-auto-updater': [{ ai: { ai: '{"question": "Why does login loop on Safari?", "answer": "Clear cookies and update to v2.3.", "related": "", "duplicate": false}' } }, { ai: { ai: '{"question": "Login loop", "answer": "x", "related": "", "duplicate": true}' } }],
@@ -370,7 +371,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const replies = scenario.ai || {}
   // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
   const { nodes, edges } = foldAttachments(t.definition)
-  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger')!
+  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger' || n.type === 'glass_node')!
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
   const visited = new Set<string>()
