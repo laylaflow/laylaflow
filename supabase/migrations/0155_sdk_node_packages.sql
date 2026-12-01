@@ -59,9 +59,9 @@ create table if not exists sdk_node_packages (
   runtime text not null default 'quickjs' check (runtime in ('quickjs', 'node_vm')),
   -- Tarball metadata (the tarball itself is in Supabase Storage).
   tarball_sha256 text not null check (length(tarball_sha256) = 64),
-  tarball_bytes integer not null check (tarball_bytes > 0 and tarball_bytes <= 5_000_000),
+  tarball_bytes integer not null check (tarball_bytes > 0 and tarball_bytes <= 5000000),
   tarball_storage_path text not null check (length(tarball_storage_path) <= 500),
-  readme text not null default '' check (length(readme) <= 20_000),
+  readme text not null default '' check (length(readme) <= 20000),
   status text not null default 'draft' check (status in ('draft', 'submitted', 'reviewing', 'approved', 'rejected', 'published', 'disabled', 'revoked')),
   install_count bigint not null default 0,
   publisher_name text not null default '' check (length(publisher_name) <= 200),
