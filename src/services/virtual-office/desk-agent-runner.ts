@@ -9,6 +9,7 @@ import { aiAgentExecutor } from '@/services/node-executors/ai'
 import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, reserveAiRunBudget, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, extractAiUsageDetails } from '@/services/ai-budget'
 import { gateAiModel } from '@/services/ai-model-gate'
 import { normalizeAiModelId } from '@/services/ai-models'
+import { resolveDeskAiCredential, missingDeskAiKeyMessage } from './desk-ai-credential'
 import { resolveDeskModel, buildDeskSystemPrompt, buildDeskUserMessage, type DeskPromptInput } from './desk-agent-model'
 
 export interface DeskAgentRunInput extends DeskPromptInput {
@@ -53,14 +54,36 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
     return { ok: false, code: 'AI_BUDGET_UNAVAILABLE', message: error instanceof Error ? error.message : 'AI usage budget could not be reserved' }
   }
 
-  const result = await aiAgentExecutor.execute({
-    node: { id: `office-${input.stepKey}`, type: 'ai_agent', data },
-    context,
-    orgId: input.orgId,
-    projectId: '',
-    executionId: input.runId,
-    signal: input.signal ?? AbortSignal.timeout(120_000),
-  } as Parameters<typeof aiAgentExecutor.execute>[0])
+  // Use the organization's own key. Look it up after the budget gate and before the reservation is spent.
+  let credentialVault: Record<string, unknown> | undefined
+  try {
+    const credential = await resolveDeskAiCredential(input.orgId, choice.provider)
+    if (credential.found) credentialVault = credential.vault
+    else if (process.env.ALLOW_PLATFORM_ENV_CREDENTIALS !== 'true') {
+      await settleReservation(input.orgId, reservationId, 0)
+      return { ok: false, code: 'MISSING_CREDENTIALS', message: missingDeskAiKeyMessage(choice.provider) }
+    }
+  } catch (error) {
+    await settleReservation(input.orgId, reservationId, 0)
+    return { ok: false, code: 'AI_CREDENTIAL_UNAVAILABLE', message: error instanceof Error ? error.message : 'The organization\'s AI credential could not be loaded' }
+  }
+
+  let result: Awaited<ReturnType<typeof aiAgentExecutor.execute>>
+  try {
+    result = await aiAgentExecutor.execute({
+      node: { id: `office-${input.stepKey}`, type: 'ai_agent', data },
+      context,
+      credentialVault,
+      orgId: input.orgId,
+      projectId: '',
+      executionId: input.runId,
+      signal: input.signal ?? AbortSignal.timeout(120_000),
+    } as Parameters<typeof aiAgentExecutor.execute>[0])
+  } catch (error) {
+    // A throw must not leave the reserved tokens counting against the daily budget.
+    await settleReservation(input.orgId, reservationId, tokens)
+    return { ok: false, code: 'AI_ERROR', message: error instanceof Error ? error.message : 'The model call failed' }
+  }
 
   const failed = Boolean(result.error)
   try {
@@ -73,4 +96,12 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   if (!response) return { ok: false, code: 'AI_EMPTY_RESPONSE', message: 'The model returned an empty answer. The desk did not produce output.' }
   const usage = (result.output.usage && typeof result.output.usage === 'object' ? result.output.usage : {}) as Record<string, unknown>
   return { ok: true, response, model: String(result.output.model ?? model), provider: String(result.output.provider ?? choice.provider), tokens: reportedWorkflowAiUsageTokens(result.output, tokens), usage }
+}
+
+async function settleReservation(orgId: string, reservationId: string, actualTokens: number): Promise<void> {
+  try {
+    await finalizeAiRunBudget(orgId, reservationId, actualTokens, 'failed')
+  } catch {
+    // Left for reconciliation, as with a normal run.
+  }
 }
