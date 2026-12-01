@@ -1476,11 +1476,11 @@ function CanvasArea() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={handleEdgesChange}
-        selectionOnDrag={!touchDevice}
+        selectionOnDrag={false}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode={['Control', 'Meta']}
         selectionKeyCode="Shift"
-        panOnDrag={touchDevice ? true : [1, 2]}
+        panOnDrag={true}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
