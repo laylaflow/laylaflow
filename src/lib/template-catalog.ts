@@ -29,6 +29,22 @@ type PremiumEntry = Omit<TemplateCatalogEntry, 'premium'>
 
 export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
+    "id": "spec-approval-pipeline",
+    "name": "Specification Approval Pipeline",
+    "description": "Three parallel draft branches (1/2/3) each merge → approval gate → save → publish → note in spreadsheet, cross-connected to a bottom conflict-resolution path (pre-conflict check → merge conflicts → conflict resolve check) ending at a final submit step. Glassmorphic dark-mode showcase card design.",
+    "category": "DevOps",
+    "nodeCount": 18,
+    "edgeCount": 18,
+    "nodeTypes": [
+      "glass_node",
+      "glass_node",
+      "glass_node",
+      "glass_node",
+      "glass_node"
+    ],
+    "needs": []
+  },
+  {
     "id": "incident-triage-root-cause",
     "name": "Incident triage → AI root-cause analysis",
     "description": "Error webhook → normalizes the error → reads your Runbook and past incident logs → checks the status page → AI triages the incident by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved root-cause summary posts to #incidents, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the fix was confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
@@ -2371,128 +2387,145 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "visitor-welcome-zone-router",
     "name": "First-time visitor → welcome + leader handoff",
-    "description": "QR connect-card webhook → reads your Fellowship leaders sheet (zone, leader name, WhatsApp) → waits 2 hours so the message lands after service → AI matches the visitor's zone to the closest leader and drafts the welcome (replay link included) → you approve, then the visitor gets the welcome WhatsApp, the matched leader gets the contact for a personal check-in, and the visit is logged.",
+    "description": "QR connect-card webhook → normalizes the visitor brief → reads your Fellowship leaders roster and past visitor welcomes → checks the church hub status → AI matches the visitor's zone to the closest leader and triages the welcome by priority (high/medium/low) → the router sends each tier down its lane: high gets a verification pass before approval, medium and low go straight to approval → the approved welcome goes to the visitor on WhatsApp, the result posts to #welcome-team, the welcome team gets a receipt email and the visit lands in your log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Community",
-    "nodeCount": 9,
-    "edgeCount": 9,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
+      "set_variable",
       "spreadsheet",
-      "delay",
-      "ai_agent",
-      "mapper"
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
       "Twilio (WhatsApp) connection (2 steps)",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "hotel-prearrival-upsell",
     "name": "Hotel pre-arrival → check-in link + add-ons",
-    "description": "PMS pre-arrival webhook (48 hours before check-in) → AI composes the guest WhatsApp: the digital registration form link (skip the front-desk queue) plus three add-ons as reply keywords — PICKUP for airport transfer, EARLY for early check-in, BASKET for the welcome fruit basket → you approve, then the guest gets the message, the concierge team gets the summary in Slack, and the touchpoint is logged in your Guest services sheet.",
+    "description": "PMS pre-arrival webhook (48 hours before check-in) → normalizes the guest brief → reads your pre-arrival playbook and past guest touchpoints → checks the PMS status → AI composes the guest message — the digital registration form link plus the three add-on reply keywords (PICKUP, EARLY, BASKET) — and triages the touchpoint by priority (high/medium/low) → the router sends each tier down its lane: high (suites, VIPs, special requests) gets a verification pass before approval and a white-glove WhatsApp, medium goes straight to approval for the standard guest WhatsApp, low is a returning guest where the playbook says a front-desk note only → the result posts to #concierge, the front desk gets a receipt email and the touchpoint lands in your Guest services log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Hospitality",
-    "nodeCount": 7,
-    "edgeCount": 7,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "human_approval",
-      "whatsapp_message"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection",
-      "Twilio (WhatsApp) connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "timesheet-monthly-invoice",
     "name": "Monthly timesheet → client invoice draft",
-    "description": "Monthly manual run → reads your Billable hours sheet (client, date, task, hours, rate — export from Toggl/Clockify) → AI groups the month's rows for the client you name, builds itemized lines and totals hours × rate → you approve the draft, then the invoice email goes to the client with your payment link, and the send is logged in your Invoices sent sheet.",
+    "description": "Monthly manual run → reads your Billable hours sheet (client, date, task, hours, rate — export from Toggl/Clockify) plus your invoice rules and past invoices → checks the payment provider status → AI groups the month's rows for the client you name, builds itemized lines and totals hours × rate, and triages the run by priority (high/medium/low) → the router sends each tier down its lane: high (large totals or anomalies) gets a verification pass before approval and escalation, medium is the standard invoice send after approval, low is a month with no billable rows where the playbook says a polite zero-activity note → #finance gets the note, the invoice email goes to the client with your payment link, the send lands in your Invoices sent sheet → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Finance",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "manual_trigger",
+      "set_variable",
       "spreadsheet",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Gmail connection",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "chargeback-dispute-evidence-compiler",
     "name": "Chargeback → evidence + rebuttal compiler",
-    "description": "charge.dispute.created webhook → fetches the signed courier proof-of-delivery from your own endpoint → AI drafts a factual rebuttal citing the delivery confirmation and your terms (never inventing facts) → you approve within the 48-hour window → finance is alerted in Slack and the evidence bundle is logged for the dispute folder.",
+    "description": "charge.dispute.created webhook → normalizes the dispute brief → reads your dispute rebuttal policy and past disputes → fetches the signed courier proof-of-delivery from your own endpoint → AI drafts a factual rebuttal citing the delivery confirmation and your terms (never inventing facts) and triages the dispute by priority (high/medium/low) → the router sends each tier down its lane: high (fraudulent claims on large charges) gets a verification pass before approval and escalation, medium is the standard rebuttal send after approval, low is a small dispute where the policy says a factual reply only → #finance gets the note, the rebuttal email goes to your disputes desk and the evidence bundle lands in your Disputes log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "E-Commerce",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
-      "http_request",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "bundle-upsell-post-purchase",
     "name": "Order delivered → 5-day complementary upsell",
-    "description": "Order-delivered webhook → waits 5 days → AI matches the purchased product to its complementary add-on and writes the cross-sell message (\"Loving your X? Complete your setup with Y at 15% off\") → you approve → the offer goes out on WhatsApp and email and the send is logged.",
+    "description": "Order-delivered webhook → normalizes the order brief → reads your cross-sell map and past upsell sends → checks the storefront status → waits 5 days → AI matches the purchased product to its complementary add-on and triages the upsell by priority (high/medium/low) → the router sends each tier down its lane: high (high-value orders) gets a verification pass before approval and a WhatsApp offer, medium is the standard email offer after approval, low is an entry product where the map says no offer — an internal note only → #growth gets the note, the send lands in your Upsell log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "E-Commerce",
-    "nodeCount": 8,
-    "edgeCount": 7,
+    "nodeCount": 28,
+    "edgeCount": 34,
     "nodeTypes": [
       "webhook_trigger",
-      "delay",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "outofstock-storefront-hider",
     "name": "Stock zero → hide product + pause its ads",
-    "description": "Inventory-zero webhook → if the product does not allow backorders, your storefront API sets it to hidden and your ads API pauses its active product ads so budget is not wasted → you confirm → the inventory manager is alerted in Slack and the change is logged. Backorder-enabled products are left visible with no writes.",
+    "description": "Inventory-zero webhook → normalizes the stockout brief → reads your stockout policy and past stockout actions → checks the storefront status → AI grades the stockout by priority (high/medium/low) from the product, demand and backorder flag → the router sends each tier down its lane: high (no backorders on a high-demand product) gets a verification pass before approval, then your storefront API hides the product and your ads API pauses its active product ads; medium hides the product and leaves ads for the store team; low is a backorder-enabled product that stays visible — an internal note only → you confirm every write, #store-ops gets the note and the action lands in your Inventory actions log → a follow-up AI checks the relist and, if still pending, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "E-Commerce",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 29,
+    "edgeCount": 34,
     "nodeTypes": [
       "webhook_trigger",
-      "condition",
-      "http_request",
-      "http_request",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "Slack connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -2522,108 +2555,121 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "branded-receipt-whatsapp-email",
     "name": "Payment success → branded receipt on WhatsApp + email",
-    "description": "Payment-success webhook → AI mints the sequential receipt number (RCP-YYYY-XXXX), writes the amount in words and figures and formats the branded receipt → you approve → the receipt goes instantly to the customer on WhatsApp and email, and a copy is archived in your Receipts sheet.",
+    "description": "Payment-success webhook → normalizes the payment brief → reads your receipt policy and past receipts → checks the payment provider status → AI mints the sequential receipt number (RCP-YYYY-XXXX), writes the amount in words and figures and triages the receipt by priority (high/medium/low) → the router sends each tier down its lane: high (large payments) gets a verification pass before approval, medium is the standard branded receipt after approval, low is a small payment where the policy says a short receipt → the receipt goes to the customer on WhatsApp and email, #finance gets the note and a copy is archived in your Receipts sheet → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Finance",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "human_approval",
-      "whatsapp_message"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "daily-fx-rate-card",
     "name": "Weekday 8am → FX rate card + pricing update",
-    "description": "Manual weekday 8:00 run (schedule it daily) → fetches live rates from your FX provider endpoint → AI formats the morning rate card for your currency pairs with your buy/sell spreads and a pricing note → you approve → the card is posted to the finance channel and the conversion rates are logged in your FX rates sheet.",
+    "description": "Manual weekday 8:00 run (schedule it daily) → normalizes the rates brief → reads your FX policy and past rate cards → fetches live rates from your FX provider endpoint → AI formats the morning rate card for your currency pairs with your buy/sell spreads and triages the card by priority (high/medium/low) → the router sends each tier down its lane: high (a big swing against your policy band) gets a verification pass before approval and escalation, medium is the standard morning card after approval, low is a quiet day where the playbook says a short card → the card posts to #finance, the rates land in your FX rates sheet → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Finance",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "manual_trigger",
-      "http_request",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (5 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "onboarding-milestone-adoption-router",
     "name": "Onboarding milestones → congrats or 48h rescue",
-    "description": "Product-event webhook per onboarding step → completed all steps: AI writes the congratulatory email with the bonus-credits unlock → approved, sent and logged → stuck 48h+ on an early step: AI writes the walkthrough rescue email with the step video link → approved, sent and logged → progressing normally: quiet exit, nothing sent.",
+    "description": "Product-event webhook per onboarding step → normalizes the milestone brief → reads your onboarding playbook and past adoption sends → checks the app status → AI reads the milestone state and triages the user by priority (high/medium/low) → the router sends each tier down its lane: high (stuck 48h+ on an early step) gets a verification pass before approval and the walkthrough rescue email; medium (all milestones completed) is the congratulatory email with the bonus-credits unlock after approval; low (progressing normally) is a quiet internal note — nothing is sent to the user → the approved send goes out, #customer-success gets the note and the milestone lands in your Adoption log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "SaaS",
-    "nodeCount": 13,
-    "edgeCount": 12,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
-      "condition",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key (2 steps)",
-      "Gmail connection (2 steps)",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "interviewer-feedback-scorecard-collector",
     "name": "Interview ended → 30-min scorecard prompt",
-    "description": "Interview-ended webhook → waits 30 minutes → AI writes the scorecard prompt for the interviewer while impressions are fresh → you approve → the scorecard goes to the interviewer's channel in Slack and the collection is logged in your ATS feedback sheet (the rating and notes are written back when the interviewer responds).",
+    "description": "Interview-ended webhook → normalizes the interview brief → reads your hiring scorecard policy and past scorecard collections → checks the ATS status → waits 30 minutes → AI writes the scorecard prompt for the interviewer while impressions are fresh and triages the collection by priority (high/medium/low) → the router sends each tier down its lane: high (final-round or panel interviews) gets a verification pass before approval and escalation, medium is the standard scorecard prompt after approval, low is a phone screen where the policy says a light prompt → the prompt posts to the interviewer's channel, #hiring gets the note and the collection lands in your ATS feedback sheet → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "HR",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 28,
+    "edgeCount": 34,
     "nodeTypes": [
       "webhook_trigger",
-      "delay",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (5 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "lease-expiry-renewal-router",
     "name": "Lease expiry 60-day → renewal notice",
-    "description": "Lease-check webhook (fire it daily for leases 60 days from expiry) → AI drafts the formal renewal notice with the updated rent terms and the two reply options (RENEW or VACATE) → you approve → the notice goes to the tenant on WhatsApp and email and the outreach is logged in your Lease renewals sheet. Tenant replies come back via your own reply webhook to trigger the vacate relist + inspection flow.",
+    "description": "Lease-check webhook (fire it daily for leases 60 days from expiry) → normalizes the lease brief → reads your renewal playbook and past lease outreach → checks the listings portal status → AI drafts the formal renewal notice with the updated rent terms and triages the renewal by priority (high/medium/low) → the router sends each tier down its lane: high (rent increase inside the 60-day window) gets a negotiation-ready verification pass before approval and escalation, medium is the standard renewal notice after approval, low is a holdover or month-to-month lease where the playbook says a light check-in → the notice goes to the tenant on WhatsApp and email, the result posts to your team channel and the outreach lands in your Lease renewals sheet → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Real Estate",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "human_approval",
-      "whatsapp_message"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -2653,108 +2699,121 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "prescription-refill-pharmacy-router",
     "name": "Refill request → pharmacy or checkup router",
-    "description": "Clinic refill-request webhook → valid refills left and no overdue checkup: AI writes the pharmacy order and the patient confirmation → you approve → the order goes to the partner pharmacy on WhatsApp with the patient address and payment link, the patient gets the confirmation, and the fulfilment is logged → otherwise: the patient gets the telehealth renewal booking link after approval, and the renewal prompt is logged.",
+    "description": "Clinic refill-request webhook → normalizes the refill brief → reads your refill policy and past fulfilments → checks the pharmacy partner status → AI grades the refill by priority (high/medium/low) → the router sends each tier down its lane: high (refills valid and the last dose is near) gets a verification pass before approval and the order goes to the partner pharmacy on WhatsApp; medium is a valid refill on the standard window — the order goes to the pharmacy after approval and the patient gets the confirmation; low is zero refills left or an overdue checkup — the patient gets the telehealth renewal booking link after approval → the patient confirmation goes out, #clinic gets the note and the fulfilment lands in your Refill log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Healthcare",
-    "nodeCount": 11,
-    "edgeCount": 10,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "condition",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
       "Twilio (WhatsApp) connection (3 steps)",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "customs-clearance-doc-checklist",
     "name": "Shipment logged → clearance doc checklist",
-    "description": "New-shipment webhook (re-fire it daily until complete) → AI checks the uploaded documents against the mandatory clearance set (Bill of Lading, Commercial Invoice, Packing List, Form M/PAAR) and writes the chase checklist → complete: you approve the clearance confirmation to the forwarder and the verified row is logged → incomplete: you approve the chase, the forwarder gets the WhatsApp checklist and the supplier gets the email, and the chase is logged — before vessel arrival, preventing demurrage.",
+    "description": "New-shipment webhook (re-fire it daily until complete) → normalizes the shipment brief → reads your clearance checklist policy and past chases → checks the port status → AI checks the uploaded documents against the mandatory clearance set (Bill of Lading, Commercial Invoice, Packing List, Form M/PAAR) and triages the shipment by priority (high/medium/low) → the router sends each tier down its lane: high (critical docs missing close to vessel ETA) gets a verification pass before approval and escalation; medium is a partial set on the standard window — the forwarder gets the WhatsApp checklist and the supplier gets the email after approval; low is a complete set — the clearance confirmation to the forwarder after approval → #logistics gets the note and the chase lands in your Clearance log — before vessel arrival, preventing demurrage → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Supply Chain",
-    "nodeCount": 11,
-    "edgeCount": 10,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "condition",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Twilio (WhatsApp) connection (2 steps)",
-      "Gmail connection",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "event-registration-confirmation",
     "name": "Registration in → confirmation out + attendee row",
-    "description": "Event registration webhook → AI writes a personalised confirmation (what, where, when, their ticket type) → you approve → the attendee gets it on WhatsApp and email and their row is filed in your attendees sheet, so nobody waits days for a confirmation.",
+    "description": "Event registration webhook → normalizes the registration brief → reads your event playbook and past confirmations → checks the ticketing status → AI writes a personalised confirmation (what, where, when, their ticket type) and triages the registration by priority (high/medium/low) → the router sends each tier down its lane: high (VIP, speakers or paid group bookings) gets a verification pass before approval and a white-glove WhatsApp plus email; medium is the standard confirmation on WhatsApp and email after approval; low is a waitlist or free-ticket registration where the playbook says the light confirmation → the send goes out, #events gets the note and the attendee row is filed in your attendees sheet, so nobody waits days for a confirmation → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Events",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "human_approval",
-      "whatsapp_message"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "event-checkin-qr-router",
     "name": "QR scan → welcome or duplicate alert",
-    "description": "Check-in scan webhook → first scan: the attendee gets a WhatsApp welcome with their badge/seat line and the check-in is filed → duplicate scan: your organiser gets the alert with the ticket code so badge sharing is caught at the door.",
+    "description": "Check-in scan webhook → normalizes the scan brief → reads your door policy and past check-ins → checks the badge system status → AI reads the scan against the door policy and triages it (high/medium/low) → the router sends each tier down its lane: high (a duplicate scan — badge sharing caught at the door) gets a verification pass before approval and the organiser gets the alert WhatsApp with the ticket code; medium is a VIP first scan — the attendee gets the WhatsApp welcome with their badge/seat line after approval; low is a standard first scan — the light welcome after approval → the check-in is filed, #events gets the note and the scan lands in your Check-ins sheet → a follow-up AI checks the door log and, if unresolved, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Events",
-    "nodeCount": 8,
-    "edgeCount": 7,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "condition",
-      "human_approval",
-      "whatsapp_message",
-      "spreadsheet"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "Twilio (WhatsApp) connection (2 steps)",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "post-event-feedback-nps",
     "name": "Event feedback → thank-you or recovery router",
-    "description": "Post-event feedback webhook → AI grades the free-text feedback into promoter / passive / detractor, flags testimonial candidates and writes the right reply → detractor: the organiser gets a Slack recovery alert and the row is flagged → promoter or passive: the attendee gets the thank-you on WhatsApp and the row is filed with the testimonial flag.",
+    "description": "Post-event feedback webhook → normalizes the feedback brief → reads your feedback playbook and past feedback replies → checks the survey status → AI grades the free-text feedback into a bucket and triages it (high/medium/low) → the router sends each tier down its lane: high (a detractor) gets a verification pass before approval and the recovery WhatsApp plus the organiser Slack alert; medium is a passive response — the thank-you email with the feedback noted after approval; low is a promoter — the thank-you plus the testimonial ask after approval → the reply goes out, #events gets the note and the row lands in your Event feedback sheet with the testimonial flag → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Events",
-    "nodeCount": 10,
-    "edgeCount": 9,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "condition",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection",
-      "Twilio (WhatsApp) connection",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (2 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
@@ -2784,198 +2843,217 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "ai-rfp-requirement-extractor",
     "name": "RFP in → go / no-go triage",
-    "description": "RFP webhook → AI pulls out the requirements, scores the fit against your strengths and returns go or no-go with reasons → go: you approve the pursuit, #sales gets the brief and the pursuit is filed → no-go: the pass decision and reasons go to #sales and the RFP is archived in the sheet.",
+    "description": "RFP webhook → normalizes the RFP brief → reads your qualification rules and past RFP decisions → checks the CRM status → AI pulls out the requirements, scores the fit against your strengths and triages the pursuit (high/medium/low) → the router sends each tier down its lane: high (a clear go with strong fit) gets a verification pass before approval and escalation; medium is a partial fit where the playbook says clarify first — the clarification request after approval; low is a no-go — the pass decision goes to #sales and the RFP is archived → the brief posts to #sales, the pursuit is filed in your RFP log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Sales",
-    "nodeCount": 10,
-    "edgeCount": 9,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "condition",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection (2 steps)",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "sales-call-notes-crm-sync",
     "name": "Call transcript → CRM row + follow-up draft",
-    "description": "Call-logged webhook → AI extracts the outcome (won / advanced / stalled / lost), the objections raised, the agreed next step and drafts the follow-up email from the transcript → you approve → the email goes to the contact, the call is filed in your CRM sheet and #sales gets the pipeline note.",
+    "description": "Call-logged webhook → normalizes the call brief → reads your sales playbook and past call notes → checks the CRM status → AI extracts the outcome (won / advanced / stalled / lost), the objections raised, the agreed next step and drafts the follow-up email, and triages the deal (high/medium/low) → the router sends each tier down its lane: high (a won or at-risk deal) gets a verification pass before approval and escalation; medium is an advanced deal — the standard follow-up email after approval; low is a stalled or lost deal — the nurture note after approval → the follow-up goes to the contact, #sales gets the pipeline note and the call is filed in your CRM sheet → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Sales",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "human_approval",
-      "gmail_send"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "contract-expiry-vendor-router",
     "name": "Vendor contract check → renewal router",
-    "description": "Contract-check webhook (fire it daily per contract, it carries days_left) → inside 90 days: AI drafts the renewal/renegotiation notice → you approve → the vendor gets the email, the owner gets the WhatsApp and the decision is filed → outside 90 days: the row is filed as \"no action yet\", nothing bothers anyone.",
+    "description": "Contract-check webhook (fire it daily per contract, it carries days_left) → normalizes the contract brief → reads your contract policy and past vendor decisions → checks the vendor portal status → AI grades the contract by priority (high/medium/low) → the router sends each tier down its lane: high (inside 60 days or a high-value contract) gets a negotiation-ready verification pass before approval and escalation; medium is inside 90 days — the standard renewal notice after approval; low is outside the window — the row is filed as no action yet, nothing bothers anyone → the vendor gets the email, the owner gets the note in your team channel and the decision is filed in your Contract log → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Legal",
-    "nodeCount": 9,
-    "edgeCount": 8,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
-      "condition",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
       "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "nda-signature-dispatch",
     "name": "New vendor → NDA sign request",
-    "description": "New-vendor webhook → AI writes the NDA sign request with what data the vendor will touch and why the NDA matters → you approve → the vendor gets the sign-request email with your e-sign link and a WhatsApp heads-up, and the dispatch is tracked in your NDA sheet.",
+    "description": "New-vendor webhook → normalizes the vendor brief → reads your NDA policy and past dispatches → checks the e-sign provider status → AI writes the NDA sign request with what data the vendor will touch and why the NDA matters, and triages the dispatch (high/medium/low) → the router sends each tier down its lane: high (the vendor touches personal or sensitive data) gets a verification pass before approval and escalation; medium is the standard NDA request after approval; low is a low-risk data scope where the policy says the light request → the vendor gets the sign-request email with your e-sign link and a WhatsApp heads-up, the dispatch is tracked in your NDA sheet → a follow-up AI checks the signature status and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Legal",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "human_approval",
-      "gmail_send"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
       "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "Gmail connection (5 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "invoice-paid-billing-doc",
     "name": "Payment in → itemised invoice doc",
-    "description": "Payment-received webhook → AI writes the itemised invoice summary from what was actually bought (it never invents line items or amounts) → you approve → the customer gets the invoice on email and WhatsApp and the issued row is filed in your revenue sheet.",
+    "description": "Payment-received webhook → normalizes the payment brief → reads your billing policy and past issued invoices → checks the payment provider status → AI writes the itemised invoice summary from what was actually bought (it never invents line items or amounts) and triages the invoice by priority (high/medium/low) → the router sends each tier down its lane: high (large payments) gets a verification pass before approval and escalation; medium is the standard invoice doc after approval; low is a small payment where the policy says the short doc → the customer gets the invoice on email and WhatsApp, #finance gets the note and the issued row is filed in your revenue sheet → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Finance",
-    "nodeCount": 7,
-    "edgeCount": 6,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "human_approval",
-      "gmail_send"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
       "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection",
-      "Spreadsheet and range"
+      "Gmail connection (5 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "bank-statement-recon-matcher",
     "name": "Statement line → open-invoice matcher",
-    "description": "Bank statement webhook → reads your open-invoices sheet → AI matches the payment to the right invoice (amount, payer and reference together) → matched: the reconciled row is filed and your accountant is emailed → unmatched: the exception is filed and #finance gets the alert, so nothing sits unapplied.",
+    "description": "Bank statement webhook → normalizes the payment line → reads your open-invoices sheet and past reconciliation rows → checks the bank feed status → AI matches the payment to the right invoice (amount, payer and reference together) and triages the line (high/medium/low) → the router sends each tier down its lane: high (a large matched payment) gets a verification pass before approval and escalation; medium is a standard match — the reconciled row is filed and your accountant is emailed after approval; low is an unmatched line — the exception is filed and #finance gets the alert, so nothing sits unapplied → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Finance",
-    "nodeCount": 11,
-    "edgeCount": 10,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
+      "set_variable",
       "spreadsheet",
-      "ai_agent",
-      "mapper",
-      "condition"
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Slack connection",
-      "Gmail connection",
-      "Google Sheets connection (3 steps)",
-      "Spreadsheet and range (3 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection",
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "payroll-cutoff-approval",
     "name": "Payroll cutoff → variance check + approval",
-    "description": "Payroll-cutoff webhook → reads your timesheet-totals sheet → AI sums the totals, flags anomalies (missing hours, overtime spikes, ghost rows) and states whether the run is ready → you approve with the anomalies in front of you → finance gets the payroll summary email and the run is filed. Payroll never moves on a bad sheet again.",
+    "description": "Payroll-cutoff webhook → normalizes the run brief → reads your timesheet-totals sheet plus your payroll policy and past payroll runs → checks the payroll provider status → AI sums the totals, flags anomalies (missing hours, overtime spikes, ghost rows) and states whether the run is ready, triaging the run (high/medium/low) → the router sends each tier down its lane: high (anomalies found) gets a verification pass before approval and escalation; medium is a clean run — the payroll summary email after approval; low is a run with minor notes — the standard approval with the notes attached → #finance gets the note, the run is filed in your Payroll runs sheet — payroll never moves on a bad sheet again → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "HR",
-    "nodeCount": 8,
-    "edgeCount": 7,
+    "nodeCount": 28,
+    "edgeCount": 34,
     "nodeTypes": [
       "webhook_trigger",
+      "set_variable",
       "spreadsheet",
-      "ai_agent",
-      "mapper",
-      "human_approval"
+      "spreadsheet",
+      "spreadsheet"
     ],
     "needs": [
-      "AI provider key",
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
       "Twilio (WhatsApp) connection",
-      "Gmail connection",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "Gmail connection (4 steps)",
+      "Google Sheets connection (6 steps)",
+      "Spreadsheet and range (6 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "insurance-claim-intake-router",
     "name": "Claim submitted → FNOL check + adjuster router",
-    "description": "Claim-submission webhook → AI checks the first notice of loss against the mandatory intake set (policy, incident date, description, supporting docs), grades severity and writes the customer acknowledgement → complete: the customer gets the ack on WhatsApp, the adjuster is emailed and the claim is filed → incomplete: the customer gets exactly what is missing on WhatsApp and the claim is filed open.",
+    "description": "Claim-submission webhook → normalizes the claim brief → reads your intake checklist policy and past claims → checks the claims portal status → AI checks the first notice of loss against the mandatory intake set (policy, incident date, description, supporting docs), grades severity and writes the customer acknowledgement, triaging the claim (high/medium/low) → the router sends each tier down its lane: high (a complete FNOL with high severity) gets a verification pass before approval and escalation; medium is a complete claim on the standard path — the customer gets the ack on WhatsApp and the adjuster is emailed after approval; low is an incomplete claim — the customer gets exactly what is missing on WhatsApp and the claim is filed open → the claim is filed in your Claims log either way → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Insurance",
-    "nodeCount": 11,
-    "edgeCount": 11,
+    "nodeCount": 29,
+    "edgeCount": 34,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "condition",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Twilio (WhatsApp) connection (2 steps)",
-      "Gmail connection",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (4 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
     "id": "policy-renewal-retention-router",
     "name": "Policy renewal due → standard or retention router",
-    "description": "Policy-renewal webhook → AI writes the renewal reminder with the premium and what happens if it lapses → low-risk policies (no claims in the last year): you approve the standard reminder → the customer gets it on email and WhatsApp → multi-claim policies: you approve the retention offer instead and the account manager gets the save-call task — the renewal is filed either way.",
+    "description": "Policy-renewal webhook → normalizes the renewal brief → reads your renewal rules and past renewal touches → checks the policy system status → AI writes the renewal reminder with the premium and what happens if it lapses, and triages the renewal (high/medium/low) → the router sends each tier down its lane: high (a multi-claim policy) gets a verification pass before approval and the retention offer — the account manager gets the save-call task after approval; medium is a low-risk policy — the standard reminder on email and WhatsApp after approval; low is a light-touch renewal where the rules say email only → the renewal is filed in your Renewals sheet either way → a follow-up AI checks acknowledgement and, if missing, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
     "category": "Insurance",
-    "nodeCount": 12,
-    "edgeCount": 11,
+    "nodeCount": 28,
+    "edgeCount": 33,
     "nodeTypes": [
       "webhook_trigger",
-      "ai_agent",
-      "mapper",
-      "condition",
-      "human_approval"
+      "set_variable",
+      "spreadsheet",
+      "spreadsheet",
+      "http_request"
     ],
     "needs": [
-      "AI provider key",
-      "Twilio (WhatsApp) connection (2 steps)",
-      "Gmail connection (2 steps)",
-      "Google Sheets connection (2 steps)",
-      "Spreadsheet and range (2 steps)"
+      "AI provider key (3 steps)",
+      "Slack connection (4 steps)",
+      "Twilio (WhatsApp) connection (3 steps)",
+      "Gmail connection (3 steps)",
+      "Google Sheets connection (5 steps)",
+      "Spreadsheet and range (5 steps)",
+      "Sub-workflow"
     ]
   },
   {
