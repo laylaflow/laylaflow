@@ -74,7 +74,7 @@ begin
   from public.node_executions where id = success_node_execution_id;
   select status, context into execution_status, execution_context
   from public.executions where id = success_execution_id;
-  if node_status <> 'running' or node_output is not null then
+  if node_status <> 'running' or node_output is distinct from '{}'::jsonb then
     raise exception 'success node update leaked despite parent update failure: status %, output %', node_status, node_output;
   end if;
   if execution_status <> 'running' or execution_context <> '{"before":"success"}'::jsonb then
@@ -99,7 +99,7 @@ begin
   from public.node_executions where id = failure_node_execution_id;
   select status, context into execution_status, execution_context
   from public.executions where id = failure_execution_id;
-  if node_status <> 'running' or node_output is not null or node_error is not null then
+  if node_status <> 'running' or node_output is distinct from '{}'::jsonb or node_error is not null then
     raise exception 'failure node update leaked despite parent update failure: status %, output %, error %', node_status, node_output, node_error;
   end if;
   if execution_status <> 'running' or execution_context <> '{"before":"failure"}'::jsonb then
