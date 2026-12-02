@@ -55,5 +55,10 @@ BEGIN
   ) THEN RAISE EXCEPTION 'reviewing evidence must never release or rewrite the budget reservation'; END IF;
 
   DELETE FROM public.ai_budget_reservations WHERE org_id=v_org;
-  DELETE FROM public.organizations WHERE id=v_org;
+  -- The test organisation is left in place on purpose: when a review row was created it is append-only, and
+  -- deleting the organisation would cascade a DELETE into it, which the immutability trigger correctly refuses.
+  -- The organisation id is random, and this runs against a disposable database.
+  IF v_review IS NULL THEN
+    DELETE FROM public.organizations WHERE id=v_org;
+  END IF;
 END $$;
