@@ -1,4 +1,5 @@
 import { getAiMonthlyUsage, aiMonthlyMessage } from '@/lib/plan-limits'
+import { loadOrgVariables } from '@/services/org-variables'
 import { foldAttachments } from '@/lib/sub-nodes'
 import { bypassDisabledSteps } from '@/lib/disabled-steps'
 import { applyDefaultModelTier } from '@/lib/ai-tier-constants'
@@ -1403,6 +1404,8 @@ export async function runWorkflowExecution(
     persistedContextValue && typeof persistedContextValue === 'object'
       ? persistedContextValue as Record<string, unknown>
       : { triggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
+  // Organization variables ({{vars.NAME}}) are read fresh each time a run starts or resumes.
+  context = { ...context, vars: await loadOrgVariables(executionOrgId) }
   const persistedDepth = context.__laylaflow_subflow_depth
   if (persistedDepth === undefined) {
     context = { ...context, __laylaflow_subflow_depth: inheritedSubworkflowDepth }

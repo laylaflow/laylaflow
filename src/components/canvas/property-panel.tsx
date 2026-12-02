@@ -2,6 +2,7 @@
 
 import { STEP_NOTE_MAX } from '@/lib/step-notes'
 import { readStepFallback, readStepOnError } from '@/lib/continue-on-error'
+import { parseSchemaText } from '@/lib/trigger-schema'
 import { classifyNodeSideEffect } from '@/services/workflow-side-effects'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
@@ -349,6 +350,19 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
                 <Label className="text-xs text-slate-500">Wait at most (seconds, 1-50)</Label>
                 <Input value={String(data.responseTimeoutSeconds ?? 20)} onChange={e => update({ responseTimeoutSeconds: e.target.value })} className="h-8 text-xs font-mono" />
                 <p className="text-[10px] text-slate-500">Add a Respond to Webhook step. If the run is slower, ends without one, or fails, the caller gets a plain acknowledgement instead of hanging.</p>
+              </>
+            )}
+          </FieldWrapper>
+          <FieldWrapper>
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={data.checkPayload === true} onChange={e => update({ checkPayload: e.target.checked })} />
+              Refuse calls that do not match the fields below
+            </label>
+            {data.checkPayload === true && (
+              <>
+                <Textarea value={typeof data.payloadSchema === 'string' ? data.payloadSchema : ''} onChange={e => update({ payloadSchema: e.target.value })} className="min-h-[72px] text-xs font-mono" placeholder={'customer.email: string, required\namount: number\nitems: array'} data-testid="payload-schema" />
+                {parseSchemaText(data.payloadSchema).errors.map(problem => <p key={problem} role="alert" className="text-[10px] text-rose-600">{problem}</p>)}
+                <p className="text-[10px] text-slate-500">One field per line: name, then type (string, number, integer, boolean, object, array) and optionally &quot;required&quot;. A call that does not match gets a 400 answer and nothing runs.</p>
               </>
             )}
           </FieldWrapper>

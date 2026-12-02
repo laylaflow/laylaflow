@@ -1,4 +1,5 @@
 import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
+import { parseSchemaText } from '@/lib/trigger-schema'
 import type { WorkflowDefinition } from '@/lib/types'
 import { getNodeRuntimeSupport, getNodeTypeConfig } from '@/lib/node-config'
 import { foldAttachments, normalizeToolBinding, readAttachments, readToolBindings } from '@/lib/sub-nodes'
@@ -198,6 +199,11 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       const routes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean)
       if (routes.length === 0) addConfigIssue(`Router node '${node.id}' requires at least one output route.`)
       if (!routes.includes(String(data.defaultRoute || 'primary'))) addConfigIssue(`Router node '${node.id}' default route must be one of its configured routes.`)
+    }
+    if (node.type === 'webhook_trigger' && data.checkPayload === true) {
+      const schema = parseSchemaText(data.payloadSchema)
+      if (schema.errors.length > 0) addConfigIssue(`Webhook trigger '${node.id}': ${schema.errors[0]}`)
+      else if (schema.fields.length === 0) addConfigIssue(`Webhook trigger '${node.id}' is set to check calls but lists no fields.`)
     }
     if (node.type === 'file' && !['create_text', 'from_base64', 'download', 'read_text', 'parse_csv', 'parse_json', 'to_csv', 'to_base64'].includes(String(data.operation))) addConfigIssue(`File node '${node.id}' needs an operation.`)
     if (node.type === 'file' && data.operation === 'download' && !hasText('url')) addConfigIssue(`File node '${node.id}' needs the address to download.`)

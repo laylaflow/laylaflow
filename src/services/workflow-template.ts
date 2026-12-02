@@ -35,6 +35,10 @@ function lookupPath(path: string, context: Record<string, unknown>): unknown {
   if (segments[0] === 'trigger') {
     value = context.triggerData
     segments.shift()
+  } else if (segments[0] === 'vars') {
+    // Organization variables: always the real ones, never a step that happens to be called "vars".
+    value = context.vars
+    segments.shift()
   } else if (segments[0] === 'context') {
     segments.shift()
   }

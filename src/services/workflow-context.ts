@@ -7,10 +7,11 @@ export function mergeWorkflowNodeOutput(
   nodeId: string,
   output: Record<string, unknown>,
 ): Record<string, unknown> {
-  const publicOutput = Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'triggerData' && !key.startsWith('__laylaflow_')))
+  const publicOutput = Object.fromEntries(Object.entries(output).filter(([key]) => key !== 'triggerData' && key !== 'vars' && !key.startsWith('__laylaflow_')))
+  // `vars` holds the organization variables; a step's output can never replace them.
   const merged = { ...context, [nodeId]: output, ...publicOutput }
   for (const [key, value] of Object.entries(context)) {
-    if (key === 'triggerData' || key.startsWith('__laylaflow_')) merged[key] = value
+    if (key === 'triggerData' || key === 'vars' || key.startsWith('__laylaflow_')) merged[key] = value
   }
   return merged
 }

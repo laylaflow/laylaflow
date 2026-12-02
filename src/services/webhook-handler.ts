@@ -1,4 +1,5 @@
 import { checkPlanLimitForProject } from '@/lib/plan-limits'
+import { checkPayload, readTriggerSchema } from '@/lib/trigger-schema'
 import crypto from 'crypto'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -403,6 +404,15 @@ export async function handleIncomingWebhook(
     }
     if (!workflow.is_valid) {
       return { success: false, message: 'Webhook workflow is invalid', statusCode: 409 }
+    }
+
+    // Optional payload check set on the trigger: refuse a body that does not match before anything is reserved or run.
+    const schemaFields = readTriggerSchema(workflow.definition, path)
+    if (schemaFields.length > 0) {
+      const problems = checkPayload(schemaFields, parsedBody)
+      if (problems.length > 0) {
+        return { success: false, message: `The request does not match what this webhook expects: ${problems.slice(0, 5).join('; ')}${problems.length > 5 ? `; and ${problems.length - 5} more` : ''}`, statusCode: 400 }
+      }
     }
 
     // Plan run limit. Checked before the delivery is reserved, so a refused delivery leaves nothing behind.

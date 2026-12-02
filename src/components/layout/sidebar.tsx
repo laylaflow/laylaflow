@@ -9,7 +9,7 @@ import {
   LayoutDashboard, Workflow, PlayCircle, Puzzle, Database, KeyRound, BookOpen, 
   Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2
 } from 'lucide-react'
-import { Inbox } from 'lucide-react'
+import { Inbox, Braces } from 'lucide-react'
 import { usePlatformOperator } from '@/lib/use-platform-operator'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
@@ -54,6 +54,7 @@ const BUILD_NAV: NavItem[] = [
   { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
   { page: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
   { page: 'data-stores', label: 'Data Stores', icon: Database },
+  { page: 'variables', label: 'Variables', icon: Braces },
   { page: 'git-sync', label: 'Git Sync', icon: GitBranch },
 ]
 
@@ -100,6 +101,7 @@ const NAV_ICON_STYLES: Partial<Record<AppPage, string>> = {
   credentials: 'bg-amber-500/15 text-amber-300 ring-amber-400/20',
   'knowledge-base': 'bg-cyan-500/15 text-cyan-300 ring-cyan-400/20',
   'data-stores': 'bg-blue-500/15 text-blue-300 ring-blue-400/20',
+  variables: 'bg-teal-500/15 text-teal-300 ring-teal-400/20',
   'git-sync': 'bg-slate-500/15 text-slate-300 ring-slate-400/20',
   'org-settings': 'bg-slate-500/15 text-slate-300 ring-slate-400/20',
   profile: 'bg-teal-500/15 text-teal-300 ring-teal-400/20',
