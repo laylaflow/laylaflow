@@ -5,6 +5,7 @@ import { SitePage } from '@/components/site/site-chrome'
 import { SITE } from '@/lib/site-config'
 import { FeaturedLeadForm } from '@/components/site/featured-lead-form'
 import { ExecutiveOfficeHero } from '@/components/site/executive-office-hero'
+import { WorkflowProofSection } from '@/components/site/workflow-proof-section'
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE.name}: workflow automation with AI that asks before it acts` },
@@ -64,6 +65,7 @@ export default function LandingPage() {
 
       {/* Signature hero: the executive office and human approval moment. */}
       <ExecutiveOfficeHero />
+      <WorkflowProofSection />
       
       {/* "What you can count on" Section */}
       <section className="mx-auto max-w-6xl px-4 py-20 sm:py-28">
