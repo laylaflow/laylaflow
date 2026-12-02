@@ -17,27 +17,33 @@ afterAll(() => { ;(supabaseAdmin as any).from = originalFrom })
 describe('parseFailureSettings', () => {
   it('reads the error workflow id and the Slack opt-out', () => {
     expect(parseFailureSettings({ onFailure: { errorWorkflowId: 'wf-1', notifySlack: false } }))
-      .toEqual({ errorWorkflowId: 'wf-1', notifySlackDisabled: true })
+      .toEqual({ errorWorkflowId: 'wf-1', notifySlackDisabled: true, notifyEmailDisabled: false, emailTo: [] })
   })
 
   it('defaults to alerting enabled', () => {
     expect(parseFailureSettings({ onFailure: { errorWorkflowId: 'wf-1' } }))
-      .toEqual({ errorWorkflowId: 'wf-1', notifySlackDisabled: false })
+      .toEqual({ errorWorkflowId: 'wf-1', notifySlackDisabled: false, notifyEmailDisabled: false, emailTo: [] })
   })
 
   it('treats absent, malformed and empty settings as unconfigured', () => {
-    expect(parseFailureSettings(undefined)).toEqual({})
-    expect(parseFailureSettings(null)).toEqual({})
-    expect(parseFailureSettings('nope')).toEqual({})
-    expect(parseFailureSettings([])).toEqual({})
-    expect(parseFailureSettings({ onFailure: null })).toEqual({})
-    expect(parseFailureSettings({ onFailure: 'nope' })).toEqual({})
-    expect(parseFailureSettings({})).toEqual({})
+    expect(parseFailureSettings(undefined)).toEqual({ emailTo: [] })
+    expect(parseFailureSettings(null)).toEqual({ emailTo: [] })
+    expect(parseFailureSettings('nope')).toEqual({ emailTo: [] })
+    expect(parseFailureSettings([])).toEqual({ emailTo: [] })
+    expect(parseFailureSettings({ onFailure: null })).toEqual({ emailTo: [] })
+    expect(parseFailureSettings({ onFailure: 'nope' })).toEqual({ emailTo: [] })
+    expect(parseFailureSettings({})).toEqual({ emailTo: [] })
   })
 
   it('ignores blank error workflow references but keeps the rest', () => {
     expect(parseFailureSettings({ onFailure: { errorWorkflowId: '   ' } }))
-      .toEqual({ notifySlackDisabled: false })
+      .toEqual({ notifySlackDisabled: false, notifyEmailDisabled: false, emailTo: [] })
+  })
+
+  it('reads the chosen failure email recipients: trimmed, lower case, no repeats, at most five', () => {
+    expect(parseFailureSettings({ onFailure: { emailTo: [' Ada@Example.com ', 'ada@example.com', 'b@x.co', 7, '', 'c@x.co', 'd@x.co', 'e@x.co', 'f@x.co'] } }).emailTo)
+      .toEqual(['ada@example.com', 'b@x.co', 'c@x.co', 'd@x.co', 'e@x.co'])
+    expect(parseFailureSettings({ onFailure: { notifyEmail: false } }).notifyEmailDisabled).toBe(true)
   })
 })
 
