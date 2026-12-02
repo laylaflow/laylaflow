@@ -53,7 +53,8 @@ BEGIN
   INSERT INTO projects (id, name, org_id) VALUES (v_project, 'ESS Project', v_org);
   INSERT INTO auth.users (id) VALUES (v_member);
   INSERT INTO organization_members (id, org_id, user_id, email, role, status)
-  VALUES (v_member || 'm', v_org, v_member, 'member@example.com', 'owner', 'active');
+  VALUES (v_member || 'm', v_org, v_member, 'member@example.com', 'owner', 'active')
+  ON CONFLICT DO NOTHING; -- the auth.users signup trigger may already have created an active membership
 
   -- Create a store in the org.
   INSERT INTO external_secret_stores (id, org_id, name, provider, endpoint_url, encrypted_config, aws_region, status, created_by)
