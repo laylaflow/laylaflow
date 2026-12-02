@@ -127,14 +127,14 @@ export function ExecutiveOfficeHero() {
                     const active = outcome === 'waiting' ? index <= 2 : true
                     const done = outcome === 'sent' || outcome === 'approved' || (isRejected && index <= 2)
                     return (
-                      <div key={desk.code} className={\`relative rounded-lg border p-2.5 backdrop-blur-sm transition-all duration-500 sm:p-3 \${active ? 'border-emerald-400/50 bg-emerald-400/[0.09] shadow-[0_0_22px_rgba(16,185,129,.08)]' : 'border-slate-600/70 bg-slate-900/80'}\`}>
+                      <div key={desk.code} className={`relative rounded-lg border p-2.5 backdrop-blur-sm transition-all duration-500 sm:p-3 ${active ? 'border-emerald-400/50 bg-emerald-400/[0.09] shadow-[0_0_22px_rgba(16,185,129,.08)]' : 'border-slate-600/70 bg-slate-900/80'}`}>
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-[9px] font-bold tracking-wider text-slate-500">DESK-{desk.code}</span>
-                          <span className={\`size-1.5 rounded-full \${active ? 'bg-emerald-400 shadow-[0_0_9px_rgba(52,211,153,.9)]' : 'bg-slate-600'}\`} />
+                          <span className={`size-1.5 rounded-full ${active ? 'bg-emerald-400 shadow-[0_0_9px_rgba(52,211,153,.9)]' : 'bg-slate-600'}`} />
                         </div>
                         <p className="mt-1 text-xs font-semibold text-slate-100">{desk.name}</p>
                         <p className="mt-0.5 hidden text-[10px] text-slate-400 sm:block">{desk.detail}</p>
-                        <p className={\`mt-2 text-[9px] font-medium \${active ? 'text-emerald-300' : 'text-slate-500'}\`}>{done ? 'Complete' : active ? 'Working' : 'Queued'}</p>
+                        <p className={`mt-2 text-[9px] font-medium ${active ? 'text-emerald-300' : 'text-slate-500'}`}>{done ? 'Complete' : active ? 'Working' : 'Queued'}</p>
                       </div>
                     )
                   })}
@@ -151,10 +151,10 @@ export function ExecutiveOfficeHero() {
                     <p className="mt-1 text-xs font-semibold text-slate-200">New enquiry</p>
                     <p className="text-[10px] text-slate-400">Website contact form</p>
                   </div>
-                  <div className={\`col-span-2 rounded-lg border p-2.5 transition-colors duration-500 sm:col-span-1 \${outcome === 'waiting' ? 'border-amber-400/70 bg-amber-400/[0.09] shadow-[0_0_26px_rgba(245,158,11,.12)]' : isRejected ? 'border-rose-400/60 bg-rose-400/[0.08]' : 'border-emerald-400/50 bg-emerald-400/[0.08]'}\`}>
+                  <div className={`col-span-2 rounded-lg border p-2.5 transition-colors duration-500 sm:col-span-1 ${outcome === 'waiting' ? 'border-amber-400/70 bg-amber-400/[0.09] shadow-[0_0_26px_rgba(245,158,11,.12)]' : isRejected ? 'border-rose-400/60 bg-rose-400/[0.08]' : 'border-emerald-400/50 bg-emerald-400/[0.08]'}`}>
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Executive desk · 05</p>
-                      <span className={\`size-2 rounded-full \${outcome === 'waiting' ? 'animate-pulse bg-amber-400' : isRejected ? 'bg-rose-400' : 'bg-emerald-400'}\`} />
+                      <span className={`size-2 rounded-full ${outcome === 'waiting' ? 'animate-pulse bg-amber-400' : isRejected ? 'bg-rose-400' : 'bg-emerald-400'}`} />
                     </div>
                     <p className="mt-1 text-xs font-semibold text-white">{outcome === 'waiting' ? 'Approval required' : isRejected ? 'Returned to Draft' : 'Decision recorded'}</p>
                     <p className="text-[10px] text-slate-400">{outcome === 'waiting' ? 'Waiting for your decision' : isRejected ? 'Revision note attached' : 'Human sign-off complete'}</p>
@@ -166,7 +166,7 @@ export function ExecutiveOfficeHero() {
                   </div>
                 </div>
 
-                <div aria-hidden="true" className={\`pointer-events-none absolute left-[54%] top-[49%] z-20 size-3 rounded-sm border-2 border-white bg-violet-400 shadow-[0_0_18px_rgba(167,139,250,.95)] transition-all duration-1000 ease-in-out \${outcome === 'waiting' ? 'translate-x-0' : isRejected ? '-translate-x-[260%] translate-y-[230%] rotate-45' : 'translate-x-[300%] translate-y-[230%] rotate-45'}\`} />
+                <div aria-hidden="true" className={`pointer-events-none absolute left-[54%] top-[49%] z-20 size-3 rounded-sm border-2 border-white bg-violet-400 shadow-[0_0_18px_rgba(167,139,250,.95)] transition-all duration-1000 ease-in-out ${outcome === 'waiting' ? 'translate-x-0' : isRejected ? '-translate-x-[260%] translate-y-[230%] rotate-45' : 'translate-x-[300%] translate-y-[230%] rotate-45'}`} />
               </div>
 
               <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1.1fr]">
@@ -178,7 +178,7 @@ export function ExecutiveOfficeHero() {
                   <ol className="mt-3 space-y-2">
                     {RECEIPT.map((entry, index) => (
                       <li key={entry} className="flex items-start gap-2 text-xs">
-                        <span className={\`mt-1 size-1.5 shrink-0 rounded-full \${index < receiptStep ? 'bg-emerald-400' : 'bg-slate-600'}\`} />
+                        <span className={`mt-1 size-1.5 shrink-0 rounded-full ${index < receiptStep ? 'bg-emerald-400' : 'bg-slate-600'}`} />
                         <span className={index < receiptStep ? 'text-slate-200' : 'text-slate-500'}>{entry}</span>
                       </li>
                     ))}
@@ -202,7 +202,7 @@ export function ExecutiveOfficeHero() {
                     </div>
                   ) : (
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                      <p role="status" aria-live="polite" className={\`text-xs font-semibold \${isRejected ? 'text-rose-300' : 'text-emerald-300'}\`}>
+                      <p role="status" aria-live="polite" className={`text-xs font-semibold ${isRejected ? 'text-rose-300' : 'text-emerald-300'}`}>
                         {isRejected ? 'Returned with your revision note.' : isComplete ? 'Reply sent. Lead logged.' : 'Approval recorded. Dispatching…'}
                       </p>
                       <button type="button" onClick={resetDemo} className="rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/5">Replay demo</button>
