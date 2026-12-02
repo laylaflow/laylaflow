@@ -26,39 +26,90 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { ai: '{"severity": "low", "reasons": "no findings in the changed files", "review": "No security findings in the changed files."}', 'followup-ai': '{"status": "no_response", "message": "The review sits unacknowledged on the PR — nudge the security lead."}' } },
     { ai: { ai: '{"severity": "low", "reasons": "no findings in the changed files", "review": "No security findings in the changed files."}', 'followup-ai': '{"status": "resolved", "message": "The findings were fixed in the follow-up commit — no nudge needed."}' } },
   ],
-  'faq-auto-answer': [{ ai: { ai: '{"answer": "Yes, we ship to Canada in 5 to 7 days.", "confident": true}' } }, { ai: { ai: '{"answer": "", "confident": false}' } }],
-  'customer-reply-approval': [
-    { ai: { ai: '{"type": "question", "summary": "Delivery time"}', draft: 'Delivery takes 3 to 5 days.' } },
-    { ai: { ai: '{"type": "question", "summary": "Delivery time"}', draft: 'ESCALATE' } },
-    { ai: { ai: '{"type": "complaint", "summary": "Late order"}' } },
-    { ai: { ai: '{"type": "other", "summary": "Hello"}' } },
+  'faq-auto-answer': [
+    { ai: { triage: '{"band": "answered", "answer_text": "Yes — we ship to Canada with tracked delivery in 5 to 8 working days."}', verify: '{"verified": "yes", "checks": "1. The shipping answer comes from a FAQ row. 2. No policy was invented. 3. The reply is short and clear."}' } },
+    { ai: { triage: '{"band": "gap", "answer_text": ""}' } },
+    { ai: { triage: '{"band": "noise", "answer_text": ""}', 'followup-ai': '{"status":"no_response","message":"The faq-auto-answer run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noise", "answer_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the faq-auto-answer run is handled."}' } },
   ],
-  'instagram-comment-faq-reply': [{ ai: { ai: '{"reply": "Yes, we ship to Canada in 5 to 7 days.", "confident": true}' } }, { ai: { ai: '{"reply": "", "confident": false}' } }],
+  'customer-reply-approval': [
+    { ai: { triage: '{"band": "question", "draft_text": "Hi Ana — delivery takes 2 to 4 working days inside Lagos and 5 to 8 elsewhere."}', verify: '{"verified": "yes", "checks": "1. The delivery answer comes from a FAQ row. 2. The reply is short and friendly. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "complaint", "draft_text": ""}' } },
+    { ai: { triage: '{"band": "other", "draft_text": ""}', 'followup-ai': '{"status":"no_response","message":"The customer-reply-approval run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "other", "draft_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the customer-reply-approval run is handled."}' } },
+  ],
+  'instagram-comment-faq-reply': [
+    { ai: { triage: '{"band": "confident", "reply_text": "Yes — we ship to Canada! Tracked delivery lands in 5 to 8 working days."}', verify: '{"verified": "yes", "checks": "1. The shipping answer comes from a FAQ row. 2. The tone matches the brand examples. 3. Under 300 characters."}' } },
+    { ai: { triage: '{"band": "unsure", "reply_text": ""}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"no_response","message":"The instagram-comment-faq-reply run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the instagram-comment-faq-reply run is handled."}' } },
+  ],
   'whatsapp-inbound-faq-reply': [
-    { ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } },
-    { ai: { ai: '{"reply": "", "confident": false}' } },
-    { input: { object: 'whatsapp_business_account', entry: [{ id: '100', changes: [{ field: 'messages', value: { statuses: [{ id: 'wamid.X', status: 'delivered' }] } }] }] } },
+    { ai: { triage: '{"band": "confident", "reply_text": "Yes — Sunday delivery runs 10am to 4pm in Lagos."}', verify: '{"verified": "yes", "checks": "1. The Sunday answer comes from a FAQ row. 2. The reply is short and friendly. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "unsure", "reply_text": ""}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"no_response","message":"The whatsapp-inbound-faq-reply run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the whatsapp-inbound-faq-reply run is handled."}' } },
   ],
   'messenger-inbound-faq-reply': [
-    { ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } },
-    { ai: { ai: '{"reply": "", "confident": false}' } },
-    { input: { object: 'page', entry: [{ id: '100', messaging: [{ sender: { id: '5550001234' }, recipient: { id: '100' }, message: { mid: 'm_img', attachments: [{ type: 'image', payload: { url: 'https://cdn.example.com/a.jpg' } }] } }] }] } },
-    { input: { object: 'page', entry: [{ id: '100', messaging: [{ sender: { id: '5550001234' }, recipient: { id: '100' }, message: { mid: 'm_e', is_echo: true, text: 'Sure, we deliver on Sundays.' } }] }] } },
+    { ai: { triage: '{"band": "confident", "reply_text": "Yes — Sunday delivery runs 10am to 4pm in Lagos."}', verify: '{"verified": "yes", "checks": "1. The Sunday answer comes from a FAQ row. 2. The reply is short and friendly. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "unsure", "reply_text": ""}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"no_response","message":"The messenger-inbound-faq-reply run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the messenger-inbound-faq-reply run is handled."}' } },
   ],
-  'instagram-comment-lead-capture': [{ ai: { ai: '{"lead": true, "interest": "Blue item price and ordering"}' } }, { ai: { ai: '{"lead": false, "interest": ""}' } }],
+  'instagram-comment-lead-capture': [
+    { ai: { triage: '{"band": "lead", "interest": "Wants the blue one and to order today"}', verify: '{"verified": "yes", "checks": "1. The comment asks price and availability. 2. The interest phrase is under 80 characters. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "curious", "interest": "Asked about colours available"}' } },
+    { ai: { triage: '{"band": "noise", "interest": ""}', 'followup-ai': '{"status":"no_response","message":"The instagram-comment-lead-capture run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noise", "interest": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the instagram-comment-lead-capture run is handled."}' } },
+  ],
   'social-content-calendar': [{ ai: { ai: 'Our new range is here. Come and see it.' } }],
-  'facebook-page-content-calendar': [{ ai: { ai: 'Our new collection has arrived. Explore it today.' } }],
+  'facebook-page-content-calendar': [
+    { ai: { triage: '{"band": "ready", "post_text": "Behind the scenes of our workshop this week — the benches are busy and the offcuts pile is winning."}', verify: '{"verified": "yes", "checks": "1. The tone matches the brand examples. 2. No invented claims or prices. 3. Under 2,000 characters."}' } },
+    { ai: { triage: '{"band": "edit", "post_text": "Workshop update: benches busy, offcuts winning. Needs a sharper close."}' } },
+    { ai: { triage: '{"band": "skip", "post_text": ""}', 'followup-ai': '{"status":"no_response","message":"The facebook-page-content-calendar run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "skip", "post_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the facebook-page-content-calendar run is handled."}' } },
+  ],
   'facebook-comment-auto-reply-from-knowledge': [
     { finds: { seen: { found: false } }, rags: { knowledge: { found: true } }, ai: { ai: '{"post": true, "reply": "Thank you, Ana. We are glad it encouraged you."}' } },
     { finds: { seen: { found: false } }, ai: { ai: '{"post": false, "reply": ""}' } },
     { finds: { seen: { found: true } } },
   ],
-  'facebook-page-comment-faq-reply': [{ ai: { ai: '{"reply": "Yes, we deliver on Sundays.", "confident": true}' } }, { ai: { ai: '{"reply": "", "confident": false}' } }],
-  'outgoing-invoice-approval': [{ ai: { ai: 'Acme Ltd is billed 1200 USD for the November support retainer. Nothing looks unusual.' } }],
-  'ai-classify-and-route': [{ ai: { ai: 'urgent' } }, { ai: { ai: 'Normal.' } }, { ai: { ai: 'low' } }],
-  'ai-triage-support': [{ ai: { ai: 'URGENT' } }, { ai: { ai: 'normal' } }, { ai: { ai: 'low priority' } }],
-  'ai-content-moderation': [{ ai: { ai: 'unsafe' } }, { ai: { ai: 'safe' } }],
-  'multi-branch-router': [{ input: { route: 'primary' } }, { input: { route: 'secondary' } }, { input: { route: 'tertiary' } }],
+  'facebook-page-comment-faq-reply': [
+    { ai: { triage: '{"band": "confident", "reply_text": "Yes — we deliver on Sundays in Lagos between 10am and 4pm."}', verify: '{"verified": "yes", "checks": "1. The Sunday delivery answer comes from a FAQ row. 2. The tone matches the brand examples. 3. Under 500 characters."}' } },
+    { ai: { triage: '{"band": "unsure", "reply_text": ""}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"no_response","message":"The facebook-page-comment-faq-reply run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noise", "reply_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the facebook-page-comment-faq-reply run is handled."}' } },
+  ],
+  'outgoing-invoice-approval': [
+    { ai: { triage: '{"band": "approve", "check_text": "Acme Ltd is billed USD 1,200 for the November support retainer. The amount matches the retainer rate in the playbook."}', verify: '{"verified": "yes", "checks": "1. The amount matches the brief. 2. The description matches the contract wording. 3. Nothing was added to the amount."}' } },
+    { ai: { triage: '{"band": "review", "check_text": "Acme Ltd is billed USD 1,200 for a description that differs slightly from the contract wording, so a second look is wise."}' } },
+    { ai: { triage: '{"band": "hold", "check_text": "The item id is missing, so the invoice cannot be created yet."}', 'followup-ai': '{"status":"no_response","message":"The outgoing-invoice-approval run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "hold", "check_text": "The item id is missing, so the invoice cannot be created yet."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the outgoing-invoice-approval run is handled."}' } },
+  ],
+  'ai-classify-and-route': [
+    { ai: { triage: '{"band": "urgent", "reason": "The message says production is down and customers cannot log in right now."}', verify: '{"verified": "yes", "checks": "1. The quoted words appear in the brief. 2. The outage is happening now. 3. The playbook covers outages under urgent. Nothing invented."}' } },
+    { ai: { triage: '{"band": "normal", "reason": "The message reports a fault with a workaround already applied."}' } },
+    { ai: { triage: '{"band": "low", "reason": "The message is a general question with no impact."}', 'followup-ai': '{"status":"no_response","message":"The ai-classify-and-route run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "low", "reason": "The message is a general question with no impact."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the ai-classify-and-route run is handled."}' } },
+  ],
+  'ai-triage-support': [
+    { ai: { triage: '{"band": "urgent", "reason": "The customer has been locked out of their account since this morning."}', verify: '{"verified": "yes", "checks": "1. The lockout quote appears in the ticket. 2. The playbook lists lockouts as urgent. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "normal", "reason": "A fault with a workaround, queued for the next shift."}' } },
+    { ai: { triage: '{"band": "low", "reason": "A question about a feature with with no impact on their work."}', 'followup-ai': '{"status":"no_response","message":"The ai-triage-support run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "low", "reason": "A question about a feature with with no impact on their work."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the ai-triage-support run is handled."}' } },
+  ],
+  'ai-content-moderation': [
+    { ai: { triage: '{"band": "clean", "rule_text": "The post is a plain blog link with no policy breach."}', verify: '{"verified": "yes", "checks": "1. No policy rule is breached. 2. The content is quoted as submitted. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "review", "rule_text": "The wording sits near the self-promotion line, so a mod should look."}' } },
+    { ai: { triage: '{"band": "remove", "rule_text": "The post breaks the spam rule outright."}', 'followup-ai': '{"status":"no_response","message":"The ai-content-moderation run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "remove", "rule_text": "The post breaks the spam rule outright."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the ai-content-moderation run is handled."}' } },
+  ],
+  'multi-branch-router': [
+    { input: {"route":"primary","ops_email":"ops@acme.example","ops_phone":"+15550017777"}, ai: { verify: '{"verified": "yes", "checks": "1. The requested route is primary. 2. The plan matches the playbook. 3. Nothing invented."}' } },
+    { input: {"route":"secondary","ops_email":"ops@acme.example","ops_phone":"+15550017777"} },
+    { input: {"route":"tertiary","ops_email":"ops@acme.example","ops_phone":"+15550017777"}, ai: { 'followup-ai': '{"status":"no_response","message":"The multi-branch-router run is still unacknowledged — nudge the owner."}' } },
+    { input: {"route":"tertiary","ops_email":"ops@acme.example","ops_phone":"+15550017777"}, ai: { 'followup-ai': '{"status":"resolved","message":"The owner confirmed the multi-branch-router run is handled."}' } },
+  ],
   'onboarding-checklist-generator': [
     { ai: { ai: '{"severity": "high", "checklist": "- Equipment: laptop, monitor\\n- Accounts: GitHub, Postgres\\n- Intro meetings: team lead, buddy\\n- Training: security basics\\n- 30/60/90: own a service by day 60"}', verify: '{"verified": "yes", "checks": "1. Laptop and GitHub are standard tasks. 2. Owning a service follows from the senior role. 3. No invented tools."}' } },
     { ai: { ai: '{"severity": "medium", "checklist": "- Equipment: laptop\\n- Accounts: email, Slack\\n- Intro meetings: team intro\\n- Training: onboarding course\\n- 30/60/90: first project"}' } },
@@ -183,18 +234,78 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { ai: '{"sentiment": "positive", "category": "billing", "is_vip": false}', 'followup-ai': '{"status": "no_response", "message": "The queued draft is untouched — nudge the support lead."}' } },
     { ai: { ai: '{"sentiment": "neutral", "category": "bug", "is_vip": false}', 'followup-ai': '{"status": "resolved", "message": "An agent sent the reply — no nudge needed."}' } },
   ],
-  'conditional-delay-then-notify': [{ input: { notify: true, message: 'Deployment finished' } }, { input: { notify: false, message: 'x' } }],
-  'instant-lead-responder-whatsapp': [{ ai: { ai: '{"intent": "high", "name": "Ana", "budget": "5000", "service": "Team plan", "reply": "Thanks for your interest in the team plan!"}' } }, { ai: { ai: '{"intent": "general", "name": "Bob", "budget": "", "service": "general", "reply": "Thanks for reaching out!"}' } }],
-  'youtube-repurpose-multi-channel': [{ ai: { ai: '{"linkedin": "Just published a new video on automating sales follow-ups. Three key takeaways: 1. Speed matters 2. Personalize at scale 3. Always follow up. What is your biggest follow-up challenge?", "x_thread": "Thread: How to automate sales follow-up\\n\\n1/ Speed: respond within 5 minutes\\n\\n2/ Personalize: use the lead name\\n\\n3/ Follow up: always send a second message", "blog_outline": "Title: The Sales Follow-Up Playbook\\n\\n## Why speed matters\\n## How to personalize at scale\\n## The follow-up sequence\\n## Tools that help\\n## Measuring success"}' } }],
-  'abandoned-cart-whatsapp-recovery': [{ ai: { ai: '{"send": true, "message": "Hi Ana, your trail shoes are waiting! Use code SAVE10 for 10% off."}' } }, { ai: { ai: '{"send": false, "message": ""}' } }],
-  'receipt-ocr-to-sheets': [{ ai: { ai: '{"vendor_name": "Acme Store", "date": "2026-11-19", "total_amount": "42.50", "tax_amount": "3.50", "expense_category": "office"}' } }],
-  'voice-note-to-todo-list': [{ ai: { ai: '{"tasks": [{"task": "Call the client back", "deadline": "today", "category": "work"}, {"task": "Buy groceries", "deadline": "today", "category": "personal"}], "summary": "You have 2 tasks: call the client and buy groceries."}' } }],
-  'flight-hotel-to-calendar': [{ ai: { ai: '{"type": "flight", "title": "Flight LH 401 JFK to LHR", "start_datetime": "2026-12-01T18:00:00Z", "end_datetime": "2026-12-02T06:00:00Z", "location": "JFK Airport", "confirmation": "ABC123", "summary": "Flight from New York to London on Lufthansa LH 401."}' } }],
-  'morning-inbox-summary': [{ ai: { ai: '{"summary": "1. Q4 targets need updating by Friday. 2. Client wants to move call to 3pm. 3. HR needs policy review.", "draft_reply": "Hi Boss, I will have the Q4 targets updated by Thursday end of day. Let me know if you want to review before I send them out.", "important_subject": "Q4 targets need updating by Friday"}' } }],
-  'daily-news-briefing-whatsapp': [{ ai: { ai: '{"briefing": "1. OpenAI released a new model today. 2. Bitcoin crossed 100k. 3. Lakers won their game. 4. Rain expected tomorrow. 5. Markets are up 2%."}' } }],
-  'bank-alert-to-expense-sheet': [{ ai: { ai: '{"amount": "1200", "currency": "NGN", "merchant": "UBER", "date": "2026-11-19", "category": "transport"}' } }],
-  'weather-traffic-alert': [{ ai: { ai: '{"advice": "Heavy rain and 45-minute delay on I-95. Consider leaving 30 minutes earlier or taking the train."}' } }],
-  'utility-bill-alert': [{ ai: { ai: '{"alert_type": "electricity", "amount": "15000 NGN", "due_date": "2026-12-05", "urgency": "high", "summary": "Electricity bill due Dec 5. Pay to avoid disconnection."}' } }],
+  'conditional-delay-then-notify': [
+    { ai: { triage: '{"band": "notify", "timing_text": "The deployment just finished, so the message should go out now."}', verify: '{"verified": "yes", "checks": "1. The message is time-sensitive per the playbook. 2. The 60-second wait applies. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "snooze", "timing_text": "The playbook quiet window runs for another 5 minutes, so wait first."}' } },
+    { ai: { triage: '{"band": "skip", "timing_text": "A past send already covered this message, so skip it."}', 'followup-ai': '{"status":"no_response","message":"The conditional-delay-then-notify run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "skip", "timing_text": "A past send already covered this message, so skip it."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the conditional-delay-then-notify run is handled."}' } },
+  ],
+  'instant-lead-responder-whatsapp': [
+    { ai: { triage: '{"intent": "high", "reply_text": "Hi Ana — 50 licenses of the team plan is one we quote daily. Does the 30-day timeline include onboarding?"}', verify: '{"verified": "yes", "checks": "1. The budget and timeline appear in the lead. 2. The reply quotes the service asked for. 3. Nothing was invented about pricing."}' } },
+    { ai: { triage: '{"intent": "general", "reply_text": "Thanks for reaching out — our team will share the right details shortly."}' } },
+    { ai: { triage: '{"intent": "unqualified", "reply_text": ""}', 'followup-ai': '{"status":"no_response","message":"The instant-lead-responder-whatsapp run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"intent": "unqualified", "reply_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the instant-lead-responder-whatsapp run is handled."}' } },
+  ],
+  'youtube-repurpose-multi-channel': [
+    { ai: { triage: '{"band": "full", "linkedin": "Hook + three takeaways from the video, ending with a CTA.", "x_thread": "5 tweets walking through the follow-up system.", "blog_outline": "Title plus 5 H2 headings summarised."}', verify: '{"verified": "yes", "checks": "1. The tone matches the brand examples. 2. The LinkedIn post has a hook, three takeaways and a CTA. 3. No cliches from the banned list."}' } },
+    { ai: { triage: '{"band": "partial", "linkedin": "Hook + takeaways drafted.", "x_thread": "Thread drafted.", "blog_outline": ""}' } },
+    { ai: { triage: '{"band": "hold", "linkedin": "", "x_thread": "", "blog_outline": ""}', 'followup-ai': '{"status":"no_response","message":"The youtube-repurpose-multi-channel run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "hold", "linkedin": "", "x_thread": "", "blog_outline": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the youtube-repurpose-multi-channel run is handled."}' } },
+  ],
+  'abandoned-cart-whatsapp-recovery': [
+    { ai: { triage: '{"band": "send", "message_text": "Hi Ana, your trail shoes are still in your cart — use code SAVE10 at checkout this week."}', verify: '{"verified": "yes", "checks": "1. The customer is not on the do-not-contact list. 2. The code SAVE10 comes from the offer sheet. 3. The item names match the cart."}' } },
+    { ai: { triage: '{"band": "offer", "message_text": "Hi Ana, your trail shoes are still waiting in your cart whenever you are ready."}' } },
+    { ai: { triage: '{"band": "suppressed", "message_text": ""}', 'followup-ai': '{"status":"no_response","message":"The abandoned-cart-whatsapp-recovery run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "suppressed", "message_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the abandoned-cart-whatsapp-recovery run is handled."}' } },
+  ],
+  'receipt-ocr-to-sheets': [
+    { ai: { triage: '{"band": "clean", "vendor_name": "Acme Store", "date": "2026-11-18", "total_amount": "42.50", "tax_amount": "3.25", "expense_category": "office"}', verify: '{"verified": "yes", "checks": "1. The vendor, date and total are quoted from the receipt. 2. The category follows the policy list. 3. The total is inside the policy limit."}' } },
+    { ai: { triage: '{"band": "review", "vendor_name": "Acme Store", "date": "2026-11-18", "total_amount": "820.00", "tax_amount": "62.00", "expense_category": "software"}' } },
+    { ai: { triage: '{"band": "invalid", "vendor_name": "", "date": "", "total_amount": "", "tax_amount": "", "expense_category": "invalid"}', 'followup-ai': '{"status":"no_response","message":"The receipt-ocr-to-sheets run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "invalid", "vendor_name": "", "date": "", "total_amount": "", "tax_amount": "", "expense_category": "invalid"}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the receipt-ocr-to-sheets run is handled."}' } },
+  ],
+  'voice-note-to-todo-list': [
+    { ai: { triage: '{"band": "clear", "list_text": "Work: call the accountant about VAT. Personal: book the dentist Tuesday. Work: send Ana the contract. Admin: buy printer paper.", "top_task": "Call the accountant about the VAT filing"}', verify: '{"verified": "yes", "checks": "1. Every task traces to a sentence in the transcript. 2. The categories follow the playbook. 3. The top task is named."}' } },
+    { ai: { triage: '{"band": "partial", "list_text": "Work: send Ana the contract. The rest of the note is ambiguous.", "top_task": "Send Ana the contract draft"}' } },
+    { ai: { triage: '{"band": "stuck", "list_text": "", "top_task": ""}', 'followup-ai': '{"status":"no_response","message":"The voice-note-to-todo-list run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "stuck", "list_text": "", "top_task": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the voice-note-to-todo-list run is handled."}' } },
+  ],
+  'flight-hotel-to-calendar': [
+    { ai: { triage: '{"band": "full", "itinerary_text": "Flight AA100 departs 2026-12-05 08:10, lands 11:30. Hotel Parc Central check-in 14:00, check-out 2026-12-08 11:00."}', verify: '{"verified": "yes", "checks": "1. Every line traces to the confirmation text. 2. The times match. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "partial", "itinerary_text": "Flight AA100 extracted; the hotel dates are missing from the confirmation."}' } },
+    { ai: { triage: '{"band": "unclear", "itinerary_text": ""}', 'followup-ai': '{"status":"no_response","message":"The flight-hotel-to-calendar run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "unclear", "itinerary_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the flight-hotel-to-calendar run is handled."}' } },
+  ],
+  'morning-inbox-summary': [
+    { ai: { triage: '{"band": "act", "summary_text": "Ana asks to move the review to Thursday — draft: works for me. Vendor sends an overdue notice — draft: payment is scheduled. HR: new starter Monday."}', verify: '{"verified": "yes", "checks": "1. Every bullet traces to an email. 2. The drafts follow the style guide. 3. The band matches the content."}' } },
+    { ai: { triage: '{"band": "skim", "summary_text": "Vendor overdue notice (already scheduled). HR: new starter Monday. Nothing needs a reply now."}' } },
+    { ai: { triage: '{"band": "park", "summary_text": "All items already handled — nothing to do this morning."}', 'followup-ai': '{"status":"no_response","message":"The morning-inbox-summary run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "park", "summary_text": "All items already handled — nothing to do this morning."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the morning-inbox-summary run is handled."}' } },
+  ],
+  'daily-news-briefing-whatsapp': [
+    { ai: { triage: '{"band": "rich", "briefing_text": "Automation: the runtime shipped loop caps. Small business: grant window opens Monday. Football: cup draw tonight."}', verify: '{"verified": "yes", "checks": "1. Every line maps to a topic. 2. Nothing was invented beyond the sources. 3. The style guide is followed."}' } },
+    { ai: { triage: '{"band": "standard", "briefing_text": "Automation: loop caps shipped. Football: cup draw tonight."}' } },
+    { ai: { triage: '{"band": "quiet", "briefing_text": "Nothing new across your topics today."}', 'followup-ai': '{"status":"no_response","message":"The daily-news-briefing-whatsapp run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "quiet", "briefing_text": "Nothing new across your topics today."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the daily-news-briefing-whatsapp run is handled."}' } },
+  ],
+  'bank-alert-to-expense-sheet': [
+    { ai: { triage: '{"band": "logged", "summary": "GTBank debit of NGN 12,500 at a POS checkout — office supplies category."}', verify: '{"verified": "yes", "checks": "1. The amount and bank come from the alert. 2. The category follows the policy list. 3. It is not a duplicate of a past entry."}' } },
+    { ai: { triage: '{"band": "review", "summary": "GTBank debit of NGN 12,500 with a description the policy does not cover."}' } },
+    { ai: { triage: '{"band": "duplicate", "summary": "The same NGN 12,500 debit is already in the past entries."}', 'followup-ai': '{"status":"no_response","message":"The bank-alert-to-expense-sheet run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "duplicate", "summary": "The same NGN 12,500 debit is already in the past entries."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the bank-alert-to-expense-sheet run is handled."}' } },
+  ],
+  'weather-traffic-alert': [
+    { ai: { triage: '{"band": "severe", "conditions_text": "Heavy rain and flooding on the expressway right through your 07:30 window."}', verify: '{"verified": "yes", "checks": "1. The flooding quote matches the lookup. 2. The leave window is respected. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "watch", "conditions_text": "Light rain with slower traffic than usual around your leave time."}' } },
+    { ai: { triage: '{"band": "clear", "conditions_text": "Dry roads and normal traffic for your window."}', 'followup-ai': '{"status":"no_response","message":"The weather-traffic-alert run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "clear", "conditions_text": "Dry roads and normal traffic for your window."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the weather-traffic-alert run is handled."}' } },
+  ],
+  'utility-bill-alert': [
+    { ai: { triage: '{"band": "low", "arithmetic_text": "The balance of 180 kWh sits below the 200 kWh threshold, so top up now."}', verify: '{"verified": "yes", "checks": "1. The balance and threshold come from the webhook. 2. The arithmetic is correct. 3. The playbook bands it low."}' } },
+    { ai: { triage: '{"band": "watch", "arithmetic_text": "The balance is within 20 percent above the threshold — worth watching."}' } },
+    { ai: { triage: '{"band": "fine", "arithmetic_text": "The balance is comfortably above the threshold."}', 'followup-ai': '{"status":"no_response","message":"The utility-bill-alert run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "fine", "arithmetic_text": "The balance is comfortably above the threshold."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the utility-bill-alert run is handled."}' } },
+  ],
   'ai-lead-enrichment-scorer': [
     { ai: { triage: '{"priority": "high", "reasons": "VP of Engineering at a 400-person SaaS company with an active infrastructure project", "recommended_play": "same-day call with the platform team angle", "company_size": "201-1000", "industry": "SaaS", "buying_signal_score": 82}', verify: '{"verified": "yes", "checks": "1. Company size is estimated from the title and industry, not invented headcount. 2. The score follows the ICP rules sheet. 3. No revenue number was given — the note says so."}', 'followup-ai': '{"status": "no_response", "message": "The enriched lead is still untouched — nudge sales ops to run the play."}' } },
     { ai: { triage: '{"priority": "medium", "reasons": "mid-market agency exploring options, unclear timeline", "recommended_play": "nurture with the agency case study", "company_size": "51-200", "industry": "Agency", "buying_signal_score": 55}' } },
@@ -457,10 +568,6 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "small off-peak booking", "confirmation": "Hi John! Your table T12 for 2 is confirmed on Nov 20 at 3PM. Pre-order your food here: https://menu.yoursite.com/preorder. See you then!"}', 'followup-ai': '{"status": "no_response", "message": "The diner has not confirmed the booking — nudge reservations to call ahead."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "small off-peak booking", "confirmation": "Hi John! Your table T12 for 2 is confirmed on Nov 20 at 3PM. Pre-order your food here: https://menu.yoursite.com/preorder. See you then!"}', 'followup-ai': '{"status": "resolved", "message": "The diner confirmed and pre-ordered desserts — no nudge needed."}' } },
   ],
-  // high-value-cart-rescue: scenario 1 runs the gate TRUE with the sample
-  // input (AI defaults to the medium lane); scenario 2 drops the cart below
-  // the offer floor so the skip-note branch runs; scenarios 3-6 cover the
-  // high lane (with verify) and the low lane plus both follow-up branches.
   'high-value-cart-rescue': [
     {},
     { input: { email: 'ben@example.com', phone: '+2348012345679', first_name: 'Ben', cart_id: '22BB77', cart_value: 12000, currency: 'NGN', checkout_url: 'https://store.example.com/cart/22bb77', order_status_url: 'https://store.example.com/orders/22bb77/status.json', item_summary: '1 × Socks', image_url: 'https://cdn.example.com/socks.jpg', ops_email: 'store-ops@acme.example', ops_phone: '+234802000065' } },
@@ -469,18 +576,12 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "just over the floor, light touch", "message": "Hi Ana! Your cart is still saved — here is 10% off, single-use, valid 24 hours: SAVE10-8F3A91. Finish in one click."}', 'followup-ai': '{"status": "no_response", "message": "The rescue message got no reply — nudge store ops to check the campaign."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "just over the floor, light touch", "message": "Hi Ana! Your cart is still saved — here is 10% off, single-use, valid 24 hours: SAVE10-8F3A91. Finish in one click."}', 'followup-ai': '{"status": "resolved", "message": "The customer paid with the code — no nudge needed."}' } },
   ],
-  // delivery-rating-router: scenario 1 is the 1-2 star recovery lane (with
-  // verify), scenario 2 the 3-star mixed lane, scenarios 3-4 the 4-5 star
-  // happy lane plus both follow-up branches (public review or not).
   'delivery-rating-router': [
     { ai: { triage: '{"severity": "high", "reasons": "2 stars, late delivery", "message": "Hi Ben, we are sorry order #2042 arrived late — our support team will reach out to make it right."}', verify: '{"verified": "yes", "checks": "1. The rating comes from the webhook. 2. No public review link is offered on a 2-star. 3. The apology names the order."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "3 stars, mixed experience", "message": "Hi Ben, thanks for the honest 3-star feedback — we will follow up on what could be better."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "5 stars, happy customer", "message": "Thank you, Ben! Would you share that with other shoppers? It takes one minute: https://g.page/r/your-store/review"}', 'followup-ai': '{"status": "no_response", "message": "No public review yet from the happy customer — nudge the CS lead to check the campaign."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "5 stars, happy customer", "message": "Thank you, Ben! Would you share that with other shoppers? It takes one minute: https://g.page/r/your-store/review"}', 'followup-ai': '{"status": "resolved", "message": "The public review landed yesterday — no nudge needed."}' } },
   ],
-  // transfer-whitelist-gate: scenario 3/4 declare preapproved so the
-  // auto-clear ledger branch is exercised (the sheet stub never matches);
-  // scenario 5 leaves it unset so the low-lane director hold runs.
   'transfer-whitelist-gate': [
     { ai: { ai: '{"severity": "high", "reasons": "large amount to an unrecognized offshore account", "recommended_action": "hold and verify with the vendor before release"}', verify: '{"verified": "yes", "checks": "1. The account is not on the whitelist rows. 2. The amount exceeds the payout rules threshold. 3. The ledger history shows no prior payout to this account."}' } },
     { input: { payout_id: 'PO-2026-121', amount: '4500', currency: 'USD', vendor: 'Beta Supplies Ltd', to_account: '2222333344', to_bank: 'Access Bank', declared_by: 'ops-api', finance_slack: '#finance-ops' }, ai: { ai: '{"severity": "medium", "reasons": "plausible payout to a new account, worth a second look", "recommended_action": "director review before release"}' } },
@@ -488,44 +589,30 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { input: { payout_id: 'PO-2026-119', amount: '8000', currency: 'USD', vendor: 'Trusted Supplier Ltd', to_account: '9876543210', to_bank: 'Access Bank', declared_by: 'ops-api', finance_slack: '#finance-ops', preapproved: 'true' }, ai: { ai: '{"severity": "low", "reasons": "routine payout to a pre-approved recipient", "recommended_action": "auto-clear on the whitelist"}', 'followup-ai': '{"status": "resolved", "message": "Finance confirmed the payout shipped — no nudge needed."}' } },
     { input: { payout_id: 'PO-2026-120', amount: '1500', currency: 'USD', vendor: 'New Vendor Ltd', to_account: '5555666677', to_bank: 'Zenith Bank', declared_by: 'ops-api', finance_slack: '#finance-ops' }, ai: { ai: '{"severity": "low", "reasons": "small payout but the recipient is not on the whitelist", "recommended_action": "whitelist gate decides"}' } },
   ],
-  // property-availability-router: scenario 1 is the sold/rented lane (with
-  // verify), scenario 2 the above-budget lane, scenarios 3-4 the available
-  // lane plus both follow-up branches (viewing booked or not).
   'property-availability-router': [
     { ai: { triage: '{"severity": "high", "reasons": "LKK-102 was just rented", "message": "Hi John! LKK-102 was just rented. Two very similar places are still open: LKK-118 at 2,450,000 NGN per year and LKK-121 at 2,600,000 NGN per year, both in Lekki Phase 1. Want inspection slots for either?"}', verify: '{"verified": "yes", "checks": "1. Both alternatives exist in the listings rows. 2. Prices quoted match the rows. 3. No invented listing."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "available but above the stated budget", "message": "Hi John! LKK-102 is available at 2,900,000 NGN per year — above your stated 2,500,000 budget. Want me to hold a viewing anyway?"}' } },
     { ai: { triage: '{"severity": "low", "reasons": "available with brochure and slots", "message": "Hi John! LKK-102 in Lekki Phase 1 is still available at 2,500,000 NGN per year. Brochure: https://cdn.example.com/brochures/LKK-102.pdf. Inspection slots: Tue 10am, Wed 2pm, Sat 11am — reply with your pick."}', 'followup-ai': '{"status": "no_response", "message": "No viewing booked from the brochure send — nudge the agent to follow up."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "available with brochure and slots", "message": "Hi John! LKK-102 in Lekki Phase 1 is still available at 2,500,000 NGN per year. Brochure: https://cdn.example.com/brochures/LKK-102.pdf. Inspection slots: Tue 10am, Wed 2pm, Sat 11am — reply with your pick."}', 'followup-ai': '{"status": "resolved", "message": "John booked the Wednesday slot — no nudge needed."}' } },
   ],
-  // court-milestone-calendar: the three urgency lanes converge on one
-  // calendar chain, so the scenarios cover high (with verify), medium and
-  // low, plus both follow-up branches on the shared chain.
   'court-milestone-calendar': [
     { ai: { ai: '{"urgency": "high", "milestone_14": "2026-12-01", "goal_14": "Draft and circulate the respondent brief", "milestone_7": "2026-12-08", "goal_7": "File the brief at the registry and serve all parties", "milestone_2": "2026-12-13", "goal_2": "Final check: witnesses confirmed, copies printed", "email_body": "Dear Jane, the hearing in Acme Corp v. Beta Inc is on 2026-12-15 at 09:00. Milestones: Dec 1 draft; Dec 8 file and serve; Dec 13 final check."}', verify: '{"verified": "yes", "checks": "1. Milestones are hearing date minus 14/7/2. 2. Goals tie to the filing type. 3. No case facts were invented."}' } },
     { ai: { ai: '{"urgency": "medium", "milestone_14": "2026-11-24", "goal_14": "Draft the reply brief", "milestone_7": "2026-12-01", "goal_7": "Serve the parties", "milestone_2": "2026-12-06", "goal_2": "Registry slot confirmed", "email_body": "Dear Jane, milestones for the reply brief: Nov 24 draft, Dec 1 serve, Dec 6 registry check."}' } },
     { ai: { ai: '{"urgency": "low", "milestone_14": "2027-01-04", "goal_14": "Diary the notice of appearance", "milestone_7": "2027-01-11", "goal_7": "Confirm counsel availability", "milestone_2": "2027-01-16", "goal_2": "Copies printed", "email_body": "Dear Jane, the appearance is months out — milestones diarised."}', 'followup-ai': '{"status": "resolved", "message": "Counsel confirmed the diary entries — no nudge needed."}' } },
     { ai: { ai: '{"urgency": "low", "milestone_14": "2027-01-04", "goal_14": "Diary the notice of appearance", "milestone_7": "2027-01-11", "goal_7": "Confirm counsel availability", "milestone_2": "2027-01-16", "goal_2": "Copies printed", "email_body": "Dear Jane, the appearance is months out — milestones diarised."}', 'followup-ai': '{"status": "no_response", "message": "The diary entries are unconfirmed — nudge the managing clerk."}' } },
   ],
-  // trial-activation-router: scenario 1 is the dark paid plan (founder email,
-  // with verify), scenario 2 the unactivated free signup, scenarios 3-4 the
-  // activated lane plus both follow-up branches.
   'trial-activation-router': [
     { ai: { triage: '{"severity": "high", "reasons": "paid plan still dark 24h after signup", "message": "Hi Ben, I noticed Beta Ltd signed up yesterday but has not built a workflow yet. Two ways I can fix that in under 10 minutes: a 10-minute call (https://cal.com/founder/10min) or a 1-click starter (https://app.example.com/templates)."}', verify: '{"verified": "yes", "checks": "1. The booking and starter links are quoted verbatim. 2. No feature was invented. 3. The tone matches the founder playbook."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "free signup not activated", "message": "Hi Ben, your trial is live — the 1-click starter gets you to a first run in minutes: https://app.example.com/templates"}' } },
     { ai: { triage: '{"severity": "low", "reasons": "activated, ready for pro tips", "message": "Your first workflow ran — nice. Next move: {{ tip }}"}', 'followup-ai': '{"status": "no_response", "message": "The pro-tip email got no click-through — nudge growth to check the campaign."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "activated, ready for pro tips", "message": "Your first workflow ran — nice. Next move: {{ tip }}"}', 'followup-ai': '{"status": "resolved", "message": "The user shipped a second workflow — no nudge needed."}' } },
   ],
-  // faq-confidence-router: scenario 1 is the low-confidence handoff (with
-  // verify), scenario 2 the partial-confidence lane, scenarios 3-4 the
-  // high-confidence auto-answer lane plus both follow-up branches.
   'faq-confidence-router': [
     { ai: { triage: '{"severity": "high", "reasons": "confidence 40 — category-dependent return policy", "answer": "Returns depend on the product category; a specialist should confirm this one for you."}', verify: '{"verified": "yes", "checks": "1. The draft does not invent a policy. 2. The KB context was searched. 3. The handoff names the question."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "confidence 70 — partial coverage", "answer": "Opened items are only returnable if faulty; a specialist can confirm the 30-day window for this item."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "confidence 92", "answer": "Yes — items can be returned within 30 days of delivery; opened items are only returnable if they are faulty."}', 'followup-ai': '{"status": "no_response", "message": "The customer replied with a follow-up question — nudge support to pick up the thread."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "confidence 92", "answer": "Yes — items can be returned within 30 days of delivery; opened items are only returnable if they are faulty."}', 'followup-ai': '{"status": "resolved", "message": "The customer confirmed the return — no nudge needed."}' } },
   ],
-  // odometer-maintenance-alert has no AI steps; scenario 2 reads under the
-  // service interval so the quiet no-write branch is exercised.
   'odometer-maintenance-alert': [
     { ai: { triage: '{"urgency": "high", "reasons": "5200 km since the last service — past the interval", "recommended_service": "book the workshop this week and inspect brakes and tyres"}', verify: '{"verified": "yes", "checks": "1. 45200 minus 40000 is 5200 km, past the 5000 interval. 2. History shows the vehicle missed one interval last year. 3. Policy books within 7 days when overdue."}', 'followup-ai': '{"status": "no_response", "message": "No booking confirmed for LAG-472-KJA after two days — nudge the fleet coordinator."}' } },
     { ai: { triage: '{"urgency": "medium", "reasons": "4600 km since service — within 500 km of the interval", "recommended_service": "send the standard due-soon WhatsApp with the booking link"}' } },
@@ -562,9 +649,6 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "an entry product the map says not to pitch — internal note only", "offer_message": "Entry product — no offer per the cross-sell map."}', 'followup-ai': '{"status": "no_response", "message": "The skip note for the entry product is unacknowledged — check the cross-sell map entry."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "an entry product the map says not to pitch — internal note only", "offer_message": "Entry product — no offer per the cross-sell map."}', 'followup-ai': '{"status": "resolved", "message": "The growth team confirmed the skip — no nudge needed."}' } },
   ],
-  // outofstock-storefront-hider: scenario 1 is the high hide+pause lane,
-  // scenario 2 the medium hide lane, scenario 3/4 the backorder-allowed
-  // keep-visible lane (no writes) with both follow-up outcomes.
   'outofstock-storefront-hider': [
     { ai: { triage: '{"severity": "high", "reasons": "AUR-ESP-001 does not allow backorders and demand is high — hide it AND pause its ads so budget is not wasted", "recommended_action": "hide on the storefront and pause the product ads"}', verify: '{"verified": "yes", "checks": "1. The backorder flag is false in the brief. 2. The hide and pause endpoints come from the brief. 3. The storefront returned sample status; no live stock was claimed."}', 'followup-ai': '{"status": "no_response", "message": "AUR-ESP-001 is still hidden — nudge the store team about the relist."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "no backorders but low demand — hide the product and leave ads for the store team", "recommended_action": "hide on the storefront only"}' } },
@@ -583,9 +667,6 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "a quiet day inside the bands — the short card the policy prescribes", "rate_card": "NGN: mid 1481.00 — buy 1458.79 / sell 1510.62\\nGBP: mid 0.79 — buy 0.78 / sell 0.81", "pricing_note": "Quiet day — standard spreads apply."}', 'followup-ai': '{"status": "no_response", "message": "The short card is unacknowledged — nudge the pricing lead."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a quiet day inside the bands — the short card the policy prescribes", "rate_card": "NGN: mid 1481.00 — buy 1458.79 / sell 1510.62\\nGBP: mid 0.79 — buy 0.78 / sell 0.81", "pricing_note": "Quiet day — standard spreads apply."}', 'followup-ai': '{"status": "resolved", "message": "The pricing team confirmed the update — no nudge needed."}' } },
   ],
-  // onboarding-milestone-adoption-router: scenario 1 is the stuck-48h rescue
-  // lane, scenario 2 the completed-milestones congrats lane, scenario 3/4 the
-  // progressing-normally quiet lane with both follow-up outcomes.
   'onboarding-milestone-adoption-router': [
     { ai: { triage: '{"severity": "high", "reasons": "Ana is stuck 52 hours on step 1 — the playbook calls for the walkthrough rescue email", "message": "Setup is one short step from done — here is a 60-second walkthrough to finish it: https://app.example.com/walkthrough/step2. Once it clicks, your first workflow runs itself."}', verify: '{"verified": "yes", "checks": "1. The brief shows step 1 with 52 stuck hours. 2. The walkthrough link comes from the brief. 3. The app status returned sample data; no live usage was claimed."}', 'followup-ai': '{"status": "no_response", "message": "Ana has not opened the rescue walkthrough — nudge the success team today."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Ben completed all milestones — the congrats email with the bonus-credits unlock", "message": "Every onboarding milestone done — nice work. Your bonus credits are unlocked and waiting: https://app.example.com/rewards. Go build something great."}' } },
@@ -610,46 +691,30 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"priority": "low", "reasons": "insurance card update only", "recommended_flag": "write with the admin flag"}', 'followup-ai': '{"status": "no_response", "message": "Records has not confirmed the sync for APT-2026-0142 — nudge the clinic before the visit."}' } },
     { ai: { triage: '{"priority": "low", "reasons": "insurance card update only", "recommended_flag": "write with the admin flag"}', 'followup-ai': '{"status": "resolved", "message": "Records confirmed the row synced — no nudge needed."}' } },
   ],
-  // prescription-refill-pharmacy-router: scenario 1 is the urgent valid
-  // refill (pharmacy order on WhatsApp), scenario 2 the standard refill,
-  // scenario 3/4 the zero-refills telehealth renewal lane with both
-  // follow-up outcomes.
   'prescription-refill-pharmacy-router': [
     { ai: { triage: '{"severity": "high", "reasons": "refills are valid and the last dose of RX-2026-0417 is near — verify and send the order to the pharmacy now", "order_text": "Pharmacy order: RX-2026-0417, Salbutamol inhaler 100mcg for Ana Lopez. Mode: Delivery to 12B Admiralty Way, Lekki. Payment link: https://pay.example.com/rx-0417"}', verify: '{"verified": "yes", "checks": "1. The refill count in the brief is above zero. 2. The mode and address come from the brief. 3. The pharmacy partner returned sample status; no live stock was claimed."}', 'followup-ai': '{"status": "no_response", "message": "The order for RX-2026-0417 is unacknowledged by the partner pharmacy — nudge the clinic team."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a valid refill on the standard window — the routine pharmacy order", "order_text": "Pharmacy order: RX-2026-0417, Salbutamol inhaler 100mcg for Ana Lopez. Mode: Delivery to 12B Admiralty Way, Lekki. Payment link: https://pay.example.com/rx-0417"}' } },
     { ai: { triage: '{"severity": "low", "reasons": "zero refills left — the patient needs the telehealth renewal booking before any order", "order_text": "Renewal needed before refill: book a telehealth renewal at https://clinic.example.com/telehealth for RX-2026-0417."}', 'followup-ai': '{"status": "no_response", "message": "The telehealth renewal prompt for RX-2026-0417 is unacknowledged — nudge the clinic team."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "zero refills left — the patient needs the telehealth renewal booking before any order", "order_text": "Renewal needed before refill: book a telehealth renewal at https://clinic.example.com/telehealth for RX-2026-0417."}', 'followup-ai': '{"status": "resolved", "message": "The patient booked the telehealth renewal — no nudge needed."}' } },
   ],
-  // customs-clearance-doc-checklist: scenario 1 is the urgent chase with
-  // docs missing close to ETA, scenario 2 the standard chase, scenario 3/4
-  // the complete-set confirmation lane with both follow-up outcomes.
   'customs-clearance-doc-checklist': [
     { ai: { triage: '{"severity": "high", "reasons": "Packing List and Form M/PAAR are missing and the vessel ETA is 2026-11-30 — verify and escalate the chase", "missing_docs": "Packing List, Form M/PAAR", "checklist_message": "Shipment IMP-2026-118 (Apapa, ETA 2026-11-30): mandatory clearance documents missing:\\n1. Packing List\\n2. Form M/PAAR\\nDemurrage risk starts at vessel arrival — please send these before 2026-11-30."}', verify: '{"verified": "yes", "checks": "1. The missing list names only documents from the mandatory set. 2. The ETA distance and demurrage risk come from the brief. 3. The port returned sample status; no live vessel state was claimed."}', 'followup-ai': '{"status": "no_response", "message": "The checklist for IMP-2026-118 is unacknowledged by the forwarder — nudge the logistics team."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a partial set on the standard window — the routine chase", "missing_docs": "Packing List, Form M/PAAR", "checklist_message": "Shipment IMP-2026-118 (Apapa, ETA 2026-11-30): mandatory clearance documents missing:\\n1. Packing List\\n2. Form M/PAAR\\nPlease send these before vessel arrival."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "the document set is complete — the clearance confirmation", "missing_docs": "", "checklist_message": "Shipment IMP-2026-118 (Apapa): all mandatory clearance documents received. Clearance can proceed before vessel arrival."}', 'followup-ai': '{"status": "no_response", "message": "The clearance confirmation for IMP-2026-118 is unacknowledged — nudge the logistics team."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "the document set is complete — the clearance confirmation", "missing_docs": "", "checklist_message": "Shipment IMP-2026-118 (Apapa): all mandatory clearance documents received. Clearance can proceed before vessel arrival."}', 'followup-ai': '{"status": "resolved", "message": "The forwarder confirmed clearance — no nudge needed."}' } },
   ],
-  // event-registration-confirmation: scenario 1 is the white-glove VIP lane,
-  // scenario 2 the standard confirmation, scenario 3/4 the waitlist/free
-  // light confirmation with both follow-up outcomes.
   'event-registration-confirmation': [
     { ai: { triage: '{"severity": "high", "reasons": "a VIP registration for the summit — white-glove wording, verified first", "subject": "You are in, Ana — Lagos Growth Summit 2026", "email_body": "Hi Ana, your VIP registration for Lagos Growth Summit 2026 is confirmed. The summit runs on 10 December 2026 at Landmark Centre, Victoria Island. A reminder with your badge link will reach you closer to the date. See you there!", "wa_text": "Your VIP spot at Lagos Growth Summit 2026 on 10 December at Landmark Centre is confirmed — reminder coming closer to the date."}', verify: '{"verified": "yes", "checks": "1. The event name, date and venue come from the registration. 2. The ticket type VIP is quoted back. 3. The ticketing status returned sample data; no live inventory was claimed."}', 'followup-ai': '{"status": "no_response", "message": "The VIP confirmation for Ana Lopez is unacknowledged — nudge the events team."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a standard paid registration — the standard confirmation", "subject": "You are in, Ana — Lagos Growth Summit 2026", "email_body": "Hi Ana, your registration for Lagos Growth Summit 2026 is confirmed. The summit runs on 10 December 2026 at Landmark Centre, Victoria Island. See you there!", "wa_text": "Your spot at Lagos Growth Summit 2026 is confirmed — see you on 10 December."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a waitlist registration — the light confirmation the playbook prescribes", "subject": "You are on the list, Ana — Lagos Growth Summit 2026", "email_body": "Hi Ana, you are on the waitlist for Lagos Growth Summit 2026 on 10 December 2026 at Landmark Centre. We will confirm if a spot opens.", "wa_text": "You are on the waitlist for Lagos Growth Summit 2026 — we will confirm if a spot opens."}', 'followup-ai': '{"status": "no_response", "message": "The waitlist confirmation is unacknowledged — nudge the events team."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a waitlist registration — the light confirmation the playbook prescribes", "subject": "You are on the list, Ana — Lagos Growth Summit 2026", "email_body": "Hi Ana, you are on the waitlist for Lagos Growth Summit 2026 on 10 December 2026 at Landmark Centre. We will confirm if a spot opens.", "wa_text": "You are on the waitlist for Lagos Growth Summit 2026 — we will confirm if a spot opens."}', 'followup-ai': '{"status": "resolved", "message": "The attendee acknowledged the waitlist note — no nudge needed."}' } },
   ],
-  // event-checkin-qr-router: scenario 1 is the duplicate-scan alert lane,
-  // scenario 2 the VIP first-scan welcome, scenario 3/4 the standard first
-  // scan with both follow-up outcomes.
   'event-checkin-qr-router': [
     { ai: { triage: '{"severity": "high", "reasons": "ticket VIP-0142 was already checked in — a duplicate scan, badge sharing caught at the door", "door_note": "Ticket VIP-0142 (Ana Lopez) was scanned twice. Per the door policy, hold the badge and confirm identity with the attendee before re-admitting."}', verify: '{"verified": "yes", "checks": "1. The brief shows already_checked_in true for VIP-0142. 2. The door action follows the door policy. 3. The badge system returned sample status; no live scan log was claimed."}', 'followup-ai': '{"status": "no_response", "message": "The duplicate-scan alert for VIP-0142 is unresolved at the door — nudge the door team."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a VIP first scan — the white-glove welcome", "door_note": "Welcome Ana Lopez (VIP-0142, Seat A12 — Hall 2). Your host will meet you at the VIP desk."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a standard first scan — the light welcome", "door_note": "Welcome Ana Lopez (VIP-0142, Seat A12 — Hall 2). Enjoy the summit!"}', 'followup-ai': '{"status": "no_response", "message": "The check-in for VIP-0142 is unacknowledged — nudge the door team."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a standard first scan — the light welcome", "door_note": "Welcome Ana Lopez (VIP-0142, Seat A12 — Hall 2). Enjoy the summit!"}', 'followup-ai': '{"status": "resolved", "message": "The door log settled for VIP-0142 — no nudge needed."}' } },
   ],
-  // post-event-feedback-nps: scenario 1 is the detractor recovery lane,
-  // scenario 2 the passive thank-you, scenario 3/4 the promoter testimonial
-  // lane with both follow-up outcomes.
   'post-event-feedback-nps': [
     { ai: { triage: '{"severity": "high", "reasons": "a detractor — the sound and Wi-Fi failures need recovery, verified first", "nps_bucket": "detractor", "testimonial": "false", "reply_text": "We are sorry, Ana — the sound and Wi-Fi failures were not the experience we promised. Our organiser will call you within 24 hours to hear the full picture."}', verify: '{"verified": "yes", "checks": "1. The complaint (sound and Wi-Fi) is quoted from the feedback text. 2. The recovery promise follows the feedback playbook. 3. The survey returned sample status; no live NPS was claimed."}', 'followup-ai': '{"status": "no_response", "message": "The detractor recovery call for Ana Lopez has not happened — nudge the events team."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a passive response — the standard thank-you", "nps_bucket": "passive", "testimonial": "false", "reply_text": "Thank you for the honest feedback, Ana — we are glad parts of the summit landed and we are already working on the gaps you named."}' } },
@@ -692,9 +757,6 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "a small payment — the short doc the policy prescribes", "summary_lines": "SMS credits top-up — NGN 2,000\\nTotal — NGN 2,000", "email_body": "Hi Ana, thank you for your payment on order ORD-2026-0772 — NGN 2,000 received."}', 'followup-ai': '{"status": "no_response", "message": "The short receipt for ORD-2026-0772 is unacknowledged — nudge the billing team."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a small payment — the short doc the policy prescribes", "summary_lines": "SMS credits top-up — NGN 2,000\\nTotal — NGN 2,000", "email_body": "Hi Ana, thank you for your payment on order ORD-2026-0772 — NGN 2,000 received."}', 'followup-ai': '{"status": "resolved", "message": "The customer confirmed the receipt — no nudge needed."}' } },
   ],
-  // bank-statement-recon-matcher: scenario 1 is the large matched payment,
-  // scenario 2 the standard match, scenario 3/4 the unmatched exception lane
-  // with both follow-up outcomes.
   'bank-statement-recon-matcher': [
     { ai: { triage: '{"severity": "high", "reasons": "NGN 2,500,000 matched INV-2026-0341 on amount, payer and reference — verify before it is applied", "matched": "true", "invoice_ref": "INV-2026-0341", "match_reason": "Amount 2,500,000 equals the invoice balance and the reference names INV-2026-0341."}', verify: '{"verified": "yes", "checks": "1. The amount equals the invoice balance on the sheet. 2. The payer matches the invoice customer. 3. The reference names the invoice. The bank feed returned sample status; no live balance was claimed."}', 'followup-ai': '{"status": "no_response", "message": "The NGN 2,500,000 reconcile for INV-2026-0341 is unacknowledged — nudge the finance lead."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a standard match on amount and reference", "matched": "true", "invoice_ref": "INV-2026-0355", "match_reason": "Amount 450,000 equals the invoice balance and the reference names INV-2026-0355."}' } },
@@ -707,153 +769,102 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "minor notes that do not block the run — one leave-day adjustment to carry forward", "totals_summary": "14 staff, total net NGN 4,830,000 for November 2026 (1st half).", "anomalies_text": "One leave-day adjustment carries into the next period."}', 'followup-ai': '{"status": "no_response", "message": "The payroll summary with notes for November (1st half) is unacknowledged — nudge the HR lead."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "minor notes that do not block the run — one leave-day adjustment to carry forward", "totals_summary": "14 staff, total net NGN 4,830,000 for November 2026 (1st half).", "anomalies_text": "One leave-day adjustment carries into the next period."}', 'followup-ai': '{"status": "resolved", "message": "Finance processed the run — no nudge needed."}' } },
   ],
-  // insurance-claim-intake-router: scenario 1 is the complete high-severity
-  // fast-track, scenario 2 the complete standard claim, scenario 3/4 the
-  // incomplete missing-docs lane with both follow-up outcomes.
   'insurance-claim-intake-router': [
     { ai: { triage: '{"severity": "high", "reasons": "the FNOL is complete and the collision with damage points to high severity — verify before the adjuster moves", "missing_docs": "", "ack_text": "your claim POL-2026-8842 for the incident on 2026-11-17 is registered and complete. Our adjuster will contact you within 48 hours — no liability is admitted at this stage."}', verify: '{"verified": "yes", "checks": "1. Policy, incident date, description and docs are all present in the brief. 2. The ack admits no liability. 3. The portal returned sample status; no live claim state was claimed."}', 'followup-ai': '{"status": "no_response", "message": "The adjuster has not made contact on POL-2026-8842 — nudge the claims team."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a complete claim on the standard path", "missing_docs": "", "ack_text": "your claim POL-2026-8842 is registered and complete. Our adjuster will contact you within 48 hours — no liability is admitted at this stage."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "incomplete — no supporting documents provided", "missing_docs": "Photos of the damage", "ack_text": "your claim is registered but incomplete."}', 'followup-ai': '{"status": "no_response", "message": "The missing-docs request for POL-2026-9903 is unacknowledged — nudge the claims team."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "incomplete — no supporting documents provided", "missing_docs": "Photos of the damage", "ack_text": "your claim is registered but incomplete."}', 'followup-ai': '{"status": "resolved", "message": "The customer sent the photos — no nudge needed."}' } },
   ],
-  // policy-renewal-retention-router: scenario 1 is the multi-claim retention
-  // lane, scenario 2 the low-risk standard reminder, scenario 3/4 the
-  // light-touch email-only lane with both follow-up outcomes.
   'policy-renewal-retention-router': [
     { ai: { triage: '{"severity": "high", "reasons": "2 claims last year puts POL-2026-2210 on the retention path under the renewal rules", "subject": "Renewal due 9 December — POL-2026-2210", "email_body": "Hi Ben, your Motor comprehensive policy POL-2026-2210 renews on 2026-12-09 at NGN 310,000. If it lapses, comprehensive cover on the vehicle stops from that date. Our account manager would like to call before renewal to make sure the policy still fits you.", "wa_text": "Your motor policy renews on 2026-12-09 at NGN 310,000 — we would like to call before renewal. Details in your email."}', verify: '{"verified": "yes", "checks": "1. The claims count comes from the brief. 2. The premium and date are quoted exactly. 3. No discount was invented — the offer quotes the rules sheet only."}', 'followup-ai': '{"status": "no_response", "message": "The save call for POL-2026-2210 has not happened — nudge the renewals team."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a low-risk policy — the standard reminder", "subject": "Renewal due 9 December — POL-2026-2210", "email_body": "Hi Ben, your Motor comprehensive policy POL-2026-2210 renews on 2026-12-09 at NGN 310,000. If it lapses, comprehensive cover on the vehicle stops from that date.", "wa_text": "Your motor policy renews on 2026-12-09 at NGN 310,000 — details in your email."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a light-touch renewal — the email-only reminder the rules prescribe", "subject": "Renewal coming up — POL-2026-2210", "email_body": "Hi Ben, your Motor comprehensive policy POL-2026-2210 renews on 2026-12-09 at NGN 310,000.", "wa_text": ""}', 'followup-ai': '{"status": "no_response", "message": "The light renewal reminder for POL-2026-2210 is unacknowledged — nudge the renewals team."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a light-touch renewal — the email-only reminder the rules prescribe", "subject": "Renewal coming up — POL-2026-2210", "email_body": "Hi Ben, your Motor comprehensive policy POL-2026-2210 renews on 2026-12-09 at NGN 310,000.", "wa_text": ""}', 'followup-ai': '{"status": "resolved", "message": "The customer renewed online — no nudge needed."}' } },
   ],
-  // loan-application-triage-router: scenario 1 is the approve-band offer with
-  // the verification pass, scenario 2 the review band to underwriting,
-  // scenario 3/4 the decline band with both follow-up outcomes.
   'loan-application-triage-router': [
     { ai: { triage: '{"band": "approve", "assessment": "Monthly obligation of NGN 125,000 sits under a third of the declared NGN 420,000 monthly income, and the purpose is concrete.", "conditions_text": "2 personal guarantors; insurance on the van."}', verify: '{"verified": "yes", "checks": "1. NGN 1,500,000 over 12 is NGN 125,000 a month — under a third of the declared NGN 420,000. 2. The purpose is the concrete van repair. 3. Conditions quote the playbook; nothing invented."}' } },
     { input: { applicant_name: 'Bola Ade', applicant_email: 'bola@x.com', applicant_phone: '+2348055554444', loan_amount: '900000', currency: 'NGN', purpose: 'Business', income_monthly: '300000', employment_type: 'Contract staff', branch_email: 'loans@acme.example', ops_phone: '+234802000081' }, ai: { triage: '{"band": "review", "assessment": "Monthly obligation of NGN 75,000 is near the affordability line on NGN 300,000 declared income and the employment type needs verification.", "conditions_text": "Payslip verification; 6-month bank statement."}' } },
     { input: { applicant_name: 'Tunde Bello', applicant_email: 'tunde@x.com', applicant_phone: '+2348066665555', loan_amount: '6000000', currency: 'NGN', purpose: 'Expansion', income_monthly: '500000', employment_type: 'Sole trader', branch_email: 'loans@acme.example', ops_phone: '+234802000081' }, ai: { triage: '{"band": "decline", "assessment": "Monthly obligation of NGN 500,000 equals the entire declared monthly income — not affordable.", "conditions_text": ""}', 'followup-ai': '{"status": "no_response", "message": "The decline decision for the NGN 6,000,000 file is unacknowledged — nudge the branch loans lead."}' } },
     { input: { applicant_name: 'Tunde Bello', applicant_email: 'tunde@x.com', applicant_phone: '+2348066665555', loan_amount: '6000000', currency: 'NGN', purpose: 'Expansion', income_monthly: '500000', employment_type: 'Sole trader', branch_email: 'loans@acme.example', ops_phone: '+234802000081' }, ai: { triage: '{"band": "decline", "assessment": "Monthly obligation of NGN 500,000 equals the entire declared monthly income — not affordable.", "conditions_text": ""}', 'followup-ai': '{"status": "resolved", "message": "The branch confirmed the applicant received the decision and will reapply with updated details."}' } },
   ],
-  // kyc-doc-checklist-gate: scenario 1 is the complete-and-consistent
-  // activation, scenario 2 the one-gap docs request, scenario 3/4 the
-  // compliance-review hold with both follow-up outcomes.
   'kyc-doc-checklist-gate': [
     { ai: { triage: '{"severity": "high", "reasons": "all four required documents are present and the details are consistent", "verdict_text": "Government ID, proof of address dated within 3 months, selfie liveness and bank verification are all on file for the business current account.", "missing_docs": ""}', verify: '{"verified": "yes", "checks": "1. All four required documents appear in the brief. 2. The address document is dated within 3 months. 3. Names are consistent across the documents — nothing invented."}' } },
     { input: { applicant_name: 'Bola Ade', applicant_phone: '+2348055554444', applicant_email: 'bola@x.com', account_type: 'Business current account', docs_provided: 'National ID, selfie liveness, bank statement (Sept 2026)', compliance_email: 'compliance@acme.example', ops_phone: '+234802000082' }, ai: { triage: '{"severity": "medium", "reasons": "one fixable gap — the proof of address is absent and everything else is on file", "verdict_text": "The KYC set is one document short.", "missing_docs": "Proof of address (dated within 3 months)"}' } },
     { input: { applicant_name: 'Ngozi Eze', applicant_phone: '+2348066665555', applicant_email: 'ngozi@x.com', account_type: 'Business current account', docs_provided: 'Utility bill ( Ikeja, Oct 2026 ), selfie liveness', compliance_email: 'compliance@acme.example', ops_phone: '+234802000082' }, ai: { triage: '{"severity": "low", "reasons": "two documents are missing and the selfie name does not match the account name", "verdict_text": "The case holds for compliance review before any request goes out.", "missing_docs": "Government ID, bank verification (bank statement or BVN)"}', 'followup-ai': '{"status": "no_response", "message": "The KYC hold for Ngozi Eze has no review outcome yet — nudge the compliance officer."}' } },
     { input: { applicant_name: 'Ngozi Eze', applicant_phone: '+2348066665555', applicant_email: 'ngozi@x.com', account_type: 'Business current account', docs_provided: 'Utility bill ( Ikeja, Oct 2026 ), selfie liveness', compliance_email: 'compliance@acme.example', ops_phone: '+234802000082' }, ai: { triage: '{"severity": "low", "reasons": "two documents are missing and the selfie name does not match the account name", "verdict_text": "The case holds for compliance review before any request goes out.", "missing_docs": "Government ID, bank verification (bank statement or BVN)"}', 'followup-ai': '{"status": "resolved", "message": "Compliance closed the review — the docs request went out and the case is moving."}' } },
   ],
-  // machine-downtime-maintenance-ticket: scenario 1 is the critical dispatch
-  // with the verification pass, scenario 2 the major in-shift ticket,
-  // scenario 3/4 the minor shift-note band with both follow-up outcomes.
   'machine-downtime-maintenance-ticket': [
     { ai: { triage: '{"severity": "critical", "reasons": "the line is stopped and downtime is already past 30 minutes", "ticket_summary": "Extruder 2 temperature out of range for 35 minutes — line stopped at Ikeja plant.", "first_checks": "1. Verify the barrel thermocouple reading against the handheld probe.\\n2. Confirm the cooling fan and water loop are running.\\n3. Check the heater contactor for welded contacts."}', verify: '{"verified": "yes", "checks": "1. 35 minutes is past the 30-minute band. 2. The temperature alert matches a stop-the-line risk. 3. The first checks fit the alert — nothing generic."}' } },
     { input: { machine_id: 'LINE-1-CUTTER', machine_name: 'Cutter 1', site: 'Ikeja plant', alert_type: 'Blade wear sensor warning', downtime_minutes: '12', technician_name: 'Emeka', technician_phone: '+2348055556666', manager_email: 'plant.manager@acme.example', ops_phone: '+234802000083' }, ai: { triage: '{"severity": "major", "reasons": "still producing but the quality risk lands within the shift", "ticket_summary": "Cutter 1 blade wear warning — still producing, quality risk within the shift.", "first_checks": "1. Measure the blade gap against the spec card.\\n2. Inspect the blade edge for chips.\\n3. Pull the wear-sensor log for drift."}' } },
     { input: { machine_id: 'LINE-3-PUMP', machine_name: 'Pump 3', site: 'Ikeja plant', alert_type: 'Air-line hiss at fitting F-12', downtime_minutes: '5', technician_name: 'Emeka', technician_phone: '+2348055556666', manager_email: 'plant.manager@acme.example', ops_phone: '+234802000083' }, ai: { triage: '{"severity": "minor", "reasons": "a slow air leak with no line impact — the shift note suffices", "ticket_summary": "Pump 3 air-line hiss — no line impact, monitor to the end of the run.", "first_checks": "1. Trace the hiss to the fitting.\\n2. Mark the gauge reading.\\n3. Re-check after the changeover."}', 'followup-ai': '{"status": "no_response", "message": "The Pump 3 ticket is still unclaimed — nudge the maintenance supervisor."}' } },
     { input: { machine_id: 'LINE-3-PUMP', machine_name: 'Pump 3', site: 'Ikeja plant', alert_type: 'Air-line hiss at fitting F-12', downtime_minutes: '5', technician_name: 'Emeka', technician_phone: '+2348055556666', manager_email: 'plant.manager@acme.example', ops_phone: '+234802000083' }, ai: { triage: '{"severity": "minor", "reasons": "a slow air leak with no line impact — the shift note suffices", "ticket_summary": "Pump 3 air-line hiss — no line impact, monitor to the end of the run.", "first_checks": "1. Trace the hiss to the fitting.\\n2. Mark the gauge reading.\\n3. Re-check after the changeover."}', 'followup-ai': '{"status": "resolved", "message": "The technician claimed the ticket and the fitting is tightened — no nudge needed."}' } },
   ],
-  // production-shift-handover-digest: scenario 1 is the incident shift with
-  // the verification pass, scenario 2 the standard carry-over handover,
-  // scenario 3/4 the clean shift with both follow-up outcomes.
   'production-shift-handover-digest': [
     { ai: { triage: '{"severity": "high", "reasons": "the Extruder 2 overheat stopped the line for 35 minutes and 240 quarantined caps carry over", "handover_text": "Morning shift produced 8,200 units of 500ml bottles against an 8,000 target. Scrap at 1.1% after the Extruder 2 overheat at 10:40 (recovered in 35 min). Carry-over: finish the thermocouple check and clear the 240 quarantined caps before the afternoon run."}', verify: '{"verified": "yes", "checks": "1. The 8,200 figure and the 10:40 overheat come from the log rows. 2. The 240 quarantined caps match the log. 3. The carry-over names the two open items — nothing invented."}' } },
     { input: { site: 'Ikeja plant', shift: 'Afternoon (2pm-10pm)', shift_lead_name: 'Fatima', next_lead_name: 'Kunle', next_lead_phone: '+2348033332223', manager_email: 'plant.manager@acme.example', handover_date: '2026-11-19', ops_phone: '+234802000084' }, ai: { triage: '{"severity": "medium", "reasons": "a normal run with routine carry-over and no incidents", "handover_text": "Afternoon shift produced 7,900 of 8,000 units. Scrap within band. Carry-over: finish the label-stock changeover before the morning run."}' } },
     { input: { site: 'Ikeja plant', shift: 'Night (10pm-6am)', shift_lead_name: 'Kunle', next_lead_name: 'Emeka', next_lead_phone: '+2348033332224', manager_email: 'plant.manager@acme.example', handover_date: '2026-11-20', ops_phone: '+234802000084' }, ai: { triage: '{"severity": "low", "reasons": "a clean shift — targets met, scrap in band, no incidents", "handover_text": "Night shift met target with scrap in band. Nothing carries over; first-changeover checks are done."}', 'followup-ai': '{"status": "no_response", "message": "The night-shift handover is unacknowledged — nudge the incoming lead before the floor meeting."}' } },
     { input: { site: 'Ikeja plant', shift: 'Night (10pm-6am)', shift_lead_name: 'Kunle', next_lead_name: 'Emeka', next_lead_phone: '+2348033332224', manager_email: 'plant.manager@acme.example', handover_date: '2026-11-20', ops_phone: '+234802000084' }, ai: { triage: '{"severity": "low", "reasons": "a clean shift — targets met, scrap in band, no incidents", "handover_text": "Night shift met target with scrap in band. Nothing carries over; first-changeover checks are done."}', 'followup-ai': '{"status": "resolved", "message": "The incoming lead confirmed the handover on the floor — no nudge needed."}' } },
   ],
-  // qc-defect-router: scenario 1 is the critical quarantine with the
-  // verification pass, scenario 2 the major rework, scenario 3/4 the minor
-  // log-and-monitor band with both follow-up outcomes.
   'qc-defect-router': [
     { ai: { triage: '{"severity": "critical", "reasons": "sealing failure with leakage — the affected rows make the batch unusable", "defect_class": "Sealing failure — leakage", "disposition": "Quarantine the affected pallets and raise a supplier claim"}', verify: '{"verified": "yes", "checks": "1. 360 of 2,400 units is 15% — past the 10% band. 2. The leakage is visible per the description. 3. The disposition quotes the claim step — nothing invented."}' } },
     { input: { batch_ref: 'BATCH-2026-0921', product_name: 'Bottled 500ml x 2400', inspector_name: 'Ngozi', defect_description: 'Two bottles with misaligned labels on the final pallet.', quantity_defective: '2', supplier_email: 'quality@capsupplier.example', qa_phone: '+2348099998888', ops_email: 'quality@acme.example', ops_phone: '+234802000085' }, ai: { triage: '{"severity": "major", "reasons": "misaligned labels on the final pallet — rework fits the shift", "defect_class": "Labelling — misaligned", "disposition": "Rework the two bottles this shift"}' } },
     { input: { batch_ref: 'BATCH-2026-0922', product_name: 'Carton 12-pack x 600', inspector_name: 'Ngozi', defect_description: 'Two cartons with scuffed print on one face.', quantity_defective: '2', supplier_email: 'quality@capsupplier.example', qa_phone: '+2348099998888', ops_email: 'quality@acme.example', ops_phone: '+234802000085' }, ai: { triage: '{"severity": "minor", "reasons": "two cartons with scuffed print — cosmetic only", "defect_class": "Print — scuffed", "disposition": "Log and monitor the print station"}', 'followup-ai': '{"status": "no_response", "message": "The print-station monitor task is unclaimed — nudge the QA lead."}' } },
     { input: { batch_ref: 'BATCH-2026-0922', product_name: 'Carton 12-pack x 600', inspector_name: 'Ngozi', defect_description: 'Two cartons with scuffed print on one face.', quantity_defective: '2', supplier_email: 'quality@capsupplier.example', qa_phone: '+2348099998888', ops_email: 'quality@acme.example', ops_phone: '+234802000085' }, ai: { triage: '{"severity": "minor", "reasons": "two cartons with scuffed print — cosmetic only", "defect_class": "Print — scuffed", "disposition": "Log and monitor the print station"}', 'followup-ai': '{"status": "resolved", "message": "QA confirmed the station was checked and the print is holding — no nudge needed."}' } },
   ],
-  // student-progress-nudge-router: scenario 1 is the at-risk learner with the
-  // verification pass, scenario 2 the standard idle nudge, scenario 3/4 the
-  // on-track quiet row with both follow-up outcomes.
   'student-progress-nudge-router': [
     { ai: { triage: '{"severity": "high", "reasons": "nine days idle on a course that ends in two weeks — the at-risk band", "subject": "One lesson away from the flow builders module, Ana", "nudge_text": "You stopped at lesson 6 of WhatsApp Automation Bootcamp — the next one is where your first condition flow clicks. Finish that single lesson today and the rest of module 2 goes smoothly."}', verify: '{"verified": "yes", "checks": "1. Nine idle days is the at-risk band per the playbook. 2. Lesson 6 comes from the progress data. 3. The nudge names the course, nothing invented."}' } },
     { input: { student_name: 'Ben Adisa', student_phone: '+2348022223333', student_email: 'ben@x.com', course_name: 'WhatsApp Automation Bootcamp', lessons_done: '12', lessons_total: '18', days_idle: '2', tutor_name: 'Mr. Ade', tutor_email: 'mr.ade@acme.example', tutor_phone: '+2348077776666', ops_phone: '+234802000086' }, ai: { triage: '{"severity": "medium", "reasons": "two days idle — the standard nudge band", "subject": "Quick check-in on your bootcamp progress, Ben", "nudge_text": "You are 12 lessons into WhatsApp Automation Bootcamp — keep the streak, module 3 unlocks right after module 2."}' } },
     { input: { student_name: 'Ana Lopez', student_phone: '+2348011112222', student_email: 'ana@x.com', course_name: 'WhatsApp Automation Bootcamp', lessons_done: '14', lessons_total: '18', days_idle: '1', tutor_name: 'Mr. Ade', tutor_email: 'mr.ade@acme.example', tutor_phone: '+2348077776666', ops_phone: '+234802000086' }, ai: { triage: '{"severity": "low", "reasons": "the learner is on track — the playbook says a quiet row and a tutor note", "subject": "Progress update — Ana Lopez", "nudge_text": ""}', 'followup-ai': '{"status": "no_response", "message": "Ana has not logged a lesson in two days despite being on track — nudge the tutor for a check-in."}' } },
     { input: { student_name: 'Ana Lopez', student_phone: '+2348011112222', student_email: 'ana@x.com', course_name: 'WhatsApp Automation Bootcamp', lessons_done: '14', lessons_total: '18', days_idle: '1', tutor_name: 'Mr. Ade', tutor_email: 'mr.ade@acme.example', tutor_phone: '+2348077776666', ops_phone: '+234802000086' }, ai: { triage: '{"severity": "low", "reasons": "the learner is on track — the playbook says a quiet row and a tutor note", "subject": "Progress update — Ana Lopez", "nudge_text": ""}', 'followup-ai': '{"status": "resolved", "message": "Ana completed a lesson yesterday — the streak is alive, no nudge needed."}' } },
   ],
-  // quiz-grade-result-router: scenario 1 is the below-pass re-take plan with
-  // the verification pass, scenario 2 the pass-with-notes result,
-  // scenario 3/4 the strong pass with both follow-up outcomes.
   'quiz-grade-result-router': [
     { input: { student_name: 'Ben Adisa', student_email: 'ben@x.com', student_phone: '+2348022223333', course_name: 'WhatsApp Automation Bootcamp', quiz_title: 'Module 2 — Flow builders', mcq_score: '5', mcq_total: '10', short_answers: 'Q1 (why use a condition before sending): "To be safe." Q2 (name two WhatsApp recovery triggers): "Cart abandoned."', tutor_email: 'mr.ade@acme.example', tutor_phone: '+2348077776666', ops_phone: '+234802000087' }, ai: { triage: '{"severity": "high", "reasons": "the overall grade is 57% — below the 70% pass mark", "short_score": "4", "overall_percent": "57", "subject": "Module 2 — feedback and re-take", "feedback": "Q1 lost marks — name the concrete benefit (only matching customers get messaged). Q2 named one of the two triggers; payment failed is the second."}', verify: '{"verified": "yes", "checks": "1. MCQ 5 of 10 with short answers 4 of 10 lands at 57%. 2. The Q1 and Q2 gaps match the submission text. 3. No invented questions."}' } },
     { input: { student_name: 'Chidi Okafor', student_email: 'chidi@x.com', student_phone: '+2348044443333', course_name: 'WhatsApp Automation Bootcamp', quiz_title: 'Module 2 — Flow builders', mcq_score: '8', mcq_total: '10', short_answers: 'Q1: "So we only message matching customers." Q2: "Cart abandoned and payment failed."', tutor_email: 'mr.ade@acme.example', tutor_phone: '+2348077776666', ops_phone: '+234802000087' }, ai: { triage: '{"severity": "medium", "reasons": "a pass at 78% with short-answer notes worth sending", "short_score": "7", "overall_percent": "78", "subject": "Passed: Module 2 — Flow builders (78%)", "feedback": "Both short answers landed; tighten Q2 to name both recovery triggers next time."}' } },
     { input: { student_name: 'Ngozi Eze', student_email: 'ngozi@x.com', student_phone: '+2348066665555', course_name: 'WhatsApp Automation Bootcamp', quiz_title: 'Module 2 — Flow builders', mcq_score: '9', mcq_total: '10', short_answers: 'Q1: "Only matching customers get messaged, so the condition prevents wrong sends." Q2: "Cart abandoned and payment failed."', tutor_email: 'mr.ade@acme.example', tutor_phone: '+2348077776666', ops_phone: '+234802000087' }, ai: { triage: '{"severity": "low", "reasons": "a clean pass at 91% — the celebration band", "short_score": "9", "overall_percent": "91", "subject": "Outstanding: Module 2 — Flow builders (91%)", "feedback": "Both short answers were correct and complete."}', 'followup-ai': '{"status": "no_response", "message": "Ngozi has not started module 3 two days after the strong pass — nudge the tutor for a shout-out."}' } },
     { input: { student_name: 'Ngozi Eze', student_email: 'ngozi@x.com', student_phone: '+2348066665555', course_name: 'WhatsApp Automation Bootcamp', quiz_title: 'Module 2 — Flow builders', mcq_score: '9', mcq_total: '10', short_answers: 'Q1: "Only matching customers get messaged, so the condition prevents wrong sends." Q2: "Cart abandoned and payment failed."', tutor_email: 'mr.ade@acme.example', tutor_phone: '+2348077776666', ops_phone: '+234802000087' }, ai: { triage: '{"severity": "low", "reasons": "a clean pass at 91% — the celebration band", "short_score": "9", "overall_percent": "91", "subject": "Outstanding: Module 2 — Flow builders (91%)", "feedback": "Both short answers were correct and complete."}', 'followup-ai': '{"status": "resolved", "message": "Ngozi started module 3 yesterday — the momentum is there, no nudge needed."}' } },
   ],
-  // donation-thankyou-receipt: scenario 1 is the major-gift thank-you with the
-  // verification pass, scenario 2 the standard gift, scenario 3/4 the light
-  // monthly-gift band with both follow-up outcomes.
   'donation-thankyou-receipt': [
     { ai: { triage: '{"severity": "high", "reasons": "the gift is NGN 150,000 — at the stewardship threshold in the playbook", "subject": "Thank you, Ana — Girls-in-STEM just got stronger", "email_body": "Dear Ana, your gift of NGN 150,000 to the Girls-in-STEM scholarship 2026 campaign moves a girl closer to her first term. Your receipt is below — thank you for backing this work.", "wa_text": "Your NGN 150,000 gift to Girls-in-STEM 2026 is confirmed — receipt in your email. Thank you!"}', verify: '{"verified": "yes", "checks": "1. The amount matches the webhook. 2. The campaign name is quoted exactly. 3. The threshold comes from the playbook — no invented programmes."}' } },
     { input: { nonprofit_name: 'Bright Futures Foundation', donor_name: 'Chidi Okafor', donor_email: 'chidi@x.com', donor_phone: '+2348044443333', amount: '25000', currency: 'NGN', campaign_name: 'Girls-in-STEM scholarship 2026', payment_ref: 'DON-2026-0333', steward_name: 'Sarah', steward_phone: '+2348066665555', ops_email: 'giving@brightfutures.example', ops_phone: '+234802000088' }, ai: { triage: '{"severity": "medium", "reasons": "a standard gift on the regular thank-you path", "subject": "Thank you, Chidi — Girls-in-STEM just got stronger", "email_body": "Dear Chidi, your gift of NGN 25,000 to the Girls-in-STEM scholarship 2026 campaign moves a girl closer to her first term. Your receipt is below — thank you for backing this work.", "wa_text": "Your NGN 25,000 gift to Girls-in-STEM 2026 is confirmed — receipt in your email. Thank you!"}' } },
     { input: { nonprofit_name: 'Bright Futures Foundation', donor_name: 'Bola Ade', donor_email: 'bola@x.com', donor_phone: '+2348055554444', amount: '5000', currency: 'NGN', campaign_name: 'Girls-in-STEM scholarship 2026', payment_ref: 'DON-2026-0334', steward_name: 'Sarah', steward_phone: '+2348066665555', ops_email: 'giving@brightfutures.example', ops_phone: '+234802000088' }, ai: { triage: '{"severity": "low", "reasons": "a small monthly gift — the playbook says the light email-only thank-you", "subject": "Thank you for your monthly gift", "email_body": "Dear Bola, your monthly NGN 5,000 gift to the Girls-in-STEM scholarship 2026 campaign keeps a girl in the programme. Your receipt is below — thank you for backing this work.", "wa_text": ""}', 'followup-ai': '{"status": "no_response", "message": "The stewardship call task for the major gift is still unacknowledged — nudge Sarah."}' } },
     { input: { nonprofit_name: 'Bright Futures Foundation', donor_name: 'Bola Ade', donor_email: 'bola@x.com', donor_phone: '+2348055554444', amount: '5000', currency: 'NGN', campaign_name: 'Girls-in-STEM scholarship 2026', payment_ref: 'DON-2026-0334', steward_name: 'Sarah', steward_phone: '+2348066665555', ops_email: 'giving@brightfutures.example', ops_phone: '+234802000088' }, ai: { triage: '{"severity": "low", "reasons": "a small monthly gift — the playbook says the light email-only thank-you", "subject": "Thank you for your monthly gift", "email_body": "Dear Bola, your monthly NGN 5,000 gift to the Girls-in-STEM scholarship 2026 campaign keeps a girl in the programme. Your receipt is below — thank you for backing this work.", "wa_text": ""}', 'followup-ai': '{"status": "resolved", "message": "Sarah acknowledged the call task and booked the donor conversation — no nudge needed."}' } },
   ],
-  // volunteer-shift-reminder-router: scenario 1 is the coverage-gap signup
-  // with the verification pass, scenario 2 the standard confirmation,
-  // scenario 3/4 the waitlist band with both follow-up outcomes.
   'volunteer-shift-reminder-router': [
     { ai: { triage: '{"severity": "high", "reasons": "the registration desk is short-handed and the fair opens in two days — this signup closes the gap", "confirm_text": "Hi Ben, thank you for stepping in — you are confirmed for the Registration desk at the Community STEM fair on 2026-11-28, 9am-1pm. The coordinator will meet you at the gate at 8:30am."}', verify: '{"verified": "yes", "checks": "1. The shift date is within 48 hours per the brief. 2. The role matches the signup. 3. Times come from the form — nothing invented."}' } },
     { input: { event_name: 'Community STEM fair', volunteer_name: 'Chidi Okafor', volunteer_phone: '+2348044443333', volunteer_email: 'chidi@x.com', shift_date: '2026-11-29', shift_time: '1pm-5pm', role: 'Welcome table', shift_filled: 'false', coordinator_phone: '+2348055554444', ops_email: 'volunteers@brightfutures.example', ops_phone: '+234802000089' }, ai: { triage: '{"severity": "medium", "reasons": "an open slot on a shift with comfortable cover — the standard confirmation", "confirm_text": "Hi Chidi, you are confirmed for the Welcome table at the Community STEM fair on 2026-11-29, 1pm-5pm. A 24-hour reminder will reach you here."}' } },
     { input: { event_name: 'Community STEM fair', volunteer_name: 'Ngozi Eze', volunteer_phone: '+2348066665555', volunteer_email: 'ngozi@x.com', shift_date: '2026-11-28', shift_time: '9am-1pm', role: 'Registration desk', shift_filled: 'true', coordinator_phone: '+2348055554444', ops_email: 'volunteers@brightfutures.example', ops_phone: '+234802000089' }, ai: { triage: '{"severity": "low", "reasons": "the slot already filled — the volunteer goes to the waitlist and the coordinator hears it first", "confirm_text": "Hi Ngozi, the Registration desk slot just filled — you are first on the waitlist and we will message you the moment a spot opens."}', 'followup-ai': '{"status": "no_response", "message": "The waitlist spot for Ngozi has not moved and the coordinator is out — nudge the volunteer team."}' } },
     { input: { event_name: 'Community STEM fair', volunteer_name: 'Ngozi Eze', volunteer_phone: '+2348066665555', volunteer_email: 'ngozi@x.com', shift_date: '2026-11-28', shift_time: '9am-1pm', role: 'Registration desk', shift_filled: 'true', coordinator_phone: '+2348055554444', ops_email: 'volunteers@brightfutures.example', ops_phone: '+234802000089' }, ai: { triage: '{"severity": "low", "reasons": "the slot already filled — the volunteer goes to the waitlist and the coordinator hears it first", "confirm_text": "Hi Ngozi, the Registration desk slot just filled — you are first on the waitlist and we will message you the moment a spot opens."}', 'followup-ai': '{"status": "resolved", "message": "A spot opened and Ngozi took it — the roster is full, no nudge needed."}' } },
   ],
-  // shipment-delay-customer-notifier: scenario 1 is the first-delay standard
-  // apology, scenario 2 the repeat-delay white-glove send with the
-  // verification pass, scenario 3/4 the short-slip light note with both
-  // follow-up outcomes.
   'shipment-delay-customer-notifier': [
     { ai: { triage: '{"severity": "medium", "reasons": "a first delay on the order — the standard apology path", "subject": "Your order ORD-2026-0912 — new delivery date 21 November", "email_body": "Hi Ana, the carrier had a vehicle breakdown on the Lagos-Ibadan leg, so your delivery now arrives on 2026-11-21. If that date also slips we will message you here immediately with the next update.", "wa_text": "Your delivery now arrives 21 November after a carrier breakdown — we will message you the moment anything changes."}' } },
     { input: { order_ref: 'ORD-2026-0913', customer_name: 'Ben Adisa', customer_phone: '+2348022223333', customer_email: 'ben@x.com', carrier_name: 'GIG Logistics', tracking_id: 'GIG-88422', exception_type: 'Vehicle breakdown on the Lagos-Ibadan leg', revised_eta: '2026-11-22', repeat_delay: 'true', support_email: 'care@acme.example', ops_phone: '+234802000090' }, ai: { triage: '{"severity": "high", "reasons": "the second delay on the same order — the white-glove path with a support call", "subject": "Your order ORD-2026-0913 — second delay, new date 22 November", "email_body": "Hi Ben, the carrier had a vehicle breakdown on the Lagos-Ibadan leg, so your delivery now arrives on 2026-11-22 — this is the second change on this order and we are sorry. Our care team will call you today so you can plan around it.", "wa_text": "Your delivery now arrives 22 November — second change on this order, and we are calling you today to help you plan around it."}', verify: '{"verified": "yes", "checks": "1. The revised ETA matches the carrier webhook exactly. 2. The repeat flag comes from the payload. 3. No coupons or invented compensation were offered."}' } },
     { input: { order_ref: 'ORD-2026-0914', customer_name: 'Ngozi Eze', customer_phone: '+2348066665555', customer_email: 'ngozi@x.com', carrier_name: 'GIG Logistics', tracking_id: 'GIG-88423', exception_type: 'Delivery moved from morning to evening slot', revised_eta: '2026-11-20', repeat_delay: 'false', support_email: 'care@acme.example', ops_phone: '+234802000090' }, ai: { triage: '{"severity": "low", "reasons": "a short slip — delivery moves from morning to the same evening, the light note path", "subject": "Your order ORD-2026-0914 — small delivery-time change today", "email_body": "Hi Ngozi, your delivery now arrives this evening instead of this morning — same day, same address. Nothing else changed.", "wa_text": ""}', 'followup-ai': '{"status": "no_response", "message": "The delivery-time change for ORD-2026-0914 is unacknowledged — nudge support to confirm the evening slot."}' } },
     { input: { order_ref: 'ORD-2026-0914', customer_name: 'Ngozi Eze', customer_phone: '+2348066665555', customer_email: 'ngozi@x.com', carrier_name: 'GIG Logistics', tracking_id: 'GIG-88423', exception_type: 'Delivery moved from morning to evening slot', revised_eta: '2026-11-20', repeat_delay: 'false', support_email: 'care@acme.example', ops_phone: '+234802000090' }, ai: { triage: '{"severity": "low", "reasons": "a short slip — delivery moves from morning to the same evening, the light note path", "subject": "Your order ORD-2026-0914 — small delivery-time change today", "email_body": "Hi Ngozi, your delivery now arrives this evening instead of this morning — same day, same address. Nothing else changed.", "wa_text": ""}', 'followup-ai': '{"status": "resolved", "message": "The customer confirmed the evening slot and the delivery landed — no nudge needed."}' } },
   ],
-  // driver-daily-dispatch-sheet: scenario 1 is the heavy sheet with the
-  // verification pass, scenario 2 the standard sheet, scenario 3/4 the light
-  // sheet with both follow-up outcomes.
   'driver-daily-dispatch-sheet': [
     { ai: { triage: '{"severity": "high", "reasons": "five stops across three zones with two cash-on-delivery drops — the heavy-sheet band", "route_summary": "Five stops clustered into 3 zones — Ikeja first, then Maryland, finishing Yaba with the two COD drops last.", "assignment_text": "1. Ikeja — Allen Ave 12 — ORD-2026-0901 — 9am-11am — prepaid\\n2. Ikeja — Opebi Rd 4 — ORD-2026-0902 — 9am-11am — prepaid\\n3. Maryland — Ikorodu Rd 101 — ORD-2026-0903 — 11am-1pm — COD\\n4. Maryland — Adekunle St 7 — ORD-2026-0904 — 11am-1pm — prepaid\\n5. Yaba — Herbert Macaulay 55 — ORD-2026-0905 — 2pm-4pm — COD", "total_stops": "5"}', verify: '{"verified": "yes", "checks": "1. Every stop quotes a pending-deliveries row. 2. The two COD drops are flagged last. 3. Windows come from the rows — nothing invented."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "a standard three-stop sheet within one zone", "route_summary": "Three stops in Ikeja — Allen Ave, Opebi Rd, then the depot return.", "assignment_text": "1. Ikeja — Allen Ave 12 — ORD-2026-0906 — 9am-11am — prepaid\\n2. Ikeja — Opebi Rd 4 — ORD-2026-0907 — 9am-11am — COD\\n3. Ikeja — Adeniyi Jones 8 — ORD-2026-0908 — 11am-1pm — prepaid", "total_stops": "3"}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a light two-stop sheet in the morning window", "route_summary": "Two stops in Yaba back-to-back.", "assignment_text": "1. Yaba — Herbert Macaulay 55 — ORD-2026-0909 — 9am-11am — prepaid\\n2. Yaba — Alagomeji 3 — ORD-2026-0910 — 9am-11am — prepaid", "total_stops": "2"}', 'followup-ai': '{"status": "no_response", "message": "Kunle has not confirmed the light sheet and the first window opens at 9am — nudge him."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "a light two-stop sheet in the morning window", "route_summary": "Two stops in Yaba back-to-back.", "assignment_text": "1. Yaba — Herbert Macaulay 55 — ORD-2026-0909 — 9am-11am — prepaid\\n2. Yaba — Alagomeji 3 — ORD-2026-0910 — 9am-11am — prepaid", "total_stops": "2"}', 'followup-ai': '{"status": "resolved", "message": "Kunle confirmed the sheet and rolled out — no nudge needed."}' } },
   ],
-  // whatsapp-loyalty-points-tier: scenario 1 is the threshold-crossing reward
-  // with the verification pass, scenario 2 the encouragement accrual,
-  // scenario 3/4 the routine accrual with both follow-up outcomes.
   'whatsapp-loyalty-points-tier': [
     { ai: { triage: '{"severity": "high", "reasons": "the balance crosses the 1,000-point threshold — 410 plus 620 is 1,030", "wa_text": "Big one, Ana! Your order just added 620 points, taking you to 1,030 — you crossed the 1,000-point tier. Your GOLD-50-OFF reward is live on your next order."}', verify: '{"verified": "yes", "checks": "1. 410 plus 620 is 1,030 — the arithmetic holds. 2. The threshold and reward code come from the payload. 3. No extra points invented."}' } },
     { input: { store_name: 'Naija Threads', customer_name: 'Ben Adisa', customer_phone: '+2348022223333', customer_email: 'ben@x.com', order_ref: 'ORD-2026-1022', order_total: '30000', points_earned: '300', points_balance_before: '210', tier_threshold: '1000', reward_code: 'GOLD-50-OFF', ops_email: 'loyalty@naijathreads.example', ops_phone: '+234802000092' }, ai: { triage: '{"severity": "medium", "reasons": "a solid accrual that lands well short of the tier — the encouragement path", "wa_text": "+300 points today, Ben — your balance is now 510. You need 490 more points for the next reward. Keep an eye out for double-point days."}' } },
     { input: { store_name: 'Naija Threads', customer_name: 'Ngozi Eze', customer_phone: '+2348066665555', customer_email: 'ngozi@x.com', order_ref: 'ORD-2026-1023', order_total: '8000', points_earned: '80', points_balance_before: '110', tier_threshold: '1000', reward_code: 'GOLD-50-OFF', ops_email: 'loyalty@naijathreads.example', ops_phone: '+234802000092' }, ai: { triage: '{"severity": "low", "reasons": "a routine accrual far from the tier — the light update", "wa_text": "+80 points today, Ngozi — your balance is 190. Every order moves you closer."}', 'followup-ai': '{"status": "no_response", "message": "Ngozi has not opened the loyalty update — nudge the ops lead for a double-point offer."}' } },
     { input: { store_name: 'Naija Threads', customer_name: 'Ngozi Eze', customer_phone: '+2348066665555', customer_email: 'ngozi@x.com', order_ref: 'ORD-2026-1023', order_total: '8000', points_earned: '80', points_balance_before: '110', tier_threshold: '1000', reward_code: 'GOLD-50-OFF', ops_email: 'loyalty@naijathreads.example', ops_phone: '+234802000092' }, ai: { triage: '{"severity": "low", "reasons": "a routine accrual far from the tier — the light update", "wa_text": "+80 points today, Ngozi — your balance is 190. Every order moves you closer."}', 'followup-ai': '{"status": "resolved", "message": "Ngozi replied to the update with an order question — the thread is live, no nudge needed."}' } },
   ],
-  // activecampaign-welcome-on-signup: scenario 1 is the high-intent signup
-  // with contact + list add and the verification pass, scenario 2 the
-  // standard capture, scenario 3/4 the lead-magnet nurture band with both
-  // follow-up outcomes.
   'activecampaign-welcome-on-signup': [
     { ai: { triage: '{"priority": "high", "reasons": "a demo-request signup — the high-intent band in the playbook", "welcome_note": "Welcome Sam — you asked for a demo, so your onboarding email carries the booking link and the marketing team gets the fast-track note."}', verify: '{"verified": "yes", "checks": "1. The source matches the high-intent band in the playbook. 2. The welcome list id comes from the payload. 3. No tags invented."}' } },
     { input: { email: 'sam@example.com', first_name: 'Sam', source: 'newsletter', welcome_list_id: '42', ops_email: 'marketing@acme.example', ops_phone: '+234802000093' }, ai: { triage: '{"priority": "medium", "reasons": "a standard newsletter signup — the standard capture path", "welcome_note": "Welcome Sam — the standard welcome email goes out and the contact lands in the signups log."}' } },
     { input: { email: 'bola@example.com', first_name: 'Bola', source: 'lead-magnet-pdf', welcome_list_id: '42', ops_email: 'marketing@acme.example', ops_phone: '+234802000093' }, ai: { triage: '{"priority": "low", "reasons": "a lead-magnet download — the nurture sequence owns it from here", "welcome_note": ""}', 'followup-ai': '{"status": "no_response", "message": "Bola downloaded the guide but has not opened a single nurture email — nudge the marketing ops lead."}' } },
     { input: { email: 'bola@example.com', first_name: 'Bola', source: 'lead-magnet-pdf', welcome_list_id: '42', ops_email: 'marketing@acme.example', ops_phone: '+234802000093' }, ai: { triage: '{"priority": "low", "reasons": "a lead-magnet download — the nurture sequence owns it from here", "welcome_note": ""}', 'followup-ai': '{"status": "resolved", "message": "Bola opened two nurture emails and clicked the checklist — the sequence is working, no nudge needed."}' } },
   ],
-  // lever-candidate-from-referral: scenario 1 is the fast-track referral with
-  // candidate + note and the verification pass, scenario 2 the standard
-  // candidate, scenario 3/4 the general-pool note with both follow-up outcomes.
   'lever-candidate-from-referral': [
     { ai: { triage: '{"priority": "high", "reasons": "a referral into a lead-level role — the fast-track band in the policy", "note_text": "Referred by Pat for Sales Lead. Pat has worked with Jordan previously and rates the discovery-to-close record highly."}', verify: '{"verified": "yes", "checks": "1. Sales Lead is a lead-level role per the policy. 2. The referrer and role come from the form. 3. Nothing beyond the referral note was invented."}' } },
     { input: { name: 'Rita Obi', email: 'rita@example.com', referrer: 'Pat', role: 'Account Executive', ops_email: 'recruiting@acme.example', ops_phone: '+234802000094' }, ai: { triage: '{"priority": "medium", "reasons": "a standard referral into an open requisition", "note_text": "Referred by Pat for Account Executive. Pat worked with Rita at Acme and rates the pipeline discipline."}' } },
     { input: { name: 'Tunde Bello', email: 'tunde@example.com', referrer: 'Ana', role: 'Support pool', ops_email: 'recruiting@acme.example', ops_phone: '+234802000094' }, ai: { triage: '{"priority": "low", "reasons": "a general-pool referral — the policy says an ops note and a log row", "note_text": ""}', 'followup-ai': '{"status": "no_response", "message": "Tunde\'s general-pool referral has sat untouched for a week — nudge the recruiting lead."}' } },
     { input: { name: 'Tunde Bello', email: 'tunde@example.com', referrer: 'Ana', role: 'Support pool', ops_email: 'recruiting@acme.example', ops_phone: '+234802000094' }, ai: { triage: '{"priority": "low", "reasons": "a general-pool referral — the policy says an ops note and a log row", "note_text": ""}', 'followup-ai': '{"status": "resolved", "message": "Recruiting screened the referral and gave Ana feedback — no nudge needed."}' } },
   ],
-  // ── Graph-expansion batch A (tier router + revision loops + error port + follow-up chain) ──
   'teams-incident-broadcast': [
     { ai: { triage: '{"severity": "high", "reasons": "checkout fully down for every customer", "recommended_broadcast": "page on-call and post company-wide"}', verify: '{"verified": "yes", "checks": "1. Error signature matches the open deploy window. 2. Status page green for dependencies. 3. No matching incident closed in the last 24 hours."}', 'followup-ai': '{"status": "no_response", "message": "On-call has not acknowledged the incident after 15 minutes — nudge with the current impact summary."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "elevated errors, checkout still serving", "recommended_broadcast": "engineering channel only"}' } },
@@ -1184,35 +1195,30 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "Delivery on 2026-11-18 with a short item list; the rules say keep the ask light for small deliveries", "draft": "Hi Ana, your order #1001 arrived. If you have a moment, we would appreciate a quick review."}', 'followup-ai': '{"status": "no_response", "message": "Hi Ana, a quick reminder to review order #1001 when you have a minute."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Delivery on 2026-11-18 with a short item list; a light ask fits best", "draft": "Hi Ana, your order #1001 arrived. We would appreciate a quick review when you have a moment."}', 'followup-ai': '{"status": "resolved", "message": "Thanks Ana, we saw your review for order #1001. Glad the order landed well!"}' } },
   ],
-  
   'return-refund-auto-approval': [
     { ai: { triage: '{"severity": "high", "reasons": "Wrong size return on order #1001; the return policy routes size mismatches through verification before instructions go out", "instructions": "Hi Ana, sorry the Cotton T-shirt did not fit. Post the shirt to the returns address in the policy and your 25 USD refund follows once it arrives. Reply to this email if the size exchange suits you better."}', verify: '{"verified": "yes", "checks": "1. The brief shows a Wrong size reason on order #1001 for the Cotton T-shirt. 2. The return policy sheet allows refunds after the item arrives. 3. The storefront status page returned sample data; I could not confirm the returns address is current."}', 'followup-ai': '{"status": "no_response", "message": "Hi Ana, did you get the return instructions for order #1001? Reply if anything is unclear."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Standard wrong-size return at 25 USD; the policy handles it on the regular path", "instructions": "Hi Ana, sorry the fit was off. Send the Cotton T-shirt back to the returns address and your 25 USD refund follows once it arrives."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Clear-cut wrong-size return at 25 USD; the policy approves low-value returns without a hold", "instructions": "Hi Ana, send the Cotton T-shirt back to the returns address and your 25 USD refund follows once it lands."}', 'followup-ai': '{"status": "no_response", "message": "Hi Ana, quick check — did the return instructions for order #1001 reach you?"}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Clear-cut wrong-size return at 25 USD; the standard instructions fit", "instructions": "Hi Ana, send the Cotton T-shirt back to the returns address and your 25 USD refund follows once it lands."}', 'followup-ai': '{"status": "resolved", "message": "Thanks Ana, the Cotton T-shirt arrived and your 25 USD refund is on its way."}' } },
   ],
-  
   'low-inventory-supplier-alert': [
     { ai: { triage: '{"severity": "high", "reasons": "SKU-B2 Blue Hoodie sits at 2 left under its reorder point of 15; the reorder rules treat near-stockout as urgent", "po": "Purchase order for MyStore: please supply SKU-A1 Cotton T-shirt up to the reorder point of 20 (5 left) and SKU-B2 Blue Hoodie up to the reorder point of 15 (2 left). Confirm lead time and delivery cost by reply."}', verify: '{"verified": "yes", "checks": "1. The brief lists SKU-A1 at 5 left (reorder at 20) and SKU-B2 at 2 left (reorder at 15). 2. The reorder rules sheet covers both items. 3. The storefront status page returned sample data; I could not confirm supplier lead times."}', 'followup-ai': '{"status": "no_response", "message": "Hello, did the MyStore purchase order reach you? Please confirm the lead time."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Both items sit under their reorder points but above zero; a standard restock fits", "po": "Purchase order for MyStore: restock SKU-A1 Cotton T-shirt (5 left, reorder at 20) and SKU-B2 Blue Hoodie (2 left, reorder at 15). Please confirm availability and delivery dates."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Stock is low but moving; the rules allow batching this with the next ordering cycle", "po": "Purchase order for MyStore: please quote SKU-A1 Cotton T-shirt (5 left, reorder at 20) and SKU-B2 Blue Hoodie (2 left, reorder at 15) for the next cycle."}', 'followup-ai': '{"status": "no_response", "message": "Hello, checking the MyStore purchase order — please confirm when you can ship."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Stock is low but moving; the next-cycle quote fits", "po": "Purchase order for MyStore: please quote SKU-A1 Cotton T-shirt (5 left, reorder at 20) and SKU-B2 Blue Hoodie (2 left, reorder at 15) for the next cycle."}', 'followup-ai': '{"status": "resolved", "message": "Thank you — the MyStore purchase order is confirmed and stock is on the way."}' } },
   ],
-  
   'vip-customer-loyalty-trigger': [
     { ai: { triage: '{"severity": "high", "reasons": "Order at 2500 USD is far above the 1000 USD threshold and Ana has 15 orders on file; the policy gives the top gift tier", "gift": "Thank you Ana for being one of our most loyal customers — 15 orders and this 2500 USD order puts you in the top VIP tier. A gift from the premium shelf is on its way, and we saved an early-access slot for you."}', verify: '{"verified": "yes", "checks": "1. The brief shows 2500 USD against the 1000 USD threshold with 15 orders on file. 2. The VIP policy sheet maps that to the top tier. 3. The storefront status page returned sample data; I could not confirm current gift stock."}', 'followup-ai': '{"status": "no_response", "message": "Hi Ana, your VIP gift is on the way — tell us where to send it."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Order at 2500 USD is above the 1000 USD threshold; the policy gives the standard gift", "gift": "Thank you Ana for your 2500 USD order. Your VIP gift is on its way, and we would love to hear what you would like next."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "The order is just over the 1000 USD threshold; the policy gives the base thank-you", "gift": "Thank you Ana for your order — you are over the VIP line and a small gift is on its way."}', 'followup-ai': '{"status": "no_response", "message": "Hi Ana, did the VIP thank-you reach you? Reply and we will sort the gift."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "The order is just over the 1000 USD threshold; the base thank-you fits", "gift": "Thank you Ana for your order — you are over the VIP line and a small gift is on its way."}', 'followup-ai': '{"status": "resolved", "message": "Thanks Ana, the VIP gift is confirmed delivered — case closed."}' } },
   ],
-  
   'wholesale-b2b-price-list-sender': [
     { ai: { triage: '{"severity": "high", "reasons": "Kaduna Fresh Mart declares 350 units monthly volume with registration RC-482911; the wholesale rules put large verified volumes in the top tier", "pack": "Hello Bala Musa, welcome to the wholesale program for Kaduna Fresh Mart. The price sheet lives at the link in your application and the minimum order guide is attached. Your manager contact is Ngozi, reachable on the WhatsApp number in our records. Reply and we will open the account."}', verify: '{"verified": "yes", "checks": "1. The brief lists company Kaduna Fresh Mart, contact Bala Musa and registration RC-482911. 2. The wholesale rules sheet covers the 350 units monthly volume. 3. The price sheet host returned sample data; I could not confirm the price sheet link is live."}', 'followup-ai': '{"status": "no_response", "message": "Hello Bala, did the wholesale pack arrive? Reply and we will finish your setup."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Mid-size application with 350 units declared for Kaduna Fresh Mart; the standard wholesale path fits", "pack": "Hello Bala Musa, thanks for the Kaduna Fresh Mart application. The price sheet link and minimum order guide are attached, and Ngozi is your manager contact for next steps."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Small or unverified application from Kaduna Fresh Mart; the rules ask for a check before the full pack", "pack": "Hello Bala Musa, thanks for the Kaduna Fresh Mart application. We are checking the details and will send the price sheet and minimum order guide shortly. Ngozi will follow up."}', 'followup-ai': '{"status": "no_response", "message": "Hello Bala, checking in on your wholesale application — Ngozi will call today."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Small or unverified application from Kaduna Fresh Mart; the light pack fits", "pack": "Hello Bala Musa, thanks for the Kaduna Fresh Mart application. We are checking the details and will send the price sheet and minimum order guide shortly. Ngozi will follow up."}', 'followup-ai': '{"status": "resolved", "message": "Thanks Bala, the wholesale pack is confirmed received — onboarding done."}' } },
   ],
-  
   'pandadoc-send-on-deal-close': [
     { ai: { triage: '{"severity": "high", "reasons": "Document MSA - Acme Inc from template tpl_abc123; the document rules route master agreements through verification first", "note": "Hi Jordan Lee, the MSA for Acme Inc is ready for signature via PandaDoc. The covering summary and the template reference are inside; reply to salesops with any clause questions before signing."}', verify: '{"verified": "yes", "checks": "1. The brief names document MSA - Acme Inc for Jordan Lee from template tpl_abc123. 2. The document rules sheet covers master agreements. 3. The document service status returned sample data; I could not confirm template tpl_abc123 is current."}', 'followup-ai': '{"status": "no_response", "message": "Hi Jordan, the MSA for Acme Inc is waiting for your signature — need anything clarified?"}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Standard document send to a known signer; the usual path fits", "note": "Hi Jordan Lee, the document for Acme Inc is ready for signature via PandaDoc. Reply to salesops with any questions."}' } },
@@ -1225,14 +1231,12 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "Ticket TKT-055 still has 25 minutes before the 2026-11-19T16:00:00Z deadline and Acme Corp is a monitored account, so the routine reminder fits", "escalation": "Send Sarah a routine reminder to update Acme Corp on ticket TKT-055 before the deadline."}', 'followup-ai': '{"status": "no_response", "message": "Hi Sarah, a reminder that ticket TKT-055 is nearing its SLA deadline. Please post an update."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Ticket TKT-055 still has 25 minutes before the 2026-11-19T16:00:00Z deadline, so the routine reminder fits", "escalation": "Send Sarah a routine reminder to update Acme Corp on ticket TKT-055 before the deadline."}', 'followup-ai': '{"status": "resolved", "message": "Thanks Sarah, your update on ticket TKT-055 landed in time and the SLA warning is cleared."}' } },
   ],
-  
   'negative-csat-manager-alert': [
     { ai: { triage: '{"severity": "high", "reasons": "Acme Corp returned a CSAT score of 2 with the feedback The product is too slow and the support takes too long to respond.; the recovery playbook treats a detractor score as urgent", "recovery": "Call Acme Corp today about the slow product and slow support, log both complaints and offer a product-team follow-up this week."}', verify: '{"verified": "yes", "checks": "1. The brief shows a CSAT score of 2 from Acme Corp with the slow product and slow support feedback. 2. The recovery playbook sheet covers low-score follow-ups. 3. The survey tool status page returned sample data; I could not confirm the earlier CSAT log entries for this customer."}', 'followup-ai': '{"status": "no_response", "message": "Hi, did the recovery plan for the Acme Corp score of 2 reach you? Please confirm."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Acme Corp scored 2 on the CSAT survey but the feedback is general, so the playbook recovery path fits without a war-room", "recovery": "Reply to Acme Corp acknowledging the slow product and support feedback and book a check-in call this week."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "A single CSAT score of 2 from Acme Corp with no repeat complaints; the playbook keeps the recovery light for isolated scores", "recovery": "Send Acme Corp a short apology for the slow support and a note on the product performance work."}', 'followup-ai': '{"status": "no_response", "message": "Hi, quick check on the Acme Corp recovery note. Did it go out today?"}' } },
     { ai: { triage: '{"severity": "low", "reasons": "A single CSAT score of 2 from Acme Corp with no repeat complaints, so a light recovery fits", "recovery": "Send Acme Corp a short apology for the slow support and a note on the product performance work."}', 'followup-ai': '{"status": "resolved", "message": "Thanks, the Acme Corp recovery note went out and the check-in call is booked."}' } },
   ],
-  
   'overdue-invoice-chaser': [
     { ai: { triage: '{"severity": "high", "reasons": "Invoice INV-2026-042 for Acme Corp (billing@acme.com) is 7 days overdue for 5000 USD; the collections policy puts a 7-day invoice in the firm reminder tier", "chaser": "Firm reminder for Acme Corp: invoice INV-2026-042 for 5000 USD is 7 days overdue. Ask billing@acme.com to settle this week or reply with a payment date."}', verify: '{"verified": "yes", "checks": "1. The brief shows invoice INV-2026-042 for Acme Corp at 5000 USD with 7 days overdue. 2. The collections policy sheet places a 7-day invoice in the firm reminder tier. 3. The payment gateway status returned sample data; I could not confirm whether a payment is already in transit."}', 'followup-ai': '{"status": "no_response", "message": "Hi, invoice INV-2026-042 is 7 days overdue. Please confirm the chaser email went to the client."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Invoice INV-2026-042 sits at 7 days overdue for 5000 USD; the policy calls for a firm reminder inside the standard chase window", "chaser": "Send Acme Corp a firm reminder for invoice INV-2026-042 (5000 USD, 7 days overdue) with a clear request for a payment date."}' } },
@@ -1245,14 +1249,12 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "Routine expiry notice for Ana on Pro Monthly; the renewal log shows no blockers and the offers sheet calls for a light touch", "renewal": "Hi Ana, your Pro Monthly plan expires on 2026-12-01. Renew anytime before then to keep everything active."}', 'followup-ai': '{"status": "no_response", "message": "Hi Ana, did the renewal reminder for 2026-12-01 reach you? Reply if you need help."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "Routine expiry notice for Ana on Pro Monthly; a light reminder fits the offers sheet", "renewal": "Hi Ana, your Pro Monthly plan expires on 2026-12-01. Renew anytime before then to keep everything active."}', 'followup-ai': '{"status": "resolved", "message": "Thanks Ana, the Pro Monthly renewal for 2026-12-01 went through — all set."}' } },
   ],
-  
   'twilio-voice-emergency-call': [
     { ai: { triage: '{"severity": "high", "reasons": "DB down is a customer-impacting production outage; the escalation policy routes unresolved outages to an immediate on-call voice call", "script": "P1 incident: DB down. This is the automated escalation line. Please check the database now and acknowledge this call in the on-call channel."}', verify: '{"verified": "yes", "checks": "1. The brief reports DB down from the P1 webhook. 2. The escalation policy sheet covers production outages. 3. The telephony status page returned sample data; I could not confirm the on-call schedule."}', 'followup-ai': '{"status": "no_response", "message": "On-call: the P1 voice call about DB down went out. Please acknowledge the escalation."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "DB down matches a degraded-service pattern the escalation policy handles with a standard call", "script": "On-call engineer: we have a P1 incident, DB down. Please review the database and confirm status in the on-call channel."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "DB down already appears in the past voice alerts with a known fix in progress; a short informational call fits", "script": "Reminder call: DB down is being worked. No action needed beyond staying reachable."}', 'followup-ai': '{"status": "no_response", "message": "On-call: please acknowledge the low-severity call about DB down."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "DB down matches the known-issue lane in the escalation policy; a short informational call fits", "script": "Reminder call: DB down is being worked. No action needed beyond staying reachable."}', 'followup-ai': '{"status": "resolved", "message": "Thanks — the DB down incident is resolved and the on-call engineer confirmed the call."}' } },
   ],
-  
   'saas-trial-activation-tracker': [
     { ai: { triage: '{"severity": "high", "reasons": "Ana signed up at Acme Corp on the Pro Trial plan from the Website with the full feature list; the onboarding playbook flags full-feature company trials as high-value", "onboarding": "Hi Ana, welcome to your Pro Trial at Acme Corp. Start with the Workflow builder, then connect the Slack integration and switch on AI automation. Reply to this email and the team will help you activate within 24 hours."}', verify: '{"verified": "yes", "checks": "1. The brief shows Ana at Acme Corp on the Pro Trial from the Website. 2. The onboarding playbook sheet covers first-day activation. 3. The app status page returned sample data; I could not check the past trials."}', 'followup-ai': '{"status": "no_response", "message": "Hi Ana, did your Pro Trial onboarding email reach you? Reply and we will help you activate."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Standard trial signup for Ana at Acme Corp on the Pro Trial plan; the playbook sequence fits", "onboarding": "Hi Ana, welcome to your Pro Trial at Acme Corp. Try the Workflow builder first, then explore AI automation and the Slack integration."}' } },
@@ -1265,14 +1267,12 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { triage: '{"severity": "low", "reasons": "The resume lists 5 years of Go, Postgres and Kubernetes but the Senior Backend Engineer role also asks for team leadership, so the application follows the low-priority path", "assessment": "Score 61/100. Strengths: strong Go, Postgres and Kubernetes base. Gaps: limited team leadership evidence against the job description. Recommendation: keep on file for future backend roles."}', 'followup-ai': '{"status": "no_response", "message": "Hi, quick check — did the screening note for Ana Lopez arrive? Reply when you can."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "The application shows a partial fit with the Go, Postgres and Kubernetes requirements and thin leadership evidence, so the standard light-touch path fits", "assessment": "Score 63/100. Strengths: strong Go, Postgres and Kubernetes base with a distributed task queue built. Gaps: no clear team leadership evidence yet. Recommendation: revisit for future backend roles."}', 'followup-ai': '{"status": "resolved", "message": "Thanks — the screening for Ana Lopez is logged and the candidate stays on file for future roles."}' } },
   ],
-  
   'offer-letter-provisioning': [
     { ai: { triage: '{"severity": "high", "reasons": "Ana Lopez starts as a Senior Backend Engineer in Engineering on 2026-12-01 under manager Sarah, so the full provisioning checklist is needed before the start date", "checklist": "Provisioning for Ana Lopez, Senior Backend Engineer in Engineering, starting 2026-12-01 under manager Sarah. Laptop and dev tools ready before day one. Email, Slack and GitHub accounts with engineering access. Add to the onboarding log and confirm to Sarah."}', verify: '{"verified": "yes", "checks": "1. The brief shows Ana Lopez joining Engineering as Senior Backend Engineer on 2026-12-01 with manager Sarah. 2. The provisioning policy sheet covers engineering hires and access tiers. 3. The identity provider status returned sample data; I could not confirm the accounts are ready for 2026-12-01."}', 'followup-ai': '{"status": "no_response", "message": "Hi, is the checklist for Ana Lopez done? Her start date is 2026-12-01 — please confirm."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Ana Lopez starts on 2026-12-01 in Engineering; the standard provisioning path covers the role and the date", "checklist": "Provisioning for Ana Lopez, Senior Backend Engineer in Engineering, starting 2026-12-01 under manager Sarah. Standard laptop, email, Slack and engineering accounts per the policy. Log the onboarding and confirm to Sarah."}' } },
     { ai: { triage: '{"severity": "low", "reasons": "The start date 2026-12-01 for Ana Lopez gives the IT team time, so the checklist can follow the standard batch", "checklist": "Provisioning for Ana Lopez, Senior Backend Engineer in Engineering, starting 2026-12-01. Batch with the next onboarding cycle: laptop, email, Slack and engineering accounts, then confirm to manager Sarah."}', 'followup-ai': '{"status": "no_response", "message": "Hi, quick check on the Ana Lopez checklist — is everything ready for 2026-12-01?"}' } },
     { ai: { triage: '{"severity": "low", "reasons": "The start date 2026-12-01 for Ana Lopez is not urgent and the standard batch covers the Engineering setup", "checklist": "Provisioning for Ana Lopez, Senior Backend Engineer in Engineering, starting 2026-12-01. Standard laptop, email, Slack and engineering accounts with the next batch, then confirm to manager Sarah."}', 'followup-ai': '{"status": "resolved", "message": "Thanks — the Ana Lopez checklist is complete and Sarah confirmed the setup before 2026-12-01."}' } },
   ],
-  
   'property-inquiry-viewing-scheduler': [
     { ai: { triage: '{"severity": "high", "reasons": "John asked about the 3-bed apartment in Lekki Phase 1 at 450,000 NGN/year with a phone number included, so the playbook calls for a same-day viewing offer", "offer": "Hi John, thanks for asking about the 3-bed apartment in Lekki Phase 1 at 450,000 NGN/year. The unit is open for viewing this week. Reply with a day and time that suits you and we will confirm the visit."}', verify: '{"verified": "yes", "checks": "1. The brief shows John asking about the 3-bed apartment in Lekki Phase 1 at 450,000 NGN/year. 2. The viewing playbook sheet covers ready-to-view inquiries with a phone contact. 3. The listings site status returned sample data; I could not confirm the unit is still available."}', 'followup-ai': '{"status": "no_response", "message": "Hi John, did you get our viewing offer for the Lekki Phase 1 apartment? Reply with a time."}' } },
     { ai: { triage: '{"severity": "medium", "reasons": "Standard inquiry from John about the 3-bed apartment in Lekki Phase 1; the playbook gives the routine viewing offer window", "offer": "Hi John, thanks for your interest in the 3-bed apartment in Lekki Phase 1 at 450,000 NGN/year. We can arrange a viewing — reply with a convenient day and time."}' } },
@@ -1297,6 +1297,143 @@ const SCENARIOS: Record<string, Scenario[]> = {
       { ai: { triage: '{"severity": "low", "reasons": "a waybill for TRK-789 already logged in the Waybills sheet, so the rules say to keep the confirmation light", "confirmation": "The waybill for TRK-789 from rider Sam is already logged. Confirmation note: send the standard delivery confirmation to sender@x.com on the regular cadence."}', 'followup-ai': '{"status": "no_response", "message": "The delivery confirmation sits unacknowledged in #logistics — nudge the logistics team."}' } },
       { ai: { triage: '{"severity": "low", "reasons": "a waybill for TRK-789 already logged in the Waybills sheet, so the rules say to keep the confirmation light", "confirmation": "The waybill for TRK-789 from rider Sam is already logged. Confirmation note: send the standard delivery confirmation to sender@x.com on the regular cadence."}', 'followup-ai': '{"status": "resolved", "message": "The sender confirmed receipt of the notice — no nudge needed."}' } },
     ],
+  'github-issue-summarize': [
+    { ai: { triage: '{"band": "critical", "summary": "The app crashes when signing in on Android 14.", "evidence": "The body says the app crashes when tapping Sign in on Android 14."}', verify: '{"verified": "yes", "checks": "1. The crash quote appears in the body. 2. The playbook lists crashes as critical. 3. The summary uses only submitted facts."}' } },
+    { ai: { triage: '{"band": "normal", "summary": "A reproducible bug with a clear workaround.", "evidence": "The body describes steps and a workaround."}' } },
+    { ai: { triage: '{"band": "spam", "summary": "Advertising with no technical content.", "evidence": "The body only promotes a product."}', 'followup-ai': '{"status":"no_response","message":"The github-issue-summarize run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "spam", "summary": "Advertising with no technical content.", "evidence": "The body only promotes a product."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the github-issue-summarize run is handled."}' } },
+  ],
+  'gmail-daily-digest': [
+    { ai: { triage: '{"band": "send", "digest_text": "Invoice from Ana is attached. Build is green. HR shared the holiday schedule."}', verify: '{"verified": "yes", "checks": "1. Every bullet traces to an email in the brief. 2. Three bullets, one line each. 3. The style guide matches. Nothing invented."}' } },
+    { ai: { triage: '{"band": "trim", "digest_text": "Ana sent the invoice you asked about and it is attached to her mail. The dev team reports the build is green again after the fix. HR shared the holiday schedule for everyone."}' } },
+    { ai: { triage: '{"band": "hold", "digest_text": "Nothing actionable yet — waiting on the vendor quote and the budget reply."}', 'followup-ai': '{"status":"no_response","message":"The gmail-daily-digest run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "hold", "digest_text": "Nothing actionable yet — waiting on the vendor quote and the budget reply."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the gmail-daily-digest run is handled."}' } },
+  ],
+  'iterator-batch-process': [
+    { ai: { triage: '{"band": "ready", "counts_text": "2 items walked, both carry a name and an amount, so the batch is complete."}', verify: '{"verified": "yes", "checks": "1. The count matches the walk. 2. Both items carry name and amount. 3. The playbook calls a complete batch ready."}' } },
+    { ai: { triage: '{"band": "fix", "counts_text": "2 items walked and 1 is missing its amount, so one row needs a fix."}' } },
+    { ai: { triage: '{"band": "blocked", "counts_text": "0 items walked, so there is nothing to process."}', 'followup-ai': '{"status":"no_response","message":"The iterator-batch-process run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "blocked", "counts_text": "0 items walked, so there is nothing to process."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the iterator-batch-process run is handled."}' } },
+  ],
+  'stripe-payment-alert': [
+    { ai: { triage: '{"band": "large", "summary": "Ana paid USD 4,900.00, above the playbook threshold for large payments."}', verify: '{"verified": "yes", "checks": "1. USD 4,900 clears the threshold. 2. The customer email appears in the brief. 3. The summary quotes only submitted facts."}' } },
+    { ai: { triage: '{"band": "standard", "summary": "Ana paid USD 49.00, an everyday payment."}' } },
+    { ai: { triage: '{"band": "refund", "summary": "A refund event of USD 49.00 for Ana."}', 'followup-ai': '{"status":"no_response","message":"The stripe-payment-alert run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "refund", "summary": "A refund event of USD 49.00 for Ana."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the stripe-payment-alert run is handled."}' } },
+  ],
+  'typeform-to-email': [
+    { input: { name: 'Ana', email: 'ana@example.com', message: 'Hello, I would like a quote for your team plan' } },
+    { input: { name: 'Ben', email: 'ben@example.com', message: 'Can I ask a question about the team plan?' } },
+    { input: { name: 'Cara', email: 'cara@example.com', message: 'Random note for the record' } },
+  ],
+  'calendly-reminder': [
+    { ai: { triage: '{"band": "vip", "note": "Ana booked the Intro call, which the playbook flags as key revenue."}', verify: '{"verified": "yes", "checks": "1. The event matches the vip list in the playbook. 2. The time is quoted from the booking. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "standard", "note": "A standard intro call to remind the host about."}' } },
+    { ai: { triage: '{"band": "reschedule", "note": "The slot conflicts with the playbook no-meeting window, so offer a new time."}', 'followup-ai': '{"status":"no_response","message":"The calendly-reminder run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "reschedule", "note": "The slot conflicts with the playbook no-meeting window, so offer a new time."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the calendly-reminder run is handled."}' } },
+  ],
+  'github-pr-review-summarize': [
+    { ai: { triage: '{"band": "merge", "summary": "Adds a bounded retry to uploads; the diff is small and the playbook clears it."}', verify: '{"verified": "yes", "checks": "1. The diff quoted is the diff given. 2. The playbook clears bounded retries. 3. Nothing was guessed about files not included."}' } },
+    { ai: { triage: '{"band": "changes", "summary": "The retry swallows the underlying error, so a rework is needed."}' } },
+    { ai: { triage: '{"band": "hold", "summary": "No diff was included, so the review cannot judge the change."}', 'followup-ai': '{"status":"no_response","message":"The github-pr-review-summarize run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "hold", "summary": "No diff was included, so the review cannot judge the change."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the github-pr-review-summarize run is handled."}' } },
+  ],
+  'http-fetch-transform': [
+    { ai: { triage: '{"band": "healthy", "finding": "The endpoint answered 200 and the payload matches the documented shape."}', verify: '{"verified": "yes", "checks": "1. The status is 200. 2. The data matches the playbook shape. 3. Nothing guessed beyond the payload."}' } },
+    { ai: { triage: '{"band": "changed", "finding": "The payload renamed a field the integration relies on."}' } },
+    { ai: { triage: '{"band": "broken", "finding": "The endpoint returned an error status instead of data."}', 'followup-ai': '{"status":"no_response","message":"The http-fetch-transform run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "broken", "finding": "The endpoint returned an error status instead of data."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the http-fetch-transform run is handled."}' } },
+  ],
+  'slack-command-ai': [
+    { ai: { triage: '{"band": "answer", "reply_text": "Standup is 9:30 each weekday, 15 minutes, in the main room."}', verify: '{"verified": "yes", "checks": "1. The time comes from the playbook. 2. The answer is under 100 words. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "lookup", "reply_text": "That number lives in the finance sheet — I will pull it and reply."}' } },
+    { ai: { triage: '{"band": "escalate", "reply_text": "This needs a person to decide — handing it to the ops lead."}', 'followup-ai': '{"status":"no_response","message":"The slack-command-ai run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "escalate", "reply_text": "This needs a person to decide — handing it to the ops lead."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the slack-command-ai run is handled."}' } },
+  ],
+  'webhook-classify-store': [
+    { ai: { triage: '{"band": "product", "evidence": "The payload asks to cancel a subscription, an account change."}', verify: '{"verified": "yes", "checks": "1. The cancellation quote appears in the payload. 2. The playbook lists account changes as product. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "support", "evidence": "The payload asks a how-to question."}' } },
+    { ai: { triage: '{"band": "spam", "evidence": "The payload only advertises a service."}', 'followup-ai': '{"status":"no_response","message":"The webhook-classify-store run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "spam", "evidence": "The payload only advertises a service."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the webhook-classify-store run is handled."}' } },
+  ],
+  'sub-workflow-orchestrator': [
+    { ai: { triage: '{"band": "complete", "finding": "The child finished and returned its context output."}', verify: '{"verified": "yes", "checks": "1. The child status says completed. 2. The output carries data. 3. The playbook calls that complete."}' } },
+    { ai: { triage: '{"band": "partial", "finding": "The child finished but the output is missing the expected rows."}' } },
+    { ai: { triage: '{"band": "failed", "finding": "The child stopped with an error before returning output."}', 'followup-ai': '{"status":"no_response","message":"The sub-workflow-orchestrator run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "failed", "finding": "The child stopped with an error before returning output."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the sub-workflow-orchestrator run is handled."}' } },
+  ],
+  'iterator-aggregate': [
+    { ai: { triage: '{"band": "balanced", "totals_text": "3 items across food and travel, with no single category dominating."}', verify: '{"verified": "yes", "checks": "1. The counts match the groups. 2. No category dominates. 3. The playbook calls that balanced."}' } },
+    { ai: { triage: '{"band": "skewed", "totals_text": "2 of 3 items sit in food, so the list is skewed."}' } },
+    { ai: { triage: '{"band": "empty", "totals_text": "0 items walked, so there is nothing to group."}', 'followup-ai': '{"status":"no_response","message":"The iterator-aggregate run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "empty", "totals_text": "0 items walked, so there is nothing to group."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the iterator-aggregate run is handled."}' } },
+  ],
+  'multi-agent-research-briefing': [
+    { ai: { ai: '{"depth": "deep", "briefing": "Issues: 4 open, 2 touch billing. Invoices: 1 overdue for Northwind. Sources: sheets-tool and notion-tool."}', verify: '{"verified": "yes", "checks": "1. Every fact names its app. 2. The helper outputs were used, not guessed. 3. The briefing follows the playbook headings."}' } },
+    { ai: { ai: '{"depth": "standard", "briefing": "4 issues open; billing is the recurring theme. Sources: sheets-tool."}' } },
+    { ai: { ai: '{"depth": "headline", "briefing": "4 open issues, 1 overdue invoice."}', 'followup-ai': '{"status":"no_response","message":"The multi-agent-research-briefing run is still unacknowledged — nudge the owner."}' } },
+    { ai: { ai: '{"depth": "headline", "briefing": "4 open issues, 1 overdue invoice."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the multi-agent-research-briefing run is handled."}' } },
+  ],
+  'website-chat-assistant': [
+    { ai: { ai: '{"band": "grounded", "reply_text": "We are open Monday to Friday, 9am to 5pm — see you then!"}', verify: '{"verified": "yes", "checks": "1. The hours come from the knowledge notes. 2. Nothing was invented. 3. The reply is under 120 words."}' } },
+    { ai: { ai: '{"band": "partial", "reply_text": "Our weekday hours are 9 to 5; for weekend collection a teammate will confirm."}' } },
+    { ai: { ai: '{"band": "closed", "reply_text": "I am not sure about that one — I have passed it to the team and they will follow up."}', 'followup-ai': '{"status":"no_response","message":"The website-chat-assistant run is still unacknowledged — nudge the owner."}' } },
+    { ai: { ai: '{"band": "closed", "reply_text": "I am not sure about that one — I have passed it to the team and they will follow up."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the website-chat-assistant run is handled."}' } },
+  ],
+  'missed-call-whatsapp-booking': [
+    { ai: { triage: '{"band": "book", "message_text": "Hi John! Sorry we missed your call. Book a time that works for you here: https://calendly.com/your-team/30min"}', verify: '{"verified": "yes", "checks": "1. The caller name and number come from the webhook. 2. The booking link is the playbook link. 3. Under 60 words."}' } },
+    { ai: { triage: '{"band": "nudge", "message_text": "Hi John — trying you again today. The calendar link works too: https://calendly.com/your-team/30min"}' } },
+    { ai: { triage: '{"band": "skip", "message_text": ""}', 'followup-ai': '{"status":"no_response","message":"The missed-call-whatsapp-booking run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "skip", "message_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the missed-call-whatsapp-booking run is handled."}' } },
+  ],
+  'instagram-comment-keyword-dm': [
+    { ai: { triage: '{"band": "matched", "message_text": "Hi! Thanks for your interest. Here is your free guide: https://your-site.com/free-guide — enjoy!"}', verify: '{"verified": "yes", "checks": "1. The comment contains the trigger keyword DM me. 2. The lead magnet link matches the playbook. 3. Under 60 words."}' } },
+    { ai: { triage: '{"band": "curious", "message_text": "Hi! Glad you asked — here is the free guide with the details: https://your-site.com/free-guide"}' } },
+    { ai: { triage: '{"band": "noise", "message_text": ""}', 'followup-ai': '{"status":"no_response","message":"The instagram-comment-keyword-dm run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noise", "message_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the instagram-comment-keyword-dm run is handled."}' } },
+  ],
+  'cod-order-verifier-whatsapp': [
+    { ai: { triage: '{"band": "confirm", "message_text": "Hi Ana! Your order #1001 for 49.99 is confirmed. Reply CONFIRM to proceed or CANCEL to cancel."}', verify: '{"verified": "yes", "checks": "1. The total 49.99 matches the brief. 2. The items and quantity are consistent. 3. The playbook confirms the order."}' } },
+    { ai: { triage: '{"band": "check", "message_text": "Hi Ana! Quick check on order #1001 — can you share the delivery address before we dispatch?"}' } },
+    { ai: { triage: '{"band": "cancel", "message_text": ""}', 'followup-ai': '{"status":"no_response","message":"The cod-order-verifier-whatsapp run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "cancel", "message_text": ""}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the cod-order-verifier-whatsapp run is handled."}' } },
+  ],
+  'payment-confirmation-email': [
+    { ai: { triage: '{"band": "paid", "summary": "Ana paid USD 129.00 in full for the Team plan monthly."}', verify: '{"verified": "yes", "checks": "1. The amount and currency come from the webhook. 2. The product matches the brief. 3. The receipt contains no invented charges."}' } },
+    { ai: { triage: '{"band": "pending", "summary": "Ana authorized USD 129.00 — the charge still waits for settlement."}' } },
+    { ai: { triage: '{"band": "refund", "summary": "USD 129.00 goes back to Ana for the Team plan monthly."}', 'followup-ai': '{"status":"no_response","message":"The payment-confirmation-email run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "refund", "summary": "USD 129.00 goes back to Ana for the Team plan monthly."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the payment-confirmation-email run is handled."}' } },
+  ],
+  'rent-due-reminder-whatsapp': [
+    { ai: { triage: '{"band": "due", "timing_text": "The due date has arrived, so the reminder goes out today."}', verify: '{"verified": "yes", "checks": "1. The rent amount and due date come from the brief. 2. The day arithmetic is correct. 3. The policy window applies."}' } },
+    { ai: { triage: '{"band": "soon", "timing_text": "The rent is payable in 5 days, inside the reminder window."}' } },
+    { ai: { triage: '{"band": "settled", "timing_text": "The log shows rent received for this period, so no reminder is needed."}', 'followup-ai': '{"status":"no_response","message":"The rent-due-reminder-whatsapp run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "settled", "timing_text": "The log shows rent received for this period, so no reminder is needed."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the rent-due-reminder-whatsapp run is handled."}' } },
+  ],
+  'appointment-reminders-whatsapp': [
+    { ai: { triage: '{"band": "confirmed", "counts_text": "1 appointment on the schedule and 1 reminder will go out on WhatsApp and email."}', verify: '{"verified": "yes", "checks": "1. The patient details come from the schedule. 2. The reminder window matches the playbook. 3. The counts match the brief."}' } },
+    { ai: { triage: '{"band": "reschedule", "counts_text": "1 appointment conflicts with another booking, so a reschedule ask is needed."}' } },
+    { ai: { triage: '{"band": "noshow-risk", "counts_text": "1 appointment is flagged by the log as a repeat no-show risk."}', 'followup-ai': '{"status":"no_response","message":"The appointment-reminders-whatsapp run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "noshow-risk", "counts_text": "1 appointment is flagged by the log as a repeat no-show risk."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the appointment-reminders-whatsapp run is handled."}' } },
+  ],
+  'client-paid-invoice-kickoff': [
+    { ai: { triage: '{"band": "paid", "summary": "Northwind Ltd paid USD 5,000.00 in full for the website rebuild."}', verify: '{"verified": "yes", "checks": "1. The amount and project come from the webhook. 2. The payment clears the kickoff threshold. 3. Nothing invented."}' } },
+    { ai: { triage: '{"band": "partial", "summary": "Northwind Ltd sent USD 5,000.00 of the USD 8,000.00 invoice — a balance remains."}' } },
+    { ai: { triage: '{"band": "dispute", "summary": "The payment from Northwind Ltd is flagged by the bank."}', 'followup-ai': '{"status":"no_response","message":"The client-paid-invoice-kickoff run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "dispute", "summary": "The payment from Northwind Ltd is flagged by the bank."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the client-paid-invoice-kickoff run is handled."}' } },
+  ],
+  'gift-reminder-bot': [
+    { ai: { triage: '{"band": "thisweek", "timing_text": "The occasion for Mum is 3 days away — the reminder goes out now."}', verify: '{"verified": "yes", "checks": "1. The dates come from the occasions list. 2. The arithmetic is right. 3. The gift ideas match the log."}' } },
+    { ai: { triage: '{"band": "upcoming", "timing_text": "The nearest occasion is 19 days away, beyond the reminder window."}' } },
+    { ai: { triage: '{"band": "none", "timing_text": "Every occasion in the log was handled."}', 'followup-ai': '{"status":"no_response","message":"The gift-reminder-bot run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "none", "timing_text": "Every occasion in the log was handled."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the gift-reminder-bot run is handled."}' } },
+  ],
+  'habit-checkin-bot': [
+    { ai: { triage: '{"band": "ontrack", "streaks_text": "Morning walk 12 days, reading 2 days — every habit hit its day."}', verify: '{"verified": "yes", "checks": "1. The streaks come from the log. 2. Every habit was checked. 3. The band follows the playbook."}' } },
+    { ai: { triage: '{"band": "slipped", "streaks_text": "Reading missed yesterday; morning walk is intact."}' } },
+    { ai: { triage: '{"band": "restart", "streaks_text": "The reading streak broke — the playbook says start a fresh 3-day streak."}', 'followup-ai': '{"status":"no_response","message":"The habit-checkin-bot run is still unacknowledged — nudge the owner."}' } },
+    { ai: { triage: '{"band": "restart", "streaks_text": "The reading streak broke — the playbook says start a fresh 3-day streak."}', 'followup-ai': '{"status":"resolved","message":"The owner confirmed the habit-checkin-bot run is handled."}' } },
+  ],
 }
 
 type Result = { visited: Set<string>; resolved: Record<string, Record<string, unknown>>; errors: string[] }
@@ -1595,7 +1732,54 @@ describe('built-in templates are wired', () => {
         'hotel-prearrival-upsell/alert',
         'chargeback-dispute-evidence-compiler/alert',
         'bundle-upsell-post-purchase/alert',
-      ])
+      
+'ai-classify-and-route/alert',
+'github-issue-summarize/alert',
+'gmail-daily-digest/alert',
+'iterator-batch-process/alert',
+'stripe-payment-alert/alert',
+'outgoing-invoice-approval/alert',
+'calendly-reminder/alert',
+'github-pr-review-summarize/alert',
+'ai-triage-support/alert',
+'http-fetch-transform/alert',
+'slack-command-ai/alert',
+'conditional-delay-then-notify/alert',
+'webhook-classify-store/alert',
+'sub-workflow-orchestrator/alert',
+'iterator-aggregate/alert',
+'multi-branch-router/alert',
+'ai-content-moderation/alert',
+'multi-agent-research-briefing/alert',
+'website-chat-assistant/alert',
+'instant-lead-responder-whatsapp/alert',
+'missed-call-whatsapp-booking/alert',
+'youtube-repurpose-multi-channel/alert',
+'instagram-comment-keyword-dm/alert',
+'abandoned-cart-whatsapp-recovery/alert',
+'cod-order-verifier-whatsapp/alert',
+'receipt-ocr-to-sheets/alert',
+'payment-confirmation-email/alert',
+'rent-due-reminder-whatsapp/alert',
+'appointment-reminders-whatsapp/alert',
+'client-paid-invoice-kickoff/alert',
+'voice-note-to-todo-list/alert',
+'flight-hotel-to-calendar/alert',
+'morning-inbox-summary/alert',
+'daily-news-briefing-whatsapp/alert',
+'bank-alert-to-expense-sheet/alert',
+'weather-traffic-alert/alert',
+'gift-reminder-bot/alert',
+'utility-bill-alert/alert',
+'habit-checkin-bot/alert',
+'faq-auto-answer/alert',
+'facebook-page-content-calendar/alert',
+'instagram-comment-faq-reply/alert',
+'facebook-page-comment-faq-reply/alert',
+'whatsapp-inbound-faq-reply/alert',
+'messenger-inbound-faq-reply/alert',
+'instagram-comment-lead-capture/alert',
+'customer-reply-approval/alert',])
       for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }
