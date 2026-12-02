@@ -9,9 +9,9 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useAppStore } from '@/lib/store'
-import { api } from '@/lib/api-client'
+import { api, fetchWithTimeout, getAccessToken } from '@/lib/api-client'
 import { toast } from 'sonner'
-import { Database, Plus, RefreshCw, Trash2, Loader2, Search, Pencil, X } from 'lucide-react'
+import { Database, Plus, RefreshCw, Trash2, Loader2, Search, Pencil, X, Download, Upload, Settings2 } from 'lucide-react'
 
 interface DataStore {
   id: string
@@ -20,6 +20,21 @@ interface DataStore {
   createdAt: string
   updatedAt: string
   rowCount: number
+  columns?: Array<{ name: string; type: string; required?: boolean; unique?: boolean }>
+  ttl_days?: number | null
+}
+
+/** One column per line: `Name`, `Age: number`, `Email: text, unique, required`. */
+function columnsToText(columns: DataStore['columns']): string {
+  return (columns ?? []).map(c => `${c.name}: ${c.type}${c.unique ? ', unique' : ''}${c.required ? ', required' : ''}`).join('\n')
+}
+function textToColumns(text: string): Array<{ name: string; type: string; required?: boolean; unique?: boolean }> {
+  return text.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
+    const [name, ...rest] = line.split(':')
+    const parts = rest.join(':').split(',').map(part => part.trim().toLowerCase()).filter(Boolean)
+    const type = parts.find(part => ['text', 'number', 'boolean', 'date', 'json'].includes(part)) ?? 'text'
+    return { name: name.trim(), type, ...(parts.includes('required') ? { required: true } : {}), ...(parts.includes('unique') ? { unique: true } : {}) }
+  })
 }
 
 interface StoreRow {
@@ -58,6 +73,13 @@ export default function DataStoresPage() {
   const [renaming, setRenaming] = useState<DataStore | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [deleting, setDeleting] = useState<DataStore | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [columnsText, setColumnsText] = useState('')
+  const [ttlText, setTtlText] = useState('')
+  const [savingSettings, setSavingSettings] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [newStructureId, setNewStructureId] = useState('')
+  const [structures, setStructures] = useState<Array<{ id: string; name: string; columns: DataStore['columns'] }>>([])
 
   const fetchStores = useCallback(async () => {
     setLoading(true)
@@ -74,9 +96,17 @@ export default function DataStoresPage() {
   }, [])
 
   useEffect(() => { void fetchStores() }, [fetchStores])
+  useEffect(() => {
+    if (!createOpen) return
+    void api.get<{ dataStructures: Array<{ id: string; name: string; columns: DataStore['columns'] }> }>('/api/v1/data-structures').then(response => {
+      if (response.success) setStructures(response.data?.dataStructures ?? [])
+    })
+  }, [createOpen])
 
   const openStore = useCallback(async (store: DataStore) => {
     setSelected(store)
+    setColumnsText(columnsToText(store.columns))
+    setTtlText(store.ttl_days ? String(store.ttl_days) : '')
     setRowsLoading(true)
     setRowFilter('')
     try {
@@ -94,17 +124,82 @@ export default function DataStoresPage() {
   const create = async () => {
     setCreating(true)
     try {
-      const response = await api.post<{ dataStore: DataStore }>('/api/v1/data-stores', { name: newName.trim(), description: newDescription.trim() })
+      const response = await api.post<{ dataStore: DataStore }>('/api/v1/data-stores', { name: newName.trim(), description: newDescription.trim(), ...(newStructureId ? { structureId: newStructureId } : {}) })
       if (!response.success) throw new Error(response.error || 'Unable to create the data store')
       toast.success('Data store created')
       setCreateOpen(false)
       setNewName('')
       setNewDescription('')
+      setNewStructureId('')
       await fetchStores()
     } catch (createError) {
       toast.error(createError instanceof Error ? createError.message : 'Unable to create the data store')
     } finally {
       setCreating(false)
+    }
+  }
+
+  const saveSettings = async () => {
+    if (!selected) return
+    const ttl = ttlText.trim()
+    setSavingSettings(true)
+    try {
+      const response = await api.patch<{ dataStore: DataStore }>(`/api/v1/data-stores/${encodeURIComponent(selected.id)}`, { columns: textToColumns(columnsText), ttlDays: ttl === '' ? null : Number(ttl) })
+      if (!response.success) throw new Error(response.error || 'Unable to save the settings')
+      toast.success('Settings saved')
+      const saved = response.data?.dataStore
+      if (saved) setSelected({ ...selected, columns: saved.columns, ttl_days: saved.ttl_days })
+      await fetchStores()
+    } catch (settingsError) {
+      toast.error(settingsError instanceof Error ? settingsError.message : 'Unable to save the settings')
+    } finally {
+      setSavingSettings(false)
+    }
+  }
+
+  const saveAsStructure = async () => {
+    const name = window.prompt('Name for this set of columns')
+    if (!name?.trim()) return
+    const response = await api.post('/api/v1/data-structures', { name: name.trim(), columns: textToColumns(columnsText) })
+    if (response.success) toast.success('Saved. Pick it when you create a data store.')
+    else toast.error(response.error || 'Unable to save the structure')
+  }
+
+  const downloadCsv = async () => {
+    if (!selected) return
+    try {
+      const token = getAccessToken()
+      const res = await fetchWithTimeout(`/api/v1/data-stores/${encodeURIComponent(selected.id)}/export`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      if (!res.ok) throw new Error('export failed')
+      const url = URL.createObjectURL(await res.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${selected.name.replace(/[^\p{L}\p{N}._-]+/gu, '_')}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      toast.error('Could not export this data store. Please try again.')
+    }
+  }
+
+  const importCsv = async (file: File | undefined) => {
+    if (!file || !selected) return
+    if (file.size > 1_500_000) { toast.error('Choose a CSV under 1.5 MB'); return }
+    setImporting(true)
+    try {
+      const csv = await file.text()
+      const keyColumn = window.prompt('Which column holds each row\'s unique key? Leave empty to add every line as a new row.')?.trim() || undefined
+      const response = await api.post<{ imported: number; skipped: number; problems: Array<{ row: number; message: string }> }>(`/api/v1/data-stores/${encodeURIComponent(selected.id)}/import`, { csv, keyColumn })
+      if (!response.success) throw new Error(response.error || 'Unable to import')
+      const { imported = 0, skipped = 0, problems = [] } = response.data ?? {}
+      if (skipped > 0) toast.warning(`Imported ${imported}, skipped ${skipped}. First problem: line ${problems[0]?.row} - ${problems[0]?.message}`)
+      else toast.success(`Imported ${imported} row${imported === 1 ? '' : 's'}`)
+      await openStore(selected)
+      await fetchStores()
+    } catch (importError) {
+      toast.error(importError instanceof Error ? importError.message : 'Unable to import')
+    } finally {
+      setImporting(false)
     }
   }
 
@@ -270,6 +365,33 @@ export default function DataStoresPage() {
             </DialogHeader>
 
             <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => { void downloadCsv() }}><Download className="mr-1.5 h-3.5 w-3.5" />Export CSV</Button>
+                {canWrite && (
+                  <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                    {importing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1.5 h-3.5 w-3.5" />}Import CSV
+                    <input type="file" accept=".csv,text/csv" className="sr-only" disabled={importing} onChange={e => { void importCsv(e.target.files?.[0]); e.target.value = '' }} />
+                  </label>
+                )}
+                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setSettingsOpen(open => !open)} aria-expanded={settingsOpen}><Settings2 className="mr-1.5 h-3.5 w-3.5" />Columns and expiry</Button>
+              </div>
+
+              {settingsOpen && (
+                <div className="space-y-2 rounded-md border border-slate-200 p-3">
+                  <Label htmlFor="store-columns" className="text-xs font-medium text-slate-600">Columns (one per line, optional)</Label>
+                  <Textarea id="store-columns" value={columnsText} onChange={e => setColumnsText(e.target.value)} disabled={!canWrite} className="min-h-[80px] font-mono text-xs" placeholder={'Email: text, unique, required\nAge: number\nJoined: date'} />
+                  <p className="text-[11px] text-slate-500">Types: text, number, boolean, date, json. With columns, text from a CSV or a step is converted to the type, and a unique column refuses a second row with the same value.</p>
+                  <Label htmlFor="store-ttl" className="text-xs font-medium text-slate-600">Delete rows after (days, empty keeps them)</Label>
+                  <Input id="store-ttl" value={ttlText} onChange={e => setTtlText(e.target.value)} disabled={!canWrite} className="h-8 w-28 text-xs" inputMode="numeric" placeholder="Never" />
+                  {canWrite && (
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" size="sm" onClick={() => { void saveAsStructure() }} disabled={!columnsText.trim()}>Save columns for reuse</Button>
+                      <Button size="sm" onClick={() => { void saveSettings() }} disabled={savingSettings}>{savingSettings && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}Save settings</Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
                 <Input value={rowFilter} onChange={e => setRowFilter(e.target.value)} placeholder="Filter by key…" className="pl-8" />
@@ -331,6 +453,15 @@ export default function DataStoresPage() {
                 <Label htmlFor="store-description">Description (optional)</Label>
                 <Input id="store-description" value={newDescription} onChange={e => setNewDescription(e.target.value)} placeholder="What this store is for" maxLength={500} />
               </div>
+              {structures.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="store-structure">Start from saved columns (optional)</Label>
+                  <select id="store-structure" value={newStructureId} onChange={e => setNewStructureId(e.target.value)} className="h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm">
+                    <option value="">No columns</option>
+                    {structures.map(structure => <option key={structure.id} value={structure.id}>{structure.name} ({(structure.columns ?? []).length} columns)</option>)}
+                  </select>
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</Button>
