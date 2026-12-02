@@ -17,9 +17,13 @@ begin
     raise exception 'FAIL: tagged retrieval must filter metadata tags within the requested project';
   end if;
 
-  if not has_function_privilege('authenticated', v_signature, 'EXECUTE')
-     or not has_function_privilege('service_role', v_signature, 'EXECUTE') then
-    raise exception 'FAIL: authenticated and service_role must be able to use the scoped retrieval RPC';
+  -- Migration 0197 made retrieval server-only: only service_role (rag-service)
+  -- may call it; signed-in browsers must not reach it over /rest/v1/rpc.
+  if not has_function_privilege('service_role', v_signature, 'EXECUTE') then
+    raise exception 'FAIL: service_role must be able to use the scoped retrieval RPC';
+  end if;
+  if has_function_privilege('authenticated', v_signature, 'EXECUTE') then
+    raise exception 'FAIL: signed-in users must not execute tagged retrieval directly (0197)';
   end if;
 
   if has_function_privilege('anon', v_signature, 'EXECUTE') then
