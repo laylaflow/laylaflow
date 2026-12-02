@@ -1,4 +1,4 @@
--- 0204_webhook_responses.sql
+-- 0208_webhook_responses.sql
 -- "Respond to Webhook" node: the reply a workflow wants to send back to the caller of its webhook.
 -- The node writes one row per execution (first write wins); the webhook endpoint, which is
 -- waiting for it, reads it and sends it as the HTTP response. Rows go away with their execution.

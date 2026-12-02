@@ -87,6 +87,6 @@ describe('Respond to Webhook: wiring', () => {
     const handler = readFileSync('src/services/webhook-handler.ts', 'utf8')
     expect(handler).toContain('options?.waitForReply')
     expect(readFileSync('src/services/node-executor-registry.ts', 'utf8')).toContain('respondToWebhookExecutor')
-    expect(readFileSync('supabase/migrations/0204_webhook_responses.sql', 'utf8')).toContain('enable row level security')
+    expect(readFileSync('supabase/migrations/0208_webhook_responses.sql', 'utf8')).toContain('enable row level security')
   })
 })
