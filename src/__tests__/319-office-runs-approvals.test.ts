@@ -287,7 +287,7 @@ describe('office desks — seating and arrangement persist', () => {
     const desk01 = floor.desks.find((desk: Row) => desk.deskCode === 'DESK-01')
 
     const hireResponse = await AGENTS_ROUTE.POST(
-      authedPost(token, '/api/v1/virtual-office/agents', { name: 'Riley', role: 'Front Desk Triage', model: 'glm-4.6' }),
+      authedPost(token, '/api/v1/virtual-office/agents', { name: 'Riley', role: 'Front Desk Triage', model: 'gemini-3.5-flash-lite' }),
       { params: Promise.resolve({}) } as never,
     ) as Response
     expect(hireResponse.status).toBe(200)

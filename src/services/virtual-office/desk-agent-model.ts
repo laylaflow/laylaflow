@@ -1,25 +1,22 @@
 // ===== Virtual Office — desk agent model + prompt (pure, no server imports) =====
 //
-// A seated AI Employee carries a free-text model name. The canvas AI engine only
-// speaks openai / anthropic / gemini, so the name is mapped here: a known provider
-// prefix picks that provider and model; anything else (an Office-only name such as
-// "glm-4.6") runs on the organization's Balanced model, so it never fails just
-// because of the name and never silently calls a model the person did not pick.
+// A seated AI Employee carries a model name the owner chose. The canvas AI engine
+// speaks openai / anthropic / gemini, so a name with a known provider prefix runs
+// on that provider. Any other name is not run: the desk reports it and asks the
+// owner to choose a model, instead of silently spending on another provider.
+
+import { deskModelProvider } from './desk-model-options'
 
 export interface DeskModelChoice {
   provider: 'openai' | 'anthropic' | 'gemini'
-  /** Set only when the agent's own model name is a real provider model. */
-  model?: string
-  /** Set when the organization's tier setting should pick the model. */
-  modelTier?: 'balanced'
+  model: string
 }
 
-export function resolveDeskModel(agentModel: string | null | undefined): DeskModelChoice {
+/** The provider and model a desk runs, or null when the name is not a model LaylaFlow can run. */
+export function resolveDeskModel(agentModel: string | null | undefined): DeskModelChoice | null {
   const name = String(agentModel ?? '').trim()
-  if (/^(gpt-|chatgpt-|o[0-9])/i.test(name)) return { provider: 'openai', model: name }
-  if (/^claude-/i.test(name)) return { provider: 'anthropic', model: name }
-  if (/^gemini-/i.test(name)) return { provider: 'gemini', model: name }
-  return { provider: 'openai', modelTier: 'balanced' }
+  const provider = deskModelProvider(name)
+  return provider ? { provider, model: name } : null
 }
 
 const MAX_INPUT_CHARS = 12_000

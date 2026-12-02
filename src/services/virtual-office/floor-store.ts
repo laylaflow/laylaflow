@@ -142,7 +142,7 @@ function mapAIEmployee(row: Row): AIEmployee {
     name: String(row.name),
     roleTitle: String(row.role),
     departmentId: row.department_id ? String(row.department_id) : null,
-    model: String(row.model || 'glm-4.6'),
+    model: String(row.model || ''),
     systemPrompt: String(row.system_prompt || ''),
     allowedTools,
     approvalRequiredTools,

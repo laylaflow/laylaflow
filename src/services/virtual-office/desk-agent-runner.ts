@@ -10,6 +10,7 @@ import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, rese
 import { gateAiModel } from '@/services/ai-model-gate'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { resolveDeskAiCredential, missingDeskAiKeyMessage } from './desk-ai-credential'
+import { UNSUPPORTED_DESK_MODEL_CODE, unsupportedDeskModelMessage } from './desk-model-options'
 import { resolveDeskModel, buildDeskSystemPrompt, buildDeskUserMessage, type DeskPromptInput } from './desk-agent-model'
 
 export interface DeskAgentRunInput extends DeskPromptInput {
@@ -27,11 +28,12 @@ export type DeskAgentRunResult =
 
 export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<DeskAgentRunResult> {
   const choice = resolveDeskModel(input.agentModel)
+  // An unsupported model name never runs and never reserves budget: the owner must pick a model.
+  if (!choice) return { ok: false, code: UNSUPPORTED_DESK_MODEL_CODE, message: unsupportedDeskModelMessage(input.agentModel) }
   const maxTokens = Math.max(256, Math.min(4096, input.maxTokens ?? 1500))
   const data: Record<string, unknown> = {
     provider: choice.provider,
-    ...(choice.model ? { model: choice.model } : {}),
-    ...(choice.modelTier ? { modelTier: choice.modelTier } : {}),
+    model: choice.model,
     systemPrompt: buildDeskSystemPrompt(input),
     userMessage: buildDeskUserMessage(input),
     maxTokens,
@@ -39,7 +41,7 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   }
   const context: Record<string, unknown> = { subject: input.subject, trigger: input.trigger }
   const reservationId = `office:${input.runId}:${input.stepKey}`
-  const model = normalizeAiModelId(choice.provider, choice.model ?? '')
+  const model = normalizeAiModelId(choice.provider, choice.model)
   const tokens = estimateWorkflowAiNodeBudget('ai_agent', data, context)
   const estimate = estimateWorkflowAiNodeTokenEstimate('ai_agent', data, context)
 

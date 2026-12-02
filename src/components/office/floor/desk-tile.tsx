@@ -29,6 +29,7 @@ interface DeskTileProps {
   onAssign: (deskId: string) => void
   onUnseat: (deskId: string) => void
   onRenameDesk?: (deskId: string, roleTitle: string) => Promise<string | null>
+  onChangeAgentModel?: (agentId: string, model: string) => Promise<string | null>
   onRemoveDesk?: (deskId: string) => Promise<string | null>
   onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
   deciding: string | null
@@ -74,6 +75,7 @@ export function DeskTile({
   onAssign,
   onUnseat,
   onRenameDesk,
+  onChangeAgentModel,
   onRemoveDesk,
   onDecide,
   deciding,
@@ -300,6 +302,7 @@ export function DeskTile({
         open={inspectorOpen}
         onOpenChange={setInspectorOpen}
         onRename={onRenameDesk}
+        onChangeModel={onChangeAgentModel}
         onRemove={onRemoveDesk}
       />
 

@@ -9,6 +9,8 @@
 // Dual-View Engine, Office Node Studio, Triggers, HTTP & Integrations,
 // AI Employees, Office Activity) under the office status bar.
 
+import { DEFAULT_DESK_MODEL } from '@/services/virtual-office/desk-model-options'
+import { DeskModelSelect } from './floor/desk-model-select'
 import { useCallback, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -65,7 +67,7 @@ export default function OfficePage() {
   const {
     snapshot, loading, refreshing, error, floorIssue, floorIssueText, live,
     desksByCode, agentsById, pendingApprovals, activeRun, packetPath, openSeats,
-    refresh, assignAgent, unseatDesk, renameDesk, removeDesk, moveDesk, addDesk, hireAgent, offboardAgent,
+    refresh, assignAgent, unseatDesk, renameDesk, removeDesk, moveDesk, addDesk, hireAgent, changeAgentModel, offboardAgent,
     startRun, decideApproval, updateControls, createDepartment, clearError,
     createNode, updateNode, deleteNode, connectNodes, deleteConnection,
     sendSampleWebhook, loadDeskSteps,
@@ -360,6 +362,7 @@ export default function OfficePage() {
           onAssign={openAssignForDesk}
           onUnseat={deskId => unseatDesk(deskId)}
           onRenameDesk={renameDesk}
+          onChangeAgentModel={changeAgentModel}
           onRemoveDesk={removeDesk}
           onDecide={handleDecide}
           decidingRunId={decidingRunId}
@@ -393,6 +396,7 @@ export default function OfficePage() {
               onAssign={openAssignForDesk}
               onUnseat={deskId => unseatDesk(deskId)}
               onRenameDesk={renameDesk}
+          onChangeAgentModel={changeAgentModel}
               onRemoveDesk={removeDesk}
               onDecide={handleDecide}
               decidingRunId={decidingRunId}
@@ -695,7 +699,7 @@ function HireAgentDialog({
 }) {
   const [name, setName] = useState('')
   const [role, setRole] = useState('')
-  const [model, setModel] = useState('glm-4.6')
+  const [model, setModel] = useState<string>(DEFAULT_DESK_MODEL)
   const [systemPrompt, setSystemPrompt] = useState('')
   const [deskCode, setDeskCode] = useState<string>('none')
   const [approvalTools, setApprovalTools] = useState('')
@@ -755,12 +759,7 @@ function HireAgentDialog({
           </div>
           <div className="grid gap-1">
             <Label htmlFor="hireagent-model">Model</Label>
-            <Input id="hireagent-model" value={model} onChange={e => setModel(e.target.value)} list="hireagent-model-options" />
-            <datalist id="hireagent-model-options">
-              <option value="glm-4.6" />
-              <option value="glm-4.5-air" />
-              <option value="glm-4-flash" />
-            </datalist>
+            <DeskModelSelect id="hireagent-model" value={model} onChange={setModel} />
           </div>
           <div className="grid gap-1">
             <Label htmlFor="hireagent-approval-tools">Tools requiring approval (optional)</Label>

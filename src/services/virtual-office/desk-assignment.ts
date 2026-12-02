@@ -6,6 +6,7 @@
 // hiring/offboarding AI Employees, managing departments, and the office
 // controls (pause, max runs per workflow).
 
+import { DEFAULT_DESK_MODEL, deskModelProvider } from './desk-model-options'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import type { AddDeskInput, AIEmployee, HireAgentInput, OfficeAutonomyTier, OfficeDepartment, OfficeDesk, OfficeRoom } from '@/lib/office-types'
@@ -399,7 +400,8 @@ export async function hireAgent(orgId: string, userId: string, input: HireAgentI
         .slice(0, 30)
         .map(tool => ({ name: tool.name.trim().slice(0, 80), description: String(tool.description || '').slice(0, 300) }))
     : []
-  const model = (input.model || 'glm-4.6').trim().slice(0, 120) || 'glm-4.6'
+  const model = (input.model || DEFAULT_DESK_MODEL).trim().slice(0, 120) || DEFAULT_DESK_MODEL
+  if (!deskModelProvider(model)) throw new OfficeDeskError('invalid', 'Choose a supported model (OpenAI GPT, Claude or Gemini) for this employee.')
 
   // A desk's department follows the desk; the employee inherits it on seating.
   let departmentId: string | null = null
@@ -474,7 +476,10 @@ export async function offboardAgent(orgId: string, userId: string, agentId: stri
 export async function updateAgent(orgId: string, userId: string, agentId: string, patch: { systemPrompt?: string; model?: string; tools?: Array<{ name: string; description: string }> }): Promise<AIEmployee> {
   const update: Record<string, unknown> = {}
   if (typeof patch.systemPrompt === 'string') update.system_prompt = patch.systemPrompt.slice(0, 20000)
-  if (typeof patch.model === 'string' && patch.model.trim()) update.model = patch.model.trim().slice(0, 120)
+  if (typeof patch.model === 'string' && patch.model.trim()) {
+    if (!deskModelProvider(patch.model)) throw new OfficeDeskError('invalid', 'Choose a supported model (OpenAI GPT, Claude or Gemini) for this employee.')
+    update.model = patch.model.trim().slice(0, 120)
+  }
   if (Array.isArray(patch.tools)) {
     update.tools_json = patch.tools
       .filter(tool => tool && typeof tool.name === 'string' && tool.name.trim())

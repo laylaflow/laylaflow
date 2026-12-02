@@ -43,6 +43,7 @@ interface FloorBlueprintProps {
   onAssign: (deskId: string) => void
   onUnseat: (deskId: string) => void
   onRenameDesk?: (deskId: string, roleTitle: string) => Promise<string | null>
+  onChangeAgentModel?: (agentId: string, model: string) => Promise<string | null>
   onRemoveDesk?: (deskId: string) => Promise<string | null>
   onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
   decidingRunId: string | null
@@ -93,6 +94,7 @@ export function FloorBlueprint({
   onAssign,
   onUnseat,
   onRenameDesk,
+  onChangeAgentModel,
   onRemoveDesk,
   onDecide,
   decidingRunId,
@@ -461,6 +463,7 @@ export function FloorBlueprint({
                 onAssign={onAssign}
                 onUnseat={onUnseat}
                 onRenameDesk={onRenameDesk}
+                onChangeAgentModel={onChangeAgentModel}
                 onRemoveDesk={onRemoveDesk}
                 onDecide={onDecide}
                 deciding={decidingRunId}

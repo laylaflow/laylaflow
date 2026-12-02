@@ -6,12 +6,12 @@ const engine = readFileSync('src/services/virtual-office/office-node-engine.ts',
 const runner = readFileSync('src/services/virtual-office/desk-agent-runner.ts', 'utf8')
 
 describe('Office desk agents run on a real model', () => {
-  it('maps provider model names and sends unknown names to the org Balanced tier', () => {
+  it('maps provider model names and refuses unknown names', () => {
     expect(resolveDeskModel('gpt-4o-mini')).toEqual({ provider: 'openai', model: 'gpt-4o-mini' })
     expect(resolveDeskModel('claude-sonnet-5-5')).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5' })
-    expect(resolveDeskModel('gemini-3.5-flash-lite').provider).toBe('gemini')
-    expect(resolveDeskModel('glm-4.6')).toEqual({ provider: 'openai', modelTier: 'balanced' })
-    expect(resolveDeskModel('')).toEqual({ provider: 'openai', modelTier: 'balanced' })
+    expect(resolveDeskModel('gemini-3.5-flash-lite')?.provider).toBe('gemini')
+    expect(resolveDeskModel('glm-4.6')).toBeNull()
+    expect(resolveDeskModel('')).toBeNull()
   })
 
   it('hands the previous desk its real written answer', () => {

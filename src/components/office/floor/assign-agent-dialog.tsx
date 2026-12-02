@@ -6,6 +6,8 @@
 // guardrail banner's yellow pills): one-click pre-built hires matched to the
 // desk's role slot, an existing unassigned employee, or the manual hire form.
 
+import { DEFAULT_DESK_MODEL } from '@/services/virtual-office/desk-model-options'
+import { DeskModelSelect } from './desk-model-select'
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -50,7 +52,7 @@ const QUICK_HIRE_PRESETS: Record<string, QuickHirePreset> = {
     name: 'Maya',
     headline: 'Triage Bot',
     roleTitle: 'Front Desk Triage',
-    model: 'glm-4-flash',
+    model: DEFAULT_DESK_MODEL,
     systemPrompt:
       'You are Maya, the front-desk triage assistant. Every inbound webhook or email lands on your desk. ' +
       'Filter out spam and newsletters, classify the sender intent (sales, support, billing, partnership) and urgency ' +
@@ -61,7 +63,7 @@ const QUICK_HIRE_PRESETS: Record<string, QuickHirePreset> = {
     name: 'Rio',
     headline: 'Research Analyst',
     roleTitle: 'Lead & Ops Researcher',
-    model: 'glm-4.6',
+    model: DEFAULT_DESK_MODEL,
     systemPrompt:
       'You are Rio, the lead & ops researcher. For every triaged request, enrich the sender and company context from ' +
       'the CRM notes, query the Shared Archive stations (Company SOPs, Pricing & Product Docs, Brand Voice) and return ' +
@@ -72,7 +74,7 @@ const QUICK_HIRE_PRESETS: Record<string, QuickHirePreset> = {
     name: 'Sana',
     headline: 'Draft Writer',
     roleTitle: 'Content & Draft Specialist',
-    model: 'glm-4.5-air',
+    model: DEFAULT_DESK_MODEL,
     systemPrompt:
       'You are Sana, the content & draft specialist. Using the research handoff and the Brand Voice station, write the ' +
       'tailored reply or quote. Follow Company SOPs exactly and never invent pricing. Your output is a DRAFT for the ' +
@@ -82,7 +84,7 @@ const QUICK_HIRE_PRESETS: Record<string, QuickHirePreset> = {
     name: 'Dex',
     headline: 'Dispatch Operator',
     roleTitle: 'Execution & Dispatch',
-    model: 'glm-4-flash',
+    model: DEFAULT_DESK_MODEL,
     approvalRequiredTools: ['email.send_external', 'crm.write'],
     systemPrompt:
       'You are Dex, the execution & dispatch operator. You only act on packets the executive has approved: send the ' +
@@ -95,7 +97,7 @@ const GENERIC_PRESET: QuickHirePreset = {
   name: 'Alex',
   headline: 'Operations Assistant',
   roleTitle: '',
-  model: 'glm-4-flash',
+  model: DEFAULT_DESK_MODEL,
   systemPrompt:
       'You are Alex, a general operations assistant seated at this desk. Follow the desk\u0027s role, keep outputs short ' +
       'and structured, and never send anything external without approval.',
@@ -107,7 +109,7 @@ export const EXTRA_ROLE_PRESETS: ReadonlyArray<QuickHirePreset> = [
     name: 'Nia',
     headline: 'Social Media Responder',
     roleTitle: 'Social Media Responder',
-    model: 'glm-4.6',
+    model: DEFAULT_DESK_MODEL,
     systemPrompt:
       'You are Nia, the social media responder. For each comment or message, write a short, warm reply in the brand voice, ' +
       'using only facts from the company knowledge you are given. Skip spam and abuse, and say so. Never promise prices or ' +
@@ -117,7 +119,7 @@ export const EXTRA_ROLE_PRESETS: ReadonlyArray<QuickHirePreset> = [
     name: 'Leo',
     headline: 'Lead Qualifier',
     roleTitle: 'Lead Qualifier',
-    model: 'glm-4.6',
+    model: DEFAULT_DESK_MODEL,
     systemPrompt:
       'You are Leo, the lead qualifier. Read the incoming lead and score fit (high, medium, low) with one sentence of reasons, ' +
       'list what is missing (budget, timeline, contact), and suggest the next step. Never invent details about the lead.',
@@ -126,7 +128,7 @@ export const EXTRA_ROLE_PRESETS: ReadonlyArray<QuickHirePreset> = [
     name: 'Sol',
     headline: 'Support Replier',
     roleTitle: 'Support Replier',
-    model: 'glm-4.5-air',
+    model: DEFAULT_DESK_MODEL,
     systemPrompt:
       'You are Sol, the support replier. Answer the customer from the SOP and product knowledge you are given, in plain steps. ' +
       'If the answer is not in that knowledge, say what you could not find and hand the case to a human. Draft only.',
@@ -135,7 +137,7 @@ export const EXTRA_ROLE_PRESETS: ReadonlyArray<QuickHirePreset> = [
     name: 'Ada',
     headline: 'Summary Writer',
     roleTitle: 'Summary Writer',
-    model: 'glm-4-flash',
+    model: DEFAULT_DESK_MODEL,
     systemPrompt:
       'You are Ada, the summary writer. Turn the earlier desks\u0027 notes into a short, structured summary: what happened, ' +
       'what was decided, and what needs a human. Do not add facts that are not in the notes.',
@@ -149,14 +151,13 @@ const ROLE_SUGGESTIONS = [
   'Execution & Dispatch',
 ] as const
 
-const MODEL_SUGGESTIONS = ['glm-4.6', 'glm-4.5-air', 'glm-4-flash'] as const
 
 export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, onHireAndSeat }: AssignAgentDialogProps) {
   const [mode, setMode] = useState<'pick' | 'hire'>('pick')
   const [seating, setSeating] = useState(false)
   const [hireName, setHireName] = useState('')
   const [hireRole, setHireRole] = useState('')
-  const [hireModel, setHireModel] = useState<string>(MODEL_SUGGESTIONS[0])
+  const [hireModel, setHireModel] = useState<string>(DEFAULT_DESK_MODEL)
   const [hirePrompt, setHirePrompt] = useState('')
   const [hireError, setHireError] = useState('')
   // Reset the form when the dialog opens, derived during render (React's
@@ -217,7 +218,7 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
     const done = await onHireAndSeat({
       name: candidate.name,
       roleTitle: candidate.roleTitle || desk.roleTitle,
-      model: candidate.model,
+      model: hireModel,
       systemPrompt: candidate.systemPrompt,
       approvalRequiredTools: candidate.approvalRequiredTools,
     })
@@ -242,11 +243,15 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
             {preset && (
               <div className="rounded-lg border border-violet-200 bg-violet-50/60 p-2.5">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-violet-700">One-click setup</p>
+                <div className="mt-1.5 grid gap-1">
+                  <Label htmlFor="quick-hire-model" className="text-xs">Model (you choose, you control the cost)</Label>
+                  <DeskModelSelect id="quick-hire-model" value={hireModel} onChange={setHireModel} disabled={seating} />
+                </div>
                 <button
                   type="button"
                   disabled={seating}
                   onClick={() => void quickHire(preset)}
-                  className="mt-1.5 flex w-full items-center gap-3 rounded-lg border border-violet-300 bg-white p-3 text-left transition-colors hover:border-violet-400 hover:bg-violet-50 disabled:opacity-60"
+                  className="mt-2 flex w-full items-center gap-3 rounded-lg border border-violet-300 bg-white p-3 text-left transition-colors hover:border-violet-400 hover:bg-violet-50 disabled:opacity-60"
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet-600 text-sm font-bold text-white">
                     {preset.name.charAt(0)}
@@ -256,7 +261,7 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
                       Hire {preset.name} — {preset.headline}
                     </span>
                     <span className="block truncate text-xs text-slate-500">
-                      {preset.roleTitle || desk.roleTitle} · {preset.model} · prompt pre-written, ready in one click
+                      {preset.roleTitle || desk.roleTitle} · {hireModel} · prompt pre-written, ready in one click
                     </span>
                   </span>
                   {seating ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-600" /> : <Zap className="h-4 w-4 shrink-0 text-violet-600" />}
@@ -306,7 +311,6 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
                     onClick={() => {
                       setHireName(preset.name)
                       setHireRole(preset.roleTitle)
-                      setHireModel(preset.model)
                       setHirePrompt(preset.systemPrompt)
                     }}
                   >
@@ -328,10 +332,7 @@ export function AssignAgentDialog({ desk, agents, open, onOpenChange, onAssign, 
             </div>
             <div className="grid gap-1">
               <Label htmlFor="hire-model">Model</Label>
-              <Input id="hire-model" value={hireModel} onChange={e => setHireModel(e.target.value)} list="office-model-suggestions" />
-              <datalist id="office-model-suggestions">
-                {MODEL_SUGGESTIONS.map(model => <option key={model} value={model} />)}
-              </datalist>
+              <DeskModelSelect id="hire-model" value={hireModel} onChange={setHireModel} />
             </div>
             <div className="grid gap-1">
               <Label htmlFor="hire-prompt">System prompt (optional)</Label>

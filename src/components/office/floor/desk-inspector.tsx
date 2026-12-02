@@ -19,6 +19,7 @@ import { useAppStore } from '@/lib/store'
 import { isMissingDeskAiKeyMessage } from '@/services/virtual-office/desk-ai-key-message'
 import type { AIEmployee, OfficeDesk, OfficeDeskEvent, RunStepTrace } from '@/lib/office-types'
 import { AgentChatPanel } from './agent-chat-panel'
+import { DeskModelSelect } from './desk-model-select'
 import { AgentHistoryPanel } from './agent-history-panel'
 import { Input } from '@/components/ui/input'
 import { Check, Loader2, ShieldAlert, Trash2, UserRound } from 'lucide-react'
@@ -36,6 +37,8 @@ export interface DeskInspectorDialogProps {
   onRename?: (deskId: string, roleTitle: string) => Promise<string | null>
   /** Remove an added desk. Resolves with the reason when refused (seated, mid-run, still used by a step), null when done. */
   onRemove?: (deskId: string) => Promise<string | null>
+  /** Change the seated employee's model. Resolves with the reason when refused, null when done. */
+  onChangeModel?: (agentId: string, model: string) => Promise<string | null>
 }
 
 /** The five pre-built desks run the fixed pipeline and cannot be removed. */
@@ -119,8 +122,20 @@ function formatDateTime(iso: string): string {
   return date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, onOpenChange, onRename, onRemove }: DeskInspectorDialogProps) {
+export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, onOpenChange, onRename, onRemove, onChangeModel }: DeskInspectorDialogProps) {
   const navigateTo = useAppStore((state) => state.navigate)
+  const [modelDraft, setModelDraft] = useState<string | null>(null)
+  const [modelSaving, setModelSaving] = useState(false)
+  const [modelError, setModelError] = useState('')
+  const saveModel = async () => {
+    if (!agent || !onChangeModel || modelDraft === null) return
+    setModelSaving(true)
+    setModelError('')
+    const reason = await onChangeModel(agent.id, modelDraft)
+    setModelSaving(false)
+    if (reason) setModelError(reason)
+    else setModelDraft(null)
+  }
   const [titleDraft, setTitleDraft] = useState('')
   const [manageBusy, setManageBusy] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -300,6 +315,21 @@ export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, on
                     {agent.model}
                   </Badge>
                 </div>
+
+                {onChangeModel && (
+                  <div data-testid="agent-model-editor">
+                    <p className="text-[10px] font-semibold tracking-wider text-slate-500">MODEL</p>
+                    <div className="mt-1 flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <DeskModelSelect value={modelDraft ?? agent.model} onChange={setModelDraft} disabled={modelSaving} />
+                      </div>
+                      <Button type="button" size="sm" className="h-9" disabled={modelSaving || modelDraft === null || modelDraft === agent.model} onClick={() => void saveModel()} data-testid="agent-model-save">
+                        {modelSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+                      </Button>
+                    </div>
+                    {modelError && <p className="mt-1 text-xs text-red-600">{modelError}</p>}
+                  </div>
+                )}
 
                 <div>
                   <p className="text-[10px] font-semibold tracking-wider text-slate-500">SYSTEM PROMPT</p>

@@ -155,6 +155,10 @@ export function useOfficeFloor() {
   const addDesk = useCallback((roleTitle: string, roomId: string, autonomyTier?: 'AUTO' | 'SUPERVISED') =>
     withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/desks', { roleTitle, roomId, autonomyTier }))), [withRefresh])
 
+  // Change the model a seated employee runs on. Answers with the server's reason when refused, null when done.
+  const changeAgentModel = useCallback((agentId: string, model: string) =>
+    deskAction(() => officeRequest(api.patch(`/api/v1/virtual-office/agents/${agentId}`, { model }))), [deskAction])
+
   const hireAgent = useCallback((input: HireAgentInput) =>
     withRefresh(() => officeRequest(api.post('/api/v1/virtual-office/agents', input))), [withRefresh])
 
@@ -244,6 +248,7 @@ export function useOfficeFloor() {
     moveDesk,
     addDesk,
     hireAgent,
+    changeAgentModel,
     offboardAgent,
     startRun,
     decideApproval,
