@@ -23,7 +23,7 @@ insert into public.node_executions (id,execution_id,node_id,node_type,status,inp
 values ('ec-ne','ec-run','async-node','http_request','running','{}','{}',now(),0,0,'11111111-1111-1111-1111-111111111111');
 
 do $$
-declare v jsonb;
+declare v jsonb; ok boolean;
 begin
   perform set_config('request.jwt.claim.role','service_role',true);
   select public.pause_execution_for_external_callback(
@@ -56,8 +56,8 @@ begin
     'ec-run','ec-ne','async-node','22222222-2222-2222-2222-222222222222',repeat('a',64),
     '{"callback":{"jobId":"job-123","result":"ready"}}'::jsonb,
     '{"triggerData":{"keep":true},"async-node":{"callback":{"jobId":"job-123","result":"ready"}},"__laylaflow_secret":"preserved"}'::jsonb
-  ) into v;
-  if v is distinct from true then raise exception 'FAIL: callback checkpoint must commit under the new worker lease'; end if;
+  ) into ok;
+  if ok is distinct from true then raise exception 'FAIL: callback checkpoint must commit under the new worker lease'; end if;
   if (select status from public.node_executions where id='ec-ne') <> 'success'
      or (select status from public.executions where id='ec-run') <> 'running'
      or (select wait_kind from public.executions where id='ec-run') is not null
