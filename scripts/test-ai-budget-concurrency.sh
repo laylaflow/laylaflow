@@ -4,7 +4,7 @@
 # Needs a DISPOSABLE PostgreSQL database that already has the budget migrations
 # applied (0039-0045, 0055, 0059, 0060, 0075, 0076 and their prerequisites: roles
 # anon/authenticated/service_role, an auth.users table, public.organizations).
-# It truncates the budget tables, so it refuses any database not named
+# It clears the budget tables, so it refuses any database not named
 # budget_concurrency_test. Connection settings come from PGHOST/PGPORT/PGUSER.
 #
 #   PGDATABASE=budget_concurrency_test PGHOST=/path/to/socket PGPORT=5544 PGUSER=postgres \
@@ -21,7 +21,8 @@ reset() {
   # Truncating organizations would cascade into every table that references it, including append-only tables whose
   # no-truncate triggers refuse it once all migrations are applied, and the failure would be silent. Only the budget
   # tables are cleared; the two organizations are created once. Errors stay visible: a reset that fails leaves rows behind.
-  $P -c "truncate public.ai_budget_reservations, public.org_ai_budgets cascade" >/dev/null
+  # DELETE, not TRUNCATE: TRUNCATE ... CASCADE reaches ai_provider_outcome_reviews, whose no-truncate trigger refuses it.
+  $P -c "delete from public.ai_budget_reservations" -c "delete from public.org_ai_budgets" >/dev/null
   $P -c "insert into public.organizations (id, name, slug) values ('A','A','a'),('B','B','b') on conflict do nothing" >/dev/null
   $P -c "insert into public.org_ai_budgets (org_id, daily_token_limit) values ('A',1000),('B',1000)" >/dev/null
   rm -f "$OUT"/*
