@@ -1,4 +1,4 @@
--- 0209_org_variables.sql
+-- 0213_org_variables.sql
 -- Organization-wide variables: named plain-text settings (a base URL, a team email, a threshold) that any
 -- workflow in the organization reads as {{vars.NAME}}. Not for secrets: secrets belong in credentials.
 create table if not exists public.org_variables (
