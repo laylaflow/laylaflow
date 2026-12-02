@@ -24,6 +24,7 @@ import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
 import { runDeskAgentOnModel } from './desk-agent-runner'
+import { openRunContext, openStepData, sealRunContext, sealRunJob, sealStepData, stepAgentId } from './office-run-data'
 import { consultKnowledge, recallSharedMemory } from './desk-knowledge'
 import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
 import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
@@ -216,8 +217,8 @@ export function mapStep(row: Row): RunStepTrace {
     status: (['PENDING', 'RUNNING', 'PAUSED_APPROVAL', 'COMPLETED', 'FAILED'] as const).includes(row.status as 'PENDING')
       ? (row.status as RunStepTrace['status'])
       : 'PENDING',
-    input: row.input ?? {},
-    output: row.output ?? {},
+    input: openStepData('input', row.input) ?? {},
+    output: openStepData('output', row.output) ?? {},
     error: String(row.error || '') || undefined,
     startedAt: String(row.started_at ?? ''),
     completedAt: row.completed_at ? String(row.completed_at) : undefined,
@@ -712,7 +713,7 @@ async function insertStep(orgId: string, input: {
       node_type: input.nodeType,
       desk_code: input.deskCode ?? '',
       status: input.status,
-      input: (input.stepInput && typeof input.stepInput === 'object' ? input.stepInput : { value: input.stepInput ?? null }) as Row,
+      input: sealStepData('input', (input.stepInput && typeof input.stepInput === 'object' ? input.stepInput : { value: input.stepInput ?? null }) as Row),
     })
     .select('id')
     .single()
@@ -723,7 +724,12 @@ async function insertStep(orgId: string, input: {
 async function completeStep(orgId: string, stepId: string, patch: Partial<{ status: RunStepTrace['status']; output: unknown; error: string }>): Promise<void> {
   const update: Record<string, unknown> = { completed_at: new Date().toISOString() }
   if (patch.status) update.status = patch.status
-  if (patch.output !== undefined) update.output = (patch.output && typeof patch.output === 'object' ? patch.output : { value: patch.output }) as Row
+  if (patch.output !== undefined) {
+    const output = (patch.output && typeof patch.output === 'object' ? patch.output : { value: patch.output }) as Row
+    update.output = sealStepData('output', output)
+    const agentId = stepAgentId(output)
+    if (agentId) update.agent_id = agentId
+  }
   if (patch.error !== undefined) update.error = String(patch.error).slice(0, 2000)
   const { error } = await supabaseAdmin
     .from(TABLES.office_run_steps)
@@ -794,7 +800,7 @@ const MAX_CONTEXT_BYTES = 200_000
 async function persistRunContext(orgId: string, runId: string, ctx: WalkContext): Promise<void> {
   let context: Row = { trigger: ctx.trigger, steps: ctx.steps, ...(ctx.handoffs ? { handoffs: ctx.handoffs } : {}), ...(ctx.approval ? { approval: ctx.approval } : {}) }
   if (JSON.stringify(context).length > MAX_CONTEXT_BYTES) context = { trigger: ctx.trigger, steps: {}, truncated: true, ...(ctx.approval ? { approval: ctx.approval } : {}) }
-  const { error } = await supabaseAdmin.from(TABLES.virtual_office_runs).update({ context }).eq('id', runId).eq('org_id', orgId)
+  const { error } = await supabaseAdmin.from(TABLES.virtual_office_runs).update({ context: sealRunContext(context) }).eq('id', runId).eq('org_id', orgId)
   if (error) logger.error({ orgId, runId, error }, 'Failed to save office run context')
 }
 
@@ -1374,7 +1380,7 @@ export async function resumeOfficeGraphRun(
 
   // What the executive is deciding on, as it was fingerprinted when the run paused.
   const { data: savedRun } = await supabaseAdmin.from(TABLES.virtual_office_runs).select('context').eq('id', runId).eq('org_id', orgId).maybeSingle()
-  const savedContext = ((savedRun as Row | null)?.context && typeof (savedRun as Row).context === 'object' ? (savedRun as Row).context : {}) as Row
+  const savedContext = openRunContext((savedRun as Row | null)?.context)
   const savedTrigger = (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row
   const savedApproval = (savedContext.approval && typeof savedContext.approval === 'object' ? savedContext.approval : undefined) as ApprovalRecord | undefined
   const decidedAt = new Date()
@@ -1398,7 +1404,7 @@ export async function resumeOfficeGraphRun(
 
   // Only one decision can ever win: a second click, or an Approve racing a Reject, stops here.
   const claimed = await claimWaitingApproval(orgId, runId, dispatch === 'queued'
-    ? { status: 'queued', job, claimed_by: null, heartbeat_at: new Date().toISOString() }
+    ? { status: 'queued', job: sealRunJob(job), claimed_by: null, heartbeat_at: new Date().toISOString() }
     : {})
   if (!claimed) throw new OfficeRunError('conflict', 'This run has already been decided.')
 
@@ -1441,7 +1447,7 @@ async function continueAfterApproval(orgId: string, userId: string, runId: strin
   const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
   const steps = await listRunSteps(orgId, runId, 200)
   const { data: savedRun } = await supabaseAdmin.from(TABLES.virtual_office_runs).select('context').eq('id', runId).eq('org_id', orgId).maybeSingle()
-  const savedContext = ((savedRun as Row | null)?.context && typeof (savedRun as Row).context === 'object' ? (savedRun as Row).context : {}) as Row
+  const savedContext = openRunContext((savedRun as Row | null)?.context)
   const savedTrigger = (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row
   const approval = (savedContext.approval && typeof savedContext.approval === 'object' ? savedContext.approval : undefined) as ApprovalRecord | undefined
 

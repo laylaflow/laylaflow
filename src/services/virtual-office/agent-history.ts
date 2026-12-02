@@ -4,6 +4,7 @@
 // The ledger rows are written by the desk runner under office:<runId>:<nodeId>:… so cost is
 // read back, never estimated here.
 
+import { openStepData } from './office-run-data'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
 type Row = Record<string, unknown>
@@ -45,12 +46,14 @@ export function sumLedger(rows: Array<{ run_id: string; actual_tokens: number | 
 }
 
 export async function loadAgentHistory(orgId: string, agentId: string, limit = 25): Promise<AgentHistory> {
+  // The id goes into a filter, so only plain id characters are searched for.
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(agentId)) return { items: [], totals: { runs: 0, failed: 0, tokens: 0, costUsd: null } }
   const { data: steps, error } = await supabaseAdmin
     .from(TABLES.office_run_steps)
     .select('id, run_id, node_id, status, input, output, error, started_at')
     .eq('org_id', orgId)
     .eq('node_type', 'agent')
-    .eq('output->>agentId', agentId)
+    .or(`agent_id.eq.${agentId},output->>agentId.eq.${agentId}`)
     .order('started_at', { ascending: false })
     .limit(Math.max(1, Math.min(100, limit)))
   if (error) throw error
@@ -68,8 +71,10 @@ export async function loadAgentHistory(orgId: string, agentId: string, limit = 2
     ledger = (data ?? []) as typeof ledger
   }
   const items = rows.map((row): AgentHistoryItem => {
-    const output = (row.output && typeof row.output === 'object' ? row.output : {}) as Row
-    const input = (row.input && typeof row.input === 'object' ? row.input : {}) as Row
+    const openedOutput = openStepData('output', row.output)
+    const openedInput = openStepData('input', row.input)
+    const output = (openedOutput && typeof openedOutput === 'object' ? openedOutput : {}) as Row
+    const input = (openedInput && typeof openedInput === 'object' ? openedInput : {}) as Row
     const { tokens, costUsd } = sumLedger(ledger, String(row.run_id), String(row.node_id))
     const status = row.status === 'COMPLETED' ? 'COMPLETED' : row.status === 'FAILED' ? 'FAILED' : 'OTHER'
     return {

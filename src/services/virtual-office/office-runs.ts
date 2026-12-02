@@ -7,6 +7,7 @@
 // desk statuses, run status/stage, per-desk events (Office Activity), and
 // the Shared Archive station pulses.
 
+import { openRunJob, sealRunJob } from './office-run-data'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import type { ApprovalDecision, OfficeDesk, OfficeDeskEvent, OfficeRun, OfficeToolCall } from '@/lib/office-types'
@@ -209,7 +210,7 @@ export async function createOfficeRun(
       status: queuedJob ? 'queued' : 'running',
       current_stage: 'triage',
       started_by: userId,
-      ...(queuedJob ? { job: queuedJob, heartbeat_at: new Date().toISOString() } : {}),
+      ...(queuedJob ? { job: sealRunJob(queuedJob), heartbeat_at: new Date().toISOString() } : {}),
     })
     .select(RUN_SELECT_FULL)
     .single()
@@ -446,7 +447,7 @@ export async function claimQueuedRun(orgId: string, runId: string, workerId: str
   if (error) { logger.error({ orgId, runId, error }, 'Failed to claim queued office run'); return null }
   const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined
   if (!row) return null
-  const job = row.job && typeof row.job === 'object' && !Array.isArray(row.job) ? row.job as Record<string, unknown> : {}
+  const job = openRunJob(row.job)
   return { id: String(row.id), orgId: String(row.org_id), startedBy: row.started_by ? String(row.started_by) : null, job }
 }
 

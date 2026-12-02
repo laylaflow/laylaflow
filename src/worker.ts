@@ -7,6 +7,7 @@ import { startAgentOrchestrationReconciliation, stopAgentOrchestrationReconcilia
 import { startAgentOrchestrationExecutor, stopAgentOrchestrationExecutor } from '@/services/agent-orchestration-executor'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
+import { startOfficeRetentionSweep, stopOfficeRetentionSweep } from '@/services/virtual-office/office-retention-sweep'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
 import { startSocialPostLockSweep, stopSocialPostLockSweep } from '@/services/social-idempotency'
 import { startTokenHealthSweep, stopTokenHealthSweep } from '@/services/token-health-monitor'
@@ -32,6 +33,7 @@ startAgentOrchestrationReconciliation()
 startAgentOrchestrationExecutor()
 startReviewDigestSweep()
 startExecutionRetentionSweep()
+startOfficeRetentionSweep()
 startFailureAlertSweep()
 startSocialPostLockSweep()
 startTokenHealthSweep()
@@ -69,6 +71,7 @@ const shutdown = (): Promise<void> => {
       await stopAgentOrchestrationReconciliation()
       stopReviewDigestSweep()
       stopExecutionRetentionSweep()
+      stopOfficeRetentionSweep()
       stopFailureAlertSweep()
       stopSocialPostLockSweep()
       stopTokenHealthSweep()
