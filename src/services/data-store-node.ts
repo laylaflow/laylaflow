@@ -19,6 +19,7 @@ import { matchRow } from '@/lib/data-store-query'
 import {
   resolveStore,
   upsertStoreRow,
+  incrementStoreRow,
   listStoreRows,
   listAllStoreRows,
   filterRowsByColumn,
@@ -219,32 +220,18 @@ export const dataStoreExecutor: NodeExecutor = {
       }
     }
 
-    // increment: read-modify-write a numeric row. Concurrent workflow runs
-    // can interleave; the unique (store,key) upsert guarantees no duplicate
-    // rows and the output always carries the final amount actually stored.
+    // increment: one atomic database step (a missing row starts at 0), so runs adding at the same
+    // moment never lose each other's updates.
     const keyCheck = validateRowKey(keyRaw)
     if (!keyCheck.ok) return fail(`Data store: ${keyCheck.reason}`, 'KEY_INVALID')
     const amountRaw = Number(data.amount)
     const amount = Number.isFinite(amountRaw) ? amountRaw : 1
-    const rows = await listStoreRows(store.id, { limit: 500 })
-    const current = rows.find((candidate) => candidate.key === keyCheck.key)
-    const currentValue = current?.value
-    const currentNumber = typeof currentValue === 'number' ? currentValue : Number(currentValue)
-    const base = current === undefined ? 0 : Number.isFinite(currentNumber) ? currentNumber : NaN
-    if (Number.isNaN(base)) {
-      return fail(`Cannot increment "${keyCheck.key}": the stored value is not a number`, 'NOT_A_NUMBER')
-    }
-    const next = base + amount
-    const valueCheck = validateRowValue(next)
-    if (!valueCheck.ok) return fail(`Data store: ${valueCheck.reason}`, 'VALUE_INVALID')
     const writable = await checkDataStoreWritable(orgId, store.id)
     if (!writable.allowed) return fail(writable.reason ?? 'This data store is read only on your plan', 'STORE_READ_ONLY')
-    const result = await upsertStoreRow(store.id, keyCheck.key, valueCheck.json)
-    if (!result.ok) {
-      return fail(result.error?.message || 'Failed to write the data store', result.error?.code ?? 'STORE_WRITE_FAILED', result.error?.code === 'STORE_READ_FAILED')
-    }
+    const result = await incrementStoreRow(store.id, keyCheck.key, amount)
+    if (!result.ok) return fail(result.error.message, result.error.code, false)
     return {
-      output: { key: keyCheck.key, value: next, previous: base, amount, store: store.name, maxRows: DATA_STORE_MAX_ROWS },
+      output: { key: keyCheck.key, value: result.value, previous: result.previous, amount, store: store.name, maxRows: DATA_STORE_MAX_ROWS },
       durationMs: Date.now() - startedAt,
     }
   },

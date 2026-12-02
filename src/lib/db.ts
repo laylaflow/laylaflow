@@ -34,6 +34,7 @@ export const TABLES = {
   review_notification_state: 'review_notification_state',
   data_stores: 'data_stores',
   data_store_rows: 'data_store_rows',
+  data_structures: 'data_structures',
   git_sync_connections: 'git_sync_connections',
   git_sync_runs: 'git_sync_runs',
   ai_model_policies: 'ai_model_policies',

@@ -17,9 +17,10 @@ import { dataStoreExecutor } from '@/services/data-store-node'
 
 type Row = Record<string, any>
 const originalFrom = (supabaseAdmin as any).from
+const originalRpc = (supabaseAdmin as any).rpc
 
-afterEach(() => { ;(supabaseAdmin as any).from = originalFrom })
-afterAll(() => { ;(supabaseAdmin as any).from = originalFrom })
+afterEach(() => { ;(supabaseAdmin as any).from = originalFrom; ;(supabaseAdmin as any).rpc = originalRpc })
+afterAll(() => { ;(supabaseAdmin as any).from = originalFrom; ;(supabaseAdmin as any).rpc = originalRpc })
 
 describe('validators', () => {
   it('accepts readable names and trims them', () => {
@@ -105,6 +106,8 @@ function makeDb(tables: Record<string, Row[]>) {
       eq(f: string, v: unknown) { filters.push(r => String(r[f]) === String(v)); return b },
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
       like(f: string, pattern: string) { likeFilter = { field: f, pattern }; return b },
+      or(_expr: string) { return b }, // rows in these tests never expire
+      lt(_f: string, _v: unknown) { return b },
       order(_f?: string, _o?: unknown) { return b },
       range(from: number, to: number) { rangeFrom = from; limitN = to - from + 1; return b },
       limit(n?: number) { limitN = typeof n === 'number' ? n : null; return b },
@@ -125,6 +128,31 @@ function makeDb(tables: Record<string, Row[]>) {
 function installDb(tables: Record<string, Row[]>) {
   const mock = makeDb(tables)
   ;(supabaseAdmin as any).from = mock
+  // Stand-in for the data_store_write / data_store_increment database functions (same rules as the SQL).
+  ;(supabaseAdmin as any).rpc = async (name: string, args: Record<string, any>) => {
+    const rows = (tables[TABLES.data_store_rows] ??= [])
+    const existing = rows.find(r => r.store_id === args.p_store_id && r.key === args.p_key)
+    const count = rows.filter(r => r.store_id === args.p_store_id).length
+    if (name === 'data_store_write') {
+      if (!existing && count >= args.p_max_rows) return { data: { ok: false, code: 'STORE_FULL' }, error: null }
+      const stamp = new Date().toISOString()
+      const row = existing ?? { id: `dsr-${Math.random().toString(36).slice(2)}`, store_id: args.p_store_id, key: args.p_key, created_at: stamp }
+      Object.assign(row, { value: args.p_value, updated_at: stamp })
+      if (!existing) rows.push(row)
+      return { data: { ok: true, row: { id: row.id, store_id: row.store_id, key: row.key, value: row.value, created_at: row.created_at, updated_at: row.updated_at } }, error: null }
+    }
+    if (name === 'data_store_increment') {
+      if (!existing && count >= args.p_max_rows) return { data: { ok: false, code: 'STORE_FULL' }, error: null }
+      const current = existing ? existing.value : 0
+      const previous = typeof current === 'number' ? current : Number(current)
+      if (!Number.isFinite(previous)) return { data: { ok: false, code: 'NOT_A_NUMBER' }, error: null }
+      const value = previous + args.p_amount
+      if (existing) existing.value = value
+      else rows.push({ id: `dsr-${Math.random().toString(36).slice(2)}`, store_id: args.p_store_id, key: args.p_key, value })
+      return { data: { ok: true, previous, value }, error: null }
+    }
+    return { data: null, error: { message: 'unknown rpc' } }
+  }
   return mock
 }
 

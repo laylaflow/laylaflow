@@ -19,6 +19,8 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkDataStoreLimit } from '@/lib/plan-limits'
 import { validateColumnName, newRowKey } from '@/lib/table-grid'
+import { applyColumns, readStoreColumns, type StoreColumn } from '@/lib/data-store-typed-columns'
+import logger from '@/lib/logger'
 
 export const DATA_STORE_MAX_NAME_CHARS = 120
 export const DATA_STORE_MAX_KEY_CHARS = 200
@@ -104,43 +106,74 @@ export async function resolveStore(orgId: string, ref: { id?: string; name?: str
   return null
 }
 
+/** PostgREST filter that hides rows whose expiry has passed (they are deleted by the next write or sweep). */
+export function notExpiredFilter(now: Date = new Date()): string {
+  return `expires_at.is.null,expires_at.gt.${now.toISOString()}`
+}
+
+/** The typed columns saved on a store (empty when it is free-form). */
+export async function getStoreColumns(storeId: string): Promise<StoreColumn[]> {
+  const { data } = await supabaseAdmin.from(TABLES.data_stores).select('columns').eq('id', storeId).maybeSingle()
+  return readStoreColumns((data as { columns?: unknown } | null)?.columns)
+}
+
+const WRITE_ERRORS: Record<string, string> = {
+  STORE_FULL: `This data store is full (${DATA_STORE_MAX_ROWS} rows). Delete rows before adding more.`,
+  STORE_NOT_FOUND: 'That data store no longer exists',
+}
+
 /**
- * Upsert one row by key inside a per-store row budget. The budget is
- * enforced by counting before insert: under concurrent writers the count can
- * race, so the store-level uniqueness plus count makes the worst case one
- * extra row, never unbounded growth.
+ * Upsert one row by key. The value is checked against the store's typed columns first; then one
+ * database function applies the row cap, unique columns and expiry under a per-store lock, so two
+ * runs writing at once cannot both slip past a limit.
  */
 export async function upsertStoreRow(storeId: string, key: string, valueJson: string): Promise<DataStoreUpsertResult> {
-  const { count, error: countError } = await supabaseAdmin
-    .from(TABLES.data_store_rows)
-    .select('id', { count: 'exact', head: true })
-    .eq('store_id', storeId)
-  if (countError) return { ok: false, error: { code: 'STORE_READ_FAILED', message: 'Failed to read the data store' } }
-  const existingRow = await supabaseAdmin
-    .from(TABLES.data_store_rows)
-    .select('id')
-    .eq('store_id', storeId)
-    .eq('key', key)
-    .maybeSingle()
-  if (existingRow.error) return { ok: false, error: { code: 'STORE_READ_FAILED', message: 'Failed to read the data store' } }
-
-  const isUpdate = Boolean(existingRow.data?.id)
-  if (!isUpdate && (count ?? 0) >= DATA_STORE_MAX_ROWS) {
-    return { ok: false, error: { code: 'STORE_FULL', message: `This data store is full (${DATA_STORE_MAX_ROWS} rows). Delete rows before adding more.` } }
+  let value: unknown = JSON.parse(valueJson)
+  const columns = await getStoreColumns(storeId)
+  if (columns.length > 0) {
+    const checked = applyColumns(columns, value)
+    if (!checked.ok) return { ok: false, error: { code: 'COLUMN_TYPE_INVALID', message: checked.reason } }
+    value = checked.value
+    const again = validateRowValue(value)
+    if (!again.ok) return { ok: false, error: { code: 'VALUE_INVALID', message: again.reason } }
   }
-
-  const { data, error } = await supabaseAdmin
-    .from(TABLES.data_store_rows)
-    .upsert(
-      { store_id: storeId, key, value: JSON.parse(valueJson) },
-      { onConflict: 'store_id,key' },
-    )
-    .select('id, store_id, key, value, created_at, updated_at')
-    .single()
+  const { data, error } = await supabaseAdmin.rpc('data_store_write', { p_store_id: storeId, p_key: key, p_value: value, p_max_rows: DATA_STORE_MAX_ROWS })
   if (error || !data) {
+    logger.error({ error, storeId }, 'Data store write failed')
     return { ok: false, error: { code: 'STORE_WRITE_FAILED', message: 'Failed to write the data store row' } }
   }
-  return { ok: true, row: data as unknown as DataStoreRow }
+  const result = data as { ok: boolean; code?: string; column?: string; existingKey?: string; row?: DataStoreRow }
+  if (!result.ok) {
+    if (result.code === 'UNIQUE_VIOLATION') return { ok: false, error: { code: 'UNIQUE_VIOLATION', message: `Another row (${result.existingKey}) already has that "${result.column}". It must be unique.` } }
+    return { ok: false, error: { code: result.code || 'STORE_WRITE_FAILED', message: WRITE_ERRORS[result.code || ''] || 'Failed to write the data store row' } }
+  }
+  return { ok: true, row: result.row }
+}
+
+/** Atomically add to a numeric row (a missing row starts at 0). */
+export async function incrementStoreRow(storeId: string, key: string, amount: number): Promise<{ ok: true; previous: number; value: number } | { ok: false; error: { code: string; message: string } }> {
+  const { data, error } = await supabaseAdmin.rpc('data_store_increment', { p_store_id: storeId, p_key: key, p_amount: amount, p_max_rows: DATA_STORE_MAX_ROWS })
+  if (error || !data) {
+    logger.error({ error, storeId }, 'Data store increment failed')
+    return { ok: false, error: { code: 'STORE_WRITE_FAILED', message: 'Failed to write the data store row' } }
+  }
+  const result = data as { ok: boolean; code?: string; previous?: number; value?: number }
+  if (!result.ok) {
+    if (result.code === 'NOT_A_NUMBER') return { ok: false, error: { code: 'NOT_A_NUMBER', message: `Cannot increment "${key}": the stored value is not a number` } }
+    return { ok: false, error: { code: result.code || 'STORE_WRITE_FAILED', message: WRITE_ERRORS[result.code || ''] || 'Failed to write the data store row' } }
+  }
+  return { ok: true, previous: Number(result.previous), value: Number(result.value) }
+}
+
+/** Delete rows whose expiry has passed. Returns how many went. */
+export async function sweepExpiredStoreRows(): Promise<number> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.data_store_rows)
+    .delete()
+    .lt('expires_at', new Date().toISOString())
+    .select('id')
+  if (error) { logger.warn({ error }, 'Expired data store row sweep failed'); return 0 }
+  return data?.length ?? 0
 }
 
 /** Read rows for a store, newest-updated first, bounded. */
@@ -150,6 +183,7 @@ export async function listStoreRows(storeId: string, options?: { limit?: number;
     .from(TABLES.data_store_rows)
     .select('id, store_id, key, value, created_at, updated_at')
     .eq('store_id', storeId)
+    .or(notExpiredFilter())
     .order('updated_at', { ascending: false })
     .limit(limit)
   if (options?.prefix) query = query.like('key', `${options.prefix}%`)
@@ -165,6 +199,7 @@ export async function getStoreRow(storeId: string, key: string): Promise<DataSto
     .select('id, store_id, key, value, created_at, updated_at')
     .eq('store_id', storeId)
     .eq('key', key)
+    .or(notExpiredFilter())
     .maybeSingle()
   if (error) throw new Error('Failed to read the data store')
   return (data as unknown as DataStoreRow | null) ?? null
@@ -228,6 +263,7 @@ export async function listAllStoreRows(storeId: string): Promise<DataStoreRow[]>
       .from(TABLES.data_store_rows)
       .select('id, store_id, key, value, created_at, updated_at')
       .eq('store_id', storeId)
+      .or(notExpiredFilter())
       .order('updated_at', { ascending: false })
       .range(out.length, out.length + pageSize - 1)
     if (error || !data || data.length === 0) break

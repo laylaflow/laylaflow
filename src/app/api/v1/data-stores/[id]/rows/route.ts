@@ -79,7 +79,8 @@ const handlers = createHandlers({
       const result = await upsertStoreRow(String(store.id), keyCheck.key, valueCheck.json)
       if (!result.ok) {
         const message = result.error?.message || 'Failed to write the data store row'
-        const status = result.error?.code === 'STORE_FULL' ? 409 : 500
+        const code = result.error?.code
+        const status = code === 'STORE_FULL' || code === 'UNIQUE_VIOLATION' ? 409 : code === 'COLUMN_TYPE_INVALID' || code === 'VALUE_INVALID' ? 400 : 500
         log.error({ storeId: id, status }, 'Data store rows write failed')
         return NextResponse.json({ success: false, error: message }, { status })
       }

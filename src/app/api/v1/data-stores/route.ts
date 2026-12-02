@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createHandlers, ok, badRequest, serverError, requireOrgRole, parseValidatedPagination } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkDataStoreLimit } from '@/lib/plan-limits'
+import { parseColumnDefinitions, readStoreColumns } from '@/lib/data-store-typed-columns'
 import { validateStoreName, DATA_STORE_MAX_STORES_HARD_CAP } from '@/services/data-stores'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
@@ -21,7 +22,7 @@ const handlers = createHandlers({
 
     const { data: stores, count, error } = await supabaseAdmin
       .from(TABLES.data_stores)
-      .select('id, org_id, name, description, created_by, created_at, updated_at, data_store_rows(count)', { count: 'exact' })
+      .select('id, org_id, name, description, columns, ttl_days, created_by, created_at, updated_at, data_store_rows(count)', { count: 'exact' })
       .eq('org_id', ctx.orgId)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
@@ -53,6 +54,21 @@ const handlers = createHandlers({
     if (!nameCheck.ok) return badRequest(nameCheck.reason)
     const description = typeof body.description === 'string' ? body.description.slice(0, 500) : ''
 
+    // Columns come from a saved structure or are listed directly.
+    let columnsInput: unknown = body.columns
+    if (typeof body.structureId === 'string' && body.structureId) {
+      const { data: structure } = await supabaseAdmin.from(TABLES.data_structures).select('columns').eq('id', body.structureId).eq('org_id', ctx.orgId).maybeSingle()
+      if (!structure) return badRequest('That data structure does not exist')
+      columnsInput = readStoreColumns((structure as { columns?: unknown }).columns)
+    }
+    const columnsCheck = parseColumnDefinitions(columnsInput)
+    if (!columnsCheck.ok) return badRequest(columnsCheck.reason)
+    let ttlDays: number | null = null
+    if (body.ttlDays !== undefined && body.ttlDays !== null && body.ttlDays !== '') {
+      ttlDays = Number(body.ttlDays)
+      if (!Number.isInteger(ttlDays) || ttlDays < 1 || ttlDays > 365) return badRequest('Delete rows after must be a whole number of days from 1 to 365')
+    }
+
     // Plan gate first (cheap), then the hard cap (defense in depth against a
     // mis-billed org: no plan ever grants more than the hard cap).
     const planCheck = await checkDataStoreLimit(ctx.orgId)
@@ -67,8 +83,8 @@ const handlers = createHandlers({
 
     const { data, error } = await supabaseAdmin
       .from(TABLES.data_stores)
-      .insert({ org_id: ctx.orgId, name: nameCheck.name, description, created_by: ctx.userId || null })
-      .select('id, org_id, name, description, created_at, updated_at')
+      .insert({ org_id: ctx.orgId, name: nameCheck.name, description, columns: columnsCheck.columns, ttl_days: ttlDays, created_by: ctx.userId || null })
+      .select('id, org_id, name, description, columns, ttl_days, created_at, updated_at')
       .single()
     if (error) {
       if (error.code === '23505') return badRequest('A data store with this name already exists')

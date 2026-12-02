@@ -1,5 +1,6 @@
 import { runDueOfficeSchedules } from '@/services/virtual-office/office-schedules'
 import { sweepExpiredFiles } from '@/services/workflow-files'
+import { sweepExpiredStoreRows } from '@/services/data-stores'
 import { runDueOfficeEventTriggers } from '@/services/virtual-office/office-event-triggers'
 import { checkPlanLimit } from '@/lib/plan-limits'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -864,7 +865,11 @@ export async function startExecutionWorker(): Promise<void> {
     eventTriggerTimer = setInterval(() => { void runDueEventTriggers(); void runDueOfficeEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
     aiBudgetReconciliationTimer = setInterval(() => { void runAiBudgetReconciliationSweep() }, AI_BUDGET_RECONCILIATION_INTERVAL_MS)
     void sweepExpiredFiles().catch(error => logger.warn({ error }, 'Expired file sweep failed'))
-    fileSweepTimer = setInterval(() => { void sweepExpiredFiles().catch(error => logger.warn({ error }, 'Expired file sweep failed')) }, FILE_SWEEP_INTERVAL_MS)
+    void sweepExpiredStoreRows().catch(error => logger.warn({ error }, 'Expired data store row sweep failed'))
+    fileSweepTimer = setInterval(() => {
+      void sweepExpiredFiles().catch(error => logger.warn({ error }, 'Expired file sweep failed'))
+      void sweepExpiredStoreRows().catch(error => logger.warn({ error }, 'Expired data store row sweep failed'))
+    }, FILE_SWEEP_INTERVAL_MS)
     logger.info({ queue: QUEUE_NAME, concurrency: DEFAULT_CONCURRENCY, aiBudgetReconciliationIntervalMs: AI_BUDGET_RECONCILIATION_INTERVAL_MS }, 'Execution worker started')
   })()
 

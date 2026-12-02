@@ -1,6 +1,7 @@
 import { createHandlers, ok, notFound, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { listStoreRows } from '@/services/data-stores'
+import { parseColumnDefinitions } from '@/lib/data-store-typed-columns'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
 
@@ -14,7 +15,7 @@ const handlers = createHandlers({
     const id = params.id
     const { data: store, error: storeError } = await supabaseAdmin
       .from(TABLES.data_stores)
-      .select('id, org_id, name, description, created_by, created_at, updated_at')
+      .select('id, org_id, name, description, columns, ttl_days, created_by, created_at, updated_at')
       .eq('id', id)
       .eq('org_id', ctx.orgId)
       .maybeSingle()
@@ -47,7 +48,20 @@ const handlers = createHandlers({
       if (typeof body.description !== 'string') return badRequest('Description must be text')
       updates.description = body.description.slice(0, 500)
     }
-    if (updates.name === undefined && updates.description === undefined) {
+    if (body.columns !== undefined) {
+      const columnsCheck = parseColumnDefinitions(body.columns)
+      if (!columnsCheck.ok) return badRequest(columnsCheck.reason)
+      updates.columns = columnsCheck.columns
+    }
+    if (body.ttlDays !== undefined) {
+      if (body.ttlDays === null || body.ttlDays === '') updates.ttl_days = null
+      else {
+        const ttl = Number(body.ttlDays)
+        if (!Number.isInteger(ttl) || ttl < 1 || ttl > 365) return badRequest('Delete rows after must be a whole number of days from 1 to 365')
+        updates.ttl_days = ttl
+      }
+    }
+    if (updates.name === undefined && updates.description === undefined && updates.columns === undefined && updates.ttl_days === undefined) {
       return badRequest('Nothing to update')
     }
 
@@ -56,7 +70,7 @@ const handlers = createHandlers({
       .update(updates)
       .eq('id', id)
       .eq('org_id', ctx.orgId)
-      .select('id, org_id, name, description, created_at, updated_at')
+      .select('id, org_id, name, description, columns, ttl_days, created_at, updated_at')
       .single()
     if (error) {
       if (error.code === '23505') return badRequest('A data store with this name already exists')
