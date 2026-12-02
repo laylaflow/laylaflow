@@ -210,6 +210,9 @@ declare
   delay_seconds double precision;
 begin
   perform set_config('request.jwt.claim.role', 'service_role', true);
+  if (select public.claim_event_delivery('ev-del-2', 'worker-1')).id is null then
+    raise exception 'FAIL: backoff probe must claim';
+  end if;
   if public.settle_event_delivery('ev-del-2', 'worker-1', 'failed', 500, 'Endpoint responded with HTTP 500') <> 'retry_scheduled' then
     raise exception 'FAIL: a failed settle below max attempts must schedule a retry';
   end if;
