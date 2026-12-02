@@ -36,6 +36,9 @@ export const ERROR_PORT_NODE_TYPES: ReadonlySet<string> = new Set([
   'slack_message',
   'whatsapp_message',
   'mcp_tool',
+  'file',
+  'sub_workflow',
+  'code',
 ])
 
 export function supportsErrorPort(nodeType: string): boolean {

@@ -36,7 +36,7 @@ describe('continue on error', () => {
     const routing = read('src/lib/error-edge.ts')
     expect(routing).toContain('canContinueAfterError(nodeType, data, error)')
     expect(routing).toContain('readStepOnError(data)')
-    expect(engine).toContain("readStepOnError(candidate.data) === 'continue') break")
+    expect(engine).toContain("readStepOnError(candidate.data) !== 'stop') break")
     expect(read('src/components/canvas/property-panel.tsx')).toContain('on-error-select')
   })
 })

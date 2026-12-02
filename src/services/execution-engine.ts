@@ -31,7 +31,7 @@ import { executionGate } from '@/lib/workflow-run-gate'
 import { executionCredentialCache, executionAbortControllers, clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
 import { stripStepNotes } from '@/lib/step-notes'
-import { canContinueAfterError, failedStepOutput, readStepOnError } from '@/lib/continue-on-error'
+import { canContinueAfterError, failedStepOutput, readStepFallback, readStepOnError } from '@/lib/continue-on-error'
 import { approvalBranchFromOutput, computeLoopReopen, isLoopSourceHandle, loopEdgeIsActive, loopReopenAllowed, readLoopIteration, readLoopMaxIterations, withLoopIteration } from '@/lib/loop-edges'
 import { ERROR_PORT_HANDLE, hasConnectedErrorPort, resolveErrorRoute } from '@/lib/error-edge'
 import { getPinned } from '@/lib/node-test'
@@ -1659,7 +1659,7 @@ export async function runWorkflowExecution(
         const candidateId = queue[waveCursor]
         if (completedOrSkipped.has(candidateId)) { waveCursor += 1; continue }
         const candidate = nodeById.get(candidateId)
-        if (!candidate || !isParallelPureNode(candidate.type, candidate.data) || readForEachSetting(candidate.data, candidate.type) || readStepOnError(candidate.data) === 'continue') break
+        if (!candidate || !isParallelPureNode(candidate.type, candidate.data) || readForEachSetting(candidate.data, candidate.type) || readStepOnError(candidate.data) !== 'stop') break
         wave.push({
           nodeId: candidateId,
           node: candidate,
@@ -2167,7 +2167,7 @@ export async function runWorkflowExecution(
       ? resolveErrorRoute(node.type, node.data, result.error, hasConnectedErrorPort(adjList.get(nodeId) || [], nodeId))
       : 'fail'
     if (result.error && errorRoute !== 'fail') {
-      const failedOutput = failedStepOutput(result.error, result.output && typeof result.output === 'object' ? result.output : {})
+      const failedOutput = failedStepOutput(result.error, result.output && typeof result.output === 'object' ? result.output : {}, readStepFallback(node.data))
       if (errorRoute === 'error-port') {
         // The step's failure travels down its connected error port: the step
         // is marked error (so the canvas shows the red path) while the run

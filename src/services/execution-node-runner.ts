@@ -1,5 +1,6 @@
 import { get as getNodeExecutor } from './node-executor-registry'
 import { runWithSafeRetries } from './safe-node-retry'
+import { classifyNodeSideEffect } from './workflow-side-effects'
 
 export const DEFAULT_TIMEOUT_MS = 300000 // 5 minutes
 
@@ -29,11 +30,13 @@ export async function executeNodeWithSafeRetries(
 ): Promise<NodeExecutionResult> {
   const isHttpRead = (node.type === 'http_request' || (node.type === 'action' && typeof node.data.url === 'string'))
     && ['GET', 'HEAD', 'OPTIONS'].includes(String(node.data.method || node.data.httpMethod || 'GET').toUpperCase())
-  const configuredRetries = Number(node.data.maxRetries ?? node.data.max_retries ?? 3)
+  // Reads of any kind may be retried when the person asks; HTTP reads keep their built-in default of 3.
+  const safeToRetry = isHttpRead || classifyNodeSideEffect({ type: node.type, data: node.data } as never).effect === 'external_read'
+  const configuredRetries = Number(node.data.maxRetries ?? node.data.max_retries ?? (isHttpRead ? 3 : 0))
   const maxRetries = Number.isFinite(configuredRetries) ? Math.max(0, Math.min(3, Math.trunc(configuredRetries))) : 0
 
   return runWithSafeRetries({
-    safeToRetry: isHttpRead,
+    safeToRetry,
     maxRetries,
     signal: executionSignal,
     run: () => executeNode(node, context, credentialVault, nodeTimeoutMs, executionSignal, executionIdForNode, nodeExecutionId, orgIdForNode, projectIdForNode, incomingNodeIds),

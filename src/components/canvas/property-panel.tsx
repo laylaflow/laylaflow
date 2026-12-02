@@ -1,7 +1,8 @@
 'use client'
 
 import { STEP_NOTE_MAX } from '@/lib/step-notes'
-import { readStepOnError } from '@/lib/continue-on-error'
+import { readStepFallback, readStepOnError } from '@/lib/continue-on-error'
+import { classifyNodeSideEffect } from '@/services/workflow-side-effects'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { api } from '@/lib/api-client'
@@ -2235,7 +2236,7 @@ function StepNoteField({ nodeId, data }: { nodeId: string; data: Record<string, 
 }
 
 /** Per-step "what if this fails": stop the run (default) or carry on with the error as this step's output. */
-function OnErrorFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+function OnErrorFields({ nodeId, data, retryable = false }: { nodeId: string; data: Record<string, unknown>; retryable?: boolean }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const mode = readStepOnError(data)
   return (
@@ -2246,10 +2247,31 @@ function OnErrorFields({ nodeId, data }: { nodeId: string; data: Record<string, 
         <SelectContent>
           <SelectItem value="stop">Stop the run</SelectItem>
           <SelectItem value="continue">Continue with the error</SelectItem>
+          <SelectItem value="default">Continue with a default value</SelectItem>
         </SelectContent>
       </Select>
+      {mode === 'default' && (
+        <Textarea
+          value={typeof data.onErrorDefault === 'string' ? data.onErrorDefault : data.onErrorDefault ? JSON.stringify(data.onErrorDefault, null, 2) : ''}
+          onChange={e => updateNodeData(nodeId, { onErrorDefault: e.target.value === '' ? undefined : e.target.value })}
+          className="min-h-[56px] text-xs font-mono" placeholder='{"rows": [], "count": 0}' data-testid="on-error-default"
+        />
+      )}
+      {mode === 'default' && data.onErrorDefault !== undefined && Object.keys(readStepFallback(data)).length === 0 && (
+        <p role="alert" className="text-[11px] text-rose-600">The default must be a JSON object, like {'{"count": 0}'}. Until it is, later steps only get the error.</p>
+      )}
+      {retryable && (
+        <div className="flex items-center gap-2" data-testid="retry-field">
+          <Label className="text-[11px] text-slate-500 whitespace-nowrap">Try again first</Label>
+          <Select value={String(Math.min(3, Math.max(0, Number(data.maxRetries ?? (data.__nodeType === 'http_request' ? 3 : 0)) || 0)))} onValueChange={value => updateNodeData(nodeId, { maxRetries: Number(value) })}>
+            <SelectTrigger className="h-8 w-28 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>{[0, 1, 2, 3].map(n => <SelectItem key={n} value={String(n)}>{n === 0 ? 'Never' : `Up to ${n} times`}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      )}
+      {retryable && <p className="text-[10px] text-slate-500">Only for steps that read data, so a retry can never send or charge twice. Waits a little longer each time.</p>}
       <p className="text-[11px] text-slate-500">
-        {mode === 'continue'
+        {mode === 'default' ? 'The run keeps going. Later steps get your default fields, plus {{ this_step.failed }} and {{ this_step.error.message }} so they can still tell it failed.' : mode === 'continue'
           ? 'The run keeps going. Later steps can read {{ this_step.failed }} and {{ this_step.error.message }}, for example in a condition that sends an alert.'
           : 'A failure here ends the run and shows it as failed.'}
       </p>
@@ -2366,7 +2388,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           <StepNoteField nodeId={selectedNode.id} data={selectedNode.data} />
-          {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} />}
+          {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} retryable={classifyNodeSideEffect({ type: selectedNode.type, data: selectedNode.data } as never).effect === 'external_read'} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>
       </ScrollArea>
