@@ -154,6 +154,14 @@ async function startFakeLocalLlm() {
       res.end(JSON.stringify({ error: { message: 'Instrumented provider unavailable' } }))
       return
     }
+    if (userText.includes('restart-hang')) {
+      // Never answers: the worker is killed mid-call, so the outcome is unknown.
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, 150000)
+        req.once('close', () => { clearTimeout(timer); resolve() })
+      })
+      if (res.destroyed) return
+    }
     if (userText.includes('slow-provider')) {
       await new Promise(resolve => setTimeout(resolve, 6000))
       if (res.destroyed) return
@@ -2298,7 +2306,8 @@ try {
 
   // Hard-restart the actual local worker while a parent is waiting on a
   // persisted child. Recovery must reattach to that exact child; the child was
-  // inside a delay node, so the unknown in-flight attempt must fail closed
+  // inside a provider call (an unsafe node: 'delay' is safe to recompute per
+  // migration 0122), so the unknown in-flight attempt must fail closed
   // instead of being executed a second time.
   const workerPidFile = process.env.E2E_WORKER_PID_FILE || '/tmp/laylaflow-worker.pid'
   if (localAdmin) {
@@ -2310,9 +2319,11 @@ try {
     const restartChild = await createActiveWorkflow(`E2E Restart Child ${Date.now()}`, {
       nodes: [
         { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
-        { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 60 } },
+        { id: 'hanging-ai', type: 'openai_completion', position: { x: 300, y: 0 }, data: {
+          model: 'gpt-4o-mini', prompt: 'restart-hang provider call interrupted by a worker restart', maxTokens: 32, temperature: 0,
+        } },
       ],
-      edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
+      edges: [{ id: 'trigger-ai', source: 'trigger', target: 'hanging-ai' }],
       variables: [],
     })
     const restartParent = await createActiveWorkflow(`E2E Restart Parent ${Date.now()}`, callsChild(restartChild))
