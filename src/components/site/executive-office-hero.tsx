@@ -20,7 +20,8 @@ const DESKS = [
 
 export function ExecutiveOfficeHero() {
   const [outcome, setOutcome] = useState<DemoOutcome>('waiting')
-  const [receiptStep, setReceiptStep] = useState(2)
+  const [receiptStep, setReceiptStep] = useState(0)
+  const [autonomousStep, setAutonomousStep] = useState(0)
 
   useEffect(() => {
     if (outcome === 'approved') {
@@ -36,8 +37,18 @@ export function ExecutiveOfficeHero() {
     }
   }, [outcome])
 
+  useEffect(() => {
+    if (outcome !== 'waiting' || autonomousStep >= DESKS.length) return
+    const timer = window.setTimeout(() => {
+      setAutonomousStep(current => Math.min(current + 1, DESKS.length))
+      setReceiptStep(current => Math.min(current + 1, RECEIPT.length))
+    }, 820)
+    return () => window.clearTimeout(timer)
+  }, [outcome, autonomousStep])
+
   const resetDemo = () => {
-    setReceiptStep(2)
+    setReceiptStep(0)
+    setAutonomousStep(0)
     setOutcome('waiting')
   }
 
@@ -86,7 +97,7 @@ export function ExecutiveOfficeHero() {
             </div>
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-3 py-1 text-[11px] font-medium text-emerald-300">
               <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
-              {outcome === 'waiting' ? 'Run in progress' : isComplete ? 'Run completed' : isRejected ? 'Returned with note' : 'Decision recorded'}
+              {outcome === 'waiting' ? autonomousStep < DESKS.length ? 'Agents working' : 'Approval required' : isComplete ? 'Run completed' : isRejected ? 'Returned with note' : 'Decision recorded'}
             </span>
           </div>
 
@@ -124,25 +135,28 @@ export function ExecutiveOfficeHero() {
 
                 <div className="absolute inset-x-3 top-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
                   {DESKS.map((desk, index) => {
-                    const active = outcome === 'waiting' ? index <= 2 : true
-                    const done = outcome === 'sent' || outcome === 'approved' || (isRejected && index <= 2)
+                    const active = (outcome === 'waiting' && index === autonomousStep && autonomousStep < DESKS.length) || (outcome === 'approved' && index === 3)
+                    const done = outcome === 'sent' || (outcome === 'waiting' && index < autonomousStep) || (outcome === 'approved' && index < 3) || (isRejected && index < 3)
                     return (
-                      <div key={desk.code} className={`relative rounded-lg border p-2.5 backdrop-blur-sm transition-all duration-500 sm:p-3 ${active ? 'border-emerald-400/50 bg-emerald-400/[0.09] shadow-[0_0_22px_rgba(16,185,129,.08)]' : 'border-slate-600/70 bg-slate-900/80'}`}>
+                      <div key={desk.code} className={`relative rounded-lg border p-2.5 backdrop-blur-sm transition-all duration-500 sm:p-3 ${active ? 'border-emerald-300/70 bg-emerald-400/[0.12] shadow-[0_0_28px_rgba(16,185,129,.16)] ring-1 ring-emerald-300/20' : done ? 'border-emerald-400/30 bg-emerald-400/[0.05]' : 'border-slate-600/70 bg-slate-900/80'}`}>
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-[9px] font-bold tracking-wider text-slate-500">DESK-{desk.code}</span>
-                          <span className={`size-1.5 rounded-full ${active ? 'bg-emerald-400 shadow-[0_0_9px_rgba(52,211,153,.9)]' : 'bg-slate-600'}`} />
+                          <span className={`relative size-1.5 rounded-full ${active ? 'bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,1)] motion-safe:animate-pulse' : done ? 'bg-emerald-400' : 'bg-slate-600'}`} />
                         </div>
                         <p className="mt-1 text-xs font-semibold text-slate-100">{desk.name}</p>
                         <p className="mt-0.5 hidden text-[10px] text-slate-400 sm:block">{desk.detail}</p>
-                        <p className={`mt-2 text-[9px] font-medium ${active ? 'text-emerald-300' : 'text-slate-500'}`}>{done ? 'Complete' : active ? 'Working' : 'Queued'}</p>
+                        <p className={`mt-2 text-[9px] font-medium ${done ? 'text-emerald-300' : active ? 'text-emerald-200' : 'text-slate-500'}`}>{done ? 'Complete' : active ? outcome === 'approved' ? 'Dispatching' : 'Agent working' : outcome === 'waiting' && autonomousStep === DESKS.length ? 'Stand by' : 'Queued'}</p>
                       </div>
                     )
                   })}
                 </div>
 
-                <div className="absolute left-1/2 top-[47%] z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full border border-violet-300/40 bg-violet-500/15 px-3 py-1.5 text-[10px] font-semibold text-violet-200 shadow-[0_0_20px_rgba(139,92,246,.2)]">
-                  <span className="size-2 rounded-sm bg-violet-300" />
-                  LEAD PACKET · 0248
+                <div
+                  style={{ left: ['12%', '33%', '54%', '78%', '54%'][autonomousStep], top: autonomousStep === DESKS.length ? '80%' : '47%' }}
+                  className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full border border-violet-300/40 bg-violet-500/15 px-3 py-1.5 text-[10px] font-semibold text-violet-200 shadow-[0_0_20px_rgba(139,92,246,.2)] transition-[left,top] duration-1000 ease-in-out"
+                >
+                  <span className="relative size-2 rounded-sm bg-violet-300 shadow-[0_0_12px_rgba(196,181,253,.9)]" />
+                  {outcome === 'waiting' && autonomousStep < DESKS.length ? `AGENT PACKET · ${DESKS[autonomousStep].name.toUpperCase()}` : outcome === 'waiting' ? 'AWAITING EXECUTIVE APPROVAL' : outcome === 'sent' ? 'DISPATCH COMPLETE' : outcome === 'rejected' ? 'RETURNED TO DRAFT' : 'DISPATCHING'}
                 </div>
 
                 <div className="absolute bottom-3 left-3 right-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1.2fr_1fr]">
@@ -166,7 +180,7 @@ export function ExecutiveOfficeHero() {
                   </div>
                 </div>
 
-                <div aria-hidden="true" className={`pointer-events-none absolute left-[54%] top-[49%] z-20 size-3 rounded-sm border-2 border-white bg-violet-400 shadow-[0_0_18px_rgba(167,139,250,.95)] transition-all duration-1000 ease-in-out ${outcome === 'waiting' ? 'translate-x-0' : isRejected ? '-translate-x-[260%] translate-y-[230%] rotate-45' : 'translate-x-[300%] translate-y-[230%] rotate-45'}`} />
+                <div aria-hidden="true" style={{ left: ['12%', '33%', '54%', '78%', '54%'][autonomousStep], top: autonomousStep === DESKS.length ? '80%' : '47%' }} className={`pointer-events-none absolute z-20 size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-white bg-violet-400 shadow-[0_0_18px_rgba(167,139,250,.95)] transition-[left,top,transform] duration-1000 ease-in-out ${outcome === 'sent' ? 'rotate-90' : isRejected ? 'rotate-45' : ''}`} />
               </div>
 
               <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1.1fr]">
@@ -191,7 +205,18 @@ export function ExecutiveOfficeHero() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-amber-300">Your decision</p>
                   <p className="mt-2 text-sm font-semibold leading-6 text-white">The agent drafted a reply to this customer. Send it?</p>
                   <p className="mt-1 text-xs leading-5 text-slate-400">“Thanks for your enquiry. Based on your requirements, I’d be happy to arrange a short call…”</p>
-                  {outcome === 'waiting' ? (
+                  {outcome === 'waiting' && autonomousStep < DESKS.length ? (
+                    <div className="mt-4 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.04] p-3" role="status" aria-live="polite">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span className="font-semibold text-emerald-200">{DESKS[autonomousStep].name} agent is working</span>
+                        <span className="tabular-nums text-slate-400">{autonomousStep + 1} / {DESKS.length}</span>
+                      </div>
+                      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-700/80">
+                        <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-300 transition-[width] duration-700" style={{ width: `${((autonomousStep + 1) / DESKS.length) * 100}%` }} />
+                      </div>
+                      <p className="mt-2 text-[11px] leading-5 text-slate-400">Agents are routing the lead, checking context and preparing the reply. External actions remain locked until you approve.</p>
+                    </div>
+                  ) : outcome === 'waiting' ? (
                     <div className="mt-4 flex flex-wrap gap-2">
                       <button type="button" onClick={() => setOutcome('approved')} className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a1523]">
                         <span aria-hidden="true">✓</span> Approve
