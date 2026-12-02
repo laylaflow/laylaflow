@@ -23,10 +23,9 @@ import {
   classifyConnectorOperation,
   classifyHttpSideEffect,
   isApprovalGuarded,
-  unclassifiedNodeTypes,
-  missingFinancialConnectorKeys,
   isWriteOperationKey,
 } from '@/services/workflow-side-effects'
+import { unclassifiedNodeTypes, missingFinancialConnectorKeys } from '@/services/workflow-side-effects-audit'
 import * as connectorSdk from '@/services/connector-sdk'
 import { list as listNodeExecutors } from '@/services/node-executor-registry'
 

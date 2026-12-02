@@ -33,8 +33,6 @@
  * missing from the list, so the gap cannot happen silently.
  */
 
-import { listConnectors } from './connectors/registry'
-import { list as listNodeExecutors } from './node-executor-registry'
 import { WRITE_PREFIXES, isWriteOperationKey } from '@/lib/write-operations'
 
 export type SideEffectEffect = 'none' | 'external_read' | 'external_write' | 'external_transfer'
@@ -384,34 +382,11 @@ export function isApprovalGuarded(
 }
 
 /**
- * Totality invariant helper for conformance tests: every node type that can
- * appear in a workflow (all registered executors plus the orchestrated
- * manual_trigger / human_approval / sub_workflow) must have a deliberate
- * classification — either a static profile or one of the data-driven types
- * (http_request, integration_action, custom_connector). Returns the types
- * that are missing one.
+ * Node types that have a deliberate classification: a static profile or one of the data-driven types
+ * (http_request, integration_action, custom_connector). Pure on purpose: this file is imported by the canvas
+ * in the browser, so it must not import the server connector or executor registries. The audits that compare
+ * this list with those registries live in workflow-side-effects-audit.ts.
  */
-export function unclassifiedNodeTypes(): string[] {
-  const covered = new Set<string>([
-    ...Object.keys(NODE_PROFILES),
-    HTTP_REQUEST_TYPE,
-    INTEGRATION_ACTION_TYPE,
-    CUSTOM_CONNECTOR_TYPE,
-  ])
-  const orchestratable = new Set(['manual_trigger', 'human_approval', 'sub_workflow'])
-  return listNodeExecutors()
-    .map(executor => executor.type)
-    .concat([...orchestratable])
-    .filter(type => !covered.has(type))
-}
-
-/**
- * Registered financial connectors missing from FINANCIAL_CONNECTOR_KEYS —
- * the conformance test derives this from the live registry.
- */
-export function missingFinancialConnectorKeys(): string[] {
-  const paymentKeys = listConnectors()
-    .filter(connector => connector.key === 'stripe' || connector.key === 'stripe_billing' || connector.key === 'paystack' || connector.key === 'paypal' || connector.key === 'razorpay' || connector.key === 'square' || connector.key === 'wise')
-    .map(connector => connector.key)
-  return paymentKeys.filter(key => !FINANCIAL_CONNECTOR_KEYS.has(key))
+export function classifiedNodeTypes(): string[] {
+  return [...Object.keys(NODE_PROFILES), HTTP_REQUEST_TYPE, INTEGRATION_ACTION_TYPE, CUSTOM_CONNECTOR_TYPE]
 }
