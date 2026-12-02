@@ -305,7 +305,7 @@ const handlers = createHandlers({
           return badRequest('The error workflow must belong to the same organization')
         }
       }
-      nextSettings = { onFailure: onFailure ?? {} }
+      nextSettings = { onFailure: onFailure ?? {}, ...(result.data.settings.concurrency ? { concurrency: result.data.settings.concurrency } : {}) }
     }
 
     if (parsedDefinition?.success) {

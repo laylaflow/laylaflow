@@ -63,21 +63,8 @@ export function stopErrorWorkflowSweep(): void {
   }
 }
 
-/**
- * Parse a workflow's `settings` column into its failure-handling config.
- * Malformed or absent settings mean "no error workflow configured".
- */
-export function parseFailureSettings(settings: unknown): { errorWorkflowId?: string; notifySlackDisabled?: boolean } {
-  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return {}
-  const onFailure = (settings as Record<string, unknown>).onFailure
-  if (!onFailure || typeof onFailure !== 'object' || Array.isArray(onFailure)) return {}
-  const record = onFailure as Record<string, unknown>
-  const errorWorkflowId = typeof record.errorWorkflowId === 'string' && record.errorWorkflowId.trim()
-    ? record.errorWorkflowId.trim()
-    : undefined
-  const notifySlackDisabled = record.notifySlack === false
-  return { errorWorkflowId, notifySlackDisabled }
-}
+export { parseFailureSettings } from '@/lib/failure-settings'
+import { parseFailureSettings } from '@/lib/failure-settings'
 
 /**
  * Find recently-failed executions whose workflow has an error workflow

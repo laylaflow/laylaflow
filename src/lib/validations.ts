@@ -110,7 +110,13 @@ export const WorkflowFailureSettingsSchema = z.object({
   onFailure: z.object({
     errorWorkflowId: z.string().max(200).regex(/^[A-Za-z0-9_-]+$/, 'Invalid workflow reference').nullable().optional(),
     notifySlack: z.boolean().optional(),
+    /** false stops the alert email to the person who started the run. */
+    notifyEmail: z.boolean().optional(),
+    /** Extra people to email when this workflow fails (at most 5). */
+    emailTo: z.array(z.string().trim().toLowerCase().email().max(254)).max(5).optional(),
   }).optional(),
+  /** At most this many runs of the workflow at once; more wait their turn (oldest first). null = no limit. */
+  concurrency: z.object({ max: z.number().int().min(1).max(50).nullable() }).optional(),
 })
 
 export const UpdateWorkflowSchema = z.object({

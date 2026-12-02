@@ -95,7 +95,7 @@ export async function sweepFailedExecutions(executionId?: string): Promise<numbe
         .eq('id', exec.workflow_id)
         .maybeSingle()
       const workflowName = workflow?.name ?? exec.workflow_id
-      const { notifySlackDisabled } = parseFailureSettings(workflow?.settings)
+      const { notifySlackDisabled, notifyEmailDisabled, emailTo } = parseFailureSettings(workflow?.settings)
 
       const { data: project } = await supabaseAdmin
         .from(TABLES.projects)
@@ -139,23 +139,24 @@ export async function sweepFailedExecutions(executionId?: string): Promise<numbe
 
       const channels: string[] = []
       const ownerId = typeof exec.created_by === 'string' ? exec.created_by : ''
-      if (ownerId && process.env.RESEND_API_KEY && process.env.NOTIFICATION_FROM_EMAIL && appUrl) {
-        const { data: owner } = await supabaseAdmin
-          .from(TABLES.profiles)
-          .select('email')
-          .eq('id', ownerId)
-          .maybeSingle()
-        const email = typeof owner?.email === 'string' ? owner.email : ''
-        if (SAFE_EMAIL.test(email)) {
-          const message = buildFailureAlertEmail({
-            to: email,
-            workflowName: String(workflowName),
-            failedStepName,
-            errorMessage,
-            resumeUrl,
-          })
-          if (await sendFailureEmail(message)) channels.push('email')
+      if (process.env.RESEND_API_KEY && process.env.NOTIFICATION_FROM_EMAIL && appUrl) {
+        const recipients = new Set<string>()
+        if (ownerId && !notifyEmailDisabled) {
+          const { data: owner } = await supabaseAdmin
+            .from(TABLES.profiles)
+            .select('email')
+            .eq('id', ownerId)
+            .maybeSingle()
+          if (typeof owner?.email === 'string') recipients.add(owner.email.trim().toLowerCase())
         }
+        for (const address of emailTo) recipients.add(address)
+        let sentAny = false
+        for (const to of recipients) {
+          if (!SAFE_EMAIL.test(to)) continue
+          const message = buildFailureAlertEmail({ to, workflowName: String(workflowName), failedStepName, errorMessage, resumeUrl })
+          if (await sendFailureEmail(message)) sentAny = true
+        }
+        if (sentAny) channels.push('email')
       }
 
       if (!notifySlackDisabled) {
