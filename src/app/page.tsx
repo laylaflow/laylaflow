@@ -4,6 +4,7 @@ import { OpenAppIfSignedIn } from '@/components/site/open-app-redirect'
 import { SitePage } from '@/components/site/site-chrome'
 import { SITE } from '@/lib/site-config'
 import { FeaturedLeadForm } from '@/components/site/featured-lead-form'
+import { ExecutiveOfficeHero } from '@/components/site/executive-office-hero'
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE.name}: workflow automation with AI that asks before it acts` },
@@ -61,43 +62,9 @@ export default function LandingPage() {
     <SitePage>
       <OpenAppIfSignedIn />
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-violet-950 via-slate-950 to-indigo-950 px-4 py-20 sm:py-32">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(139,92,246,0.15),transparent_50%)]" />
-        <div className="relative mx-auto max-w-5xl text-center">
-          <p className="mb-6 inline-block rounded-full border border-violet-400/30 bg-violet-500/10 px-4 py-1.5 text-xs font-medium text-violet-300 backdrop-blur sm:text-sm">
-            Free to start · For individuals and teams
-          </p>
-          <h1 className="text-4xl font-bold tracking-tight text-white sm:text-5xl md:text-6xl lg:text-7xl">
-            Automate the work<br className="hidden sm:block" /> between your apps.
-          </h1>
-          <p className="mx-auto mt-4 bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-2xl font-semibold text-transparent sm:text-3xl md:text-4xl">
-            AI that asks before it acts.
-          </p>
-          <p className="mx-auto mt-6 max-w-2xl text-lg text-slate-300 sm:text-xl">
-            {SITE.name} lets you build workflows on a visual canvas, add AI agents, and keep a person in the loop for anything that matters.
-          </p>
-          <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-            <Link href="/app" className="group rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-8 py-4 text-lg font-semibold text-white shadow-lg shadow-violet-500/30 transition-all hover:from-violet-500 hover:to-indigo-500 hover:shadow-violet-500/50">
-              Start free
-              <span className="ml-2 inline-block transition-transform group-hover:translate-x-1">→</span>
-            </Link>
-            <Link href="/templates" className="rounded-xl border border-violet-400/30 bg-white/5 px-8 py-4 text-lg font-medium text-violet-200 backdrop-blur transition-all hover:bg-white/10">
-              Browse templates
-            </Link>
-          </div>
-          {/* Stats bar */}
-          <div className="mt-16 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {STATS.map(s => (
-              <div key={s.label} className="rounded-2xl border border-violet-400/10 bg-white/5 p-4 backdrop-blur">
-                <p className="text-2xl font-bold text-violet-300 sm:text-3xl">{s.value}</p>
-                <p className="mt-1 text-xs text-slate-400 sm:text-sm">{s.label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
+      {/* Signature hero: the executive office and human approval moment. */}
+      <ExecutiveOfficeHero />
+      
       {/* "What you can count on" Section */}
       <section className="mx-auto max-w-6xl px-4 py-20 sm:py-28">
         <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">What you can count on</h2>
