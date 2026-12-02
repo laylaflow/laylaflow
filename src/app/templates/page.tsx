@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { SitePage } from '@/components/site/site-chrome'
 import { TEMPLATE_CATALOG, catalogCategories } from '@/lib/template-catalog'
 import { FREE_PREMIUM_TEMPLATE_IDS } from '@/lib/template-plans'
+import { OPEN_BOUNTIES, TEMPLATE_CREATORS } from '@/lib/builder-program'
 import { SITE } from '@/lib/site-config'
 
 export const metadata: Metadata = {
@@ -132,6 +133,7 @@ export default function TemplatesPage() {
                 {templates.map(t => {
                   const pro = t.premium && !FREE_PREMIUM_TEMPLATE_IDS.includes(t.id)
                   const freePreview = t.premium && FREE_PREMIUM_TEMPLATE_IDS.includes(t.id)
+                  const creator = TEMPLATE_CREATORS[t.id]
                   return (
                     <div
                       key={t.id}
@@ -164,6 +166,11 @@ export default function TemplatesPage() {
                       </div>
 
                       <h3 className="font-bold text-base leading-snug">{t.name}</h3>
+                      {creator && (
+                        <span className="mt-2 inline-flex items-center rounded-full bg-violet-100 px-2.5 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                          Built by {creator}
+                        </span>
+                      )}
                       <p className="mt-2 flex-1 text-sm text-slate-600 dark:text-slate-300">{t.description}</p>
 
                       {/* Footer: steps + needs */}
@@ -188,6 +195,44 @@ export default function TemplatesPage() {
             </div>
           )
         })}
+
+        {/* Open bounties: what the builder community is paid to build next */}
+        <section id="open-bounties" className="mt-16 scroll-mt-20">
+          <div className="rounded-3xl border border-slate-200 bg-white p-8 dark:border-slate-800 dark:bg-slate-900 sm:p-10">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-700 dark:text-violet-300">Builder program</p>
+                <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Open bounties</h2>
+                <p className="mt-2 max-w-xl text-sm text-slate-600 dark:text-slate-300">
+                  Integrations and template packs the community asked for. Claim one, build it, and earn the reward or revenue share listed.
+                </p>
+              </div>
+              <Link href="/builders" className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-violet-500/20 transition-all hover:from-violet-500 hover:to-indigo-500">
+                Apply to the Builder Program
+              </Link>
+            </div>
+            <ul className="mt-8 grid gap-4 lg:grid-cols-2">
+              {OPEN_BOUNTIES.map(b => (
+                <li key={b.id} className="flex flex-col rounded-2xl border border-slate-200 p-5 dark:border-slate-800">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-semibold">{b.title}</h3>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                        b.status === 'open'
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {b.status === 'open' ? 'Open' : 'Claimed'}
+                    </span>
+                  </div>
+                  <p className="mt-2 flex-1 text-sm text-slate-600 dark:text-slate-300">{b.description}</p>
+                  <p className="mt-3 text-sm font-medium text-emerald-600 dark:text-emerald-400">{b.reward}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
         {/* CTA */}
         <div className="mt-12 rounded-3xl bg-gradient-to-br from-violet-950 to-indigo-950 p-8 text-center sm:p-12">

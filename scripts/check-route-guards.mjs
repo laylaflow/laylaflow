@@ -47,6 +47,8 @@ const ALLOWLIST = new Map([
   ['api/webhooks/meta-leads/route.ts', 'Meta Lead Ads webhook: X-Hub-Signature-256 verification + per-IP limit + 256KB body cap'],
   ['api/webhooks/office/intake/route.ts', 'legacy shared office intake address: refused when more than one office holds it, so it can never guess an office'],
   ['api/webhooks/office/intake/[token]/route.ts', 'private office intake address: the secret code in the path identifies the office; optional constant-time secret header + one-run-per-event dedupe + body size cap'],
+  ['api/intake/builders/route.ts', 'public builder-program intake on /builders: honeypot + 5/min/IP fail-closed rate limit + bounded body; service-role-only insert into builder_waitlist'],
+  ['api/intake/invest/route.ts', 'public partner/investor intake on /invest: honeypot + 5/min/IP fail-closed rate limit + bounded body; service-role-only insert into investor_pipeline'],
 ])
 
 function walkRoutes(dir) {

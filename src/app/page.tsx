@@ -6,6 +6,7 @@ import { SITE } from '@/lib/site-config'
 import { FeaturedLeadForm } from '@/components/site/featured-lead-form'
 import { ExecutiveOfficeHero } from '@/components/site/executive-office-hero'
 import { WorkflowProofSection } from '@/components/site/workflow-proof-section'
+import { BuildEarnBanner } from '@/components/site/build-earn-banner'
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE.name}: workflow automation with AI that asks before it acts` },
@@ -68,7 +69,7 @@ export default function LandingPage() {
       <WorkflowProofSection />
       
       {/* "What you can count on" Section */}
-      <section className="mx-auto max-w-6xl px-4 py-20 sm:py-28">
+      <section id="why" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-20 sm:py-28">
         <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">What you can count on</h2>
         <div className="mt-12 grid gap-6 sm:grid-cols-2">
           {WHY.map(w => (
@@ -143,7 +144,7 @@ export default function LandingPage() {
       </section>
 
       {/* Features grid */}
-      <section className="mx-auto max-w-6xl px-4 py-20 sm:py-28">
+      <section id="features" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-20 sm:py-28">
         <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">What you can build with</h2>
         <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {FEATURES.map(f => (
@@ -157,7 +158,7 @@ export default function LandingPage() {
       </section>
 
       {/* How it works */}
-      <section className="bg-gradient-to-br from-violet-950 to-indigo-950 py-20 sm:py-28">
+      <section id="how-it-works" className="scroll-mt-16 bg-gradient-to-br from-violet-950 to-indigo-950 py-20 sm:py-28">
         <div className="mx-auto max-w-5xl px-4">
           <h2 className="text-center text-3xl font-bold tracking-tight text-white sm:text-4xl">How it works</h2>
           <ol className="mt-12 grid gap-6 md:grid-cols-3">
@@ -188,6 +189,9 @@ export default function LandingPage() {
           </Link>
         </div>
       </section>
+
+      {/* Build & Earn ecosystem banner, right above the footer */}
+      <BuildEarnBanner />
     </SitePage>
   )
 }
