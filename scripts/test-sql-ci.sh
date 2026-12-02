@@ -29,7 +29,7 @@ run_one() {
   echo "=== $script (database $db)"
   PGDATABASE="$SRC_DB" psql -q -v ON_ERROR_STOP=1 -c "drop database if exists $db" -c "create database $db" || { echo "FAIL  could not create $db"; FAILED=1; return; }
   PGDATABASE="$db" psql -q -v ON_ERROR_STOP=1 -c "create schema if not exists extensions" -c "create extension if not exists pgcrypto schema extensions" -c "create extension if not exists vector schema extensions" || { echo "FAIL  could not prepare $db"; FAILED=1; PGDATABASE="$SRC_DB" psql -q -c "drop database if exists $db" >/dev/null 2>&1; return; }
-  if ! PGDATABASE="$SRC_DB" pg_dump --schema-only --no-owner -n public -n auth | PGDATABASE="$db" psql -q -v ON_ERROR_STOP=1 >/dev/null 2>"$WORK/${db}.restore.err"; then
+  if ! PGDATABASE="$SRC_DB" pg_dump --schema-only --no-owner -n public -n auth | sed '/^SET transaction_timeout/d' | PGDATABASE="$db" psql -q -v ON_ERROR_STOP=1 >/dev/null 2>"$WORK/${db}.restore.err"; then
     echo "FAIL  schema copy into $db failed"; head -10 "$WORK/${db}.restore.err"; FAILED=1; PGDATABASE="$SRC_DB" psql -q -c "drop database if exists $db" >/dev/null 2>&1; return
   fi
   if ! PGDATABASE="$db" psql -q -t -A -c "select $probe" | grep -qx t; then
