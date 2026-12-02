@@ -2373,7 +2373,7 @@ try {
     }
     if (recoveredParentStatus !== 'failed') {
       const { data: diag } = await localAdmin.from('executions')
-        .select('id,status,error,worker_id,worker_heartbeat_at,started_at,recovery_attempts')
+        .select('id,status,error,worker_lease_id,worker_heartbeat_at,started_at,finished_at')
         .in('id', [restartParentExecutionId, restartChildId])
       throw new Error(`Restarted worker did not recover the parent/child execution tree: ${recoveredParentStatus} ${JSON.stringify(diag)}`)
     }
