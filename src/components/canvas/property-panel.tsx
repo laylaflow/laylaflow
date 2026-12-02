@@ -194,6 +194,92 @@ function RespondToWebhookFields({ nodeId, data }: { nodeId: string; data: Record
   )
 }
 
+function FileFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  const operation = String(data.operation || 'parse_csv')
+  const text = (key: string) => typeof data[key] === 'string' ? data[key] as string : data[key] === undefined ? '' : JSON.stringify(data[key], null, 2)
+  const needsFile = ['read_text', 'to_base64'].includes(operation)
+  const fileOrText = ['parse_csv', 'parse_json'].includes(operation)
+  const makes = ['create_text', 'from_base64', 'download', 'to_csv'].includes(operation)
+  const csvOp = operation === 'parse_csv' || operation === 'to_csv'
+  return (
+    <>
+      <div className="rounded-md border border-sky-200 bg-sky-50 p-2 text-[10px] leading-relaxed text-sky-900">
+        Works with files up to 10 MB. Files made here are kept for {String(data.keepDays || 7)} days, then deleted. Later steps get the file in &quot;file&quot;.
+      </div>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">What should this step do?</Label>
+        <Select value={operation} onValueChange={value => update({ operation: value })}>
+          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="parse_csv">CSV to rows</SelectItem>
+            <SelectItem value="to_csv">Rows to CSV file</SelectItem>
+            <SelectItem value="parse_json">Read JSON</SelectItem>
+            <SelectItem value="read_text">Read file text</SelectItem>
+            <SelectItem value="create_text">Create a text file</SelectItem>
+            <SelectItem value="download">Download a file from an address</SelectItem>
+            <SelectItem value="from_base64">File from base64</SelectItem>
+            <SelectItem value="to_base64">File to base64</SelectItem>
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+      {(needsFile || fileOrText) && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">File{fileOrText ? ' (or use the text below)' : ''}</Label>
+          <Input value={text('file')} onChange={e => update({ file: e.target.value })} className="h-8 text-xs font-mono" placeholder="{{previous.file}}" />
+        </FieldWrapper>
+      )}
+      {(fileOrText || ['create_text', 'from_base64'].includes(operation)) && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">{operation === 'from_base64' ? 'Base64 content' : 'Text'}</Label>
+          <Textarea value={text('content')} onChange={e => update({ content: e.target.value })} className="min-h-[80px] text-xs font-mono" />
+        </FieldWrapper>
+      )}
+      {operation === 'download' && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Address</Label>
+          <Input value={text('url')} onChange={e => update({ url: e.target.value })} className="h-8 text-xs font-mono" placeholder="https://example.com/report.pdf" />
+          <p className="text-[10px] text-slate-500">Only public addresses. Private or internal ones are refused.</p>
+        </FieldWrapper>
+      )}
+      {operation === 'to_csv' && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Rows</Label>
+          <Textarea value={text('rows')} onChange={e => update({ rows: e.target.value })} className="min-h-[70px] text-xs font-mono" placeholder="{{previous.rows}}" />
+        </FieldWrapper>
+      )}
+      {csvOp && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Separator</Label>
+          <Select value={String(data.delimiter || 'comma')} onValueChange={value => update({ delimiter: value })}>
+            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="comma">Comma</SelectItem><SelectItem value="semicolon">Semicolon</SelectItem><SelectItem value="tab">Tab</SelectItem></SelectContent>
+          </Select>
+        </FieldWrapper>
+      )}
+      {operation === 'parse_csv' && (
+        <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={data.hasHeader !== false} onChange={e => update({ hasHeader: e.target.checked })} />First row has column names</label>
+      )}
+      {operation === 'to_csv' && (
+        <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={data.protectFormulas !== false} onChange={e => update({ protectFormulas: e.target.checked })} />Stop cells starting with = + - @ running as spreadsheet formulas</label>
+      )}
+      {makes && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">File name (optional)</Label>
+            <Input value={text('name')} onChange={e => update({ name: e.target.value })} className="h-8 text-xs" placeholder="export.csv" />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Keep for (days, 1-30)</Label>
+            <Input value={String(data.keepDays ?? 7)} onChange={e => update({ keepDays: e.target.value })} className="h-8 text-xs font-mono" />
+          </FieldWrapper>
+        </>
+      )}
+    </>
+  )
+}
+
 function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Record<string, unknown>; nodeType?: NodeType }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
@@ -1943,6 +2029,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">Details to send (JSON)</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='file' && <FileFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='respond_to_webhook' && <RespondToWebhookFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='data_store' && <DataStoreFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='zendesk_ticket' && <ZendeskFields key={nodeId} nodeId={nodeId} data={data} />}

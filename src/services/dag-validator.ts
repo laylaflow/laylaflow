@@ -199,6 +199,8 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       if (routes.length === 0) addConfigIssue(`Router node '${node.id}' requires at least one output route.`)
       if (!routes.includes(String(data.defaultRoute || 'primary'))) addConfigIssue(`Router node '${node.id}' default route must be one of its configured routes.`)
     }
+    if (node.type === 'file' && !['create_text', 'from_base64', 'download', 'read_text', 'parse_csv', 'parse_json', 'to_csv', 'to_base64'].includes(String(data.operation))) addConfigIssue(`File node '${node.id}' needs an operation.`)
+    if (node.type === 'file' && data.operation === 'download' && !hasText('url')) addConfigIssue(`File node '${node.id}' needs the address to download.`)
     if (node.type === 'respond_to_webhook') {
       const status = data.statusCode === undefined || data.statusCode === '' ? 200 : Number(data.statusCode)
       if (!Number.isInteger(status) || status < 200 || status > 599 || (status >= 300 && status < 400)) addConfigIssue(`Respond to Webhook node '${node.id}' needs a status code of 200-299, 400-499 or 500-599.`)

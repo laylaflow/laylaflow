@@ -147,6 +147,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         inputs: ['recipient', 'instructions', 'caption', 'mediaUrl'], outputs: ['status', 'response'],
       },
       {
+        type: 'file', editor: 'advanced', label: 'File', description: 'Create, download, read and convert files: CSV to rows, rows to CSV, JSON, base64. Files are kept for 7 days.', icon: 'FileText', color: '#0ea5e9',
+        defaultData: { label: 'File', operation: 'parse_csv', file: '', content: '', name: '', mimeType: '', url: '', rows: '', delimiter: 'comma', hasHeader: true, protectFormulas: true, keepDays: 7 }, inputs: ['file', 'content', 'url', 'rows'], outputs: ['file', 'rows', 'text', 'value', 'base64'],
+      },
+      {
         type: 'respond_to_webhook', editor: 'advanced', label: 'Respond to Webhook', description: 'Send a status, headers and body back to the caller of this workflow\'s webhook. Set the webhook trigger to wait for it.', icon: 'Reply', color: '#10b981',
         defaultData: { label: 'Respond to Webhook', statusCode: 200, contentType: 'json', body: '{"ok":true}', headers: {} }, inputs: ['body'], outputs: ['responded', 'statusCode'],
       },

@@ -202,6 +202,11 @@ const NODE_OUTPUT_SHAPES: Record<string, (sourceHandle?: string) => SchemaField[
   code: () => [
     { name: 'result', type: 'any', sample: 'code expression result', description: 'Code expression result' },
   ],
+  file: () => [
+    { name: 'file', type: 'object', sample: { __file: true, id: 'file-…', name: 'export.csv', mimeType: 'text/csv', size: 1024 }, description: 'The file this step made (create, download, to CSV)' },
+    { name: 'rows', type: 'array', sample: [{ name: 'Ada' }], description: 'Records read from a CSV' },
+    { name: 'text', type: 'string', sample: 'file text', description: 'Text read from a file' },
+  ],
   respond_to_webhook: () => [
     { name: 'responded', type: 'boolean', sample: true, description: 'True when this step sent the reply' },
     { name: 'statusCode', type: 'number', sample: 200, description: 'Status code sent to the caller' },
@@ -249,6 +254,7 @@ const TYPED_PORTS_SOURCE_TYPES: Record<string, string[]> = {
   formula: ['any'],
   mapper: ['object', 'any'],
   code: ['any'],
+  file: ['object', 'array', 'any'],
   respond_to_webhook: ['object', 'any'],
   delay: ['object', 'any'],
   loop: ['object', 'any'],

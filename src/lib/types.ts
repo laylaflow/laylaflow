@@ -74,6 +74,7 @@ export type NodeType =
   | 'helpscout_conversation'
   | 'data_store'
   | 'respond_to_webhook'
+  | 'file'
   | 'glass_node'
   | 'router'
   | 'iterator'

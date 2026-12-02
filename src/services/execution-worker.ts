@@ -1,4 +1,5 @@
 import { runDueOfficeSchedules } from '@/services/virtual-office/office-schedules'
+import { sweepExpiredFiles } from '@/services/workflow-files'
 import { runDueOfficeEventTriggers } from '@/services/virtual-office/office-event-triggers'
 import { checkPlanLimit } from '@/lib/plan-limits'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -513,6 +514,8 @@ let waitResumeTimer: NodeJS.Timeout | null = null
 let eventTriggerTimer: NodeJS.Timeout | null = null
 let pendingRecoveryInFlight = false
 let aiBudgetReconciliationTimer: NodeJS.Timeout | null = null
+let fileSweepTimer: NodeJS.Timeout | null = null
+const FILE_SWEEP_INTERVAL_MS = 60 * 60 * 1000
 let aiBudgetReconciliationInFlight = false
 
 async function recoverPendingExecutions(): Promise<void> {
@@ -860,6 +863,8 @@ export async function startExecutionWorker(): Promise<void> {
     waitResumeTimer = setInterval(() => { void resumeDueDelayWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
     eventTriggerTimer = setInterval(() => { void runDueEventTriggers(); void runDueOfficeEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
     aiBudgetReconciliationTimer = setInterval(() => { void runAiBudgetReconciliationSweep() }, AI_BUDGET_RECONCILIATION_INTERVAL_MS)
+    void sweepExpiredFiles().catch(error => logger.warn({ error }, 'Expired file sweep failed'))
+    fileSweepTimer = setInterval(() => { void sweepExpiredFiles().catch(error => logger.warn({ error }, 'Expired file sweep failed')) }, FILE_SWEEP_INTERVAL_MS)
     logger.info({ queue: QUEUE_NAME, concurrency: DEFAULT_CONCURRENCY, aiBudgetReconciliationIntervalMs: AI_BUDGET_RECONCILIATION_INTERVAL_MS }, 'Execution worker started')
   })()
 
@@ -878,6 +883,7 @@ export async function startExecutionWorker(): Promise<void> {
 export async function stopExecutionWorker(): Promise<void> {
   if (waitResumeTimer) { clearInterval(waitResumeTimer); waitResumeTimer = null }
   if (aiBudgetReconciliationTimer) { clearInterval(aiBudgetReconciliationTimer); aiBudgetReconciliationTimer = null }
+  if (fileSweepTimer) { clearInterval(fileSweepTimer); fileSweepTimer = null }
   if (eventTriggerTimer) { clearInterval(eventTriggerTimer); eventTriggerTimer = null }
   if (pendingRecoveryTimer) {
     clearInterval(pendingRecoveryTimer)
