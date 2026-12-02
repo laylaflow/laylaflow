@@ -7,6 +7,7 @@ import { FeaturedLeadForm } from '@/components/site/featured-lead-form'
 import { ExecutiveOfficeHero } from '@/components/site/executive-office-hero'
 import { WorkflowProofSection } from '@/components/site/workflow-proof-section'
 import { BuildEarnBanner } from '@/components/site/build-earn-banner'
+import { RunReceipt } from '@/components/site/run-receipt'
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE.name}: workflow automation with AI that asks before it acts` },
@@ -31,14 +32,6 @@ const WHY = [
   { icon: '🔒', title: 'Security, written down plainly', body: 'Credentials are encrypted, two-factor sign-in is available and teams get an audit trail. We also list what we do not claim yet.', href: '/security', link: 'Read the security page' },
   { icon: '💚', title: 'Start free, stop any time', body: 'Start on the free plan with no card. If a paid plan ends, you get a grace period, and extra workflows are paused, never deleted.', href: '/pricing', link: 'See pricing' },
   { icon: '✍️', title: 'Set up in plain words', body: 'Describe the job and review the workflow the assistant drafts, or start from a template and change what you need.' },
-]
-
-const EXAMPLE = [
-  { label: 'Visitor submits the lead form', icon: '📝' },
-  { label: 'AI extracts intent and details', icon: '🤖' },
-  { label: 'High-intent leads go for approval', icon: '🛡️' },
-  { label: 'Approved replies are sent', icon: '✉️' },
-  { label: 'Lead is logged in your sheet', icon: '📊' },
 ]
 
 const AUDIENCES = [
@@ -97,16 +90,7 @@ export default function LandingPage() {
               Start with a public lead form. LaylaFlow sends each submission through AI qualification, routes high-intent enquiries for human approval, then sends the approved reply and records the lead in Google Sheets.
             </p>
           </div>
-          <ol className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {EXAMPLE.map((step, i) => (
-              <li key={step.label} className="relative flex min-w-0 items-center gap-3 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm dark:border-violet-800/50 dark:bg-slate-900">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-xl dark:bg-violet-950">{step.icon}</span>
-                <span className="text-sm font-medium leading-snug">{step.label}</span>
-                <span className="absolute -right-2 top-1/2 z-10 hidden -translate-y-1/2 text-violet-500 lg:block" aria-hidden>{i < EXAMPLE.length - 1 ? '→' : ''}</span>
-              </li>
-            ))}
-          </ol>
-          <FeaturedLeadForm />
+          <RunReceipt />
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link href="/app" className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 font-semibold text-white shadow-lg shadow-violet-500/20 transition-all hover:from-violet-500 hover:to-indigo-500">
               Open workflow builder
@@ -115,6 +99,7 @@ export default function LandingPage() {
               Explore sales templates
             </Link>
           </div>
+          <FeaturedLeadForm />
           <p className="mt-4 text-center text-xs text-slate-500 dark:text-slate-400">
             In the workspace, open Templates and choose “Lead capture & AI qualification”. Connect AI, WhatsApp, email and Sheets, then publish the workflow and activate its webhook endpoint to receive submissions through its public form link.
           </p>

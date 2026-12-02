@@ -13,13 +13,18 @@ describe('landing and pricing copy', () => {
     const t = STARTER_TEMPLATES.find(x => x.name === 'Lead capture & AI qualification')
     expect(t).toBeDefined()
     expect(JSON.stringify(t)).toContain('human_approval')
-    // The page shows the same flow: a public form, AI qualification, a person approving, the reply, then the sheet.
+    // The landing shows the same flow as a run receipt: a public form, AI
+    // qualification, the run pausing for a person, the approved reply, then
+    // the sheet record.
     const page = read('src/app/page.tsx')
-    expect(page).toContain('Visitor submits the lead form')
-    expect(page).toContain('AI extracts intent and details')
-    expect(page).toContain('High-intent leads go for approval')
-    expect(page).toContain('Approved replies are sent')
-    expect(page).toContain('Lead is logged in your sheet')
+    expect(page).toContain('RunReceipt')
+    const receipt = read('src/components/site/run-receipt.tsx')
+    expect(receipt).toContain('Form received')
+    expect(receipt).toContain('AI qualified the lead: intent high')
+    expect(receipt).toContain('Run paused')
+    expect(receipt).toContain('Approved by you')
+    expect(receipt).toContain('WhatsApp reply sent')
+    expect(receipt).toContain('Lead logged in the Leads sheet')
   })
   test('landing links to security and pricing', () => {
     const page = read('src/app/page.tsx')

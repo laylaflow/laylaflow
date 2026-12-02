@@ -4,6 +4,8 @@ import { SitePage } from '@/components/site/site-chrome'
 import { TEMPLATE_CATALOG, catalogCategories } from '@/lib/template-catalog'
 import { FREE_PREMIUM_TEMPLATE_IDS } from '@/lib/template-plans'
 import { OPEN_BOUNTIES, TEMPLATE_CREATORS } from '@/lib/builder-program'
+import { WORKFLOW_TEMPLATES } from '@/lib/workflow-templates'
+import { TemplateFingerprint } from '@/lib/template-fingerprint'
 import { SITE } from '@/lib/site-config'
 
 export const metadata: Metadata = {
@@ -76,6 +78,9 @@ const NODE_TYPE_COLORS: Record<string, string> = {
 
 export default function TemplatesPage() {
   const categories = catalogCategories()
+  const definitionsById = new Map(WORKFLOW_TEMPLATES.map(t => [t.id, t.definition]))
+  // Specimen band: a deterministic sample across the whole library.
+  const specimen = TEMPLATE_CATALOG.filter((_, i) => i % 10 === 0).slice(0, 24)
 
   return (
     <SitePage>
@@ -98,10 +103,17 @@ export default function TemplatesPage() {
               Back to home
             </Link>
           </div>
+          <div className="mt-8 flex flex-col items-center gap-4">
+            <div className="flex max-w-3xl flex-wrap items-center justify-center gap-x-3 gap-y-2" aria-hidden="true">
+              {specimen.map(t => {
+                const def = definitionsById.get(t.id)
+                return def ? <TemplateFingerprint key={t.id} def={def} className="h-8 w-auto opacity-80" /> : null
+              })}
+            </div>
+            <p className="text-xs text-slate-400">Each shape is a real template, drawn from its own graph. Not a stock icon.</p>
+          </div>
         </div>
       </section>
-
-      {/* Category navigation pills */}
       <section className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
         <div className="mx-auto max-w-6xl px-4 py-4">
           <div className="flex flex-wrap gap-2">
@@ -151,17 +163,16 @@ export default function TemplatesPage() {
                         </span>
                       )}
 
-                      {/* Node type preview dots */}
-                      <div className="mb-4 flex gap-1.5">
-                        {t.nodeTypes.slice(0, 8).map((nt, i) => (
-                          <span
-                            key={i}
-                            className={`size-2.5 rounded-full ${NODE_TYPE_COLORS[nt] || 'bg-slate-400'}`}
-                            title={nt}
-                          />
-                        ))}
-                        {t.nodeTypes.length > 8 && (
-                          <span className="ml-1 text-[10px] text-slate-400">+{t.nodeTypes.length - 8}</span>
+                      {/* Fingerprint — the template's real graph, compressed */}
+                      <div className="mb-4 h-12" title="Drawn from this template's actual workflow graph">
+                        {definitionsById.get(t.id) ? (
+                          <TemplateFingerprint def={definitionsById.get(t.id)!} className="h-full w-auto" />
+                        ) : (
+                          <div className="flex gap-1.5">
+                            {t.nodeTypes.slice(0, 8).map((nt, i) => (
+                              <span key={i} className={`size-2.5 rounded-full ${NODE_TYPE_COLORS[nt] || 'bg-slate-400'}`} title={nt} />
+                            ))}
+                          </div>
                         )}
                       </div>
 
