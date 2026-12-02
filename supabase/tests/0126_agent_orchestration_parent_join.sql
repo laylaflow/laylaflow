@@ -79,7 +79,7 @@ BEGIN
   reconcile_def := pg_get_functiondef('public.reconcile_agent_orchestration_leases(integer)'::regprocedure);
   IF position('v_root_ids' in reconcile_def) = 0
      OR position('FOR UPDATE' in reconcile_def) = 0
-     OR position('FOR UPDATE' in reconcile_def) > position('WITH stale' in reconcile_def) THEN
+     OR position('FOR UPDATE' in reconcile_def) > position('stale AS (' in reconcile_def) THEN
     RAISE EXCEPTION 'Lease reconciliation must use root-first lock ordering';
   END IF;
 
