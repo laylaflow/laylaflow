@@ -47,10 +47,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "incident-triage-root-cause",
     "name": "Incident triage → AI root-cause analysis",
-    "description": "Error webhook → normalizes the error → reads your Runbook and past incident logs → checks the status page → AI triages the incident by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved root-cause summary posts to #incidents, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the fix was confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Error webhook → normalizes the error → reads your Runbook and past incident logs → checks the status page → AI triages the incident by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved root-cause summary posts to #incidents, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the fix was confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "DevOps",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -120,10 +120,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "receipt-invoice-extraction",
     "name": "Receipt / invoice extraction pipeline",
-    "description": "Webhook with the invoice or receipt text → normalizes the document → reads your Expenses policy, past extraction runs and the vendor registry → AI extracts vendor, invoice number, tax ID and totals and triages the row by severity (high/medium/low) → the router sends each tier down its own lane: high (totals do not add up) gets a verification pass before approval, medium and low go straight to approval → approved rows are added to your Expenses sheet, mismatches are flagged in Slack and your Needs review sheet, and every run lands in your Finance audit log → a follow-up AI checks whether the bookkeeper posted the row and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Webhook with the invoice or receipt text → normalizes the document → reads your Expenses policy, past extraction runs and the vendor registry → AI extracts vendor, invoice number, tax ID and totals and triages the row by severity (high/medium/low) → the router sends each tier down its own lane: high (totals do not add up) gets a verification pass before approval, medium and low go straight to approval → approved rows are added to your Expenses sheet, mismatches are flagged in Slack and your Needs review sheet, and every run lands in your Finance audit log → a follow-up AI checks whether the bookkeeper posted the row and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Finance",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -435,10 +435,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "ai-resume-screening-ranking",
     "name": "AI resume screening & ranking",
-    "description": "Application webhook → normalizes the application → reads your Job descriptions and past screened candidates → checks the reference page → AI screens the resume and triages it by fit priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved candidate lands in your Candidates sheet, the recruiting lead gets a receipt email and the screening is logged → a follow-up AI checks whether the interview got scheduled and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Application webhook → normalizes the application → reads your Job descriptions and past screened candidates → checks the reference page → AI screens the resume and triages it by fit priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved candidate lands in your Candidates sheet, the recruiting lead gets a receipt email and the screening is logged → a follow-up AI checks whether the interview got scheduled and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -484,10 +484,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "onboarding-checklist-generator",
     "name": "Onboarding checklist generator",
-    "description": "New hire webhook → normalizes the hire → reads your Onboarding standards sheet, past onboarding runs and the HRIS reference → AI builds a role-specific checklist from your own standard tasks and triages the hire by complexity (high = senior or custom role needing verification, medium = standard role, low = junior standard) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → approved checklists land in your Onboarding tasks sheet, People Ops is alerted in Slack, the People Ops lead gets a receipt email and the run is logged → a follow-up AI checks whether a buddy was assigned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. One row per hire.",
+    "description": "New hire webhook → normalizes the hire → reads your Onboarding standards sheet, past onboarding runs and the HRIS reference → AI builds a role-specific checklist from your own standard tasks and triages the hire by complexity (high = senior or custom role needing verification, medium = standard role, low = junior standard) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → approved checklists land in your Onboarding tasks sheet, People Ops is alerted in Slack, the People Ops lead gets a receipt email and the run is logged → a follow-up AI checks whether a buddy was assigned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. One row per hire. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -508,10 +508,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "employee-offboarding-workflow",
     "name": "Employee offboarding workflow",
-    "description": "Termination webhook → normalizes the departure → reads your Offboarding standards and past offboarding runs → checks the HRIS reference → AI builds the checklist and triages the exit by risk priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved run notifies IT in Slack, the HR lead gets a receipt email and the checklist lands in your audit log (the workflow revokes no access itself) → a follow-up AI checks whether IT confirmed the revocations and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Termination webhook → normalizes the departure → reads your Offboarding standards and past offboarding runs → checks the HRIS reference → AI builds the checklist and triages the exit by risk priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved run notifies IT in Slack, the HR lead gets a receipt email and the checklist lands in your audit log (the workflow revokes no access itself) → a follow-up AI checks whether IT confirmed the revocations and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -556,10 +556,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "ai-lead-enrichment-scorer",
     "name": "AI lead enrichment + company scorer",
-    "description": "New lead webhook → normalizes the lead → reads your ICP rules and past enriched leads → checks the enrichment source → AI enriches and triages the lead by buying priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved row lands in your CRM sheet, the sales ops lead gets a receipt email and the run is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "New lead webhook → normalizes the lead → reads your ICP rules and past enriched leads → checks the enrichment source → AI enriches and triages the lead by buying priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved row lands in your CRM sheet, the sales ops lead gets a receipt email and the run is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -580,10 +580,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "calendar-no-show-rescheduler",
     "name": "Calendar no-show → auto reschedule",
-    "description": "No-show webhook → normalizes the miss → reads your rescheduling rules and past no-shows → checks the calendar endpoint → AI triages the meeting by rebooking priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reschedule email goes to the attendee, the sales ops lead gets a receipt email and the no-show lands in your log → a follow-up AI checks whether the attendee rebooked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "No-show webhook → normalizes the miss → reads your rescheduling rules and past no-shows → checks the calendar endpoint → AI triages the meeting by rebooking priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reschedule email goes to the attendee, the sales ops lead gets a receipt email and the no-show lands in your log → a follow-up AI checks whether the attendee rebooked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -629,10 +629,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "linkedin-icebreaker-draft",
     "name": "LinkedIn connection → icebreaker draft",
-    "description": "New-connection webhook → normalizes the connection → reads your outreach voice rules and past drafts → checks the reference page → AI triages the connection by outreach fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved icebreaker is emailed to the rep as the send-ready draft, the sales lead gets a receipt and the draft lands in your log → a follow-up AI checks whether the prospect replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "New-connection webhook → normalizes the connection → reads your outreach voice rules and past drafts → checks the reference page → AI triages the connection by outreach fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved icebreaker is emailed to the rep as the send-ready draft, the sales lead gets a receipt and the draft lands in your log → a follow-up AI checks whether the prospect replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -653,10 +653,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "competitor-pricing-monitor",
     "name": "Competitor pricing page monitor",
-    "description": "Manual pricing snapshot → normalizes the page → reads your competitive intel rules and past pricing changes → checks the competitor page → AI triages the change by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #competitive-intel, the strategy lead gets a receipt email and the change lands in your log → a follow-up AI checks whether the team acted on the intel and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual pricing snapshot → normalizes the page → reads your competitive intel rules and past pricing changes → checks the competitor page → AI triages the change by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #competitive-intel, the strategy lead gets a receipt email and the change lands in your log → a follow-up AI checks whether the team acted on the intel and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -701,10 +701,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "closed-won-celebration",
     "name": "Closed-won → Slack celebration + onboarding",
-    "description": "Deal closed-won webhook → normalizes the win → reads your onboarding playbook, the wins log and the billing status page → AI generates the celebration message, the customer onboarding email and triages the win (high = enterprise deal, medium = mid-market, low = SMB) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the celebration posts in Slack, the customer gets the onboarding email, the win lands in your Closed-won sheet and enterprise wins can hand off to a kickoff sub-workflow → a follow-up AI checks whether the customer joined the kickoff and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Deal closed-won webhook → normalizes the win → reads your onboarding playbook, the wins log and the billing status page → AI generates the celebration message, the customer onboarding email and triages the win (high = enterprise deal, medium = mid-market, low = SMB) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the celebration posts in Slack, the customer gets the onboarding email, the win lands in your Closed-won sheet and enterprise wins can hand off to a kickoff sub-workflow → a follow-up AI checks whether the customer joined the kickoff and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -725,10 +725,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "inbound-email-lead-extractor",
     "name": "Inbound email → CRM lead extractor",
-    "description": "Inbound email webhook → normalizes the message → reads your lead intake rules and past lead intake → checks the mailbox source → AI extracts the lead and triages it by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved lead lands in your CRM sheet, the sales lead gets a receipt email and the intake is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Inbound email webhook → normalizes the message → reads your lead intake rules and past lead intake → checks the mailbox source → AI extracts the lead and triages it by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved lead lands in your CRM sheet, the sales lead gets a receipt email and the intake is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -797,10 +797,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "blog-to-newsletter-draft",
     "name": "Blog post → newsletter draft",
-    "description": "Manual run (paste the blog post) → normalizes the post → reads your newsletter voice rules and past drafts → checks the reference page → AI triages the angle by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a hook-writing pass before approval, medium and low go straight to approval → the approved draft is emailed to the content inbox, the editor gets a receipt and the draft lands in your log → a follow-up AI checks whether the editor responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual run (paste the blog post) → normalizes the post → reads your newsletter voice rules and past drafts → checks the reference page → AI triages the angle by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a hook-writing pass before approval, medium and low go straight to approval → the approved draft is emailed to the content inbox, the editor gets a receipt and the draft lands in your log → a follow-up AI checks whether the editor responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -846,10 +846,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "brand-mention-alert",
     "name": "Brand mention → alert (Reddit + X)",
-    "description": "Social mention webhook → normalizes the mention → reads your social response rules and past brand mentions → checks the mention source → AI classifies the sentiment and triages the mention by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #brand-monitoring, the social lead gets a receipt email and the mention lands in your log → a follow-up AI checks whether the team responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Social mention webhook → normalizes the mention → reads your social response rules and past brand mentions → checks the mention source → AI classifies the sentiment and triages the mention by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #brand-monitoring, the social lead gets a receipt email and the mention lands in your log → a follow-up AI checks whether the team responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -895,10 +895,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "podcast-to-show-notes",
     "name": "Podcast → show notes + script",
-    "description": "Manual run (paste the transcript) → normalizes the episode → reads your show format rules and past notes → checks the reference page → AI triages the episode by distribution value (high/medium/low) → the router sends each tier down its own lane: high gets a highlight pass before approval, medium and low go straight to approval → the approved show notes are emailed to the producer, the marketing lead gets a receipt and the notes land in your log → a follow-up AI checks whether the producer signed off and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual run (paste the transcript) → normalizes the episode → reads your show format rules and past notes → checks the reference page → AI triages the episode by distribution value (high/medium/low) → the router sends each tier down its own lane: high gets a highlight pass before approval, medium and low go straight to approval → the approved show notes are emailed to the producer, the marketing lead gets a receipt and the notes land in your log → a follow-up AI checks whether the producer signed off and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -919,10 +919,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "competitor-social-analyzer",
     "name": "Competitor social post → analyzer",
-    "description": "Manual run (paste the competitor post) → normalizes the post → reads your positioning rules and past analyses → checks the reference page → AI triages the competitive threat (high/medium/low) → the router sends each tier down its own lane: high gets a counter-positioning pass before approval, medium and low go straight to approval → the approved analysis posts to the marketing Slack channel, the analyst gets an email and the analysis lands in your log → a follow-up AI checks whether the team reacted and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual run (paste the competitor post) → normalizes the post → reads your positioning rules and past analyses → checks the reference page → AI triages the competitive threat (high/medium/low) → the router sends each tier down its own lane: high gets a counter-positioning pass before approval, medium and low go straight to approval → the approved analysis posts to the marketing Slack channel, the analyst gets an email and the analysis lands in your log → a follow-up AI checks whether the team reacted and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -967,10 +967,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "content-calendar-deadline-reminder",
     "name": "Content calendar → deadline reminder",
-    "description": "Manual deadline paste → normalizes the calendar → reads your editorial calendar rules and past reminders → checks the calendar source → AI triages the week by deadline urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the content team, the content lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the writers confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual deadline paste → normalizes the calendar → reads your editorial calendar rules and past reminders → checks the calendar source → AI triages the week by deadline urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the content team, the content lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the writers confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -991,10 +991,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "seo-keyword-brief-generator",
     "name": "SEO keyword → content brief",
-    "description": "Manual trigger with target keywords and search intent → normalizes the SEO input → reads your brief rules and past content briefs → checks the search status page → AI triages the content brief by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved brief posts to #content-team, the content lead gets a receipt email and the brief lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual trigger with target keywords and search intent → normalizes the SEO input → reads your brief rules and past content briefs → checks the search status page → AI triages the content brief by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved brief posts to #content-team, the content lead gets a receipt email and the brief lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -1063,10 +1063,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "order-shipped-tracking-broadcast",
     "name": "Order shipped → tracking link broadcast",
-    "description": "Order shipped webhook → normalizes the shipment → reads your shipping broadcast rules and past shipments → checks the carrier tracking endpoint → AI triages the broadcast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp tracking broadcast goes to the customer, the store ops team gets a receipt email and the shipment lands in your log → a follow-up AI checks whether the shipment question was resolved and, if not, a WhatsApp nudge goes out after approval → a failed broadcast alerts your ops channel.",
+    "description": "Order shipped webhook → normalizes the shipment → reads your shipping broadcast rules and past shipments → checks the carrier tracking endpoint → AI triages the broadcast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp tracking broadcast goes to the customer, the store ops team gets a receipt email and the shipment lands in your log → a follow-up AI checks whether the shipment question was resolved and, if not, a WhatsApp nudge goes out after approval → a failed broadcast alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "E-commerce",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1135,10 +1135,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "daily-sales-profit-digest",
     "name": "Daily sales → profit margin digest",
-    "description": "Manual sales paste → normalizes the day → reads your margin rules and past sales digests → checks the reference page → AI triages the day by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved digest is emailed, the finance lead gets a receipt email and the digest lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual sales paste → normalizes the day → reads your margin rules and past sales digests → checks the reference page → AI triages the day by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved digest is emailed, the finance lead gets a receipt email and the digest lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "E-commerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -1159,10 +1159,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "support-ticket-sentiment-router",
     "name": "Support ticket → sentiment + urgency router",
-    "description": "Support ticket webhook → normalizes the ticket → reads your support escalation rules and past tickets → checks the helpdesk status page → AI triages the ticket by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reply goes to the customer, the support team gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the customer responded or the ticket was resolved and, if not, a WhatsApp nudge goes out after approval → a failed reply call alerts your ops channel.",
+    "description": "Support ticket webhook → normalizes the ticket → reads your support escalation rules and past tickets → checks the helpdesk status page → AI triages the ticket by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reply goes to the customer, the support team gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the customer responded or the ticket was resolved and, if not, a WhatsApp nudge goes out after approval → a failed reply call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Support",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1183,10 +1183,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "sla-breach-escalation",
     "name": "SLA breach → 30-min warning escalation",
-    "description": "SLA warning webhook → normalizes the escalation brief → reads your SLA policy and past escalations → checks the helpdesk status page → AI triages the SLA escalation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved escalation posts to #support-managers, the support manager gets a receipt email and the escalation lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "SLA warning webhook → normalizes the escalation brief → reads your SLA policy and past escalations → checks the helpdesk status page → AI triages the SLA escalation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved escalation posts to #support-managers, the support manager gets a receipt email and the escalation lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Support",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1207,10 +1207,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "negative-csat-manager-alert",
     "name": "Negative CSAT → manager alert",
-    "description": "CSAT score webhook → normalizes the feedback brief → reads your recovery playbook and the CSAT log → checks the survey tool status page → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved recovery alert posts to #cs-managers, the CS manager gets a receipt email and the case lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "CSAT score webhook → normalizes the feedback brief → reads your recovery playbook and the CSAT log → checks the survey tool status page → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved recovery alert posts to #cs-managers, the CS manager gets a receipt email and the case lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Support",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1231,10 +1231,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "inactive-user-churn-checkin",
     "name": "Inactive user → 14-day churn check-in",
-    "description": "Inactivity webhook → normalizes the lapse → reads your churn playbook rules and past check-ins → checks the usage source → AI triages the account by save priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the user, the CS lead gets a receipt email and the check-in lands in your log → a follow-up AI checks whether the user returned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Inactivity webhook → normalizes the lapse → reads your churn playbook rules and past check-ins → checks the usage source → AI triages the account by save priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the user, the CS lead gets a receipt email and the check-in lands in your log → a follow-up AI checks whether the user returned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Success",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1351,10 +1351,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "court-filing-deadline-countdown",
     "name": "Court filing → deadline countdown alert",
-    "description": "Filing deadline webhook → normalizes the deadline → reads your court diary rules and past legal deadlines → checks the court calendar source → AI triages the filing by countdown urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #legal, the managing clerk gets a receipt email and the deadline lands in your log → a follow-up AI checks whether the attorney confirmed the plan and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Filing deadline webhook → normalizes the deadline → reads your court diary rules and past legal deadlines → checks the court calendar source → AI triages the filing by countdown urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #legal, the managing clerk gets a receipt email and the deadline lands in your log → a follow-up AI checks whether the attorney confirmed the plan and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Legal",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1375,10 +1375,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "course-purchase-lms-unlock",
     "name": "Course purchase → LMS unlock + community",
-    "description": "Course purchase webhook → normalizes the purchase → reads your onboarding rules and past enrollments → checks the LMS endpoint → AI triages the enrollment by welcome priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved welcome email with the LMS link goes to the student, the program lead gets a receipt email and the enrollment lands in your log → a follow-up AI checks whether the student activated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Course purchase webhook → normalizes the purchase → reads your onboarding rules and past enrollments → checks the LMS endpoint → AI triages the enrollment by welcome priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved welcome email with the LMS link goes to the student, the program lead gets a receipt email and the enrollment lands in your log → a follow-up AI checks whether the student activated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Education",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1399,10 +1399,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "course-completion-certificate",
     "name": "Course completion → certificate email",
-    "description": "Course completion webhook → normalizes the completion → reads your certificate rules and past completions → checks the LMS endpoint → AI triages the completion by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved certificate email goes to the student, the program lead gets a receipt email and the completion lands in your log → a follow-up AI checks whether the certificate was claimed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Course completion webhook → normalizes the completion → reads your certificate rules and past completions → checks the LMS endpoint → AI triages the completion by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved certificate email goes to the student, the program lead gets a receipt email and the completion lands in your log → a follow-up AI checks whether the certificate was claimed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Education",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1448,10 +1448,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "ssl-domain-expiry-warning",
     "name": "SSL/domain expiry → 30-day warning",
-    "description": "Certificate expiry webhook → normalizes the renewal input → reads your renewal policy and past renewals → probes the endpoint → AI triages the renewal by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder posts to #it-ops, the IT lead gets a receipt email and the renewal lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Certificate expiry webhook → normalizes the renewal input → reads your renewal policy and past renewals → probes the endpoint → AI triages the renewal by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder posts to #it-ops, the IT lead gets a receipt email and the renewal lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "IT & DevOps",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1472,10 +1472,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "high-value-transfer-fraud-alert",
     "name": "High-value transfer → fraud + 2FA alert",
-    "description": "High-value transfer webhook → normalizes the transfer → reads your fraud rules and past fraud checks → checks the bank-verification service → AI triages the transfer by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved 2FA confirmation email goes to the account holder, finance gets a receipt email and the check lands in your log → a follow-up AI checks whether the account holder confirmed and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel.",
+    "description": "High-value transfer webhook → normalizes the transfer → reads your fraud rules and past fraud checks → checks the bank-verification service → AI triages the transfer by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved 2FA confirmation email goes to the account holder, finance gets a receipt email and the check lands in your log → a follow-up AI checks whether the account holder confirmed and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Enterprise",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1496,10 +1496,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "bug-report-jira-creator",
     "name": "Bug report → Jira ticket (with duplicate check)",
-    "description": "Bug report webhook → normalizes the report → reads the existing bug issues and past bug tickets → checks the tracker status → AI triages the bug by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved Jira issue is created (the low lane attaches a duplicate note instead), the dev lead gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the dev lead acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed Jira call alerts your ops channel.",
+    "description": "Bug report webhook → normalizes the report → reads the existing bug issues and past bug tickets → checks the tracker status → AI triages the bug by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved Jira issue is created (the low lane attaches a duplicate note instead), the dev lead gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the dev lead acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed Jira call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Enterprise",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1545,10 +1545,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "downtime-incident-pager",
     "name": "Downtime → incident channel + on-call pager",
-    "description": "Downtime webhook → normalizes the outage → reads your incident severity rules and past incidents → checks the status page → AI classifies the incident severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #incidents with on-call tagged, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether on-call acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Downtime webhook → normalizes the outage → reads your incident severity rules and past incidents → checks the status page → AI classifies the incident severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #incidents with on-call tagged, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether on-call acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Enterprise",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1593,10 +1593,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "nightly-backup-confirmation",
     "name": "Nightly backup → confirmation alert",
-    "description": "Backup completion webhook → normalizes the backup input → reads your backup policy and the backup log → checks the storage status page → AI triages the summary by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved summary posts to #it-ops, the IT lead gets a receipt email and the run lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Backup completion webhook → normalizes the backup input → reads your backup policy and the backup log → checks the storage status page → AI triages the summary by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved summary posts to #it-ops, the IT lead gets a receipt email and the run lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Enterprise",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1617,10 +1617,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "security-anomaly-login-spike-alert",
     "name": "Security anomaly → login spike alert",
-    "description": "Security audit webhook → normalizes the anomaly input → reads your security policy and past incidents → checks the identity provider status → AI triages the response by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved assessment posts to #security, the security lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Security audit webhook → normalizes the anomaly input → reads your security policy and past incidents → checks the identity provider status → AI triages the response by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved assessment posts to #security, the security lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Enterprise",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1641,10 +1641,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "daily-pipeline-summary-executive",
     "name": "Daily pipeline → executive email",
-    "description": "Manual run (paste pipeline data) → normalizes the snapshot → reads your reporting rules and past summaries → checks the reporting window → AI triages the pipeline by executive attention (high/medium/low urgency) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved summary is emailed to the executives, sales ops gets a receipt and the summary lands in your log → a follow-up AI checks whether an executive replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual run (paste pipeline data) → normalizes the snapshot → reads your reporting rules and past summaries → checks the reporting window → AI triages the pipeline by executive attention (high/medium/low urgency) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved summary is emailed to the executives, sales ops gets a receipt and the summary lands in your log → a follow-up AI checks whether an executive replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -1665,10 +1665,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "back-in-stock-whatsapp-blast",
     "name": "Back-in-stock → WhatsApp blast",
-    "description": "Back-in-stock webhook → normalizes the restock → reads your blast rules and past back-in-stock log → checks the storefront stock status → AI triages the blast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp blast goes to the waitlist, the store ops team gets a receipt email and the blast lands in your log → a follow-up AI checks whether the waitlist was notified or the stock sold out and, if not, a WhatsApp nudge goes out after approval → a failed blast alerts your ops channel.",
+    "description": "Back-in-stock webhook → normalizes the restock → reads your blast rules and past back-in-stock log → checks the storefront stock status → AI triages the blast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp blast goes to the waitlist, the store ops team gets a receipt email and the blast lands in your log → a follow-up AI checks whether the waitlist was notified or the stock sold out and, if not, a WhatsApp nudge goes out after approval → a failed blast alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "E-commerce",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1689,10 +1689,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "birthday-anniversary-voucher",
     "name": "Birthday/anniversary → voucher email",
-    "description": "Birthday webhook → normalizes the occasion → reads your voucher rules and past vouchers → checks the voucher endpoint → AI triages the customer by voucher priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved voucher email goes to the customer, the store ops lead gets a receipt email and the voucher lands in your log → a follow-up AI checks whether the voucher was redeemed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Birthday webhook → normalizes the occasion → reads your voucher rules and past vouchers → checks the voucher endpoint → AI triages the customer by voucher priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved voucher email goes to the customer, the store ops lead gets a receipt email and the voucher lands in your log → a follow-up AI checks whether the voucher was redeemed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "E-commerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1761,10 +1761,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "cancellation-survey-winback",
     "name": "Cancellation → survey + win-back",
-    "description": "Cancellation webhook → normalizes the cancellation → reads your win-back rules and past cancellations → checks the survey endpoint → AI triages the churn by win-back priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved win-back email with the survey goes to the customer, the CS ops lead gets a receipt email and the cancellation lands in your log → a follow-up AI checks whether the customer engaged with the offer and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Cancellation webhook → normalizes the cancellation → reads your win-back rules and past cancellations → checks the survey endpoint → AI triages the churn by win-back priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved win-back email with the survey goes to the customer, the CS ops lead gets a receipt email and the cancellation lands in your log → a follow-up AI checks whether the customer engaged with the offer and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Success",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1785,10 +1785,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "new-employee-30-60-90-checkin",
     "name": "New hire → 30-60-90 day check-in",
-    "description": "New hire milestone webhook → normalizes the check-in → reads your onboarding rules and past check-ins → checks the HR system status → AI triages the check-in by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the new hire, the manager gets a copy email and the check-in lands in your log → a follow-up AI checks whether the employee replied and, if not, a WhatsApp nudge goes out after approval → a failed check-in email alerts your people channel.",
+    "description": "New hire milestone webhook → normalizes the check-in → reads your onboarding rules and past check-ins → checks the HR system status → AI triages the check-in by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the new hire, the manager gets a copy email and the check-in lands in your log → a follow-up AI checks whether the employee replied and, if not, a WhatsApp nudge goes out after approval → a failed check-in email alerts your people channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR & Recruiting",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1809,10 +1809,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "leave-pto-approval-calendar",
     "name": "Leave/PTO → approval + calendar",
-    "description": "Leave request webhook → normalizes the request → reads your leave policy and past leave log → checks the calendar service status → AI triages the request by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved OOO calendar event is created, the people ops team gets a receipt email and the leave lands in your log → a follow-up AI checks whether coverage was arranged and, if not, a WhatsApp nudge goes out after approval → a failed calendar event alerts your people channel.",
+    "description": "Leave request webhook → normalizes the request → reads your leave policy and past leave log → checks the calendar service status → AI triages the request by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved OOO calendar event is created, the people ops team gets a receipt email and the leave lands in your log → a follow-up AI checks whether coverage was arranged and, if not, a WhatsApp nudge goes out after approval → a failed calendar event alerts your people channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR & Recruiting",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1834,10 +1834,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "employee-anniversary-birthday-shoutout",
     "name": "Anniversary/birthday → Slack shoutout",
-    "description": "Anniversary webhook → normalizes the occasion → reads your people comms rules and past shoutouts → checks the HR reference → AI triages the moment by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved shoutout posts to the team channel, the people lead gets a receipt email and the moment lands in your log → a follow-up AI checks whether the team celebrated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Anniversary webhook → normalizes the occasion → reads your people comms rules and past shoutouts → checks the HR reference → AI triages the moment by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved shoutout posts to the team channel, the people lead gets a receipt email and the moment lands in your log → a follow-up AI checks whether the team celebrated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR & Recruiting",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1882,10 +1882,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "failed-payment-recovery-flow",
     "name": "Failed payment → recovery flow",
-    "description": "Failed payment webhook → normalizes the failed payment → reads your recovery rules and past recovery attempts → checks the payment provider status → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp recovery message with the fresh payment link goes to the customer, the finance team gets a receipt email and the attempt lands in your log → a follow-up AI checks whether the customer completed the retry payment and, if not, a WhatsApp nudge goes out after approval → a failed recovery message alerts your finance channel.",
+    "description": "Failed payment webhook → normalizes the failed payment → reads your recovery rules and past recovery attempts → checks the payment provider status → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp recovery message with the fresh payment link goes to the customer, the finance team gets a receipt email and the attempt lands in your log → a follow-up AI checks whether the customer completed the retry payment and, if not, a WhatsApp nudge goes out after approval → a failed recovery message alerts your finance channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Finance",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1906,10 +1906,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "expense-claim-manager-approval",
     "name": "Expense claim → manager approval",
-    "description": "Expense claim webhook → normalizes the claim → reads your expense policy and past expense audits → checks the receipt store → AI extracts the details and triages the claim by review priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved claim lands in your Expense claims sheet, the finance lead gets a receipt email and the audit row is logged → a follow-up AI checks whether the reimbursement run included the claim and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Expense claim webhook → normalizes the claim → reads your expense policy and past expense audits → checks the receipt store → AI extracts the details and triages the claim by review priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved claim lands in your Expense claims sheet, the finance lead gets a receipt email and the audit row is logged → a follow-up AI checks whether the reimbursement run included the claim and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Finance",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1930,10 +1930,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "monthly-pnl-summary-founders",
     "name": "Monthly P&L → founders email",
-    "description": "Manual run (paste the month numbers) → normalizes the P&L → reads your finance reporting rules and past summaries → checks FX reference rates → AI triages the month by review depth (high/medium/low risk) → the router sends each tier down its own lane: high gets an anomaly pass before approval, medium and low go straight to approval → the approved summary is emailed to the founders, finance gets a receipt and the summary lands in your log → a follow-up AI checks whether a founder replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual run (paste the month numbers) → normalizes the P&L → reads your finance reporting rules and past summaries → checks FX reference rates → AI triages the month by review depth (high/medium/low risk) → the router sends each tier down its own lane: high gets an anomaly pass before approval, medium and low go straight to approval → the approved summary is emailed to the founders, finance gets a receipt and the summary lands in your log → a follow-up AI checks whether a founder replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Finance",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -1954,10 +1954,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "vendor-bank-detail-verification",
     "name": "Vendor bank detail change → security verify",
-    "description": "Vendor bank detail change webhook → normalizes the change → reads your vendor verification rules and past bank changes → checks the bank-verification service → AI triages the change by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved confirmation email goes to the vendor, finance gets a receipt email and the change lands in your log → a follow-up AI checks whether the vendor confirmed the change and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel.",
+    "description": "Vendor bank detail change webhook → normalizes the change → reads your vendor verification rules and past bank changes → checks the bank-verification service → AI triages the change by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved confirmation email goes to the vendor, finance gets a receipt email and the change lands in your log → a follow-up AI checks whether the vendor confirmed the change and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Enterprise",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -1978,10 +1978,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "weekly-support-report",
     "name": "Weekly support → volume + top issues report",
-    "description": "Manual trigger with the weekly ticket data → normalizes the support input → reads your reporting rules and past weekly reports → checks the status page → AI triages the report by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report posts to #support-managers, the support manager gets a receipt email and the report lands in your log → a follow-up AI checks whether the managers acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual trigger with the weekly ticket data → normalizes the support input → reads your reporting rules and past weekly reports → checks the status page → AI triages the report by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report posts to #support-managers, the support manager gets a receipt email and the report lands in your log → a follow-up AI checks whether the managers acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Support",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -2002,10 +2002,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "daily-remote-standup-digest",
     "name": "Daily standup → Slack digest",
-    "description": "Manual run (paste standup notes) → normalizes the notes → reads your standup rules and past digests → checks the reference page → AI triages the day by blocker risk (high/medium/low priority) → the router sends each tier down its own lane: high gets an unblock pass before approval, medium and low go straight to approval → the approved digest posts to the team Slack channel, the team lead gets an email and the digest lands in your log → a follow-up AI checks whether blockers were cleared and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual run (paste standup notes) → normalizes the notes → reads your standup rules and past digests → checks the reference page → AI triages the day by blocker risk (high/medium/low priority) → the router sends each tier down its own lane: high gets an unblock pass before approval, medium and low go straight to approval → the approved digest posts to the team Slack channel, the team lead gets an email and the digest lands in your log → a follow-up AI checks whether blockers were cleared and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR & Recruiting",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -2026,10 +2026,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "contract-probation-expiry-reminder",
     "name": "Contract/probation → expiry reminder",
-    "description": "Contract expiry webhook → normalizes the expiry → reads your HR contract rules and past expiry reminders → checks the HRIS reference → AI triages the case by decision priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the manager, the HR lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the decision got recorded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Contract expiry webhook → normalizes the expiry → reads your HR contract rules and past expiry reminders → checks the HRIS reference → AI triages the case by decision priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the manager, the HR lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the decision got recorded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR & Recruiting",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2050,10 +2050,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "exit-interview-access-revocation",
     "name": "Exit interview → IT access revocation",
-    "description": "Exit interview webhook → normalizes the exit → reads your offboarding rules and past access revocations → checks the identity provider status → AI triages the exit by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved revocation checklist goes to IT, the manager gets a copy email and the exit lands in your log → a follow-up AI checks whether IT confirmed the revocation and, if not, a WhatsApp nudge goes out after approval → a failed checklist email alerts your ops channel.",
+    "description": "Exit interview webhook → normalizes the exit → reads your offboarding rules and past access revocations → checks the identity provider status → AI triages the exit by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved revocation checklist goes to IT, the manager gets a copy email and the exit lands in your log → a follow-up AI checks whether IT confirmed the revocation and, if not, a WhatsApp nudge goes out after approval → a failed checklist email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Enterprise",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2074,10 +2074,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "lab-result-patient-notification",
     "name": "Lab result → patient notification",
-    "description": "Lab result webhook → normalizes the result notification → reads your patient comms rules and past notifications → checks the patient portal status → AI triages the notification by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp notification carries no medical details, only the portal link, the clinic team gets an internal receipt email and the notification lands in your log → a follow-up AI checks whether the patient viewed the result and, if not, a WhatsApp nudge goes out after approval → a failed notification alerts your clinic channel.",
+    "description": "Lab result webhook → normalizes the result notification → reads your patient comms rules and past notifications → checks the patient portal status → AI triages the notification by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp notification carries no medical details, only the portal link, the clinic team gets an internal receipt email and the notification lands in your log → a follow-up AI checks whether the patient viewed the result and, if not, a WhatsApp nudge goes out after approval → a failed notification alerts your clinic channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Healthcare",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2098,10 +2098,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "restaurant-reservation-preorder",
     "name": "Reservation → pre-order menu link",
-    "description": "Reservation webhook → normalizes the booking → reads your reservation rules and past reservations → checks the booking service status → AI triages the confirmation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp confirmation with the pre-order menu link goes to the diner, the reservations team gets a receipt email and the booking lands in your log → a follow-up AI checks whether the diner confirmed or pre-ordered and, if not, a WhatsApp nudge goes out after approval → a failed confirmation alerts your ops channel.",
+    "description": "Reservation webhook → normalizes the booking → reads your reservation rules and past reservations → checks the booking service status → AI triages the confirmation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp confirmation with the pre-order menu link goes to the diner, the reservations team gets a receipt email and the booking lands in your log → a follow-up AI checks whether the diner confirmed or pre-ordered and, if not, a WhatsApp nudge goes out after approval → a failed confirmation alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Hospitality",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2122,10 +2122,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "construction-daily-progress-report",
     "name": "Construction site → daily progress report",
-    "description": "Site progress webhook → normalizes the day report → reads your reporting rules and past site progress → checks the weather service → AI triages the day by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved daily update WhatsApps the project owner, stakeholders get the report email and the day lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed WhatsApp update alerts your ops channel.",
+    "description": "Site progress webhook → normalizes the day report → reads your reporting rules and past site progress → checks the weather service → AI triages the day by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved daily update WhatsApps the project owner, stakeholders get the report email and the day lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed WhatsApp update alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Construction",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2146,10 +2146,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "weekly-client-ads-kpi-report",
     "name": "Weekly client → ads KPI report",
-    "description": "Friday manual run (schedule the workflow for 4 PM) → normalizes the report run → reads this and last week's ads metrics and past client reports → checks the ads platform status → AI triages the week by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report is emailed to the client, the agency team gets a receipt email and the send lands in your log → a follow-up AI checks whether the client acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed report email alerts your ops channel.",
+    "description": "Friday manual run (schedule the workflow for 4 PM) → normalizes the report run → reads this and last week's ads metrics and past client reports → checks the ads platform status → AI triages the week by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report is emailed to the client, the agency team gets a receipt email and the send lands in your log → a follow-up AI checks whether the client acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed report email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -2266,10 +2266,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "property-availability-router",
     "name": "Property inquiry → availability router (brochure or similar)",
-    "description": "Property inquiry webhook → normalizes the inquiry → reads your Listings sheet and past inquiries → checks the listings site status → AI checks availability and triages (high = the property is sold/rented and the buyer needs alternatives, medium = available but above the stated budget, low = available with brochure and inspection slots) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved alternatives go to the buyer on WhatsApp with a receipt email and a log row; medium gets the honest above-budget WhatsApp; low gets the brochure and inspection slots on WhatsApp plus an approved email with the brochure link → a follow-up AI checks whether a viewing was booked and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel.",
+    "description": "Property inquiry webhook → normalizes the inquiry → reads your Listings sheet and past inquiries → checks the listings site status → AI checks availability and triages (high = the property is sold/rented and the buyer needs alternatives, medium = available but above the stated budget, low = available with brochure and inspection slots) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved alternatives go to the buyer on WhatsApp with a receipt email and a log row; medium gets the honest above-budget WhatsApp; low gets the brochure and inspection slots on WhatsApp plus an approved email with the brochure link → a follow-up AI checks whether a viewing was booked and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Real Estate",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2315,10 +2315,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "trial-activation-router",
     "name": "Trial 24h check → pro tips or founder email",
-    "description": "24-hour activation check webhook (schedule it daily, or fire it per user from your app) → normalizes the trial → reads your activation playbook and the trials log → checks the app status → AI triages the trial (high = a paid plan still dark 24h after signup, medium = a free signup that has not activated, low = activated and ready for pro tips) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved founder email goes to the user, the founder pings the user on WhatsApp and the outreach lands in your log; medium gets a lighter founder email with a receipt; low gets the pro-tip email → a follow-up AI checks whether the user activated after the pro tips and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel.",
+    "description": "24-hour activation check webhook (schedule it daily, or fire it per user from your app) → normalizes the trial → reads your activation playbook and the trials log → checks the app status → AI triages the trial (high = a paid plan still dark 24h after signup, medium = a free signup that has not activated, low = activated and ready for pro tips) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved founder email goes to the user, the founder pings the user on WhatsApp and the outreach lands in your log; medium gets a lighter founder email with a receipt; low gets the pro-tip email → a follow-up AI checks whether the user activated after the pro tips and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "SaaS",
-    "nodeCount": 26,
-    "edgeCount": 31,
+    "nodeCount": 27,
+    "edgeCount": 32,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2363,10 +2363,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "odometer-maintenance-alert",
     "name": "Odometer log → service due alert",
-    "description": "Driver end-of-shift odometer webhook → normalizes the reading → reads your maintenance policy and past service log → checks the reference data → AI triages the vehicle by service risk (high/medium/low urgency) → the router sends each tier down its own lane: high gets a wear-check pass before approval, medium and low go straight to approval → the approved WhatsApp goes to the fleet manager with the plate, readings and workshop booking link, the fleet coordinator gets an email and the vehicle lands in your log → a follow-up AI checks whether the slot was booked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Driver end-of-shift odometer webhook → normalizes the reading → reads your maintenance policy and past service log → checks the reference data → AI triages the vehicle by service risk (high/medium/low urgency) → the router sends each tier down its own lane: high gets a wear-check pass before approval, medium and low go straight to approval → the approved WhatsApp goes to the fleet manager with the plate, readings and workshop booking link, the fleet coordinator gets an email and the vehicle lands in your log → a follow-up AI checks whether the slot was booked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Logistics",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2675,10 +2675,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "patient-intake-ehr-sync",
     "name": "Patient intake → SOAP summary → EHR row",
-    "description": "Intake webhook → normalizes the submission → reads your clinic protocol and past intakes → checks the reference data → AI triages the patient by review priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a safety-check pass before approval, medium and low go straight to approval → the approved row is written to the EHR intake sheet, the clinic gets a receipt email and the intake lands in your audit log → a follow-up AI checks whether records confirmed the sync and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Intake webhook → normalizes the submission → reads your clinic protocol and past intakes → checks the reference data → AI triages the patient by review priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a safety-check pass before approval, medium and low go straight to approval → the approved row is written to the EHR intake sheet, the clinic gets a receipt email and the intake lands in your audit log → a follow-up AI checks whether records confirmed the sync and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Healthcare",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -2819,10 +2819,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "meeting-notes-action-items",
     "name": "Meeting notes → decisions + action items digest",
-    "description": "Meeting-notes webhook → normalizes the notes → reads your meeting minute rules and past meeting decisions → checks the docs reference → AI extracts the decisions and action items and triages the meeting by impact priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved digest posts to the team channel, the chief of staff gets a receipt email and the decisions land in your log → a follow-up AI checks whether the owners acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Meeting-notes webhook → normalizes the notes → reads your meeting minute rules and past meeting decisions → checks the docs reference → AI extracts the decisions and action items and triages the meeting by impact priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved digest posts to the team channel, the chief of staff gets a receipt email and the decisions land in your log → a follow-up AI checks whether the owners acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Productivity",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3347,10 +3347,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "teams-incident-broadcast",
     "name": "Teams incident broadcast",
-    "description": "Incident webhook → normalizes the event → reads your escalation policy and incident history → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved broadcast posts to Microsoft Teams, the on-call engineer gets an email, and the incident lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed Teams call alerts your ops channel.",
+    "description": "Incident webhook → normalizes the event → reads your escalation policy and incident history → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved broadcast posts to Microsoft Teams, the on-call engineer gets an email, and the incident lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed Teams call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "DevOps",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3372,10 +3372,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "discord-new-member-welcome",
     "name": "Discord new member welcome",
-    "description": "New member joins → the join event is normalized → reads your welcome rules and welcome history → looks up the member public profile → AI tiers the newcomer (high/medium/low engagement) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved welcome posts to Discord, the community manager gets an email and the welcome lands in your log → a follow-up AI checks whether the member engaged and, if they went silent, a WhatsApp nudge to the manager goes out after approval → a failed Discord call alerts your ops channel.",
+    "description": "New member joins → the join event is normalized → reads your welcome rules and welcome history → looks up the member public profile → AI tiers the newcomer (high/medium/low engagement) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved welcome posts to Discord, the community manager gets an email and the welcome lands in your log → a follow-up AI checks whether the member engaged and, if they went silent, a WhatsApp nudge to the manager goes out after approval → a failed Discord call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Community",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -3397,10 +3397,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "telegram-customer-reply",
     "name": "Telegram customer reply assistant",
-    "description": "Telegram webhook → normalizes the conversation → reads your support policy and conversation history → looks up the customer in your CRM → AI triages the message (high/medium/low priority) → the router sends each tier down its own lane: high gets a solution-verification pass before approval, medium and low go straight to approval → the approved reply goes to the same chat, the support lead gets an email transcript and the exchange lands in your log → a follow-up AI checks whether the customer responded and, if they went quiet, a WhatsApp nudge goes out after approval → a failed Telegram call alerts your ops channel.",
+    "description": "Telegram webhook → normalizes the conversation → reads your support policy and conversation history → looks up the customer in your CRM → AI triages the message (high/medium/low priority) → the router sends each tier down its own lane: high gets a solution-verification pass before approval, medium and low go straight to approval → the approved reply goes to the same chat, the support lead gets an email transcript and the exchange lands in your log → a follow-up AI checks whether the customer responded and, if they went quiet, a WhatsApp nudge goes out after approval → a failed Telegram call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Support",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3447,10 +3447,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "paypal-refund-on-approval",
     "name": "PayPal refund on approval",
-    "description": "Refund webhook → normalizes the request → reads your refund policy and refund history → looks up the customer in your CRM → AI triages the refund risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a fraud-verification pass before approval, medium and low go straight to approval → the approved refund is issued through PayPal, the customer gets an email receipt and the refund lands in your log → a follow-up AI checks whether the customer confirmed and, if they did not, a WhatsApp nudge goes out after approval → a failed PayPal call alerts your ops channel.",
+    "description": "Refund webhook → normalizes the request → reads your refund policy and refund history → looks up the customer in your CRM → AI triages the refund risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a fraud-verification pass before approval, medium and low go straight to approval → the approved refund is issued through PayPal, the customer gets an email receipt and the refund lands in your log → a follow-up AI checks whether the customer confirmed and, if they did not, a WhatsApp nudge goes out after approval → a failed PayPal call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Ecommerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3497,10 +3497,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "convertkit-tag-on-purchase",
     "name": "ConvertKit tag on purchase",
-    "description": "Purchase webhook → normalizes the purchase → reads your tagging rules and past purchase tags → checks the catalog source → AI triages the purchase by tagging priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call applies the tag in ConvertKit, the marketing ops lead gets a receipt email and the purchase lands in your log → a follow-up AI checks whether the subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed ConvertKit call alerts your ops channel.",
+    "description": "Purchase webhook → normalizes the purchase → reads your tagging rules and past purchase tags → checks the catalog source → AI triages the purchase by tagging priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call applies the tag in ConvertKit, the marketing ops lead gets a receipt email and the purchase lands in your log → a follow-up AI checks whether the subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed ConvertKit call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3522,10 +3522,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "razorpay-capture-on-approval",
     "name": "Razorpay capture on approval",
-    "description": "Razorpay authorization webhook → normalizes the payment → reads your capture policy and capture history → looks up the order in your CRM → AI triages the capture risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved capture is executed in Razorpay, the customer gets an email confirmation and the capture lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed capture call alerts your ops channel.",
+    "description": "Razorpay authorization webhook → normalizes the payment → reads your capture policy and capture history → looks up the order in your CRM → AI triages the capture risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved capture is executed in Razorpay, the customer gets an email confirmation and the capture lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed capture call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Ecommerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3547,10 +3547,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "square-order-on-webhook",
     "name": "Square order on webhook",
-    "description": "Storefront order webhook → normalizes the event → reads your order policy and Square order history → looks up the order context in your CRM → AI triages the create risk (high/medium/low) → the router sends each tier down its own lane: high gets an item-verification pass before approval, medium and low go straight to approval → the approved order is created in Square, the customer gets an email confirmation and the order lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed Square call alerts your ops channel.",
+    "description": "Storefront order webhook → normalizes the event → reads your order policy and Square order history → looks up the order context in your CRM → AI triages the create risk (high/medium/low) → the router sends each tier down its own lane: high gets an item-verification pass before approval, medium and low go straight to approval → the approved order is created in Square, the customer gets an email confirmation and the order lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed Square call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Ecommerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3572,10 +3572,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "woocommerce-order-status-update",
     "name": "WooCommerce order status update",
-    "description": "Fulfillment webhook → normalizes the event → reads your fulfillment policy and Woo order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-match verification before approval, medium and low go straight to approval → the approved update lands on the WooCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel.",
+    "description": "Fulfillment webhook → normalizes the event → reads your fulfillment policy and Woo order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-match verification before approval, medium and low go straight to approval → the approved update lands on the WooCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Ecommerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3597,10 +3597,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "pipedrive-deal-on-form",
     "name": "Pipedrive deal on form submission",
-    "description": "Lead form webhook → normalizes the lead → reads your qualification rules and past deals → checks FX reference rates → AI triages the lead by deal priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a qualification pass before approval, medium and low go straight to approval → the approved deal is created in Pipedrive, the sales rep gets an email and the deal lands in your log → a follow-up AI checks whether the rep actioned the deal and, if it still sits untouched, a WhatsApp nudge goes out after approval → a failed Pipedrive call alerts your ops channel.",
+    "description": "Lead form webhook → normalizes the lead → reads your qualification rules and past deals → checks FX reference rates → AI triages the lead by deal priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a qualification pass before approval, medium and low go straight to approval → the approved deal is created in Pipedrive, the sales rep gets an email and the deal lands in your log → a follow-up AI checks whether the rep actioned the deal and, if it still sits untouched, a WhatsApp nudge goes out after approval → a failed Pipedrive call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3622,10 +3622,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "zoho-lead-on-event",
     "name": "Zoho CRM lead from event webhook",
-    "description": "Event webhook → normalizes the lead → reads your lead routing rules and past Zoho event leads → checks the event page → AI triages the lead by follow-up priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call creates the lead in Zoho CRM, the sales ops lead gets a receipt email and the lead lands in your log → a follow-up AI checks whether the lead replied and, if not, a WhatsApp nudge goes out after approval → a failed Zoho call alerts your ops channel.",
+    "description": "Event webhook → normalizes the lead → reads your lead routing rules and past Zoho event leads → checks the event page → AI triages the lead by follow-up priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call creates the lead in Zoho CRM, the sales ops lead gets a receipt email and the lead lands in your log → a follow-up AI checks whether the lead replied and, if not, a WhatsApp nudge goes out after approval → a failed Zoho call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3647,10 +3647,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "intercom-message-on-flag",
     "name": "Intercom message on flagged conversation",
-    "description": "Flagged-conversation webhook → normalizes the flag → reads your support playbook and past replies log → checks the reference doc → AI triages the conversation by reply urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a tone-and-facts pass before approval, medium and low go straight to approval → the approved reply is sent via Intercom, the support lead gets an email and the reply lands in your log → a follow-up AI checks whether the customer responded and, if the thread went quiet, a WhatsApp nudge goes out after approval → a failed Intercom call alerts your ops channel.",
+    "description": "Flagged-conversation webhook → normalizes the flag → reads your support playbook and past replies log → checks the reference doc → AI triages the conversation by reply urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a tone-and-facts pass before approval, medium and low go straight to approval → the approved reply is sent via Intercom, the support lead gets an email and the reply lands in your log → a follow-up AI checks whether the customer responded and, if the thread went quiet, a WhatsApp nudge goes out after approval → a failed Intercom call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Customer Support",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3672,10 +3672,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "sentry-resolve-on-deploy",
     "name": "Sentry resolve issue on deploy",
-    "description": "Deploy webhook → normalizes the release event → reads your release policy and resolve history → checks the latest release metadata → AI triages the match confidence (high/medium/low) → the router sends each tier down its own lane: high gets a commit-to-issue verification before approval, medium and low go straight to approval → the approved issues are marked resolved in Sentry, the on-call engineer gets an email and the resolution lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed resolve call alerts your ops channel.",
+    "description": "Deploy webhook → normalizes the release event → reads your release policy and resolve history → checks the latest release metadata → AI triages the match confidence (high/medium/low) → the router sends each tier down its own lane: high gets a commit-to-issue verification before approval, medium and low go straight to approval → the approved issues are marked resolved in Sentry, the on-call engineer gets an email and the resolution lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed resolve call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "DevOps",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3722,10 +3722,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "basecamp-todo-on-issue",
     "name": "Basecamp to-do on issue",
-    "description": "Bug report webhook → normalizes the issue → reads your triage rules and past to-do log → checks the reference doc → AI triages the report by urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved to-do is created in Basecamp, the project lead gets an email and the to-do lands in your log → a follow-up AI checks whether the to-do was claimed and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed Basecamp call alerts your ops channel.",
+    "description": "Bug report webhook → normalizes the issue → reads your triage rules and past to-do log → checks the reference doc → AI triages the report by urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved to-do is created in Basecamp, the project lead gets an email and the to-do lands in your log → a follow-up AI checks whether the to-do was claimed and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed Basecamp call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Productivity",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3747,10 +3747,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "brevo-transactional-email",
     "name": "Brevo transactional email",
-    "description": "Product event webhook → normalizes the event → reads your lifecycle messaging rules and past sends → checks the email platform status → AI triages the event by send urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved email is sent via Brevo, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the recipient engaged and, if not, a WhatsApp nudge to the lifecycle lead goes out after approval → a failed Brevo call alerts your ops channel.",
+    "description": "Product event webhook → normalizes the event → reads your lifecycle messaging rules and past sends → checks the email platform status → AI triages the event by send urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved email is sent via Brevo, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the recipient engaged and, if not, a WhatsApp nudge to the lifecycle lead goes out after approval → a failed Brevo call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3772,10 +3772,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "constant-contact-signup",
     "name": "Constant Contact signup pipeline",
-    "description": "Signup webhook → normalizes the signup → reads your list-growth policy and past signups log → checks the email platform status → AI triages the signup by nurture value (high/medium/low priority) → the router sends each tier down its own lane: high gets a welcome-plan pass before approval, medium and low go straight to approval → the approved call creates the contact in Constant Contact, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the contact engaged with the first email and, if not, a WhatsApp nudge goes out after approval → a failed Constant Contact call alerts your ops channel.",
+    "description": "Signup webhook → normalizes the signup → reads your list-growth policy and past signups log → checks the email platform status → AI triages the signup by nurture value (high/medium/low priority) → the router sends each tier down its own lane: high gets a welcome-plan pass before approval, medium and low go straight to approval → the approved call creates the contact in Constant Contact, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the contact engaged with the first email and, if not, a WhatsApp nudge goes out after approval → a failed Constant Contact call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3797,10 +3797,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "greenhouse-candidate-from-form",
     "name": "Greenhouse candidate from application form",
-    "description": "Application webhook → normalizes the application → reads your hiring policy and past candidate log → checks the interview calendar → AI triages the candidate by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a screening pass before approval, medium and low go straight to approval → the approved candidate is added to Greenhouse, the recruiter gets an email and the candidate lands in your log → a follow-up AI checks whether the recruiter actioned the candidate and, if not, a WhatsApp nudge goes out after approval → a failed Greenhouse call alerts your ops channel.",
+    "description": "Application webhook → normalizes the application → reads your hiring policy and past candidate log → checks the interview calendar → AI triages the candidate by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a screening pass before approval, medium and low go straight to approval → the approved candidate is added to Greenhouse, the recruiter gets an email and the candidate lands in your log → a follow-up AI checks whether the recruiter actioned the candidate and, if not, a WhatsApp nudge goes out after approval → a failed Greenhouse call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3847,10 +3847,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "bamboohr-time-off-reminder",
     "name": "BambooHR time-off reminder",
-    "description": "Manual run (schedule it Monday 9 AM) → normalizes the week → reads your leave policy and past reminder log → lists live BambooHR time-off requests → AI triages the week by coverage risk (high/medium/low priority) → the router sends each tier down its own lane: high gets a coverage review pass before approval, medium and low go straight to approval → the approved reminder posts to the team Slack channel, the people lead gets an email and the reminder lands in your log → a follow-up AI checks whether managers acknowledged and, if they did not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Manual run (schedule it Monday 9 AM) → normalizes the week → reads your leave policy and past reminder log → lists live BambooHR time-off requests → AI triages the week by coverage risk (high/medium/low priority) → the router sends each tier down its own lane: high gets a coverage review pass before approval, medium and low go straight to approval → the approved reminder posts to the team Slack channel, the people lead gets an email and the reminder lands in your log → a follow-up AI checks whether managers acknowledged and, if they did not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -3872,10 +3872,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "gusto-new-employee-on-hire",
     "name": "Gusto new employee on hire",
-    "description": "Hire webhook → normalizes the hire → reads your onboarding policy and past hires log → checks the payroll calendar → AI triages the hire by onboarding risk (high/medium/low) → the router sends each tier down its own lane: high gets a compliance pass before approval, medium and low go straight to approval → the approved employee is created in Gusto, the HR lead gets an email and the hire lands in your log → a follow-up AI checks whether onboarding paperwork was completed and, if not, a WhatsApp nudge goes out after approval → a failed Gusto call alerts your ops channel.",
+    "description": "Hire webhook → normalizes the hire → reads your onboarding policy and past hires log → checks the payroll calendar → AI triages the hire by onboarding risk (high/medium/low) → the router sends each tier down its own lane: high gets a compliance pass before approval, medium and low go straight to approval → the approved employee is created in Gusto, the HR lead gets an email and the hire lands in your log → a follow-up AI checks whether onboarding paperwork was completed and, if not, a WhatsApp nudge goes out after approval → a failed Gusto call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3897,10 +3897,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "mixpanel-track-on-event",
     "name": "Mixpanel track on product event",
-    "description": "Product event webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Mixpanel, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.",
+    "description": "Product event webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Mixpanel, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Analytics",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3922,10 +3922,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "box-share-on-approval",
     "name": "Box share file on approval",
-    "description": "Share-request webhook → normalizes the request → reads your sharing policy and share history → looks up the request context in your CRM → AI triages the over-sharing risk (high/medium/low) → the router sends each tier down its own lane: high gets a sensitivity check before approval, medium and low go straight to approval → the approved file gets an open shared link in Box, the requester gets an email with the link and the share lands in your log → a follow-up AI checks whether the requester used the link and, if not, a WhatsApp nudge goes out after approval → a failed share call alerts your IT channel.",
+    "description": "Share-request webhook → normalizes the request → reads your sharing policy and share history → looks up the request context in your CRM → AI triages the over-sharing risk (high/medium/low) → the router sends each tier down its own lane: high gets a sensitivity check before approval, medium and low go straight to approval → the approved file gets an open shared link in Box, the requester gets an email with the link and the share lands in your log → a follow-up AI checks whether the requester used the link and, if not, a WhatsApp nudge goes out after approval → a failed share call alerts your IT channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Productivity",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3947,10 +3947,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "monday-create-item-on-form",
     "name": "Monday.com create item on form submission",
-    "description": "Intake webhook → normalizes the request → reads your intake rules and past items → checks the reference doc → AI triages the request by handling urgency (high/medium/low urgency) → the router sends each tier down its own lane: high gets a scope pass before approval, medium and low go straight to approval → the approved item is created on the Monday.com board, the team lead gets an email and the item lands in your log → a follow-up AI checks whether the item was picked up and, if it still sits unclaimed, a WhatsApp nudge goes out after approval → a failed Monday call alerts your ops channel.",
+    "description": "Intake webhook → normalizes the request → reads your intake rules and past items → checks the reference doc → AI triages the request by handling urgency (high/medium/low urgency) → the router sends each tier down its own lane: high gets a scope pass before approval, medium and low go straight to approval → the approved item is created on the Monday.com board, the team lead gets an email and the item lands in your log → a follow-up AI checks whether the item was picked up and, if it still sits unclaimed, a WhatsApp nudge goes out after approval → a failed Monday call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Productivity",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3972,10 +3972,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "docusign-send-contract-on-approval",
     "name": "DocuSign send contract on approval",
-    "description": "Deal-closed webhook → normalizes the contract request → reads your contract policy and sent-contract history → looks up the deal in your CRM → AI triages the send risk (high/medium/low) → the router sends each tier down its own lane: high gets an envelope-detail verification before approval, medium and low go straight to approval → the approved envelope is sent through DocuSign, the sales lead gets an email and the send lands in your log → a follow-up AI checks whether the signer started and, if not, a WhatsApp nudge goes out after approval → a failed send call alerts your sales channel.",
+    "description": "Deal-closed webhook → normalizes the contract request → reads your contract policy and sent-contract history → looks up the deal in your CRM → AI triages the send risk (high/medium/low) → the router sends each tier down its own lane: high gets an envelope-detail verification before approval, medium and low go straight to approval → the approved envelope is sent through DocuSign, the sales lead gets an email and the send lands in your log → a follow-up AI checks whether the signer started and, if not, a WhatsApp nudge goes out after approval → a failed send call alerts your sales channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -3997,10 +3997,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "mailgun-welcome-on-signup",
     "name": "Mailgun welcome on signup",
-    "description": "Signup webhook → normalizes the signup → reads your welcome flow rules and past sends → checks the email platform status → AI triages the signup by welcome track (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved welcome is sent via Mailgun, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the new subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed Mailgun call alerts your ops channel.",
+    "description": "Signup webhook → normalizes the signup → reads your welcome flow rules and past sends → checks the email platform status → AI triages the signup by welcome track (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved welcome is sent via Mailgun, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the new subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed Mailgun call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4022,10 +4022,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "postmark-bounce-alert",
     "name": "Postmark bounce alert on webhook",
-    "description": "Bounce webhook (Postmark event) → normalizes the bounce input → reads your deliverability rules and past bounces → checks the sending status page → AI triages the alert by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #deliverability, the growth lead gets a receipt email and the bounce lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Bounce webhook (Postmark event) → normalizes the bounce input → reads your deliverability rules and past bounces → checks the sending status page → AI triages the alert by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #deliverability, the growth lead gets a receipt email and the bounce lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4046,10 +4046,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "ga4-traffic-anomaly-alert",
     "name": "Google Analytics 4 traffic anomaly alert",
-    "description": "Manual (or 9 AM schedule) GA4 check → normalizes the window → reads your traffic baseline rules and past GA4 reports → runs the GA4 report for yesterday → AI triages the traffic by anomaly urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #growth, the growth lead gets a receipt email and the report lands in your log → a follow-up AI checks whether the anomaly was chased and, if not, a WhatsApp nudge goes out after approval → a failed GA4 report alerts your ops channel.",
+    "description": "Manual (or 9 AM schedule) GA4 check → normalizes the window → reads your traffic baseline rules and past GA4 reports → runs the GA4 report for yesterday → AI triages the traffic by anomaly urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #growth, the growth lead gets a receipt email and the report lands in your log → a follow-up AI checks whether the anomaly was chased and, if not, a WhatsApp nudge goes out after approval → a failed GA4 report alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Analytics",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "manual_trigger",
       "set_variable",
@@ -4071,10 +4071,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "plaid-transaction-alert",
     "name": "Plaid transaction alert on large spend",
-    "description": "Plaid transaction webhook → normalizes the transaction → reads your spend policy and past alerts → checks FX reference rates → AI triages the transaction by fraud risk (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to the finance Slack channel, finance gets an email and the transaction lands in your log → a follow-up AI checks whether finance acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.",
+    "description": "Plaid transaction webhook → normalizes the transaction → reads your spend policy and past alerts → checks FX reference rates → AI triages the transaction by fraud risk (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to the finance Slack channel, finance gets an email and the transaction lands in your log → a follow-up AI checks whether finance acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Finance",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4095,10 +4095,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "gitlab-issue-on-bug-report",
     "name": "GitLab issue on bug report",
-    "description": "Bug report webhook → normalizes the report → reads your severity matrix and past issue log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved issue is created in GitLab, the on-call engineer gets an email and the issue lands in your log → a follow-up AI checks whether the issue was assigned and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed GitLab call alerts your ops channel.",
+    "description": "Bug report webhook → normalizes the report → reads your severity matrix and past issue log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved issue is created in GitLab, the on-call engineer gets an email and the issue lands in your log → a follow-up AI checks whether the issue was assigned and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed GitLab call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "DevOps",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4120,10 +4120,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "vercel-rollback-on-failure",
     "name": "Vercel rollback on deployment failure",
-    "description": "Deployment-failure webhook → normalizes the incident → reads your deploy policy and rollback history → checks the deployment metadata → AI triages the rollback risk (high/medium/low) → the router sends each tier down its own lane: high gets a blast-radius verification before approval, medium and low go straight to approval → the approved deployment is cancelled in Vercel, the on-call engineer gets an email and the rollback lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed cancel call alerts your ops channel.",
+    "description": "Deployment-failure webhook → normalizes the incident → reads your deploy policy and rollback history → checks the deployment metadata → AI triages the rollback risk (high/medium/low) → the router sends each tier down its own lane: high gets a blast-radius verification before approval, medium and low go straight to approval → the approved deployment is cancelled in Vercel, the on-call engineer gets an email and the rollback lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed cancel call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "DevOps",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4145,10 +4145,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "wise-transfer-on-approval",
     "name": "Wise transfer on approval",
-    "description": "Payout-request webhook → normalizes the request → reads your payout policy and cancellation history → looks up the payout in your CRM → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a misroute-evidence verification before approval, medium and low go straight to approval → the approved transfer is cancelled in Wise, the finance lead gets an email and the cancellation lands in your log → a follow-up AI checks whether the bank confirmed and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your finance channel. (Wise transfers cannot be created via the API; this template demonstrates the cancel operation.)",
+    "description": "Payout-request webhook → normalizes the request → reads your payout policy and cancellation history → looks up the payout in your CRM → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a misroute-evidence verification before approval, medium and low go straight to approval → the approved transfer is cancelled in Wise, the finance lead gets an email and the cancellation lands in your log → a follow-up AI checks whether the bank confirmed and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your finance channel. (Wise transfers cannot be created via the API; this template demonstrates the cancel operation.) Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Finance",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4170,10 +4170,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "amplitude-track-on-purchase",
     "name": "Amplitude track on purchase",
-    "description": "Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Amplitude, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.",
+    "description": "Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Amplitude, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Analytics",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4195,10 +4195,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "miro-sticky-note-on-feedback",
     "name": "Miro sticky note on customer feedback",
-    "description": "Feedback webhook → normalizes the note → reads your synthesis rules and past notes → checks the reference doc → AI triages the feedback by product signal (high/medium/low) → the router sends each tier down its own lane: high gets a clustering pass before approval, medium and low go straight to approval → the approved sticky is created on the Miro board, the product manager gets an email and the note lands in your log → a follow-up AI checks whether the PM triaged the sticky and, if not, a WhatsApp nudge goes out after approval → a failed Miro call alerts your ops channel.",
+    "description": "Feedback webhook → normalizes the note → reads your synthesis rules and past notes → checks the reference doc → AI triages the feedback by product signal (high/medium/low) → the router sends each tier down its own lane: high gets a clustering pass before approval, medium and low go straight to approval → the approved sticky is created on the Miro board, the product manager gets an email and the note lands in your log → a follow-up AI checks whether the PM triaged the sticky and, if not, a WhatsApp nudge goes out after approval → a failed Miro call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Productivity",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4220,10 +4220,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "segment-track-on-purchase",
     "name": "Segment track on purchase",
-    "description": "Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Segment, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event hit the warehouse and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.",
+    "description": "Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Segment, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event hit the warehouse and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Analytics",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4245,10 +4245,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "cloudinary-upload-on-form",
     "name": "Cloudinary upload on form submission",
-    "description": "Form webhook → normalizes the asset request → reads your asset policy and upload history → looks up the asset id in your records → AI triages the upload risk (high/medium/low) → the router sends each tier down its own lane: high gets a rights-and-duplicate verification before approval, medium and low go straight to approval → the approved image is uploaded to Cloudinary, the marketer gets an email and the upload lands in your log → a follow-up AI checks whether the asset went live and, if not, a WhatsApp nudge goes out after approval → a failed upload call alerts your marketing channel.",
+    "description": "Form webhook → normalizes the asset request → reads your asset policy and upload history → looks up the asset id in your records → AI triages the upload risk (high/medium/low) → the router sends each tier down its own lane: high gets a rights-and-duplicate verification before approval, medium and low go straight to approval → the approved image is uploaded to Cloudinary, the marketer gets an email and the upload lands in your log → a follow-up AI checks whether the asset went live and, if not, a WhatsApp nudge goes out after approval → a failed upload call alerts your marketing channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4270,10 +4270,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "bigcommerce-fulfill-order",
     "name": "BigCommerce fulfill order on webhook",
-    "description": "Fulfillment webhook → normalizes the event → reads your fulfillment policy and order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-transition verification before approval, medium and low go straight to approval → the approved status lands on the BigCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel.",
+    "description": "Fulfillment webhook → normalizes the event → reads your fulfillment policy and order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-transition verification before approval, medium and low go straight to approval → the approved status lands on the BigCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Ecommerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4295,10 +4295,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "mailerlite-welcome-on-signup",
     "name": "MailerLite welcome on signup",
-    "description": "Signup webhook → normalizes the signup → reads your list policy and signup history → looks up the subscriber in your records → AI triages the subscribe risk (high/medium/low) → the router sends each tier down its own lane: high gets a consent-and-duplicate verification before approval, medium and low go straight to approval → the approved subscriber joins the MailerLite group, the list owner gets an email and the signup lands in your log → a follow-up AI checks whether the welcome email was opened and, if not, a WhatsApp nudge goes out after approval → a failed subscribe call alerts your marketing channel.",
+    "description": "Signup webhook → normalizes the signup → reads your list policy and signup history → looks up the subscriber in your records → AI triages the subscribe risk (high/medium/low) → the router sends each tier down its own lane: high gets a consent-and-duplicate verification before approval, medium and low go straight to approval → the approved subscriber joins the MailerLite group, the list owner gets an email and the signup lands in your log → a follow-up AI checks whether the welcome email was opened and, if not, a WhatsApp nudge goes out after approval → a failed subscribe call alerts your marketing channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4320,10 +4320,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "close-crm-lead-on-form",
     "name": "Close CRM lead on form submission",
-    "description": "Form webhook → normalizes the lead → reads your lead policy and lead history → checks for an existing lead in Close CRM → AI triages the duplicate risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate verification before approval, medium and low go straight to approval → the approved lead is created in Close CRM, the sales lead gets an email and the lead lands in your log → a follow-up AI checks whether the lead was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your sales channel.",
+    "description": "Form webhook → normalizes the lead → reads your lead policy and lead history → checks for an existing lead in Close CRM → AI triages the duplicate risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate verification before approval, medium and low go straight to approval → the approved lead is created in Close CRM, the sales lead gets an email and the lead lands in your log → a follow-up AI checks whether the lead was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your sales channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Sales",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4345,10 +4345,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "workable-candidate-from-referral",
     "name": "Workable candidate from referral",
-    "description": "Referral webhook → normalizes the referral → reads your referral policy and referral history → checks for an existing application → AI triages the referral risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-eligibility verification before approval, medium and low go straight to approval → the approved candidate is created in Workable, the recruiter gets an email and the referral lands in your log → a follow-up AI checks whether the candidate was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your HR channel.",
+    "description": "Referral webhook → normalizes the referral → reads your referral policy and referral history → checks for an existing application → AI triages the referral risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-eligibility verification before approval, medium and low go straight to approval → the approved candidate is created in Workable, the recruiter gets an email and the referral lands in your log → a follow-up AI checks whether the candidate was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your HR channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "HR",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4370,10 +4370,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "deel-payment-on-approval",
     "name": "Deel payment on approval",
-    "description": "Payroll webhook → normalizes the payout request → reads your payroll policy and payment history → looks up the contract in your records → AI triages the payment risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-mismatch verification before approval, medium and low go straight to approval → the approved payment is created in Deel, the payroll lead gets an email and the payment lands in your log → a follow-up AI checks whether the payout settled and, if not, a WhatsApp nudge goes out after approval → a failed payment call alerts your finance channel.",
+    "description": "Payroll webhook → normalizes the payout request → reads your payroll policy and payment history → looks up the contract in your records → AI triages the payment risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-mismatch verification before approval, medium and low go straight to approval → the approved payment is created in Deel, the payroll lead gets an email and the payment lands in your log → a follow-up AI checks whether the payout settled and, if not, a WhatsApp nudge goes out after approval → a failed payment call alerts your finance channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Finance",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4395,10 +4395,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "stripe-billing-cancel-on-churn",
     "name": "Stripe Billing cancel on churn signal",
-    "description": "Churn-signal webhook → normalizes the signal → reads your retention policy and cancellation history → looks up the subscription in your records → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a winback-and-identity verification before approval, medium and low go straight to approval → the approved subscription is cancelled in Stripe, the customer gets a confirmation email and the cancellation lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your billing channel.",
+    "description": "Churn-signal webhook → normalizes the signal → reads your retention policy and cancellation history → looks up the subscription in your records → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a winback-and-identity verification before approval, medium and low go straight to approval → the approved subscription is cancelled in Stripe, the customer gets a confirmation email and the cancellation lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your billing channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Ecommerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4420,10 +4420,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "supabase-insert-on-webhook",
     "name": "Supabase insert row on webhook",
-    "description": "External webhook → normalizes the payload → reads your data policy and insert history → looks up the table schema in your records → AI triages the insert risk (high/medium/low) → the router sends each tier down its own lane: high gets a schema-and-duplicate verification before approval, medium and low go straight to approval → the approved row is inserted into Supabase, the data steward gets an email and the insert lands in your log → a follow-up AI checks whether the row is queryable and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your data channel.",
+    "description": "External webhook → normalizes the payload → reads your data policy and insert history → looks up the table schema in your records → AI triages the insert risk (high/medium/low) → the router sends each tier down its own lane: high gets a schema-and-duplicate verification before approval, medium and low go straight to approval → the approved row is inserted into Supabase, the data steward gets an email and the insert lands in your log → a follow-up AI checks whether the row is queryable and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Database",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4445,10 +4445,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "smartsheet-add-row-on-form",
     "name": "Smartsheet add row on form submission",
-    "description": "Form webhook → normalizes the row request → reads your sheet policy and row history → looks up the sheet in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a column-match verification before approval, medium and low go straight to approval → the approved row is added to Smartsheet, the sheet owner gets an email and the row lands in your log → a follow-up AI checks whether the row was actioned and, if not, a WhatsApp nudge goes out after approval → a failed add call alerts your IT channel.",
+    "description": "Form webhook → normalizes the row request → reads your sheet policy and row history → looks up the sheet in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a column-match verification before approval, medium and low go straight to approval → the approved row is added to Smartsheet, the sheet owner gets an email and the row lands in your log → a follow-up AI checks whether the row was actioned and, if not, a WhatsApp nudge goes out after approval → a failed add call alerts your IT channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Productivity",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4470,10 +4470,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "coda-add-row-on-task",
     "name": "Coda add row on task creation",
-    "description": "Task webhook → normalizes the task → reads your doc policy and row history → looks up the doc in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a table-match verification before approval, medium and low go straight to approval → the approved row is inserted into the Coda table, the doc owner gets an email and the row lands in your log → a follow-up AI checks whether the task was picked up and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your IT channel.",
+    "description": "Task webhook → normalizes the task → reads your doc policy and row history → looks up the doc in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a table-match verification before approval, medium and low go straight to approval → the approved row is inserted into the Coda table, the doc owner gets an email and the row lands in your log → a follow-up AI checks whether the task was picked up and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your IT channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Productivity",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4495,10 +4495,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "onesignal-push-on-alert",
     "name": "OneSignal push on alert",
-    "description": "Monitoring webhook → normalizes the alert → reads your notification policy and past push log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved push goes out via OneSignal to the included segments, the ops lead gets an email and the push lands in your log → a follow-up AI checks delivery and engagement and, if nobody reacted, a WhatsApp nudge goes out after approval → a failed push call alerts your ops channel.",
+    "description": "Monitoring webhook → normalizes the alert → reads your notification policy and past push log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved push goes out via OneSignal to the included segments, the ops lead gets an email and the push lands in your log → a follow-up AI checks delivery and engagement and, if nobody reacted, a WhatsApp nudge goes out after approval → a failed push call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "DevOps",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4520,10 +4520,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "customer-io-identify-on-signup",
     "name": "Customer.io identify on signup",
-    "description": "Signup webhook → normalizes the signup → reads your customer data policy and past identify runs → checks the signup source health → AI triages how much onboarding attention the signup deserves (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalized onboarding pass before approval, medium and low go straight to approval → the approved identify call creates or updates the customer in Customer.io, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the customer activated and, if they went quiet, a WhatsApp nudge to the growth lead goes out after approval → a failed identify call alerts your ops channel.",
+    "description": "Signup webhook → normalizes the signup → reads your customer data policy and past identify runs → checks the signup source health → AI triages how much onboarding attention the signup deserves (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalized onboarding pass before approval, medium and low go straight to approval → the approved identify call creates or updates the customer in Customer.io, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the customer activated and, if they went quiet, a WhatsApp nudge to the growth lead goes out after approval → a failed identify call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Marketing",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",
@@ -4570,10 +4570,10 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "webflow-publish-on-update",
     "name": "Webflow publish CMS item on update",
-    "description": "Content webhook → normalizes the update → reads your publishing rules and past publish log → checks the live site → AI triages publish risk (high/medium/low) → the router sends each tier down its own lane: high gets a review pass before approval, medium and low go straight to approval → the approved call creates the CMS item in Webflow, the content lead gets an email and the publish lands in your log → a follow-up AI checks whether the item went live and, if it did not, a WhatsApp nudge goes out after approval → a failed publish call alerts your ops channel.",
+    "description": "Content webhook → normalizes the update → reads your publishing rules and past publish log → checks the live site → AI triages publish risk (high/medium/low) → the router sends each tier down its own lane: high gets a review pass before approval, medium and low go straight to approval → the approved call creates the CMS item in Webflow, the content lead gets an email and the publish lands in your log → a follow-up AI checks whether the item went live and, if it did not, a WhatsApp nudge goes out after approval → a failed publish call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.",
     "category": "Ecommerce",
-    "nodeCount": 26,
-    "edgeCount": 30,
+    "nodeCount": 27,
+    "edgeCount": 31,
     "nodeTypes": [
       "webhook_trigger",
       "set_variable",

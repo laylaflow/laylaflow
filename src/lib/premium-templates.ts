@@ -82,7 +82,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'incident-triage-root-cause',
     name: 'Incident triage → AI root-cause analysis',
-    description: 'Error webhook → normalizes the error → reads your Runbook and past incident logs → checks the status page → AI triages the incident by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved root-cause summary posts to #incidents, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the fix was confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Error webhook → normalizes the error → reads your Runbook and past incident logs → checks the status page → AI triages the incident by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved root-cause summary posts to #incidents, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the fix was confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'DevOps',
     sampleInput: { error: 'TimeoutError in checkout', service: 'checkout', env: 'production', ops_email: 'ops@acme.example', ops_phone: '+2348020000024' },
     premium: true,
@@ -113,7 +113,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the on-call confirmed the fix or closed the incident. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the incident is still open; resolved = the incident was closed. The message is the WhatsApp nudge to the ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.incident_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.incident_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -145,7 +146,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -302,7 +304,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'receipt-invoice-extraction',
     name: 'Receipt / invoice extraction pipeline',
-    description: 'Webhook with the invoice or receipt text → normalizes the document → reads your Expenses policy, past extraction runs and the vendor registry → AI extracts vendor, invoice number, tax ID and totals and triages the row by severity (high/medium/low) → the router sends each tier down its own lane: high (totals do not add up) gets a verification pass before approval, medium and low go straight to approval → approved rows are added to your Expenses sheet, mismatches are flagged in Slack and your Needs review sheet, and every run lands in your Finance audit log → a follow-up AI checks whether the bookkeeper posted the row and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Webhook with the invoice or receipt text → normalizes the document → reads your Expenses policy, past extraction runs and the vendor registry → AI extracts vendor, invoice number, tax ID and totals and triages the row by severity (high/medium/low) → the router sends each tier down its own lane: high (totals do not add up) gets a verification pass before approval, medium and low go straight to approval → approved rows are added to your Expenses sheet, mismatches are flagged in Slack and your Needs review sheet, and every run lands in your Finance audit log → a follow-up AI checks whether the bookkeeper posted the row and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Finance',
     sampleInput: { file_name: 'invoice-1001.pdf', text: 'Acme Ltd invoice INV-1001. Subtotal 100.00 Tax 10.00 Total 110.00', ops_email: 'finance-lead@acme.example', ops_phone: '+2348020000027' },
     premium: true,
@@ -333,7 +335,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check the booking and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether a booked invoice row was posted to the ledger. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the row is still unposted; resolved = the bookkeeper confirmed the posting. The message is the WhatsApp nudge to the finance lead, under 60 words.', userMessage: 'Brief: {{ normalize.invoice_brief }}\nOutcome: {{ log-l.updatedRows }}\nExtraction:\n{{ ai.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Row still unposted?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1250, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.invoice_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -365,7 +368,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-flag', 'verify', 'rejected'),
         e('loop-m', 'approve-ok', 'ai', 'rejected'),
-        e('loop-l', 'approve-l', 'ai', 'rejected')
+        e('loop-l', 'approve-l', 'ai', 'rejected'),
+        e('bi-1', 'parse', 'ack'),
       ],
       variables: [],
     },
@@ -1280,7 +1284,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'ai-resume-screening-ranking',
     name: 'AI resume screening & ranking',
-    description: 'Application webhook → normalizes the application → reads your Job descriptions and past screened candidates → checks the reference page → AI screens the resume and triages it by fit priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved candidate lands in your Candidates sheet, the recruiting lead gets a receipt email and the screening is logged → a follow-up AI checks whether the interview got scheduled and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Application webhook → normalizes the application → reads your Job descriptions and past screened candidates → checks the reference page → AI screens the resume and triages it by fit priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved candidate lands in your Candidates sheet, the recruiting lead gets a receipt email and the screening is logged → a follow-up AI checks whether the interview got scheduled and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR',
     sampleInput: { name: 'Ana', email: 'ana@example.com', job_title: 'Senior backend engineer', resume_text: '5 years of backend engineering with Go and Postgres', ops_email: 'recruiting@acme.example', ops_phone: '+2348020000003' },
     premium: true,
@@ -1311,7 +1315,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether a recruiter scheduled the interview for a screened candidate. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no interview is on the calendar yet; resolved = the recruiter scheduled the screen. The message is the WhatsApp nudge to the recruiting lead, under 60 words.', userMessage: 'Brief: {{ normalize.applicant_brief }}\nOutcome: {{ sheet-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the recruiting lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the recruiting lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the recruiting lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.applicant_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -1343,7 +1348,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -1424,7 +1430,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'onboarding-checklist-generator',
     name: 'Onboarding checklist generator',
-    description: 'New hire webhook → normalizes the hire → reads your Onboarding standards sheet, past onboarding runs and the HRIS reference → AI builds a role-specific checklist from your own standard tasks and triages the hire by complexity (high = senior or custom role needing verification, medium = standard role, low = junior standard) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → approved checklists land in your Onboarding tasks sheet, People Ops is alerted in Slack, the People Ops lead gets a receipt email and the run is logged → a follow-up AI checks whether a buddy was assigned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. One row per hire.',
+    description: 'New hire webhook → normalizes the hire → reads your Onboarding standards sheet, past onboarding runs and the HRIS reference → AI builds a role-specific checklist from your own standard tasks and triages the hire by complexity (high = senior or custom role needing verification, medium = standard role, low = junior standard) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → approved checklists land in your Onboarding tasks sheet, People Ops is alerted in Slack, the People Ops lead gets a receipt email and the run is logged → a follow-up AI checks whether a buddy was assigned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. One row per hire. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR',
     sampleInput: { name: 'Ana', role: 'Backend engineer', team: 'Platform', seniority: 'senior', ops_email: 'people-ops@acme.example', ops_phone: '+2348020000040' },
     premium: true,
@@ -1455,7 +1461,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check the buddy and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether People Ops assigned a buddy after an onboarding checklist was created. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no buddy assigned yet; resolved = People Ops confirmed the buddy and the first week plan. The message is the WhatsApp nudge to the People Ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.hire_brief }}\nOutcome: {{ log-l.updatedRows }}\nChecklist:\n{{ ai.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Buddy still unassigned?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the People Ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the People Ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the People Ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1250, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.hire_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -1487,7 +1494,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'ai', 'rejected'),
-        e('loop-l', 'approve-l', 'ai', 'rejected')
+        e('loop-l', 'approve-l', 'ai', 'rejected'),
+        e('bi-1', 'parse', 'ack'),
       ],
       variables: [],
     },
@@ -1495,7 +1503,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'employee-offboarding-workflow',
     name: 'Employee offboarding workflow',
-    description: 'Termination webhook → normalizes the departure → reads your Offboarding standards and past offboarding runs → checks the HRIS reference → AI builds the checklist and triages the exit by risk priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved run notifies IT in Slack, the HR lead gets a receipt email and the checklist lands in your audit log (the workflow revokes no access itself) → a follow-up AI checks whether IT confirmed the revocations and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Termination webhook → normalizes the departure → reads your Offboarding standards and past offboarding runs → checks the HRIS reference → AI builds the checklist and triages the exit by risk priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved run notifies IT in Slack, the HR lead gets a receipt email and the checklist lands in your audit log (the workflow revokes no access itself) → a follow-up AI checks whether IT confirmed the revocations and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR',
     sampleInput: { name: 'Ben', role: 'Support lead', team: 'Support', last_day: '2026-12-15', ops_email: 'hr@acme.example', ops_phone: '+2348020000018' },
     premium: true,
@@ -1526,7 +1534,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether IT confirmed the access revocation before the last day. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no revocation confirmation yet; resolved = IT confirmed the revocations. The message is the WhatsApp nudge to the HR lead, under 60 words.', userMessage: 'Brief: {{ normalize.offboard_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the HR lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the HR lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the HR lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.offboard_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -1558,7 +1567,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -1647,7 +1657,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'ai-lead-enrichment-scorer',
     name: 'AI lead enrichment + company scorer',
-    description: 'New lead webhook → normalizes the lead → reads your ICP rules and past enriched leads → checks the enrichment source → AI enriches and triages the lead by buying priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved row lands in your CRM sheet, the sales ops lead gets a receipt email and the run is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'New lead webhook → normalizes the lead → reads your ICP rules and past enriched leads → checks the enrichment source → AI enriches and triages the lead by buying priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved row lands in your CRM sheet, the sales ops lead gets a receipt email and the run is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { name: 'Ana Lopez', email: 'ana@acme.com', company: 'Acme Corp', title: 'VP of Engineering', ops_email: 'sales-ops@acme.example', ops_phone: '+2348020000002' },
     premium: true,
@@ -1678,7 +1688,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether sales contacted the enriched lead within the follow-up window. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the lead has not been touched; resolved = sales logged a first touch. The message is the WhatsApp nudge to the sales ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.enrich_brief }}\nOutcome: {{ sheet-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the sales ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.enrich_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -1710,7 +1721,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -1720,7 +1732,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'calendar-no-show-rescheduler',
     name: 'Calendar no-show → auto reschedule',
-    description: 'No-show webhook → normalizes the miss → reads your rescheduling rules and past no-shows → checks the calendar endpoint → AI triages the meeting by rebooking priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reschedule email goes to the attendee, the sales ops lead gets a receipt email and the no-show lands in your log → a follow-up AI checks whether the attendee rebooked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'No-show webhook → normalizes the miss → reads your rescheduling rules and past no-shows → checks the calendar endpoint → AI triages the meeting by rebooking priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reschedule email goes to the attendee, the sales ops lead gets a receipt email and the no-show lands in your log → a follow-up AI checks whether the attendee rebooked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { meeting_title: 'Product demo with Acme', attendee: 'ana@acme.com', attendee_name: 'Ana', meeting_time: '2026-11-19T14:00:00Z', ops_email: 'sales-ops@acme.example', ops_phone: '+2348020000006' },
     premium: true,
@@ -1751,7 +1763,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the attendee replied with new times within two days. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no reply with new times yet; resolved = the attendee rebooked. The message is the WhatsApp nudge to the sales ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.noshow_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the sales ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.noshow_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -1783,7 +1796,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -1868,7 +1882,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'linkedin-icebreaker-draft',
     name: 'LinkedIn connection → icebreaker draft',
-    description: 'New-connection webhook → normalizes the connection → reads your outreach voice rules and past drafts → checks the reference page → AI triages the connection by outreach fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved icebreaker is emailed to the rep as the send-ready draft, the sales lead gets a receipt and the draft lands in your log → a follow-up AI checks whether the prospect replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'New-connection webhook → normalizes the connection → reads your outreach voice rules and past drafts → checks the reference page → AI triages the connection by outreach fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved icebreaker is emailed to the rep as the send-ready draft, the sales lead gets a receipt and the draft lands in your log → a follow-up AI checks whether the prospect replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { name: 'John Smith', title: 'CTO at TechCorp', company: 'TechCorp', industry: 'SaaS', mutual_connections: 5, rep_email: 'rep@acme.example', sales_lead_email: 'saleslead@acme.example', sales_lead_phone: '+2348015161718' },
     premium: true,
@@ -1899,7 +1913,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the prospect replied to the connection or the icebreaker. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no reply within three days; resolved = they replied. The message is the WhatsApp nudge to the sales lead, under 60 words.', userMessage: 'Brief: {{ normalize.connection_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the sales lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales lead', to: '{{ webhook.trigger.sales_lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales lead', to: '{{ webhook.trigger.sales_lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.connection_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -1931,7 +1946,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -1941,7 +1957,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'competitor-pricing-monitor',
     name: 'Competitor pricing page monitor',
-    description: 'Manual pricing snapshot → normalizes the page → reads your competitive intel rules and past pricing changes → checks the competitor page → AI triages the change by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #competitive-intel, the strategy lead gets a receipt email and the change lands in your log → a follow-up AI checks whether the team acted on the intel and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual pricing snapshot → normalizes the page → reads your competitive intel rules and past pricing changes → checks the competitor page → AI triages the change by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #competitive-intel, the strategy lead gets a receipt email and the change lands in your log → a follow-up AI checks whether the team acted on the intel and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { competitor: 'Acme Competitor', current_page: 'Starter $29/mo, Pro $99/mo, Enterprise custom', previous_snapshot: 'Starter $25/mo, Pro $89/mo, Enterprise custom', ops_email: 'strategy@acme.example', ops_phone: '+2348020000008' },
     premium: true,
@@ -1972,7 +1988,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the team acted on the intel within the week (comparison page or enablement note). Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no action recorded yet; resolved = the team acted on the change. The message is the WhatsApp nudge to the strategy lead, under 60 words.', userMessage: 'Brief: {{ normalize.pricing_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the strategy lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the strategy lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the strategy lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.pricing_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'manual', 'normalize'),
@@ -2004,7 +2021,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -2088,7 +2106,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'closed-won-celebration',
     name: 'Closed-won → Slack celebration + onboarding',
-    description: 'Deal closed-won webhook → normalizes the win → reads your onboarding playbook, the wins log and the billing status page → AI generates the celebration message, the customer onboarding email and triages the win (high = enterprise deal, medium = mid-market, low = SMB) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the celebration posts in Slack, the customer gets the onboarding email, the win lands in your Closed-won sheet and enterprise wins can hand off to a kickoff sub-workflow → a follow-up AI checks whether the customer joined the kickoff and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Deal closed-won webhook → normalizes the win → reads your onboarding playbook, the wins log and the billing status page → AI generates the celebration message, the customer onboarding email and triages the win (high = enterprise deal, medium = mid-market, low = SMB) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the celebration posts in Slack, the customer gets the onboarding email, the win lands in your Closed-won sheet and enterprise wins can hand off to a kickoff sub-workflow → a follow-up AI checks whether the customer joined the kickoff and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     premium: true,
     sampleInput: { deal_name: 'Acme Corp annual', customer_email: 'contact@acme.com', customer_name: 'Acme Corp', value: '25000', rep: 'Sarah', rep_phone: '+2348020000044' },
@@ -2119,7 +2137,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check the kickoff and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether a new customer joined their onboarding kickoff. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the customer has not joined; resolved = they attended or rescheduled. The message is the WhatsApp nudge to the rep, under 60 words.', userMessage: 'Brief: {{ normalize.win_brief }}\nOutcome: {{ slack-l.ok }}\nCelebration:\n{{ ai.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Kickoff still pending?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the rep?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the rep', to: '{{ webhook.trigger.rep_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the rep', to: '{{ webhook.trigger.rep_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1250, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.win_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -2151,7 +2170,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'ai', 'rejected'),
-        e('loop-l', 'approve-l', 'ai', 'rejected')
+        e('loop-l', 'approve-l', 'ai', 'rejected'),
+        e('bi-1', 'parse', 'ack'),
       ],
       variables: [],
     },
@@ -2161,7 +2181,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'inbound-email-lead-extractor',
     name: 'Inbound email → CRM lead extractor',
-    description: 'Inbound email webhook → normalizes the message → reads your lead intake rules and past lead intake → checks the mailbox source → AI extracts the lead and triages it by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved lead lands in your CRM sheet, the sales lead gets a receipt email and the intake is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Inbound email webhook → normalizes the message → reads your lead intake rules and past lead intake → checks the mailbox source → AI extracts the lead and triages it by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved lead lands in your CRM sheet, the sales lead gets a receipt email and the intake is logged → a follow-up AI checks whether sales made the first touch and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { subject: 'Interested in your platform', from: 'prospect@newco.com', body: 'Hi, I am the Head of Ops at NewCo. We have 200 employees and need a workflow automation tool. Can we schedule a demo?', ops_email: 'sales@acme.example', ops_phone: '+2348020000023' },
     premium: true,
@@ -2192,7 +2212,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether sales contacted the new lead within the SLA window. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no first touch yet; resolved = sales made the first touch. The message is the WhatsApp nudge to the sales lead, under 60 words.', userMessage: 'Brief: {{ normalize.inbound_brief }}\nOutcome: {{ sheet-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the sales lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.inbound_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -2224,7 +2245,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -2387,7 +2409,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'blog-to-newsletter-draft',
     name: 'Blog post → newsletter draft',
-    description: 'Manual run (paste the blog post) → normalizes the post → reads your newsletter voice rules and past drafts → checks the reference page → AI triages the angle by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a hook-writing pass before approval, medium and low go straight to approval → the approved draft is emailed to the content inbox, the editor gets a receipt and the draft lands in your log → a follow-up AI checks whether the editor responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual run (paste the blog post) → normalizes the post → reads your newsletter voice rules and past drafts → checks the reference page → AI triages the angle by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a hook-writing pass before approval, medium and low go straight to approval → the approved draft is emailed to the content inbox, the editor gets a receipt and the draft lands in your log → a follow-up AI checks whether the editor responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { blog_title: 'How we automated our sales pipeline', blog_text: 'We started by mapping our manual follow-up process. Then we built a 5-step automated workflow...', editor_email: 'editor@acme.example', editor_phone: '+2348066660000' },
     premium: true,
@@ -2418,7 +2440,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the editor responded to the draft within the day. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the editor has not replied; resolved = the editor replied with edits or an approval. The message is the WhatsApp nudge to the editor, under 60 words.', userMessage: 'Brief: {{ normalize.post_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the editor?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the editor', to: '{{ start.trigger.editor_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the editor', to: '{{ start.trigger.editor_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.post_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -2450,7 +2473,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -2535,7 +2559,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'brand-mention-alert',
     name: 'Brand mention → alert (Reddit + X)',
-    description: 'Social mention webhook → normalizes the mention → reads your social response rules and past brand mentions → checks the mention source → AI classifies the sentiment and triages the mention by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #brand-monitoring, the social lead gets a receipt email and the mention lands in your log → a follow-up AI checks whether the team responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Social mention webhook → normalizes the mention → reads your social response rules and past brand mentions → checks the mention source → AI classifies the sentiment and triages the mention by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #brand-monitoring, the social lead gets a receipt email and the mention lands in your log → a follow-up AI checks whether the team responded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { source: 'reddit', text: 'Has anyone tried LaylaFlow? The automation features look really good for our team.', url: 'https://reddit.com/r/productivity/comments/abc123', author: 'u/jane_doe', ops_email: 'social@acme.example', ops_phone: '+2348020000005' },
     premium: true,
@@ -2566,7 +2590,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether someone responded to the mention within the response window. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the mention is unanswered; resolved = the team responded to the mention. The message is the WhatsApp nudge to the social lead, under 60 words.', userMessage: 'Brief: {{ normalize.mention_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the social lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the social lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the social lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.mention_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -2598,7 +2623,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -2686,7 +2712,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'podcast-to-show-notes',
     name: 'Podcast → show notes + script',
-    description: 'Manual run (paste the transcript) → normalizes the episode → reads your show format rules and past notes → checks the reference page → AI triages the episode by distribution value (high/medium/low) → the router sends each tier down its own lane: high gets a highlight pass before approval, medium and low go straight to approval → the approved show notes are emailed to the producer, the marketing lead gets a receipt and the notes land in your log → a follow-up AI checks whether the producer signed off and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual run (paste the transcript) → normalizes the episode → reads your show format rules and past notes → checks the reference page → AI triages the episode by distribution value (high/medium/low) → the router sends each tier down its own lane: high gets a highlight pass before approval, medium and low go straight to approval → the approved show notes are emailed to the producer, the marketing lead gets a receipt and the notes land in your log → a follow-up AI checks whether the producer signed off and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { episode_title: 'Episode 42: The future of AI automation', transcript: 'Welcome to the show. Today we are talking about how AI is changing the way we automate our work. My first guest is Sarah from TechCorp...', producer_email: 'producer@acme.example', marketing_email: 'marketing@acme.example', marketing_phone: '+2348023242526' },
     premium: true,
@@ -2717,7 +2743,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the producer signed off on the show notes. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no sign-off yet; resolved = the producer approved. The message is the WhatsApp nudge to the marketing lead, under 60 words.', userMessage: 'Brief: {{ normalize.episode_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the marketing lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the marketing lead', to: '{{ start.trigger.marketing_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the marketing lead', to: '{{ start.trigger.marketing_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.episode_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -2749,7 +2776,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -2759,7 +2787,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'competitor-social-analyzer',
     name: 'Competitor social post → analyzer',
-    description: 'Manual run (paste the competitor post) → normalizes the post → reads your positioning rules and past analyses → checks the reference page → AI triages the competitive threat (high/medium/low) → the router sends each tier down its own lane: high gets a counter-positioning pass before approval, medium and low go straight to approval → the approved analysis posts to the marketing Slack channel, the analyst gets an email and the analysis lands in your log → a follow-up AI checks whether the team reacted and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual run (paste the competitor post) → normalizes the post → reads your positioning rules and past analyses → checks the reference page → AI triages the competitive threat (high/medium/low) → the router sends each tier down its own lane: high gets a counter-positioning pass before approval, medium and low go straight to approval → the approved analysis posts to the marketing Slack channel, the analyst gets an email and the analysis lands in your log → a follow-up AI checks whether the team reacted and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { competitor: 'AcmeTools', platform: 'LinkedIn', post_text: 'We just launched our new automation builder! Here are 3 things you can do with it: 1. Drag-and-drop workflows 2. AI-powered suggestions 3. One-click deploy. Try it free today!', likes: 450, comments: 82, analyst_email: 'analyst@acme.example', analyst_phone: '+2348088880000' },
     premium: true,
@@ -2790,7 +2818,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the marketing team reacted to the analysis in Slack. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no reply or reaction in the thread; resolved = someone replied or reacted. The message is the WhatsApp nudge to the marketing analyst, under 60 words.', userMessage: 'Brief: {{ normalize.post_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the marketing analyst?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the marketing analyst', to: '{{ start.trigger.analyst_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the marketing analyst', to: '{{ start.trigger.analyst_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.post_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -2822,7 +2851,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -2907,7 +2937,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'content-calendar-deadline-reminder',
     name: 'Content calendar → deadline reminder',
-    description: 'Manual deadline paste → normalizes the calendar → reads your editorial calendar rules and past reminders → checks the calendar source → AI triages the week by deadline urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the content team, the content lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the writers confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual deadline paste → normalizes the calendar → reads your editorial calendar rules and past reminders → checks the calendar source → AI triages the week by deadline urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the content team, the content lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the writers confirmed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { deadlines: '1. Blog post on AI trends - due Friday - assigned to Ana (ana@x.com). 2. Social graphics for launch - due Wednesday - assigned to Ben (ben@y.com).', team_email: 'content-team@acme.example', ops_email: 'content@acme.example', ops_phone: '+2348020000009' },
     premium: true,
@@ -2938,7 +2968,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the writers confirmed their deadlines after the reminder. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no confirmation yet; resolved = the writers confirmed. The message is the WhatsApp nudge to the content lead, under 60 words.', userMessage: 'Brief: {{ normalize.calendar_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the content lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the content lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the content lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.calendar_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'manual', 'normalize'),
@@ -2970,7 +3001,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -2980,7 +3012,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'seo-keyword-brief-generator',
     name: 'SEO keyword → content brief',
-    description: 'Manual trigger with target keywords and search intent → normalizes the SEO input → reads your brief rules and past content briefs → checks the search status page → AI triages the content brief by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved brief posts to #content-team, the content lead gets a receipt email and the brief lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual trigger with target keywords and search intent → normalizes the SEO input → reads your brief rules and past content briefs → checks the search status page → AI triages the content brief by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved brief posts to #content-team, the content lead gets a receipt email and the brief lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { keywords: 'sales automation, workflow automation, CRM automation', intent: 'informational', target_audience: 'B2B sales managers', team_email: 'content@team.com', ops_email: 'content@team.com', ops_phone: '+234802000011' },
     premium: true,
@@ -3011,7 +3043,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the content team acknowledged the brief or the request was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the brief is still unacknowledged; resolved = the team confirmed it. The message is the WhatsApp nudge to the content lead, under 60 words.', userMessage: 'Brief: {{ normalize.seo_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the content lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the content lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the content lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.seo_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'manual', 'normalize'),
@@ -3043,7 +3076,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -3207,7 +3241,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'order-shipped-tracking-broadcast',
     name: 'Order shipped → tracking link broadcast',
-    description: 'Order shipped webhook → normalizes the shipment → reads your shipping broadcast rules and past shipments → checks the carrier tracking endpoint → AI triages the broadcast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp tracking broadcast goes to the customer, the store ops team gets a receipt email and the shipment lands in your log → a follow-up AI checks whether the shipment question was resolved and, if not, a WhatsApp nudge goes out after approval → a failed broadcast alerts your ops channel.',
+    description: 'Order shipped webhook → normalizes the shipment → reads your shipping broadcast rules and past shipments → checks the carrier tracking endpoint → AI triages the broadcast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp tracking broadcast goes to the customer, the store ops team gets a receipt email and the shipment lands in your log → a follow-up AI checks whether the shipment question was resolved and, if not, a WhatsApp nudge goes out after approval → a failed broadcast alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'E-commerce',
     sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', customer_phone: '+15551234567', order_id: '#1001', tracking_number: 'TRK123456', tracking_url: 'https://t.co/TRK123456', ops_email: 'ops@acme.example', ops_phone: '+234802000050' },
     premium: true,
@@ -3238,7 +3272,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the customer asked about the shipment or it was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the customer is still asking about the package; resolved = delivered or confirmed. The message is the WhatsApp nudge to the store ops team, under 60 words.', userMessage: 'Brief: {{ normalize.shipment_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the store ops team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the store ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the store ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.shipment_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -3271,7 +3306,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -3433,7 +3469,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'daily-sales-profit-digest',
     name: 'Daily sales → profit margin digest',
-    description: 'Manual sales paste → normalizes the day → reads your margin rules and past sales digests → checks the reference page → AI triages the day by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved digest is emailed, the finance lead gets a receipt email and the digest lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual sales paste → normalizes the day → reads your margin rules and past sales digests → checks the reference page → AI triages the day by urgency (high/medium/low) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved digest is emailed, the finance lead gets a receipt email and the digest lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'E-commerce',
     sampleInput: { sales_summary: 'Order 1: T-shirt $29 (cost $12). Order 2: Hoodie $59 (cost $25). Order 3: 2x T-shirts $58 (cost $24). Total orders: 3. Total revenue: $146.', ops_email: 'finance@acme.example', ops_phone: '+2348020000015' },
     premium: true,
@@ -3464,7 +3500,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the owner acknowledged the digest before the next day runs. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no acknowledgement yet; resolved = the owner acknowledged. The message is the WhatsApp nudge to the finance lead, under 60 words.', userMessage: 'Brief: {{ normalize.sales_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.sales_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'manual', 'normalize'),
@@ -3496,7 +3533,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -3506,7 +3544,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'support-ticket-sentiment-router',
     name: 'Support ticket → sentiment + urgency router',
-    description: 'Support ticket webhook → normalizes the ticket → reads your support escalation rules and past tickets → checks the helpdesk status page → AI triages the ticket by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reply goes to the customer, the support team gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the customer responded or the ticket was resolved and, if not, a WhatsApp nudge goes out after approval → a failed reply call alerts your ops channel.',
+    description: 'Support ticket webhook → normalizes the ticket → reads your support escalation rules and past tickets → checks the helpdesk status page → AI triages the ticket by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reply goes to the customer, the support team gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the customer responded or the ticket was resolved and, if not, a WhatsApp nudge goes out after approval → a failed reply call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Support',
     premium: true,
     sampleInput: { ticket_id: 'TKT-001', customer_email: 'ana@x.com', customer_name: 'Ana', subject: 'My order is 5 days late and nobody is responding!', body: 'This is unacceptable. I want a refund immediately.', is_vip: false, ops_email: 'support@acme.example', ops_phone: '+234802000057' },
@@ -3537,7 +3575,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the customer acknowledged the reply or the ticket was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the customer replied again or the ticket is still open; resolved = the ticket is closed or confirmed. The message is the WhatsApp nudge to the support team, under 60 words.', userMessage: 'Brief: {{ normalize.ticket_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the support team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the support team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the support team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.ticket_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -3570,7 +3609,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -3580,7 +3620,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'sla-breach-escalation',
     name: 'SLA breach → 30-min warning escalation',
-    description: 'SLA warning webhook → normalizes the escalation brief → reads your SLA policy and past escalations → checks the helpdesk status page → AI triages the SLA escalation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved escalation posts to #support-managers, the support manager gets a receipt email and the escalation lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'SLA warning webhook → normalizes the escalation brief → reads your SLA policy and past escalations → checks the helpdesk status page → AI triages the SLA escalation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved escalation posts to #support-managers, the support manager gets a receipt email and the escalation lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Support',
     sampleInput: { ticket_id: 'TKT-055', customer_name: 'Acme Corp', sla_deadline: '2026-11-19T16:00:00Z', minutes_remaining: '25', priority: 'high', agent: 'Sarah', ops_email: 'support-managers@acme.example', ops_phone: '+234802000031' },
     premium: true,
@@ -3611,7 +3651,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the support manager acknowledged the escalation or the ticket was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = still open; resolved = closed or confirmed. The message is the WhatsApp nudge to the support manager, under 60 words.', userMessage: 'Brief: {{ normalize.sla_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the support manager?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the support manager', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the support manager', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.sla_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -3644,7 +3685,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -3654,7 +3696,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'negative-csat-manager-alert',
     name: 'Negative CSAT → manager alert',
-    description: 'CSAT score webhook → normalizes the feedback brief → reads your recovery playbook and the CSAT log → checks the survey tool status page → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved recovery alert posts to #cs-managers, the CS manager gets a receipt email and the case lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'CSAT score webhook → normalizes the feedback brief → reads your recovery playbook and the CSAT log → checks the survey tool status page → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved recovery alert posts to #cs-managers, the CS manager gets a receipt email and the case lands in your log → a follow-up AI checks whether the manager acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Support',
     sampleInput: { customer_name: 'Acme Corp', score: '2', feedback: 'The product is too slow and the support takes too long to respond.', survey_type: 'CSAT', manager_channel: '#cs-managers', ops_email: 'cs-managers@acme.example', ops_phone: '+234802000032' },
     premium: true,
@@ -3685,7 +3727,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the CS manager acknowledged the recovery or the case was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = still open; resolved = closed or confirmed. The message is the WhatsApp nudge to the CS manager, under 60 words.', userMessage: 'Brief: {{ normalize.csat_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the CS manager?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the CS manager', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the CS manager', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.csat_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -3718,7 +3761,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -3728,7 +3772,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'inactive-user-churn-checkin',
     name: 'Inactive user → 14-day churn check-in',
-    description: 'Inactivity webhook → normalizes the lapse → reads your churn playbook rules and past check-ins → checks the usage source → AI triages the account by save priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the user, the CS lead gets a receipt email and the check-in lands in your log → a follow-up AI checks whether the user returned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Inactivity webhook → normalizes the lapse → reads your churn playbook rules and past check-ins → checks the usage source → AI triages the account by save priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the user, the CS lead gets a receipt email and the check-in lands in your log → a follow-up AI checks whether the user returned and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Success',
     sampleInput: { user_name: 'Ana', user_email: 'ana@x.com', last_login: '2026-11-05', days_inactive: '14', features_used: 'workflow builder, Slack integration', plan: 'Pro', ops_email: 'success@acme.example', ops_phone: '+2348020000022' },
     premium: true,
@@ -3759,7 +3803,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the user logged back in after the check-in. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no login since the check-in; resolved = the user came back. The message is the WhatsApp nudge to the CS lead, under 60 words.', userMessage: 'Brief: {{ normalize.churn_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the CS lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the CS lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the CS lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.churn_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -3791,7 +3836,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4109,7 +4155,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'court-filing-deadline-countdown',
     name: 'Court filing → deadline countdown alert',
-    description: 'Filing deadline webhook → normalizes the deadline → reads your court diary rules and past legal deadlines → checks the court calendar source → AI triages the filing by countdown urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #legal, the managing clerk gets a receipt email and the deadline lands in your log → a follow-up AI checks whether the attorney confirmed the plan and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Filing deadline webhook → normalizes the deadline → reads your court diary rules and past legal deadlines → checks the court calendar source → AI triages the filing by countdown urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #legal, the managing clerk gets a receipt email and the deadline lands in your log → a follow-up AI checks whether the attorney confirmed the plan and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Legal',
     sampleInput: { case_name: 'Acme Corp v. Beta Inc', filing_type: 'Motion to Dismiss', deadline: '2026-12-01', days_remaining: '12', assigned_attorney: 'Jane Doe', ops_email: 'legal@acme.example', ops_phone: '+2348020000014' },
     premium: true,
@@ -4140,7 +4186,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the assigned attorney confirmed the filing plan before the window closes. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no filing plan confirmed yet; resolved = the attorney confirmed the plan. The message is the WhatsApp nudge to the managing clerk, under 60 words.', userMessage: 'Brief: {{ normalize.deadline_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the managing clerk?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the managing clerk', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the managing clerk', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.deadline_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4172,7 +4219,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4182,7 +4230,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'course-purchase-lms-unlock',
     name: 'Course purchase → LMS unlock + community',
-    description: 'Course purchase webhook → normalizes the purchase → reads your onboarding rules and past enrollments → checks the LMS endpoint → AI triages the enrollment by welcome priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved welcome email with the LMS link goes to the student, the program lead gets a receipt email and the enrollment lands in your log → a follow-up AI checks whether the student activated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Course purchase webhook → normalizes the purchase → reads your onboarding rules and past enrollments → checks the LMS endpoint → AI triages the enrollment by welcome priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved welcome email with the LMS link goes to the student, the program lead gets a receipt email and the enrollment lands in your log → a follow-up AI checks whether the student activated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Education',
     sampleInput: { student_name: 'Ana', student_email: 'ana@x.com', course_title: 'Mastering Workflow Automation', course_price: '99', community_link: 'https://discord.com/invite/your-community', lms_link: 'https://learn.yoursite.com/courses/automation', ops_email: 'academy@acme.example', ops_phone: '+2348020000013' },
     premium: true,
@@ -4213,7 +4261,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the student logged into the LMS within 48 hours. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no login yet; resolved = the student activated. The message is the WhatsApp nudge to the program lead, under 60 words.', userMessage: 'Brief: {{ normalize.purchase_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the program lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the program lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the program lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.purchase_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4245,7 +4294,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4255,7 +4305,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'course-completion-certificate',
     name: 'Course completion → certificate email',
-    description: 'Course completion webhook → normalizes the completion → reads your certificate rules and past completions → checks the LMS endpoint → AI triages the completion by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved certificate email goes to the student, the program lead gets a receipt email and the completion lands in your log → a follow-up AI checks whether the certificate was claimed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Course completion webhook → normalizes the completion → reads your certificate rules and past completions → checks the LMS endpoint → AI triages the completion by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved certificate email goes to the student, the program lead gets a receipt email and the completion lands in your log → a follow-up AI checks whether the certificate was claimed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Education',
     sampleInput: { student_name: 'Ana', student_email: 'ana@x.com', course_title: 'Mastering Workflow Automation', completion_date: '2026-11-19', score: '95', certificate_url: 'https://learn.yoursite.com/cert/abc123', ops_email: 'academy@acme.example', ops_phone: '+2348020000012' },
     premium: true,
@@ -4286,7 +4336,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the student downloaded the certificate or replied within a week. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no download or reply yet; resolved = the student claimed the certificate. The message is the WhatsApp nudge to the program lead, under 60 words.', userMessage: 'Brief: {{ normalize.completion_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the program lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the program lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the program lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.completion_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4318,7 +4369,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4404,7 +4456,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'ssl-domain-expiry-warning',
     name: 'SSL/domain expiry → 30-day warning',
-    description: 'Certificate expiry webhook → normalizes the renewal input → reads your renewal policy and past renewals → probes the endpoint → AI triages the renewal by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder posts to #it-ops, the IT lead gets a receipt email and the renewal lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Certificate expiry webhook → normalizes the renewal input → reads your renewal policy and past renewals → probes the endpoint → AI triages the renewal by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder posts to #it-ops, the IT lead gets a receipt email and the renewal lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'IT & DevOps',
     sampleInput: { domain: 'api.yoursite.com', cert_type: 'SSL certificate', expiry_date: '2026-12-19', days_remaining: '30', issuer: 'Let us Encrypt', ops_email: 'it@acme.example', ops_phone: '+234802000015' },
     premium: true,
@@ -4435,7 +4487,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the IT team acknowledged the renewal reminder or the item was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the renewal is still unacknowledged; resolved = the renewal was scheduled or completed. The message is the WhatsApp nudge to the IT lead, under 60 words.', userMessage: 'Brief: {{ normalize.cert_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the IT lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the IT lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the IT lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.cert_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4467,7 +4520,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4480,7 +4534,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'high-value-transfer-fraud-alert',
     name: 'High-value transfer → fraud + 2FA alert',
-    description: 'High-value transfer webhook → normalizes the transfer → reads your fraud rules and past fraud checks → checks the bank-verification service → AI triages the transfer by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved 2FA confirmation email goes to the account holder, finance gets a receipt email and the check lands in your log → a follow-up AI checks whether the account holder confirmed and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel.',
+    description: 'High-value transfer webhook → normalizes the transfer → reads your fraud rules and past fraud checks → checks the bank-verification service → AI triages the transfer by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved 2FA confirmation email goes to the account holder, finance gets a receipt email and the check lands in your log → a follow-up AI checks whether the account holder confirmed and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Enterprise',
     premium: true,
     sampleInput: { transfer_id: 'TXF-001', amount: '50000', currency: 'USD', from_account: 'Acme Corp Main', to_account: 'Unknown Beneficiary XYZ', to_bank: 'Offshore Bank Ltd', customer_email: 'cfo@acme.com', customer_phone: '+15551234567', ops_email: 'finance@acme.example', ops_phone: '+234802000060' },
@@ -4511,7 +4565,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the account holder confirmed the transfer (the 2FA) or the check was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the account holder has not confirmed yet; resolved = the transfer was confirmed or cancelled. The message is the WhatsApp nudge to the finance team, under 60 words.', userMessage: 'Brief: {{ normalize.transfer_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the finance team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the finance team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.transfer_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4544,7 +4599,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4554,7 +4610,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'bug-report-jira-creator',
     name: 'Bug report → Jira ticket (with duplicate check)',
-    description: 'Bug report webhook → normalizes the report → reads the existing bug issues and past bug tickets → checks the tracker status → AI triages the bug by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved Jira issue is created (the low lane attaches a duplicate note instead), the dev lead gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the dev lead acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed Jira call alerts your ops channel.',
+    description: 'Bug report webhook → normalizes the report → reads the existing bug issues and past bug tickets → checks the tracker status → AI triages the bug by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved Jira issue is created (the low lane attaches a duplicate note instead), the dev lead gets a receipt email and the ticket lands in your log → a follow-up AI checks whether the dev lead acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed Jira call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Enterprise',
     premium: true,
     sampleInput: { bug_title: 'Payment fails on Safari with Stripe', bug_description: 'When using Safari 17 and clicking pay, the Stripe checkout modal does not open. Console shows a CSP error.', reporter: 'ana@x.com', severity: 'high', component: 'Payments', ops_email: 'eng@acme.example', ops_phone: '+234802000061' },
@@ -4585,7 +4641,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the dev lead acknowledged the ticket or the bug was fixed. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the ticket is still unacknowledged; resolved = the bug was fixed or the ticket closed. The message is the WhatsApp nudge to the dev lead, under 60 words.', userMessage: 'Brief: {{ normalize.bug_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the dev lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the dev lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the dev lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.bug_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4618,7 +4675,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4704,7 +4762,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'downtime-incident-pager',
     name: 'Downtime → incident channel + on-call pager',
-    description: 'Downtime webhook → normalizes the outage → reads your incident severity rules and past incidents → checks the status page → AI classifies the incident severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #incidents with on-call tagged, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether on-call acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Downtime webhook → normalizes the outage → reads your incident severity rules and past incidents → checks the status page → AI classifies the incident severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #incidents with on-call tagged, the ops lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether on-call acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Enterprise',
     sampleInput: { service: 'api.yoursite.com', status: 'down', error: '503 Service Unavailable', duration: '5 minutes', region: 'us-east-1', on_call: '@sarah', ops_email: 'ops@acme.example', ops_phone: '+2348020000016' },
     premium: true,
@@ -4735,7 +4793,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the on-call acknowledged the page. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the page is unacknowledged; resolved = on-call acknowledged and is on it. The message is the WhatsApp nudge to the ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.incident_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.incident_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4767,7 +4826,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4853,7 +4913,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'nightly-backup-confirmation',
     name: 'Nightly backup → confirmation alert',
-    description: 'Backup completion webhook → normalizes the backup input → reads your backup policy and the backup log → checks the storage status page → AI triages the summary by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved summary posts to #it-ops, the IT lead gets a receipt email and the run lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Backup completion webhook → normalizes the backup input → reads your backup policy and the backup log → checks the storage status page → AI triages the summary by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved summary posts to #it-ops, the IT lead gets a receipt email and the run lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Enterprise',
     sampleInput: { backup_type: 'Database + Workflow JSON', status: 'success', size: '2.4 GB', duration: '12 minutes', destination: 's3://backups/2026-11-19/', timestamp: '2026-11-19T02:00:00Z', ops_email: 'it@acme.example', ops_phone: '+234802000016' },
     premium: true,
@@ -4884,7 +4944,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the IT team acknowledged the backup summary or the item was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the summary is still unacknowledged; resolved = the run was confirmed or fixed. The message is the WhatsApp nudge to the IT lead, under 60 words.', userMessage: 'Brief: {{ normalize.backup_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the IT lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the IT lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the IT lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.backup_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4916,7 +4977,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -4926,7 +4988,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'security-anomaly-login-spike-alert',
     name: 'Security anomaly → login spike alert',
-    description: 'Security audit webhook → normalizes the anomaly input → reads your security policy and past incidents → checks the identity provider status → AI triages the response by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved assessment posts to #security, the security lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Security audit webhook → normalizes the anomaly input → reads your security policy and past incidents → checks the identity provider status → AI triages the response by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved assessment posts to #security, the security lead gets a receipt email and the incident lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Enterprise',
     sampleInput: { anomaly_type: 'Failed login spike', count: '145', normal_baseline: '5', time_window: '15 minutes', source_ips: '192.168.1.50, 10.0.0.15, 172.16.0.8', affected_accounts: 'admin@acme.com, dev@acme.com', ops_email: 'security@acme.example', ops_phone: '+234802000017' },
     premium: true,
@@ -4957,7 +5019,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the security lead acknowledged the response or the incident was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the incident is still open; resolved = it was contained or closed. The message is the WhatsApp nudge to the security lead, under 60 words.', userMessage: 'Brief: {{ normalize.security_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the security lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the security lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the security lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.security_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -4989,7 +5052,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5001,7 +5065,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'daily-pipeline-summary-executive',
     name: 'Daily pipeline → executive email',
-    description: 'Manual run (paste pipeline data) → normalizes the snapshot → reads your reporting rules and past summaries → checks the reporting window → AI triages the pipeline by executive attention (high/medium/low urgency) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved summary is emailed to the executives, sales ops gets a receipt and the summary lands in your log → a follow-up AI checks whether an executive replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual run (paste pipeline data) → normalizes the snapshot → reads your reporting rules and past summaries → checks the reporting window → AI triages the pipeline by executive attention (high/medium/low urgency) → the router sends each tier down its own lane: high gets a risk-review pass before approval, medium and low go straight to approval → the approved summary is emailed to the executives, sales ops gets a receipt and the summary lands in your log → a follow-up AI checks whether an executive replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { pipeline_data: '10 deals in progress, 3 new, 2 closed-won, 1 lost. Total value: $45,000. At risk: Acme Corp (stalled 14 days), Beta Inc (no response 7 days).', exec_email: 'cfo@acme.com', sales_ops_email: 'salesops@acme.example', sales_ops_phone: '+2348010100000' },
     premium: true,
@@ -5032,7 +5096,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether an executive replied to the summary within the day. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no reply from any executive; resolved = an executive replied. The message is the WhatsApp nudge to the sales ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.pipeline_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the sales ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ start.trigger.sales_ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ start.trigger.sales_ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.pipeline_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -5064,7 +5129,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5074,7 +5140,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'back-in-stock-whatsapp-blast',
     name: 'Back-in-stock → WhatsApp blast',
-    description: 'Back-in-stock webhook → normalizes the restock → reads your blast rules and past back-in-stock log → checks the storefront stock status → AI triages the blast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp blast goes to the waitlist, the store ops team gets a receipt email and the blast lands in your log → a follow-up AI checks whether the waitlist was notified or the stock sold out and, if not, a WhatsApp nudge goes out after approval → a failed blast alerts your ops channel.',
+    description: 'Back-in-stock webhook → normalizes the restock → reads your blast rules and past back-in-stock log → checks the storefront stock status → AI triages the blast by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp blast goes to the waitlist, the store ops team gets a receipt email and the blast lands in your log → a follow-up AI checks whether the waitlist was notified or the stock sold out and, if not, a WhatsApp nudge goes out after approval → a failed blast alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'E-commerce',
     sampleInput: { product_name: 'Blue Hoodie', sku: 'BH-001', stock_count: '50', restock_date: '2026-11-19', ops_email: 'store@acme.example', ops_phone: '+234802000051' },
     premium: true,
@@ -5105,7 +5171,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the waitlist was notified or the stock already sold out again. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the blast is unacknowledged or buyers are still waiting; resolved = sold out or confirmed. The message is the WhatsApp nudge to the store ops team, under 60 words.', userMessage: 'Brief: {{ normalize.restock_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the store ops team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the store ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the store ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.restock_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5138,7 +5205,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5148,7 +5216,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'birthday-anniversary-voucher',
     name: 'Birthday/anniversary → voucher email',
-    description: 'Birthday webhook → normalizes the occasion → reads your voucher rules and past vouchers → checks the voucher endpoint → AI triages the customer by voucher priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved voucher email goes to the customer, the store ops lead gets a receipt email and the voucher lands in your log → a follow-up AI checks whether the voucher was redeemed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Birthday webhook → normalizes the occasion → reads your voucher rules and past vouchers → checks the voucher endpoint → AI triages the customer by voucher priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved voucher email goes to the customer, the store ops lead gets a receipt email and the voucher lands in your log → a follow-up AI checks whether the voucher was redeemed and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'E-commerce',
     sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', occasion: 'Birthday', discount_code: 'BDAY20', discount_value: '20% off', years_as_customer: '3', ops_email: 'store-ops@acme.example', ops_phone: '+2348020000004' },
     premium: true,
@@ -5179,7 +5247,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the customer used the voucher within the validity window. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the voucher is unused so far; resolved = the customer redeemed the voucher. The message is the WhatsApp nudge to the store ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.occasion_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the store ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the store ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the store ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.occasion_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5211,7 +5280,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5373,7 +5443,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'cancellation-survey-winback',
     name: 'Cancellation → survey + win-back',
-    description: 'Cancellation webhook → normalizes the cancellation → reads your win-back rules and past cancellations → checks the survey endpoint → AI triages the churn by win-back priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved win-back email with the survey goes to the customer, the CS ops lead gets a receipt email and the cancellation lands in your log → a follow-up AI checks whether the customer engaged with the offer and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Cancellation webhook → normalizes the cancellation → reads your win-back rules and past cancellations → checks the survey endpoint → AI triages the churn by win-back priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved win-back email with the survey goes to the customer, the CS ops lead gets a receipt email and the cancellation lands in your log → a follow-up AI checks whether the customer engaged with the offer and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Success',
     sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', plan: 'Pro Monthly', cancel_date: '2026-11-19', winback_offer: '50% off next 3 months', usage_last_30_days: '2 logins', ops_email: 'cs-ops@acme.example', ops_phone: '+2348020000007' },
     premium: true,
@@ -5404,7 +5474,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the customer answered the survey or accepted the win-back offer. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no survey answer or offer acceptance yet; resolved = the customer engaged with the offer. The message is the WhatsApp nudge to the CS ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.cancel_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the CS ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the CS ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the CS ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.cancel_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5436,7 +5507,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5446,7 +5518,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'new-employee-30-60-90-checkin',
     name: 'New hire → 30-60-90 day check-in',
-    description: 'New hire milestone webhook → normalizes the check-in → reads your onboarding rules and past check-ins → checks the HR system status → AI triages the check-in by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the new hire, the manager gets a copy email and the check-in lands in your log → a follow-up AI checks whether the employee replied and, if not, a WhatsApp nudge goes out after approval → a failed check-in email alerts your people channel.',
+    description: 'New hire milestone webhook → normalizes the check-in → reads your onboarding rules and past check-ins → checks the HR system status → AI triages the check-in by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved check-in email goes to the new hire, the manager gets a copy email and the check-in lands in your log → a follow-up AI checks whether the employee replied and, if not, a WhatsApp nudge goes out after approval → a failed check-in email alerts your people channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR & Recruiting',
     sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', manager_email: 'sarah@x.com', role: 'Backend Engineer', milestone: '30', start_date: '2026-11-01', ops_email: 'people@acme.example', ops_phone: '+234802000055' },
     premium: true,
@@ -5477,7 +5549,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the new hire replied to the check-in email. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no reply yet; resolved = the employee replied or their concerns are being handled. The message is the WhatsApp nudge to the people ops team, under 60 words.', userMessage: 'Brief: {{ normalize.checkin_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the people ops team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the people ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the people ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.checkin_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5510,7 +5583,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5520,7 +5594,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'leave-pto-approval-calendar',
     name: 'Leave/PTO → approval + calendar',
-    description: 'Leave request webhook → normalizes the request → reads your leave policy and past leave log → checks the calendar service status → AI triages the request by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved OOO calendar event is created, the people ops team gets a receipt email and the leave lands in your log → a follow-up AI checks whether coverage was arranged and, if not, a WhatsApp nudge goes out after approval → a failed calendar event alerts your people channel.',
+    description: 'Leave request webhook → normalizes the request → reads your leave policy and past leave log → checks the calendar service status → AI triages the request by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved OOO calendar event is created, the people ops team gets a receipt email and the leave lands in your log → a follow-up AI checks whether coverage was arranged and, if not, a WhatsApp nudge goes out after approval → a failed calendar event alerts your people channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR & Recruiting',
     sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', start_date: '2026-12-15', end_date: '2026-12-22', reason: 'Family vacation', coverage: 'Ben will cover urgent issues', manager_channel: '#engineering', ops_email: 'people@acme.example', ops_phone: '+234802000056' },
     premium: true,
@@ -5551,7 +5625,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether coverage was arranged for the leave. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = coverage is not confirmed; resolved = the manager confirmed coverage. The message is the WhatsApp nudge to the people ops team, under 60 words.', userMessage: 'Brief: {{ normalize.leave_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the people ops team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the people ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the people ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.leave_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5584,7 +5659,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5594,7 +5670,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'employee-anniversary-birthday-shoutout',
     name: 'Anniversary/birthday → Slack shoutout',
-    description: 'Anniversary webhook → normalizes the occasion → reads your people comms rules and past shoutouts → checks the HR reference → AI triages the moment by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved shoutout posts to the team channel, the people lead gets a receipt email and the moment lands in your log → a follow-up AI checks whether the team celebrated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Anniversary webhook → normalizes the occasion → reads your people comms rules and past shoutouts → checks the HR reference → AI triages the moment by celebration priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved shoutout posts to the team channel, the people lead gets a receipt email and the moment lands in your log → a follow-up AI checks whether the team celebrated and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR & Recruiting',
     sampleInput: { employee_name: 'Ana', occasion: 'Work Anniversary', years: '3', team_channel: '#general', fun_fact: 'Ana loves hiking and has climbed 5 mountains this year', ops_email: 'people@acme.example', ops_phone: '+2348020000017' },
     premium: true,
@@ -5625,7 +5701,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the team reacted to the shoutout (replies or reactions). Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no reactions yet; resolved = the team celebrated. The message is the WhatsApp nudge to the people lead, under 60 words.', userMessage: 'Brief: {{ normalize.shoutout_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the people lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the people lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the people lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.shoutout_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5657,7 +5734,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5745,7 +5823,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'failed-payment-recovery-flow',
     name: 'Failed payment → recovery flow',
-    description: 'Failed payment webhook → normalizes the failed payment → reads your recovery rules and past recovery attempts → checks the payment provider status → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp recovery message with the fresh payment link goes to the customer, the finance team gets a receipt email and the attempt lands in your log → a follow-up AI checks whether the customer completed the retry payment and, if not, a WhatsApp nudge goes out after approval → a failed recovery message alerts your finance channel.',
+    description: 'Failed payment webhook → normalizes the failed payment → reads your recovery rules and past recovery attempts → checks the payment provider status → AI triages the recovery by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp recovery message with the fresh payment link goes to the customer, the finance team gets a receipt email and the attempt lands in your log → a follow-up AI checks whether the customer completed the retry payment and, if not, a WhatsApp nudge goes out after approval → a failed recovery message alerts your finance channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Finance',
     sampleInput: { customer_name: 'Ana', customer_email: 'ana@x.com', customer_phone: '+15551234567', amount: '49', currency: 'USD', failure_reason: 'Insufficient funds', subscription: 'Pro Monthly', new_payment_link: 'https://pay.yoursite.com/retry/abc123', ops_email: 'finance@acme.example', ops_phone: '+234802000052' },
     premium: true,
@@ -5776,7 +5854,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the customer completed the retry payment or it is still open. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the payment is still unpaid; resolved = the retry payment went through. The message is the WhatsApp nudge to the finance team, under 60 words.', userMessage: 'Brief: {{ normalize.recovery_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the finance team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the finance team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.recovery_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5809,7 +5888,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5819,7 +5899,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'expense-claim-manager-approval',
     name: 'Expense claim → manager approval',
-    description: 'Expense claim webhook → normalizes the claim → reads your expense policy and past expense audits → checks the receipt store → AI extracts the details and triages the claim by review priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved claim lands in your Expense claims sheet, the finance lead gets a receipt email and the audit row is logged → a follow-up AI checks whether the reimbursement run included the claim and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Expense claim webhook → normalizes the claim → reads your expense policy and past expense audits → checks the receipt store → AI extracts the details and triages the claim by review priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved claim lands in your Expense claims sheet, the finance lead gets a receipt email and the audit row is logged → a follow-up AI checks whether the reimbursement run included the claim and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Finance',
     sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', receipt_url: 'https://example.com/receipt.jpg', expense_type: 'Travel', amount: '350', currency: 'USD', description: 'Flight to London for client meeting', ops_email: 'finance@acme.example', ops_phone: '+2348020000019' },
     premium: true,
@@ -5850,7 +5930,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether finance confirmed the reimbursement run includes the claim. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = not in a reimbursement run yet; resolved = finance confirmed the run. The message is the WhatsApp nudge to the finance lead, under 60 words.', userMessage: 'Brief: {{ normalize.expense_brief }}\nOutcome: {{ sheet-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.expense_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -5882,7 +5963,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5892,7 +5974,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'monthly-pnl-summary-founders',
     name: 'Monthly P&L → founders email',
-    description: 'Manual run (paste the month numbers) → normalizes the P&L → reads your finance reporting rules and past summaries → checks FX reference rates → AI triages the month by review depth (high/medium/low risk) → the router sends each tier down its own lane: high gets an anomaly pass before approval, medium and low go straight to approval → the approved summary is emailed to the founders, finance gets a receipt and the summary lands in your log → a follow-up AI checks whether a founder replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual run (paste the month numbers) → normalizes the P&L → reads your finance reporting rules and past summaries → checks FX reference rates → AI triages the month by review depth (high/medium/low risk) → the router sends each tier down its own lane: high gets an anomaly pass before approval, medium and low go straight to approval → the approved summary is emailed to the founders, finance gets a receipt and the summary lands in your log → a follow-up AI checks whether a founder replied and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Finance',
     sampleInput: { month: 'November 2026', revenue: '45,000', expenses: '32,000', top_expenses: 'Salaries $20,000, Cloud $5,000, Marketing $4,000, Office $3,000', top_revenue_sources: 'Subscriptions $30,000, Services $15,000', founders_email: 'founders@acme.com', finance_email: 'finance@acme.example', finance_phone: '+2348019202122' },
     premium: true,
@@ -5923,7 +6005,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether a founder replied to the monthly summary. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no founder reply within two days; resolved = a founder replied. The message is the WhatsApp nudge to the finance lead, under 60 words.', userMessage: 'Brief: {{ normalize.pl_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ start.trigger.finance_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ start.trigger.finance_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.pl_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -5955,7 +6038,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -5965,7 +6049,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'vendor-bank-detail-verification',
     name: 'Vendor bank detail change → security verify',
-    description: 'Vendor bank detail change webhook → normalizes the change → reads your vendor verification rules and past bank changes → checks the bank-verification service → AI triages the change by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved confirmation email goes to the vendor, finance gets a receipt email and the change lands in your log → a follow-up AI checks whether the vendor confirmed the change and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel.',
+    description: 'Vendor bank detail change webhook → normalizes the change → reads your vendor verification rules and past bank changes → checks the bank-verification service → AI triages the change by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved confirmation email goes to the vendor, finance gets a receipt email and the change lands in your log → a follow-up AI checks whether the vendor confirmed the change and, if not, a WhatsApp nudge goes out after approval → a failed confirmation email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Enterprise',
     premium: true,
     sampleInput: { vendor_name: 'Acme Supplier', vendor_email: 'billing@acme-supplier.com', old_account: '1234567890', new_account: '9876543210', old_bank: 'GTBank', new_bank: 'Unknown Bank Ltd', changed_by: 'vendor_portal', amount_at_risk: '15,000', currency: 'USD', ops_email: 'finance@acme.example', ops_phone: '+234802000058' },
@@ -5996,7 +6080,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the vendor confirmed the bank detail change or finance resolved the case. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the vendor has not confirmed yet; resolved = the vendor confirmed or finance closed the case. The message is the WhatsApp nudge to the finance team, under 60 words.', userMessage: 'Brief: {{ normalize.bank_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the finance team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the finance team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.bank_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -6029,7 +6114,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6039,7 +6125,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'weekly-support-report',
     name: 'Weekly support → volume + top issues report',
-    description: 'Manual trigger with the weekly ticket data → normalizes the support input → reads your reporting rules and past weekly reports → checks the status page → AI triages the report by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report posts to #support-managers, the support manager gets a receipt email and the report lands in your log → a follow-up AI checks whether the managers acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual trigger with the weekly ticket data → normalizes the support input → reads your reporting rules and past weekly reports → checks the status page → AI triages the report by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report posts to #support-managers, the support manager gets a receipt email and the report lands in your log → a follow-up AI checks whether the managers acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Support',
     sampleInput: { week: 'Nov 13-19', total_tickets: '145', resolved: '120', open: '25', top_issues: '1. Login issues (35 tickets) 2. Payment errors (28) 3. Feature requests (22) 4. Bug reports (18)', avg_resolution: '4.5 hours', manager_email: 'support-managers@acme.com', ops_email: 'support-managers@acme.com', ops_phone: '+234802000013' },
     premium: true,
@@ -6070,7 +6156,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the support managers acknowledged the report or the item was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the report is still unacknowledged; resolved = the managers confirmed it. The message is the WhatsApp nudge to the support manager, under 60 words.', userMessage: 'Brief: {{ normalize.support_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the support manager?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the support manager', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the support manager', to: '{{ manual.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.support_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'manual', 'normalize'),
@@ -6102,7 +6189,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6112,7 +6200,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'daily-remote-standup-digest',
     name: 'Daily standup → Slack digest',
-    description: 'Manual run (paste standup notes) → normalizes the notes → reads your standup rules and past digests → checks the reference page → AI triages the day by blocker risk (high/medium/low priority) → the router sends each tier down its own lane: high gets an unblock pass before approval, medium and low go straight to approval → the approved digest posts to the team Slack channel, the team lead gets an email and the digest lands in your log → a follow-up AI checks whether blockers were cleared and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual run (paste standup notes) → normalizes the notes → reads your standup rules and past digests → checks the reference page → AI triages the day by blocker risk (high/medium/low priority) → the router sends each tier down its own lane: high gets an unblock pass before approval, medium and low go straight to approval → the approved digest posts to the team Slack channel, the team lead gets an email and the digest lands in your log → a follow-up AI checks whether blockers were cleared and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR & Recruiting',
     sampleInput: { standup_data: 'Ana: Yesterday finished the API refactor. Today: working on tests. Blockers: none. Ben: Yesterday deployed the dashboard. Today: fixing CSS bugs. Blockers: waiting on design review.', team_channel: '#engineering', lead_email: 'lead@acme.example', lead_phone: '+2348011111111' },
     premium: true,
@@ -6143,7 +6231,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the flagged blockers were cleared by the next standup. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = a blocker is still open; resolved = blockers cleared. The message is the WhatsApp nudge to the team lead, under 60 words.', userMessage: 'Brief: {{ normalize.standup_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the team lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the team lead', to: '{{ start.trigger.lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the team lead', to: '{{ start.trigger.lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.standup_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -6175,7 +6264,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6185,7 +6275,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'contract-probation-expiry-reminder',
     name: 'Contract/probation → expiry reminder',
-    description: 'Contract expiry webhook → normalizes the expiry → reads your HR contract rules and past expiry reminders → checks the HRIS reference → AI triages the case by decision priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the manager, the HR lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the decision got recorded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Contract expiry webhook → normalizes the expiry → reads your HR contract rules and past expiry reminders → checks the HRIS reference → AI triages the case by decision priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved reminder email goes to the manager, the HR lead gets a receipt email and the reminder lands in your log → a follow-up AI checks whether the decision got recorded and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR & Recruiting',
     sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', manager_email: 'sarah@x.com', contract_type: 'Probation', expiry_date: '2026-12-01', days_remaining: '12', action_needed: 'Confirm permanent hire or extend probation', ops_email: 'hr@acme.example', ops_phone: '+2348020000010' },
     premium: true,
@@ -6216,7 +6306,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether HR recorded the decision (confirm, extend or review) before the window closes. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no decision recorded yet; resolved = the decision is recorded. The message is the WhatsApp nudge to the HR lead, under 60 words.', userMessage: 'Brief: {{ normalize.expiry_brief }}\nOutcome: {{ draft-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the HR lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the HR lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the HR lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.expiry_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -6248,7 +6339,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6258,7 +6350,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'exit-interview-access-revocation',
     name: 'Exit interview → IT access revocation',
-    description: 'Exit interview webhook → normalizes the exit → reads your offboarding rules and past access revocations → checks the identity provider status → AI triages the exit by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved revocation checklist goes to IT, the manager gets a copy email and the exit lands in your log → a follow-up AI checks whether IT confirmed the revocation and, if not, a WhatsApp nudge goes out after approval → a failed checklist email alerts your ops channel.',
+    description: 'Exit interview webhook → normalizes the exit → reads your offboarding rules and past access revocations → checks the identity provider status → AI triages the exit by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved revocation checklist goes to IT, the manager gets a copy email and the exit lands in your log → a follow-up AI checks whether IT confirmed the revocation and, if not, a WhatsApp nudge goes out after approval → a failed checklist email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Enterprise',
     premium: true,
     sampleInput: { employee_name: 'Ana', employee_email: 'ana@x.com', role: 'Backend Engineer', last_day: '2026-12-15', department: 'Engineering', systems_used: 'GitHub, AWS, Slack, Gmail, VPN, Postgres', manager_email: 'manager@acme.example', ops_email: 'it@acme.example', ops_phone: '+234802000059' },
@@ -6289,7 +6381,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether IT confirmed the access revocation or the exit was completed. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = IT has not confirmed the revocations yet; resolved = the access was revoked or the exit completed. The message is the WhatsApp nudge to the IT team, under 60 words.', userMessage: 'Brief: {{ normalize.exit_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the IT team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the IT team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the IT team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.exit_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -6322,7 +6415,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6332,7 +6426,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'lab-result-patient-notification',
     name: 'Lab result → patient notification',
-    description: 'Lab result webhook → normalizes the result notification → reads your patient comms rules and past notifications → checks the patient portal status → AI triages the notification by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp notification carries no medical details, only the portal link, the clinic team gets an internal receipt email and the notification lands in your log → a follow-up AI checks whether the patient viewed the result and, if not, a WhatsApp nudge goes out after approval → a failed notification alerts your clinic channel.',
+    description: 'Lab result webhook → normalizes the result notification → reads your patient comms rules and past notifications → checks the patient portal status → AI triages the notification by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp notification carries no medical details, only the portal link, the clinic team gets an internal receipt email and the notification lands in your log → a follow-up AI checks whether the patient viewed the result and, if not, a WhatsApp nudge goes out after approval → a failed notification alerts your clinic channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Healthcare',
     sampleInput: { patient_name: 'Ana', patient_email: 'ana@x.com', patient_phone: '+15551234567', test_name: 'Complete Blood Count', result_url: 'https://portal.clinic.com/results/abc123', doctor: 'Dr. Sam', ops_email: 'clinic@acme.example', ops_phone: '+234802000054' },
     premium: true,
@@ -6363,7 +6457,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the patient viewed the result in the portal. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the result is still unviewed; resolved = viewed or the patient confirmed. Never include medical details. The message is the WhatsApp nudge to the clinic team, under 60 words.', userMessage: 'Brief: {{ normalize.result_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the clinic team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the clinic team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the clinic team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.result_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -6396,7 +6491,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6406,7 +6502,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'restaurant-reservation-preorder',
     name: 'Reservation → pre-order menu link',
-    description: 'Reservation webhook → normalizes the booking → reads your reservation rules and past reservations → checks the booking service status → AI triages the confirmation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp confirmation with the pre-order menu link goes to the diner, the reservations team gets a receipt email and the booking lands in your log → a follow-up AI checks whether the diner confirmed or pre-ordered and, if not, a WhatsApp nudge goes out after approval → a failed confirmation alerts your ops channel.',
+    description: 'Reservation webhook → normalizes the booking → reads your reservation rules and past reservations → checks the booking service status → AI triages the confirmation by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved WhatsApp confirmation with the pre-order menu link goes to the diner, the reservations team gets a receipt email and the booking lands in your log → a follow-up AI checks whether the diner confirmed or pre-ordered and, if not, a WhatsApp nudge goes out after approval → a failed confirmation alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Hospitality',
     sampleInput: { diner_name: 'John', diner_email: 'john@x.com', diner_phone: '+15551234567', party_size: '4', reservation_time: '2026-11-20T19:00:00Z', table: 'T12', menu_link: 'https://menu.yoursite.com/preorder', ops_email: 'reservations@acme.example', ops_phone: '+234802000053' },
     premium: true,
@@ -6437,7 +6533,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the diner confirmed the reservation or pre-ordered. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the diner has not confirmed; resolved = confirmed or pre-ordered. The message is the WhatsApp nudge to the reservations team, under 60 words.', userMessage: 'Brief: {{ normalize.reservation_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the reservations team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the reservations team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the reservations team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.reservation_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -6470,7 +6567,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6478,7 +6576,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'construction-daily-progress-report',
     name: 'Construction site → daily progress report',
-    description: 'Site progress webhook → normalizes the day report → reads your reporting rules and past site progress → checks the weather service → AI triages the day by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved daily update WhatsApps the project owner, stakeholders get the report email and the day lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed WhatsApp update alerts your ops channel.',
+    description: 'Site progress webhook → normalizes the day report → reads your reporting rules and past site progress → checks the weather service → AI triages the day by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved daily update WhatsApps the project owner, stakeholders get the report email and the day lands in your log → a follow-up AI checks whether the owner acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed WhatsApp update alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Construction',
     premium: true,
     sampleInput: { site_name: 'Lekki Towers Block B', engineer: 'Tunde', notes: 'Second floor slab poured and curing. Two cement pallets left. Waiting on the crane spare part.', photos: 'https://photos.example.com/lekki/day41-1.jpg, https://photos.example.com/lekki/day41-2.jpg', weather: 'Light rain in the afternoon', owner_phone: '+2348011112222', stakeholders_email: 'stakeholders@acme.example', ops_email: 'site-ops@acme.example', ops_phone: '+234802000062' },
@@ -6509,7 +6607,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the project owner acknowledged the daily report or the day was signed off. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the owner has not acknowledged yet; resolved = the owner confirmed or the day was signed off. The message is the WhatsApp nudge to the site ops team, under 60 words.', userMessage: 'Brief: {{ normalize.site_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the site ops team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the site ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the site ops team', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.site_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -6542,7 +6641,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6550,7 +6650,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'weekly-client-ads-kpi-report',
     name: 'Weekly client → ads KPI report',
-    description: 'Friday manual run (schedule the workflow for 4 PM) → normalizes the report run → reads this and last week\'s ads metrics and past client reports → checks the ads platform status → AI triages the week by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report is emailed to the client, the agency team gets a receipt email and the send lands in your log → a follow-up AI checks whether the client acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed report email alerts your ops channel.',
+    description: 'Friday manual run (schedule the workflow for 4 PM) → normalizes the report run → reads this and last week\'s ads metrics and past client reports → checks the ads platform status → AI triages the week by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved report is emailed to the client, the agency team gets a receipt email and the send lands in your log → a follow-up AI checks whether the client acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed report email alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     premium: true,
     sampleInput: { client_name: 'Acme Retail', client_email: 'marketing@acme.com', slack_channel: '#acme-updates', week_label: 'Week 47', ops_email: 'agency@acme.example', ops_phone: '+234802000063' },
@@ -6581,7 +6681,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the client acknowledged the report or the week was closed out. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the client has not acknowledged the report yet; resolved = the client confirmed or the report was discussed. The message is the WhatsApp nudge to the agency team, under 60 words.', userMessage: 'Brief: {{ normalize.ads_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the agency team?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the agency team', to: '{{ start.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the agency team', to: '{{ start.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.ads_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -6614,7 +6715,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -6978,7 +7080,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'property-availability-router',
     name: 'Property inquiry → availability router (brochure or similar)',
-    description: 'Property inquiry webhook → normalizes the inquiry → reads your Listings sheet and past inquiries → checks the listings site status → AI checks availability and triages (high = the property is sold/rented and the buyer needs alternatives, medium = available but above the stated budget, low = available with brochure and inspection slots) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved alternatives go to the buyer on WhatsApp with a receipt email and a log row; medium gets the honest above-budget WhatsApp; low gets the brochure and inspection slots on WhatsApp plus an approved email with the brochure link → a follow-up AI checks whether a viewing was booked and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel.',
+    description: 'Property inquiry webhook → normalizes the inquiry → reads your Listings sheet and past inquiries → checks the listings site status → AI checks availability and triages (high = the property is sold/rented and the buyer needs alternatives, medium = available but above the stated budget, low = available with brochure and inspection slots) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved alternatives go to the buyer on WhatsApp with a receipt email and a log row; medium gets the honest above-budget WhatsApp; low gets the brochure and inspection slots on WhatsApp plus an approved email with the brochure link → a follow-up AI checks whether a viewing was booked and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Real Estate',
     premium: true,
     sampleInput: { inquirer_name: 'John', inquirer_email: 'john@x.com', inquirer_phone: '+2348012345678', property_ref: 'LKK-102', budget: '2,500,000 NGN / year', brochure_url: 'https://cdn.example.com/brochures/LKK-102.pdf', slots: 'Tue 10am, Wed 2pm, Sat 11am', ops_email: 'agents@acme.example', ops_phone: '+234802000067' },
@@ -7009,7 +7111,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check the booking and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the inquirer actually booked a viewing. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no viewing was booked from the brochure send; resolved = a viewing was booked. The message is the WhatsApp nudge to the agent, under 60 words.', userMessage: 'Brief: {{ normalize.availability_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'No viewing booked?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the agent?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the agent', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to the agent', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.availability_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -7042,7 +7145,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'triage', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -7143,7 +7247,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'trial-activation-router',
     name: 'Trial 24h check → pro tips or founder email',
-    description: '24-hour activation check webhook (schedule it daily, or fire it per user from your app) → normalizes the trial → reads your activation playbook and the trials log → checks the app status → AI triages the trial (high = a paid plan still dark 24h after signup, medium = a free signup that has not activated, low = activated and ready for pro tips) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved founder email goes to the user, the founder pings the user on WhatsApp and the outreach lands in your log; medium gets a lighter founder email with a receipt; low gets the pro-tip email → a follow-up AI checks whether the user activated after the pro tips and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel.',
+    description: '24-hour activation check webhook (schedule it daily, or fire it per user from your app) → normalizes the trial → reads your activation playbook and the trials log → checks the app status → AI triages the trial (high = a paid plan still dark 24h after signup, medium = a free signup that has not activated, low = activated and ready for pro tips) → the router sends each tier down its own lane: high gets a verification pass before approval → the approved founder email goes to the user, the founder pings the user on WhatsApp and the outreach lands in your log; medium gets a lighter founder email with a receipt; low gets the pro-tip email → a follow-up AI checks whether the user activated after the pro tips and, if not, a WhatsApp nudge goes out after approval → a failed send alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'SaaS',
     premium: true,
     sampleInput: { user_name: 'Ana', user_email: 'ana@x.com', user_phone: '+234802000069', company: 'Acme Corp', activated: 'true', activation_event: 'created_first_workflow', tip: 'Connect Slack, then run the AI support triage starter — it drafts replies from your knowledge base', starter_link: 'https://app.example.com/templates', booking_link: 'https://cal.com/founder/10min', ops_email: 'growth@acme.example', ops_phone: '+234802000069' },
@@ -7174,7 +7278,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2750, 320, { label: 'Check activation and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the trial user activated after the pro-tip email. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the pro-tip email got no click-through or second workflow; resolved = the user shipped another workflow. The message is the WhatsApp nudge to growth ops, under 60 words.', userMessage: 'Brief: {{ normalize.trial_brief }}\nOutcome: {{ action-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 3000, 320, { label: 'Still inactive?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 3250, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to growth ops?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to growth ops', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3500, 320, { label: 'WhatsApp nudge to growth ops', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 500, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.trial_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -7207,7 +7312,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'triage', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
-        e('loop-f', 'approve-f', 'followup-ai', 'rejected')
+        e('loop-f', 'approve-f', 'followup-ai', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -7306,7 +7412,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'odometer-maintenance-alert',
     name: 'Odometer log → service due alert',
-    description: 'Driver end-of-shift odometer webhook → normalizes the reading → reads your maintenance policy and past service log → checks the reference data → AI triages the vehicle by service risk (high/medium/low urgency) → the router sends each tier down its own lane: high gets a wear-check pass before approval, medium and low go straight to approval → the approved WhatsApp goes to the fleet manager with the plate, readings and workshop booking link, the fleet coordinator gets an email and the vehicle lands in your log → a follow-up AI checks whether the slot was booked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Driver end-of-shift odometer webhook → normalizes the reading → reads your maintenance policy and past service log → checks the reference data → AI triages the vehicle by service risk (high/medium/low urgency) → the router sends each tier down its own lane: high gets a wear-check pass before approval, medium and low go straight to approval → the approved WhatsApp goes to the fleet manager with the plate, readings and workshop booking link, the fleet coordinator gets an email and the vehicle lands in your log → a follow-up AI checks whether the slot was booked and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Logistics',
     sampleInput: { plate: 'LAG-472-KJA', driver_name: 'Ben', odometer_km: '45200', last_service_km: '40000', service_interval_km: '5000', fleet_phone: '+2348030001111', fleet_email: 'fleet@acme.example', workshop_link: 'https://garage.example.com/book' },
     premium: true,
@@ -7337,7 +7443,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the fleet manager booked a service slot for the vehicle. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no booking confirmed; resolved = a slot is booked. The message is the WhatsApp nudge to the fleet coordinator, under 60 words.', userMessage: 'Brief: {{ normalize.reading_brief }}\nOutcome: {{ wa-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the fleet coordinator?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the fleet coordinator', to: '{{ webhook.trigger.fleet_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the fleet coordinator', to: '{{ webhook.trigger.fleet_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.reading_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -7369,7 +7476,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -8394,7 +8502,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'patient-intake-ehr-sync',
     name: 'Patient intake → SOAP summary → EHR row',
-    description: 'Intake webhook → normalizes the submission → reads your clinic protocol and past intakes → checks the reference data → AI triages the patient by review priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a safety-check pass before approval, medium and low go straight to approval → the approved row is written to the EHR intake sheet, the clinic gets a receipt email and the intake lands in your audit log → a follow-up AI checks whether records confirmed the sync and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Intake webhook → normalizes the submission → reads your clinic protocol and past intakes → checks the reference data → AI triages the patient by review priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a safety-check pass before approval, medium and low go straight to approval → the approved row is written to the EHR intake sheet, the clinic gets a receipt email and the intake lands in your audit log → a follow-up AI checks whether records confirmed the sync and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Healthcare',
     sampleInput: { patient_name: 'Ana Lopez', appointment_id: 'APT-2026-0142', allergies: 'Penicillin', symptoms: 'Persistent dry cough for 10 days, mild fever at night', history: 'Asthma since childhood; uses an inhaler occasionally', insurance_card_url: 'https://intake.example.com/cards/APT-2026-0142.jpg', clinic_email: 'records@clinic.ng', nurse_phone: '+2348020212223' },
     premium: true,
@@ -8425,7 +8533,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether records confirmed the EHR row synced before the appointment. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no confirmation from records; resolved = records confirmed the sync. The message is the WhatsApp nudge to the clinic, under 60 words.', userMessage: 'Brief: {{ normalize.intake_brief }}\nOutcome: {{ ehr-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the clinic?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the clinic', to: '{{ webhook.trigger.nurse_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the clinic', to: '{{ webhook.trigger.nurse_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.intake_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -8457,7 +8566,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -8882,7 +8992,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'meeting-notes-action-items',
     name: 'Meeting notes → decisions + action items digest',
-    description: 'Meeting-notes webhook → normalizes the notes → reads your meeting minute rules and past meeting decisions → checks the docs reference → AI extracts the decisions and action items and triages the meeting by impact priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved digest posts to the team channel, the chief of staff gets a receipt email and the decisions land in your log → a follow-up AI checks whether the owners acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Meeting-notes webhook → normalizes the notes → reads your meeting minute rules and past meeting decisions → checks the docs reference → AI extracts the decisions and action items and triages the meeting by impact priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved digest posts to the team channel, the chief of staff gets a receipt email and the decisions land in your log → a follow-up AI checks whether the owners acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Productivity',
     sampleInput: { meeting_title: 'Weekly growth review', team: '#growth', meeting_date: '2026-11-19', lead_name: 'Sarah', notes: 'Discussed the Q4 pipeline. Decision: shift 10% of ad budget to search. Ana to draft the new ad set by Friday. Ben to fix the checkout timeout before Monday. Next review Monday.', ops_email: 'chiefofstaff@acme.example', ops_phone: '+2348020000025' },
     premium: true,
@@ -8913,7 +9023,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the action-item owners acknowledged their items. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = owners have not acknowledged yet; resolved = the owners acknowledged their items. The message is the WhatsApp nudge to the chief of staff, under 60 words.', userMessage: 'Brief: {{ normalize.meeting_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the chief of staff?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the chief of staff', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the chief of staff', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.meeting_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -8945,7 +9056,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -10644,7 +10756,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'teams-incident-broadcast',
     name: 'Teams incident broadcast',
-    description: 'Incident webhook → normalizes the event → reads your escalation policy and incident history → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved broadcast posts to Microsoft Teams, the on-call engineer gets an email, and the incident lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed Teams call alerts your ops channel.',
+    description: 'Incident webhook → normalizes the event → reads your escalation policy and incident history → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved broadcast posts to Microsoft Teams, the on-call engineer gets an email, and the incident lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed Teams call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'DevOps',
     sampleInput: { error: 'DB connection failed', service: 'orders-api', env: 'production', team_id: '02bd9466-aaaa-bbbb-cccc-123456789012', channel_id: '19:abc123@thread.skypev2', oncall_email: 'oncall@acme.example', oncall_phone: '+2348011112222' },
     premium: true,
@@ -10676,6 +10788,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the on-call?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to on-call', to: '{{ webhook.trigger.oncall_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.incident_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -10708,6 +10821,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -10715,7 +10829,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'discord-new-member-welcome',
     name: 'Discord new member welcome',
-    description: 'New member joins → the join event is normalized → reads your welcome rules and welcome history → looks up the member public profile → AI tiers the newcomer (high/medium/low engagement) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved welcome posts to Discord, the community manager gets an email and the welcome lands in your log → a follow-up AI checks whether the member engaged and, if they went silent, a WhatsApp nudge to the manager goes out after approval → a failed Discord call alerts your ops channel.',
+    description: 'New member joins → the join event is normalized → reads your welcome rules and welcome history → looks up the member public profile → AI tiers the newcomer (high/medium/low engagement) → the router sends each tier down its own lane: high gets a personalization pass before approval, medium and low go straight to approval → the approved welcome posts to Discord, the community manager gets an email and the welcome lands in your log → a follow-up AI checks whether the member engaged and, if they went silent, a WhatsApp nudge to the manager goes out after approval → a failed Discord call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Community',
     sampleInput: { user_id: '1234', username: 'newbie', joined_channel_id: '9876', manager_email: 'community@acme.example', manager_phone: '+2348033334444' },
     premium: true,
@@ -10747,6 +10861,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Member went silent?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the manager nudge', message: 'Send the follow-up note to the community manager?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the manager', to: '{{ start.trigger.manager_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.member_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -10779,6 +10894,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -10786,7 +10902,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'telegram-customer-reply',
     name: 'Telegram customer reply assistant',
-    description: 'Telegram webhook → normalizes the conversation → reads your support policy and conversation history → looks up the customer in your CRM → AI triages the message (high/medium/low priority) → the router sends each tier down its own lane: high gets a solution-verification pass before approval, medium and low go straight to approval → the approved reply goes to the same chat, the support lead gets an email transcript and the exchange lands in your log → a follow-up AI checks whether the customer responded and, if they went quiet, a WhatsApp nudge goes out after approval → a failed Telegram call alerts your ops channel.',
+    description: 'Telegram webhook → normalizes the conversation → reads your support policy and conversation history → looks up the customer in your CRM → AI triages the message (high/medium/low priority) → the router sends each tier down its own lane: high gets a solution-verification pass before approval, medium and low go straight to approval → the approved reply goes to the same chat, the support lead gets an email transcript and the exchange lands in your log → a follow-up AI checks whether the customer responded and, if they went quiet, a WhatsApp nudge goes out after approval → a failed Telegram call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Support',
     sampleInput: { chat_id: '987654', from: 'alice', text: 'Where is my order?', customer_email: 'alice@example.com', customer_phone: '+2348055557777', lead_email: 'support@acme.example' },
     premium: true,
@@ -10818,6 +10934,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Customer went quiet?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.from }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the customer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.conversation_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -10850,6 +10967,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -10934,7 +11052,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'paypal-refund-on-approval',
     name: 'PayPal refund on approval',
-    description: 'Refund webhook → normalizes the request → reads your refund policy and refund history → looks up the customer in your CRM → AI triages the refund risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a fraud-verification pass before approval, medium and low go straight to approval → the approved refund is issued through PayPal, the customer gets an email receipt and the refund lands in your log → a follow-up AI checks whether the customer confirmed and, if they did not, a WhatsApp nudge goes out after approval → a failed PayPal call alerts your ops channel.',
+    description: 'Refund webhook → normalizes the request → reads your refund policy and refund history → looks up the customer in your CRM → AI triages the refund risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a fraud-verification pass before approval, medium and low go straight to approval → the approved refund is issued through PayPal, the customer gets an email receipt and the refund lands in your log → a follow-up AI checks whether the customer confirmed and, if they did not, a WhatsApp nudge goes out after approval → a failed PayPal call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Ecommerce',
     sampleInput: { capture_id: 'CAP-123', reason: 'Damaged goods', max_amount: '49.99', customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: '+2348066668888' },
     premium: true,
@@ -10966,6 +11084,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Customer has not confirmed?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.customer_name }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the customer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.refund_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -10998,6 +11117,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11083,7 +11203,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'convertkit-tag-on-purchase',
     name: 'ConvertKit tag on purchase',
-    description: 'Purchase webhook → normalizes the purchase → reads your tagging rules and past purchase tags → checks the catalog source → AI triages the purchase by tagging priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call applies the tag in ConvertKit, the marketing ops lead gets a receipt email and the purchase lands in your log → a follow-up AI checks whether the subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed ConvertKit call alerts your ops channel.',
+    description: 'Purchase webhook → normalizes the purchase → reads your tagging rules and past purchase tags → checks the catalog source → AI triages the purchase by tagging priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call applies the tag in ConvertKit, the marketing ops lead gets a receipt email and the purchase lands in your log → a follow-up AI checks whether the subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed ConvertKit call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { email: 'buyer@example.com', product: 'Course: SEO Foundations', tag_ids: ["12345","67890"], ops_email: 'marketing@acme.example', ops_phone: '+2348020000011' },
     premium: true,
@@ -11114,7 +11234,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the subscriber engaged with the purchase sequence after tagging. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no opens or clicks yet; resolved = the subscriber engaged. The message is the WhatsApp nudge to the marketing ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.purchase_brief }}\nOutcome: {{ tag-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the marketing ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the marketing ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the marketing ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.purchase_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11146,7 +11267,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11154,7 +11276,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'razorpay-capture-on-approval',
     name: 'Razorpay capture on approval',
-    description: 'Razorpay authorization webhook → normalizes the payment → reads your capture policy and capture history → looks up the order in your CRM → AI triages the capture risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved capture is executed in Razorpay, the customer gets an email confirmation and the capture lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed capture call alerts your ops channel.',
+    description: 'Razorpay authorization webhook → normalizes the payment → reads your capture policy and capture history → looks up the order in your CRM → AI triages the capture risk (high/medium/low) → the router sends each risk tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved capture is executed in Razorpay, the customer gets an email confirmation and the capture lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed capture call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Ecommerce',
     sampleInput: { payment_id: 'pay_123', amount: '49900', currency: 'INR', order: 'ORD-100', customer_name: 'Priya', customer_email: 'priya@example.com', customer_phone: '+919812345678' },
     premium: true,
@@ -11186,6 +11308,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Customer has not acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.customer_name }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the customer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.capture_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11218,6 +11341,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11225,7 +11349,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'square-order-on-webhook',
     name: 'Square order on webhook',
-    description: 'Storefront order webhook → normalizes the event → reads your order policy and Square order history → looks up the order context in your CRM → AI triages the create risk (high/medium/low) → the router sends each tier down its own lane: high gets an item-verification pass before approval, medium and low go straight to approval → the approved order is created in Square, the customer gets an email confirmation and the order lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed Square call alerts your ops channel.',
+    description: 'Storefront order webhook → normalizes the event → reads your order policy and Square order history → looks up the order context in your CRM → AI triages the create risk (high/medium/low) → the router sends each tier down its own lane: high gets an item-verification pass before approval, medium and low go straight to approval → the approved order is created in Square, the customer gets an email confirmation and the order lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed Square call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Ecommerce',
     sampleInput: { location_id: 'LBX123', items: [{ name: 'T-Shirt', quantity: '2', base_price_money: { amount: 2000, currency: 'USD' } }], customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: '+2348066668888' },
     premium: true,
@@ -11257,6 +11381,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Customer went quiet?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.customer_name }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the customer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.order_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11289,6 +11414,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11296,7 +11422,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'woocommerce-order-status-update',
     name: 'WooCommerce order status update',
-    description: 'Fulfillment webhook → normalizes the event → reads your fulfillment policy and Woo order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-match verification before approval, medium and low go straight to approval → the approved update lands on the WooCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel.',
+    description: 'Fulfillment webhook → normalizes the event → reads your fulfillment policy and Woo order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-match verification before approval, medium and low go straight to approval → the approved update lands on the WooCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Ecommerce',
     sampleInput: { order_id: '12345', status: 'completed', tracking: 'TRK999', customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: '+2348066668888' },
     premium: true,
@@ -11328,6 +11454,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Customer went quiet?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.customer_name }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the customer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.status_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11360,6 +11487,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11367,7 +11495,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'pipedrive-deal-on-form',
     name: 'Pipedrive deal on form submission',
-    description: 'Lead form webhook → normalizes the lead → reads your qualification rules and past deals → checks FX reference rates → AI triages the lead by deal priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a qualification pass before approval, medium and low go straight to approval → the approved deal is created in Pipedrive, the sales rep gets an email and the deal lands in your log → a follow-up AI checks whether the rep actioned the deal and, if it still sits untouched, a WhatsApp nudge goes out after approval → a failed Pipedrive call alerts your ops channel.',
+    description: 'Lead form webhook → normalizes the lead → reads your qualification rules and past deals → checks FX reference rates → AI triages the lead by deal priority (high/medium/low priority) → the router sends each tier down its own lane: high gets a qualification pass before approval, medium and low go straight to approval → the approved deal is created in Pipedrive, the sales rep gets an email and the deal lands in your log → a follow-up AI checks whether the rep actioned the deal and, if it still sits untouched, a WhatsApp nudge goes out after approval → a failed Pipedrive call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { name: 'Jordan Lee', email: 'jordan@example.com', company: 'Acme', message: 'Looking for 50 licenses', rep_email: 'rep@acme.example', rep_phone: '+2348021222324' },
     premium: true,
@@ -11398,7 +11526,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the rep actioned the new deal (a call logged, an email sent or a stage moved). Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the deal has no activity; resolved = the rep actioned it. The message is the WhatsApp nudge to the sales rep, under 60 words.', userMessage: 'Brief: {{ normalize.lead_brief }}\nOutcome: {{ deal-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the sales rep?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales rep', to: '{{ webhook.trigger.rep_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales rep', to: '{{ webhook.trigger.rep_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.lead_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11430,7 +11559,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11438,7 +11568,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'zoho-lead-on-event',
     name: 'Zoho CRM lead from event webhook',
-    description: 'Event webhook → normalizes the lead → reads your lead routing rules and past Zoho event leads → checks the event page → AI triages the lead by follow-up priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call creates the lead in Zoho CRM, the sales ops lead gets a receipt email and the lead lands in your log → a follow-up AI checks whether the lead replied and, if not, a WhatsApp nudge goes out after approval → a failed Zoho call alerts your ops channel.',
+    description: 'Event webhook → normalizes the lead → reads your lead routing rules and past Zoho event leads → checks the event page → AI triages the lead by follow-up priority (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved call creates the lead in Zoho CRM, the sales ops lead gets a receipt email and the lead lands in your log → a follow-up AI checks whether the lead replied and, if not, a WhatsApp nudge goes out after approval → a failed Zoho call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { last_name: 'Patel', email: 'patel@example.com', company: 'Patel Inc', event: 'AI Summit 2025', ops_email: 'sales-ops@acme.example', ops_phone: '+2348020000001' },
     premium: true,
@@ -11469,7 +11599,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the new event lead replied to the follow-up within a day. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no reply from the lead yet; resolved = the lead replied. The message is the WhatsApp nudge to the sales ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.lead_brief }}\nOutcome: {{ lead-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the sales ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.lead_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11501,7 +11632,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11509,7 +11641,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'intercom-message-on-flag',
     name: 'Intercom message on flagged conversation',
-    description: 'Flagged-conversation webhook → normalizes the flag → reads your support playbook and past replies log → checks the reference doc → AI triages the conversation by reply urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a tone-and-facts pass before approval, medium and low go straight to approval → the approved reply is sent via Intercom, the support lead gets an email and the reply lands in your log → a follow-up AI checks whether the customer responded and, if the thread went quiet, a WhatsApp nudge goes out after approval → a failed Intercom call alerts your ops channel.',
+    description: 'Flagged-conversation webhook → normalizes the flag → reads your support playbook and past replies log → checks the reference doc → AI triages the conversation by reply urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a tone-and-facts pass before approval, medium and low go straight to approval → the approved reply is sent via Intercom, the support lead gets an email and the reply lands in your log → a follow-up AI checks whether the customer responded and, if the thread went quiet, a WhatsApp nudge goes out after approval → a failed Intercom call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Customer Support',
     sampleInput: { contact_id: 'ic_1', admin_id: 'ic_admin_1', conversation_summary: 'Customer wants a refund and is upset', support_lead_email: 'support@acme.example', support_lead_phone: '+2348014151617' },
     premium: true,
@@ -11540,7 +11672,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the customer replied after the outbound message. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the thread is quiet 24 hours after the reply; resolved = the customer replied and the thread is moving. The message is the WhatsApp nudge to the support lead, under 60 words.', userMessage: 'Brief: {{ normalize.flag_brief }}\nOutcome: {{ msg-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the support lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the support lead', to: '{{ webhook.trigger.support_lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the support lead', to: '{{ webhook.trigger.support_lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.flag_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11572,7 +11705,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11580,7 +11714,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'sentry-resolve-on-deploy',
     name: 'Sentry resolve issue on deploy',
-    description: 'Deploy webhook → normalizes the release event → reads your release policy and resolve history → checks the latest release metadata → AI triages the match confidence (high/medium/low) → the router sends each tier down its own lane: high gets a commit-to-issue verification before approval, medium and low go straight to approval → the approved issues are marked resolved in Sentry, the on-call engineer gets an email and the resolution lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed resolve call alerts your ops channel.',
+    description: 'Deploy webhook → normalizes the release event → reads your release policy and resolve history → checks the latest release metadata → AI triages the match confidence (high/medium/low) → the router sends each tier down its own lane: high gets a commit-to-issue verification before approval, medium and low go straight to approval → the approved issues are marked resolved in Sentry, the on-call engineer gets an email and the resolution lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed resolve call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'DevOps',
     sampleInput: { version: 'v1.2.3', organization_slug: 'my-org', matched_issue_ids: ['123', '456'], oncall_email: 'oncall@acme.example', oncall_phone: '+2348011112222' },
     premium: true,
@@ -11612,6 +11746,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the on-call?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to on-call', to: '{{ webhook.trigger.oncall_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.deploy_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11644,6 +11779,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11725,7 +11861,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'basecamp-todo-on-issue',
     name: 'Basecamp to-do on issue',
-    description: 'Bug report webhook → normalizes the issue → reads your triage rules and past to-do log → checks the reference doc → AI triages the report by urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved to-do is created in Basecamp, the project lead gets an email and the to-do lands in your log → a follow-up AI checks whether the to-do was claimed and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed Basecamp call alerts your ops channel.',
+    description: 'Bug report webhook → normalizes the issue → reads your triage rules and past to-do log → checks the reference doc → AI triages the report by urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved to-do is created in Basecamp, the project lead gets an email and the to-do lands in your log → a follow-up AI checks whether the to-do was claimed and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed Basecamp call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Productivity',
     sampleInput: { project_id: '123', todolist_id: '456', issue_title: 'Login button broken on Safari', body: 'Steps to reproduce…', lead_email: 'pm@acme.example', lead_phone: '+2348055550000' },
     premium: true,
@@ -11756,7 +11892,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the new to-do was claimed by an owner within the day. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the to-do is still unassigned; resolved = someone claimed it. The message is the WhatsApp nudge to the project lead, under 60 words.', userMessage: 'Brief: {{ normalize.issue_brief }}\nOutcome: {{ todo-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the project lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the project lead', to: '{{ webhook.trigger.lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the project lead', to: '{{ webhook.trigger.lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.issue_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11788,7 +11925,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11796,7 +11934,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'brevo-transactional-email',
     name: 'Brevo transactional email',
-    description: 'Product event webhook → normalizes the event → reads your lifecycle messaging rules and past sends → checks the email platform status → AI triages the event by send urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved email is sent via Brevo, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the recipient engaged and, if not, a WhatsApp nudge to the lifecycle lead goes out after approval → a failed Brevo call alerts your ops channel.',
+    description: 'Product event webhook → normalizes the event → reads your lifecycle messaging rules and past sends → checks the email platform status → AI triages the event by send urgency (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved email is sent via Brevo, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the recipient engaged and, if not, a WhatsApp nudge to the lifecycle lead goes out after approval → a failed Brevo call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { to_email: 'user@example.com', to_name: 'Sam', from_email: 'product@yourcompany.com', from_name: 'Product', event: 'trial_ending', days_left: 3, lifecycle_email: 'lifecycle@acme.example', lifecycle_phone: '+2348077770000' },
     premium: true,
@@ -11827,7 +11965,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the recipient opened or clicked the lifecycle email. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no open or click within the window; resolved = the recipient engaged. The message is the WhatsApp nudge to the lifecycle lead, under 60 words.', userMessage: 'Brief: {{ normalize.event_brief }}\nOutcome: {{ send-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the lifecycle lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the lifecycle lead', to: '{{ webhook.trigger.lifecycle_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the lifecycle lead', to: '{{ webhook.trigger.lifecycle_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.event_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11859,7 +11998,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11867,7 +12007,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'constant-contact-signup',
     name: 'Constant Contact signup pipeline',
-    description: 'Signup webhook → normalizes the signup → reads your list-growth policy and past signups log → checks the email platform status → AI triages the signup by nurture value (high/medium/low priority) → the router sends each tier down its own lane: high gets a welcome-plan pass before approval, medium and low go straight to approval → the approved call creates the contact in Constant Contact, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the contact engaged with the first email and, if not, a WhatsApp nudge goes out after approval → a failed Constant Contact call alerts your ops channel.',
+    description: 'Signup webhook → normalizes the signup → reads your list-growth policy and past signups log → checks the email platform status → AI triages the signup by nurture value (high/medium/low priority) → the router sends each tier down its own lane: high gets a welcome-plan pass before approval, medium and low go straight to approval → the approved call creates the contact in Constant Contact, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the contact engaged with the first email and, if not, a WhatsApp nudge goes out after approval → a failed Constant Contact call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { email: 'new@example.com', first_name: 'Sam', source: 'newsletter-popup', growth_email: 'growth@acme.example', growth_phone: '+2348099990000' },
     premium: true,
@@ -11898,7 +12038,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the new contact opened the first welcome email. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no open within 48 hours; resolved = they opened or clicked. The message is the WhatsApp nudge to the growth lead, under 60 words.', userMessage: 'Brief: {{ normalize.signup_brief }}\nOutcome: {{ contact-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the growth lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ webhook.trigger.growth_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ webhook.trigger.growth_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.signup_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -11930,7 +12071,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -11938,7 +12080,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'greenhouse-candidate-from-form',
     name: 'Greenhouse candidate from application form',
-    description: 'Application webhook → normalizes the application → reads your hiring policy and past candidate log → checks the interview calendar → AI triages the candidate by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a screening pass before approval, medium and low go straight to approval → the approved candidate is added to Greenhouse, the recruiter gets an email and the candidate lands in your log → a follow-up AI checks whether the recruiter actioned the candidate and, if not, a WhatsApp nudge goes out after approval → a failed Greenhouse call alerts your ops channel.',
+    description: 'Application webhook → normalizes the application → reads your hiring policy and past candidate log → checks the interview calendar → AI triages the candidate by fit (high/medium/low priority) → the router sends each tier down its own lane: high gets a screening pass before approval, medium and low go straight to approval → the approved candidate is added to Greenhouse, the recruiter gets an email and the candidate lands in your log → a follow-up AI checks whether the recruiter actioned the candidate and, if not, a WhatsApp nudge goes out after approval → a failed Greenhouse call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR',
     sampleInput: { first_name: 'Alex', last_name: 'Chen', email: 'alex@example.com', phone: '+15551234567', resume_url: 'https://example.com/r.pdf', role: 'Backend Engineer', recruiter_email: 'recruiter@acme.example', recruiter_phone: '+2348012131415' },
     premium: true,
@@ -11969,7 +12111,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the recruiter actioned the candidate (a screen scheduled or a decision made). Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no screen scheduled and no decision; resolved = a screen is scheduled or a decision made. The message is the WhatsApp nudge to the recruiter, under 60 words.', userMessage: 'Brief: {{ normalize.candidate_brief }}\nOutcome: {{ candidate-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the recruiter?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the recruiter', to: '{{ webhook.trigger.recruiter_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the recruiter', to: '{{ webhook.trigger.recruiter_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.candidate_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12001,7 +12144,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12087,7 +12231,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'bamboohr-time-off-reminder',
     name: 'BambooHR time-off reminder',
-    description: 'Manual run (schedule it Monday 9 AM) → normalizes the week → reads your leave policy and past reminder log → lists live BambooHR time-off requests → AI triages the week by coverage risk (high/medium/low priority) → the router sends each tier down its own lane: high gets a coverage review pass before approval, medium and low go straight to approval → the approved reminder posts to the team Slack channel, the people lead gets an email and the reminder lands in your log → a follow-up AI checks whether managers acknowledged and, if they did not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Manual run (schedule it Monday 9 AM) → normalizes the week → reads your leave policy and past reminder log → lists live BambooHR time-off requests → AI triages the week by coverage risk (high/medium/low priority) → the router sends each tier down its own lane: high gets a coverage review pass before approval, medium and low go straight to approval → the approved reminder posts to the team Slack channel, the people lead gets an email and the reminder lands in your log → a follow-up AI checks whether managers acknowledged and, if they did not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR',
     sampleInput: { run_at: 'Monday 9 AM', week: '2025-W47', team_channel: '#people-ops', manager_email: 'people@acme.example', manager_phone: '+2348044440000' },
     premium: true,
@@ -12118,7 +12262,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether team managers acknowledged the reminder (a reply or a reaction). Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = nobody replied or reacted within the morning; resolved = someone acknowledged. The message is the WhatsApp nudge to the people lead, under 60 words.', userMessage: 'Brief: {{ normalize.week_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the people lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the people lead', to: '{{ start.trigger.manager_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the people lead', to: '{{ start.trigger.manager_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.week_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -12150,7 +12295,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12158,7 +12304,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'gusto-new-employee-on-hire',
     name: 'Gusto new employee on hire',
-    description: 'Hire webhook → normalizes the hire → reads your onboarding policy and past hires log → checks the payroll calendar → AI triages the hire by onboarding risk (high/medium/low) → the router sends each tier down its own lane: high gets a compliance pass before approval, medium and low go straight to approval → the approved employee is created in Gusto, the HR lead gets an email and the hire lands in your log → a follow-up AI checks whether onboarding paperwork was completed and, if not, a WhatsApp nudge goes out after approval → a failed Gusto call alerts your ops channel.',
+    description: 'Hire webhook → normalizes the hire → reads your onboarding policy and past hires log → checks the payroll calendar → AI triages the hire by onboarding risk (high/medium/low) → the router sends each tier down its own lane: high gets a compliance pass before approval, medium and low go straight to approval → the approved employee is created in Gusto, the HR lead gets an email and the hire lands in your log → a follow-up AI checks whether onboarding paperwork was completed and, if not, a WhatsApp nudge goes out after approval → a failed Gusto call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR',
     sampleInput: { company_id: '123', first_name: 'Sam', last_name: 'Tanaka', email: 'sam@example.com', role: 'Engineer', hr_email: 'hr@acme.example', hr_phone: '+2348013141516' },
     premium: true,
@@ -12189,7 +12335,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the new hire completed the onboarding paperwork before the payroll cutoff. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = paperwork is incomplete; resolved = paperwork done. The message is the WhatsApp nudge to the HR lead, under 60 words.', userMessage: 'Brief: {{ normalize.hire_brief }}\nOutcome: {{ emp-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the HR lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the HR lead', to: '{{ webhook.trigger.hr_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the HR lead', to: '{{ webhook.trigger.hr_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.hire_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12221,7 +12368,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12229,7 +12377,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'mixpanel-track-on-event',
     name: 'Mixpanel track on product event',
-    description: 'Product event webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Mixpanel, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.',
+    description: 'Product event webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Mixpanel, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Analytics',
     sampleInput: { event: 'signup_completed', distinct_id: 'user_42', properties: { plan: 'pro', source: 'email' }, analyst_email: 'analyst@acme.example', analyst_phone: '+2348099997777' },
     premium: true,
@@ -12261,6 +12409,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Event missing from reports?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the analyst?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the analyst', to: '{{ webhook.trigger.analyst_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.event_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12293,6 +12442,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12300,7 +12450,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'box-share-on-approval',
     name: 'Box share file on approval',
-    description: 'Share-request webhook → normalizes the request → reads your sharing policy and share history → looks up the request context in your CRM → AI triages the over-sharing risk (high/medium/low) → the router sends each tier down its own lane: high gets a sensitivity check before approval, medium and low go straight to approval → the approved file gets an open shared link in Box, the requester gets an email with the link and the share lands in your log → a follow-up AI checks whether the requester used the link and, if not, a WhatsApp nudge goes out after approval → a failed share call alerts your IT channel.',
+    description: 'Share-request webhook → normalizes the request → reads your sharing policy and share history → looks up the request context in your CRM → AI triages the over-sharing risk (high/medium/low) → the router sends each tier down its own lane: high gets a sensitivity check before approval, medium and low go straight to approval → the approved file gets an open shared link in Box, the requester gets an email with the link and the share lands in your log → a follow-up AI checks whether the requester used the link and, if not, a WhatsApp nudge goes out after approval → a failed share call alerts your IT channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Productivity',
     sampleInput: { file_id: 'f_123', requester: 'jordan@example.com', reason: 'External audit', requester_name: 'Jordan Lee', requester_phone: '+2348077778888' },
     premium: true,
@@ -12332,6 +12482,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Link unused?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.requester_name }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the requester', to: '{{ webhook.trigger.requester_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.share_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12364,6 +12515,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12371,7 +12523,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'monday-create-item-on-form',
     name: 'Monday.com create item on form submission',
-    description: 'Intake webhook → normalizes the request → reads your intake rules and past items → checks the reference doc → AI triages the request by handling urgency (high/medium/low urgency) → the router sends each tier down its own lane: high gets a scope pass before approval, medium and low go straight to approval → the approved item is created on the Monday.com board, the team lead gets an email and the item lands in your log → a follow-up AI checks whether the item was picked up and, if it still sits unclaimed, a WhatsApp nudge goes out after approval → a failed Monday call alerts your ops channel.',
+    description: 'Intake webhook → normalizes the request → reads your intake rules and past items → checks the reference doc → AI triages the request by handling urgency (high/medium/low urgency) → the router sends each tier down its own lane: high gets a scope pass before approval, medium and low go straight to approval → the approved item is created on the Monday.com board, the team lead gets an email and the item lands in your log → a follow-up AI checks whether the item was picked up and, if it still sits unclaimed, a WhatsApp nudge goes out after approval → a failed Monday call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Productivity',
     sampleInput: { request: 'Need new laptop — broken screen', team: 'IT', lead_email: 'itlead@acme.example', lead_phone: '+2348018192021' },
     premium: true,
@@ -12402,7 +12554,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the team picked up the item within the day. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the item is still unclaimed; resolved = an owner claimed it. The message is the WhatsApp nudge to the team lead, under 60 words.', userMessage: 'Brief: {{ normalize.request_brief }}\nOutcome: {{ item-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the team lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the team lead', to: '{{ webhook.trigger.lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the team lead', to: '{{ webhook.trigger.lead_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.request_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12434,7 +12587,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12445,7 +12599,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'docusign-send-contract-on-approval',
     name: 'DocuSign send contract on approval',
-    description: 'Deal-closed webhook → normalizes the contract request → reads your contract policy and sent-contract history → looks up the deal in your CRM → AI triages the send risk (high/medium/low) → the router sends each tier down its own lane: high gets an envelope-detail verification before approval, medium and low go straight to approval → the approved envelope is sent through DocuSign, the sales lead gets an email and the send lands in your log → a follow-up AI checks whether the signer started and, if not, a WhatsApp nudge goes out after approval → a failed send call alerts your sales channel.',
+    description: 'Deal-closed webhook → normalizes the contract request → reads your contract policy and sent-contract history → looks up the deal in your CRM → AI triages the send risk (high/medium/low) → the router sends each tier down its own lane: high gets an envelope-detail verification before approval, medium and low go straight to approval → the approved envelope is sent through DocuSign, the sales lead gets an email and the send lands in your log → a follow-up AI checks whether the signer started and, if not, a WhatsApp nudge goes out after approval → a failed send call alerts your sales channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { signer_email: 'contractor@example.com', signer_name: 'Sam Tanaka', document_id: '1', document_name: 'MSA-2024-Q1', document_extension: 'pdf', email_subject: 'Please sign the MSA', sales_email: 'sales@acme.example', sales_phone: '+2348055559999' },
     premium: true,
@@ -12477,6 +12631,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Signer idle?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the sales lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales lead', to: '{{ webhook.trigger.sales_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.contract_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12509,6 +12664,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12516,7 +12672,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'mailgun-welcome-on-signup',
     name: 'Mailgun welcome on signup',
-    description: 'Signup webhook → normalizes the signup → reads your welcome flow rules and past sends → checks the email platform status → AI triages the signup by welcome track (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved welcome is sent via Mailgun, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the new subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed Mailgun call alerts your ops channel.',
+    description: 'Signup webhook → normalizes the signup → reads your welcome flow rules and past sends → checks the email platform status → AI triages the signup by welcome track (high/medium/low priority) → the router sends each tier down its own lane: high gets a copy review pass before approval, medium and low go straight to approval → the approved welcome is sent via Mailgun, the lifecycle lead gets a receipt and the send lands in your log → a follow-up AI checks whether the new subscriber engaged and, if not, a WhatsApp nudge goes out after approval → a failed Mailgun call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { from_email: 'hello@mg.example.com', from_name: 'Acme', to_email: 'new@example.com', to_name: 'Sam', signup_source: 'lead-magnet-pdf', lifecycle_email: 'lifecycle@acme.example', lifecycle_phone: '+2348016171819' },
     premium: true,
@@ -12547,7 +12703,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the new subscriber opened the welcome email. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no open within 48 hours; resolved = they opened or clicked. The message is the WhatsApp nudge to the lifecycle lead, under 60 words.', userMessage: 'Brief: {{ normalize.signup_brief }}\nOutcome: {{ send-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the lifecycle lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the lifecycle lead', to: '{{ webhook.trigger.lifecycle_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the lifecycle lead', to: '{{ webhook.trigger.lifecycle_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.signup_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12579,7 +12736,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12587,7 +12745,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'postmark-bounce-alert',
     name: 'Postmark bounce alert on webhook',
-    description: 'Bounce webhook (Postmark event) → normalizes the bounce input → reads your deliverability rules and past bounces → checks the sending status page → AI triages the alert by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #deliverability, the growth lead gets a receipt email and the bounce lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Bounce webhook (Postmark event) → normalizes the bounce input → reads your deliverability rules and past bounces → checks the sending status page → AI triages the alert by severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #deliverability, the growth lead gets a receipt email and the bounce lands in your log → a follow-up AI checks whether the team acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { email: 'bounced@example.com', subject: 'Newsletter #5', type: 'HardBounce', bounce_id: 12345, ops_email: 'growth@acme.example', ops_phone: '+234802000014' },
     premium: true,
@@ -12618,7 +12776,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the growth team acknowledged the bounce alert or the item was resolved. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the alert is still open; resolved = the address was fixed or confirmed. The message is the WhatsApp nudge to the growth lead, under 60 words.', userMessage: 'Brief: {{ normalize.bounce_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the growth lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.bounce_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12650,7 +12809,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12658,7 +12818,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'ga4-traffic-anomaly-alert',
     name: 'Google Analytics 4 traffic anomaly alert',
-    description: 'Manual (or 9 AM schedule) GA4 check → normalizes the window → reads your traffic baseline rules and past GA4 reports → runs the GA4 report for yesterday → AI triages the traffic by anomaly urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #growth, the growth lead gets a receipt email and the report lands in your log → a follow-up AI checks whether the anomaly was chased and, if not, a WhatsApp nudge goes out after approval → a failed GA4 report alerts your ops channel.',
+    description: 'Manual (or 9 AM schedule) GA4 check → normalizes the window → reads your traffic baseline rules and past GA4 reports → runs the GA4 report for yesterday → AI triages the traffic by anomaly urgency (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to #growth, the growth lead gets a receipt email and the report lands in your log → a follow-up AI checks whether the anomaly was chased and, if not, a WhatsApp nudge goes out after approval → a failed GA4 report alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Analytics',
     sampleInput: { property_id: '123', run_at: 'Daily 9 AM', ops_email: 'growth@acme.example', ops_phone: '+2348020000020' },
     premium: true,
@@ -12689,7 +12849,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the growth team acted on the anomaly (logged a cause or a follow-up check). Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no follow-up logged yet; resolved = the team logged the follow-up. The message is the WhatsApp nudge to the growth lead, under 60 words.', userMessage: 'Brief: {{ normalize.traffic_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the growth lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ start.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ start.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.traffic_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'start', 'normalize'),
@@ -12721,7 +12882,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12729,7 +12891,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'plaid-transaction-alert',
     name: 'Plaid transaction alert on large spend',
-    description: 'Plaid transaction webhook → normalizes the transaction → reads your spend policy and past alerts → checks FX reference rates → AI triages the transaction by fraud risk (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to the finance Slack channel, finance gets an email and the transaction lands in your log → a follow-up AI checks whether finance acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel.',
+    description: 'Plaid transaction webhook → normalizes the transaction → reads your spend policy and past alerts → checks FX reference rates → AI triages the transaction by fraud risk (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved alert posts to the finance Slack channel, finance gets an email and the transaction lands in your log → a follow-up AI checks whether finance acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed lookup alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Finance',
     sampleInput: { transaction_id: 'tx-001', access_token: 'access-prod-xxx', account_id: 'acc-1', amount: -2500, name: 'WIRE TRANSFER', date: '2024-06-01', finance_email: 'finance@acme.example', finance_phone: '+2348022232425' },
     premium: true,
@@ -12760,7 +12922,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether finance acknowledged the alert in the channel. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = no acknowledgement or reaction; resolved = someone acknowledged. The message is the WhatsApp nudge to the finance lead, under 60 words.', userMessage: 'Brief: {{ normalize.tx_brief }}\nOutcome: {{ slack-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the finance lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ webhook.trigger.finance_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ webhook.trigger.finance_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.tx_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12792,7 +12955,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12800,7 +12964,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'gitlab-issue-on-bug-report',
     name: 'GitLab issue on bug report',
-    description: 'Bug report webhook → normalizes the report → reads your severity matrix and past issue log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved issue is created in GitLab, the on-call engineer gets an email and the issue lands in your log → a follow-up AI checks whether the issue was assigned and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed GitLab call alerts your ops channel.',
+    description: 'Bug report webhook → normalizes the report → reads your severity matrix and past issue log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a reproduction pass before approval, medium and low go straight to approval → the approved issue is created in GitLab, the on-call engineer gets an email and the issue lands in your log → a follow-up AI checks whether the issue was assigned and, if it still sits unassigned, a WhatsApp nudge goes out after approval → a failed GitLab call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'DevOps',
     sampleInput: { project_id: '42', title: 'Login page 500s on Safari', description: 'Steps to reproduce: 1. Open login page 2. Click Sign In 3. Get a 500', severity: 'high', oncall_email: 'oncall@acme.example', oncall_phone: '+2348011122222' },
     premium: true,
@@ -12831,7 +12995,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the new issue was assigned within the day. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the issue is still unassigned; resolved = an assignee picked it up. The message is the WhatsApp nudge to the on-call engineer, under 60 words.', userMessage: 'Brief: {{ normalize.bug_brief }}\nOutcome: {{ issue-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the on-call engineer?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the on-call engineer', to: '{{ webhook.trigger.oncall_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the on-call engineer', to: '{{ webhook.trigger.oncall_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.bug_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12863,7 +13028,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12871,7 +13037,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'vercel-rollback-on-failure',
     name: 'Vercel rollback on deployment failure',
-    description: 'Deployment-failure webhook → normalizes the incident → reads your deploy policy and rollback history → checks the deployment metadata → AI triages the rollback risk (high/medium/low) → the router sends each tier down its own lane: high gets a blast-radius verification before approval, medium and low go straight to approval → the approved deployment is cancelled in Vercel, the on-call engineer gets an email and the rollback lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed cancel call alerts your ops channel.',
+    description: 'Deployment-failure webhook → normalizes the incident → reads your deploy policy and rollback history → checks the deployment metadata → AI triages the rollback risk (high/medium/low) → the router sends each tier down its own lane: high gets a blast-radius verification before approval, medium and low go straight to approval → the approved deployment is cancelled in Vercel, the on-call engineer gets an email and the rollback lands in your log → a follow-up AI checks acknowledgement and, if nobody answered, a WhatsApp nudge goes out after approval → a failed cancel call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'DevOps',
     sampleInput: { project_id: 'prj_abc', deployment_id: 'dpl_xyz', team_id: 'team_123', error_rate: '12.5%', oncall_email: 'oncall@acme.example', oncall_phone: '+2348011112222' },
     premium: true,
@@ -12903,6 +13069,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the on-call?\n\n{{ followup-ai.response }}', expiresInMinutes: 10, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to on-call', to: '{{ webhook.trigger.oncall_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.failure_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -12935,6 +13102,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -12942,7 +13110,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'wise-transfer-on-approval',
     name: 'Wise transfer on approval',
-    description: 'Payout-request webhook → normalizes the request → reads your payout policy and cancellation history → looks up the payout in your CRM → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a misroute-evidence verification before approval, medium and low go straight to approval → the approved transfer is cancelled in Wise, the finance lead gets an email and the cancellation lands in your log → a follow-up AI checks whether the bank confirmed and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your finance channel. (Wise transfers cannot be created via the API; this template demonstrates the cancel operation.)',
+    description: 'Payout-request webhook → normalizes the request → reads your payout policy and cancellation history → looks up the payout in your CRM → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a misroute-evidence verification before approval, medium and low go straight to approval → the approved transfer is cancelled in Wise, the finance lead gets an email and the cancellation lands in your log → a follow-up AI checks whether the bank confirmed and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your finance channel. (Wise transfers cannot be created via the API; this template demonstrates the cancel operation.) Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Finance',
     sampleInput: { transfer_id: '301', profile_id: '999', finance_email: 'finance@acme.example', finance_phone: '+2348022226666' },
     premium: true,
@@ -12974,6 +13142,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Bank has not confirmed?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the finance lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 10, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the finance lead', to: '{{ webhook.trigger.finance_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.payout_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13006,6 +13175,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13013,7 +13183,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'amplitude-track-on-purchase',
     name: 'Amplitude track on purchase',
-    description: 'Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Amplitude, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.',
+    description: 'Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Amplitude, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event surfaced and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Analytics',
     sampleInput: { user_id: 'u123', event_type: 'purchase_completed', event_properties: { product: 'Course: SEO Foundations', revenue: 49.99 }, analyst_email: 'analyst@acme.example', analyst_phone: '+2348099997777' },
     premium: true,
@@ -13045,6 +13215,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Event missing from reports?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the analyst?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the analyst', to: '{{ webhook.trigger.analyst_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.event_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13077,6 +13248,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13084,7 +13256,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'miro-sticky-note-on-feedback',
     name: 'Miro sticky note on customer feedback',
-    description: 'Feedback webhook → normalizes the note → reads your synthesis rules and past notes → checks the reference doc → AI triages the feedback by product signal (high/medium/low) → the router sends each tier down its own lane: high gets a clustering pass before approval, medium and low go straight to approval → the approved sticky is created on the Miro board, the product manager gets an email and the note lands in your log → a follow-up AI checks whether the PM triaged the sticky and, if not, a WhatsApp nudge goes out after approval → a failed Miro call alerts your ops channel.',
+    description: 'Feedback webhook → normalizes the note → reads your synthesis rules and past notes → checks the reference doc → AI triages the feedback by product signal (high/medium/low) → the router sends each tier down its own lane: high gets a clustering pass before approval, medium and low go straight to approval → the approved sticky is created on the Miro board, the product manager gets an email and the note lands in your log → a follow-up AI checks whether the PM triaged the sticky and, if not, a WhatsApp nudge goes out after approval → a failed Miro call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Productivity',
     sampleInput: { board_id: 'uXjVP2n0Q2Y=', content: 'The new onboarding flow took me 30 minutes instead of 5. Please simplify.', pm_email: 'pm@acme.example', pm_phone: '+2348017181920' },
     premium: true,
@@ -13115,7 +13287,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the PM moved the sticky into a cluster. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the sticky still sits unclustered; resolved = it was clustered or actioned. The message is the WhatsApp nudge to the product manager, under 60 words.', userMessage: 'Brief: {{ normalize.feedback_brief }}\nOutcome: {{ sticky-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the product manager?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the product manager', to: '{{ webhook.trigger.pm_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the product manager', to: '{{ webhook.trigger.pm_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.feedback_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13147,7 +13320,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13158,7 +13332,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'segment-track-on-purchase',
     name: 'Segment track on purchase',
-    description: 'Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Segment, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event hit the warehouse and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel.',
+    description: 'Purchase webhook → normalizes the event → reads your tracking plan and track history → looks up the user in your CRM → AI triages the tracking risk (high/medium/low) → the router sends each tier down its own lane: high gets a tracking-plan conformance check before approval, medium and low go straight to approval → the approved event is tracked in Segment, the analyst gets an email and the track lands in your log → a follow-up AI checks whether the event hit the warehouse and, if not, a WhatsApp nudge goes out after approval → a failed track call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Analytics',
     sampleInput: { user_id: 'u123', event_name: 'purchase_completed', properties: { revenue: 49.99, product: 'SEO Course' }, analyst_email: 'analyst@acme.example', analyst_phone: '+2348099997777' },
     premium: true,
@@ -13190,6 +13364,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Event missing from the warehouse?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the analyst?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the analyst', to: '{{ webhook.trigger.analyst_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.event_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13222,6 +13397,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13229,7 +13405,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'cloudinary-upload-on-form',
     name: 'Cloudinary upload on form submission',
-    description: 'Form webhook → normalizes the asset request → reads your asset policy and upload history → looks up the asset id in your records → AI triages the upload risk (high/medium/low) → the router sends each tier down its own lane: high gets a rights-and-duplicate verification before approval, medium and low go straight to approval → the approved image is uploaded to Cloudinary, the marketer gets an email and the upload lands in your log → a follow-up AI checks whether the asset went live and, if not, a WhatsApp nudge goes out after approval → a failed upload call alerts your marketing channel.',
+    description: 'Form webhook → normalizes the asset request → reads your asset policy and upload history → looks up the asset id in your records → AI triages the upload risk (high/medium/low) → the router sends each tier down its own lane: high gets a rights-and-duplicate verification before approval, medium and low go straight to approval → the approved image is uploaded to Cloudinary, the marketer gets an email and the upload lands in your log → a follow-up AI checks whether the asset went live and, if not, a WhatsApp nudge goes out after approval → a failed upload call alerts your marketing channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { file_url: 'https://example.com/image.png', public_id: 'campaign-2024-hero', marketer_email: 'brand@acme.example', marketer_phone: '+2348066665555' },
     premium: true,
@@ -13261,6 +13437,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Asset still unused?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the marketer?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the marketer', to: '{{ webhook.trigger.marketer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.asset_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13293,6 +13470,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13300,7 +13478,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'bigcommerce-fulfill-order',
     name: 'BigCommerce fulfill order on webhook',
-    description: 'Fulfillment webhook → normalizes the event → reads your fulfillment policy and order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-transition verification before approval, medium and low go straight to approval → the approved status lands on the BigCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel.',
+    description: 'Fulfillment webhook → normalizes the event → reads your fulfillment policy and order history → looks up the order in your CRM → AI triages the update risk (high/medium/low) → the router sends each tier down its own lane: high gets a status-transition verification before approval, medium and low go straight to approval → the approved status lands on the BigCommerce order, the customer gets a shipping email and the change lands in your log → a follow-up AI checks acknowledgement and, if the customer went quiet, a WhatsApp nudge goes out after approval → a failed update call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Ecommerce',
     sampleInput: { order_id: '1001', status: 'Shipped', customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: '+2348066668888' },
     premium: true,
@@ -13332,6 +13510,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Customer went quiet?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.customer_name }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the customer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.status_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13364,6 +13543,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13371,7 +13551,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'mailerlite-welcome-on-signup',
     name: 'MailerLite welcome on signup',
-    description: 'Signup webhook → normalizes the signup → reads your list policy and signup history → looks up the subscriber in your records → AI triages the subscribe risk (high/medium/low) → the router sends each tier down its own lane: high gets a consent-and-duplicate verification before approval, medium and low go straight to approval → the approved subscriber joins the MailerLite group, the list owner gets an email and the signup lands in your log → a follow-up AI checks whether the welcome email was opened and, if not, a WhatsApp nudge goes out after approval → a failed subscribe call alerts your marketing channel.',
+    description: 'Signup webhook → normalizes the signup → reads your list policy and signup history → looks up the subscriber in your records → AI triages the subscribe risk (high/medium/low) → the router sends each tier down its own lane: high gets a consent-and-duplicate verification before approval, medium and low go straight to approval → the approved subscriber joins the MailerLite group, the list owner gets an email and the signup lands in your log → a follow-up AI checks whether the welcome email was opened and, if not, a WhatsApp nudge goes out after approval → a failed subscribe call alerts your marketing channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { email: 'new@example.com', name: 'Sam', group_id: '12345', owner_email: 'brand@acme.example', owner_phone: '+2348066665555' },
     premium: true,
@@ -13403,6 +13583,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Welcome unopened?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the list owner?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the list owner', to: '{{ webhook.trigger.owner_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.signup_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13435,6 +13616,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13442,7 +13624,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'close-crm-lead-on-form',
     name: 'Close CRM lead on form submission',
-    description: 'Form webhook → normalizes the lead → reads your lead policy and lead history → checks for an existing lead in Close CRM → AI triages the duplicate risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate verification before approval, medium and low go straight to approval → the approved lead is created in Close CRM, the sales lead gets an email and the lead lands in your log → a follow-up AI checks whether the lead was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your sales channel.',
+    description: 'Form webhook → normalizes the lead → reads your lead policy and lead history → checks for an existing lead in Close CRM → AI triages the duplicate risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate verification before approval, medium and low go straight to approval → the approved lead is created in Close CRM, the sales lead gets an email and the lead lands in your log → a follow-up AI checks whether the lead was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your sales channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Sales',
     sampleInput: { company_name: 'Acme Inc', contact_email: 'lead@example.com', contact_name: 'Jordan Lee', sales_email: 'sales@acme.example', sales_phone: '+2348055559999' },
     premium: true,
@@ -13474,6 +13656,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Lead untouched?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the sales lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sales lead', to: '{{ webhook.trigger.sales_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.lead_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13506,6 +13689,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13513,7 +13697,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'workable-candidate-from-referral',
     name: 'Workable candidate from referral',
-    description: 'Referral webhook → normalizes the referral → reads your referral policy and referral history → checks for an existing application → AI triages the referral risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-eligibility verification before approval, medium and low go straight to approval → the approved candidate is created in Workable, the recruiter gets an email and the referral lands in your log → a follow-up AI checks whether the candidate was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your HR channel.',
+    description: 'Referral webhook → normalizes the referral → reads your referral policy and referral history → checks for an existing application → AI triages the referral risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-eligibility verification before approval, medium and low go straight to approval → the approved candidate is created in Workable, the recruiter gets an email and the referral lands in your log → a follow-up AI checks whether the candidate was contacted and, if not, a WhatsApp nudge goes out after approval → a failed create call alerts your HR channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'HR',
     sampleInput: { job_shortcode: 'ENG-1', name: 'Sam Tanaka', email: 'sam@example.com', resume_url: 'https://example.com/resume.pdf', recruiter_email: 'talent@acme.example', recruiter_phone: '+2348044443333' },
     premium: true,
@@ -13545,6 +13729,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Candidate untouched?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the recruiter?\n\n{{ followup-ai.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the recruiter', to: '{{ webhook.trigger.recruiter_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.referral_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13577,6 +13762,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13584,7 +13770,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'deel-payment-on-approval',
     name: 'Deel payment on approval',
-    description: 'Payroll webhook → normalizes the payout request → reads your payroll policy and payment history → looks up the contract in your records → AI triages the payment risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-mismatch verification before approval, medium and low go straight to approval → the approved payment is created in Deel, the payroll lead gets an email and the payment lands in your log → a follow-up AI checks whether the payout settled and, if not, a WhatsApp nudge goes out after approval → a failed payment call alerts your finance channel.',
+    description: 'Payroll webhook → normalizes the payout request → reads your payroll policy and payment history → looks up the contract in your records → AI triages the payment risk (high/medium/low) → the router sends each tier down its own lane: high gets a duplicate-and-mismatch verification before approval, medium and low go straight to approval → the approved payment is created in Deel, the payroll lead gets an email and the payment lands in your log → a follow-up AI checks whether the payout settled and, if not, a WhatsApp nudge goes out after approval → a failed payment call alerts your finance channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Finance',
     sampleInput: { contract_id: 'ctr_abc123', amount: '5000', currency: 'USD', payroll_email: 'payroll@acme.example', payroll_phone: '+2348022226666' },
     premium: true,
@@ -13616,6 +13802,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Payout unsettled?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the payroll lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the payroll lead', to: '{{ webhook.trigger.payroll_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.payout_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13648,6 +13835,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13655,7 +13843,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'stripe-billing-cancel-on-churn',
     name: 'Stripe Billing cancel on churn signal',
-    description: 'Churn-signal webhook → normalizes the signal → reads your retention policy and cancellation history → looks up the subscription in your records → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a winback-and-identity verification before approval, medium and low go straight to approval → the approved subscription is cancelled in Stripe, the customer gets a confirmation email and the cancellation lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your billing channel.',
+    description: 'Churn-signal webhook → normalizes the signal → reads your retention policy and cancellation history → looks up the subscription in your records → AI triages the cancellation risk (high/medium/low) → the router sends each tier down its own lane: high gets a winback-and-identity verification before approval, medium and low go straight to approval → the approved subscription is cancelled in Stripe, the customer gets a confirmation email and the cancellation lands in your log → a follow-up AI checks whether the customer acknowledged and, if not, a WhatsApp nudge goes out after approval → a failed cancel call alerts your billing channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Ecommerce',
     sampleInput: { subscription_id: 'sub_abc123', reason: 'Customer cancelled via email', customer_name: 'Ana', customer_email: 'ana@example.com', customer_phone: '+2348066668888' },
     premium: true,
@@ -13687,6 +13875,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Customer went quiet?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to {{ webhook.trigger.customer_name }}?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the customer', to: '{{ webhook.trigger.customer_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.churn_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13719,6 +13908,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13726,7 +13916,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'supabase-insert-on-webhook',
     name: 'Supabase insert row on webhook',
-    description: 'External webhook → normalizes the payload → reads your data policy and insert history → looks up the table schema in your records → AI triages the insert risk (high/medium/low) → the router sends each tier down its own lane: high gets a schema-and-duplicate verification before approval, medium and low go straight to approval → the approved row is inserted into Supabase, the data steward gets an email and the insert lands in your log → a follow-up AI checks whether the row is queryable and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your data channel.',
+    description: 'External webhook → normalizes the payload → reads your data policy and insert history → looks up the table schema in your records → AI triages the insert risk (high/medium/low) → the router sends each tier down its own lane: high gets a schema-and-duplicate verification before approval, medium and low go straight to approval → the approved row is inserted into Supabase, the data steward gets an email and the insert lands in your log → a follow-up AI checks whether the row is queryable and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your data channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Database',
     sampleInput: { table: 'leads', row: { name: 'Sam', email: 'sam@example.com', source: 'webinar' }, dba_email: 'data@acme.example', dba_phone: '+2348099996666' },
     premium: true,
@@ -13758,6 +13948,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Row missing from reports?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the data steward?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the data steward', to: '{{ webhook.trigger.dba_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.insert_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13790,6 +13981,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13797,7 +13989,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'smartsheet-add-row-on-form',
     name: 'Smartsheet add row on form submission',
-    description: 'Form webhook → normalizes the row request → reads your sheet policy and row history → looks up the sheet in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a column-match verification before approval, medium and low go straight to approval → the approved row is added to Smartsheet, the sheet owner gets an email and the row lands in your log → a follow-up AI checks whether the row was actioned and, if not, a WhatsApp nudge goes out after approval → a failed add call alerts your IT channel.',
+    description: 'Form webhook → normalizes the row request → reads your sheet policy and row history → looks up the sheet in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a column-match verification before approval, medium and low go straight to approval → the approved row is added to Smartsheet, the sheet owner gets an email and the row lands in your log → a follow-up AI checks whether the row was actioned and, if not, a WhatsApp nudge goes out after approval → a failed add call alerts your IT channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Productivity',
     sampleInput: { sheet_id: '123456', cells: [{ columnId: '123', value: 'New task' }, { columnId: '456', value: 'High' }], owner_email: 'ops@acme.example', owner_phone: '+2348077776666' },
     premium: true,
@@ -13829,6 +14021,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Row untouched?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the sheet owner?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the sheet owner', to: '{{ webhook.trigger.owner_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.row_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13861,6 +14054,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13868,7 +14062,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'coda-add-row-on-task',
     name: 'Coda add row on task creation',
-    description: 'Task webhook → normalizes the task → reads your doc policy and row history → looks up the doc in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a table-match verification before approval, medium and low go straight to approval → the approved row is inserted into the Coda table, the doc owner gets an email and the row lands in your log → a follow-up AI checks whether the task was picked up and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your IT channel.',
+    description: 'Task webhook → normalizes the task → reads your doc policy and row history → looks up the doc in your records → AI triages the row risk (high/medium/low) → the router sends each tier down its own lane: high gets a table-match verification before approval, medium and low go straight to approval → the approved row is inserted into the Coda table, the doc owner gets an email and the row lands in your log → a follow-up AI checks whether the task was picked up and, if not, a WhatsApp nudge goes out after approval → a failed insert call alerts your IT channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Productivity',
     sampleInput: { doc_id: 'doc-abc', table_id: 'grid-xyz', row: { name: 'New feature', status: 'Backlog', owner: 'Sam' }, doc_owner_email: 'ops@acme.example', doc_owner_phone: '+2348077776666' },
     premium: true,
@@ -13900,6 +14094,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-cond', 'condition', 2500, 320, { label: 'Task untouched?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the WhatsApp nudge', message: 'Send the follow-up nudge to the doc owner?\n\n{{ followup-ai.response }}', expiresInMinutes: 60, maxIterations: 3 }),
         n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the doc owner', to: '{{ webhook.trigger.doc_owner_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.task_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -13932,6 +14127,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
         e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -13939,7 +14135,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'onesignal-push-on-alert',
     name: 'OneSignal push on alert',
-    description: 'Monitoring webhook → normalizes the alert → reads your notification policy and past push log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved push goes out via OneSignal to the included segments, the ops lead gets an email and the push lands in your log → a follow-up AI checks delivery and engagement and, if nobody reacted, a WhatsApp nudge goes out after approval → a failed push call alerts your ops channel.',
+    description: 'Monitoring webhook → normalizes the alert → reads your notification policy and past push log → checks platform status → AI triages severity (high/medium/low) → the router sends each tier down its own lane: high gets a verification pass before approval, medium and low go straight to approval → the approved push goes out via OneSignal to the included segments, the ops lead gets an email and the push lands in your log → a follow-up AI checks delivery and engagement and, if nobody reacted, a WhatsApp nudge goes out after approval → a failed push call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'DevOps',
     sampleInput: { title: 'Service degraded', body: 'API latency above 5s threshold', included_segments: [ 'Subscribed Users' ], ops_email: 'ops@acme.example', ops_phone: '+2348022220000' },
     premium: true,
@@ -13970,7 +14166,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the push reached people and someone acted on the alert. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the push shows no engagement or the alert is still firing; resolved = engagement is normal and the alert cleared. The message is the WhatsApp nudge to the ops lead, under 60 words.', userMessage: 'Brief: {{ normalize.alert_brief }}\nOutcome: {{ push-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the ops lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the ops lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.alert_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -14002,7 +14199,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -14010,7 +14208,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'customer-io-identify-on-signup',
     name: 'Customer.io identify on signup',
-    description: 'Signup webhook → normalizes the signup → reads your customer data policy and past identify runs → checks the signup source health → AI triages how much onboarding attention the signup deserves (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalized onboarding pass before approval, medium and low go straight to approval → the approved identify call creates or updates the customer in Customer.io, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the customer activated and, if they went quiet, a WhatsApp nudge to the growth lead goes out after approval → a failed identify call alerts your ops channel.',
+    description: 'Signup webhook → normalizes the signup → reads your customer data policy and past identify runs → checks the signup source health → AI triages how much onboarding attention the signup deserves (high/medium/low priority) → the router sends each tier down its own lane: high gets a personalized onboarding pass before approval, medium and low go straight to approval → the approved identify call creates or updates the customer in Customer.io, the growth lead gets an email and the signup lands in your log → a follow-up AI checks whether the customer activated and, if they went quiet, a WhatsApp nudge to the growth lead goes out after approval → a failed identify call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Marketing',
     sampleInput: { customer_id: 'u123', email: 'new@example.com', name: 'Sam', traits: { plan: 'free', source: 'organic' }, ops_email: 'growth@acme.example', ops_phone: '+2348011110000' },
     premium: true,
@@ -14041,7 +14239,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether a newly identified customer activated (completed the key first action) after signup. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the customer has not completed the first action since the identify run; resolved = they activated. The message is the WhatsApp nudge to the growth lead, under 60 words.', userMessage: 'Brief: {{ normalize.signup_brief }}\nOutcome: {{ cio-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the growth lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the growth lead', to: '{{ webhook.trigger.ops_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.signup_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -14073,7 +14272,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
@@ -14155,7 +14355,7 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'webflow-publish-on-update',
     name: 'Webflow publish CMS item on update',
-    description: 'Content webhook → normalizes the update → reads your publishing rules and past publish log → checks the live site → AI triages publish risk (high/medium/low) → the router sends each tier down its own lane: high gets a review pass before approval, medium and low go straight to approval → the approved call creates the CMS item in Webflow, the content lead gets an email and the publish lands in your log → a follow-up AI checks whether the item went live and, if it did not, a WhatsApp nudge goes out after approval → a failed publish call alerts your ops channel.',
+    description: 'Content webhook → normalizes the update → reads your publishing rules and past publish log → checks the live site → AI triages publish risk (high/medium/low) → the router sends each tier down its own lane: high gets a review pass before approval, medium and low go straight to approval → the approved call creates the CMS item in Webflow, the content lead gets an email and the publish lands in your log → a follow-up AI checks whether the item went live and, if it did not, a WhatsApp nudge goes out after approval → a failed publish call alerts your ops channel. Every run also records an acknowledgement note for the audit trail before routing.',
     category: 'Ecommerce',
     sampleInput: { collection_id: 'col_abc123', fields: { name: 'New blog post', slug: 'new-blog-post', _archived: false, _draft: false }, content_email: 'content@acme.example', content_phone: '+2348033330000' },
     premium: true,
@@ -14186,7 +14386,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         n('followup-ai', 'ai_agent', 2250, 320, { label: 'Check acknowledgement and draft the nudge', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'You check whether the newly created CMS item actually went live on the site. Reply with ONLY JSON: {"status": "no_response" | "resolved", "message": string}. no_response = the item is not visible on the live site yet; resolved = the item is live. The message is the WhatsApp nudge to the content lead, under 60 words.', userMessage: 'Brief: {{ normalize.cms_brief }}\nOutcome: {{ wfitem-l.ok }}\nTriage:\n{{ triage.response }}', maxTokens: 250, temperature: 0.4, credentialId: '' }),
         n('followup-cond', 'condition', 2500, 320, { label: 'Nobody acknowledged?', condition: `String($["followup-ai"].response).toLowerCase().includes('no_response')` }),
         n('approve-f', 'human_approval', 2750, 320, { label: 'Approve the follow-up nudge', message: 'Send the follow-up nudge to the content lead?\n\n{{ followup-ai.response }}', expiresInMinutes: 30, maxIterations: 3 }),
-        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the content lead', to: '{{ webhook.trigger.content_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' })
+        n('followup-wa', 'whatsapp_message', 3000, 320, { label: 'WhatsApp nudge to the content lead', to: '{{ webhook.trigger.content_phone }}', from: '', body: '{{ followup-ai.response }}', credentialId: '' }),
+        n('ack', 'set_variable', 1000, 640, { label: 'Record the run before routing', variableName: 'ack_note', value: '{{ normalize.cms_brief }} recorded for the audit trail before routing.' }),
       ],
       edges: [
         e('e1', 'webhook', 'normalize'),
@@ -14218,7 +14419,8 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('sf', 'approve-f', 'followup-wa', 'approved'),
         e('loop-h', 'approve-h', 'verify', 'rejected'),
         e('loop-m', 'approve-m', 'triage', 'rejected'),
-        e('loop-l', 'approve-l', 'triage', 'rejected')
+        e('loop-l', 'approve-l', 'triage', 'rejected'),
+        e('bi-1', 'triage', 'ack'),
       ],
       variables: [],
     },
