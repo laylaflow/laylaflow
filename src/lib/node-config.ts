@@ -126,7 +126,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Router', expression: "'primary'", defaultRoute: 'primary', routes: 'primary,secondary' }, inputs: ['expression'], outputs: ['primary', 'secondary'],
       },
       {
-        type: 'merge', editor: 'merge', label: 'Legacy Merge', description: 'Legacy saved workflow merge node', icon: 'Merge', color: '#f59e0b', hidden: true,
+        type: 'merge', editor: 'merge', label: 'Merge', description: 'Wait for every branch that ran, then combine their results into one', icon: 'Merge', color: '#f59e0b',
         defaultData: { label: 'Merge', mode: 'append' }, inputs: ['branch1', 'branch2'], outputs: ['merged'],
       },
       {

@@ -1541,11 +1541,13 @@ function MergeFields({ nodeId, data }: { nodeId: string; data: Record<string, un
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="append">Append</SelectItem>
-            <SelectItem value="merge">Merge (Deep)</SelectItem>
-            <SelectItem value="zip">Zip</SelectItem>
+            <SelectItem value="append">Append: one list of every result</SelectItem>
+            <SelectItem value="by_source">By branch: results kept apart, named by step</SelectItem>
+            <SelectItem value="merge">Merge (Deep): one object, later branches win</SelectItem>
+            <SelectItem value="zip">Zip: line up lists side by side</SelectItem>
           </SelectContent>
         </Select>
+        <p className="text-[10px] text-slate-500">Waits for every connected branch that ran. A branch that was not chosen (an If/Else that went the other way) is not waited for. Later steps read the result in &quot;merged&quot;.</p>
       </FieldWrapper>
     </>
   )

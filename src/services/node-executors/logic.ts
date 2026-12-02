@@ -168,6 +168,12 @@ export const mergeExecutor: NodeExecutor = {
       const merged = values.reduce((result, value) => deepMergeValues(result, value), {} as Record<string, unknown>)
       return { output: { merged, sources: inputs.map(item => item.nodeId) }, durationMs: 0 }
     }
+    if (mode === 'by_source') {
+      // One entry per branch that ran, keyed by the step it came from, so branches that use the same
+      // field names (both return "name") never overwrite each other.
+      const bySource = Object.fromEntries(inputs.map(item => [item.nodeId, item.output] as const))
+      return { output: { merged: bySource, sources: inputs.map(item => item.nodeId), count: inputs.length }, durationMs: 0 }
+    }
     if (mode === 'zip') {
       const arrays = values.map(value => Array.isArray(value.items) ? value.items : Array.isArray(value.result) ? value.result : Array.isArray(value.merged) ? value.merged : [])
       const length = Math.max(0, ...arrays.map(items => items.length))
