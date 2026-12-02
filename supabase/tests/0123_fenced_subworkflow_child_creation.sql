@@ -26,14 +26,14 @@ begin
 
   created_id := public.create_subworkflow_execution(
     child_id, workflow_id, project_id, 1, '{"nodes":[],"edges":[]}'::jsonb, 300000,
-    null, '{"parentExecutionId":"' || parent_id || '","parentNodeId":"subflow-node"}'::jsonb,
+    null, ('{"parentExecutionId":"' || parent_id || '","parentNodeId":"subflow-node"}')::jsonb,
     'subworkflow:' || suffix, repeat('a', 64), parent_id, 'subflow-node', worker_id
   );
   if created_id <> child_id then raise exception 'first child creation must return the newly inserted child id'; end if;
 
   duplicate_created_id := public.create_subworkflow_execution(
     duplicate_id, workflow_id, project_id, 1, '{"nodes":[],"edges":[]}'::jsonb, 300000,
-    null, '{"parentExecutionId":"' || parent_id || '","parentNodeId":"subflow-node"}'::jsonb,
+    null, ('{"parentExecutionId":"' || parent_id || '","parentNodeId":"subflow-node"}')::jsonb,
     'subworkflow:' || suffix, repeat('a', 64), parent_id, 'subflow-node', worker_id
   );
   if duplicate_created_id <> child_id then raise exception 'same idempotency key must return the original child id'; end if;
@@ -49,7 +49,7 @@ begin
   begin
     perform public.create_subworkflow_execution(
       late_id, workflow_id, project_id, 1, '{"nodes":[],"edges":[]}'::jsonb, 300000,
-      null, '{"parentExecutionId":"' || parent_id || '","parentNodeId":"subflow-node"}'::jsonb,
+      null, ('{"parentExecutionId":"' || parent_id || '","parentNodeId":"subflow-node"}')::jsonb,
       'subworkflow:late:' || suffix, repeat('b', 64), parent_id, 'subflow-node', worker_id
     );
   exception when sqlstate '55000' then
