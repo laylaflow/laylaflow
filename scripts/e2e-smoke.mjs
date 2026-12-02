@@ -2371,7 +2371,12 @@ try {
       if (recoveredParentStatus === 'failed' && childDetail?.data?.status === 'failed') break
       await new Promise(resolve => setTimeout(resolve, 1000))
     }
-    if (recoveredParentStatus !== 'failed') throw new Error(`Restarted worker did not recover the parent/child execution tree: ${recoveredParentStatus}`)
+    if (recoveredParentStatus !== 'failed') {
+      const { data: diag } = await localAdmin.from('executions')
+        .select('id,status,error,worker_id,worker_heartbeat_at,started_at,recovery_attempts')
+        .in('id', [restartParentExecutionId, restartChildId])
+      throw new Error(`Restarted worker did not recover the parent/child execution tree: ${recoveredParentStatus} ${JSON.stringify(diag)}`)
+    }
     const restartLogs = await request(`/api/v1/executions/${restartParentExecutionId}/logs?limit=200`)
     // Recovery reattach leaves TWO sub_workflow node rows: the interrupted
     // attempt (marked SUBWORKFLOW_PARENT_RECOVERY by reconcile_stale_execution,
