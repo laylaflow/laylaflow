@@ -26,7 +26,7 @@ describe('what a template still needs', () => {
 
   test('a recipient already taken from the payload is not asked for', () => {
     const cart = templateSetup(template('abandoned-cart-recovery').definition).map(describeSetupItem)
-    expect(cart).toEqual(['AI provider key (3 steps)', 'Slack connection (2 steps)', 'Twilio (WhatsApp) connection', 'Gmail connection (2 steps)', 'Google Sheets connection (5 steps)', 'Spreadsheet and range (5 steps)', 'Sub-workflow'])
+    expect(cart).toEqual(['AI provider key (3 steps)', 'Slack connection (2 steps)', 'Twilio (WhatsApp) connection', 'Gmail connection (2 steps)', 'Google Sheets connection (5 steps)', 'Spreadsheet and range (5 steps)', 'Sub-workflow (2 steps)'])
     const typeform = templateSetup(template('typeform-to-email').definition).map(describeSetupItem)
     expect(typeform).toEqual(['Gmail connection', 'Email recipient'])
   })
