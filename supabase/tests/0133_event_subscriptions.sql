@@ -210,7 +210,7 @@ declare
   delay_seconds double precision;
 begin
   perform set_config('request.jwt.claim.role', 'service_role', true);
-  if (select public.claim_event_delivery('ev-del-2', 'worker-1')).id is null then
+  if (select c.id from public.claim_event_delivery('ev-del-2', 'worker-1') c) is null then
     raise exception 'FAIL: backoff probe must claim';
   end if;
   if public.settle_event_delivery('ev-del-2', 'worker-1', 'failed', 500, 'Endpoint responded with HTTP 500') <> 'retry_scheduled' then
@@ -241,7 +241,7 @@ values ('ev-del-3', 'ev-sub-2', 'ev-org', 'execution.completed', 'exec:12:comple
 do $$
 begin
   perform set_config('request.jwt.claim.role', 'service_role', true);
-  if (select public.claim_event_delivery('ev-del-3', 'worker-3')).id is null then
+  if (select c.id from public.claim_event_delivery('ev-del-3', 'worker-3') c) is null then
     raise exception 'FAIL: dead-letter probe must claim';
   end if;
   if public.settle_event_delivery('ev-del-3', 'worker-3', 'failed', 503, 'unavailable', 25) <> 'dead' then
@@ -265,7 +265,7 @@ declare
   sub record;
 begin
   perform set_config('request.jwt.claim.role', 'service_role', true);
-  if (select public.claim_event_delivery('ev-del-4', 'worker-3')).id is null then
+  if (select c.id from public.claim_event_delivery('ev-del-4', 'worker-3') c) is null then
     raise exception 'FAIL: auto-pause probe must claim';
   end if;
   if public.settle_event_delivery('ev-del-4', 'worker-3', 'failed', 503, 'unavailable', 25) <> 'dead' then
@@ -291,7 +291,7 @@ values ('ev-del-5', 'ev-sub-1', 'ev-org', 'execution.completed', 'exec:14:comple
 do $$
 begin
   perform set_config('request.jwt.claim.role', 'service_role', true);
-  if (select public.claim_event_delivery('ev-del-5', 'worker-4')).id is null then
+  if (select c.id from public.claim_event_delivery('ev-del-5', 'worker-4') c) is null then
     raise exception 'FAIL: paused-outcome probe must claim';
   end if;
   if public.settle_event_delivery('ev-del-5', 'worker-4', 'paused', null, null) <> 'requeued' then
