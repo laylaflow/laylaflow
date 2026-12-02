@@ -59,7 +59,7 @@ describe('wiring', () => {
     expect(read('src/app/api/v1/data-structures/route.ts')).toContain('ctx.orgId')
   })
   test('the migration locks per store and checks unique columns', () => {
-    const sql = read('supabase/migrations/0208_data_stores_v2.sql')
+    const sql = read('supabase/migrations/0211_data_stores_v2.sql')
     expect(sql).toContain('pg_advisory_xact_lock(hashtextextended(p_store_id')
     expect(sql).toContain('UNIQUE_VIOLATION')
   })

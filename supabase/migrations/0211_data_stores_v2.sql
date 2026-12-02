@@ -1,4 +1,4 @@
--- 0208_data_stores_v2.sql
+-- 0211_data_stores_v2.sql
 -- Data stores v2:
 --   * typed columns (data_stores.columns): [{ name, type: text|number|boolean|date|json, required?, unique? }]
 --   * row expiry: data_stores.ttl_days sets data_store_rows.expires_at on every write
