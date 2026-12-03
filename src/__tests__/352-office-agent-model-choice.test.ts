@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { checkAiModelTask } from '@/services/ai-model-catalog'
 import { listPricedChatModels } from '@/services/ai-pricing'
 import {
   DEFAULT_DESK_MODEL, DESK_MODEL_OPTIONS, deskModelProvider, unsupportedDeskModelMessage, UNSUPPORTED_DESK_MODEL_CODE,
@@ -45,5 +46,15 @@ describe('Office agents use the model the owner chose', () => {
     expect(dialog).toContain('DeskModelSelect')
     expect(page).toContain('DeskModelSelect')
     expect(inspector).toContain('agent-model-editor')
+  })
+
+  it('lets every offered model pass the desk check, because a desk makes one plain call with no tools', () => {
+    for (const option of DESK_MODEL_OPTIONS) {
+      const gate = checkAiModelTask({ provider: option.provider, model: option.model, task: 'workflow', estimatedInputTokens: 4000, maxOutputTokens: 4096 })
+      expect(gate).toEqual({ ok: true })
+    }
+    expect(runner).toContain("task: 'workflow'")
+    expect(runner).not.toContain("task: 'agent'")
+    expect(runner).not.toContain('toolBindings')
   })
 })

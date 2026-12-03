@@ -46,7 +46,9 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   const estimate = estimateWorkflowAiNodeTokenEstimate('ai_agent', data, context)
 
   try {
-    const gate = await gateAiModel({ orgId: input.orgId, provider: choice.provider, model: model || 'gpt-4o-mini', estimatedInputTokens: estimate?.estimatedInputTokens ?? 327_680, maxOutputTokens: estimate?.maxOutputTokensPerCall ?? tokens, task: 'agent' })
+    // A desk makes one plain completion with no tool loop, so the model needs chat only. The 'agent' task also
+    // demands provider tool calling, which would refuse every Gemini model for a call that never uses tools.
+    const gate = await gateAiModel({ orgId: input.orgId, provider: choice.provider, model: model || 'gpt-4o-mini', estimatedInputTokens: estimate?.estimatedInputTokens ?? 327_680, maxOutputTokens: estimate?.maxOutputTokensPerCall ?? tokens, task: 'workflow' })
     if (!gate.ok) return { ok: false, message: gate.message, code: gate.code }
     const reservation = await reserveAiRunBudget(input.orgId, reservationId, tokens, { operation: 'office_desk_agent', provider: choice.provider, model: model || undefined })
     if (!reservation.allowed) {
