@@ -2483,10 +2483,10 @@ try {
 } finally {
   if (fakeLlmServer) await new Promise(resolve => fakeLlmServer.close(resolve))
   if (localAdmin && credentialIds.length) {
-    await localAdmin.from('credentials').delete().in('id', credentialIds).catch(() => {})
+    try { await localAdmin.from('credentials').delete().in('id', credentialIds) } catch {}
   }
   if (localAdmin && customConnectorIds.length) {
-    await localAdmin.from('custom_connectors').delete().in('id', customConnectorIds).catch(() => {})
+    try { await localAdmin.from('custom_connectors').delete().in('id', customConnectorIds) } catch {}
   }
   if (accessToken) {
     for (const id of [...new Set(workflowIds)].reverse()) {
