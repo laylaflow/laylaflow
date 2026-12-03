@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api-client'
+import { describeApiFailure } from '@/lib/api-failure'
 import { useAppStore } from '@/lib/store'
 import { Loader2, Send } from 'lucide-react'
 import type { AIEmployee } from '@/lib/office-types'
@@ -30,7 +31,17 @@ export function AgentChatPanel({ agent }: { agent: AIEmployee }) {
     const history = turns.map(({ role, content }) => ({ role, content }))
     setTurns(prev => [...prev, { role: 'user', content: message }])
     setDraft('')
-    const response = await api.post<{ reply: string; model: string; tokens: number; searched: string[] }>(`/api/v1/virtual-office/agents/${agent.id}/chat`, { message, history })
+    let response: Awaited<ReturnType<typeof api.post<{ reply: string; model: string; tokens: number; searched: string[] }>>>
+    try {
+      response = await api.post<{ reply: string; model: string; tokens: number; searched: string[] }>(`/api/v1/virtual-office/agents/${agent.id}/chat`, { message, history })
+    } catch (failure) {
+      // The api client throws on every refusal, so the reason has to be read from the thrown error.
+      const reason = describeApiFailure(failure, 'The chat could not run.')
+      setSending(false)
+      setError(reason.message)
+      setNeedsKey(reason.code === 'MISSING_CREDENTIALS')
+      return
+    }
     setSending(false)
     if (response.success === false) {
       setError(response.error || 'The chat could not run.')

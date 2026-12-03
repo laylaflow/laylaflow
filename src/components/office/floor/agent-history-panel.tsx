@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { describeApiFailure } from '@/lib/api-failure'
 import { api } from '@/lib/api-client'
 import { Loader2 } from 'lucide-react'
 import type { AIEmployee } from '@/lib/office-types'
@@ -22,6 +23,8 @@ export function AgentHistoryPanel({ agent }: { agent: AIEmployee }) {
       if (response.success === false) setError(response.error || 'Could not load the history.')
       else if (!response.data) setError('The history response was empty.')
       else setHistory(response.data)
+    }).catch(failure => {
+      if (!cancelled) setError(describeApiFailure(failure, 'Could not load the history.').message)
     })
     return () => { cancelled = true }
   }, [agent.id])
