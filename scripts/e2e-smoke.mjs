@@ -1192,7 +1192,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
   if (cancellationReservation?.status !== 'failed' || cancellationReservation.actual_tokens !== null
     || cancellationReservation.pending_status !== 'failed' || Number(cancellationReservation.reserved_tokens) < 1) {
-    throw new Error('Cancelled in-flight AI provider request did not retain its full conservative budget reservation')
+    throw new Error('Cancelled in-flight AI provider request did not retain its full conservative budget reservation: ' + JSON.stringify(cancellationReservation))
   }
 
   const completionNodeWorkflowId = await createActiveWorkflow(`E2E OpenAI Completion Node ${Date.now()}`, {
