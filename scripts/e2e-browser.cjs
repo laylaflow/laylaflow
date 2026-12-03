@@ -19,13 +19,32 @@ async function waitForCount(locator, expected, timeoutMs, description) {
   throw new Error(`Timed out waiting for ${description}`)
 }
 
-async function signInAndOpenCanvas(page, email, password) {
+async function signIn(page, email, password) {
   // The product shell lives at /app; the root is the public marketing page.
   await page.goto(new URL('/app', baseUrl).toString(), { waitUntil: 'domcontentloaded' })
   await page.locator('#email').waitFor({ state: 'visible', timeout: 30000 })
   await page.locator('#email').fill(email)
   await page.locator('#password').fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Canvas', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
+}
+
+// Accounts start with no project and the Canvas needs one, so the owner creates
+// the shared workspace (the member sees it through the organization).
+async function ensureProject(page) {
+  await page.evaluate(async () => {
+    const list = await (await fetch('/api/v1/projects?pageSize=100', { credentials: 'include' })).json()
+    if ((list.data?.data || list.data || []).length) return
+    const response = await fetch('/api/v1/projects', {
+      method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: `Browser E2E ${Date.now()}`, description: 'Temporary browser E2E project' }),
+    })
+    if (!response.ok) throw new Error(`Could not create the browser E2E project: ${response.status}`)
+  })
+}
+
+async function openCanvas(page) {
+  await page.goto(new URL('/app', baseUrl).toString(), { waitUntil: 'domcontentloaded' })
   const canvasNav = page.getByRole('button', { name: 'Canvas', exact: true })
   await canvasNav.waitFor({ state: 'visible', timeout: 30000 })
   await canvasNav.click()
@@ -232,9 +251,11 @@ async function main() {
 
   try {
     await Promise.all([
-      signInAndOpenCanvas(pageA, primaryEmail, primaryPassword),
-      signInAndOpenCanvas(pageB, secondaryEmail, secondaryPassword),
+      signIn(pageA, primaryEmail, primaryPassword),
+      signIn(pageB, secondaryEmail, secondaryPassword),
     ])
+    await ensureProject(pageA)
+    await Promise.all([openCanvas(pageA), openCanvas(pageB)])
 
     await verifyCanvasEditing(pageA)
     await verifyAiOperationsWorkspace(pageA)
