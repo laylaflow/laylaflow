@@ -20,6 +20,18 @@ import {
 } from '@/services/ai-llm-guardrails'
 import type { NodeExecutor } from './types'
 
+/**
+ * A single plain completion (no self-heal retries) whose provider reported
+ * integer prompt and completion counts is complete billing evidence; anything
+ * else keeps the full reservation (see reportedWorkflowAiUsageTokens).
+ */
+function completeOpenAiUsage(usage: unknown): boolean {
+  if (!usage || typeof usage !== 'object') return false
+  const u = usage as Record<string, unknown>
+  return Number.isSafeInteger(u.prompt_tokens) && Number(u.prompt_tokens) >= 0
+    && Number.isSafeInteger(u.completion_tokens) && Number(u.completion_tokens) >= 0
+}
+
 /** Max self-heal retries the openai_completion executor will perform. */
 const OPENAI_COMPLETION_SELF_HEAL_MAX = 3
 
@@ -206,7 +218,7 @@ export const openaiCompletionExecutor: NodeExecutor = {
       }
       // Non-schema-enforcing path: return the raw text.
       return {
-        output: { text: modelText, provider: 'openai', allowServerPricingScopeFallback, trustedPricingRegion, trustedPricingTier, trustedPricingRateType, usage: { ...((lastData.usage as Record<string, unknown>) || {}), providerRequestIds: providerRequestIds(lastData, lastResponse) } },
+        output: { text: modelText, provider: 'openai', allowServerPricingScopeFallback, trustedPricingRegion, trustedPricingTier, trustedPricingRateType, usage: { ...((lastData.usage as Record<string, unknown>) || {}), usageReported: completeOpenAiUsage(lastData.usage), providerRequestIds: providerRequestIds(lastData, lastResponse) } },
         durationMs: Date.now() - start,
       }
     } catch (err) {
