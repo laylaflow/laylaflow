@@ -20,7 +20,8 @@ async function waitForCount(locator, expected, timeoutMs, description) {
 }
 
 async function signInAndOpenCanvas(page, email, password) {
-  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+  // The product shell lives at /app; the root is the public marketing page.
+  await page.goto(new URL('/app', baseUrl).toString(), { waitUntil: 'domcontentloaded' })
   await page.locator('#email').waitFor({ state: 'visible', timeout: 30000 })
   await page.locator('#email').fill(email)
   await page.locator('#password').fill(password)
