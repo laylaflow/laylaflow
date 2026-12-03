@@ -154,14 +154,6 @@ async function startFakeLocalLlm() {
       res.end(JSON.stringify({ error: { message: 'Instrumented provider unavailable' } }))
       return
     }
-    if (userText.includes('restart-hang')) {
-      // Never answers: the worker is killed mid-call, so the outcome is unknown.
-      await new Promise(resolve => {
-        const timer = setTimeout(resolve, 150000)
-        req.once('close', () => { clearTimeout(timer); resolve() })
-      })
-      if (res.destroyed) return
-    }
     if (userText.includes('slow-provider')) {
       await new Promise(resolve => setTimeout(resolve, 6000))
       if (res.destroyed) return
@@ -2316,6 +2308,14 @@ try {
     }
     const oldWorkerPid = Number(readFileSync(workerPidFile, 'utf8').trim())
     if (!Number.isSafeInteger(oldWorkerPid) || oldWorkerPid <= 0) throw new Error('Runtime worker PID file is invalid')
+    // The main fake provider only starts later (inside the AI budget
+    // verification), so the restart scenario runs its own provider on the same
+    // port: it accepts the call and never answers, leaving the outcome unknown.
+    const restartHangServer = createServer((req) => { req.resume() })
+    await new Promise((resolve, reject) => {
+      restartHangServer.once('error', reject)
+      restartHangServer.listen(4010, '127.0.0.1', resolve)
+    })
     const restartChild = await createActiveWorkflow(`E2E Restart Child ${Date.now()}`, {
       nodes: [
         { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
@@ -2417,6 +2417,8 @@ try {
     if (recoveredChildCountError || recoveredChildCount !== 1) {
       throw new Error('Worker restart created a duplicate nested child execution instead of reattaching to the persisted child')
     }
+    restartHangServer.closeAllConnections()
+    await new Promise(resolve => restartHangServer.close(resolve))
   }
 
   if (overflowStatus !== 'failed') throw new Error(`Nested workflow beyond the supported depth was not rejected: ${overflowStatus}`)
