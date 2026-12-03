@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { addToDate, diffDates, formatDate, hashText, jsonToXml, startOfPeriod, toDate, xmlToJson } from '@/lib/data-convert'
+import { addToDate, diffDates, formatDate, hashText, hmacText, signaturesMatch, jsonToXml, startOfPeriod, toDate, xmlToJson } from '@/lib/data-convert'
 import { convertExecutor } from '@/services/convert-node'
 
 const run = (data: Record<string, unknown>) => convertExecutor.execute({ node: { id: 'c', type: 'convert', data }, context: {}, executionId: 'e', orgId: 'o', projectId: 'p', incoming: [] } as never)
@@ -90,6 +90,18 @@ describe('dates', () => {
     expect(startOfPeriod('2025-03-05T10:00:00Z', 'month', 'UTC').toISOString()).toBe('2025-03-01T00:00:00.000Z')
     expect(startOfPeriod('2025-03-09T12:00:00Z', 'day', 'America/New_York').toISOString()).toBe('2025-03-09T05:00:00.000Z')
     expect(() => startOfPeriod('2025-03-05', 'decade', 'UTC')).toThrow()
+  })
+})
+
+describe('hmac', () => {
+  test('matches the published RFC 4231 vector and checks signatures', async () => {
+    const sig = hmacText('what do ya want for nothing?', 'Jefe')
+    expect(sig).toBe('5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843')
+    expect(signaturesMatch(sig, 'sha256=' + sig.toUpperCase())).toBe(true)
+    expect(signaturesMatch(sig, sig.replace(/.$/, '0') === sig ? 'x' : sig.replace(/.$/, '0'))).toBe(false)
+    expect(() => hmacText('x', '')).toThrow()
+    expect((await run({ operation: 'hmac', value: 'what do ya want for nothing?', key: 'Jefe', expected: sig })).output).toMatchObject({ signature: sig, valid: true })
+    expect((await run({ operation: 'hmac', value: 'x', key: '' })).error?.code).toBe('CONVERT_KEY_REQUIRED')
   })
 })
 

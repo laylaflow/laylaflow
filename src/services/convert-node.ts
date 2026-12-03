@@ -1,7 +1,7 @@
-import { ConvertError, addToDate, checkTimeZone, diffDates, formatDate, hashText, jsonToXml, startOfPeriod, toDate, xmlToJson } from '@/lib/data-convert'
+import { ConvertError, addToDate, checkTimeZone, diffDates, formatDate, hashText, hmacText, jsonToXml, signaturesMatch, startOfPeriod, toDate, xmlToJson } from '@/lib/data-convert'
 import type { NodeExecutor, NodeExecutorOutput } from './node-executors/types'
 
-export const CONVERT_OPERATIONS = ['hash', 'xml_to_json', 'json_to_xml', 'date_format', 'date_add', 'date_diff', 'date_start_of'] as const
+export const CONVERT_OPERATIONS = ['hash', 'hmac', 'xml_to_json', 'json_to_xml', 'date_format', 'date_add', 'date_diff', 'date_start_of'] as const
 type Operation = typeof CONVERT_OPERATIONS[number]
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : JSON.stringify(value))
@@ -34,6 +34,13 @@ export const convertExecutor: NodeExecutor = {
         case 'hash': {
           const algorithm = String(data.algorithm || 'sha256'); const encoding = String(data.encoding || 'hex')
           return done({ hash: hashText(data.value, algorithm, encoding), algorithm, encoding })
+        }
+        case 'hmac': {
+          const algorithm = String(data.algorithm || 'sha256'); const encoding = String(data.encoding || 'hex')
+          const signature = hmacText(data.value, data.key, algorithm, encoding)
+          const out: Record<string, unknown> = { signature, algorithm, encoding }
+          if (typeof data.expected === 'string' && data.expected.trim()) out.valid = signaturesMatch(signature, data.expected, encoding)
+          return done(out)
         }
         case 'xml_to_json': {
           const value = xmlToJson(data.value)

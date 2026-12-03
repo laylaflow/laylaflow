@@ -216,6 +216,7 @@ function ConvertFields({ nodeId, data }: { nodeId: string; data: Record<string, 
             <SelectItem value="date_diff">Time between two dates</SelectItem>
             <SelectItem value="date_start_of">Start of a day, week, month or year</SelectItem>
             <SelectItem value="hash">Fingerprint text (SHA-256 and others)</SelectItem>
+            <SelectItem value="hmac">Sign text with a secret key (HMAC)</SelectItem>
             <SelectItem value="xml_to_json">Read XML as data</SelectItem>
             <SelectItem value="json_to_xml">Write data as XML</SelectItem>
           </SelectContent>
@@ -263,7 +264,7 @@ function ConvertFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           <p className="text-[10px] text-slate-500">yyyy year, MM month, dd day, HH hour, mm minute, ss second, MMMM month name, EEEE weekday, XXX offset. Put text in single quotes.</p>
         </FieldWrapper>
       )}
-      {operation === 'hash' && (
+      {(operation === 'hash' || operation === 'hmac') && (
         <div className="flex gap-2">
           <Select value={String(data.algorithm || 'sha256')} onValueChange={value => update({ algorithm: value })}>
             <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
@@ -274,6 +275,20 @@ function ConvertFields({ nodeId, data }: { nodeId: string; data: Record<string, 
             <SelectContent>{['hex', 'base64', 'base64url'].map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
+      )}
+      {operation === 'hmac' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Secret key</Label>
+            <Input value={text('key')} onChange={e => update({ key: e.target.value })} className="h-8 text-xs font-mono" placeholder="{{previous.signingKey}}" />
+            <p className="text-[10px] text-slate-500">Must come from an earlier step so the key is never saved in the workflow.</p>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Signature to check (optional)</Label>
+            <Input value={text('expected')} onChange={e => update({ expected: e.target.value })} className="h-8 text-xs font-mono" placeholder="{{trigger.headers.x-signature}}" />
+            <p className="text-[10px] text-slate-500">When filled, the result has valid true or false.</p>
+          </FieldWrapper>
+        </>
       )}
       {operation === 'hash' && <p className="text-[10px] text-slate-500">A fingerprint to match or de-duplicate text. It is not for passwords or secrets.</p>}
       {operation === 'json_to_xml' && (

@@ -3,7 +3,7 @@
  * No network, no files, no eval. XML is read by a small parser that refuses DOCTYPE and entity
  * declarations, so "billion laughs" and external-entity files cannot be used against us.
  */
-import { createHash } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 export class ConvertError extends Error {
   constructor(public readonly code: string, message: string) { super(message) }
@@ -22,6 +22,25 @@ export function hashText(value: unknown, algorithm: string = 'sha256', encoding:
   const text = typeof value === 'string' ? value : value === undefined || value === null ? '' : JSON.stringify(value)
   if (text.length > HASH_INPUT_MAX_CHARS) throw new ConvertError('TOO_LARGE', 'That is too much text to fingerprint (5 million characters at most)')
   return createHash(algorithm).update(text, 'utf8').digest(encoding as 'hex' | 'base64' | 'base64url')
+}
+
+/** Keyed signature (HMAC) of some text, e.g. to sign a request or check a webhook. */
+export function hmacText(value: unknown, key: unknown, algorithm: string = 'sha256', encoding: string = 'hex'): string {
+  if (!['sha256', 'sha512', 'sha1'].includes(algorithm)) throw new ConvertError('ALGORITHM_INVALID', 'Pick one of: sha256, sha512, sha1')
+  if (!(HASH_ENCODINGS as readonly string[]).includes(encoding)) throw new ConvertError('ENCODING_INVALID', `Pick one of: ${HASH_ENCODINGS.join(', ')}`)
+  const secret = typeof key === 'string' ? key : ''
+  if (!secret) throw new ConvertError('KEY_REQUIRED', 'The secret key is empty. Pass it in from an earlier step.')
+  const text = typeof value === 'string' ? value : value === undefined || value === null ? '' : JSON.stringify(value)
+  if (text.length > HASH_INPUT_MAX_CHARS) throw new ConvertError('TOO_LARGE', 'That is too much text to sign (5 million characters at most)')
+  return createHmac(algorithm, secret).update(text, 'utf8').digest(encoding as 'hex' | 'base64' | 'base64url')
+}
+
+/** Compare two signatures without leaking where they differ. Hex is compared case-insensitively. */
+export function signaturesMatch(expected: string, given: unknown, encoding: string = 'hex'): boolean {
+  if (typeof given !== 'string') return false
+  const clean = (v: string) => (encoding === 'hex' ? v.trim().toLowerCase().replace(/^sha(256|512|1)=/, '') : v.trim())
+  const a = Buffer.from(clean(expected)); const b = Buffer.from(clean(given))
+  return a.length === b.length && timingSafeEqual(a, b)
 }
 
 // ───────────────────────── XML ─────────────────────────
