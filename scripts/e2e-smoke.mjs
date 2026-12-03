@@ -879,7 +879,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   const changedStaleWorkflow = await request(`/api/v1/workflows/${staleWorkflowId}`, {
     token: primary.token,
     method: 'PUT',
-    body: JSON.stringify({ name: staleWorkflowResponse.data.name, definition: changedStaleDefinition, isActive: true }),
+    body: JSON.stringify({ name: staleWorkflowResponse.data.name, definition: changedStaleDefinition, isActive: true, confirmPublish: true }),
   })
   if (!changedStaleWorkflow?.success) throw new Error('Concurrent workflow edit was rejected')
   const latestStaleWorkflow = await request(`/api/v1/workflows/${staleWorkflowId}`, { token: primary.token })
