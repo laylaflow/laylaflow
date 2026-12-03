@@ -79,8 +79,11 @@ export async function submitForm(path: string, ip: string, body: unknown, upload
   try {
     const perIp = await checkRateLimit(`form:ip:${ip}`, 10, 60_000)
     const perForm = await checkRateLimit(`form:path:${path}`, 120, 60_000)
-    const perIpFiles = Object.keys(uploads).length > 0 ? await checkRateLimit(`form:files:${ip}`, 5, 60_000) : { allowed: true }
-    if (!perIp.allowed || !perForm.allowed || !perIpFiles.allowed) return { ok: false, status: 429, message: 'Too many submissions. Please try again in a minute.' }
+    const hasUploads = Object.keys(uploads).length > 0
+    const perIpFiles = hasUploads ? await checkRateLimit(`form:files:${ip}`, 5, 60_000) : { allowed: true }
+    // A cap per form too, so many visitors together cannot fill the organization's file storage through one public form.
+    const perFormFiles = hasUploads ? await checkRateLimit(`form:files:path:${path}`, 200, 24 * 3_600_000) : { allowed: true }
+    if (!perIp.allowed || !perForm.allowed || !perIpFiles.allowed || !perFormFiles.allowed) return { ok: false, status: 429, message: 'Too many submissions. Please try again in a minute.' }
   } catch (err) {
     logger.error({ err }, 'Form rate limiter unavailable')
     return { ok: false, status: 503, message: 'The form is temporarily unavailable' }

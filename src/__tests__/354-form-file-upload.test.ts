@@ -34,6 +34,8 @@ describe('form file field', () => {
     expect(handler).toContain('validateFormFiles')
     expect(handler).toContain('putFile')
     expect(handler).toContain('form:files:')
+    expect(handler).toContain('form:files:path:')
+    expect(route).toContain("typeof rawWebsite === 'string'")
     expect(readFileSync('src/components/forms/public-form.tsx', 'utf8')).toContain('type="file"')
   })
 })

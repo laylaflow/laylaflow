@@ -48,9 +48,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if ((req.headers.get('content-type') || '').toLowerCase().startsWith('multipart/form-data')) {
       const bytes = await readBoundedBytes(req, FORM_LIMITS.uploadBodyMaxBytes)
       const form = await new Response(bytes as unknown as BodyInit, { headers: { 'content-type': req.headers.get('content-type')! } }).formData()
+      const rawValues = form.get('values')
+      const rawWebsite = form.get('website')
+      // Text parts are plain strings only, and as small as a form without uploads.
+      if ((rawValues !== null && typeof rawValues !== 'string') || (rawValues && rawValues.length > FORM_LIMITS.bodyMaxBytes)) throw new Error('bad values')
       let values: unknown = {}
-      try { values = JSON.parse(String(form.get('values') ?? '{}')) } catch { throw new Error('bad values') }
-      body = { values, website: form.get('website') ?? '' }
+      try { values = JSON.parse(rawValues ?? '{}') } catch { throw new Error('bad values') }
+      body = { values, website: typeof rawWebsite === 'string' ? rawWebsite : '' }
       for (const [name, entry] of form.entries()) {
         if (typeof entry === 'string' || name === 'values' || name === 'website') continue
         if (Object.keys(uploads).length >= FORM_LIMITS.maxFileFields) throw new Error('too many files')
