@@ -155,7 +155,13 @@ async function startFakeLocalLlm() {
       return
     }
     if (userText.includes('slow-provider')) {
-      await new Promise(resolve => setTimeout(resolve, 6000))
+      // The cancellation fixture must outlast the worker's 10s heartbeat, the
+      // only point where a cross-process cancel aborts an in-flight request.
+      const delayMs = userText.includes('cancellation verification') ? 30000 : 6000
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, delayMs)
+        req.once('close', () => { clearTimeout(timer); resolve() })
+      })
       if (res.destroyed) return
     }
     let content = 'Local instrumented provider response.'
@@ -1179,7 +1185,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   const cancellationResponse = await request(`/api/v1/executions/${cancellationExecutionId}/cancel`, { method: 'POST' })
   if (!cancellationResponse?.success) throw new Error('Could not cancel an execution while its AI provider request was in flight')
   let cancellationReservation = null
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 100; i += 1) {
     const { data, error } = await localAdmin.from('ai_budget_reservations')
       .select('status,actual_tokens,reserved_tokens,pending_status')
       .eq('org_id', localOrgId)
