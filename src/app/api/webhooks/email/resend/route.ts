@@ -5,6 +5,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 import { deliverEmailToOffice } from '@/services/virtual-office/office-email'
+import { listReceivedAttachments, saveAttachmentsAsFiles } from '@/services/email-attachments'
 import { buildEmailPayload, parseReceivedNotice, parseRecipient, tagMatches, verifySvixSignature } from '@/services/inbound-email'
 
 // POST /api/webhooks/email/resend — Resend's `email.received` notice for the inbound domain.
@@ -55,7 +56,15 @@ export async function POST(req: NextRequest) {
     logger.error({ error: error instanceof Error ? error.message : String(error) }, 'Could not fetch the received email; asking Resend to retry')
     return NextResponse.json({ success: false, error: 'Could not fetch the email' }, { status: 503 })
   }
-  const payload = JSON.stringify(buildEmailPayload(notice, full))
+  const basePayload = buildEmailPayload(notice, full)
+  // Attachment links last an hour, so look them up once now and save them per receiving workflow below.
+  let attachmentCandidates: Awaited<ReturnType<typeof listReceivedAttachments>>['keep'] = []
+  if (Array.isArray(basePayload.attachments) && basePayload.attachments.length > 0) {
+    try { attachmentCandidates = (await listReceivedAttachments(notice.emailId, apiKey)).keep } catch (error) {
+      logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'Could not list email attachments; running without the files')
+    }
+  }
+  const payload = JSON.stringify(basePayload)
 
   let retry = false
   const results: Array<{ path: string; status: number }> = []
@@ -70,7 +79,7 @@ export async function POST(req: NextRequest) {
     }
     const { data: webhook } = await supabaseAdmin
       .from(TABLES.webhooks)
-      .select('id, signature_type, integration_id, secret, secret_encrypted, is_active')
+      .select('id, project_id, signature_type, integration_id, secret, secret_encrypted, is_active')
       .eq('path', path)
       .eq('is_active', true)
       .maybeSingle()
@@ -88,9 +97,17 @@ export async function POST(req: NextRequest) {
       secret = null
     }
     if (!secret) { results.push({ path, status: 500 }); continue }
+    let deliveryPayload = payload
+    if (attachmentCandidates.length > 0 && row.project_id) {
+      const { data: project } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', String(row.project_id)).single()
+      if (project?.org_id) {
+        const files = await saveAttachmentsAsFiles({ orgId: String(project.org_id), projectId: String(row.project_id), candidates: attachmentCandidates })
+        if (files.length > 0) deliveryPayload = JSON.stringify({ ...basePayload, files })
+      }
+    }
     const timestamp = String(Math.floor(Date.now() / 1000))
-    const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${payload}`).digest('hex')
-    const result = await handleIncomingWebhook(path, payload, new Headers({
+    const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${deliveryPayload}`).digest('hex')
+    const result = await handleIncomingWebhook(path, deliveryPayload, new Headers({
       'content-type': 'application/json', 'x-webhook-signature': signature, 'x-webhook-timestamp': timestamp,
     }))
     results.push({ path, status: result.statusCode ?? (result.success ? 200 : 500) })

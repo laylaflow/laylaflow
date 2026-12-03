@@ -117,6 +117,26 @@ export function buildEmailPayload(notice: ReceivedNotice, full: Record<string, u
   }
 }
 
+export const EMAIL_ATTACHMENT_LIMITS = { maxFiles: 5, maxBytes: 5 * 1024 * 1024 } as const
+
+export interface AttachmentCandidate { id: string; filename: string; contentType: string; size: number | null; downloadUrl: string }
+
+/** Pick which attachments to save from Resend's list response: https links only, a few files, none too large. */
+export function parseAttachmentList(json: unknown): { keep: AttachmentCandidate[]; skipped: number } {
+  const data = json && typeof json === 'object' && Array.isArray((json as { data?: unknown }).data) ? (json as { data: unknown[] }).data : []
+  const keep: AttachmentCandidate[] = []
+  let skipped = 0
+  for (const raw of data) {
+    const item = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
+    const url = typeof item.download_url === 'string' ? item.download_url : ''
+    const size = typeof item.size === 'number' ? item.size : null
+    const ok = url.startsWith('https://') && (size === null || size <= EMAIL_ATTACHMENT_LIMITS.maxBytes) && keep.length < EMAIL_ATTACHMENT_LIMITS.maxFiles
+    if (!ok) { skipped++; continue }
+    keep.push({ id: clip(item.id, 100), filename: clip(item.filename, 200) || 'attachment', contentType: clip(item.content_type, 100), size, downloadUrl: url })
+  }
+  return { keep, skipped }
+}
+
 /** Office intake triggers get their own address, office-<tag>@domain, tagged by the trigger node id. */
 export const officeNodeKey = (nodeId: string) => `office:${nodeId}`
 export function officeEmailAddress(nodeId: string, domain: string, serverSecret: string): string {
