@@ -2347,7 +2347,14 @@ try {
       if (childRecord?.id && childRecord.status === 'running') restartChildId = String(childRecord.id)
       else await new Promise(resolve => setTimeout(resolve, 250))
     }
-    if (!restartChildId) throw new Error('Worker restart test did not observe its persisted running child')
+    if (!restartChildId) {
+      const { data: childDiag } = await localAdmin.from('executions')
+        .select('id,status,error,current_node_id')
+        .eq('project_id', project.id)
+        .contains('trigger_data', { parentExecutionId: restartParentExecutionId })
+      const { data: parentDiag } = await localAdmin.from('executions').select('id,status,error').eq('id', restartParentExecutionId)
+      throw new Error(`Worker restart test did not observe its persisted running child (llmCalls=${fakeLlmCalls}) child=${JSON.stringify(childDiag)} parent=${JSON.stringify(parentDiag)}`)
+    }
     try { stopProcessTree(oldWorkerPid) }
     catch (error) { throw new Error(`Could not stop the original runtime worker process tree: ${error instanceof Error ? error.message : String(error)}`) }
     const staleAt = new Date(Date.now() - 5 * 60 * 1000).toISOString()
