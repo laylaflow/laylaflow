@@ -981,13 +981,15 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   const aiNodeExecutionId = aiNodeStart?.data?.executionId
   if (!aiNodeExecutionId) throw new Error('AI workflow node execution did not return an id')
   let aiNodeStatus = null
+  let aiNodeDetail = null
   for (let i = 0; i < 40; i += 1) {
     const detail = await request(`/api/v1/executions/${aiNodeExecutionId}`)
     aiNodeStatus = detail?.data?.status
+    aiNodeDetail = detail?.data
     if (['completed', 'failed', 'timeout', 'cancelled'].includes(aiNodeStatus)) break
     await new Promise(resolve => setTimeout(resolve, 500))
   }
-  if (aiNodeStatus !== 'completed') throw new Error(`Instrumented AI workflow node did not complete: ${aiNodeStatus}`)
+  if (aiNodeStatus !== 'completed') throw new Error(`Instrumented AI workflow node did not complete: ${aiNodeStatus} ${JSON.stringify(aiNodeDetail?.error ?? null)}`)
   const { data: aiNodeReservation, error: aiNodeReservationError } = await localAdmin.from('ai_budget_reservations')
     .select('status,actual_tokens,provider,provider_request_ids')
     .eq('org_id', localOrgId)
