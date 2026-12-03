@@ -54,7 +54,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       for (const [name, entry] of form.entries()) {
         if (typeof entry === 'string' || name === 'values' || name === 'website') continue
         if (Object.keys(uploads).length >= FORM_LIMITS.maxFileFields) throw new Error('too many files')
-        uploads[name] = { name: entry.name, bytes: new Uint8Array(await entry.arrayBuffer()) }
+        const file = entry as unknown as { name: string; arrayBuffer(): Promise<ArrayBuffer> }
+        uploads[name] = { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }
       }
     } else {
       body = await readBoundedRequestJson(req, FORM_LIMITS.bodyMaxBytes)
