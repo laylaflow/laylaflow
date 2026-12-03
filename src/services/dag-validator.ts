@@ -205,6 +205,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       if (schema.errors.length > 0) addConfigIssue(`Webhook trigger '${node.id}': ${schema.errors[0]}`)
       else if (schema.fields.length === 0) addConfigIssue(`Webhook trigger '${node.id}' is set to check calls but lists no fields.`)
     }
+    if (node.type === 'convert' && !['hash', 'xml_to_json', 'json_to_xml', 'date_format', 'date_add', 'date_diff', 'date_start_of'].includes(String(data.operation))) addConfigIssue(`Data Tools node '${node.id}' needs an operation.`)
     if (node.type === 'file' && !['create_text', 'from_base64', 'download', 'read_text', 'parse_csv', 'parse_json', 'to_csv', 'to_base64'].includes(String(data.operation))) addConfigIssue(`File node '${node.id}' needs an operation.`)
     if (node.type === 'file' && data.operation === 'download' && !hasText('url')) addConfigIssue(`File node '${node.id}' needs the address to download.`)
     if (node.type === 'respond_to_webhook') {

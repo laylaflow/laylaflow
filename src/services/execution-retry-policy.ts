@@ -6,7 +6,7 @@ export interface PriorNodeExecution {
 }
 
 const SAFE_COMPLETED_NODE_TYPES = new Set([
-  'manual_trigger', 'webhook_trigger', 'respond_to_webhook', 'set_variable', 'formula', 'condition',
+  'manual_trigger', 'webhook_trigger', 'respond_to_webhook', 'convert', 'file', 'set_variable', 'formula', 'condition',
   'filter', 'delay', 'merge', 'split', 'loop', 'wait', 'transform', 'trigger',
 ])
 

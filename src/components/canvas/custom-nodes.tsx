@@ -139,6 +139,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'freshdesk_ticket': return 'LifeBuoy'
     case 'helpscout_conversation': return 'LifeBuoy'
     case 'sub_workflow': return 'Puzzle'
+    case 'convert': return 'Wrench'
     case 'file': return 'FileText'
     case 'respond_to_webhook': return 'Reply'
     case 'delay': return 'Hourglass'
@@ -226,6 +227,7 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
       if (items) return `Over: ${items.length > 25 ? items.slice(0, 25) + '…' : items}`
       return conc > 1 ? `Concurrent (${conc})` : 'Sequential'
     }
+    case 'convert': return ({ hash: 'Fingerprint text', xml_to_json: 'XML to data', json_to_xml: 'Data to XML', date_format: 'Format a date', date_add: 'Add to a date', date_diff: 'Days between dates', date_start_of: 'Start of a period' } as Record<string, string>)[String(data.operation || 'date_format')] || 'Data Tools'
     case 'file': return ({ create_text: 'Create text file', from_base64: 'File from base64', download: 'Download file', read_text: 'Read file text', parse_csv: 'CSV to rows', parse_json: 'Read JSON', to_csv: 'Rows to CSV', to_base64: 'File to base64' } as Record<string, string>)[String(data.operation || 'parse_csv')] || 'File'
     case 'respond_to_webhook': return `Reply ${String(data.statusCode ?? 200)} (${data.contentType === 'text' ? 'text' : 'JSON'})`
     case 'wait':
@@ -867,6 +869,7 @@ const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} 
 const FreshdeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="freshdesk_ticket" />)
 const HelpScoutConversationNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="helpscout_conversation" />)
 const DataStoreNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="data_store" />)
+const ConvertNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="convert" />)
 const FileNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="file" />)
 const RespondToWebhookNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="respond_to_webhook" />)
 const CalendarEventNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="calendar_event" />)
@@ -970,6 +973,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   freshdesk_ticket: FreshdeskTicketNode,
   helpscout_conversation: HelpScoutConversationNode,
   data_store: DataStoreNode,
+  convert: ConvertNode,
   file: FileNode,
   respond_to_webhook: RespondToWebhookNode,
   glass_node: GlassNode,

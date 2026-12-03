@@ -159,6 +159,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   aggregator: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Aggregates a list' },
   formula: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Evaluates a formula' },
   mapper: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Maps fields between nodes' },
+  convert: { effect: 'none', riskTier: LOW, categories: [], requiresApproval: false, summary: 'Converts text, XML and dates in memory; no external call' },
   file: { effect: 'external_read', riskTier: LOW, categories: ['external_http'], requiresApproval: false, summary: 'Creates, converts and reads files; Download fetches a public address' },
   respond_to_webhook: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Sends the reply to the caller of the webhook' },
   data_store: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Reads or writes LaylaFlow data store records' },

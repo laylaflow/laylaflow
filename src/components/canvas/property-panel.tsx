@@ -196,6 +196,100 @@ function RespondToWebhookFields({ nodeId, data }: { nodeId: string; data: Record
   )
 }
 
+function ConvertFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const update = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
+  const operation = String(data.operation || 'date_format')
+  const text = (key: string) => typeof data[key] === 'string' ? data[key] as string : data[key] === undefined ? '' : JSON.stringify(data[key], null, 2)
+  const isDate = operation.startsWith('date_')
+  const zoneField = isDate && operation !== 'date_diff'
+  const patternField = operation === 'date_format' || operation === 'date_add' || operation === 'date_start_of'
+  return (
+    <>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">What should this step do?</Label>
+        <Select value={operation} onValueChange={value => update({ operation: value })}>
+          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="date_format">Format a date (any time zone)</SelectItem>
+            <SelectItem value="date_add">Add to or subtract from a date</SelectItem>
+            <SelectItem value="date_diff">Time between two dates</SelectItem>
+            <SelectItem value="date_start_of">Start of a day, week, month or year</SelectItem>
+            <SelectItem value="hash">Fingerprint text (SHA-256 and others)</SelectItem>
+            <SelectItem value="xml_to_json">Read XML as data</SelectItem>
+            <SelectItem value="json_to_xml">Write data as XML</SelectItem>
+          </SelectContent>
+        </Select>
+      </FieldWrapper>
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">{isDate ? (operation === 'date_diff' ? 'From' : 'Date') : operation === 'xml_to_json' ? 'XML text' : operation === 'json_to_xml' ? 'Data' : 'Text'}</Label>
+        <Textarea value={text('value')} onChange={e => update({ value: e.target.value })} className={`${isDate ? 'min-h-[32px]' : 'min-h-[72px]'} text-xs font-mono`} placeholder={isDate ? '{{trigger.createdAt}} or 2025-03-01T10:00:00Z' : '{{previous.body}}'} />
+        {isDate && <p className="text-[10px] text-slate-500">Accepts 2025-03-01, 2025-03-01T10:00:00Z, or a timestamp. Leave it empty and a clear message tells you the date is missing.</p>}
+      </FieldWrapper>
+      {operation === 'date_diff' && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">To</Label>
+          <Input value={text('to')} onChange={e => update({ to: e.target.value })} className="h-8 text-xs font-mono" placeholder="{{previous.dueDate}}" />
+        </FieldWrapper>
+      )}
+      {(operation === 'date_add' || operation === 'date_diff') && (
+        <div className="flex items-center gap-2">
+          {operation === 'date_add' && <Input value={text('amount')} onChange={e => update({ amount: e.target.value })} className="h-8 w-20 text-xs font-mono" placeholder="1" aria-label="Amount" />}
+          <Select value={String(data.unit || 'days')} onValueChange={value => update({ unit: value })}>
+            <SelectTrigger className="h-8 w-32 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>{['seconds', 'minutes', 'hours', 'days', 'weeks', 'months', 'years'].map(unit => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}</SelectContent>
+          </Select>
+          {operation === 'date_add' && <span className="text-[10px] text-slate-500">Use a negative amount to go back.</span>}
+        </div>
+      )}
+      {operation === 'date_start_of' && (
+        <FieldWrapper>
+          <Select value={String(data.period || 'day')} onValueChange={value => update({ period: value })}>
+            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>{['day', 'week', 'month', 'year'].map(period => <SelectItem key={period} value={period}>{period === 'week' ? 'week (starts Monday)' : period}</SelectItem>)}</SelectContent>
+          </Select>
+        </FieldWrapper>
+      )}
+      {zoneField && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Time zone</Label>
+          <Input value={text('timeZone')} onChange={e => update({ timeZone: e.target.value })} className="h-8 text-xs font-mono" placeholder="Africa/Lagos" />
+        </FieldWrapper>
+      )}
+      {patternField && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Write the date as</Label>
+          <Input value={text('pattern')} onChange={e => update({ pattern: e.target.value })} className="h-8 text-xs font-mono" placeholder="yyyy-MM-dd HH:mm" />
+          <p className="text-[10px] text-slate-500">yyyy year, MM month, dd day, HH hour, mm minute, ss second, MMMM month name, EEEE weekday, XXX offset. Put text in single quotes.</p>
+        </FieldWrapper>
+      )}
+      {operation === 'hash' && (
+        <div className="flex gap-2">
+          <Select value={String(data.algorithm || 'sha256')} onValueChange={value => update({ algorithm: value })}>
+            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>{['sha256', 'sha512', 'sha1', 'md5'].map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+          </Select>
+          <Select value={String(data.encoding || 'hex')} onValueChange={value => update({ encoding: value })}>
+            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>{['hex', 'base64', 'base64url'].map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      )}
+      {operation === 'hash' && <p className="text-[10px] text-slate-500">A fingerprint to match or de-duplicate text. It is not for passwords or secrets.</p>}
+      {operation === 'json_to_xml' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Outer element name</Label>
+            <Input value={text('rootName')} onChange={e => update({ rootName: e.target.value })} className="h-8 text-xs font-mono" placeholder="root" />
+          </FieldWrapper>
+          <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={data.declaration === true} onChange={e => update({ declaration: e.target.checked })} />Start with the &lt;?xml ?&gt; line</label>
+          <p className="text-[10px] text-slate-500">Keys starting with @ become attributes, #text is the element&apos;s text, and lists repeat the element.</p>
+        </>
+      )}
+    </>
+  )
+}
+
 function FileFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const update = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
@@ -2046,6 +2140,7 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
       <FieldWrapper><Label className="text-xs text-slate-500">Details to send (JSON)</Label><Textarea value={typeof data.input==='string'?data.input:JSON.stringify(data.input||{},null,2)} onChange={e=>{try{update({input:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[100px]" placeholder="{}"/></FieldWrapper>
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='convert' && <ConvertFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='file' && <FileFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='respond_to_webhook' && <RespondToWebhookFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='data_store' && <DataStoreFields key={nodeId} nodeId={nodeId} data={data} />}

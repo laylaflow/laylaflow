@@ -202,6 +202,13 @@ const NODE_OUTPUT_SHAPES: Record<string, (sourceHandle?: string) => SchemaField[
   code: () => [
     { name: 'result', type: 'any', sample: 'code expression result', description: 'Code expression result' },
   ],
+  convert: () => [
+    { name: 'formatted', type: 'string', sample: '2025-03-01 10:00', description: 'A date written the way you asked' },
+    { name: 'iso', type: 'string', sample: '2025-03-01T10:00:00.000Z', description: 'The date as UTC text' },
+    { name: 'value', type: 'any', sample: 42, description: 'Days between two dates, or XML read as data' },
+    { name: 'hash', type: 'string', sample: 'e3b0c442…', description: 'The fingerprint of the text' },
+    { name: 'xml', type: 'string', sample: '<root/>', description: 'The XML written from your data' },
+  ],
   file: () => [
     { name: 'file', type: 'object', sample: { __file: true, id: 'file-…', name: 'export.csv', mimeType: 'text/csv', size: 1024 }, description: 'The file this step made (create, download, to CSV)' },
     { name: 'rows', type: 'array', sample: [{ name: 'Ada' }], description: 'Records read from a CSV' },
@@ -254,6 +261,7 @@ const TYPED_PORTS_SOURCE_TYPES: Record<string, string[]> = {
   formula: ['any'],
   mapper: ['object', 'any'],
   code: ['any'],
+  convert: ['object', 'any'],
   file: ['object', 'array', 'any'],
   respond_to_webhook: ['object', 'any'],
   delay: ['object', 'any'],

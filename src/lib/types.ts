@@ -76,6 +76,7 @@ export type NodeType =
   | 'data_store'
   | 'respond_to_webhook'
   | 'file'
+  | 'convert'
   | 'glass_node'
   | 'router'
   | 'iterator'

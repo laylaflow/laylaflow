@@ -147,6 +147,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         inputs: ['recipient', 'instructions', 'caption', 'mediaUrl'], outputs: ['status', 'response'],
       },
       {
+        type: 'convert', editor: 'advanced', label: 'Data Tools', description: 'Fingerprint text, read and write XML, and add, compare or format dates in any time zone', icon: 'Wrench', color: '#0ea5e9',
+        defaultData: { label: 'Data Tools', operation: 'date_format', value: '', pattern: "yyyy-MM-dd HH:mm", timeZone: 'UTC', amount: '1', unit: 'days', to: '', period: 'day', algorithm: 'sha256', encoding: 'hex', rootName: 'root', declaration: false }, inputs: ['value', 'to'], outputs: ['formatted', 'iso', 'value', 'hash', 'xml'],
+      },
+      {
         type: 'file', editor: 'advanced', label: 'File', description: 'Create, download, read and convert files: CSV to rows, rows to CSV, JSON, base64. Files are kept for 7 days.', icon: 'FileText', color: '#0ea5e9',
         defaultData: { label: 'File', operation: 'parse_csv', file: '', content: '', name: '', mimeType: '', url: '', rows: '', delimiter: 'comma', hasHeader: true, protectFormulas: true, keepDays: 7 }, inputs: ['file', 'content', 'url', 'rows'], outputs: ['file', 'rows', 'text', 'value', 'base64'],
       },

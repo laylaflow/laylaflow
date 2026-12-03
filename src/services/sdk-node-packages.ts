@@ -57,7 +57,7 @@ const BUILTIN_NODE_TYPES = new Set([
   'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet',
   'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket',
   'helpscout_conversation', 'chat_model', 'memory', 'tool',
-  'whatsapp_message', 'data_store', 'respond_to_webhook', 'file', 'integration_action',
+  'whatsapp_message', 'data_store', 'respond_to_webhook', 'file', 'convert', 'integration_action',
 ])
 
 export type SdkPackageStatus = 'draft' | 'submitted' | 'reviewing' | 'approved' | 'rejected' | 'published' | 'disabled' | 'revoked'
