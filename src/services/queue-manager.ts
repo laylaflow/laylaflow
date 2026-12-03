@@ -30,12 +30,26 @@ interface MemJob {
   createdAt: number
 }
 
-const memoryQueues = new Map<string, MemJob[]>()
+// Next.js compiles instrumentation.ts and route handlers into separate module
+// graphs, each with its own copy of module-level state. The dev-mode execution
+// worker registers its handler (and recovery scans requeue) through the
+// instrumentation graph, while enqueue() runs through the route graph — with
+// per-module Maps the two never see each other's queues and every run sits
+// pending until the 60s recovery scan bridges the gap. Stashing the maps on
+// globalThis makes the whole process share one queue.
+type MemHandler = (job: { id: string; data: Record<string, unknown> }) => Promise<unknown>
+const globalQueueState = globalThis as typeof globalThis & {
+  __laylaflowMemoryQueues?: Map<string, MemJob[]>
+  __laylaflowMemoryJobRegistry?: Map<string, MemJob>
+  __laylaflowMemoryWorkerHandlers?: Map<string, MemHandler>
+  __laylaflowMemoryActiveWorkers?: Map<string, boolean>
+}
+const memoryQueues = (globalQueueState.__laylaflowMemoryQueues ??= new Map<string, MemJob[]>())
 // Job IDs are scoped to a queue in BullMQ. Keep the same invariant in memory.
-const jobRegistry = new Map<string, MemJob>()
+const jobRegistry = (globalQueueState.__laylaflowMemoryJobRegistry ??= new Map<string, MemJob>())
 const memoryJobKey = (queueName: string, jobId: string) => `${queueName}\u0000${jobId}`
-const workerHandlers = new Map<string, (job: { id: string; data: Record<string, unknown> }) => Promise<unknown>>()
-const activeWorkers = new Map<string, boolean>()
+const workerHandlers = (globalQueueState.__laylaflowMemoryWorkerHandlers ??= new Map<string, MemHandler>())
+const activeWorkers = (globalQueueState.__laylaflowMemoryActiveWorkers ??= new Map<string, boolean>())
 
 function getMemQueue(queueName: string): MemJob[] {
   if (!memoryQueues.has(queueName)) {
@@ -62,6 +76,9 @@ async function processMemQueue(queueName: string) {
       } catch (err) {
         job.error = err instanceof Error ? err.message : 'Job failed'
         job.status = 'failed'
+        // A failed job used to vanish silently into the registry; surface it so
+        // stuck pending executions are diagnosable from dev.log alone.
+        reportError(err instanceof Error ? err : new Error(String(err)), { service: `queue-manager:mem-job:${queueName}:${job.id}` })
       }
     }
   } finally {
