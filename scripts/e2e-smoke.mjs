@@ -1682,8 +1682,8 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
 
   const { error: limitError } = await localAdmin.from('org_ai_budgets')
-    .update({ daily_token_limit: 1 }).eq('org_id', localOrgId)
-  if (limitError) throw new Error('Could not set a restrictive disposable AI budget for the enforcement test')
+    .update({ daily_token_limit: 1000 }).eq('org_id', localOrgId)
+  if (limitError) throw new Error('Could not set a restrictive disposable AI budget for the enforcement test: ' + limitError.message)
   const callsBeforeDeniedRun = fakeLlmCalls
   const denied = await request('/api/v1/ai/agent/run', {
     token: primary.token,
