@@ -78,7 +78,9 @@ async function nodePinnedFetch(
       }
     : undefined
 
-  const { request } = await import(url.protocol === 'https:' ? 'node:https' : 'node:http')
+  // Two literal imports, not a computed one: the Next bundler cannot resolve `import(cond ? a : b)` and fails with
+  // "Cannot find module as expression is too dynamic" on the web server.
+  const { request } = url.protocol === 'https:' ? await import('node:https') : await import('node:http')
   const { Readable } = await import('node:stream')
 
   return new Promise<Response>((resolve, reject) => {
