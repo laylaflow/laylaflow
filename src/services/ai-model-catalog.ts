@@ -166,11 +166,22 @@ export const AI_MODEL_TASK_PROFILES: Readonly<Record<AiModelTask, AiModelTaskPro
   integration: { task: 'integration', label: 'AI connector operations', requiredCapabilities: ['chat'], maxInputTokens: 32_000, maxOutputTokens: 8_192, description: 'AI-backed connector calls use the same model compatibility and token limits.' },
 })
 
+const LOCAL_TEST_PROVIDER_METADATA = {
+  contextWindowTokens: 128_000, maxOutputTokens: 16_384,
+  providerCapabilities: ['chat', 'tools'], laylaFlowCapabilities: ['chat', 'tools'],
+  availability: 'active', metadataVerified: true, sourceUrl: null, verifiedAt: null, adapterNote: null,
+} as unknown as Omit<AiModelMetadata, 'provider' | 'model'>
+
 export function getAiModelMetadata(provider: string, model: string): AiModelMetadata {
   const normalizedProvider = provider.trim().toLowerCase()
   const normalizedModel = normalizeAiModelId(normalizedProvider, model.trim().toLowerCase())
   const key = `${normalizedProvider}:${normalizedModel}`
-  const metadata = VERIFIED_MODELS[key]
+  // The loopback test provider is only reachable when the server is explicitly
+  // configured with LAYLAFLOW_LOCAL_AI_BASE_URL (CI / local runtime tests); it
+  // is a tool-capable chat endpoint with no published limits to verify.
+  const metadata = normalizedProvider === 'local' && process.env.LAYLAFLOW_LOCAL_AI_BASE_URL
+    ? LOCAL_TEST_PROVIDER_METADATA
+    : VERIFIED_MODELS[key]
   return metadata
     ? { provider: normalizedProvider, model: normalizedModel, ...metadata }
     : {
