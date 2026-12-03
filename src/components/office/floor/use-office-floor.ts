@@ -8,6 +8,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '@/lib/api-client'
+import { describeApiFailure } from '@/lib/api-failure'
+import { RESUME_CONFIRM_CODE } from '@/services/virtual-office/office-resume-safety'
 import { useAppStore } from '@/lib/store'
 import {
   floorIssueMessage,
@@ -179,6 +181,18 @@ export function useOfficeFloor() {
   const decideApproval = useCallback((runId: string, decision: ApprovalDecision, editedSummary?: string) =>
     withRefresh(() => officeRequest(api.post(`/api/v1/virtual-office/approvals/${runId}`, { decision, editedSummary }))), [withRefresh])
 
+  // Resume a run a restart stopped. Answers whether it worked, or whether a person must confirm an outside step first.
+  const resumeRun = useCallback(async (runId: string, confirmed = false): Promise<{ ok: true } | { ok: false; needsConfirm: boolean; message: string }> => {
+    try {
+      await api.post(`/api/v1/virtual-office/runs/${runId}/resume`, { confirmed })
+      await refresh(true)
+      return { ok: true }
+    } catch (failure) {
+      const reason = describeApiFailure(failure, 'The run could not be resumed.')
+      return { ok: false, needsConfirm: reason.code === RESUME_CONFIRM_CODE, message: reason.message }
+    }
+  }, [refresh])
+
   const updateControls = useCallback((patch: { paused?: boolean; maxRunsPerWorkflow?: number }) =>
     withRefresh(() => officeRequest(api.patch('/api/v1/virtual-office/controls', patch))), [withRefresh])
 
@@ -249,6 +263,7 @@ export function useOfficeFloor() {
     addDesk,
     hireAgent,
     changeAgentModel,
+    resumeRun,
     offboardAgent,
     startRun,
     decideApproval,

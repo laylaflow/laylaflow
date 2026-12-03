@@ -78,7 +78,7 @@ describe('every write and read site uses the seal', () => {
   })
 
   it('opens what it reads, never reading context, job or steps raw', () => {
-    expect(engine.match(/openRunContext\(/g)?.length).toBe(2)
+    expect(engine.match(/openRunContext\(/g)?.length).toBe(3)
     expect(engine).toContain("openStepData('input', row.input)")
     expect(engine).toContain("openStepData('output', row.output)")
     expect(runs).toContain('openRunJob(row.job)')

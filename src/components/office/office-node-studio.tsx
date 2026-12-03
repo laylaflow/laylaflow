@@ -8,6 +8,7 @@
 // Step 5 executes at Execution & Dispatch. A desk that is currently an
 // OPEN_SEAT raises a guardrail warning right on its step.
 
+import { StoppedRunsCard, type ResumeResult } from './stopped-runs-card'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,9 @@ interface OfficeNodeStudioProps {
   onStartRun: (subject: string) => Promise<boolean>
   onDecide: (runId: string, decision: 'approve' | 'reject') => Promise<boolean>
   decidingRunId: string | null
+  /** Runs to show when they stopped, and the action that resumes one a restart interrupted. */
+  stoppedRuns?: OfficeRun[]
+  onResumeRun?: (runId: string, confirmed: boolean) => Promise<ResumeResult>
   compact?: boolean
   // Node engine graph (persisted in office_workflow_nodes / office_node_connections).
   nodes?: OfficeWorkflowNode[]
@@ -72,6 +76,8 @@ export function OfficeNodeStudio({
   onStartRun,
   onDecide,
   decidingRunId,
+  stoppedRuns,
+  onResumeRun,
   compact = false,
   nodes,
   connections,
@@ -211,6 +217,8 @@ export function OfficeNodeStudio({
           )
         })}
       </ol>
+
+      {stoppedRuns && onResumeRun && <StoppedRunsCard runs={stoppedRuns} onResume={onResumeRun} />}
 
       {/* ── Execution graph: persisted nodes + directed connections ── */}
       {nodes && connections && (

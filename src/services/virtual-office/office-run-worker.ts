@@ -10,8 +10,9 @@ import crypto from 'node:crypto'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { createWorker } from '@/services/queue-manager'
-import { OFFICE_RUN_QUEUE, publishOfficeRun } from './office-run-queue'
-import { failOfficeRun, runQueuedApprovalResume, runQueuedGraphStart } from './office-node-engine'
+import { OFFICE_RUN_QUEUE, officeRunDispatch, publishOfficeRun } from './office-run-queue'
+import { failOfficeRun, resumeInterruptedOfficeRun, runQueuedApprovalResume, runQueuedGraphStart, runQueuedInterruptedResume } from './office-node-engine'
+import { AUTO_RESUME_MAX } from './office-resume-safety'
 import { OFFICE_RUN_MAX_ATTEMPTS, claimQueuedRun, recordEvent, touchRunHeartbeat } from './office-runs'
 
 type Row = Record<string, unknown>
@@ -45,6 +46,7 @@ export async function handleOfficeRunJob(job: { id: string; data: Record<string,
   try {
     if (claimed.job.kind === 'start') await runQueuedGraphStart(orgId, runId, claimed.job)
     else if (claimed.job.kind === 'resume') await runQueuedApprovalResume(orgId, runId, claimed.job)
+    else if (claimed.job.kind === 'resume_failed') await runQueuedInterruptedResume(orgId, runId, claimed.job)
     else await failOfficeRun(orgId, runId, 'This run had no instructions to carry out. Nothing ran.')
   } catch (error) {
     logger.error({ orgId, runId, error }, 'Office run crashed')
@@ -89,7 +91,31 @@ async function failInterruptedRun(orgId: string, runId: string, stale: { heartbe
     }
   }
   await recordEvent(orgId, { runId, event: 'run_failed', message: INTERRUPTED_MESSAGE.slice(0, 500), payload: { graph: true, interrupted: true } })
+  await tryAutoResume(orgId, runId)
   return true
+}
+
+/**
+ * A restart should not end a run whose interrupted step only thinks. Such a run is put back in the queue,
+ * a few times at most. A step that reaches an outside app is never run again without a person confirming.
+ */
+async function tryAutoResume(orgId: string, runId: string): Promise<boolean> {
+  if (officeRunDispatch() !== 'queued') return false
+  try {
+    const { count } = await supabaseAdmin
+      .from(TABLES.virtual_office_desk_events)
+      .select('id', { count: 'exact', head: true })
+      .eq('org_id', orgId)
+      .eq('run_id', runId)
+      .eq('event', 'run_resumed')
+    if ((count ?? 0) >= AUTO_RESUME_MAX) return false
+    await resumeInterruptedOfficeRun(orgId, null, runId, { automatic: true })
+    return true
+  } catch (error) {
+    // Needs a person (an outside step) or cannot be resumed: the run stays failed and says why.
+    logger.info({ orgId, runId, reason: error instanceof Error ? error.message : 'unknown' }, 'Interrupted office run left for a person to resume')
+    return false
+  }
 }
 
 export interface SweepResult { republished: number; gaveUp: number; interrupted: number }

@@ -15,7 +15,7 @@ import { DESK_SELECT_FULL, EVENT_SELECT_FULL, RUN_SELECT_FULL, mapDesk, mapEvent
 
 // ─── Typed errors (routes map them to status codes) ──────
 
-export type OfficeRunErrorCode = 'paused' | 'run_cap' | 'guardrail' | 'not_found' | 'conflict' | 'invalid'
+export type OfficeRunErrorCode = 'paused' | 'run_cap' | 'guardrail' | 'not_found' | 'conflict' | 'invalid' | 'confirm_required'
 
 export class OfficeRunError extends Error {
   readonly code: OfficeRunErrorCode
@@ -86,6 +86,19 @@ export async function setRunStatus(orgId: string, runId: string, patch: Partial<
  * Take the run out of "waiting for approval" in one conditional update. Only one caller can win it, so two clicks on
  * Approve (or an Approve and a Reject at the same moment) can never both go on to send or cancel the same run.
  */
+/** Take a failed run back from failed so it can be resumed. Only one caller wins. */
+export async function claimFailedRun(orgId: string, runId: string, patch: Record<string, unknown> = {}): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.virtual_office_runs)
+    .update({ status: 'running', error: '', finished_at: null, current_stage: 'research', ...patch })
+    .eq('id', runId)
+    .eq('org_id', orgId)
+    .eq('status', 'failed')
+    .select('id')
+  if (error) { logger.error({ orgId, runId, error }, 'Failed to claim failed office run for resume'); return false }
+  return Array.isArray(data) ? data.length > 0 : Boolean(data)
+}
+
 export async function claimWaitingApproval(orgId: string, runId: string, patch: Record<string, unknown> = {}): Promise<boolean> {
   const { data, error } = await supabaseAdmin
     .from(TABLES.virtual_office_runs)

@@ -32,6 +32,7 @@ import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, rec
 import { nextCronOccurrence, validateCron } from '@/services/cron'
 import { isCredentiallessEventTrigger, isEventTriggerIntegration } from '@/services/event-triggers/types'
 import { officeRunDispatch, publishOfficeRun } from './office-run-queue'
+import { canRerunWithoutRisk, NOT_INTERRUPTED_MESSAGE, RESUME_CONFIRM_MESSAGE } from './office-resume-safety'
 import {
   OFFICE_SAMPLE_WEBHOOK_PAYLOAD,
   type ActionNodeConfig,
@@ -59,6 +60,7 @@ import {
   OfficeRunError,
   assertDesksSeated,
   assertOfficeRunAllowed,
+  claimFailedRun,
   claimWaitingApproval,
   createOfficeRun,
   loadFloorDesks,
@@ -1479,6 +1481,90 @@ async function continueAfterApproval(orgId: string, userId: string, runId: strin
     if (fresh && fresh.status === 'running') {
       await setRunStatus(orgId, runId, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })
       await recordEvent(orgId, { runId, event: 'run_completed', message: 'Graph walk complete after approval. Trace logged in Office Activity.', payload: { graph: true } })
+      return { ...fresh, status: 'completed', currentStage: 'done', finishedAt: new Date().toISOString() }
+    }
+    if (fresh) return fresh
+  }
+  return (await loadOfficeRunById(orgId, runId)) ?? { ...run, status: 'failed' }
+}
+
+/**
+ * Run an interrupted run again from the step a restart stopped. Steps that already finished are not
+ * repeated: their results come from the saved context. A step that only thinks runs again straight away;
+ * a step that reaches an outside app needs `confirmed`, because it may already have gone out.
+ */
+export async function resumeInterruptedOfficeRun(
+  orgId: string,
+  userId: string | null,
+  runId: string,
+  options: { confirmed?: boolean; automatic?: boolean } = {},
+): Promise<OfficeRun> {
+  const run = await loadOfficeRunById(orgId, runId)
+  if (!run) throw new OfficeRunError('not_found', 'That office run no longer exists.')
+  if (run.status !== 'failed') throw new OfficeRunError('conflict', `This run is ${run.status}, so there is nothing to resume.`)
+  const steps = await listRunSteps(orgId, runId, 200)
+  const interrupted = [...steps].reverse().find(step => step.status === 'FAILED' && step.nodeId && /^Interrupted:/.test(step.error ?? ''))
+  if (!interrupted) throw new OfficeRunError('conflict', NOT_INTERRUPTED_MESSAGE)
+  const { nodes } = await readOfficeGraph(orgId)
+  const node = nodes.find(candidate => candidate.id === interrupted.nodeId)
+  if (!node) throw new OfficeRunError('conflict', 'The step this run stopped at was removed from the graph. Start it again.')
+  if (!canRerunWithoutRisk(node) && options.confirmed !== true) throw new OfficeRunError('confirm_required', RESUME_CONFIRM_MESSAGE)
+
+  const dispatch = officeRunDispatch()
+  const job: Row = { kind: 'resume_failed', userId, nodeId: node.id, automatic: options.automatic === true }
+  const claimed = await claimFailedRun(orgId, runId, dispatch === 'queued'
+    ? { status: 'queued', job: sealRunJob(job), claimed_by: null, heartbeat_at: new Date().toISOString() }
+    : {})
+  if (!claimed) throw new OfficeRunError('conflict', 'This run was already resumed.')
+  await recordEvent(orgId, { runId, event: 'run_resumed', message: options.automatic ? 'The run picked up where a restart stopped it.' : 'The run was resumed from the step a restart stopped.', payload: { graph: true, nodeId: node.id, automatic: options.automatic === true }, ...(userId ? { actor: userId } : {}) })
+  if (dispatch === 'queued') {
+    await publishOfficeRun(orgId, runId)
+    return { ...run, status: 'queued', error: '', finishedAt: null }
+  }
+  return continueInterruptedRun(orgId, userId, runId, job)
+}
+
+/** Worker side of a queued resume of an interrupted run. */
+export async function runQueuedInterruptedResume(orgId: string, runId: string, job: Row): Promise<void> {
+  await continueInterruptedRun(orgId, typeof job.userId === 'string' ? job.userId : null, runId, job)
+}
+
+async function continueInterruptedRun(orgId: string, userId: string | null, runId: string, job: Row): Promise<OfficeRun> {
+  const run = await loadOfficeRunById(orgId, runId)
+  if (!run) throw new OfficeRunError('not_found', 'That office run no longer exists.')
+  const nodeId = String(job.nodeId || '')
+  const steps = await listRunSteps(orgId, runId, 200)
+  const { data: savedRun } = await supabaseAdmin.from(TABLES.virtual_office_runs).select('context').eq('id', runId).eq('org_id', orgId).maybeSingle()
+  const savedContext = openRunContext((savedRun as Row | null)?.context)
+  const savedTrigger = (savedContext.trigger && typeof savedContext.trigger === 'object' ? savedContext.trigger : {}) as Row
+  const approval = (savedContext.approval && typeof savedContext.approval === 'object' ? savedContext.approval : undefined) as ApprovalRecord | undefined
+  const desks = await loadFloorDesks(orgId)
+  const byCode = new Map(desks.map(desk => [desk.deskCode, desk]))
+  const { nodes, connections } = await readOfficeGraph(orgId)
+  const agentsById = await loadSeatedAgents(orgId)
+  // Everything that already finished stays finished; only the interrupted step and what follows run.
+  const finished = new Set(steps.filter(step => step.status === 'COMPLETED' && step.nodeId && step.nodeId !== nodeId).map(step => step.nodeId))
+  const ctx: WalkContext = { subject: run.subject, draftSummary: run.draftSummary, visited: finished, stepCount: steps.length, handoffs: readHandoffs(savedContext), edited: false, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval }
+  let outcome: WalkOutcome
+  try {
+    outcome = await walkGraph(orgId, runId, userId, nodeId, nodes, connections, byCode, agentsById, ctx)
+  } catch (error) {
+    logger.error({ orgId, runId, error }, 'Resumed office run crashed')
+    await failOfficeRun(orgId, runId, `The run stopped because of an unexpected error: ${error instanceof Error ? error.message : 'unknown error'}. Steps that finished are in the trace.`)
+    return (await loadOfficeRunById(orgId, runId)) ?? { ...run, status: 'failed' }
+  }
+  if (outcome === 'done') {
+    const remaining = await listRunSteps(orgId, runId, 200)
+    if (remaining.some(step => step.status === 'PAUSED_APPROVAL')) {
+      await setRunStatus(orgId, runId, { status: 'waiting_approval' })
+      outcome = 'paused'
+    }
+  }
+  if (outcome === 'done') {
+    const fresh = await loadOfficeRunById(orgId, runId)
+    if (fresh && fresh.status === 'running') {
+      await setRunStatus(orgId, runId, { status: 'completed', current_stage: 'done', finished_at: new Date().toISOString() })
+      await recordEvent(orgId, { runId, event: 'run_completed', message: 'Resumed run complete. Trace logged in Office Activity.', payload: { graph: true, resumed: true } })
       return { ...fresh, status: 'completed', currentStage: 'done', finishedAt: new Date().toISOString() }
     }
     if (fresh) return fresh
