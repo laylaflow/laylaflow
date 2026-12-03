@@ -1770,7 +1770,7 @@ try {
     edges: [],
     variables: [],
   }
-  await request(`/api/v1/workflows/${workflowId}`, { method: 'PUT', body: JSON.stringify({ name: fetched.data.name, definition: validDefinition, isActive: true }) })
+  await request(`/api/v1/workflows/${workflowId}`, { method: 'PUT', body: JSON.stringify({ name: fetched.data.name, definition: validDefinition, isActive: true, confirmPublish: true }) })
   await request(`/api/v1/workflows/${workflowId}/versions`)
 
   const executionKey = `phase1-e2e-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -1808,7 +1808,7 @@ try {
     const current = await request(`/api/v1/workflows/${id}`)
     await request(`/api/v1/workflows/${id}`, {
       method: 'PUT',
-      body: JSON.stringify({ name: current.data.name, definition, isActive: true }),
+      body: JSON.stringify({ name: current.data.name, definition, isActive: true, confirmPublish: true }),
     })
     return id
   }
