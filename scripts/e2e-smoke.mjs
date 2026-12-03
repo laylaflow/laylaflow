@@ -733,6 +733,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('AI Ops repair fixture did not load its persisted workflow definition and version')
   }
   const seededExecution = await localAdmin.from('executions').insert({
+    id: `exec-${crypto.randomUUID()}`,
     workflow_id: repairWorkflowId,
     project_id: projectId,
     status: 'failed',
@@ -845,6 +846,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   const staleBaseVersion = Number(staleWorkflowResponse?.data?.version)
   if (!staleDefinition || !Number.isInteger(staleBaseVersion)) throw new Error('Stale repair fixture could not load its workflow snapshot')
   const staleExecution = await localAdmin.from('executions').insert({
+    id: `exec-${crypto.randomUUID()}`,
     workflow_id: staleWorkflowId,
     project_id: projectId,
     status: 'failed',
