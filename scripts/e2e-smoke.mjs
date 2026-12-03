@@ -951,7 +951,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     method: 'POST',
     body: JSON.stringify({
       projectId,
-      source: 'phase1-local-fixture',
+      source: 'text',
       sourcePath: 'phase1/local-budget-fixture.txt',
       content: 'A local fixture used to verify knowledge-base embedding budgets and provider request attribution.',
     }),
@@ -1606,7 +1606,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     expectedStatus: 500,
     body: JSON.stringify({
       projectId,
-      source: 'phase1-local-failure-fixture',
+      source: 'text',
       sourcePath: 'phase1/provider-error.txt',
       content: 'provider-error',
     }),
@@ -1694,7 +1694,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     ['/api/v1/ai/workflows/generate', { projectId, description: 'budget must block this generation request' }],
     ['/api/v1/ai/workflows/explain', { projectId, workflowId }],
     ['/api/v1/ai/executions/debug', { executionId }],
-    ['/api/v1/knowledge-base', { projectId, source: 'phase1-budget-denial', sourcePath: 'phase1/budget-denial.txt', content: 'budget must block this ingestion' }],
+    ['/api/v1/knowledge-base', { projectId, source: 'text', sourcePath: 'phase1/budget-denial.txt', content: 'budget must block this ingestion' }],
     ['/api/v1/integrations/openai/execute', { credentialId: integrationCredentialId, operation: 'chat_completion', input: integrationInput }],
     ['/api/v1/integrations/openai/execute', { credentialId: integrationCredentialId, operation: 'embedding', input: { model: 'text-embedding-3-small', input: 'budget must block this embedding' } }],
   ]
