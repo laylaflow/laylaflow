@@ -595,14 +595,15 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       throw new Error('Native AWS Bedrock CUR CSV did not import seven signed lines with the exact net export subtotal')
     }
     const awsCurSummary = await request('/api/v1/ai/governance/invoices', { token: primary.token })
+    // Lines keep their own usage period (inside the billing period).
     const awsCurRow = awsCurSummary?.data?.rows?.find(item => item.provider === 'aws_bedrock'
-      && Date.parse(item.periodStart) === Date.parse(awsCurPeriodStart)
-      && Date.parse(item.periodEnd) === Date.parse(awsCurPeriodEnd))
+      && Date.parse(item.periodStart) === Date.parse(awsUsageStart)
+      && Date.parse(item.periodEnd) === Date.parse(awsUsageEnd))
     if (!awsCurRow || Number(awsCurRow.lineCount) !== 7
       || String(awsCurRow.unallocatedActualMicrousd) !== '15'
       || String(awsCurRow.unmatchedActualMicrousd) !== '15'
       || Number(awsCurRow.unmatchedRequestLines) !== 7) {
-      throw new Error('Native AWS Bedrock CUR rows were not preserved as seven signed, unallocated invoice lines')
+      throw new Error('Native AWS Bedrock CUR rows were not preserved as seven signed, unallocated invoice lines: ' + JSON.stringify(awsCurRow ?? (awsCurSummary?.data?.rows ?? []).filter(r => r.provider === 'aws_bedrock').map(r => [r.periodStart, r.periodEnd])))
     }
   }
 
