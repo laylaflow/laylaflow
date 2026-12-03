@@ -27,7 +27,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Event Trigger', integration: 'gmail', event: 'new_email', credentialId: '', config: { query: 'is:unread' }, pollIntervalSeconds: 300, enabled: true }, inputs: [], outputs: ['trigger'],
       },
       {
-        type: 'conversation_trigger', editor: 'trigger', label: 'Conversation Trigger', description: 'Start a workflow from a customer message on WhatsApp, Messenger, Telegram, or Instagram. Sends a typing indicator and fast-path replies for simple queries.', icon: 'MessageSquare', color: '#10b981',
+        // Hidden while the conversation runtime is unfinished: the palette must only
+        // expose node types a workflow can actually save and run. The step keeps its
+        // registration (and renderer) so older drafts that contain it stay legible.
+        type: 'conversation_trigger', editor: 'trigger', label: 'Conversation Trigger', description: 'Start a workflow from a customer message on WhatsApp, Messenger, Telegram, or Instagram. In development — not runnable yet.', icon: 'MessageSquare', color: '#10b981', hidden: true,
         defaultData: { label: 'Conversation Trigger', channel: 'whatsapp', credentialId: '', fastPathEnabled: true, fastPathTimeoutMs: 5000, typingIndicator: true, typingMessage: 'Let me check that for you…' }, inputs: [], outputs: ['message', 'customerId', 'channel', 'conversationId', 'history'],
       },
       {
@@ -244,7 +247,10 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   manual_trigger: 'executor',
   schedule_trigger: 'executor',
   event_trigger: 'executor',
-  conversation_trigger: 'executor',
+  // The conversation runtime (channel webhooks, typing indicator, fast-path
+  // replies) is not wired to an executor yet, so the step cannot run. It stays
+  // registered so a draft that contains it can still be inspected and migrated.
+  conversation_trigger: 'unsupported',
   trigger: 'adapter',
   action: 'adapter',
   http_request: 'executor',
@@ -286,6 +292,9 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   javascript: 'executor',
   delay: 'executor',
   data_store: 'executor',
+  file: 'executor',
+  convert: 'executor',
+  respond_to_webhook: 'executor',
   glass_node: 'unsupported',
 }
 

@@ -38,6 +38,10 @@ import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instant
 import { toast } from 'sonner'
 import { nodeTypes } from './custom-nodes'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
+import { hiddenNodeIds } from '@/lib/annotations'
+import { LibraryRail } from './library-rail'
+import { ScheduleChip } from './schedule-chip'
+import { LastRunStory } from './last-run-story'
 import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker } from './node-picker'
@@ -504,6 +508,8 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
 
       {/* Right section */}
       <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+        {/* How this workflow runs: manual, or the schedule from its Schedule step. */}
+        <ScheduleChip />
         <label
           className="hidden md:flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
           title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
@@ -989,6 +995,11 @@ function CanvasArea() {
       else if ((mod && event.key.toLowerCase() === 'y') || (mod && event.shiftKey && event.key.toLowerCase() === 'z')) { event.preventDefault(); redo() }
       else if (mod && event.key.toLowerCase() === 'c') { event.preventDefault(); copySelection() }
       else if (mod && event.key.toLowerCase() === 'v') { event.preventDefault(); void pasteSelection() }
+      else if (event.key === '/' && !document.querySelector('[role="dialog"]')) {
+        // "/" opens the step library — but only when nothing else is open or being typed in.
+        event.preventDefault()
+        openAddPicker(false)
+      }
       else if (!mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
         // D turns the selected steps off or on, as in n8n. Steps that can never be disabled are ignored.
         const state = nextDisabledState(getNodes().filter(node => node.selected).map(node => ({ id: node.id, type: String(node.type ?? ''), data: node.data })))
@@ -1000,7 +1011,7 @@ function CanvasArea() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [undo, redo, copySelection, pasteSelection, getNodes])
+  }, [undo, redo, copySelection, pasteSelection, getNodes, openAddPicker])
 
   // Sync from store → React Flow (when nodes/edges change externally)
   // Keep React Flow's own per-node state (selection, measured size) across
@@ -1013,6 +1024,12 @@ function CanvasArea() {
   useEffect(() => {
     setEdges(workflowDefinition.edges.map(toFlowEdge))
   }, [workflowDefinition.edges, setEdges])
+
+  // Folded groups hide their member steps from the canvas; the annotations layer draws
+  // bridge lines to the collapsed pill instead. The workflow itself never changes, so a
+  // fold is purely visual — expanding restores the steps exactly.
+  const hiddenNodes = hiddenNodeIds(workflowDefinition)
+  const visibleNodes = hiddenNodes.size > 0 ? nodes.filter(node => !hiddenNodes.has(node.id)) : nodes
 
   const onNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -1065,8 +1082,10 @@ function CanvasArea() {
   // React Flow swallows the pane's own contextmenu because right-drag pans the canvas. So the wrapper listens
   // instead, and a press that moved is a pan, not a request for the menu.
   const rightPress = useRef<{ x: number; y: number } | null>(null)
+  const leftPress = useRef<{ x: number; y: number } | null>(null)
   const onCanvasMouseDownCapture = useCallback((event: React.MouseEvent) => {
     rightPress.current = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
+    leftPress.current = event.button === 0 ? { x: event.clientX, y: event.clientY } : null
   }, [])
   const onCanvasContextMenu = useCallback((event: React.MouseEvent) => {
     const target = event.target as HTMLElement
@@ -1077,6 +1096,19 @@ function CanvasArea() {
     if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
     setContextMenu({ kind: 'pane', x: event.clientX, y: event.clientY, canPaste: Boolean(clipboard.current?.nodes.length) })
   }, [])
+
+  // Double-click on the empty pane opens the same "add a step" picker as the right-click
+  // menu, and the step lands where the person double-clicked. Node double-click keeps its
+  // inline editor, and a double-click that dragged the view is navigation, not a request to add.
+  const onCanvasDoubleClick = useCallback((event: React.MouseEvent) => {
+    const target = event.target as HTMLElement
+    if (!target.classList?.contains('react-flow__pane')) return
+    const pressed = leftPress.current
+    leftPress.current = null
+    if (!pressed || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 5) return
+    addAfterRef.current = { at: screenToFlowPosition({ x: event.clientX, y: event.clientY }) }
+    openAddPicker(false)
+  }, [screenToFlowPosition, openAddPicker])
 
   // The property panel edits one node. Follow React Flow's real selection so
   // box-select and Ctrl/Cmd-click (which never fire onNodeClick for every node)
@@ -1112,19 +1144,39 @@ function CanvasArea() {
   )
 
   // Let go of a connection on empty canvas: offer the same "pick the next step" menu as the "+" on a port, placed where it was dropped.
-  // Moving the end of an existing connector also ends a connection drag, which must not open the menu.
+  // Moving the end of an existing connector also ends a connection drag: letting that end go on empty canvas
+  // removes the connection, while a drop on a step keeps it (a valid drop re-attaches, a refused move stays).
   const reconnectingRef = useRef(false)
+  const pulledEdgeRef = useRef<string | null>(null)
   const onConnectEnd = useCallback<OnConnectEnd>((event, state) => {
-    if (reconnectingRef.current) return
+    if (reconnectingRef.current) {
+      // Pull-off-to-remove: the end landed on nothing (no node, no valid target) and
+      // not on a step body or a port — the connector is let go, so remove it. A drop
+      // on a step keeps it: a valid drop re-attaches via onReconnect, a refused move
+      // leaves the line where it was.
+      const landedOnNothing = !(state?.toNode || state?.isValid)
+      const droppedOnStepOrPort = (event.target as Element | null)?.closest?.('.react-flow__node, .react-flow__handle')
+      if (landedOnNothing && !droppedOnStepOrPort) {
+        const pulledEdgeId = pulledEdgeRef.current
+        if (pulledEdgeId) {
+          useAppStore.getState().removeEdge(pulledEdgeId)
+          toast.success('Connection removed', { action: { label: 'Undo', onClick: undo } })
+        }
+      }
+      return
+    }
     if (!offersNextStepOnDrop(state) || !state.fromNode || !state.fromHandle?.id) return
     // Dropped on the body of a step (not on a port): not an empty-canvas drop, so no menu.
     if ((event.target as Element | null)?.closest?.('.react-flow__node')) return
     const point = 'changedTouches' in event ? event.changedTouches[0] : event
     addAfterRef.current = { nodeId: state.fromNode.id, handleId: state.fromHandle.id, at: screenToFlowPosition({ x: point.clientX, y: point.clientY - 20 }) }
     openAddPicker(true)
-  }, [screenToFlowPosition, openAddPicker])
+  }, [screenToFlowPosition, openAddPicker, undo])
 
-  const onReconnectStart = useCallback(() => { reconnectingRef.current = true }, [])
+  const onReconnectStart = useCallback((_event: React.MouseEvent<Element, MouseEvent>, edge: Edge) => {
+    reconnectingRef.current = true
+    pulledEdgeRef.current = edge.id
+  }, [])
   // The connection-end event can arrive just after this one, so the flag is cleared on the next turn.
   const onReconnectEnd = useCallback(() => { setTimeout(() => { reconnectingRef.current = false }, 0) }, [])
 
@@ -1368,7 +1420,9 @@ function CanvasArea() {
 
 
   return (
-    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
+    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu} onDoubleClick={onCanvasDoubleClick}>
+      {/* The story of the most recent run, bottom-left next to the zoom controls. */}
+      <LastRunStory />
       <div className={cn('absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border p-1 shadow-sm', neon ? 'border-slate-700 bg-slate-900/80 backdrop-blur [&>span]:!bg-slate-700 [&_button]:text-slate-200 [&_button:hover]:!bg-slate-800 [&_button:hover]:text-white [&_button:disabled]:text-slate-500 [&_kbd]:border-slate-600 [&_kbd]:bg-slate-800 [&_kbd]:text-slate-400' : 'border-slate-200 bg-white/95')}>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
@@ -1471,16 +1525,18 @@ function CanvasArea() {
           </button>
         </div>
       )}
+      {/* Once there is something on the canvas, the rail is the quiet, always-visible door to the step library. */}
+      {workflowDefinition.nodes.length > 0 && <LibraryRail />}
       <ReactFlow
-        nodes={nodes}
+        nodes={visibleNodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={handleEdgesChange}
-        selectionOnDrag={false}
+        selectionOnDrag={!touchDevice}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode={['Control', 'Meta']}
         selectionKeyCode="Shift"
-        panOnDrag={true}
+        panOnDrag={touchDevice ? true : [1, 2]}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}

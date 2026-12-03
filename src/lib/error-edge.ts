@@ -39,6 +39,15 @@ export const ERROR_PORT_NODE_TYPES: ReadonlySet<string> = new Set([
   'file',
   'sub_workflow',
   'code',
+  // Failure-prone app writes: a rejected row append, a refused PR comment, a
+  // bounced support reply or a calendar invite that fails to send are exactly
+  // the failures a workflow wants to react to instead of dying on.
+  'spreadsheet',
+  'github',
+  'calendar_event',
+  'zendesk_ticket',
+  'freshdesk_ticket',
+  'helpscout_conversation',
 ])
 
 export function supportsErrorPort(nodeType: string): boolean {

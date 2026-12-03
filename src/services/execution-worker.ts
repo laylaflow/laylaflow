@@ -513,6 +513,9 @@ const PENDING_EXECUTION_RECOVERY_BATCH = 100
 let pendingRecoveryTimer: NodeJS.Timeout | null = null
 let waitResumeTimer: NodeJS.Timeout | null = null
 let eventTriggerTimer: NodeJS.Timeout | null = null
+// The Virtual Office event sweep rides the same 30s cadence on its own timer, so each
+// sweep can be cleared alone and the event-trigger interval keeps its contracted shape.
+let officeEventTimer: NodeJS.Timeout | null = null
 let pendingRecoveryInFlight = false
 let aiBudgetReconciliationTimer: NodeJS.Timeout | null = null
 let fileSweepTimer: NodeJS.Timeout | null = null
@@ -862,7 +865,8 @@ export async function startExecutionWorker(): Promise<void> {
     scheduleTimer = setInterval(() => { void runDueSchedules(); void runDueOfficeSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
     pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
     waitResumeTimer = setInterval(() => { void resumeDueDelayWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
-    eventTriggerTimer = setInterval(() => { void runDueEventTriggers(); void runDueOfficeEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
+    eventTriggerTimer = setInterval(() => { void runDueEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
+    officeEventTimer = setInterval(() => { void runDueOfficeEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
     aiBudgetReconciliationTimer = setInterval(() => { void runAiBudgetReconciliationSweep() }, AI_BUDGET_RECONCILIATION_INTERVAL_MS)
     void sweepExpiredFiles().catch(error => logger.warn({ error }, 'Expired file sweep failed'))
     void sweepExpiredStoreRows().catch(error => logger.warn({ error }, 'Expired data store row sweep failed'))
@@ -890,6 +894,7 @@ export async function stopExecutionWorker(): Promise<void> {
   if (aiBudgetReconciliationTimer) { clearInterval(aiBudgetReconciliationTimer); aiBudgetReconciliationTimer = null }
   if (fileSweepTimer) { clearInterval(fileSweepTimer); fileSweepTimer = null }
   if (eventTriggerTimer) { clearInterval(eventTriggerTimer); eventTriggerTimer = null }
+  if (officeEventTimer) { clearInterval(officeEventTimer); officeEventTimer = null }
   if (pendingRecoveryTimer) {
     clearInterval(pendingRecoveryTimer)
     pendingRecoveryTimer = null

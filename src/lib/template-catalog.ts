@@ -31,18 +31,20 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   {
     "id": "spec-approval-pipeline",
     "name": "Specification Approval Pipeline",
-    "description": "Three parallel draft branches (1/2/3) each merge → approval gate → save → publish → note in spreadsheet, cross-connected to a bottom conflict-resolution path (pre-conflict check → merge conflicts → conflict resolve check) ending at a final submit step. Glassmorphic dark-mode showcase card design.",
+    "description": "A manual draft start fans to three parallel lanes (1/2/3), each merging → saving the approved spec → publishing it to your docs endpoint → filing the note, cross-connected to a bottom conflict path: an earlier-draft check → merge conflicts → record the resolution → back into lane 3's publish, ending at a final submit check. Fill the three publish URLs and it runs end to end.",
     "category": "DevOps",
     "nodeCount": 18,
     "edgeCount": 18,
     "nodeTypes": [
-      "glass_node",
-      "glass_node",
-      "glass_node",
-      "glass_node",
-      "glass_node"
+      "manual_trigger",
+      "merge",
+      "set_variable",
+      "http_request",
+      "set_variable"
     ],
-    "needs": []
+    "needs": [
+      "3 request URLs"
+    ]
   },
   {
     "id": "incident-triage-root-cause",

@@ -3,6 +3,7 @@ import { parseSchemaText } from '@/lib/trigger-schema'
 import type { WorkflowDefinition } from '@/lib/types'
 import { getNodeRuntimeSupport, getNodeTypeConfig } from '@/lib/node-config'
 import { foldAttachments, normalizeToolBinding, readAttachments, readToolBindings } from '@/lib/sub-nodes'
+import { MAX_LOOP_MAX_ITERATIONS, MIN_LOOP_MAX_ITERATIONS, rejectedPortBlockReason } from '@/lib/loop-edges'
 import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { findMappingsToLaterSteps } from '@/lib/node-references'
@@ -103,6 +104,20 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   for (const node of nodes) {
     if (node.type === 'ai_agent' && readToolBindings(node.data.toolBindings).length > 0 && !['openai', 'anthropic'].includes(String(node.data.provider || 'openai'))) {
       addConfigIssue(`AI step '${String(node.data.label || node.id)}' has Tools plugged in, which work with OpenAI and Anthropic models. Choose one of those in its Chat Model.`)
+    }
+    // Helper agents borrow this step's Tools, exactly as at runtime (the executor refuses
+    // to start a delegation loop without one), so catch the missing Tool at save time.
+    if (node.type === 'ai_agent' && node.data.allowDelegation === true && readToolBindings(node.data.toolBindings).length === 0) {
+      addConfigIssue(`AI step '${String(node.data.label || node.id)}' has helper agents on, which borrow this step's Tools. Plug in at least one Tool, or turn helper agents off.`)
+    }
+    // A rejection loop re-opens its target up to "Most revisions" times. The runtime
+    // clamps the cap, but a saved value outside 1-20 is a mistake — refuse it here so
+    // API-created workflows follow the same rule the canvas enforces.
+    if (node.type === 'human_approval' && node.data.maxIterations !== undefined && node.data.maxIterations !== null && node.data.maxIterations !== '') {
+      const raw = Number(node.data.maxIterations)
+      if (!Number.isFinite(raw) || !Number.isInteger(raw) || raw < MIN_LOOP_MAX_ITERATIONS || raw > MAX_LOOP_MAX_ITERATIONS) {
+        errors.push(`Human Approval node '${node.id}' needs "Most revisions" between ${MIN_LOOP_MAX_ITERATIONS} and ${MAX_LOOP_MAX_ITERATIONS} so a rejection loop cannot run away.`)
+      }
     }
   }
 
@@ -280,10 +295,16 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
         errors.push(`Router edge '${edge.id}' must use a configured route handle (${routes.join(', ')})`)
       }
     }
+    // The rejected output is a reviewer decision, and only a Human Approval step makes one. The canvas
+    // refuses such an edge at connect time; the same rule applies to everything the API saves.
+    if (edge.sourceHandle === 'rejected' && sourceNode) {
+      const portIssue = rejectedPortBlockReason(sourceNode.type)
+      if (portIssue) errors.push(`Edge '${edge.id}' uses the rejected output, but ${portIssue.charAt(0).toLowerCase()}${portIssue.slice(1)} Connect it from a Human Approval step.`)
+    }
   }
 
   // Trigger nodes (type === 'trigger') must have no incoming edges
-  const isTriggerType = (type: string) => type === 'trigger' || type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger'
+  const isTriggerType = (type: string) => type === 'trigger' || type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger'
   const triggerNodes = nodes.filter(n => isTriggerType(n.type))
   const targetsOfEdges = new Set(edges.map(e => e.target))
 

@@ -684,38 +684,6 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px', marginRight: '-12px' }}>{route}</div>
         </Fragment>
       ))}
-      {isApproval && (
-        <>
-          <div
-            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
-          >
-            approved
-          </div>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="approved"
-            style={{ top: '50%' }}
-            className={PORT_OUT}
-          />
-          <AddNextButton nodeId={id} handleId="approved" top="50%" far />
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="rejected"
-            style={{ top: '75%' }}
-            className={PORT_OUT}
-          />
-          <AddNextButton nodeId={id} handleId="rejected" top="75%" far />
-          <div
-            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
-          >
-            rejected
-          </div>
-        </>
-      )}
       {withErrorPort && (
         <>
           <div

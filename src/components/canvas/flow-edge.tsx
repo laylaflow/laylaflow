@@ -60,9 +60,12 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
     : sourceHandleId === 'false' || sourceHandleId === 'rejected' ? NEON.rose
     : sourceHandleId === 'error' ? NEON.amber
     : null
+  // The failure route is a first-class path: an error edge never thins out, so the
+  // fallback a workflow falls back to reads as loudly as the happy path.
   const to = neon ? (neonBranch || NEON.cyan) : (branchColor || CONNECTOR_TO)
   const canvasNodes = useStore(state => state.nodes)
   const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
+  const isErrorEdge = sourceHandleId === 'error'
   const [path, labelX, labelY] = neon
     ? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
     : getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
@@ -114,7 +117,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       ) : (
         <>
       {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: isErrorEdge ? 2 : active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
       <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
       {flowing && (
         <>

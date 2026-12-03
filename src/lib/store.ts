@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { AppPage, WorkflowDefinition, Execution, WorkflowSummary, ProjectSummary, DashboardStats, KnowledgeBaseItem, Credential, Integration, OrgMember, Organization } from './types'
 import { NodeExecution } from './types'
 import { api, fetchWithTimeout, setTokens, clearTokens } from './api-client'
+import { isPortHandle } from './sub-nodes'
 import { toast } from 'sonner'
 
 /** Server-provided message from a failed API call, or a fallback. */
@@ -572,17 +573,25 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   removeNode: (nodeId) => {
     const { workflowDefinition, selectedNodeId } = get()
+    // Sub-nodes plugged into the deleted step (a Chat Model, Memory or Tool) would hang
+    // there parentless — unreachable and blocking validation — so they go with it.
+    const attachedSubIds = new Set(
+      workflowDefinition.edges
+        .filter(e => e.target === nodeId && isPortHandle(e.targetHandle))
+        .map(e => e.source),
+    )
+    const removedIds = new Set([nodeId, ...attachedSubIds])
     const removedEdgeIds = new Set(
-      workflowDefinition.edges.filter(e => e.source === nodeId || e.target === nodeId).map(e => e.id),
+      workflowDefinition.edges.filter(e => removedIds.has(e.source) || removedIds.has(e.target)).map(e => e.id),
     )
     set({
       workflowDefinition: {
         ...workflowDefinition,
-        nodes: workflowDefinition.nodes.filter(n => n.id !== nodeId),
-        edges: workflowDefinition.edges.filter(e => e.source !== nodeId && e.target !== nodeId),
+        nodes: workflowDefinition.nodes.filter(n => !removedIds.has(n.id)),
+        edges: workflowDefinition.edges.filter(e => !removedIds.has(e.source) && !removedIds.has(e.target)),
       },
       isDirty: true,
-      selectedNodeId: selectedNodeId === nodeId ? null : selectedNodeId,
+      selectedNodeId: selectedNodeId === nodeId || (selectedNodeId && attachedSubIds.has(selectedNodeId)) ? null : selectedNodeId,
       selectedEdgeId: get().selectedEdgeId && removedEdgeIds.has(get().selectedEdgeId!) ? null : get().selectedEdgeId,
     })
   },

@@ -44,8 +44,11 @@ export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
   type: z.enum([
     'trigger', 'action', 'condition', 'loop', 'ai_agent',
     'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'javascript', 'delay', 'respond_to_webhook', 'file', 'convert',
-    'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'slack_message', 'openai_completion', 'rag_query', 'format_social', 'manual_handoff',
+    'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger', 'slack_message', 'openai_completion', 'rag_query', 'format_social', 'manual_handoff',
     'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'chat_model', 'memory', 'whatsapp_message', 'tool', 'data_store', 'integration_action',
+    // Registered for legacy compatibility: renderable and saveable, but the
+    // DAG validator refuses to activate them (no runtime executor).
+    'glass_node',
   ]),
   position: z.object({ x: z.number().finite(), y: z.number().finite() }),
   data: z.record(z.string(), z.unknown()).default({}).refine((value) => JSON.stringify(value).length <= 200_000, { message: 'Node data exceeds 200 KB' }),
