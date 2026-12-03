@@ -33,7 +33,7 @@ async function signInAndOpenCanvas(page, email, password) {
 }
 
 async function verifyAiOperationsWorkspace(page) {
-  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+  await page.goto(new URL('/app', baseUrl).toString(), { waitUntil: 'domcontentloaded' })
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
   const navigation = page.getByRole('button', { name: 'AI Operations', exact: true }).first()
   await navigation.waitFor({ state: 'visible', timeout: 20000 })
@@ -48,7 +48,7 @@ async function verifyAiOperationsWorkspace(page) {
 }
 
 async function verifyCanvasEditing(page) {
-  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
+  await page.goto(new URL('/app', baseUrl).toString(), { waitUntil: 'domcontentloaded' })
   await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor({ state: 'visible', timeout: 30000 })
 
   const workflowName = `Canvas Browser E2E ${Date.now()}`
