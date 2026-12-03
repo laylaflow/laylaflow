@@ -238,6 +238,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
 
     const overlappingProfile = await request('/api/v1/ai/governance/pricing-profiles', {
       token: primary.token,
+      expectedStatus: 400,
       method: 'POST',
       body: JSON.stringify({
         profileId: profileId + '-overlap',
