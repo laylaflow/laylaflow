@@ -384,7 +384,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
           }],
         }],
       },
-    }, 'openai', apiPeriodStart, apiPeriodEnd, 'OpenAI Costs API JSON')
+    }, 'openai', new Date(apiBucketStart * 1000).toISOString(), new Date(apiBucketEnd * 1000).toISOString(), 'OpenAI Costs API JSON')
 
     const anthropicRefresh = new Date().toISOString()
     const anthropicEnd = new Date(Date.now() - 8 * 24 * 60 * 60_000)
