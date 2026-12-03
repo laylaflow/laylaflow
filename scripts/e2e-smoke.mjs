@@ -1237,7 +1237,11 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   if (completionNodeReservationError || completionNodeReservation?.status !== 'completed'
     || Number(completionNodeReservation.actual_tokens) !== 15
     || !completionNodeReservation.provider_request_ids?.some(id => String(id).startsWith('phase1-local-provider-'))) {
-    throw new Error('OpenAI completion workflow node did not use the shared local-provider budget ledger')
+    const { data: anyCompletionReservations } = await localAdmin.from('ai_budget_reservations')
+      .select('status,actual_tokens,provider,provider_request_ids,run_id')
+      .eq('org_id', localOrgId)
+      .like('run_id', `${completionNodeExecutionId}%`)
+    throw new Error('OpenAI completion workflow node did not use the shared local-provider budget ledger: ' + JSON.stringify({ completionNodeReservation, completionNodeReservationError: completionNodeReservationError?.message, anyCompletionReservations }))
   }
 
   const ragNodeWorkflowId = await createActiveWorkflow(`E2E RAG Workflow Node ${Date.now()}`, {
