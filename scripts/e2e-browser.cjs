@@ -240,6 +240,15 @@ async function main() {
     await verifyAiOperationsWorkspace(pageA)
     if (pageErrors.length) throw new Error(`Browser runtime errors: ${pageErrors.join('; ')}`)
     console.log('Browser E2E passed: two authenticated users signed in; the owner edited, copied, pasted, undid, redid, auto-laid out, saved and reloaded a workflow canvas; AI Operations loaded its authenticated incident queue.')
+  } catch (error) {
+    // Evidence for CI: what the page actually showed when the step failed.
+    for (const [label, page] of [['primary', pageA], ['secondary', pageB]]) {
+      try {
+        const text = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 1200))
+        console.error(`[${label}] url=${page.url()} reactFlowNodes=${await page.locator('.react-flow').count()} pageErrors=${JSON.stringify(pageErrors)}\n[${label}] text: ${text}`)
+      } catch { /* page may be closed */ }
+    }
+    throw error
   } finally {
     await Promise.all([contextA.close(), contextB.close()])
     await browser.close()
