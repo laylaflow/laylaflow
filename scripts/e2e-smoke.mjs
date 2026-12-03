@@ -963,8 +963,8 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     nodes: [
       { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'ai-node', type: 'ai_agent', position: { x: 300, y: 0 }, data: {
-        provider: 'local',
-        model: 'phase1-instrumented-model',
+        provider: 'openai',
+        model: 'gpt-4o-mini',
         userMessage: 'Return a short confirmation for the workflow node budget test.',
         maxTokens: 32,
         temperature: 0,
@@ -1356,7 +1356,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     nodes: [
       { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'ai-node-failure', type: 'ai_agent', position: { x: 300, y: 0 }, data: {
-        provider: 'local', model: 'phase1-instrumented-model', userMessage: 'provider-error', maxTokens: 32, temperature: 0,
+        provider: 'openai', model: 'gpt-4o-mini', userMessage: 'provider-error', maxTokens: 32, temperature: 0,
       } },
     ],
     edges: [{ id: 'trigger-ai-failure', source: 'trigger', target: 'ai-node-failure' }],
@@ -1621,8 +1621,8 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     token: primary.token,
     method: 'POST',
     body: JSON.stringify({
-      provider: 'local',
-      model: 'phase1-instrumented-model',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
       userMessage: 'Return a short confirmation.',
       maxTokens: 32,
       maxIterations: 1,
@@ -1650,8 +1650,8 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     method: 'POST',
     expectedStatus: 500,
     body: JSON.stringify({
-      provider: 'local',
-      model: 'phase1-instrumented-model',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
       userMessage: 'provider-error',
       maxTokens: 32,
       maxIterations: 1,
@@ -1680,8 +1680,8 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     method: 'POST',
     expectedStatus: 403,
     body: JSON.stringify({
-      provider: 'local',
-      model: 'phase1-instrumented-model',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
       userMessage: 'This request must be blocked before provider execution.',
       maxTokens: 32,
       maxIterations: 1,
