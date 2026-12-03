@@ -360,7 +360,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
         'start_time,end_time,line_item,amount,project_id',
         csvStart + ',' + csvEnd + ',gpt-4o-mini input tokens,0.000015,phase1-local-project',
       ].join(String.fromCharCode(10)),
-    }, 'openai', csvPeriodStart, csvPeriodEnd, 'OpenAI Cost CSV')
+    }, 'openai', csvStart, csvEnd, 'OpenAI Cost CSV') // lines keep their own bucket period; the padded invoice period only has to contain them
 
     const apiBucketStart = Math.floor(Date.now() / 1000) - 180
     const apiBucketEnd = apiBucketStart + 60
