@@ -343,7 +343,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       if (!aggregate || String(aggregate.unallocatedActualMicrousd) !== '15'
         || String(aggregate.unmatchedActualMicrousd) !== '15'
         || Number(aggregate.matchedRequestLines) !== 0) {
-        throw new Error(label + ' aggregate invoice line was not preserved as unallocated actual cost')
+        throw new Error(label + ' aggregate invoice line was not preserved as unallocated actual cost: ' + JSON.stringify(aggregate ?? { rows: (reconciliation?.data?.rows ?? []).map(r => ({ provider: r.provider, periodStart: r.periodStart, periodEnd: r.periodEnd })), want: { provider, periodStart, periodEnd } }))
       }
     }
 
