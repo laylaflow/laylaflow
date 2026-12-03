@@ -11,7 +11,7 @@
  * code: the page is a React page, which escapes everything it shows.
  */
 
-export const FORM_FIELD_TYPES = ['text', 'email', 'number', 'textarea', 'select', 'tel', 'url', 'checkbox'] as const
+export const FORM_FIELD_TYPES = ['text', 'email', 'number', 'textarea', 'select', 'tel', 'url', 'checkbox', 'file'] as const
 export type FormFieldType = (typeof FORM_FIELD_TYPES)[number]
 
 export interface FormField {
@@ -44,6 +44,11 @@ export const FORM_LIMITS = {
   textareaMax: 5000,
   /** The largest request the public submit route reads. */
   bodyMaxBytes: 64 * 1024,
+  /** Uploaded files: one per file field, small, and only plain document and image types. */
+  fileMaxBytes: 2 * 1024 * 1024,
+  /** Largest upload request the public submit route reads: every file field plus the text values. */
+  uploadBodyMaxBytes: 5 * 1024 * 1024,
+  maxFileFields: 3,
 } as const
 
 const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/
@@ -51,6 +56,15 @@ const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/
 const RESERVED_NAMES = new Set(['__proto__', 'constructor', 'prototype', 'website'])
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_PATTERN = /^[0-9+()\-.\s]{5,30}$/
+
+/** Only these may be uploaded. Web pages, scripts, SVG and programs are never accepted. */
+export const FORM_FILE_TYPES: Record<string, string> = {
+  pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+  txt: 'text/plain', csv: 'text/csv', json: 'application/json',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+}
 
 export const DEFAULT_FORM_SUCCESS = 'Thank you. Your response has been received.'
 
@@ -92,6 +106,7 @@ export function validateFormConfig(config: FormConfig): string[] {
   if (config.successMessage.length > FORM_LIMITS.successMax) problems.push(`The thank-you message must be ${FORM_LIMITS.successMax} characters or fewer`)
   if (config.fields.length === 0) problems.push('Add at least one field to the form')
   if (config.fields.length > FORM_LIMITS.maxFields) problems.push(`A form can have at most ${FORM_LIMITS.maxFields} fields`)
+  if (config.fields.filter(f => f.type === 'file').length > FORM_LIMITS.maxFileFields) problems.push(`A form can have at most ${FORM_LIMITS.maxFileFields} file fields`)
   const seen = new Set<string>()
   config.fields.forEach((field, i) => {
     const where = field.name ? `Field "${field.name}"` : `Field ${i + 1}`
@@ -129,6 +144,7 @@ export function validateFormSubmission(config: FormConfig, input: unknown): Form
     const raw = Object.prototype.hasOwnProperty.call(source, field.name) ? source[field.name] : undefined
     const label = field.label || field.name
 
+    if (field.type === 'file') continue // checked by validateFormFiles
     if (field.type === 'checkbox') {
       const checked = raw === true || raw === 'true' || raw === 'on'
       if (field.required && !checked) errors[field.name] = `${label} must be ticked`
@@ -181,4 +197,29 @@ export function validateFormSubmission(config: FormConfig, input: unknown): Form
   }
 
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, values }
+}
+
+
+export interface UploadedFileInput { name: string; size: number }
+
+export type FormFilesResult = { ok: true; mimeTypes: Record<string, string> } | { ok: false; errors: Record<string, string> }
+
+/** Check the uploaded files against the form's file fields: required, one per field, small, allowed type. */
+export function validateFormFiles(config: FormConfig, files: Record<string, UploadedFileInput | undefined>): FormFilesResult {
+  const errors: Record<string, string> = {}
+  const mimeTypes: Record<string, string> = {}
+  const declared = new Set(config.fields.filter(f => f.type === 'file').map(f => f.name))
+  for (const name of Object.keys(files)) if (files[name] && !declared.has(name)) errors[name] = 'This file was not expected'
+  for (const field of config.fields) {
+    if (field.type !== 'file') continue
+    const file = files[field.name]
+    const label = field.label || field.name
+    if (!file || file.size === 0) { if (field.required) errors[field.name] = `${label} is required`; continue }
+    if (file.size > FORM_LIMITS.fileMaxBytes) { errors[field.name] = `${label} must be ${FORM_LIMITS.fileMaxBytes / 1024 / 1024} MB or smaller`; continue }
+    const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : ''
+    const mime = Object.prototype.hasOwnProperty.call(FORM_FILE_TYPES, ext) ? FORM_FILE_TYPES[ext] : undefined
+    if (!mime) { errors[field.name] = `${label}: this kind of file is not accepted (use ${Object.keys(FORM_FILE_TYPES).join(', ')})`; continue }
+    mimeTypes[field.name] = mime
+  }
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, mimeTypes }
 }

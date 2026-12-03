@@ -16,6 +16,7 @@ export function PublicForm({ path, form, embedded = false }: Props) {
   const [values, setValues] = useState<Record<string, string | boolean>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [website, setWebsite] = useState('')
+  const [files, setFiles] = useState<Record<string, File>>({})
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle')
   const [message, setMessage] = useState('')
 
@@ -23,11 +24,15 @@ export function PublicForm({ path, form, embedded = false }: Props) {
     e.preventDefault()
     setState('sending'); setErrors({}); setMessage('')
     try {
-      const res = await fetch(`/api/forms/${encodeURIComponent(path)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values, website }),
-      })
+      const hasFiles = Object.keys(files).length > 0
+      const payload = new FormData()
+      payload.append('values', JSON.stringify(values)); payload.append('website', website)
+      for (const [name, file] of Object.entries(files)) payload.append(name, file as File)
+      // The browser sets the multipart boundary itself, so no Content-Type is given for uploads.
+      const init: RequestInit = hasFiles
+        ? { method: 'POST', body: payload }
+        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values, website }) }
+      const res = await fetch(`/api/forms/${encodeURIComponent(path)}`, init)
       const data = await res.json().catch(() => ({})) as { message?: string; errors?: Record<string, string> }
       if (res.ok) { setState('done'); setMessage(data.message ?? ''); return }
       setErrors(data.errors ?? {})
@@ -68,7 +73,9 @@ export function PublicForm({ path, form, embedded = false }: Props) {
               ) : (
                 <>
                   <label htmlFor={id} className="mb-1 block text-sm font-medium">{field.label}{field.required ? ' *' : ''}</label>
-                  {field.type === 'textarea' ? (
+                  {field.type === 'file' ? (
+                    <input id={id} type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.txt,.csv,.json,.docx,.xlsx,.pptx" onChange={e => { const f = e.target.files?.[0]; setFiles(prev => { const next = { ...prev }; if (f) next[field.name] = f; else delete next[field.name]; return next }) }} />
+                  ) : field.type === 'textarea' ? (
                     <textarea id={id} rows={4} className="w-full rounded border px-3 py-2" value={String(values[field.name] ?? '')} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))} />
                   ) : field.type === 'select' ? (
                     <select id={id} className="w-full rounded border px-3 py-2" value={String(values[field.name] ?? '')} onChange={e => setValues(v => ({ ...v, [field.name]: e.target.value }))}>

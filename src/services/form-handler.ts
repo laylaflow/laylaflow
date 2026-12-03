@@ -3,11 +3,14 @@ import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkPlanLimitForProject } from '@/lib/plan-limits'
 import { safeSingle } from '@/lib/safe-single'
-import { readFormConfig, validateFormConfig, validateFormSubmission, type FormConfig } from '@/lib/form-trigger'
+import { readFormConfig, validateFormConfig, validateFormFiles, validateFormSubmission, type FormConfig } from '@/lib/form-trigger'
 import type { WorkflowDefinition } from '@/lib/types'
 import { checkRateLimit } from './rate-limiter'
 import { startExecution, ExecutionDisabledError } from './execution-engine'
 import { enqueue } from './queue-manager'
+import { putFile, WorkflowFileError } from './workflow-files'
+
+export interface UploadedFile { name: string; bytes: Uint8Array }
 
 export interface FormResult {
   ok: boolean
@@ -72,11 +75,12 @@ export async function getPublicForm(path: string): Promise<FormResult> {
  * form is loaded and the values checked, and only then is a run started. Rate limits fail closed:
  * a public endpoint that cannot count must not accept.
  */
-export async function submitForm(path: string, ip: string, body: unknown): Promise<FormResult> {
+export async function submitForm(path: string, ip: string, body: unknown, uploads: Record<string, UploadedFile> = {}): Promise<FormResult> {
   try {
     const perIp = await checkRateLimit(`form:ip:${ip}`, 10, 60_000)
     const perForm = await checkRateLimit(`form:path:${path}`, 120, 60_000)
-    if (!perIp.allowed || !perForm.allowed) return { ok: false, status: 429, message: 'Too many submissions. Please try again in a minute.' }
+    const perIpFiles = Object.keys(uploads).length > 0 ? await checkRateLimit(`form:files:${ip}`, 5, 60_000) : { allowed: true }
+    if (!perIp.allowed || !perForm.allowed || !perIpFiles.allowed) return { ok: false, status: 429, message: 'Too many submissions. Please try again in a minute.' }
   } catch (err) {
     logger.error({ err }, 'Form rate limiter unavailable')
     return { ok: false, status: 503, message: 'The form is temporarily unavailable' }
@@ -91,7 +95,10 @@ export async function submitForm(path: string, ip: string, body: unknown): Promi
   if (loadedForBot) return { ok: true, status: 200, message: loaded.config.successMessage }
 
   const checked = validateFormSubmission(loaded.config, input.values)
-  if (!checked.ok) return { ok: false, status: 422, message: 'Please fix the highlighted fields', errors: checked.errors }
+  const fileCheck = validateFormFiles(loaded.config, Object.fromEntries(Object.entries(uploads).map(([k, f]) => [k, { name: f.name, size: f.bytes.byteLength }])))
+  if (!checked.ok || !fileCheck.ok) {
+    return { ok: false, status: 422, message: 'Please fix the highlighted fields', errors: { ...(checked.ok ? {} : checked.errors), ...(fileCheck.ok ? {} : fileCheck.errors) } }
+  }
 
   try {
     const plan = await checkPlanLimitForProject(loaded.projectId)
@@ -100,11 +107,27 @@ export async function submitForm(path: string, ip: string, body: unknown): Promi
     logger.error({ err, webhookId: loaded.webhookId }, 'Plan limit check failed; accepting the form submission')
   }
 
+  const triggerData: Record<string, unknown> = { ...checked.values }
+  if (Object.keys(uploads).length > 0) {
+    try {
+      const { data: project } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', loaded.projectId).single()
+      if (!project?.org_id) return { ok: false, status: 500, message: 'Something went wrong. Please try again.' }
+      for (const [name, file] of Object.entries(uploads)) {
+        if (file.bytes.byteLength === 0) continue
+        triggerData[name] = await putFile({ orgId: String(project.org_id), projectId: loaded.projectId, name: file.name, mimeType: fileCheck.mimeTypes[name], bytes: file.bytes })
+      }
+    } catch (err) {
+      if (err instanceof WorkflowFileError) return { ok: false, status: err.code === 'quota' ? 503 : 422, message: err.code === 'quota' ? 'This form is not accepting uploads right now' : err.message }
+      logger.error({ err, webhookId: loaded.webhookId }, 'Form upload failed')
+      return { ok: false, status: 500, message: 'Something went wrong. Please try again.' }
+    }
+  }
+
   try {
     const executionId = `exec-${crypto.randomUUID()}`
     await startExecution({
       executionId, workflowId: loaded.workflowId, projectId: loaded.projectId, triggeredBy: 'form',
-      triggerData: checked.values, workflowDefinition: loaded.definition, workflowVersion: loaded.version, background: false,
+      triggerData, workflowDefinition: loaded.definition, workflowVersion: loaded.version, background: false,
     })
     try {
       await enqueue('executions', {
