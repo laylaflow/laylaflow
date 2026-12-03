@@ -2419,6 +2419,11 @@ function RepeatFields({ nodeId, nodeType, data }: { nodeId: string; nodeType: st
             <Label className="text-[11px] text-slate-500 whitespace-nowrap">Most items</Label>
             <Input type="number" min={1} max={limits.hardMax} value={String(data.forEachMax ?? '')} onChange={e => updateNodeData(nodeId, { forEachMax: e.target.value === '' ? undefined : Number(e.target.value) })} className="h-8 w-24 text-xs" placeholder={String(limits.defaultMax)} data-testid="for-each-max" />
           </div>
+          <Label className="text-[11px] text-slate-500">Skip an item when (optional)</Label>
+          <Input value={String(data.forEachSkipWhen || '')} onChange={e => updateNodeData(nodeId, { forEachSkipWhen: e.target.value || undefined })} className="h-8 text-xs font-mono" placeholder="$.item.status === 'done'" data-testid="for-each-skip-when" />
+          <Label className="text-[11px] text-slate-500">Stop after an item when (optional)</Label>
+          <Input value={String(data.forEachStopWhen || '')} onChange={e => updateNodeData(nodeId, { forEachStopWhen: e.target.value || undefined })} className="h-8 text-xs font-mono" placeholder="$.result.status === 200" data-testid="for-each-stop-when" />
+          <p className="text-[10px] text-slate-400">Skip leaves that entry out and carries on. Stop ends the loop early; the result then has stoppedEarly true. Start with $ : $.item, $.index, $.total, and $.result (what the item just produced) when stopping.</p>
           <p className="text-[11px] text-slate-500">This step repeats for every entry of the list. Use {'{{ item.field }}'} for the current entry and {'{{ index }}'} for its position. Items run one by one and stop at the first failure.{nodeType === 'sub_workflow' ? ' Each item starts the chosen workflow as its own run and passes it the entry as {{ item }}.' : ''} The result is {'{{ this_step.results }}'}.</p>
         </>
       ) : (

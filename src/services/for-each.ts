@@ -14,6 +14,7 @@
  */
 
 import { resolveWorkflowTemplates } from './workflow-template'
+import { safeEval } from './safe-evaluator'
 
 export const FOR_EACH_DEFAULT_MAX = 50
 export const FOR_EACH_HARD_MAX = 200
@@ -81,13 +82,28 @@ export function itemContext(base: Record<string, unknown>, item: unknown, index:
 
 /** The step's data without the loop settings, so each item runs a normal step. */
 export function withoutForEach(data: Record<string, unknown>): Record<string, unknown> {
-  const { forEach: _forEach, forEachMax: _forEachMax, ...rest } = data
-  void _forEach; void _forEachMax
+  const { forEach: _forEach, forEachMax: _forEachMax, forEachSkipWhen: _skip, forEachStopWhen: _stop, ...rest } = data
+  void _forEach; void _forEachMax; void _skip; void _stop
   return rest
 }
 
-export function summarizeForEach(outputs: Record<string, unknown>[], total: number): Record<string, unknown> {
-  return { results: outputs, count: outputs.length, total }
+export function summarizeForEach(outputs: Record<string, unknown>[], total: number, extra?: { skipped: number; stoppedAt: number | null }): Record<string, unknown> {
+  const base = { results: outputs, count: outputs.length, total }
+  // Only steps that use skip or stop get the extra fields, so the usual result keeps its shape.
+  return extra ? { ...base, skipped: extra.skipped, stoppedEarly: extra.stoppedAt !== null, stoppedAt: extra.stoppedAt } : base
+}
+
+/** The optional skip and stop conditions of a per-item step, as written (not yet evaluated). */
+export function readForEachConditions(data: Record<string, unknown> | undefined): { skipWhen: string | null; stopWhen: string | null } {
+  const read = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null)
+  return { skipWhen: read(data?.forEachSkipWhen), stopWhen: read(data?.forEachStopWhen) }
+}
+
+/** Evaluate a skip or stop condition. A condition that cannot be evaluated counts as an error, not as false. */
+function checkCondition(expression: string, context: Record<string, unknown>): { ok: true; value: boolean } | { ok: false; message: string } {
+  try { return { ok: true, value: Boolean(safeEval(expression, context)) } } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'The condition could not be evaluated' }
+  }
 }
 
 /**
@@ -130,15 +146,30 @@ export async function runForEachStep(
     if (blocked) return { output: {}, error: blocked, durationMs: Date.now() - started }
   }
   const outputs: Record<string, unknown>[] = []
+  const { skipWhen, stopWhen } = readForEachConditions(node.data)
+  const usesConditions = skipWhen !== null || stopWhen !== null
+  let skipped = 0
+  let stoppedAt: number | null = null
   let retries = 0
   for (let index = 0; index < total; index++) {
     if (signal?.aborted) return { output: {}, error: partialFailure(index, total, { message: 'The run was stopped.', code: 'EXECUTION_CANCELLED' }), durationMs: Date.now() - started }
     const ctx = itemContext(context, picked.items[index], index, total)
+    if (skipWhen) {
+      const verdict = checkCondition(skipWhen, ctx)
+      if (!verdict.ok) return { output: {}, error: partialFailure(index, total, { message: `The "skip this item when" condition failed: ${verdict.message}`, code: 'FOR_EACH_CONDITION_INVALID' }), durationMs: Date.now() - started, retryCount: retries }
+      if (verdict.value) { skipped++; continue }
+    }
     const resolved = { ...node, data: resolveWorkflowTemplates(withoutForEach(node.data), ctx) }
     const result = await runOne(resolved, ctx)
     retries += result.retryCount || 0
     if (result.error) return { output: {}, error: partialFailure(index, total, result.error), durationMs: Date.now() - started, retryCount: retries }
     outputs.push(result.output)
+    if (stopWhen) {
+      // `result` is what this item just produced, so a step can stop once it has found what it needs.
+      const verdict = checkCondition(stopWhen, { ...ctx, result: result.output })
+      if (!verdict.ok) return { output: {}, error: partialFailure(index, total, { message: `The "stop after this item when" condition failed: ${verdict.message}`, code: 'FOR_EACH_CONDITION_INVALID' }), durationMs: Date.now() - started, retryCount: retries }
+      if (verdict.value) { stoppedAt = index; break }
+    }
   }
-  return { output: summarizeForEach(outputs, total), durationMs: Date.now() - started, retryCount: retries }
+  return { output: summarizeForEach(outputs, total, usesConditions ? { skipped, stoppedAt } : undefined), durationMs: Date.now() - started, retryCount: retries }
 }

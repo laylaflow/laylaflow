@@ -231,6 +231,10 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (forEach) {
       if (!FOR_EACH_ALLOWED_TYPES.has(node.type)) errors.push(`Node '${node.id}' (${node.type}) cannot run once per item. Remove "Run once per item" from it.`)
       else if (!/^\{\{[^{}]+\}\}$/.test(forEach.source)) addConfigIssue(`Node '${node.id}' runs once per item, so its list must be a reference such as {{ read.records }}.`)
+      for (const key of ['forEachSkipWhen', 'forEachStopWhen'] as const) {
+        const cond = data[key]
+        if (typeof cond === 'string' && cond.trim().length > 500) addConfigIssue(`Node '${node.id}' has a ${key === 'forEachSkipWhen' ? 'skip' : 'stop'} condition that is too long (500 characters at most).`)
+      }
       if (data.forEachMax !== undefined && data.forEachMax !== '' && !(Number.isFinite(Number(data.forEachMax)) && Number(data.forEachMax) >= 1)) addConfigIssue(`Node '${node.id}' needs "Most items" to be a number of at least 1.`)
     }
     if (node.type === 'delay' && (!Number.isFinite(Number(data.seconds)) || Number(data.seconds) < 0)) addConfigIssue(`Delay node '${node.id}' requires a non-negative duration in seconds.`)
