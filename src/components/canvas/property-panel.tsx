@@ -1651,6 +1651,7 @@ function MergeFields({ nodeId, data }: { nodeId: string; data: Record<string, un
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="append">Append: one list of every result</SelectItem>
+            <SelectItem value="first">First result only: keep one branch, ignore the others</SelectItem>
             <SelectItem value="by_source">By branch: results kept apart, named by step</SelectItem>
             <SelectItem value="merge">Merge (Deep): one object, later branches win</SelectItem>
             <SelectItem value="zip">Zip: line up lists side by side</SelectItem>

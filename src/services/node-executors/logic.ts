@@ -168,6 +168,12 @@ export const mergeExecutor: NodeExecutor = {
       const merged = values.reduce((result, value) => deepMergeValues(result, value), {} as Record<string, unknown>)
       return { output: { merged, sources: inputs.map(item => item.nodeId) }, durationMs: 0 }
     }
+    if (mode === 'first') {
+      // The first branch in the order the run finished them. The run does its steps one after another,
+      // so this is not a race: it simply keeps one result when several branches ran.
+      const [winner] = inputs
+      return { output: { merged: winner.output, source: winner.nodeId, sources: [winner.nodeId], ignored: inputs.slice(1).map(item => item.nodeId) }, durationMs: 0 }
+    }
     if (mode === 'by_source') {
       // One entry per branch that ran, keyed by the step it came from, so branches that use the same
       // field names (both return "name") never overwrite each other.

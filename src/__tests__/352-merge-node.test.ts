@@ -10,6 +10,11 @@ describe('Merge node', () => {
     const result = await run('by_source', [{ nodeId: 'a', output: { name: 'Ada' } }, { nodeId: 'b', output: { name: 'Bob' } }])
     expect(result.output).toMatchObject({ merged: { a: { name: 'Ada' }, b: { name: 'Bob' } }, sources: ['a', 'b'], count: 2 })
   })
+  test('first keeps one branch and names the ones it ignored', async () => {
+    const result = await run('first', [{ nodeId: 'a', output: { price: 10 } }, { nodeId: 'b', output: { price: 12 } }])
+    expect(result.output).toEqual({ merged: { price: 10 }, source: 'a', sources: ['a'], ignored: ['b'] })
+    expect((await run('first', [{ nodeId: 'a', output: { price: 10 } }])).output).toMatchObject({ source: 'a', ignored: [] })
+  })
   test('append flattens lists and wraps single results', async () => {
     const result = await run('append', [{ nodeId: 'a', output: { items: [1, 2] } }, { nodeId: 'b', output: { x: 1 } }])
     expect(result.output.merged).toEqual([1, 2, { x: 1 }])
