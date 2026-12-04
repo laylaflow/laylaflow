@@ -10,6 +10,7 @@ import { LAYLAFLOW_MCP_BUILD_READ_TOOLS } from './mcp-build-tools'
 import { LAYLAFLOW_MCP_BUILD_WRITE_TOOLS } from './mcp-build-write-tools'
 import { LAYLAFLOW_MCP_INSPECT_TOOLS } from './mcp-inspect-tools'
 import { firstFailure, loadExecutionSteps } from './execution-steps'
+import { LAYLAFLOW_MCP_GIT_TOOLS } from './mcp-git-tools'
 import { LAYLAFLOW_MCP_PLATFORM_TOOLS } from './mcp-platform-tools'
 import { LAYLAFLOW_MCP_TEST_TOOLS } from './mcp-test-tools'
 import { LAYLAFLOW_MCP_USAGE_TOOLS } from './mcp-usage-tools'
@@ -111,4 +112,4 @@ export const getExecutionTool: McpToolDefinition = {
   },
 }
 
-export const LAYLAFLOW_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool, getRunRequestTool, cancelExecutionTool, retryExecutionTool, ...LAYLAFLOW_MCP_BUILD_READ_TOOLS, ...LAYLAFLOW_MCP_BUILD_WRITE_TOOLS, ...LAYLAFLOW_MCP_INSPECT_TOOLS, ...LAYLAFLOW_MCP_TEST_TOOLS, ...LAYLAFLOW_MCP_PLATFORM_TOOLS, ...LAYLAFLOW_MCP_USAGE_TOOLS]
+export const LAYLAFLOW_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool, getRunRequestTool, cancelExecutionTool, retryExecutionTool, ...LAYLAFLOW_MCP_BUILD_READ_TOOLS, ...LAYLAFLOW_MCP_BUILD_WRITE_TOOLS, ...LAYLAFLOW_MCP_INSPECT_TOOLS, ...LAYLAFLOW_MCP_TEST_TOOLS, ...LAYLAFLOW_MCP_PLATFORM_TOOLS, ...LAYLAFLOW_MCP_USAGE_TOOLS, ...LAYLAFLOW_MCP_GIT_TOOLS]

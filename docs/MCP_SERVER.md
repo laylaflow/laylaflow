@@ -51,6 +51,10 @@ LaylaFlow exposes a Model Context Protocol (MCP) endpoint so external AI clients
 | `set_variable` | `workflows:write` | Create a variable; changing one needs `overwrite: true`. Secret-looking names are refused. Owner or admin only. |
 | `list_files` | `workflows:read` | Unexpired saved files, metadata only. |
 | `get_token_usage` | `workflows:read` | This token's calls per tool and per day, failures and recorded changes. Counts only. |
+| `get_git_sync_status` | `workflows:read` | The linked GitHub repository, branch and folder, and the last syncs. The token is never shown. |
+| `preview_git_import` | `workflows:read` | What importing the repository's workflow files would do: ready, invalid, or blocked because the workflow is switched on. Owner or admin only. |
+| `export_to_git` | `workflows:write` | Commit workflows (no secrets) to the repository. Rate limited, audited. Owner or admin only. |
+| `import_from_git` | `workflows:write` | Import workflow files. New workflows arrive switched off; a workflow that is switched on is never replaced. Owner or admin only. |
 
 ### Running workflows (`run_workflow`)
 

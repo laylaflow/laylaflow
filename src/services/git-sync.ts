@@ -589,6 +589,8 @@ export interface ImportPlanEntry {
   name: string
   action: 'create' | 'update'
   existingWorkflowId?: string
+  /** True when the workflow this file would replace is switched on. */
+  existingIsActive?: boolean
   isValid: boolean
   validationErrors: string[]
   missingCredentialRefs: Array<{ id: string; name: string }>
@@ -627,11 +629,11 @@ export async function planImportFromGit(params: { orgId: string; connectionId: s
       const dag = validateWorkflowDAG(parsedFile.file.definition, { allowIncompleteConfig: false })
       // Scope the lookup to this org's projects in the query itself; filtering after `.limit(1)` could
       // miss the org's workflow when another org has one with the same name.
-      let existingInOrg: { id: unknown } | undefined
+      let existingInOrg: { id: unknown; is_active?: unknown } | undefined
       if (projectIdsList.length > 0) {
         const { data: existing } = await supabaseAdmin
           .from(TABLES.workflows)
-          .select('id, name, project_id')
+          .select('id, name, project_id, is_active')
           .eq('name', parsedFile.file.name)
           .in('project_id', projectIdsList)
           .limit(1)
@@ -642,6 +644,7 @@ export async function planImportFromGit(params: { orgId: string; connectionId: s
         name: parsedFile.file.name,
         action: existingInOrg ? 'update' : 'create',
         existingWorkflowId: existingInOrg ? String(existingInOrg.id) : undefined,
+        existingIsActive: existingInOrg ? existingInOrg.is_active === true : undefined,
         isValid: dag.isValid,
         validationErrors: dag.errors.slice(0, 5),
         missingCredentialRefs: parsedFile.file.credentialRefs,
@@ -674,6 +677,10 @@ export async function importWorkflowsFromGit(params: {
   userId: string
   connectionId: string
   defaultProjectId: string
+  /** Never replace a workflow that is switched on (assistants use this). */
+  onlyInactive?: boolean
+  /** Apply only these repo file paths. */
+  onlyPaths?: string[]
 }): Promise<ImportAppliedResult> {
   // Reject a target project outside the organization BEFORE any GitHub call,
   // so a misconfigured request never reaches the network.
@@ -707,7 +714,13 @@ export async function importWorkflowsFromGit(params: {
   const { files } = await fetchImportFiles(ctx)
   const byPath = new Map(files.map(f => [f.path, f.raw]))
 
+  const wanted = params.onlyPaths ? new Set(params.onlyPaths) : null
   for (const entry of plan.entries) {
+    if (wanted && !wanted.has(entry.path)) continue
+    if (params.onlyInactive && entry.action === 'update' && entry.existingIsActive !== false) {
+      failed.push({ path: entry.path, error: 'This workflow is switched on. A person must switch it off before a change to it is imported.' })
+      continue
+    }
     if (!entry.isValid) {
       failed.push({ path: entry.path, error: entry.validationErrors[0] ?? 'workflow did not validate' })
       continue

@@ -32,6 +32,10 @@ A workflow definition is JSON: { "nodes": [...], "edges": [...], "variables": []
 - Files move between steps as file references, never raw bytes (list_files shows what exists).
 - Variables hold non-secret settings (list_variables, set_variable).
 
+## Keeping workflows in GitHub
+- get_git_sync_status shows the linked repository. export_to_git commits workflows (no secrets) for review; preview_git_import then import_from_git bring changes back in.
+- Imports create switched-off workflows and never replace one that is switched on.
+
 ## Debugging
 - get_execution with includeSteps shows each step's input, output and error. failedStep points to the first failure.
 - get_token_usage shows what this connection has been calling.
@@ -96,8 +100,8 @@ export function getPrompt(name: string, args: Record<string, unknown>): { descri
 
 export interface McpToolAnnotations { readOnlyHint: boolean; destructiveHint: boolean; idempotentHint: boolean; openWorldHint: boolean }
 
-const DESTRUCTIVE = new Set(['update_workflow', 'rollback_workflow', 'cancel_execution', 'publish_workflow', 'set_variable'])
-const OPEN_WORLD = new Set(['run_workflow', 'publish_workflow'])
+const DESTRUCTIVE = new Set(['export_to_git', 'import_from_git', 'update_workflow', 'rollback_workflow', 'cancel_execution', 'publish_workflow', 'set_variable'])
+const OPEN_WORLD = new Set(['run_workflow', 'publish_workflow', 'export_to_git', 'import_from_git', 'preview_git_import'])
 const WRITE_SCOPES = ['workflows:write', 'mcp:execute']
 
 /** Hints that let a client decide when to ask a person first. Read-only is derived from the scopes a tool needs. */
