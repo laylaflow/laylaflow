@@ -27,7 +27,7 @@ export const SAFE_AGENT_READ_OPERATIONS: Readonly<Record<string, readonly string
 }
 
 // These are proposal-only capabilities. They never call provider APIs. The
-// approval endpoint records authorization, but execution remains disabled.
+// approval endpoint records authorization; a person then runs the approved action as a separate, once-only step.
 export const SAFE_AGENT_PROPOSAL_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
   google_sheets: ['append_row'],
   notion: ['create_page'],
@@ -274,7 +274,7 @@ export async function buildAgentActionProposalTools(params: {
     const toolName = `propose_action_${integrationId}_${suffix}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64)
     tools.push({
       name: toolName,
-      description: `Create a human-review proposal for one of these ${manifest.name} operations: ${operations.map(op => `${op.key} (${op.name})`).join(', ')}. This does NOT call the provider or perform the action. An approval records authorization only; execution is not enabled.`,
+      description: `Create a human-review proposal for one of these ${manifest.name} operations: ${operations.map(op => `${op.key} (${op.name})`).join(', ')}. This does NOT call the provider or perform the action. A person must approve it, and then run it as a separate step; nothing happens before that.`,
       parameters: {
         type: 'object',
         properties: {
@@ -319,7 +319,7 @@ export async function buildAgentActionProposalTools(params: {
               ? 'Proposal scope verification failed' : 'Could not create action proposal')
           }
           await finishAgentToolAction({ actionId, runId, orgId, userId, status: 'succeeded', durationMs: Date.now() - startedAt })
-          return { proposalId: (created as Record<string, unknown>).id, status: 'pending', title: args.title.trim(), message: 'Proposal submitted for owner/admin review. No external action was performed.', executionEnabled: false }
+          return { proposalId: (created as Record<string, unknown>).id, status: 'pending', title: args.title.trim(), message: 'Proposal submitted for owner/admin review. No external action was performed. It runs only after a person approves it and then runs it.', executed: false }
         } catch (error) {
           try { await finishAgentToolAction({ actionId, runId, orgId, userId, status: 'failed', durationMs: Date.now() - startedAt, errorCode: 'PROPOSAL_CREATION_FAILED' }) } catch { /* retain safe error */ }
           throw new Error(sanitizeErrorMessage(error instanceof Error ? error.message : 'Could not create action proposal'))
