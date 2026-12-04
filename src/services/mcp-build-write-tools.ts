@@ -10,6 +10,7 @@ import { validateWorkflowDAG } from '@/services/dag-validator'
 import { emitWorkflowPublished } from '@/services/event-emitter'
 import { evaluatePublishGate } from '@/services/workflow-publish-gate'
 import { parseBuildableDefinition } from './mcp-build-tools'
+import { assertNoPlaceholders } from './mcp-inspect-tools'
 import { McpToolError, type McpToolContext, type McpToolDefinition } from './mcp-protocol'
 
 /**
@@ -226,6 +227,7 @@ export function createBuildWriteTools(deps: BuildWriteDeps = defaultBuildWriteDe
     requiredScopes: ['workflows:write'],
     async run(rawArgs, ctx) {
       const args = parseArgs(CreateArgs, rawArgs)
+      assertNoPlaceholders(args.definition)
       await requireBuilder(deps, ctx)
       const meta = CreateWorkflowSchema.safeParse({ projectId: args.projectId, name: args.name, description: args.description ?? '' })
       if (!meta.success) {
@@ -288,6 +290,7 @@ export function createBuildWriteTools(deps: BuildWriteDeps = defaultBuildWriteDe
     requiredScopes: ['workflows:write'],
     async run(rawArgs, ctx) {
       const args = parseArgs(UpdateArgs, rawArgs)
+      if (args.definition !== undefined) assertNoPlaceholders(args.definition)
       if (args.name === undefined && args.description === undefined && args.definition === undefined) {
         throw new McpToolError('No workflow fields to update')
       }
