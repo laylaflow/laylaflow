@@ -9,6 +9,8 @@ import { cancelExecutionTool, getRunRequestTool, retryExecutionTool } from './mc
 import { LAYLAFLOW_MCP_BUILD_READ_TOOLS } from './mcp-build-tools'
 import { LAYLAFLOW_MCP_BUILD_WRITE_TOOLS } from './mcp-build-write-tools'
 import { LAYLAFLOW_MCP_INSPECT_TOOLS } from './mcp-inspect-tools'
+import { firstFailure, loadExecutionSteps } from './execution-steps'
+import { LAYLAFLOW_MCP_TEST_TOOLS } from './mcp-test-tools'
 
 function parseArgs<T extends z.ZodType>(schema: T, args: Record<string, unknown>): z.infer<T> {
   const parsed = schema.safeParse(args)
@@ -29,6 +31,7 @@ const ListWorkflowsArgs = z.object({
 const GetExecutionArgs = z.object({
   executionId: z.string().min(1).max(200),
   includeContext: z.boolean().default(false),
+  includeSteps: z.boolean().default(false),
 }).strict()
 
 export const listWorkflowsTool: McpToolDefinition = {
@@ -68,12 +71,13 @@ export const listWorkflowsTool: McpToolDefinition = {
 export const getExecutionTool: McpToolDefinition = {
   name: 'get_execution',
   title: 'Get execution',
-  description: 'Get the status and timing of one workflow execution. Sensitive values are redacted. Context is omitted unless includeContext is true.',
+  description: 'Get the status and timing of one workflow execution. Sensitive values are redacted. Pass includeSteps true to also get every step in order with its input, output and error, plus failedStep, the first step that failed: use it to find out why a run failed. Context is omitted unless includeContext is true.',
   inputSchema: {
     type: 'object',
     properties: {
       executionId: { type: 'string', description: 'The execution id.' },
       includeContext: { type: 'boolean', default: false, description: 'Include the redacted execution context.' },
+      includeSteps: { type: 'boolean', default: false, description: 'Include each step with its input, output and error (long values are shortened).' },
     },
     required: ['executionId'],
     additionalProperties: false,
@@ -83,6 +87,7 @@ export const getExecutionTool: McpToolDefinition = {
     const args = parseArgs(GetExecutionArgs, rawArgs)
     const resource = await verifyOrgAccess(TABLES.executions, args.executionId, ctx.orgId)
     if (!resource) throw new McpToolError('Execution not found')
+    const steps = args.includeSteps ? await loadExecutionSteps(String(resource.id), true).catch(() => { throw new McpToolError('Failed to load the steps of this run') }) : null
     return {
       data: {
         id: resource.id,
@@ -97,10 +102,11 @@ export const getExecutionTool: McpToolDefinition = {
         started_at: resource.started_at,
         finished_at: resource.finished_at,
         duration_ms: resource.duration_ms,
+        ...(steps ? { steps, failedStep: firstFailure(steps) } : {}),
         ...(args.includeContext ? { context: redactSensitive(decodeSensitiveField('executions', 'context', resource.context)) } : {}),
       },
     }
   },
 }
 
-export const LAYLAFLOW_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool, getRunRequestTool, cancelExecutionTool, retryExecutionTool, ...LAYLAFLOW_MCP_BUILD_READ_TOOLS, ...LAYLAFLOW_MCP_BUILD_WRITE_TOOLS, ...LAYLAFLOW_MCP_INSPECT_TOOLS]
+export const LAYLAFLOW_MCP_TOOLS: readonly McpToolDefinition[] = [listWorkflowsTool, getExecutionTool, runWorkflowTool, getRunRequestTool, cancelExecutionTool, retryExecutionTool, ...LAYLAFLOW_MCP_BUILD_READ_TOOLS, ...LAYLAFLOW_MCP_BUILD_WRITE_TOOLS, ...LAYLAFLOW_MCP_INSPECT_TOOLS, ...LAYLAFLOW_MCP_TEST_TOOLS]
