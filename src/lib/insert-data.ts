@@ -125,9 +125,10 @@ function itemColumns(definition: WorkflowDefinition, forEach: string, columnsByS
 export function insertableGroups(
   definition: WorkflowDefinition,
   nodeId: string,
-  options: { columnsByStore?: Record<string, string[]> } = {},
+  options: { columnsByStore?: Record<string, string[]>; lastRun?: Record<string, Record<string, unknown>> } = {},
 ): InsertGroup[] {
   const columnsByStore = options.columnsByStore ?? {}
+  const lastRun = options.lastRun ?? {}
   const groups: InsertGroup[] = []
   const current = definition.nodes.find(node => node.id === nodeId)
 
@@ -176,9 +177,49 @@ export function insertableGroups(
         hint: field.description ?? sampleText(field.sample),
       }))
     }
+    const real = realValueItems(id, lastRun[id])
+    if (real.length > 0) {
+      // What the step really returned in the latest run: show it beside the fields we already list, and add the
+      // fields the run produced that the step's settings could not predict (for example the body of a web request).
+      const byRef = new Map(real.map(item => [item.ref, item]))
+      items = items.map(item => byRef.has(item.ref) ? { ...item, hint: byRef.get(item.ref)!.hint } : item)
+      const known = new Set(items.map(item => item.ref))
+      items = [...items, ...real.filter(item => !known.has(item.ref))]
+    }
     if (items.length > 0) groups.push({ id, title, items })
   }
   return groups
+}
+
+const MAX_REAL_ITEMS = 40
+const MAX_REAL_DEPTH = 2
+
+/** Fields found in one step's real output, with the value they held, ready to insert. Secrets are never listed. */
+export function realValueItems(id: string, output: Record<string, unknown> | undefined): InsertItem[] {
+  if (!output || typeof output !== 'object' || !SAFE_STEP_ID.test(id)) return []
+  const items: InsertItem[] = []
+  const walk = (value: unknown, path: string, label: string, depth: number) => {
+    if (items.length >= MAX_REAL_ITEMS) return
+    if (Array.isArray(value)) {
+      items.push({ label, ref: ref(path), hint: `list of ${value.length}${value.length > 0 ? `, first: ${sampleText(value[0]) ?? ''}` : ''}` })
+      return
+    }
+    if (value && typeof value === 'object') {
+      if (depth >= MAX_REAL_DEPTH) { items.push({ label, ref: ref(path), hint: 'group of fields' }); return }
+      for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+        if (!usableColumn(key)) continue
+        walk(child, `${path}${pathPart(key)}`, `${label} ${key}`.trim(), depth + 1)
+      }
+      return
+    }
+    if (value === undefined || value === null) return
+    items.push({ label, ref: ref(path), hint: sampleText(value) })
+  }
+  for (const [key, value] of Object.entries(output)) {
+    if (!usableColumn(key)) continue
+    walk(value, `${id}${pathPart(key)}`, key, 0)
+  }
+  return items
 }
 
 /** Text after inserting `text` into `value`, replacing the selection. Returns the new value and caret. */

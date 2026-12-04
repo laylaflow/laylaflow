@@ -7,6 +7,7 @@ import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { columnsFromRows } from '@/lib/data-store-columns'
 import { insertAtCaret, insertableGroups, upstreamNodeIds, type InsertItem } from '@/lib/insert-data'
+import { latestStepRecord } from '@/lib/node-last-run'
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement
 
@@ -69,7 +70,26 @@ export function InsertDataBar({ nodeId, getField }: { nodeId: string; getField: 
     return () => { active = false }
   }, [open, storeNames])
 
-  const groups = useMemo(() => insertableGroups(definition, nodeId, { columnsByStore }), [definition, nodeId, columnsByStore])
+  // Real values from the workflow's latest run, so the list shows what each step actually returned.
+  const workflowId = useAppStore(s => s.selectedWorkflowId)
+  const executions = useAppStore(s => s.executions)
+  const nodeExecutions = useAppStore(s => s.nodeExecutions)
+  const fetchNodeExecutions = useAppStore(s => s.fetchNodeExecutions)
+  const latest = workflowId ? executions.find(item => item.workflowId === workflowId) : undefined
+  const latestRecords = latest ? nodeExecutions[latest.id] : undefined
+  useEffect(() => {
+    if (open && latest && !latestRecords) void fetchNodeExecutions(latest.id)
+  }, [open, latest, latestRecords, fetchNodeExecutions])
+  const lastRun = useMemo(() => {
+    const outputs: Record<string, Record<string, unknown>> = {}
+    for (const id of upstreamNodeIds(definition, nodeId)) {
+      const record = latestStepRecord(latestRecords, id)
+      if (record && record.status === 'success' && record.output && typeof record.output === 'object') outputs[id] = record.output
+    }
+    return outputs
+  }, [definition, nodeId, latestRecords])
+
+  const groups = useMemo(() => insertableGroups(definition, nodeId, { columnsByStore, lastRun }), [definition, nodeId, columnsByStore, lastRun])
 
   const pick = useCallback((item: InsertItem) => {
     const field = getField()

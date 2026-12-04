@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { insertAtCaret, insertableGroups, pathPart, upstreamNodeIds, usableColumn } from '@/lib/insert-data'
+import { insertAtCaret, insertableGroups, pathPart, upstreamNodeIds, usableColumn, realValueItems } from '@/lib/insert-data'
 import { resolveWorkflowTemplates, splitTemplatePath } from '@/services/workflow-template'
 import { itemContext } from '@/services/for-each'
 import type { WorkflowDefinition } from '@/lib/types'
@@ -139,5 +139,37 @@ describe('insert data button wiring', () => {
   test('the value is written the way React sees it', () => {
     expect(bar).toContain("dispatchEvent(new Event('input', { bubbles: true }))")
     expect(bar).toContain('onMouseDown={e => e.preventDefault()}')
+  })
+})
+
+describe('insert data list with real values from the last run', () => {
+  const definition = {
+    nodes: [
+      { id: 'start', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'fetch', type: 'http_request', position: { x: 0, y: 0 }, data: { label: 'Get orders' } },
+      { id: 'next', type: 'set_variable', position: { x: 0, y: 0 }, data: {} },
+    ],
+    edges: [{ id: 'a', source: 'start', target: 'fetch' }, { id: 'b', source: 'fetch', target: 'next' }],
+  } as never
+
+  test('lists what the step really returned, with the value it held', () => {
+    const groups = insertableGroups(definition, 'next', { lastRun: { fetch: { status: 200, body: { orders: [{ id: 1 }, { id: 2 }], customer: { name: 'Ada' } } } } })
+    const group = groups.find(item => item.id === 'fetch')!
+    const byRef = Object.fromEntries(group.items.map(item => [item.ref, item.hint]))
+    expect(byRef['{{ fetch.status }}']).toBe('200')
+    expect(byRef['{{ fetch.body.customer.name }}']).toBe('Ada')
+    expect(byRef['{{ fetch.body.orders }}']).toContain('list of 2')
+  })
+  test('never lists secret-like fields', () => {
+    const items = realValueItems('fetch', { clientSecret: 'x', password: 'y', apiKey: 'z', authorization: 'w', ok: true })
+    expect(items.map(item => item.label)).toEqual(['ok'])
+  })
+  test('without a run the list is unchanged', () => {
+    expect(insertableGroups(definition, 'next')).toEqual(insertableGroups(definition, 'next', { lastRun: {} }))
+  })
+  test('deep objects are summarised and the list is bounded', () => {
+    const items = realValueItems('fetch', { a: { b: { c: { d: 1 } } }, ...Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`k${i}`, i])) })
+    expect(items.find(item => item.ref === '{{ fetch.a.b.c }}')?.hint).toBe('group of fields')
+    expect(items.length).toBeLessThanOrEqual(40)
   })
 })
