@@ -101,15 +101,21 @@ export default function LandingPage() {
             </h2>
             <p className="mt-2 text-lg font-medium text-violet-200">Workflows your AI builds, lay runs.</p>
             <p className="mt-5 text-lg text-slate-300">
-              lay flash handles the complex work: loop through thousands of records, run your own JavaScript, and let agents build memory as they work, so runs get better the longer they run. When a run fails, lay pinpoints what broke and proposes the fix. And cost stays in your hands: set monthly spending limits per agent, and expensive steps fall back to a cheaper model automatically.
+              lay flash handles the complex work: loop through thousands of records, run your own JavaScript or Python, and let agents build memory as they work, so runs get better the longer they run. When a run fails, lay pinpoints what broke and proposes the fix. When an AI step keeps reaching the same decision, lay offers a deterministic replacement that costs fewer tokens. And cost stays in your hands: set monthly spending limits per agent, and expensive steps fall back to a cheaper model automatically.
             </p>
           </div>
+          {/* lay flash: every line maps to shipped code — iterator nodes,
+              the sandboxed JavaScript and CPython executors, agent memory,
+              the incident-to-proposal pipeline, deterministic replacement
+              of repeating AI decisions, and per-agent spending limits with
+              a cheaper-model fallback. */}
           <ul className="mx-auto mt-12 grid max-w-4xl gap-4 sm:grid-cols-2">
             {[
               'Loops through thousands of records without babysitting',
-              'Sandboxed JavaScript steps when you need exact behavior',
+              'Sandboxed JavaScript or Python steps when you need exact behavior',
               'Agents carry memory, so repeated work gets sharper',
               'Finds what broke and proposes the fix for approval',
+              'Repeating AI decisions become deterministic, zero-token steps',
               'Continues from the step that failed; nothing re-runs',
               'Monthly spending limits with a cheaper-model fallback',
             ].map(line => (
@@ -129,8 +135,8 @@ export default function LandingPage() {
 
       {/* Governance: the enterprise buying reason. Claims map to shipped
           surfaces: workspaces (orgs, projects, roles), tool policy and
-          endpoint-level MCP grants, AES-256-GCM encrypted org-scoped
-          credentials, and human approval plus publish gates. */}
+          endpoint-level MCP grants, managed connections enforced at run time
+          and at the publish gate, and human approval plus publish gates. */}
       <section id="governance" className="border-y border-slate-200 bg-slate-50 py-16 sm:py-24 dark:border-slate-800 dark:bg-slate-900/40">
         <div className="mx-auto max-w-6xl px-4">
           <div className="mx-auto max-w-3xl text-center">
@@ -163,9 +169,9 @@ export default function LandingPage() {
                 <span className="flex size-10 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
                   <KeyRound className="size-5" aria-hidden />
                 </span>
-                <h3 className="text-lg font-semibold">Company-owned connections</h3>
+                <h3 className="text-lg font-semibold">Managed connections</h3>
               </div>
-              <p className="mt-3 text-slate-600 dark:text-slate-300">Credentials are encrypted, owned by the organization and chosen per workflow. Teams use them; they never paste secrets into steps.</p>
+              <p className="mt-3 text-slate-600 dark:text-slate-300">Designate an app and it runs only on the company connection you choose — the runtime refuses anything else, and publishing requires it.</p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
               <div className="flex items-center gap-3">
