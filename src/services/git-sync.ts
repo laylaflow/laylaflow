@@ -444,7 +444,10 @@ export async function exportWorkflowsToGit(params: {
     const existingPaths = await listExistingTreePaths(ctx)
     const exportedPaths = new Set(files.map(f => f.path))
     // A rename produces a new slug; delete the old file in the same commit.
-    const orphanPaths = [...existingPaths].filter(path => !exportedPaths.has(path)).slice(0, GIT_SYNC_MAX_FILES_PER_IMPORT)
+    // Only a full export may clean up: an export of chosen workflows must never delete the files of the others.
+    const orphanPaths = params.workflowIds && params.workflowIds.length > 0
+      ? []
+      : [...existingPaths].filter(path => !exportedPaths.has(path)).slice(0, GIT_SYNC_MAX_FILES_PER_IMPORT)
 
     const commitSha = await commitFiles(ctx, files, orphanPaths, `laylaflow: export ${files.length} workflow${files.length === 1 ? '' : 's'} (${new Date().toISOString().slice(0, 10)})`)
 

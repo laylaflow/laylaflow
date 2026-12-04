@@ -128,7 +128,7 @@ export function createGitTools(deps: GitToolDeps = defaultGitToolDeps): McpToolD
   const exportTool: McpToolDefinition = {
     name: 'export_to_git',
     title: 'Save workflows to GitHub',
-    description: 'Commit the organization\'s valid workflows (or only the ones listed) to the connected repository as one commit on the configured branch, so they can be reviewed and versioned. Accounts are written as id and name only, never secrets. Files for workflows that no longer exist are removed in the same commit. Needs an organization owner or admin.',
+    description: 'Commit the organization\'s valid workflows (or only the ones listed) to the connected repository as one commit on the configured branch, so they can be reviewed and versioned. Accounts are written as id and name only, never secrets. Exporting everything also removes files of workflows that no longer exist; exporting only the ones listed never deletes other files. Needs an organization owner or admin.',
     inputSchema: { type: 'object', properties: { workflowIds: { type: 'array', items: { type: 'string' }, maxItems: 200 } }, additionalProperties: false },
     requiredScopes: ['workflows:write'],
     async run(rawArgs, ctx) {

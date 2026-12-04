@@ -341,6 +341,27 @@ describe('exportWorkflowsToGit', () => {
     expect(paths).not.toContain('other/keep.json')
   })
 
+  it('an export of chosen workflows never deletes the files of the others', async () => {
+    const db = makeDb({ ...baseTables(), workflows: [WORKFLOW()] })
+    ;(supabaseAdmin as any).from = db.from
+    ;(supabaseAdmin as any).rpc = db.rpc
+    stubConnectionAndCredentials()
+    okRoute((m, p) => m === 'GET' && p.includes('recursive=1'), {
+      tree: [
+        { path: 'laylaflow-workflows/synced-flow.json', type: 'blob', sha: 'bold' },
+        { path: 'laylaflow-workflows/other-flow.json', type: 'blob', sha: 'bold2' },
+      ],
+      truncated: false,
+    })
+
+    const result = await exportWorkflowsToGit({ orgId: 'org-1', userId: 'user-1', connectionId: 'gsc-1', workflowIds: ['wf-1'] })
+    expect(result.ok).toBe(true)
+    const treeCall = calls.find(c => c.method === 'POST' && c.path === '/repos/acme/workflows/git/trees')
+    const entries = treeCall?.body.tree as Row[]
+    expect(entries.some(e => e.sha === null)).toBe(false)
+    expect(entries.map(e => e.path)).toContain('laylaflow-workflows/synced-flow.json')
+  })
+
   it('fails cleanly when the credential has no token', async () => {
     const db = makeDb({ ...baseTables(), workflows: [WORKFLOW()], credentials: [{ ...CREDENTIAL, encrypted_data: encryptCredential({}) }] })
     ;(supabaseAdmin as any).from = db.from
