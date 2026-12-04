@@ -34,10 +34,12 @@ A workflow definition is JSON: { "nodes": [...], "edges": [...], "variables": []
 
 ## Debugging
 - get_execution with includeSteps shows each step's input, output and error. failedStep points to the first failure.
+- get_token_usage shows what this connection has been calling.
 - list_executions finds recent runs. diff_workflow_versions and rollback_workflow undo a bad change.
 
 ## Writing code and apps
-- Code steps run in a sandbox; test them with test_node before wiring them in.
+- The javascript step runs real JavaScript in an isolated sandbox: no network, no files, about 3 seconds, JSON in and out. Use it for logic and reshaping data; use other steps to call apps. Test it with test_node and realistic input before wiring it in.
+- Anything bigger than a step (a service, a UI you host yourself) belongs outside LaylaFlow: call it from a workflow with an HTTP step, and let a webhook trigger call the workflow back.
 - A "web app" on LaylaFlow is a workflow with a form trigger (public page) plus data stores for state and steps that act on submissions.
 `
 

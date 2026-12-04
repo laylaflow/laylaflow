@@ -37,6 +37,20 @@ LaylaFlow exposes a Model Context Protocol (MCP) endpoint so external AI clients
 | `create_workflow` | `workflows:write` | Save a new workflow, switched off. The token owner must be an organization owner or admin. If the token has `mcp:execute`, the new workflow is added to its run list. |
 | `update_workflow` | `workflows:write` | Change the name, description or definition of a workflow that is switched off. Live workflows are refused. |
 | `publish_workflow` | `workflows:write` | Switch a valid workflow on, with the same publish checks as the app. Refuses when a person must confirm something. |
+| `get_workflow` | `workflows:read` | One workflow in full (settings, state, validation problems, definition; any older `version`). Secret-looking values show as `[REDACTED]`; saving a definition that contains them is refused. |
+| `list_workflow_versions` | `workflows:read` | Saved versions, newest first. |
+| `diff_workflow_versions` | `workflows:read` | What changed between two versions, including risk changes and missing accounts. |
+| `rollback_workflow` | `workflows:write` | Restore an older version as a new version of a workflow that is switched off. Owner or admin only. |
+| `test_node` | `mcp:execute` | Try one step on stand-in data. Only steps with no outside effect and read-only app actions run. |
+| `test_workflow` | `mcp:execute` | Draft run with sample input. Refused, naming the steps, when a step writes to other apps or cannot be inspected. |
+| `list_executions` | `executions:read` | Recent runs, filterable by workflow and status. `get_execution` accepts `includeSteps` and `failedStep` for per-step input, output and errors. |
+| `get_workflow_triggers` | `workflows:read` | Trigger steps, live webhook and form addresses, schedules and last runs. Signing secrets are never shown. |
+| `list_data_stores`, `get_data_store` | `workflows:read` | Data stores with row counts; one store's column rules and recent rows. |
+| `create_data_store` | `workflows:write` | Create an empty data store. Owner or admin only. |
+| `list_variables` | `workflows:read` | Organization variables; values of secret-looking names are hidden. |
+| `set_variable` | `workflows:write` | Create a variable; changing one needs `overwrite: true`. Secret-looking names are refused. Owner or admin only. |
+| `list_files` | `workflows:read` | Unexpired saved files, metadata only. |
+| `get_token_usage` | `workflows:read` | This token's calls per tool and per day, failures and recorded changes. Counts only. |
 
 ### Running workflows (`run_workflow`)
 
@@ -266,3 +280,26 @@ LaylaFlow is also a small OAuth sign-in provider, so an assistant can connect wi
 - Tables: `mcp_oauth_clients`, `mcp_oauth_codes`, `mcp_oauth_refresh_tokens` (migration 0161). Secrets are stored as SHA-256 digests.
 - Guide for people: `/connect`.
 
+
+
+## What an assistant is told on connecting (slice 4)
+
+`initialize` returns real `instructions` (the build loop and the rules that always hold), and the server serves:
+
+- **Resources**: `laylaflow://guide/building` (definition format, triggers, data, files, debugging, code and apps) and `laylaflow://guide/safety` (what needs a person).
+- **Prompts**: `build_automation`, `debug_failed_run`, `review_workflow`.
+- **Tool annotations**: every tool carries `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint` so a client can decide when to ask a person first. Read-only is derived from the scopes a tool needs.
+- **Structured results**: object results are returned as `structuredContent` as well as JSON text.
+- **Large results**: over 100 KB, the longest lists are shortened and a `_truncated` note says how much was dropped. A result that cannot be shortened is refused with advice to ask for less.
+
+Code: `src/services/mcp-guide.ts` (instructions, resources, prompts, annotations, result fitting), `mcp-inspect-tools.ts`, `mcp-test-tools.ts`, `mcp-platform-tools.ts`, `mcp-usage-tools.ts`.
+
+### Writing code and building apps
+
+"Writing code" means the sandboxed `javascript` step (no network or files, about 3 seconds, JSON in and out), tried with `test_node` before it is wired in. "Building an app" means a workflow with a form trigger (public page at `/f/<path>`), data stores for state and steps that act on submissions. Anything larger is built outside LaylaFlow and connected with an HTTP step and a webhook trigger.
+
+### Still not done
+
+- Streaming: responses are single JSON replies (no SSE progress). Long tool calls return when finished.
+- Verified against real Claude and ChatGPT clients: not yet. Unit tests cover the protocol, not a live client.
+- Parallel branches that race: the engine runs steps one after another.
