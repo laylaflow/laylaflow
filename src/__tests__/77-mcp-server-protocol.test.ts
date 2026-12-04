@@ -29,11 +29,11 @@ function body(outcome: Awaited<ReturnType<typeof call>>): Record<string, any> {
 }
 
 describe('MCP server protocol', () => {
-  test('initialize echoes a supported protocol version and advertises tools only', async () => {
+  test('initialize echoes a supported protocol version and advertises tools, prompts and resources', async () => {
     const res = body(await call({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } }, [], []))
     expect(res.id).toBe(1)
     expect(res.result.protocolVersion).toBe('2025-03-26')
-    expect(Object.keys(res.result.capabilities)).toEqual(['tools'])
+    expect(Object.keys(res.result.capabilities)).toEqual(['tools', 'prompts', 'resources'])
     expect(res.result.serverInfo.name).toBe('laylaflow')
   })
 

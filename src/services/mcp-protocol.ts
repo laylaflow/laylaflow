@@ -1,3 +1,5 @@
+import { MCP_PROMPTS, MCP_RESOURCES, MCP_SERVER_INSTRUCTIONS, annotationsFor, fitToolResult, getPrompt } from './mcp-guide'
+
 /**
  * LaylaFlow MCP server protocol core.
  *
@@ -6,8 +8,8 @@
  * database or network access: tools are injected, so every protocol rule,
  * scope check and error path is unit-testable.
  *
- * Deliberately not supported yet: SSE streams, batching, resources, prompts,
- * sampling and server-initiated messages.
+ * Resources (static guides) and prompts are served; deliberately not supported yet:
+ * SSE streams, batching, sampling and server-initiated messages.
  */
 
 export const MCP_SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const
@@ -119,9 +121,9 @@ export async function handleMcpMessage(raw: unknown, options: McpHandleOptions):
       : MCP_LATEST_PROTOCOL_VERSION
     return rpcResult(id, {
       protocolVersion,
-      capabilities: { tools: { listChanged: false } },
+      capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false, subscribe: false } },
       serverInfo: { name: 'laylaflow', title: 'LaylaFlow', version: options.serverVersion },
-      instructions: 'Use these tools to inspect LaylaFlow workflows and executions for the organization that issued this token.',
+      instructions: MCP_SERVER_INSTRUCTIONS,
     })
   }
 
@@ -135,8 +137,32 @@ export async function handleMcpMessage(raw: unknown, options: McpHandleOptions):
         title: tool.title,
         description: tool.description,
         inputSchema: tool.inputSchema,
+        annotations: { title: tool.title, ...annotationsFor(tool) },
       })),
     })
+  }
+
+  if (method === 'prompts/list') {
+    return rpcResult(id, { prompts: MCP_PROMPTS.map(p => ({ name: p.name, title: p.title, description: p.description, arguments: p.arguments })) })
+  }
+
+  if (method === 'prompts/get') {
+    if (typeof params.name !== 'string' || !params.name) return rpcError(id, JSON_RPC_ERRORS.invalidParams, 'Prompt name is required')
+    const got = getPrompt(params.name, isRecord(params.arguments) ? params.arguments : {})
+    if ('error' in got) return rpcError(id, JSON_RPC_ERRORS.invalidParams, got.error)
+    return rpcResult(id, got)
+  }
+
+  if (method === 'resources/list') {
+    return rpcResult(id, { resources: MCP_RESOURCES.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType })) })
+  }
+
+  if (method === 'resources/templates/list') return rpcResult(id, { resourceTemplates: [] })
+
+  if (method === 'resources/read') {
+    const resource = MCP_RESOURCES.find(r => r.uri === params.uri)
+    if (!resource) return rpcError(id, JSON_RPC_ERRORS.invalidParams, 'Unknown resource')
+    return rpcResult(id, { contents: [{ uri: resource.uri, mimeType: resource.mimeType, text: resource.text }] })
   }
 
   if (method === 'tools/call') {
@@ -156,12 +182,15 @@ export async function handleMcpMessage(raw: unknown, options: McpHandleOptions):
     let succeeded = false
     try {
       const result = await tool.run((params.arguments as Record<string, unknown> | undefined) ?? {}, options.ctx)
-      const text = JSON.stringify(result.data ?? null)
-      if (Buffer.byteLength(text, 'utf8') > MCP_MAX_TOOL_RESULT_BYTES) {
+      const fitted = fitToolResult(result.data ?? null, MCP_MAX_TOOL_RESULT_BYTES)
+      if (!fitted) {
         outcome = rpcResult(id, toolResultText('Result is too large. Narrow the request, for example with a smaller limit.', true))
       } else {
         succeeded = true
-        outcome = rpcResult(id, toolResultText(text, false))
+        const body = toolResultText(fitted.text, false)
+        // Clients on newer protocol versions read structured data directly; the text copy serves the rest.
+        if (isRecord(result.data) && !Array.isArray(result.data)) body.structuredContent = JSON.parse(fitted.text)
+        outcome = rpcResult(id, body)
       }
     } catch (error) {
       // Only McpToolError messages are client-safe. Anything else is hidden.
