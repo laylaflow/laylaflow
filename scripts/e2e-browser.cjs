@@ -1,3 +1,4 @@
+/* global document */
 const { chromium } = require('playwright')
 
 const baseUrl = process.env.E2E_BASE_URL

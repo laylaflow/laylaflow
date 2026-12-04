@@ -30,13 +30,13 @@ export async function SiteIntakeForm({ envPath, endpoint, fields, submitLabel, s
     import('@/components/forms/public-form'),
     import('@/services/form-handler'),
   ])
+  let configured: Awaited<ReturnType<typeof getPublicForm>>['form'] | null = null
   try {
     const result = await getPublicForm(path)
-    if (result.ok && result.form) {
-      return <PublicForm path={path} form={result.form} embedded />
-    }
+    if (result.ok && result.form) configured = result.form
   } catch (error) {
     logger.error({ error, path }, 'Configured intake form could not be loaded; falling back to the built-in intake form')
   }
+  if (configured) return <PublicForm path={path} form={configured} embedded />
   return <IntakeForm endpoint={endpoint} fields={fields} submitLabel={submitLabel} successTitle={successTitle} successBody={successBody} />
 }

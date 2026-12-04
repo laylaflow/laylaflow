@@ -98,7 +98,7 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
   const isGroup = annotation.kind === 'group'
   const colors = palette(annotation.color)
 
-  const begin = (mode: Gesture['mode']) => (event: React.PointerEvent) => {
+  const begin = (mode: Gesture['mode'], event: React.PointerEvent) => {
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
     let members: string[] = []
@@ -186,7 +186,7 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
         </button>
         <div
           className="nodrag nopan flex min-w-0 flex-1 cursor-grab touch-none items-center gap-1.5 active:cursor-grabbing"
-          onPointerDown={begin('move')} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
+          onPointerDown={event => begin('move', event)} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
         >
           <span className="min-w-0 flex-1 select-none truncate text-xs font-semibold">{annotation.text || 'Group'}</span>
           <span className="shrink-0 select-none rounded-full bg-black/10 px-1.5 text-[10px] font-medium">{foldedCount} {foldedCount === 1 ? 'step' : 'steps'}</span>
@@ -207,7 +207,7 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
         data-testid="annotation-header"
         className="nodrag nopan pointer-events-auto flex h-7 cursor-grab touch-none items-center gap-1 rounded-t-lg px-1.5 active:cursor-grabbing"
         style={{ background: isGroup ? 'transparent' : 'rgba(0,0,0,0.04)' }}
-        onPointerDown={begin('move')} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
+        onPointerDown={event => begin('move', event)} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
       >
         {isGroup ? (
           <input
@@ -230,7 +230,7 @@ function AnnotationView({ annotation }: { annotation: WorkflowAnnotation }) {
         data-testid="annotation-resize" aria-label="Resize"
         className="nodrag nopan pointer-events-auto absolute bottom-0 right-0 h-4 w-4 cursor-nwse-resize touch-none"
         style={{ background: `linear-gradient(135deg, transparent 50%, ${colors.border} 50%)`, borderBottomRightRadius: 8 }}
-        onPointerDown={begin('resize')} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
+        onPointerDown={event => begin('resize', event)} onPointerMove={track} onPointerUp={finish} onPointerCancel={finish}
       />
     </div>
   )

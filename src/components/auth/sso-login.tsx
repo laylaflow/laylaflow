@@ -53,7 +53,7 @@ export function SsoLogin() {
     try {
       const res = await api.post<{ url: string }>('/api/v1/auth/oauth', { provider })
       if (res.success && res.data?.url) {
-        window.location.href = res.data.url
+        window.location.assign(res.data.url)
       } else {
         toast.error(`${provider} login failed`, {
           description: res.success ? undefined : res.error,

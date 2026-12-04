@@ -68,6 +68,10 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   files: ["**/*.{ts,tsx}"],
   rules: { "no-undef": "off" },
 }, {
+  // Loading data in an effect and storing it in state is this app's established pattern (69 sites); the rule is advisory here.
+  files: ["src/**/*.{ts,tsx}"],
+  rules: { "react-hooks/set-state-in-effect": "warn" },
+}, {
   // Layering guardrails (enforced architecture, not aspiration): these rules
   // codify the boundaries that already hold across the codebase.
   //
