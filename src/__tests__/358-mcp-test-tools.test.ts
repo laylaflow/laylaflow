@@ -107,4 +107,12 @@ describe('test_node and list_executions', () => {
     expect(tools).toContain('includeSteps')
     expect(tools).toContain('failedStep: firstFailure(steps)')
   })
+  test('Python steps are never tested through an assistant, one step or whole draft', async () => {
+    const blockers = stepsBlockingTestRun([{ id: 'py', type: 'python', data: {} }, { id: 'f', type: 'formula', data: {} }])
+    expect(blockers.map(b => b.nodeId)).toEqual(['py'])
+    expect(blockers[0].why).toContain('Python')
+    const m = make()
+    await expect(m.tool('test_node').run({ workflowId: 'wf-1', node: { id: 'py', type: 'python', data: { code: 'print(1)' } } }, ctx)).rejects.toThrow('Python')
+    expect(m.calls.node).toBe(0)
+  })
 })

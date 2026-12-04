@@ -19,6 +19,9 @@ import { McpToolError, type McpToolDefinition } from './mcp-protocol'
 
 const TERMINAL = new Set(['completed', 'failed', 'timeout', 'cancelled'])
 /** Steps whose effect cannot be seen from the definition alone. They can reach other apps or workflows. */
+/** Steps that run code on our own servers. People may test them in the app; assistants may not. */
+export const MCP_NEVER_TESTED_TYPES: ReadonlySet<string> = new Set(['python'])
+export const MCP_NEVER_TESTED_WHY = 'It runs Python on the server, and Python tests are not allowed through an assistant connection. A person can test it in LaylaFlow.'
 const OPAQUE_TYPES = new Set(['sub_workflow', 'mcp_tool', 'custom_connector', 'custom_connector_action'])
 
 export interface TestableNode { id: string; type: string; data?: Record<string, unknown> }
@@ -27,6 +30,7 @@ export interface TestableNode { id: string; type: string; data?: Record<string, 
 export function stepsBlockingTestRun(nodes: TestableNode[]): Array<{ nodeId: string; type: string; why: string }> {
   const blockers: Array<{ nodeId: string; type: string; why: string }> = []
   for (const node of nodes) {
+    if (MCP_NEVER_TESTED_TYPES.has(node.type)) { blockers.push({ nodeId: node.id, type: node.type, why: MCP_NEVER_TESTED_WHY }); continue }
     if (OPAQUE_TYPES.has(node.type)) { blockers.push({ nodeId: node.id, type: node.type, why: 'It can call another workflow or service, so a test run cannot promise it changes nothing.' }); continue }
     const effect = classifyNodeSideEffect({ type: node.type, data: node.data ?? {} } as Parameters<typeof classifyNodeSideEffect>[0])
     if (effect.effect === 'external_write') blockers.push({ nodeId: node.id, type: node.type, why: effect.summary || 'It writes to another app.' })
@@ -124,6 +128,7 @@ export function createTestTools(deps: TestToolDeps = defaultTestToolDeps): McpTo
     requiredScopes: ['workflows:write'],
     async run(rawArgs, ctx) {
       const args = parseArgs(TestNodeArgs, rawArgs)
+      if (args.node && typeof args.node === 'object' && MCP_NEVER_TESTED_TYPES.has(String((args.node as { type?: unknown }).type))) throw new McpToolError(MCP_NEVER_TESTED_WHY)
       const parsed = parseNodeTestRequest({ node: args.node, outputs: args.outputs, triggerData: args.triggerData })
       if (!parsed.ok) throw new McpToolError(parsed.reason)
       if (!(await deps.checkRate(`node-test:${ctx.userId}`, 30))) throw new McpToolError('Too many step tests. Wait a minute and try again.')

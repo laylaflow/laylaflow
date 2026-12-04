@@ -46,6 +46,7 @@ A workflow definition is JSON: { "nodes": [...], "edges": [...], "variables": []
 const SAFETY = `# What needs a person
 
 - Switching a workflow on or off, and approving publish or live runs, is a person's decision.
+- Python steps cannot be tested through an assistant connection (test_node and test_workflow refuse them); a person tests those in LaylaFlow.
 - Test runs and test_node never send, post or write to other apps. If a draft has such a step, the test is refused and the step is named.
 - Connecting accounts and entering secrets happens in LaylaFlow. Variables with secret-looking names are refused.
 - Everything you do is logged against the token's owner. Owner or admin rights are needed for changes to workflows, variables and data stores.
