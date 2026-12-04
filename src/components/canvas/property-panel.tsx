@@ -43,7 +43,7 @@ import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
 import { NodeLastRun } from './node-last-run'
 import { LeadFormPicker } from './lead-form-picker'
-import { FOR_EACH_ALLOWED_TYPES, forEachLimits } from '@/services/for-each'
+import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_DURABLE_BATCH_DEFAULT, FOR_EACH_DURABLE_BATCH_MAX, FOR_EACH_DURABLE_SAMPLE_SIZE, FOR_EACH_DURABLE_THRESHOLD, forEachLimits } from '@/services/for-each'
 import { readChatConfig, validateChatConfig } from '@/lib/chat-trigger'
 import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
 
@@ -2471,6 +2471,7 @@ function OnErrorFields({ nodeId, data, retryable = false }: { nodeId: string; da
 
 function RepeatFields({ nodeId, nodeType, data }: { nodeId: string; nodeType: string; data: Record<string, unknown> }) {
   const limits = forEachLimits(nodeType)
+  const durableCapable = limits.hardMax > FOR_EACH_DURABLE_THRESHOLD
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const on = typeof data.forEach === 'string' && data.forEach.trim().length > 0
   return (
@@ -2483,12 +2484,21 @@ function RepeatFields({ nodeId, nodeType, data }: { nodeId: string; nodeType: st
             <Label className="text-[11px] text-slate-500 whitespace-nowrap">Most items</Label>
             <Input type="number" min={1} max={limits.hardMax} value={String(data.forEachMax ?? '')} onChange={e => updateNodeData(nodeId, { forEachMax: e.target.value === '' ? undefined : Number(e.target.value) })} className="h-8 w-24 text-xs" placeholder={String(limits.defaultMax)} data-testid="for-each-max" />
           </div>
+          {durableCapable ? (
+            <div className="flex items-center gap-2">
+              <Label className="text-[11px] text-slate-500 whitespace-nowrap">Checkpoint batch</Label>
+              <Input type="number" min={1} max={FOR_EACH_DURABLE_BATCH_MAX} value={String(data.forEachBatchSize ?? '')} onChange={e => updateNodeData(nodeId, { forEachBatchSize: e.target.value === '' ? undefined : Number(e.target.value) })} className="h-8 w-24 text-xs" placeholder={String(FOR_EACH_DURABLE_BATCH_DEFAULT)} data-testid="for-each-batch" />
+            </div>
+          ) : null}
           <Label className="text-[11px] text-slate-500">Skip an item when (optional)</Label>
           <Input value={String(data.forEachSkipWhen || '')} onChange={e => updateNodeData(nodeId, { forEachSkipWhen: e.target.value || undefined })} className="h-8 text-xs font-mono" placeholder="$.item.status === 'done'" data-testid="for-each-skip-when" />
           <Label className="text-[11px] text-slate-500">Stop after an item when (optional)</Label>
           <Input value={String(data.forEachStopWhen || '')} onChange={e => updateNodeData(nodeId, { forEachStopWhen: e.target.value || undefined })} className="h-8 text-xs font-mono" placeholder="$.result.status === 200" data-testid="for-each-stop-when" />
           <p className="text-[10px] text-slate-400">Skip leaves that entry out and carries on. Stop ends the loop early; the result then has stoppedEarly true. Start with $ : $.item, $.index, $.total, and $.result (what the item just produced) when stopping.</p>
           <p className="text-[11px] text-slate-500">This step repeats for every entry of the list. Use {'{{ item.field }}'} for the current entry and {'{{ index }}'} for its position. Items run one by one and stop at the first failure.{nodeType === 'sub_workflow' ? ' Each item starts the chosen workflow as its own run and passes it the entry as {{ item }}.' : ''} The result is {'{{ this_step.results }}'}.</p>
+          {durableCapable ? (
+            <p className="text-[10px] text-slate-400">Above {FOR_EACH_DURABLE_THRESHOLD} items the loop runs in durable batches: progress is checkpointed after every item, the run pauses and resumes on its own until the list is done, and a failed item is retried from where it stopped without repeating the items that already ran. The result keeps the first {FOR_EACH_DURABLE_SAMPLE_SIZE} outputs (resultsTruncated true says when there are more) plus count and total, so the run stays small no matter how long the list is.</p>
+          ) : null}
         </>
       ) : (
         <p className="text-[11px] text-slate-400">Leave empty to run once. Point it at a list from an earlier step to repeat this step for each entry.</p>

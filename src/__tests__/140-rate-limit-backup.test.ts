@@ -94,8 +94,8 @@ describe('analyzeRateLimitRisk', () => {
   })
 
   it('uses the capped number of items, not what was typed', () => {
-    // 100000 is capped to the step type\'s hard maximum (200), which is still above Slack's burst
-    expect(analyzeRateLimitRisk(def([repeat('notify', 'slack_message', { forEachMax: 100000 })]))[0].message).toContain('up to 200')
+    // 100000 is capped to the step type\'s hard maximum (10000), which is still above Slack's burst
+    expect(analyzeRateLimitRisk(def([repeat('notify', 'slack_message', { forEachMax: 100000 })]))[0].message).toContain('up to 10000')
   })
 
   it('does not warn for services with generous limits or without a known limit', () => {

@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test'
 import { executeNode } from '@/services/execution-engine'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import {
-  FOR_EACH_AI_DEFAULT_MAX, FOR_EACH_ALLOWED_TYPES, FOR_EACH_DEFAULT_MAX, FOR_EACH_HARD_MAX,
+  FOR_EACH_AI_DEFAULT_MAX, FOR_EACH_ALLOWED_TYPES, FOR_EACH_DEFAULT_MAX, FOR_EACH_HARD_MAX, FOR_EACH_DURABLE_BATCH_DEFAULT,
   pickForEachItems, readForEachSetting, runForEachStep, withoutForEach, type StepResult,
 } from '@/services/for-each'
 
-const setting = (source = '{{ read.records }}', max = 50) => ({ source, max, hardMax: 200 })
+const setting = (source = '{{ read.records }}', max = 50) => ({ source, max, hardMax: FOR_EACH_HARD_MAX, batchSize: FOR_EACH_DURABLE_BATCH_DEFAULT })
 const ctx = { read: { records: [{ name: 'Ada', n: 1 }, { name: 'Bo', n: 2 }, { name: 'Cy', n: 3 }] } }
 
 describe('readForEachSetting', () => {
@@ -16,7 +16,7 @@ describe('readForEachSetting', () => {
     expect(readForEachSetting({ forEach: 5 })).toBeNull()
   })
   test('defaults and caps the item limit', () => {
-    expect(readForEachSetting({ forEach: '{{ a.b }}' })).toEqual({ source: '{{ a.b }}', max: FOR_EACH_DEFAULT_MAX, hardMax: FOR_EACH_HARD_MAX })
+    expect(readForEachSetting({ forEach: '{{ a.b }}' })).toEqual({ source: '{{ a.b }}', max: FOR_EACH_DEFAULT_MAX, hardMax: FOR_EACH_HARD_MAX, batchSize: FOR_EACH_DURABLE_BATCH_DEFAULT })
     expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 10 })?.max).toBe(10)
     expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 99999 })?.max).toBe(FOR_EACH_HARD_MAX)
     expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 0 })?.max).toBe(FOR_EACH_DEFAULT_MAX)
@@ -25,7 +25,8 @@ describe('readForEachSetting', () => {
     expect(readForEachSetting({ forEach: '{{ a.b }}' }, 'openai_completion')).toMatchObject({ max: 20, hardMax: 50 })
     expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 500 }, 'ai_agent')?.max).toBe(50)
     expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 500 }, 'rag_query')?.max).toBe(50)
-    expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 500 }, 'http_request')?.max).toBe(200)
+    expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 500 }, 'http_request')?.max).toBe(500)
+    expect(readForEachSetting({ forEach: '{{ a.b }}', forEachMax: 50000 }, 'http_request')?.max).toBe(FOR_EACH_HARD_MAX)
     expect(FOR_EACH_AI_DEFAULT_MAX).toBe(20)
   })
   test('withoutForEach drops only the loop settings', () => {

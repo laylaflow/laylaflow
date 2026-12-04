@@ -45,7 +45,7 @@ const rowsByTable: Record<string, FakeRow[]> = {}
 
 function resetFixtures() {
   for (const key of Object.keys(rowsByTable)) delete rowsByTable[key]
-  rowsByTable[TABLES.executions] = [{ id: 'exec-1', status: 'pending', project_id: 'proj-1' }]
+  rowsByTable[TABLES.executions] = [{ id: 'exec-1', status: 'pending', project_id: 'proj-1', workflow_id: 'wf-1' }]
   rowsByTable[TABLES.node_executions] = []
   rowsByTable[TABLES.projects] = [{ id: 'proj-1', org_id: 'org-1' }]
   ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)

@@ -78,6 +78,8 @@ export const TABLES = {
   office_run_steps: 'office_run_steps',
   office_intake_events: 'office_intake_events',
   office_blueprint_conversations: 'office_blueprint_conversations',
+  workflow_iterator_runs: 'workflow_iterator_runs',
+  workflow_iterator_items: 'workflow_iterator_items',
   builder_waitlist: 'builder_waitlist',
   investor_pipeline: 'investor_pipeline',
 } as const

@@ -23,7 +23,8 @@ import { rewriteUnsupportedSocialActions, sendManualHandoffEmail } from './manua
 import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, extractAiUsageDetails, finalizeAiRunBudget, peekAiBudgetRemaining, reportedWorkflowAiUsageTokens, reserveAiRunBudget } from './ai-budget'
 import { defaultAiModelId, normalizeAiModelId } from './ai-models'
 import { mergeWorkflowNodeOutput } from './workflow-context'
-import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, itemContext, readForEachSetting, runForEachStep, withoutForEach } from './for-each'
+import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, FOR_EACH_DURABLE_THRESHOLD, itemContext, readForEachSetting, resolveForEachList, runForEachStep, withoutForEach } from './for-each'
+import { createSupabaseIteratorStore, runDurableForEachStep, type IteratorRunStore } from './iterator-run'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
@@ -291,6 +292,17 @@ async function executionCreatedBy(executionId: string): Promise<string | null> {
     throw new Error('Execution ownership context is temporarily unavailable')
   }
   return data?.created_by ? String(data.created_by) : null
+}
+
+/** The workflow an execution belongs to, for durable-loop run records. */
+async function executionWorkflowIdOf(executionId: string): Promise<string> {
+  const { data, error } = await supabaseAdmin.from(TABLES.executions).select('workflow_id').eq('id', executionId).maybeSingle()
+  if (error) {
+    logger.error({ executionId, error }, 'Execution workflow lookup failed')
+    throw new Error('Execution workflow context is temporarily unavailable')
+  }
+  if (!data?.workflow_id) throw new Error('Execution workflow could not be resolved')
+  return String(data.workflow_id)
 }
 
 export async function startExecution(params: {
@@ -1307,6 +1319,16 @@ async function cancelSubWorkflowChild(
 export const DURABLE_DELAY_THRESHOLD_SECONDS = 60
 export const DURABLE_DELAY_MAX_SECONDS = 86_400
 
+/**
+ * The durable iterator store is built lazily so importing this module during a
+ * production build (without runtime credentials) never touches Supabase.
+ */
+let durableIteratorStoreInstance: IteratorRunStore | null = null
+function getDurableIteratorStore(): IteratorRunStore {
+  durableIteratorStoreInstance ||= createSupabaseIteratorStore()
+  return durableIteratorStoreInstance
+}
+
 export async function runWorkflowExecution(
   executionId: string,
   storedDefinition: WorkflowDefinition,
@@ -1370,6 +1392,7 @@ export async function runWorkflowExecution(
   if (currentNodeError) throw currentNodeError
 
   const executionCreatedById = await executionCreatedBy(executionId)
+  const executionWorkflowId = await executionWorkflowIdOf(executionId)
   const { data: projectRecord, error: projectRecordError } = await supabaseAdmin
     .from(TABLES.projects)
     .select('org_id')
@@ -2125,11 +2148,42 @@ export async function runWorkflowExecution(
       result = { output: {}, error: { message: `A ${node.type} step cannot run once per item yet. Remove "Run once per item" from it.`, code: 'FOR_EACH_NOT_SUPPORTED', retryable: false }, durationMs: 0 }
     } else if (forEachSetting) {
       const incomingIds = [...new Set(edges.filter(edge => edge.target === nodeId).map(edge => edge.source))]
-      result = await runForEachStep(resolvedNode, forEachSetting, context,
-        (stepNode, stepContext) => stepNode.type === 'sub_workflow'
+      const runOne = (stepNode: { id: string; type: string; data: Record<string, unknown> }, stepContext: Record<string, unknown>) =>
+        stepNode.type === 'sub_workflow'
           ? executeSubWorkflow(stepNode, stepContext, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal, workerLeaseId, Number(stepContext.index))
-          : executeNodeWithSafeRetries(stepNode, stepContext, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, incomingIds),
-        executionAbortController.signal)
+          : executeNodeWithSafeRetries(stepNode, stepContext, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, incomingIds)
+      const list = resolveForEachList(forEachSetting, context)
+      if (!list.ok) {
+        result = { output: {}, error: { message: list.message, code: list.code, retryable: false }, durationMs: 0 }
+      } else if (list.items.length > FOR_EACH_DURABLE_THRESHOLD) {
+        // Long lists run through the checkpointed iterator: items are persisted
+        // as they settle and the loop pauses for its next slice before this
+        // attempt's time budget runs out, so thousands of records can go
+        // through one step without repeating a side effect or blowing the
+        // context cap. A paused return leaves the step's checkpoint unwritten —
+        // the sweep re-queues the execution and the engine continues the loop.
+        const durable = await runDurableForEachStep({
+          executionId,
+          nodeId,
+          nodeExecutionId: nodeExecId,
+          workflowId: executionWorkflowId,
+          projectId,
+          orgId: executionOrgId,
+          node: resolvedNode,
+          setting: forEachSetting,
+          items: list.items,
+          context,
+          runOne,
+          signal: executionAbortController.signal,
+          deadlineAt: start + effectiveTimeoutMs,
+          workerLeaseId: workerLeaseId ?? null,
+          store: getDurableIteratorStore(),
+        })
+        if ('paused' in durable) { clearExecutionCredentialCache(executionId); return }
+        result = durable
+      } else {
+        result = await runForEachStep(resolvedNode, forEachSetting, context, runOne, executionAbortController.signal)
+      }
     } else {
       result = node.type === 'sub_workflow'
         ? await executeSubWorkflow(resolvedNode, context, executionId, projectId, executionCreatedById, executionOrgId, effectiveTimeoutMs, executionAbortController.signal, workerLeaseId)

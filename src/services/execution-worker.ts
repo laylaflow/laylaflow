@@ -823,6 +823,50 @@ async function resumeDueDelayWaits(): Promise<void> {
   if (resumedCount > 0) logger.info({ resumedCount }, 'Resumed due durable delay waits')
 }
 
+/**
+ * Durable iterator waits ("Run once per item" over thousands of records): the
+ * sweep claims due waiting executions (wait_kind 'iterator', resume_at <= now)
+ * through the transactional skip-locked RPC — which clears the wait fields and
+ * flips the execution to 'pending' WITHOUT completing the looping step's
+ * checkpoint — and republishes each through the standard queue pipeline with a
+ * deterministic per-wait job id. The engine then re-enters the step and the
+ * durable loop continues from its recorded cursor (see iterator-run.ts).
+ */
+async function resumeDueIteratorWaits(): Promise<void> {
+  const { data: resumed, error } = await supabaseAdmin.rpc('resume_due_iterator_waits', { p_limit: WAIT_RESUME_BATCH_LIMIT })
+  if (error) {
+    logger.error({ error }, 'Due iterator-wait resume sweep failed')
+    return
+  }
+  let resumedCount = 0
+  for (const execution of Array.isArray(resumed) ? resumed : []) {
+    const executionId = String(execution.id)
+    const triggeredBy = String(execution.triggered_by || 'manual')
+    const triggerData = (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) || {}) as Record<string, unknown>
+    const resumeAtMs = Number.isFinite(Date.parse(String(execution.resume_at))) ? Date.parse(String(execution.resume_at)) : 0
+    // Distinct job-id prefix from the delay sweep: the same execution can never
+    // hold both waits, but the prefixes keep their histories separable.
+    const resumeJobId = `iterator-resume-${executionId}-${resumeAtMs}`
+    const jobData = {
+      executionId,
+      workflowId: String(execution.workflow_id),
+      projectId: String(execution.project_id),
+      userId: execution.created_by ? String(execution.created_by) : undefined,
+      triggeredBy,
+      timeoutMs: Number.isSafeInteger(Number(execution.timeout_ms)) ? Number(execution.timeout_ms) : DEFAULT_EXECUTION_TIMEOUT_MS,
+    }
+    try {
+      const existingJob = await getJobStatus(resumeJobId)
+      if (existingJob?.status === 'active' || existingJob?.status === 'pending' || existingJob?.status === 'waiting' || existingJob?.status === 'delayed') continue
+      await requeue(executionQueueFor(triggeredBy, triggerData), resumeJobId, jobData)
+      resumedCount += 1
+    } catch (resumeError) {
+      logger.error({ executionId, resumeJobId, error: resumeError }, 'Failed to requeue a resumed iterator-wait execution')
+    }
+  }
+  if (resumedCount > 0) logger.info({ resumedCount }, 'Resumed due durable iterator waits')
+}
+
 async function runAiBudgetReconciliationSweep(): Promise<void> {
   if (aiBudgetReconciliationInFlight) return
   aiBudgetReconciliationInFlight = true
@@ -857,6 +901,7 @@ export async function startExecutionWorker(): Promise<void> {
     }
     await recoverPendingExecutions()
     await resumeDueDelayWaits()
+    await resumeDueIteratorWaits()
     await runDueSchedules()
     await runDueOfficeSchedules()
     await runDueEventTriggers()
@@ -864,7 +909,7 @@ export async function startExecutionWorker(): Promise<void> {
     void runAiBudgetReconciliationSweep()
     scheduleTimer = setInterval(() => { void runDueSchedules(); void runDueOfficeSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
     pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
-    waitResumeTimer = setInterval(() => { void resumeDueDelayWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
+    waitResumeTimer = setInterval(() => { void resumeDueDelayWaits(); void resumeDueIteratorWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
     eventTriggerTimer = setInterval(() => { void runDueEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
     officeEventTimer = setInterval(() => { void runDueOfficeEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
     aiBudgetReconciliationTimer = setInterval(() => { void runAiBudgetReconciliationSweep() }, AI_BUDGET_RECONCILIATION_INTERVAL_MS)

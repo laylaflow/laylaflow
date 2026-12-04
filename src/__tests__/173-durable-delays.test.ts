@@ -73,7 +73,8 @@ describe('engine and worker wiring contract', () => {
     expect(worker).toContain('const WAIT_RESUME_BATCH_LIMIT = 25')
     // Sweep starts with the worker and stops with it.
     expect(worker).toContain('await resumeDueDelayWaits()')
-    expect(worker).toContain('waitResumeTimer = setInterval(() => { void resumeDueDelayWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)')
+    expect(worker).toContain('await resumeDueIteratorWaits()')
+    expect(worker).toContain('waitResumeTimer = setInterval(() => { void resumeDueDelayWaits(); void resumeDueIteratorWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)')
     expect(worker).toContain('if (waitResumeTimer) { clearInterval(waitResumeTimer); waitResumeTimer = null }')
   })
 })

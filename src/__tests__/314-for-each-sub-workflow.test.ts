@@ -6,7 +6,7 @@ describe('Run once per item on a Sub-workflow step', () => {
   test('sub_workflow is allowed and capped like other expensive steps', () => {
     expect(FOR_EACH_ALLOWED_TYPES.has('sub_workflow')).toBe(true)
     expect(forEachLimits('sub_workflow')).toEqual({ defaultMax: 20, hardMax: 50 })
-    expect(forEachLimits('http_request')).toEqual({ defaultMax: 50, hardMax: 200 })
+    expect(forEachLimits('http_request')).toEqual({ defaultMax: 50, hardMax: 10000 })
     expect(readForEachSetting({ forEach: '{{ read.records }}', forEachMax: 500 }, 'sub_workflow')?.max).toBe(50)
   })
 

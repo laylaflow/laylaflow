@@ -3,21 +3,41 @@
  *
  * Settings live on the step's data:
  *   forEach     a reference to a list, e.g. `{{ read.records }}`
- *   forEachMax  most items to process (default 50, at most 200)
+ *   forEachMax  most items to process (default 50, at most 10000)
  *
  * Inside the step, `{{ item.field }}` is the current entry, `{{ index }}` its position
  * (starting at 0) and `{{ total }}` the list length. The step's result is one entry:
  *   { results: [one output per item], count, total }
  *
- * The run stays one step in the engine, so saved progress, approvals and resume keep
- * working as they do for any other step. Pure functions, no I/O.
+ * Lists up to FOR_EACH_DURABLE_THRESHOLD items run entirely in memory by
+ * `runForEachStep` (pure functions, no I/O) and the whole loop stays one step in
+ * the engine, so saved progress, approvals and resume keep working as they do for
+ * any other step. Longer lists are dispatched by the engine to the durable
+ * iterator run in `iterator-run.ts`, which checkpoints every item and can pause
+ * and resume across execution attempts — that is what lets a loop process
+ * thousands of records without repeating a side effect.
  */
 
 import { resolveWorkflowTemplates } from './workflow-template'
 import { safeEval } from './safe-evaluator'
 
 export const FOR_EACH_DEFAULT_MAX = 50
-export const FOR_EACH_HARD_MAX = 200
+/**
+ * The most items a repeating step may process. Lists above
+ * FOR_EACH_DURABLE_THRESHOLD switch to the durable iterator run, so this cap
+ * can be raised from the old in-memory limit of 200 without holding thousands
+ * of outputs in the execution context (durable results are a bounded sample).
+ */
+export const FOR_EACH_HARD_MAX = 10_000
+/** Lists up to this size keep the original single-step in-memory loop. */
+export const FOR_EACH_DURABLE_THRESHOLD = 200
+/** Durable runs checkpoint progress every batch; smaller batches resume finer. */
+export const FOR_EACH_DURABLE_BATCH_DEFAULT = 25
+export const FOR_EACH_DURABLE_BATCH_MAX = 100
+/** The durable result keeps a bounded window of item outputs so the execution context stays small. */
+export const FOR_EACH_DURABLE_SAMPLE_SIZE = 50
+/** A step's own slice of a durable loop pauses before its budget gets this tight. */
+export const FOR_EACH_PAUSE_MARGIN_MS = 15_000
 /** AI steps spend tokens on every item, so their list is capped lower. */
 export const FOR_EACH_AI_DEFAULT_MAX = 20
 export const FOR_EACH_AI_HARD_MAX = 50
@@ -50,6 +70,8 @@ export interface ForEachSetting {
   max: number
   /** The highest "Most items" this kind of step allows. */
   hardMax: number
+  /** The durable checkpoint batch size (how many items between progress bumps). */
+  batchSize: number
 }
 
 /** The for-each setting of a step, or null when the step runs once as usual. */
@@ -59,7 +81,11 @@ export function readForEachSetting(data: Record<string, unknown> | undefined, no
   const configured = Number(data?.forEachMax)
   const limits = forEachLimits(nodeType)
   const max = Number.isFinite(configured) && configured >= 1 ? Math.min(Math.trunc(configured), limits.hardMax) : limits.defaultMax
-  return { source: raw.trim(), max, hardMax: limits.hardMax }
+  const configuredBatch = Number(data?.forEachBatchSize)
+  const batchSize = Number.isFinite(configuredBatch) && configuredBatch >= 1
+    ? Math.min(Math.trunc(configuredBatch), FOR_EACH_DURABLE_BATCH_MAX)
+    : FOR_EACH_DURABLE_BATCH_DEFAULT
+  return { source: raw.trim(), max, hardMax: limits.hardMax, batchSize }
 }
 
 export type ForEachItems = { ok: true; items: unknown[] } | { ok: false; code: string; message: string }
@@ -75,6 +101,14 @@ export function pickForEachItems(resolved: unknown, setting: ForEachSetting): Fo
   return { ok: true, items: resolved }
 }
 
+/**
+ * Resolve the loop's list once, so the engine can dispatch between the
+ * in-memory loop and the durable iterator run without resolving twice.
+ */
+export function resolveForEachList(setting: ForEachSetting, context: Record<string, unknown>): ForEachItems {
+  return pickForEachItems(resolveWorkflowTemplates(setting.source, context), setting)
+}
+
 /** The context a single item runs with. The base context is not modified. */
 export function itemContext(base: Record<string, unknown>, item: unknown, index: number, total: number): Record<string, unknown> {
   return { ...base, item, index, total }
@@ -82,8 +116,8 @@ export function itemContext(base: Record<string, unknown>, item: unknown, index:
 
 /** The step's data without the loop settings, so each item runs a normal step. */
 export function withoutForEach(data: Record<string, unknown>): Record<string, unknown> {
-  const { forEach: _forEach, forEachMax: _forEachMax, forEachSkipWhen: _skip, forEachStopWhen: _stop, ...rest } = data
-  void _forEach; void _forEachMax; void _skip; void _stop
+  const { forEach: _forEach, forEachMax: _forEachMax, forEachBatchSize: _batch, forEachSkipWhen: _skip, forEachStopWhen: _stop, ...rest } = data
+  void _forEach; void _forEachMax; void _batch; void _skip; void _stop
   return rest
 }
 
@@ -99,12 +133,19 @@ export function readForEachConditions(data: Record<string, unknown> | undefined)
   return { skipWhen: read(data?.forEachSkipWhen), stopWhen: read(data?.forEachStopWhen) }
 }
 
-/** Evaluate a skip or stop condition. A condition that cannot be evaluated counts as an error, not as false. */
-function checkCondition(expression: string, context: Record<string, unknown>): { ok: true; value: boolean } | { ok: false; message: string } {
+/**
+ * Evaluate a skip or stop condition. A condition that cannot be evaluated counts as an
+ * error, not as false. Shared by the in-memory loop and the durable iterator run so
+ * both paths give the same verdict for the same expression.
+ */
+export function evaluateForEachCondition(expression: string, context: Record<string, unknown>): { ok: true; value: boolean } | { ok: false; message: string } {
   try { return { ok: true, value: Boolean(safeEval(expression, context)) } } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : 'The condition could not be evaluated' }
   }
 }
+
+/** Internal alias kept so the in-memory loop reads the way it always has. */
+const checkCondition = evaluateForEachCondition
 
 /**
  * Error for a step that stopped part-way. When earlier items already acted (a row was
@@ -121,7 +162,7 @@ export function partialFailure(index: number, total: number, cause: { message: s
   }
 }
 
-type StepNode = { id: string; type: string; data: Record<string, unknown> }
+export type StepNode = { id: string; type: string; data: Record<string, unknown> }
 export type StepResult = { output: Record<string, unknown>; error?: { message: string; code?: string; retryable?: boolean; outcome?: 'unknown' }; durationMs: number; retryCount?: number }
 
 /**
