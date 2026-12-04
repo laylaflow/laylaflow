@@ -5,11 +5,15 @@
 // is made here, as the canvas engine does around its own AI nodes, and settled with
 // what the provider reported. Nothing is invented: any failure comes back as a message.
 
+import logger from '@/lib/logger'
+import { supabaseAdmin } from '@/lib/db'
 import { aiAgentExecutor } from '@/services/node-executors/ai'
 import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, reserveAiRunBudget, finalizeAiRunBudget, reportedWorkflowAiUsageTokens, extractAiUsageDetails } from '@/services/ai-budget'
 import { gateAiModel } from '@/services/ai-model-gate'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { resolveDeskAiCredential, missingDeskAiKeyMessage } from './desk-ai-credential'
+import { AGENT_BUDGET_REACHED_CODE, decideAgentBudget } from './agent-limit-rules'
+import { readAgentLimits, readAgentMonthSpend, recordAgentSpend } from './agent-limits'
 import { UNSUPPORTED_DESK_MODEL_CODE, unsupportedDeskModelMessage } from './desk-model-options'
 import { resolveDeskModel, buildDeskSystemPrompt, buildDeskUserMessage, type DeskPromptInput } from './desk-agent-model'
 
@@ -18,18 +22,37 @@ export interface DeskAgentRunInput extends DeskPromptInput {
   runId: string
   stepKey: string
   agentModel: string
+  /** The seated employee, so its monthly limit and spend apply. Without it no limit applies. */
+  agentId?: string
   maxTokens?: number
   signal?: AbortSignal
 }
 
 export type DeskAgentRunResult =
-  | { ok: true; response: string; model: string; provider: string; tokens: number; usage: Record<string, unknown> }
+  | { ok: true; response: string; model: string; provider: string; tokens: number; usage: Record<string, unknown>; fallbackUsed?: boolean }
   | { ok: false; message: string; code: string }
 
 export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<DeskAgentRunResult> {
-  const choice = resolveDeskModel(input.agentModel)
+  // The owner's monthly limit for this employee: run, switch to the cheaper fallback model, or stop.
+  let modelName = input.agentModel
+  let fallbackUsed = false
+  if (input.agentId) {
+    try {
+      const limits = await readAgentLimits(input.orgId, input.agentId)
+      if (limits.monthlyBudgetMicrousd !== null) {
+        const spent = await readAgentMonthSpend(input.orgId, input.agentId)
+        const decision = decideAgentBudget({ agentName: input.agentName, budgetMicrousd: limits.monthlyBudgetMicrousd, spentMicrousd: spent.costMicrousd, fallbackModel: limits.fallbackModel })
+        if (decision.action === 'stop') return { ok: false, code: AGENT_BUDGET_REACHED_CODE, message: decision.message }
+        if (decision.action === 'fallback') { modelName = decision.model; fallbackUsed = true }
+      }
+    } catch (error) {
+      // The organization's own AI budget still protects the account, so a limit that cannot be read does not stop the desk.
+      logger.error({ orgId: input.orgId, agentId: input.agentId, error }, 'Agent limit could not be checked; running without it')
+    }
+  }
+  const choice = resolveDeskModel(modelName)
   // An unsupported model name never runs and never reserves budget: the owner must pick a model.
-  if (!choice) return { ok: false, code: UNSUPPORTED_DESK_MODEL_CODE, message: unsupportedDeskModelMessage(input.agentModel) }
+  if (!choice) return { ok: false, code: UNSUPPORTED_DESK_MODEL_CODE, message: unsupportedDeskModelMessage(modelName) }
   const maxTokens = Math.max(256, Math.min(4096, input.maxTokens ?? 1500))
   const data: Record<string, unknown> = {
     provider: choice.provider,
@@ -96,10 +119,11 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
     // The provider call already returned; the reservation is left for reconciliation.
   }
   if (result.error) return { ok: false, message: result.error.message, code: result.error.code ?? 'AI_ERROR' }
+  await countAgentSpend(input.orgId, input.agentId, reservationId)
   const response = String(result.output.response ?? '').trim()
   if (!response) return { ok: false, code: 'AI_EMPTY_RESPONSE', message: 'The model returned an empty answer. The desk did not produce output.' }
   const usage = (result.output.usage && typeof result.output.usage === 'object' ? result.output.usage : {}) as Record<string, unknown>
-  return { ok: true, response, model: String(result.output.model ?? model), provider: String(result.output.provider ?? choice.provider), tokens: reportedWorkflowAiUsageTokens(result.output, tokens), usage }
+  return { ok: true, response, model: String(result.output.model ?? model), provider: String(result.output.provider ?? choice.provider), tokens: reportedWorkflowAiUsageTokens(result.output, tokens), usage, ...(fallbackUsed ? { fallbackUsed: true } : {}) }
 }
 
 async function settleReservation(orgId: string, reservationId: string, actualTokens: number): Promise<void> {
@@ -107,5 +131,22 @@ async function settleReservation(orgId: string, reservationId: string, actualTok
     await finalizeAiRunBudget(orgId, reservationId, actualTokens, 'failed')
   } catch {
     // Left for reconciliation, as with a normal run.
+  }
+}
+
+/** Add what the provider priced for this call to the employee's month. Calls it could not price are not counted. */
+async function countAgentSpend(orgId: string, agentId: string | undefined, reservationId: string): Promise<void> {
+  if (!agentId) return
+  try {
+    const { data } = await supabaseAdmin
+      .from('ai_budget_reservations')
+      .select('estimated_cost_microusd,cost_status')
+      .eq('org_id', orgId)
+      .eq('run_id', reservationId)
+      .maybeSingle()
+    const row = data as { estimated_cost_microusd?: number | string | null; cost_status?: string } | null
+    if (row?.cost_status === 'priced') await recordAgentSpend(orgId, agentId, Number(row.estimated_cost_microusd ?? 0))
+  } catch (error) {
+    logger.error({ orgId, agentId, error }, 'Agent spend could not be counted')
   }
 }

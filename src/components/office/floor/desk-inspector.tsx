@@ -20,6 +20,7 @@ import { isMissingDeskAiKeyMessage } from '@/services/virtual-office/desk-ai-key
 import type { AIEmployee, OfficeDesk, OfficeDeskEvent, RunStepTrace } from '@/lib/office-types'
 import { AgentChatPanel } from './agent-chat-panel'
 import { DeskModelSelect } from './desk-model-select'
+import { AgentLimitsEditor } from './agent-limits-editor'
 import { AgentHistoryPanel } from './agent-history-panel'
 import { Input } from '@/components/ui/input'
 import { Check, Loader2, ShieldAlert, Trash2, UserRound } from 'lucide-react'
@@ -330,6 +331,8 @@ export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, on
                     {modelError && <p className="mt-1 text-xs text-red-600">{modelError}</p>}
                   </div>
                 )}
+
+                {onChangeModel && <AgentLimitsEditor agentId={agent.id} />}
 
                 <div>
                   <p className="text-[10px] font-semibold tracking-wider text-slate-500">SYSTEM PROMPT</p>

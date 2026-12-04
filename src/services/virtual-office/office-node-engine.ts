@@ -968,7 +968,7 @@ async function executeNode(
       lookup.toolCalls.push(...memory.toolCalls)
     }
     const result = await runDeskAgentOnModel({
-      orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model,
+      orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model, agentId: seated.id,
       roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',
       subject: ctx.subject, trigger: ctx.trigger, previous, knowledge: lookup.notes, handoffNote: handoff ? { from: handoff.fromLabel, note: handoff.note } : undefined,
     })
@@ -976,7 +976,7 @@ async function executeNode(
       await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: result.message, toolCalls: [{ tool: 'model.generate', summary: result.message.slice(0, 300), status: 'error' }] })
       return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode} (${seated.name}) could not run: ${result.message}`, { desk: config.deskId, agentId: seated.id, agentName: seated.name })
     }
-    const output: Row = { desk: config.deskId, agentId: desk.assignedAgentId, agentName: seated.name, response: result.response, model: result.model, provider: result.provider, tokens: result.tokens, useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns }
+    const output: Row = { desk: config.deskId, agentId: desk.assignedAgentId, agentName: seated.name, response: result.response, model: result.model, provider: result.provider, tokens: result.tokens, ...(result.fallbackUsed ? { fallbackUsed: true } : {}), useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns }
     ctx.steps[node.id] = output
     ctx.draftSummary = result.response
     await setDeskStatus(orgId, desk.id, 'IDLE')

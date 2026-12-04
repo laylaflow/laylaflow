@@ -5,6 +5,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { listAgents, listDesks } from './desk-assignment'
+import { AGENT_BUDGET_REACHED_CODE } from './agent-limit-rules'
 import { runDeskAgentOnModel } from './desk-agent-runner'
 import { consultKnowledge } from './desk-knowledge'
 import { stationsForDesk } from './desk-agent-model'
@@ -42,14 +43,14 @@ export async function chatWithAgent(orgId: string, agentId: string, message: str
     : { notes: [], toolCalls: [] }
 
   const result = await runDeskAgentOnModel({
-    orgId, runId: chatId, stepKey: 'chat', agentModel: agent.model,
+    orgId, runId: chatId, stepKey: 'chat', agentModel: agent.model, agentId: agent.id,
     roleTitle: agent.roleTitle, agentName: agent.name, agentPrompt: agent.systemPrompt,
     subject: text, trigger: {},
     previous: history.map(turn => ({ label: turn.role === 'agent' ? `You (${agent.name}), earlier` : 'The person, earlier', output: { response: turn.content } })),
     knowledge: lookup.notes,
   })
   if (!result.ok) {
-    return { ok: false, status: result.code === 'AI_BUDGET_EXCEEDED' ? 429 : 422, message: result.message, code: result.code }
+    return { ok: false, status: result.code === 'AI_BUDGET_EXCEEDED' || result.code === AGENT_BUDGET_REACHED_CODE ? 429 : 422, message: result.message, code: result.code }
   }
   return { ok: true, reply: result.response, model: result.model, tokens: result.tokens, searched: lookup.toolCalls.filter(call => call.status === 'ok').map(call => call.summary) }
 }

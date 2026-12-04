@@ -37,7 +37,7 @@ export function useConnectedAiProviders(): { connected: Set<DeskModelProvider>; 
   return { connected, loaded }
 }
 
-export function DeskModelSelect({ id, value, onChange, disabled }: { id?: string; value: string; onChange: (model: string) => void; disabled?: boolean }) {
+export function DeskModelSelect({ id, value, onChange, disabled, emptyLabel }: { id?: string; value: string; onChange: (model: string) => void; disabled?: boolean; /** When set, the list starts with an empty choice labelled this (used for an optional model). */ emptyLabel?: string }) {
   const { connected, loaded } = useConnectedAiProviders()
   const known = DESK_MODEL_OPTIONS.some(option => option.model === value)
   const provider = deskModelProvider(value)
@@ -55,6 +55,7 @@ export function DeskModelSelect({ id, value, onChange, disabled }: { id?: string
         data-testid="desk-model-select"
         className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
       >
+        {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
         {unsupported && <option value={value}>{value} (not supported, choose another)</option>}
         {supportedButCustom && <option value={value}>{value}</option>}
         {PROVIDERS.map(key => (
