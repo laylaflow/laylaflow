@@ -30,6 +30,7 @@ import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
 import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
 import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, twoPersonStep, type ApprovalRecord } from './office-approval'
 import { readApprovalSettings } from './office-approval-alerts'
+import { limitIntakeClient, limitIntakeOffice } from './office-intake-limits'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
 import { isCredentiallessEventTrigger, isEventTriggerIntegration } from '@/services/event-triggers/types'
 import { officeRunDispatch, publishOfficeRun } from './office-run-queue'
@@ -1637,6 +1638,9 @@ async function readIntakeBody(req: Request): Promise<{ payload: Row; rawBody: st
  * one organization holds (the old shared default) is refused rather than guessed.
  */
 export async function handleOfficeIntake(req: Request): Promise<Response> {
+  // The caller's address is limited before the body is read or any database work is done.
+  const limited = await limitIntakeClient(req.headers, trimPath(new URL(req.url).pathname))
+  if (limited) return limited
   const body = await readIntakeBody(req)
   if (body instanceof Response) return body
   const { payload, rawBody } = body
@@ -1677,6 +1681,8 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
       lastError = 'The intake trigger has no organization.'
       continue
     }
+    const officeLimited = await limitIntakeOffice(orgId)
+    if (officeLimited) return officeLimited
     return await startIntakeRun(orgId, payload, requestUrl.pathname, intakeEventKey(req.headers, payload, rawBody))
   }
   return Response.json({ success: false, error: lastError || 'The intake was not accepted.' }, { status: 401 })

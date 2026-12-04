@@ -2,6 +2,7 @@
 // exactly like the trigger's webhook does. The address is office-<tag>@<inbound domain>, where the tag
 // is an HMAC of the trigger node id, so it cannot be guessed and only reaches the office that owns it.
 
+import { limitEmailSender, limitIntakeOffice } from './office-intake-limits'
 import { officeEmailAddress, officeNodeKey, tagMatches } from '@/services/inbound-email'
 import { loadWebhookTriggers, startIntakeRun } from './office-node-engine'
 
@@ -20,5 +21,8 @@ export async function deliverEmailToOffice(tag: string, payload: Row, serverSecr
   const rows = await loadWebhookTriggers()
   const match = rows.find(row => row.org_id && tagMatches(serverSecret, officeNodeKey(String(row.id)), tag))
   if (!match) return null
-  return startIntakeRun(String(match.org_id), payload, 'email', `field:${String(payload.event_id || '')}`)
+  const orgId = String(match.org_id)
+  const limited = (await limitIntakeOffice(orgId)) ?? (await limitEmailSender(orgId, payload))
+  if (limited) return limited
+  return startIntakeRun(orgId, payload, 'email', `field:${String(payload.event_id || '')}`)
 }

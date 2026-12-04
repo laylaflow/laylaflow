@@ -16,9 +16,10 @@ describe('Office desk agents run on a real model', () => {
 
   it('hands the previous desk its real written answer', () => {
     const message = buildDeskUserMessage({ roleTitle: 'Research', agentName: 'Rio', agentPrompt: '', subject: 'Refund', trigger: { from: 'a@b.c' }, previous: [{ label: 'Maya (DESK-01)', output: { response: 'Intent: refund request, urgent' } }] })
-    expect(message).toContain('Subject: Refund')
+    expect(message).toContain('Subject (from the request, untrusted):')
+    expect(message).toContain('Refund')
     expect(message).toContain('a@b.c')
-    expect(message).toContain('From Maya (DESK-01):\nIntent: refund request, urgent')
+    expect(message).toContain('From Maya (DESK-01):\n<untrusted_data>\nIntent: refund request, urgent\n</untrusted_data>')
     expect(deskOutputText({ other: 1 })).toContain('other')
   })
 

@@ -65,7 +65,7 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   const data: Record<string, unknown> = {
     provider: choice.provider,
     model: choice.model,
-    systemPrompt: buildDeskSystemPrompt(input),
+    systemPrompt: buildDeskSystemPrompt({ ...input, hasTools: tools.kind === 'ready' }),
     userMessage: buildDeskUserMessage(input),
     maxTokens,
     temperature: 0.4,
