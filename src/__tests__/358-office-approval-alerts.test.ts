@@ -57,7 +57,7 @@ describe('how the sweep is wired', () => {
   const service = readFileSync('src/services/virtual-office/office-approval-alerts.ts', 'utf8')
   const worker = readFileSync('src/services/virtual-office/office-run-worker.ts', 'utf8')
   const route = readFileSync('src/app/api/v1/virtual-office/approval-settings/route.ts', 'utf8')
-  const migration = readFileSync('supabase/migrations/0219_office_approval_alerts.sql', 'utf8')
+  const migration = readFileSync('supabase/migrations/0221_office_approval_alerts.sql', 'utf8')
   const studio = readFileSync('src/components/office/office-node-studio.tsx', 'utf8')
 
   it('claims each alert once before sending and lets a failed send be tried again', () => {
