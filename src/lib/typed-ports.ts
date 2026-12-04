@@ -251,6 +251,45 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['object', 'any'] }],
   },
+
+  // ── Steps that were missing from the table (they showed as "unknown") ───
+  javascript: {
+    // Runs the user's own script; the result is untyped.
+    sources: [{ handle: '*', types: ['any'] }],
+    targets: [{ handle: '*', types: ['any'] }],
+  },
+  format_social: {
+    sources: [{ handle: '*', types: ['object', 'any'] }],
+    targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
+  },
+  manual_handoff: {
+    // Pauses for a person to finish a platform action, then passes the run's data on.
+    sources: [{ handle: '*', types: ['object', 'any'] }],
+    targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
+  },
+  data_store: {
+    // Reads or writes saved records; returns the record(s) or a write receipt.
+    sources: [{ handle: '*', types: ['record', 'object', 'any'] }],
+    targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
+  },
+  // Plug-in steps attach to an AI step and carry no data along an edge.
+  chat_model: {
+    sources: [{ handle: '*', types: ['any'] }],
+    targets: [],
+  },
+  memory: {
+    sources: [{ handle: '*', types: ['any'] }],
+    targets: [],
+  },
+  tool: {
+    sources: [{ handle: '*', types: ['any'] }],
+    targets: [],
+  },
+  glass_node: {
+    // Older saved workflows only; kept so they stay readable.
+    sources: [{ handle: '*', types: ['any'] }],
+    targets: [{ handle: '*', types: ['any'] }],
+  },
 }
 
 export interface EdgeTypeVerdict {
@@ -361,7 +400,13 @@ export function computeEdgeTypeVerdicts(definition: WorkflowDefinition): EdgeTyp
       })
       continue
     }
-    const verdict = edgeVerdict(sourcePort.types, targetPort.types)
+    let verdict = edgeVerdict(sourcePort.types, targetPort.types)
+    // A loop step reads its list from its own setting, so a plain object response (an HTTP reply, a record) that
+    // carries the list is fine once the step names it. Domain shapes such as events stay mismatches.
+    if (verdict === 'mismatch' && (targetNode.type === 'iterator' || targetNode.type === 'aggregator') && sourcePort.types.includes('object')) {
+      const named = [targetNode.data?.items, targetNode.data?.source, targetNode.data?.expression].some(value => typeof value === 'string' && value.trim() !== '')
+      if (named) verdict = 'compatible'
+    }
     const firstSource = sourcePort.types[0] ?? null
     const firstTarget = targetPort.types[0] ?? null
     if (verdict === 'compatible') {

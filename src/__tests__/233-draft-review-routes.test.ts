@@ -117,7 +117,8 @@ describe('review service imports stay cheap and side-effect free', () => {
   it('the classifier imports only the registries it introspects', () => {
     const source = () => readSource('src/services/workflow-side-effects.ts')
     expect(source()).not.toMatch(/from '\.\/db'|supabaseAdmin|execution-engine/)
-    expect(source()).toContain("from './connectors/registry'")
-    expect(source()).toContain("from './node-executor-registry'")
+    // Pure on purpose (the canvas imports it in the browser): the audits against the registries live in workflow-side-effects-audit.ts.
+    expect(source()).not.toMatch(/from '\.\/connectors\/registry'|from '\.\/node-executor-registry'/)
+    expect(readSource('src/services/workflow-side-effects-audit.ts')).toContain('registry')
   })
 })

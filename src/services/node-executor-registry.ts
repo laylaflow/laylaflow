@@ -15,7 +15,7 @@ import { respondToWebhookExecutor } from './webhook-response-node'
 import { fileExecutor } from './file-node'
 import { convertExecutor } from './convert-node'
 
-import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor, eventTriggerExecutor } from './node-executors/triggers'
+import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor, eventTriggerExecutor, conversationTriggerExecutor } from './node-executors/triggers'
 import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
 import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
@@ -49,6 +49,7 @@ const builtInExecutors: NodeExecutor[] = [
   manualTriggerExecutor,
   scheduleTriggerExecutor,
   eventTriggerExecutor,
+  conversationTriggerExecutor,
   httpRequestExecutor,
   conditionExecutor,
   setVariableExecutor,

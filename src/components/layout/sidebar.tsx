@@ -139,15 +139,21 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
       const state = useAppStore.getState()
       if (state.workflows.length > 0) {
         state.selectWorkflow(state.workflows[0].id)
-      } else if (!state.selectedProjectId) {
-        toast.info('Create a project first, then add a workflow to open the canvas.')
-        navigate('project')
-        return
       } else {
-        const name = window.prompt('Name your first workflow', 'New Workflow')?.trim()
-        if (!name) return
-        const workflow = await state.createWorkflow(state.selectedProjectId, name)
-        if (!workflow) return
+        const projectId = await state.ensureProject()
+        if (!projectId) {
+          toast.error('Could not create your workspace. Check your connection and try again.')
+          return
+        }
+        const loaded = useAppStore.getState().workflows
+        if (loaded.length > 0) {
+          state.selectWorkflow(loaded[0].id)
+        } else {
+          const name = window.prompt('Name your first workflow', 'New Workflow')?.trim()
+          if (!name) return
+          const workflow = await state.createWorkflow(projectId, name)
+          if (!workflow) return
+        }
       }
     }
     navigate(item.page)

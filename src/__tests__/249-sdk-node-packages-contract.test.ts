@@ -41,7 +41,7 @@ describe('migration 0155_sdk_node_packages.sql', () => {
   it('records tarball metadata (sha256, bytes, storage path)', () => {
     const src = sql()
     expect(src).toContain('tarball_sha256 text not null check (length(tarball_sha256) = 64)')
-    expect(src).toContain('tarball_bytes integer not null check (tarball_bytes > 0 and tarball_bytes <= 5_000_000)')
+    expect(src).toContain('tarball_bytes integer not null check (tarball_bytes > 0 and tarball_bytes <= 5000000)')
     expect(src).toContain('tarball_storage_path text not null check (length(tarball_storage_path) <= 500)')
   })
 

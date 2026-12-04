@@ -51,12 +51,12 @@ export interface PickerGroup {
 }
 
 const GROUPS: PickerGroup[] = [
-  { id: 'trigger', label: 'Triggers', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger'] },
+  { id: 'trigger', label: 'Triggers', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'conversation_trigger'] },
   { id: 'apps', label: 'Apps', description: 'Connect an app, then choose a trigger or action', nodeTypes: [] },
   { id: 'webhook', label: 'Webhooks', description: 'Receive or react to web calls', nodeTypes: ['webhook_trigger'] },
   { id: 'http', label: 'HTTP', description: 'Call an external API', nodeTypes: ['http_request'] },
   { id: 'ai', label: 'AI tools', description: 'Models, agents and knowledge', nodeTypes: ['ai_agent', 'openai_completion', 'rag_query', 'format_social'] },
-  { id: 'logic', label: 'Logic and flow', description: 'Branch, loop, approve and wait', nodeTypes: ['condition', 'router', 'merge', 'iterator', 'aggregator', 'human_approval', 'respond_to_webhook', 'file', 'convert', 'data_store', 'sub_workflow', 'delay'] },
+  { id: 'logic', label: 'Logic and flow', description: 'Branch, loop, approve and wait', nodeTypes: ['condition', 'router', 'merge', 'iterator', 'aggregator', 'human_approval', 'respond_to_webhook', 'file', 'convert', 'data_store', 'sub_workflow', 'delay', 'manual_handoff'] },
   { id: 'transform', label: 'Data tools', description: 'Reshape and compute data', nodeTypes: ['set_variable', 'formula', 'mapper', 'code', 'javascript'] },
   { id: 'action', label: 'Actions', description: 'Do something in another system', nodeTypes: ['http_request', 'integration_action', 'gmail_send', 'slack_message', 'whatsapp_message', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'custom_connector', 'mcp_tool'] },
 ]

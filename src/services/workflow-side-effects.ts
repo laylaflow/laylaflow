@@ -140,6 +140,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   // Triggers — ingress, no outbound effect.
   manual_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow by hand' },
   schedule_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow on a schedule' },
+  conversation_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from a customer message and records it in that customer\'s chat history' },
   event_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow on an internal integration event' },
   webhook_trigger: {
     effect: 'none', riskTier: LOW, categories: ['webhook_publish'], requiresApproval: false,

@@ -55,6 +55,8 @@ interface AppState {
   selectProject: (id: string) => void
   fetchProjects: () => Promise<void>
   createProject: (name: string, description?: string) => Promise<ProjectSummary | null>
+  /** The selected project's id, or a freshly created default workspace when the account has none. */
+  ensureProject: () => Promise<string | null>
   updateProject: (id: string, updates: { name?: string; description?: string }) => Promise<boolean>
   deleteProject: (id: string) => Promise<boolean>
 
@@ -471,6 +473,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch {
       return null
     }
+  },
+
+  ensureProject: async () => {
+    // The first load may still be in flight, so look at the server before deciding the account has no project.
+    if (get().projects.length === 0) await get().fetchProjects()
+    const existing = get().selectedProjectId ?? get().projects[0]?.id ?? null
+    if (existing) {
+      if (get().selectedProjectId !== existing) get().selectProject(existing)
+      return existing
+    }
+    const project = await get().createProject('My Workspace', 'Created automatically so you can start building right away.')
+    return project?.id ?? null
   },
 
   updateProject: async (id, updates) => {

@@ -212,8 +212,8 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (node.type === 'condition' && !hasText('condition')) addConfigIssue(`Condition node '${node.id}' requires an expression.`)
     if (node.type === 'router') {
       const routes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean)
-      if (routes.length === 0) addConfigIssue(`Router node '${node.id}' requires at least one output route.`)
-      if (!routes.includes(String(data.defaultRoute || 'primary'))) addConfigIssue(`Router node '${node.id}' default route must be one of its configured routes.`)
+      if (routes.length === 0) addConfigIssue(`Router '${String(data.label || node.id)}' needs at least one path. Open it and fill "Paths this step can take" (for example: paid,pending,refund).`)
+      if (!routes.includes(String(data.defaultRoute || 'primary'))) addConfigIssue(`Router '${String(data.label || node.id)}': "Path to take when nothing matches" is '${String(data.defaultRoute || 'primary')}', which is not one of its paths (${routes.join(', ')}). Set it to one of those.`)
     }
     if (node.type === 'webhook_trigger' && data.checkPayload === true) {
       const schema = parseSchemaText(data.payloadSchema)
@@ -241,7 +241,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
       if (form?.enabled) for (const problem of validateFormConfig(form)) addConfigIssue(`Webhook Trigger node '${node.id}' form: ${problem}.`)
     }
     if (node.type === 'aggregator' && !hasText('source')) addConfigIssue(`Aggregator node '${node.id}' requires a source expression.`)
-    if (node.type === 'iterator' && !hasText('items')) addConfigIssue(`Iterator node '${node.id}' requires an items expression.`)
+    if (node.type === 'iterator' && !hasText('items')) addConfigIssue(`Iterator '${String(data.label || node.id)}' needs a list to go through. Open it and fill "List to go through" (for example: {{ fetch.body.orders }}).`)
     const forEach = readForEachSetting(data, node.type)
     if (forEach) {
       if (!FOR_EACH_ALLOWED_TYPES.has(node.type)) errors.push(`Node '${node.id}' (${node.type}) cannot run once per item. Remove "Run once per item" from it.`)
@@ -330,10 +330,14 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   const cycleErrors = validateNoCycles(nodes, edges)
   errors.push(...cycleErrors)
 
-  // Check for nodes with no outgoing edges (dead ends) — warning only
+  // Check for nodes with no outgoing edges (dead ends) — warning only. Ending a workflow on an action (send a
+  // message, reply to the webhook, ask for approval) or on a failure branch is normal, so only steps that exist to
+  // shape data or choose a path are flagged: their result goes nowhere.
   const sourcesOfEdges = new Set(edges.map(e => e.source))
+  const failureBranchTargets = new Set(edges.filter(e => e.sourceHandle === 'error' || e.sourceHandle === 'rejected').map(e => e.target))
+  const resultOnlyTypes = new Set(['condition', 'router', 'merge', 'iterator', 'aggregator', 'formula', 'set_variable', 'transform', 'mapper', 'convert', 'code', 'javascript'])
   for (const node of nonTriggerNodes) {
-    if (!sourcesOfEdges.has(node.id)) {
+    if (!sourcesOfEdges.has(node.id) && resultOnlyTypes.has(node.type) && !failureBranchTargets.has(node.id)) {
       warnings.push(`Node '${node.id}' has no outgoing edges — it is a dead end`)
     }
   }

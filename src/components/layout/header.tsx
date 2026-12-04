@@ -1,5 +1,6 @@
 'use client'
 
+import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { maskEmail } from '@/lib/utils'
 import { Bell, Search, Plus, ArrowLeft, Menu } from 'lucide-react'
@@ -98,10 +99,11 @@ export function Header() {
             size="sm"
             className="bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white shrink-0 hidden sm:flex"
             onClick={async () => {
-              if (!selectedProjectId) { navigate('project'); return }
+              const projectId = selectedProjectId ?? await useAppStore.getState().ensureProject()
+              if (!projectId) { toast.error('Could not create your workspace. Try again.'); return }
               const name = window.prompt('Workflow name', 'New Workflow')?.trim()
               if (!name) return
-              const workflow = await createWorkflow(selectedProjectId, name)
+              const workflow = await createWorkflow(projectId, name)
               if (!workflow) return
               navigate('canvas')
             }}
