@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, AlertTriangle, CheckCircle2, Clock3, RefreshCw, Search, ShieldCheck } from 'lucide-react'
+import { Activity, AlertTriangle, CheckCircle2, Clock3, RefreshCw, Search, ShieldCheck, Zap } from 'lucide-react'
+import { toast } from 'sonner'
 import { api, ApiClientError } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { Badge } from '@/components/ui/badge'
@@ -40,6 +41,20 @@ const FILTERS: Array<{ value: 'all' | IncidentStatus; label: string }> = [
   { value: 'expired', label: 'Expired' },
 ]
 
+type DecisionProposal = {
+  id: string
+  workflowId: string
+  workflowName: string
+  nodeId: string
+  nodeLabel: string
+  nodeType: string
+  decisionValue: string
+  occurrences: number
+  windowTotal: number
+  status: string
+  createdAt: string
+}
+
 function relativeDate(value: string): string {
   const timestamp = Date.parse(value)
   return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : 'Unknown date'
@@ -55,8 +70,12 @@ function statusVariant(status: IncidentStatus): 'default' | 'secondary' | 'outli
 export default function AiOperationsPage() {
   const navigate = useAppStore(state => state.navigate)
   const selectExecution = useAppStore(state => state.selectExecution)
+  const selectWorkflow = useAppStore(state => state.selectWorkflow)
   const user = useAppStore(state => state.user)
   const [incidents, setIncidents] = useState<Incident[]>([])
+  const [decisions, setDecisions] = useState<DecisionProposal[]>([])
+  const [decisionsLoading, setDecisionsLoading] = useState(true)
+  const [decisionBusyId, setDecisionBusyId] = useState<string | null>(null)
   const [filter, setFilter] = useState<'all' | IncidentStatus>('all')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -91,6 +110,56 @@ export default function AiOperationsPage() {
     void load()
     return () => { requestSequence.current += 1 }
   }, [load])
+
+  const loadDecisions = useCallback(async () => {
+    setDecisionsLoading(true)
+    try {
+      const response = await api.get<DecisionProposal[]>('/api/v1/ai/decisions?status=pending')
+      if (!response.success) throw new Error(response.error || 'Could not load deterministic replacements')
+      setDecisions(response.data || [])
+    } catch (cause) {
+      const message = cause instanceof ApiClientError ? cause.message : cause instanceof Error ? cause.message : 'Could not load deterministic replacements'
+      toast.error(message)
+      setDecisions([])
+    } finally {
+      setDecisionsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void loadDecisions() }, [loadDecisions])
+
+  const applyDecision = async (proposal: DecisionProposal) => {
+    setDecisionBusyId(proposal.id)
+    try {
+      const response = await api.post(`/api/v1/ai/decisions/${proposal.id}/apply`, {})
+      if (!response.success) throw new Error(response.error || 'Could not apply the replacement')
+      toast.success(`"${proposal.nodeLabel}" now runs deterministically — no model calls on this step`)
+      await Promise.all([loadDecisions(), load(true)])
+    } catch (cause) {
+      toast.error(cause instanceof ApiClientError ? cause.message : cause instanceof Error ? cause.message : 'Could not apply the replacement')
+    } finally {
+      setDecisionBusyId(null)
+    }
+  }
+
+  const dismissDecision = async (proposal: DecisionProposal) => {
+    setDecisionBusyId(proposal.id)
+    try {
+      const response = await api.patch(`/api/v1/ai/decisions/${proposal.id}`, { status: 'dismissed' })
+      if (!response.success) throw new Error(response.error || 'Could not dismiss the suggestion')
+      toast.success('Suggestion dismissed')
+      await loadDecisions()
+    } catch (cause) {
+      toast.error(cause instanceof ApiClientError ? cause.message : cause instanceof Error ? cause.message : 'Could not dismiss the suggestion')
+    } finally {
+      setDecisionBusyId(null)
+    }
+  }
+
+  const openWorkflow = (workflowId: string) => {
+    selectWorkflow(workflowId)
+    navigate('canvas')
+  }
 
   const counts = useMemo(() => ({
     total: incidents.length,
@@ -205,6 +274,68 @@ export default function AiOperationsPage() {
                 </div>
               ))}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Zap className="size-4 text-violet-600" />
+            Deterministic replacements ({decisions.length})
+          </CardTitle>
+          <CardDescription>
+            When an AI step keeps reaching the same decision, lay offers to pin that answer: the step stops calling the model and costs zero
+            tokens. Applying pins it on a new workflow version; the decision is recorded here.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {decisionsLoading ? (
+            <div className="py-8 text-center text-sm text-slate-500">Scanning recent runs for repeating decisions…</div>
+          ) : decisions.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-6 py-8 text-center">
+              <Zap className="mx-auto size-7 text-slate-400" />
+              <p className="mt-2 font-medium text-slate-800">No repeating decisions right now</p>
+              <p className="mt-1 text-sm text-slate-500">
+                When an AI step returns the same answer run after run, the offer to replace it with a pinned, zero-token step appears here.
+              </p>
+            </div>
+          ) : (
+            decisions.map(proposal => (
+              <div key={proposal.id} className="rounded-lg border border-slate-200 bg-white p-4 transition-colors hover:border-violet-200">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-semibold text-slate-900">{proposal.workflowName}</h3>
+                      <Badge variant="outline">Step: {proposal.nodeLabel || proposal.nodeId}</Badge>
+                      <Badge variant="secondary">{proposal.nodeType === 'ai_agent' ? 'AI Agent' : 'AI Completion'}</Badge>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-700">
+                      This step produced the same answer in <span className="font-semibold">{proposal.occurrences} of the last {proposal.windowTotal} runs</span>:
+                      <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800 break-all">
+                        {proposal.decisionValue.length > 160 ? `${proposal.decisionValue.slice(0, 160)}…` : proposal.decisionValue}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Pinning stops the model calls on this step — the answer is already known, so it costs zero tokens. Recorded {relativeDate(proposal.createdAt)}.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={() => openWorkflow(proposal.workflowId)}>
+                      Open workflow
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={decisionBusyId === proposal.id} onClick={() => void dismissDecision(proposal)}>
+                      Dismiss
+                    </Button>
+                    {isReviewer && (
+                      <Button size="sm" disabled={decisionBusyId === proposal.id} onClick={() => void applyDecision(proposal)}>
+                        Pin the answer
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))
           )}
         </CardContent>
       </Card>

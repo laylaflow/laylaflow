@@ -48,10 +48,11 @@ import {
   Table,
   Filter,
   CheckCircle,
+  Plus,
+  Pin,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Plus, Pin } from 'lucide-react'
 import { stepLogo } from '@/lib/app-logos'
 import { AiCostBadge } from './ai-cost-badge'
 import { NEON, useCanvasStyle } from '@/lib/canvas-style'
@@ -457,6 +458,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
   const note = readStepNote(data)
   const hasSubPorts = portsFor(type).length > 0
   const pinned = Boolean(data.pinned || data.pinnedOutput) && typeof (data.pinned ?? data.pinnedOutput) === 'object'
+  const deterministic = Boolean(data.deterministicOutput) && typeof data.deterministicOutput === 'object'
   const branches: Array<{ handle: string; label: string; top: string; tone: string }> = isCondition
     ? [{ handle: 'true', label: 'true', top: '36%', tone: 'text-emerald-300' }, { handle: 'false', label: 'false', top: '64%', tone: 'text-rose-300' }]
     : isApproval
@@ -495,6 +497,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
 
       <div className={cn('relative flex h-full w-full flex-col items-center justify-center gap-1.5 pl-3 text-center', branches.length > 0 ? 'pr-11' : 'pr-3', isAiNode && 'pb-4')}>
         {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute left-3 top-3 text-cyan-300"><Pin className="h-3 w-3" /></span>}
+        {deterministic && <span data-testid="node-deterministic-mark" title="Deterministic: this step returns its pinned answer without calling the model" className="absolute left-3 bottom-3 text-violet-300"><Zap className="h-3 w-3" /></span>}
         <div
           className="flex h-11 w-11 items-center justify-center rounded-xl border"
           style={{ background: `${accent}1f`, borderColor: `${accent}40`, boxShadow: `0 0 14px ${accent}33` }}

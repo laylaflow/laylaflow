@@ -53,6 +53,7 @@ export const TABLES = {
   workflow_event_triggers: 'workflow_event_triggers',
   workflow_governance_policies: 'workflow_governance_policies',
   org_managed_connections: 'org_managed_connections',
+  ai_decision_proposals: 'ai_decision_proposals',
   human_approvals: 'human_approvals',
   execution_ai_incidents: 'execution_ai_incidents',
   execution_ai_incident_events: 'execution_ai_incident_events',

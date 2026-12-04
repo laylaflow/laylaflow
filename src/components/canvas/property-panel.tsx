@@ -1239,6 +1239,15 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           </Select>
         </FieldWrapper>
       )}
+      {data.deterministicOutput && typeof data.deterministicOutput === 'object' && (
+        <div className="rounded-md border border-violet-200 bg-violet-50 px-2.5 py-2 text-[11px] text-violet-900" data-testid="deterministic-notice">
+          <p className="font-medium">This step runs deterministically.</p>
+          <p className="mt-0.5">It returns its pinned answer without calling the model, costing zero tokens. The answer was pinned after the step kept producing it.</p>
+          <Button size="sm" variant="outline" className="mt-1.5 h-7 border-violet-300 text-[11px] text-violet-800 hover:bg-violet-100" onClick={() => update({ deterministicOutput: undefined })} data-testid="unpin-deterministic">
+            Resume AI decisions
+          </Button>
+        </div>
+      )}
       {toolsFromSubNode && (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900" data-testid="tools-from-sub-node">
           This step may read from the apps plugged in below it as Tools, in a short loop. Select a Tool to choose its app. A change can only be requested, never done directly.

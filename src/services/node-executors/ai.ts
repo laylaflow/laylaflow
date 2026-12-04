@@ -38,6 +38,14 @@ const OPENAI_COMPLETION_SELF_HEAL_MAX = 3
 export const openaiCompletionExecutor: NodeExecutor = {
   type: 'openai_completion',
   async execute({ node, context, signal, credentialVault }) {
+    // Deterministic replacement: when a repeating-decision proposal pinned
+    // this step's answer, return it without touching the model, credentials
+    // or pricing — the step costs zero tokens and behaves identically
+    // downstream (response/text/json keys keep working).
+    const pinnedDecision = node.data.deterministicOutput
+    if (pinnedDecision && typeof pinnedDecision === 'object' && !Array.isArray(pinnedDecision)) {
+      return { output: { ...(pinnedDecision as Record<string, unknown>), deterministic: true }, durationMs: 0 }
+    }
     const { model: modelValue = 'gpt-4o', prompt, maxTokens = 2048, temperature = 0.7 } = node.data as Record<string, unknown>
     const model = normalizeAiModelId('openai', String(modelValue))
     const resolvedPrompt = typeof prompt === 'string' ? prompt : JSON.stringify(prompt)
@@ -294,6 +302,14 @@ export const ragQueryExecutor: NodeExecutor = {
 export const aiAgentExecutor: NodeExecutor = {
   type: 'ai_agent',
   async execute({ node, context, credentialVault, signal, orgId, projectId, executionId }) {
+    // Deterministic replacement: when a repeating-decision proposal pinned
+    // this step's answer, return it without resolving a provider, key or
+    // model tier — the step costs zero tokens and downstream steps reading
+    // `.response` keep working unchanged.
+    const pinnedDecision = node.data.deterministicOutput
+    if (pinnedDecision && typeof pinnedDecision === 'object' && !Array.isArray(pinnedDecision)) {
+      return { output: { ...(pinnedDecision as Record<string, unknown>), deterministic: true }, durationMs: 0 }
+    }
     const {
       model: modelValue,
       systemPrompt: ownSystemPrompt = '',

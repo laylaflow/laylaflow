@@ -2056,6 +2056,13 @@ export async function runWorkflowExecution(
       }
       const runAiItem = async (stepNode: { id: string; type: string; data: Record<string, unknown> }, stepContext: Record<string, unknown>): Promise<NodeExecutionResult & { retryCount?: number }> => {
         const type = stepNode.type === 'ai_agent' && stepNode.data.knowledgeBaseId !== undefined ? 'rag_query' : stepNode.type
+        // A pinned decision (deterministic-replacement proposal) makes no
+        // provider call: skip the model gate and the token reservation and
+        // finalization entirely — the estimator already charges zero.
+        const pinnedDecision = stepNode.data?.deterministicOutput
+        if (pinnedDecision && typeof pinnedDecision === 'object' && !Array.isArray(pinnedDecision)) {
+          return executeNodeWithSafeRetries(stepNode, stepContext, credentialVault, effectiveTimeoutMs, executionAbortController.signal, executionId, nodeExecId, executionOrgId, projectId, incomingIds)
+        }
         const tokenEstimate = estimateWorkflowAiNodeTokenEstimate(stepNode.type, stepNode.data, stepContext)
         const tokens = estimateWorkflowAiNodeBudget(stepNode.type, stepNode.data, stepContext)
         const local = Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL) && ['openai_completion', 'rag_query'].includes(type)

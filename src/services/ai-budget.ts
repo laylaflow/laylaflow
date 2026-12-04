@@ -53,6 +53,11 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
 
 /** Estimate a conservative reservation for AI nodes running inside a workflow. */
 export function estimateWorkflowAiNodeBudget(nodeType: string, nodeData: Record<string, unknown>, context: Record<string, unknown>): number {
+  // A step with a pinned decision (data.deterministicOutput, set by applying a
+  // repeating-decision proposal) makes no provider call at all — its engine
+  // path skips the reservation, so estimate zero rather than reserving
+  // tokens for work that never happens.
+  if (nodeData?.deterministicOutput && typeof nodeData.deterministicOutput === 'object') return 0
   const estimate = estimateWorkflowAiNodeTokenEstimate(nodeType, nodeData, context)
   if (!estimate) return 0
   const maxOutputPerRound = Math.ceil(estimate.maxOutputTokens / estimate.rounds)
