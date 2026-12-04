@@ -21,6 +21,7 @@ import type { AIEmployee, OfficeDesk, OfficeDeskEvent, RunStepTrace } from '@/li
 import { AgentChatPanel } from './agent-chat-panel'
 import { DeskModelSelect } from './desk-model-select'
 import { AgentLimitsEditor } from './agent-limits-editor'
+import { AgentToolsEditor } from './agent-tools-editor'
 import { AgentHistoryPanel } from './agent-history-panel'
 import { Input } from '@/components/ui/input'
 import { Check, Loader2, ShieldAlert, Trash2, UserRound } from 'lucide-react'
@@ -333,6 +334,7 @@ export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, on
                 )}
 
                 {onChangeModel && <AgentLimitsEditor agentId={agent.id} />}
+                {onChangeModel && <AgentToolsEditor agentId={agent.id} model={agent.model} />}
 
                 <div>
                   <p className="text-[10px] font-semibold tracking-wider text-slate-500">SYSTEM PROMPT</p>

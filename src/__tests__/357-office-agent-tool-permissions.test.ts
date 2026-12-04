@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { levelForToolName, MAX_TOOL_GRANTS_PER_AGENT, parseToolGrants, runsWithoutApproval, toolsUnavailableReason } from '@/services/virtual-office/agent-tool-rules'
+import { levelForToolName, MAX_TOOL_GRANTS_PER_AGENT, parseToolGrants, runsWithoutApproval, TOOL_APP_CAPABILITIES, toolsUnavailableReason } from '@/services/virtual-office/agent-tool-rules'
 
 const route = readFileSync('src/app/api/v1/virtual-office/agents/[agentId]/tools/route.ts', 'utf8')
 const service = readFileSync('src/services/virtual-office/agent-tool-grants.ts', 'utf8')
@@ -75,5 +75,27 @@ describe('a desk uses its granted apps only in pipeline runs, as the person who 
     expect(runner).toContain('runWorkflowToolLoop(')
     expect(runner).toContain("tools.kind === 'ready'")
     expect(runner).toContain('credentialVault?.api_key')
+  })
+})
+
+describe('the app access screen matches what the tool system really offers', () => {
+  const broker = readFileSync('src/services/agent-tool-broker.ts', 'utf8')
+  const keysOf = (name: string) => {
+    const block = broker.slice(broker.indexOf(`export const ${name}`)).split('\n}\n')[0]
+    return [...block.matchAll(/^\s{2}([a-z_]+): \[/gm)].map(match => match[1]).sort()
+  }
+  it('lists exactly the apps with read tools, and offers writes only where a proposal exists', () => {
+    expect(Object.keys(TOOL_APP_CAPABILITIES).sort()).toEqual(keysOf('SAFE_AGENT_READ_OPERATIONS'))
+    const withWrites = Object.entries(TOOL_APP_CAPABILITIES).filter(([, value]) => value.writes !== null).map(([key]) => key).sort()
+    expect(withWrites).toEqual(keysOf('SAFE_AGENT_PROPOSAL_OPERATIONS'))
+  })
+
+  it('is part of the desk inspector, for owners who can edit', () => {
+    const inspector = readFileSync('src/components/office/floor/desk-inspector.tsx', 'utf8')
+    const editor = readFileSync('src/components/office/floor/agent-tools-editor.tsx', 'utf8')
+    expect(inspector).toContain('{onChangeModel && <AgentToolsEditor agentId={agent.id} model={agent.model} />}')
+    expect(editor).toContain('agent-tools-unavailable')
+    expect(editor).toContain('A person must approve it and run it')
+    expect(editor).toContain('Used in pipeline runs only, not in chat')
   })
 })

@@ -58,3 +58,13 @@ export function toolsUnavailableReason(modelName: string): string | null {
   if (provider === 'gemini') return 'Tools work with OpenAI and Claude models for now. Pick one of those for this employee to let it use connected apps.'
   return 'Choose a supported model for this employee before giving it tools.'
 }
+
+/** The apps an agent can use today, in plain words. Kept here so the screen needs no server code; a test keeps it equal to the tool broker. */
+export const TOOL_APP_CAPABILITIES: Readonly<Record<string, { label: string; reads: string; writes: string | null }>> = {
+  airtable: { label: 'Airtable', reads: 'read records', writes: null },
+  stripe: { label: 'Stripe', reads: 'read customers', writes: null },
+  google_sheets: { label: 'Google Sheets', reads: 'read rows', writes: 'add a row' },
+  gmail: { label: 'Gmail', reads: 'read emails', writes: null },
+  notion: { label: 'Notion', reads: 'query a database', writes: 'create a page' },
+  github: { label: 'GitHub', reads: 'list pull requests', writes: 'create an issue' },
+}
