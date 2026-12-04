@@ -90,13 +90,13 @@ function parseArgs<T extends z.ZodType>(schema: T, args: Record<string, unknown>
 
 const TestNodeArgs = z.object({
   workflowId: z.string().min(1).max(200),
-  node: z.record(z.unknown()),
-  outputs: z.record(z.unknown()).optional(),
-  triggerData: z.record(z.unknown()).optional(),
+  node: z.record(z.string(), z.unknown()),
+  outputs: z.record(z.string(), z.unknown()).optional(),
+  triggerData: z.record(z.string(), z.unknown()).optional(),
 }).strict()
 const TestWorkflowArgs = z.object({
   workflowId: z.string().min(1).max(200),
-  input: z.record(z.unknown()).default({}),
+  input: z.record(z.string(), z.unknown()).default({}),
   waitSeconds: z.number().int().min(1).max(60).default(25),
 }).strict()
 const ListExecutionsArgs = z.object({

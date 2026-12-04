@@ -23,7 +23,9 @@ describe('Office desk agents use the organization\'s own AI key', () => {
   it('releases the reservation when the key is missing or the model call throws', () => {
     expect(runner).toContain('settleReservation(input.orgId, reservationId, 0)')
     expect(runner).toContain('settleReservation(input.orgId, reservationId, tokens)')
-    expect(runner).toMatch(/try \{\s+result = await aiAgentExecutor\.execute/)
+    expect(runner).toContain('result = await aiAgentExecutor.execute')
+    // Both engines run inside one try; a throw settles the reservation with the tokens that were held.
+    expect(runner).toMatch(/\} catch \(error\) \{[^}]*\n\s+await settleReservation\(input\.orgId, reservationId, tokens\)/)
   })
 
   it('tells the customer exactly what to connect', () => {

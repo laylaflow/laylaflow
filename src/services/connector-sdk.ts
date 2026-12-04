@@ -347,6 +347,21 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     inputFields: [],
   },
   {
+    // Trigger-only: a public RSS or Atom feed needs no connection. The trigger polls the https feed URL.
+    key: 'rss',
+    name: 'RSS Feed',
+    description: 'Start a workflow when a public RSS or Atom feed publishes a new item. No connection needed.',
+    category: 'utility',
+    logoUrl: '/integrations/custom-api.svg',
+    isPremium: false,
+    authTypes: [],
+    operations: [],
+    triggers: [
+      { key: 'new_item', name: 'New Feed Item', description: 'Triggered when the feed publishes an item that was not there on the previous check. The first check only records what is already in the feed.', outputs: { title: 'string', link: 'string', summary: 'string', author: 'string', imageUrl: 'string', publishedAt: 'string', guid: 'string', feedUrl: 'string' } },
+    ],
+    inputFields: [],
+  },
+  {
     key: 'twilio',
     name: 'Twilio',
     description: 'Send SMS and WhatsApp messages and manage phone calls',

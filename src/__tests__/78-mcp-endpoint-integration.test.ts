@@ -117,7 +117,12 @@ describe('POST /api/v1/mcp (real handler)', () => {
 
   test('tools/list reflects the token scopes', async () => {
     const full = ((await (await rpc(TOKEN_FULL, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()) as any).result.tools.map((t: any) => t.name)
-    expect(full.sort()).toEqual(['describe_building_blocks', 'get_execution', 'get_template', 'list_templates', 'list_workflows', 'validate_workflow'])
+    // Read-only tools only: this token holds workflows:read and executions:read, not credentials:read, mcp:execute or any write scope.
+    expect(full.sort()).toEqual([
+      'describe_building_blocks', 'diff_workflow_versions', 'get_data_store', 'get_execution', 'get_template', 'get_token_usage',
+      'get_workflow', 'get_workflow_triggers', 'list_data_stores', 'list_executions', 'list_files', 'list_templates',
+      'list_variables', 'list_workflow_versions', 'list_workflows', 'validate_workflow',
+    ])
     const onlyMcp = ((await (await rpc(TOKEN_ONLY_MCP, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()) as any).result.tools
     expect(onlyMcp).toEqual([])
   })

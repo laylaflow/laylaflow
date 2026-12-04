@@ -56,7 +56,7 @@ describe('MCP server protocol', () => {
 
   test('ping works and unknown methods return method-not-found', async () => {
     expect(body(await call({ jsonrpc: '2.0', id: 2, method: 'ping' }, [], [])).result).toEqual({})
-    expect(body(await call({ jsonrpc: '2.0', id: 3, method: 'resources/list' }, [], [])).error.code).toBe(-32601)
+    expect(body(await call({ jsonrpc: '2.0', id: 3, method: 'nonexistent/method' }, [], [])).error.code).toBe(-32601)
   })
 })
 
@@ -78,9 +78,9 @@ describe('MCP tool scope isolation', () => {
     expect(hidden.error.message.replace('secret', 'X')).toBe(missing.error.message.replace('does-not-exist', 'X'))
   })
 
-  test('only the run-control and save tools need a non-read scope, each with one scope', () => {
+  test('only the run-control and write tools need a non-read scope, each with one scope', () => {
     const executeTools = ['run_workflow', 'get_run_request', 'cancel_execution', 'retry_execution']
-    const writeTools = ['create_workflow', 'update_workflow', 'publish_workflow']
+    const writeTools = ['create_workflow', 'update_workflow', 'publish_workflow', 'rollback_workflow', 'test_node', 'test_workflow', 'create_data_store', 'set_variable']
     expect(LAYLAFLOW_MCP_TOOLS.filter(t => !t.requiredScopes.every(scope => scope.endsWith(':read'))).map(t => t.name).sort()).toEqual([...executeTools, ...writeTools].sort())
     for (const tool of LAYLAFLOW_MCP_TOOLS) {
       expect(tool.requiredScopes.length).toBeGreaterThan(0)
