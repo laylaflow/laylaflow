@@ -24,6 +24,7 @@
  */
 
 import { loadIntegrationManifest } from '@/services/connector-sdk'
+import { managedConnectionViolationReason, type ManagedConnectionMap } from '@/services/managed-connections'
 import {
   classifyNodeSideEffect,
   isApprovalGuarded,
@@ -78,6 +79,8 @@ export interface PublishRequirements {
   requiresExplicitConfirmation: boolean
   unapprovedWrites: Array<{ nodeId: string; label: string; summary: string }>
   approvalGuardedWrites: number
+  /** Steps whose app is managed by the org but run on a non-company connection. */
+  managedConnectionViolations: Array<{ nodeId: string; label: string; summary: string }>
 }
 
 export interface DraftReview {
@@ -105,6 +108,8 @@ export interface DraftReviewData {
   excludeWorkflowId?: string
   /** RAG queries fall back to a local model endpoint on self-hosted deployments. */
   localRagProvider: boolean
+  /** Org managed-connection designations; absent means no app is managed. */
+  managedConnections?: ManagedConnectionMap
 }
 
 export function emptyDraftReviewData(): DraftReviewData {
@@ -138,6 +143,23 @@ function nodeLabel(node: MinimalWorkflowNode): string {
   return String(node.data?.label || node.type)
 }
 
+/**
+ * The integration key a node's credential serves, so managed-connection
+ * designations can be checked per step. Mirrors the runtime: first-party
+ * executors pin one integration each (NODE_CREDENTIAL_REQUIREMENTS), and an
+ * App Action node names its app in data.integration. Returns null for node
+ * types that resolve no integration credential.
+ */
+function nodeIntegrationKey(node: MinimalWorkflowNode): string | null {
+  const requirement = NODE_CREDENTIAL_REQUIREMENTS[node.type]
+  if (requirement && requirement.kind === 'integration') return requirement.integrationId as string
+  if (node.type === 'integration_action') {
+    const key = String(node.data?.integration || '')
+    return key || null
+  }
+  return null
+}
+
 function integrationCandidates(
   data: DraftReviewData,
   integrationId: string,
@@ -166,6 +188,12 @@ export function analyzeCredentialGaps(
   for (const node of definition.nodes) {
     const label = nodeLabel(node)
     const selectedCredentialId = String(node.data?.credentialId || node.data?.credential_id || '')
+    const managedReason = (() => {
+      if (!data.managedConnections) return null
+      const integrationKey = nodeIntegrationKey(node)
+      if (!integrationKey) return null
+      return managedConnectionViolationReason(data.managedConnections, integrationKey, selectedCredentialId)
+    })()
 
     // First-party integration nodes.
     const requirement = NODE_CREDENTIAL_REQUIREMENTS[node.type]
@@ -184,14 +212,14 @@ export function analyzeCredentialGaps(
         nodeLabel: label,
         nodeType: node.type,
         requirement: effectiveRequirement,
-        satisfied,
+        satisfied: managedReason ? false : satisfied,
         selectedCredentialId,
         candidates,
-        reason: satisfied
+        reason: managedReason ?? (satisfied
           ? `${effectiveRequirement.label} credential available in this project`
           : selectedCredentialId
             ? `The selected credential is not a ${effectiveRequirement.label} connection`
-            : `No ${effectiveRequirement.label} credential exists in this project yet`,
+            : `No ${effectiveRequirement.label} credential exists in this project yet`),
       })
       continue
     }
@@ -223,14 +251,14 @@ export function analyzeCredentialGaps(
         nodeLabel: label,
         nodeType: node.type,
         requirement: { kind: 'integration', label: `${manifest.name} credential`, integrationId: integrationKey, authTypes: [] },
-        satisfied,
+        satisfied: managedReason ? false : satisfied,
         selectedCredentialId,
         candidates,
-        reason: satisfied
+        reason: managedReason ?? (satisfied
           ? `${manifest.name} credential available in this project`
           : selectedCredentialId
             ? `The selected credential is not a ${manifest.name} connection`
-            : `No ${manifest.name} credential exists in this project yet`,
+            : `No ${manifest.name} credential exists in this project yet`),
       })
       continue
     }
@@ -343,6 +371,25 @@ export function buildDraftReview(
 
   const { gaps, missingConfiguration } = analyzeCredentialGaps(definition, data)
 
+  // Managed connections: a step whose app is designated by the org must name
+  // the company connection. This is the publish-gate-facing projection of the
+  // same rule the runtime enforces beside CREDENTIAL_SCOPE_CHANGED.
+  const managedConnectionViolations: Array<{ nodeId: string; label: string; summary: string }> = []
+  if (data.managedConnections) {
+    for (const node of definition.nodes) {
+      const integrationKey = nodeIntegrationKey(node)
+      if (!integrationKey) continue
+      const selectedCredentialId = String(node.data?.credentialId || node.data?.credential_id || '')
+      const reason = managedConnectionViolationReason(data.managedConnections, integrationKey, selectedCredentialId)
+      if (!reason) continue
+      managedConnectionViolations.push({
+        nodeId: node.id,
+        label: nodeLabel(node),
+        summary: reason,
+      })
+    }
+  }
+
   return {
     nodes,
     externalWrites,
@@ -356,6 +403,7 @@ export function buildDraftReview(
       requiresExplicitConfirmation: unapprovedWrites.length > 0,
       unapprovedWrites,
       approvalGuardedWrites,
+      managedConnectionViolations,
     },
   }
 }

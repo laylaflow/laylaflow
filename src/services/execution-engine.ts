@@ -8,6 +8,7 @@ import crypto from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { enqueue } from './queue-manager'
 import { decryptCredentialAsync } from './credential-vault'
+import { assertManagedConnectionAllowed } from './managed-connections'
 import { resolveExternalSecret, applyFieldMap, type ExternalSecretStore, type ExternalSecretReference } from './external-secret-stores'
 import type { WorkflowDefinition, ExecutionStatus } from '@/lib/types'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
@@ -123,6 +124,7 @@ export async function resolveNodeCredential(
   executionId: string,
   projectId: string,
   nodeData: Record<string, unknown>,
+  orgId?: string,
 ): Promise<Record<string, unknown> | undefined> {
   const credId = nodeData.credentialId || nodeData.credential_id
   if (!credId) return undefined
@@ -156,6 +158,18 @@ export async function resolveNodeCredential(
     return undefined
   }
   const credentialRow = credential as Record<string, unknown>
+
+  // Managed connections: when the org has designated this app, first-party
+  // executors (slack/gmail/twilio/openai resolve their credentials here, not
+  // through executeIntegrationOperation) must run on the pinned company
+  // connection. Fail closed with the same explicit-message pattern the
+  // external-store path uses, so the node surfaces a readable policy error
+  // instead of silently running on a personal credential.
+  if (orgId) {
+    const managed = await assertManagedConnectionAllowed(orgId, String(credentialRow.integration_id || ''), String(credentialRow.id))
+    if (!managed.ok) throw new Error(managed.error)
+  }
+
   const externalStoreId = typeof credentialRow.external_store_id === 'string' ? credentialRow.external_store_id : null
   const externalSecretPath = typeof credentialRow.external_secret_path === 'string' ? credentialRow.external_secret_path : ''
   const externalFieldMap = credentialRow.external_field_map as Record<string, string> | undefined
@@ -2014,7 +2028,7 @@ export async function runWorkflowExecution(
     // Resolve credentials for this node if a credentialId is configured
     let credentialVault: Record<string, unknown> | undefined
     if (projectId) {
-      credentialVault = await resolveNodeCredential(executionId, projectId, resolvedNode.data)
+      credentialVault = await resolveNodeCredential(executionId, projectId, resolvedNode.data, executionOrgId)
     }
 
     // Workflow AI nodes must consume the same organization budget as direct AI API routes.

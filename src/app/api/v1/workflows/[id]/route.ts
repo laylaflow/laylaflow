@@ -9,6 +9,7 @@ import { requestLogger } from '@/lib/logger'
 import { emitWorkflowPublished } from '@/services/event-emitter'
 import { buildDraftReview } from '@/services/ai/draft-review'
 import { evaluatePublishGate, type PublishGateDenial } from '@/services/workflow-publish-gate'
+import { loadManagedConnectionMap, type ManagedConnectionMap } from '@/services/managed-connections'
 import { stripBreakpoints } from '@/services/execution-breakpoints'
 import { verifiedFactorIds, verifyTotp } from '@/lib/mfa'
 import { writeAuditLog } from '@/services/audit-log'
@@ -53,6 +54,7 @@ function publishGateDenialResponse(denial: PublishGateDenial): NextResponse {
       code: denial.code,
       ...(denial.unapprovedWrites.length ? { unapprovedWrites: denial.unapprovedWrites } : {}),
       ...(denial.mfaStepUpWrites.length ? { mfaStepUpWrites: denial.mfaStepUpWrites } : {}),
+      ...(denial.managedConnectionViolations.length ? { managedConnectionViolations: denial.managedConnectionViolations } : {}),
     },
     { status: denial.httpStatus },
   )
@@ -84,6 +86,18 @@ async function enforcePublishGate(params: {
 }): Promise<NextResponse | null> {
   const { ctx, log } = params
 
+  // Managed-connection designations are part of the evidence: a draft that
+  // points a designated app at a non-company connection must be refused here,
+  // the same rule the runtime enforces during executions. A lookup failure is
+  // not a free pass — refuse the publish until the policy can be read.
+  let managedConnections: ManagedConnectionMap | undefined
+  try {
+    managedConnections = await loadManagedConnectionMap(ctx.orgId)
+  } catch (error) {
+    log.error({ error, workflowId: params.workflowId }, 'Managed connection lookup failed during publish gate')
+    return serviceUnavailable('Could not verify managed connection policy; try publishing again')
+  }
+
   // Org/project-scoped evidence for the review — the same scoped shape the
   // AI review endpoint uses (credentials by project, connectors by org,
   // workflows by project).
@@ -108,6 +122,7 @@ async function enforcePublishGate(params: {
     workflows: workflowsResult.data || [],
     excludeWorkflowId: params.workflowId,
     localRagProvider: Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL),
+    managedConnections,
   })
   const requirements = review.publishRequirements
 
@@ -145,6 +160,7 @@ async function enforcePublishGate(params: {
         message: 'That authenticator code is not right. Check the app and try again.',
         unapprovedWrites: [],
         mfaStepUpWrites: requirements.mfaStepUpWrites,
+        managedConnectionViolations: [],
       })
     }
   }

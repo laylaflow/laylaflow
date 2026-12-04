@@ -15,6 +15,7 @@ import { getCircuitBreaker } from './circuit-breaker'
 import logger from '@/lib/logger'
 import { reserveAiRunBudget, finalizeAiRunBudget, extractAiUsageDetails, type AiUsageDetails } from './ai-budget'
 import { normalizeAiModelId } from './ai-models'
+import { assertManagedConnectionAllowed } from './managed-connections'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { assertLoopbackHttpUrl } from '@/lib/url-safety'
@@ -265,6 +266,16 @@ export async function executeIntegrationOperation(
   const cred = credential as Record<string, unknown>
   if (expectedScope && (String(cred.project_id) !== expectedScope.projectId || String(cred.integration_id) !== expectedScope.integrationId || (expectedScope.requireValid && cred.is_valid !== true))) {
     return { data: null, error: 'Credential scope or validity changed before execution', code: 'CREDENTIAL_SCOPE_CHANGED', retryable: false }
+  }
+
+  // Managed connections: when the org has designated this app, every step and
+  // agent tool must run on the pinned company connection. Fail closed beside
+  // the scope check so a policy breach is a typed, non-retryable denial.
+  if (expectedScope?.orgId) {
+    const managed = await assertManagedConnectionAllowed(expectedScope.orgId, String(cred.integration_id), String(cred.id))
+    if (!managed.ok) {
+      return { data: null, error: managed.error, code: 'MANAGED_CONNECTION_REQUIRED', retryable: false }
+    }
   }
   const manifest = loadIntegrationManifest(cred.integration_id as string)
   if (!manifest) {

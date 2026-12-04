@@ -28,6 +28,7 @@ import type { PublishRequirements } from '@/services/ai/draft-review'
 
 export type PublishGateCode =
   | 'PUBLISH_CONFIRMATION_REQUIRED'
+  | 'MANAGED_CONNECTION_REQUIRED'
   | 'MFA_STEP_UP_REQUIRED'
   | 'MFA_STEP_UP_INVALID'
   | 'MFA_ENROLLMENT_REQUIRED'
@@ -62,6 +63,8 @@ export interface PublishGateDenial {
   unapprovedWrites: PublishGateWrite[]
   /** The money-movement writes the step-up protects (step-up denials). */
   mfaStepUpWrites: PublishGateWrite[]
+  /** The steps that must switch to the org's company connection (managed-connection denials). */
+  managedConnectionViolations: PublishGateWrite[]
 }
 
 export type PublishGateDecision =
@@ -81,7 +84,19 @@ export function evaluatePublishGate(
     message,
     unapprovedWrites: requirements.unapprovedWrites,
     mfaStepUpWrites: requirements.mfaStepUpWrites,
+    managedConnectionViolations: requirements.managedConnectionViolations,
   })
+
+  // Configuration first: no proof can waive a managed connection — the org
+  // designated the app, so the fix is switching the named steps to the
+  // company connection, not confirming or authenticating harder.
+  if (requirements.managedConnectionViolations.length > 0) {
+    return denial(
+      400,
+      'MANAGED_CONNECTION_REQUIRED',
+      'Your organization manages connections for an app this workflow uses. Switch the listed steps to the company connection, then publish again.',
+    )
+  }
 
   // Confirmation first: it is the cheapest proof (no crypto, no external
   // call), and a request missing both proofs should iterate through the

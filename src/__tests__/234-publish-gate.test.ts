@@ -43,6 +43,7 @@ const noWrites: PublishRequirements = {
   requiresExplicitConfirmation: false,
   unapprovedWrites: [],
   approvalGuardedWrites: 0,
+  managedConnectionViolations: [],
 }
 
 const confirmationRequired: PublishRequirements = {
@@ -63,6 +64,7 @@ const bothRequired: PublishRequirements = {
   requiresExplicitConfirmation: true,
   unapprovedWrites: confirmationRequired.unapprovedWrites,
   approvalGuardedWrites: 0,
+  managedConnectionViolations: [],
 }
 
 describe('evaluatePublishGate — pure decisions', () => {

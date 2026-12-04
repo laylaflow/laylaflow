@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw, ShieldAlert, Plus, Pencil, Trash2, ExternalLink, ScanSearch, Copy } from 'lucide-react'
+import { RefreshCw, ShieldAlert, Plus, Pencil, Trash2, ExternalLink, ScanSearch, Copy, KeyRound, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { api, ApiClientError } from '@/lib/api-client'
@@ -53,6 +53,21 @@ interface PortfolioData {
   meta: { scannedWorkflowCount: number; truncated: boolean; evaluatedPolicies: number; skippedPolicies: number }
 }
 
+interface ManagedConnectionRow {
+  id: string
+  integrationKey: string
+  credentialId: string
+  credentialName: string
+  createdAt: string
+}
+
+interface OrgCredentialRow {
+  id: string
+  integration_id: string
+  name: string
+  is_valid: boolean
+}
+
 const MAX_PORTFOLIO_WORKFLOWS = 1000
 
 export default function GovernancePage() {
@@ -60,6 +75,9 @@ export default function GovernancePage() {
   const projects = useAppStore(s => s.projects)
   const selectWorkflow = useAppStore(s => s.selectWorkflow)
   const navigate = useAppStore(s => s.navigate)
+  const integrations = useAppStore(s => s.integrations)
+  const integrationsStatus = useAppStore(s => s.integrationsStatus)
+  const fetchIntegrations = useAppStore(s => s.fetchIntegrations)
 
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
 
@@ -72,6 +90,12 @@ export default function GovernancePage() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<GovernancePolicyForm>(emptyGovernancePolicyForm())
+  const [managedConnections, setManagedConnections] = useState<ManagedConnectionRow[]>([])
+  const [managedLoading, setManagedLoading] = useState(true)
+  const [managedBusy, setManagedBusy] = useState(false)
+  const [designationOpen, setDesignationOpen] = useState(false)
+  const [orgCredentials, setOrgCredentials] = useState<OrgCredentialRow[]>([])
+  const [designationCredentialId, setDesignationCredentialId] = useState('')
 
   const load = useCallback(async (projectId: string) => {
     setLoading(true)
@@ -89,6 +113,23 @@ export default function GovernancePage() {
   }, [])
 
   useEffect(() => { load(scopeProjectId) }, [load, scopeProjectId])
+
+  const loadManagedConnections = useCallback(async () => {
+    setManagedLoading(true)
+    try {
+      const response = await api.get<ManagedConnectionRow[]>('/api/v1/governance/managed-connections')
+      setManagedConnections(response.success && response.data ? response.data : [])
+    } catch {
+      setManagedConnections([])
+    } finally {
+      setManagedLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadManagedConnections()
+    if (integrationsStatus !== 'ready') fetchIntegrations()
+  }, [loadManagedConnections, integrationsStatus, fetchIntegrations])
 
   const entries = useMemo(() => sortPortfolioEntries(data?.entries || [], sortKey), [data, sortKey])
   const violationGroups = useMemo(() => groupViolations(data?.violations || []), [data])
@@ -162,6 +203,58 @@ export default function GovernancePage() {
       toast.error(caught instanceof ApiClientError ? caught.message : caught instanceof Error ? caught.message : 'Failed to delete the policy pack')
     } finally {
       setBusy(false)
+    }
+  }
+
+  // ─── Managed connections (company-owned designations) ─────────────────
+
+  const appName = (key: string) => integrations.find(item => item.key === key)?.name || key
+
+  const openDesignation = async () => {
+    setDesignationOpen(true)
+    setDesignationCredentialId('')
+    try {
+      const result = await api.get<unknown>('/api/v1/credentials?limit=100')
+      const raw = result.success ? result.data as { data?: unknown[] } | unknown[] | undefined : undefined
+      const rows = (Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : []) as OrgCredentialRow[]
+      setOrgCredentials(rows)
+    } catch {
+      setOrgCredentials([])
+    }
+  }
+
+  const designateConnection = async () => {
+    const credential = orgCredentials.find(row => row.id === designationCredentialId)
+    if (!credential) { toast.error('Pick the company connection to designate'); return }
+    setManagedBusy(true)
+    try {
+      const response = await api.post('/api/v1/governance/managed-connections', {
+        integrationKey: credential.integration_id,
+        credentialId: credential.id,
+      })
+      if (!response.success) throw new Error(response.error)
+      toast.success(`${appName(credential.integration_id)} now runs on "${credential.name}"`)
+      setDesignationOpen(false)
+      await loadManagedConnections()
+    } catch (caught) {
+      toast.error(caught instanceof ApiClientError ? caught.message : caught instanceof Error ? caught.message : 'Failed to designate the company connection')
+    } finally {
+      setManagedBusy(false)
+    }
+  }
+
+  const removeDesignation = async (row: ManagedConnectionRow) => {
+    if (!window.confirm(`Unlock ${appName(row.integrationKey)}? Steps will be able to run on any connection for it again.`)) return
+    setManagedBusy(true)
+    try {
+      const response = await api.delete(`/api/v1/governance/managed-connections/${row.id}`)
+      if (!response.success) throw new Error(response.error)
+      toast.success(`${appName(row.integrationKey)} unlocked`)
+      await loadManagedConnections()
+    } catch (caught) {
+      toast.error(caught instanceof ApiClientError ? caught.message : caught instanceof Error ? caught.message : 'Failed to remove the designation')
+    } finally {
+      setManagedBusy(false)
     }
   }
 
@@ -308,6 +401,7 @@ export default function GovernancePage() {
               <TabsTrigger value="entries">Risk entries ({entries.length})</TabsTrigger>
               <TabsTrigger value="duplicates">Duplicate clusters ({data.duplicateClusters.length})</TabsTrigger>
               <TabsTrigger value="policies">Policy packs ({data.policies.length})</TabsTrigger>
+              <TabsTrigger value="managed">Managed connections ({managedConnections.length})</TabsTrigger>
             </TabsList>
 
             {/* ── Risk entries ── */}
@@ -459,6 +553,72 @@ export default function GovernancePage() {
                 ))
               )}
             </TabsContent>
+
+            {/* ── Managed connections ── */}
+            <TabsContent value="managed" className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <p className="max-w-3xl text-sm text-slate-600">
+                  Managed connections lock designated apps to company-owned connections. While an app is designated, every step and agent
+                  that uses it runs on the connection chosen here — the runtime refuses anything else, and publishing a workflow that points
+                  elsewhere is blocked until it names the company connection.
+                </p>
+                {isAdmin && (
+                  <Button size="sm" onClick={openDesignation} disabled={managedBusy}>
+                    <Plus className="h-4 w-4" />
+                    Designate an app
+                  </Button>
+                )}
+              </div>
+              {managedLoading ? (
+                <div className="space-y-2">{Array.from({ length: 3 }).map((_, index) => <Skeleton key={index} className="h-14" />)}</div>
+              ) : managedConnections.length === 0 ? (
+                <Card><CardContent className="py-8 text-center text-sm text-slate-500">
+                  No apps are designated yet. {isAdmin ? 'Designate an app to lock it to the company connection you choose here.' : 'An organization admin can designate an app to lock it to a company connection.'}
+                </CardContent></Card>
+              ) : (
+                <Card>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>App</TableHead>
+                        <TableHead>Company connection</TableHead>
+                        <TableHead>Designated</TableHead>
+                        <TableHead className="text-right">Unlock</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {managedConnections.map(row => (
+                        <TableRow key={row.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Lock className="h-3.5 w-3.5 text-slate-400" />
+                              <span className="font-medium text-slate-900">{appName(row.integrationKey)}</span>
+                              <span className="text-xs text-slate-400">{row.integrationKey}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <KeyRound className="h-3.5 w-3.5 text-emerald-600" />
+                              <span>{row.credentialName}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-xs text-slate-500">{new Date(row.createdAt).toLocaleDateString()}</TableCell>
+                          <TableCell className="text-right">
+                            {isAdmin ? (
+                              <Button variant="ghost" size="sm" onClick={() => removeDesignation(row)} disabled={managedBusy} aria-label={`Unlock ${appName(row.integrationKey)}`}>
+                                <Trash2 className="h-4 w-4 text-red-500" />
+                              </Button>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px]">Locked</Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Card>
+              )}
+            </TabsContent>
           </Tabs>
         </>
       )}
@@ -531,6 +691,44 @@ export default function GovernancePage() {
             <Button variant="outline" onClick={() => setEditorOpen(false)} disabled={busy}>Cancel</Button>
             <Button onClick={savePolicy} disabled={busy || !isAdmin}>
               {editingId ? 'Save changes' : 'Create pack'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* ── Managed connection designation dialog (owner/admin) ── */}
+      <Dialog open={designationOpen} onOpenChange={setDesignationOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Designate a managed app</DialogTitle>
+            <DialogDescription>
+              Pick the company connection an app must run on. Steps and agents using that app may use nothing else: the runtime refuses other
+              connections and publishing requires this one.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="managed-connection-pick">Company connection</Label>
+            {orgCredentials.length === 0 ? (
+              <p className="text-sm text-slate-500">No connections in this organization yet — connect an app first.</p>
+            ) : (
+              <Select value={designationCredentialId} onValueChange={setDesignationCredentialId}>
+                <SelectTrigger id="managed-connection-pick" aria-label="Company connection">
+                  <SelectValue placeholder="Pick a connection" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  {orgCredentials.map(credential => (
+                    <SelectItem key={credential.id} value={credential.id}>
+                      {credential.name} — {integrations.find(item => item.key === credential.integration_id)?.name || credential.integration_id}
+                      {credential.is_valid === false ? ' (invalid)' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDesignationOpen(false)} disabled={managedBusy}>Cancel</Button>
+            <Button onClick={designateConnection} disabled={managedBusy || !designationCredentialId}>
+              Designate
             </Button>
           </DialogFooter>
         </DialogContent>

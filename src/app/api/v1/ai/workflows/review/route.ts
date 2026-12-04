@@ -6,6 +6,7 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { buildDraftReview } from '@/services/ai/draft-review'
+import { loadManagedConnectionMap } from '@/services/managed-connections'
 import type { WorkflowDefinition } from '@/lib/types'
 
 /**
@@ -98,12 +99,22 @@ const handlers = createHandlers({
     }
 
     const validation = validateWorkflowDAG(definition, { allowIncompleteConfig: true })
+    // The review the AI builder surfaces must match what the publish gate
+    // enforces, so it evaluates the same managed-connection designations.
+    // A lookup failure fails closed: no review without the policy.
+    let managedConnections
+    try {
+      managedConnections = await loadManagedConnectionMap(ctx.orgId)
+    } catch {
+      return serverError('Unable to verify managed connection policy')
+    }
     const review = buildDraftReview(definition, {
       credentials: credentialsResult.data || [],
       customConnectors: connectorsResult.data || [],
       workflows: workflowsResult.data || [],
       excludeWorkflowId: workflowId || undefined,
       localRagProvider: Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL),
+      managedConnections,
     })
 
     return ok({

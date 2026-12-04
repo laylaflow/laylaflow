@@ -56,6 +56,7 @@ const review = (over: Partial<DraftReview> = {}): DraftReview => ({
     requiresExplicitConfirmation: false,
     unapprovedWrites: [],
     approvalGuardedWrites: 1,
+    managedConnectionViolations: [],
   },
   ...over,
 })

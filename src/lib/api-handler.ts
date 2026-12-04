@@ -269,6 +269,7 @@ export async function verifyOrgAccess(
     // out of the authorization gate entirely.
     [TABLES.event_subscriptions]: 'id, org_id, project_id, name, endpoint_url, event_types, secret_version, status, consecutive_failures, paused_at, paused_reason, last_delivery_at, created_at, updated_at',
     [TABLES.workflow_governance_policies]: 'id, org_id, project_id, name, description, rules, enabled, created_by, created_at, updated_at',
+    [TABLES.org_managed_connections]: 'id, org_id, integration_key, credential_id, created_by, created_at',
     [TABLES.external_secret_stores]: 'id, org_id, name, provider, endpoint_url, aws_region, status, last_tested_at, last_error, created_by, created_at, updated_at',
     [TABLES.event_deliveries]: 'id, subscription_id, org_id, event_type, event_id, status, attempt, max_attempts, next_attempt_at, last_response_status, last_error, delivered_at, created_at, updated_at',
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
