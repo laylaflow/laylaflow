@@ -94,9 +94,16 @@ export function readConversationTurn(triggerData: Record<string, unknown>, chann
   return null
 }
 
+// How an instant answer is sent back on each channel (connection type, operation, input).
+const CHANNEL_SEND: Record<string, { integration: string; operation: string; input: (customerId: string, text: string) => Record<string, unknown> }> = {
+  whatsapp: { integration: 'whatsapp', operation: 'send_text', input: (to, text) => ({ to, text }) },
+  messenger: { integration: 'facebook_messenger', operation: 'send_message', input: (id, text) => ({ recipient_id: id, text }) },
+  telegram: { integration: 'telegram', operation: 'send_message', input: (id, text) => ({ chat_id: id, text }) },
+}
+
 export const conversationTriggerExecutor: NodeExecutor = {
   type: 'conversation_trigger',
-  async execute({ node, context, orgId }) {
+  async execute({ node, context, orgId, projectId, signal }) {
     const started = Date.now()
     const triggerData = (context.triggerData && typeof context.triggerData === 'object' ? context.triggerData : {}) as Record<string, unknown>
     const turn = readConversationTurn(triggerData, String(node.data.channel || 'whatsapp'))
@@ -109,18 +116,33 @@ export const conversationTriggerExecutor: NodeExecutor = {
     const { processInboundMessage, getConversationHistory } = await import('../conversation-session')
     const { buildConversationTriggerPayload } = await import('@/lib/conversation-fast-path')
     let fastPathReply: string | null = null
+    let replySent = false
+    let replyError: string | null = null
+    const credentialId = typeof node.data.credentialId === 'string' && node.data.credentialId ? node.data.credentialId : undefined
     const result = await processInboundMessage({
       orgId,
       customerId: turn.customerId,
       channel: turn.channel,
       message: turn.message,
-      credentialId: typeof node.data.credentialId === 'string' && node.data.credentialId ? node.data.credentialId : undefined,
+      credentialId,
       fastPathConfig: {
         fastPathEnabled: node.data.fastPathEnabled !== false,
         typingIndicator: false,
       },
-      // The reply is recorded in the chat history and returned to the workflow; a later message step sends it.
-      sendReply: async (text: string) => { fastPathReply = text; return true },
+      // With a connection chosen, an instant answer is sent straight back on the customer's channel.
+      // Without one it is only recorded and returned, so a later message step can send it.
+      sendReply: async (text: string) => {
+        fastPathReply = text
+        if (!credentialId) return true
+        const send = CHANNEL_SEND[turn.channel]
+        if (!send) { replyError = `Automatic replies are not available on ${turn.channel} yet; send fastPathReply with a message step.`; return false }
+        if (!projectId) { replyError = 'The run has no project, so the reply could not be sent.'; return false }
+        const { executeIntegrationOperation } = await import('../integration-manager')
+        const sent = await executeIntegrationOperation(credentialId, send.operation, send.input(turn.customerId, text), signal, { projectId, integrationId: send.integration, requireValid: true, orgId })
+        if (sent.error) { replyError = sent.error; return false }
+        replySent = true
+        return true
+      },
     })
     if (!result.session) {
       return { output: {}, error: { message: 'The chat session could not be saved, so the run was stopped before replying.', code: 'SESSION_UNAVAILABLE', retryable: true }, durationMs: Date.now() - started }
@@ -133,6 +155,8 @@ export const conversationTriggerExecutor: NodeExecutor = {
         trigger: triggerData,
         repliedInstantly: result.repliedInstantly,
         fastPathReply,
+        replySent,
+        replyError,
         fastPathIntent: result.fastPath.intent,
       },
       durationMs: Date.now() - started,

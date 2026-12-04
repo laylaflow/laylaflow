@@ -511,8 +511,14 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               </SelectContent>
             </Select>
           </FieldWrapper>
+          <CredentialSelect
+            nodeId={nodeId}
+            data={data}
+            label="Connection for automatic instant replies (optional)"
+            integrationIds={[({ whatsapp: 'whatsapp', messenger: 'facebook_messenger', telegram: 'telegram' } as Record<string, string>)[String(data.channel || 'whatsapp')] ?? 'whatsapp']}
+          />
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-            Messages arrive through a webhook for the channel (create one under Webhooks and point WhatsApp, Messenger, Instagram or Telegram at it). Later steps can use {'{{ step-id.message }}'}, customerId, history, repliedInstantly and fastPathReply. Add a Condition on repliedInstantly so an instant answer skips the slower steps, then send the reply with a message step.
+            With a connection chosen, instant answers are sent back on the channel automatically (WhatsApp, Messenger and Telegram). Messages arrive through a webhook for the channel (create one under Webhooks and point WhatsApp, Messenger, Instagram or Telegram at it). Later steps can use {'{{ step-id.message }}'}, customerId, history, repliedInstantly and fastPathReply. Add a Condition on repliedInstantly so an instant answer skips the slower steps, then send the reply with a message step.
           </div>
         </>
       )}

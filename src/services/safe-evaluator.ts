@@ -66,9 +66,15 @@ const ARROW_CAPABLE_METHODS = new Set([
 const RESERVED_IDENTS = new Set([
   'input', '$', 'JSON', 'Math', 'String', 'Number', 'Boolean',
   'Array', 'Object', 'Date', 'typeof', 'parseInt', 'parseFloat',
-  'isNaN', 'isFinite', 'encodeURIComponent', 'decodeURIComponent',
+  'isNaN', 'isFinite', 'containsAny', 'containsAll', 'countMatches', 'encodeURIComponent', 'decodeURIComponent',
   'encodeURI', 'decodeURI', 'true', 'false', 'null', 'undefined',
 ])
+
+/** Lower-cased, trimmed, non-empty keywords from an array or a comma-separated string. */
+function keywordList(words: unknown): string[] {
+  const raw = Array.isArray(words) ? words : typeof words === 'string' ? words.split(',') : []
+  return raw.map(word => String(word).trim().toLowerCase()).filter(word => word.length > 0).slice(0, 200)
+}
 
 const MAX_CODE_LENGTH = 5000
 const MAX_DEPTH = 10
@@ -844,6 +850,10 @@ class SafeEvaluator {
         now:      () => new Date().toISOString(),
         ISOString: (d?: string) => new Date(d ?? Date.now()).toISOString(),
       }
+      // Keyword helpers for non-programmers: case-insensitive, the keywords are a list or a comma-separated string.
+      case 'containsAny':        return (text: unknown, words: unknown) => keywordList(words).some(word => String(text ?? '').toLowerCase().includes(word))
+      case 'containsAll':        return (text: unknown, words: unknown) => { const list = keywordList(words); return list.length > 0 && list.every(word => String(text ?? '').toLowerCase().includes(word)) }
+      case 'countMatches':       return (text: unknown, words: unknown) => keywordList(words).filter(word => String(text ?? '').toLowerCase().includes(word)).length
       case 'parseInt':           return (s: unknown, r?: unknown) => parseInt(String(s), r as number | undefined)
       case 'parseFloat':         return (s: unknown) => parseFloat(String(s))
       case 'isNaN':             return (v: unknown) => Number.isNaN(v)
