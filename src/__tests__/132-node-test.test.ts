@@ -84,12 +84,16 @@ describe('running a node the way the route does', () => {
 
 describe('test-node route safety order', () => {
   it('checks access and blocks unsafe steps before executing, with no credentials', async () => {
-    const src = await Bun.file('src/app/api/v1/workflows/[id]/test-node/route.ts').text()
-    const access = src.indexOf('verifyOrgAccess'), block = src.indexOf('testBlockReason(node)'), exec = src.indexOf('executeNode(resolved')
-    expect(access).toBeGreaterThan(-1)
-    expect(access).toBeLessThan(block)
+    const route = await Bun.file('src/app/api/v1/workflows/[id]/test-node/route.ts').text()
+    const src = await Bun.file('src/services/node-test-runner.ts').text()
+    // The route checks access before it hands over to the shared runner (also used by the MCP test_node tool).
+    expect(route.indexOf('verifyOrgAccess')).toBeGreaterThan(-1)
+    expect(route.indexOf('verifyOrgAccess')).toBeLessThan(route.indexOf('runNodeTest('))
+    const block = src.indexOf('testBlockReason(node)'), exec = src.indexOf('executeNode(resolved')
+    expect(block).toBeGreaterThan(-1)
     expect(block).toBeLessThan(exec)
     expect(src).toContain('executeNode(resolved, runContext, undefined,')
+    expect(route).not.toMatch(/startExecution/)
     // The route must not start a real execution. supabaseAdmin is now
     // allowed (used only for the webhook-capture auto-fill lookup),
     // but startExecution is still forbidden — the test-node route is

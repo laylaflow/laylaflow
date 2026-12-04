@@ -50,7 +50,7 @@ describe('testing an app step', () => {
   })
 
   it('the route re-checks the effect on the server, scopes the run to the workflow project and returns a correlation id', () => {
-    const route = readFileSync('src/app/api/v1/workflows/[id]/test-node/route.ts', 'utf8')
+    const route = readFileSync('src/services/node-test-runner.ts', 'utf8')
     expect(route).toContain("classifyNodeSideEffect(resolved).effect !== 'external_read'")
     expect(route).toContain('String(workflow.project_id)')
     expect(route).toContain('correlationId')

@@ -233,14 +233,14 @@ describe('GET/DELETE /api/v1/webhooks/{id}/capture — route contract', () => {
 })
 
 describe('POST /api/v1/workflows/{id}/test-node — webhook capture auto-fill', () => {
-  const source = () => readSource('src/app/api/v1/workflows/[id]/test-node/route.ts')
+  const source = () => readSource('src/services/node-test-runner.ts')
 
   it('fails closed when the webhook or snapshot lookup is unavailable', () => {
     const src = source()
     expect(src).toContain('error: webhookLookupError')
-    expect(src).toContain("serviceUnavailable('Webhook capture lookup temporarily unavailable')")
+    expect(src).toContain("message: 'Webhook capture lookup temporarily unavailable'")
     expect(src).toContain('error instanceof WebhookCaptureStoreError')
-    expect(src).toContain("serviceUnavailable('Webhook capture storage temporarily unavailable')")
+    expect(src).toContain("message: 'Webhook capture storage temporarily unavailable'")
   })
 
   it('imports the webhook-capture service and the db helpers', () => {
@@ -280,7 +280,7 @@ describe('POST /api/v1/workflows/{id}/test-node — webhook capture auto-fill', 
   })
 
   it('still calls executeNode with the same arguments (no behavior change to the engine)', () => {
-    expect(source()).toContain('await executeNode(resolved, runContext, undefined, TEST_TIMEOUT_MS)')
+    expect(source()).toContain('await executeNode(resolved, runContext, undefined, NODE_TEST_TIMEOUT_MS)')
   })
 
   it('still respects the testBlockReason gate before any work', () => {
