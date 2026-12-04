@@ -12,6 +12,9 @@ import { estimateWorkflowAiNodeBudget, estimateWorkflowAiNodeTokenEstimate, rese
 import { gateAiModel } from '@/services/ai-model-gate'
 import { normalizeAiModelId } from '@/services/ai-models'
 import { resolveDeskAiCredential, missingDeskAiKeyMessage } from './desk-ai-credential'
+import { runWorkflowToolLoop } from '@/services/workflow-tools'
+import { TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
+import { prepareDeskTools } from './desk-tools'
 import { AGENT_BUDGET_REACHED_CODE, decideAgentBudget } from './agent-limit-rules'
 import { readAgentLimits, readAgentMonthSpend, recordAgentSpend } from './agent-limits'
 import { UNSUPPORTED_DESK_MODEL_CODE, unsupportedDeskModelMessage } from './desk-model-options'
@@ -24,12 +27,14 @@ export interface DeskAgentRunInput extends DeskPromptInput {
   agentModel: string
   /** The seated employee, so its monthly limit and spend apply. Without it no limit applies. */
   agentId?: string
+  /** Pipeline runs only. Chat never uses apps: it is started by any member, but the apps act as the owner who granted them. */
+  useTools?: boolean
   maxTokens?: number
   signal?: AbortSignal
 }
 
 export type DeskAgentRunResult =
-  | { ok: true; response: string; model: string; provider: string; tokens: number; usage: Record<string, unknown>; fallbackUsed?: boolean }
+  | { ok: true; response: string; model: string; provider: string; tokens: number; usage: Record<string, unknown>; fallbackUsed?: boolean; toolsUsed?: Array<{ tool: string; ok: boolean }>; proposalsCreated?: number }
   | { ok: false; message: string; code: string }
 
 export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<DeskAgentRunResult> {
@@ -53,6 +58,9 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   const choice = resolveDeskModel(modelName)
   // An unsupported model name never runs and never reserves budget: the owner must pick a model.
   if (!choice) return { ok: false, code: UNSUPPORTED_DESK_MODEL_CODE, message: unsupportedDeskModelMessage(modelName) }
+  // Apps the owner gave this employee. None means a plain answer; a problem with them stops the desk with a plain reason.
+  const tools: Awaited<ReturnType<typeof prepareDeskTools>> = input.useTools ? await prepareDeskTools(input.orgId, input.agentId, modelName) : { kind: 'none' }
+  if (tools.kind === 'refused') return { ok: false, code: tools.code, message: tools.message }
   const maxTokens = Math.max(256, Math.min(4096, input.maxTokens ?? 1500))
   const data: Record<string, unknown> = {
     provider: choice.provider,
@@ -61,6 +69,7 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
     userMessage: buildDeskUserMessage(input),
     maxTokens,
     temperature: 0.4,
+    ...(tools.kind === 'ready' ? { toolBindings: tools.bindings, maxIterations: TOOL_DEFAULT_ITERATIONS } : {}),
   }
   const context: Record<string, unknown> = { subject: input.subject, trigger: input.trigger }
   const reservationId = `office:${input.runId}:${input.stepKey}`
@@ -71,7 +80,7 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   try {
     // A desk makes one plain completion with no tool loop, so the model needs chat only. The 'agent' task also
     // demands provider tool calling, which would refuse every Gemini model for a call that never uses tools.
-    const gate = await gateAiModel({ orgId: input.orgId, provider: choice.provider, model: model || 'gpt-4o-mini', estimatedInputTokens: estimate?.estimatedInputTokens ?? 327_680, maxOutputTokens: estimate?.maxOutputTokensPerCall ?? tokens, task: 'workflow' })
+    const gate = await gateAiModel({ orgId: input.orgId, provider: choice.provider, model: model || 'gpt-4o-mini', estimatedInputTokens: estimate?.estimatedInputTokens ?? 327_680, maxOutputTokens: estimate?.maxOutputTokensPerCall ?? tokens, task: tools.kind === 'ready' ? 'agent' : 'workflow' })
     if (!gate.ok) return { ok: false, message: gate.message, code: gate.code }
     const reservation = await reserveAiRunBudget(input.orgId, reservationId, tokens, { operation: 'office_desk_agent', provider: choice.provider, model: model || undefined })
     if (!reservation.allowed) {
@@ -95,17 +104,39 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
     return { ok: false, code: 'AI_CREDENTIAL_UNAVAILABLE', message: error instanceof Error ? error.message : 'The organization\'s AI credential could not be loaded' }
   }
 
-  let result: Awaited<ReturnType<typeof aiAgentExecutor.execute>>
+  type DeskCallResult = { output: Record<string, unknown>; error?: { message: string; code?: string } }
+  let result: DeskCallResult
   try {
-    result = await aiAgentExecutor.execute({
-      node: { id: `office-${input.stepKey}`, type: 'ai_agent', data },
-      context,
-      credentialVault,
-      orgId: input.orgId,
-      projectId: '',
-      executionId: input.runId,
-      signal: input.signal ?? AbortSignal.timeout(120_000),
-    } as Parameters<typeof aiAgentExecutor.execute>[0])
+    if (tools.kind === 'ready') {
+      // Tools need the organization's own AI key: the platform key is never lent to a tool run.
+      const apiKey = String(credentialVault?.api_key || credentialVault?.apiKey || '')
+      if (!apiKey) {
+        await settleReservation(input.orgId, reservationId, 0)
+        return { ok: false, code: 'MISSING_CREDENTIALS', message: missingDeskAiKeyMessage(choice.provider) }
+      }
+      const loop = await runWorkflowToolLoop({
+        orgId: input.orgId, projectId: tools.projectId, executionId: input.runId, actorUserId: tools.actorUserId,
+        bindings: tools.bindings,
+        config: { provider: choice.provider as 'openai' | 'anthropic', model, apiKey, temperature: 0.4, maxTokens },
+        systemPrompt: String(data.systemPrompt), userMessage: String(data.userMessage),
+        maxIterations: TOOL_DEFAULT_ITERATIONS, tokenCeiling: tokens,
+        estimatedInputTokens: estimate?.estimatedInputTokens ?? 327_680,
+        signal: input.signal ?? AbortSignal.timeout(120_000),
+      })
+      result = loop.ok
+        ? { output: { response: loop.answer, model, provider: choice.provider, usage: { ...loop.usage, allowServerPricingScopeFallback: false }, toolsUsed: loop.actions, proposalsCreated: loop.proposals } }
+        : { output: loop.usage ? { usage: { ...loop.usage, allowServerPricingScopeFallback: false } } : {}, error: { message: loop.message, code: loop.code } }
+    } else {
+      result = await aiAgentExecutor.execute({
+        node: { id: `office-${input.stepKey}`, type: 'ai_agent', data },
+        context,
+        credentialVault,
+        orgId: input.orgId,
+        projectId: '',
+        executionId: input.runId,
+        signal: input.signal ?? AbortSignal.timeout(120_000),
+      } as Parameters<typeof aiAgentExecutor.execute>[0])
+    }
   } catch (error) {
     // A throw must not leave the reserved tokens counting against the daily budget.
     await settleReservation(input.orgId, reservationId, tokens)
@@ -123,7 +154,7 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   const response = String(result.output.response ?? '').trim()
   if (!response) return { ok: false, code: 'AI_EMPTY_RESPONSE', message: 'The model returned an empty answer. The desk did not produce output.' }
   const usage = (result.output.usage && typeof result.output.usage === 'object' ? result.output.usage : {}) as Record<string, unknown>
-  return { ok: true, response, model: String(result.output.model ?? model), provider: String(result.output.provider ?? choice.provider), tokens: reportedWorkflowAiUsageTokens(result.output, tokens), usage, ...(fallbackUsed ? { fallbackUsed: true } : {}) }
+  return { ok: true, response, model: String(result.output.model ?? model), provider: String(result.output.provider ?? choice.provider), tokens: reportedWorkflowAiUsageTokens(result.output, tokens), usage, ...(fallbackUsed ? { fallbackUsed: true } : {}), ...(tools.kind === 'ready' ? { toolsUsed: (result.output.toolsUsed as Array<{ tool: string; ok: boolean }>) ?? [], proposalsCreated: Number(result.output.proposalsCreated ?? 0) } : {}) }
 }
 
 async function settleReservation(orgId: string, reservationId: string, actualTokens: number): Promise<void> {

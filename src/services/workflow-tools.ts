@@ -56,6 +56,11 @@ export interface WorkflowToolsInput {
   signal?: AbortSignal
   /** Let the agent hand sub-tasks to helper agents that borrow its read tools. Needs the organization's delegation setting. */
   delegation?: boolean
+  /**
+   * The person the tools act as, when the run is not a workflow execution (a Virtual Office desk). Only trusted
+   * server code may set this. They must still be an active owner or admin, checked here, before any tool exists.
+   */
+  actorUserId?: string
 }
 
 const fail = (code: string, message: string, retryable = false, usage?: ReActResult['totalTokens']): WorkflowToolsFailure => ({ ok: false, code, message, retryable, ...(usage ? { usage } : {}) })
@@ -84,6 +89,19 @@ export async function resolveToolActor(orgId: string, projectId: string, executi
   }
 }
 
+/** A named person acts only while they are an active owner or admin of the organization. */
+export async function confirmToolActor(orgId: string, userId: string): Promise<{ ok: true; userId: string } | WorkflowToolsFailure> {
+  try {
+    const { data: member, error } = await supabaseAdmin.from(TABLES.organization_members).select('user_id').eq('org_id', orgId).eq('user_id', userId).eq('status', 'active').in('role', ['owner', 'admin']).maybeSingle()
+    if (error) throw error
+    if (!member) return fail('TOOLS_ACTOR_NOT_ADMIN', 'This employee uses connected apps as the person who gave it access, and that person is no longer an active owner or admin. An owner or admin must save its app access again.')
+    return { ok: true, userId }
+  } catch (error) {
+    logger.error({ orgId, error }, 'Workflow tool actor check failed')
+    return fail('TOOLS_UNAVAILABLE', 'Tools are temporarily unavailable', true)
+  }
+}
+
 function auditErrorCode(error: unknown): string {
   if (error instanceof AiModelPolicyRefusedError) return error.code
   const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
@@ -99,7 +117,7 @@ export async function runWorkflowToolLoop(input: WorkflowToolsInput): Promise<Wo
   if (bindings.length === 0) return fail('TOOLS_NOT_CONFIGURED', 'Choose a credential on each Tool node')
   if (input.config.provider !== 'openai' && input.config.provider !== 'anthropic') return fail('TOOLS_PROVIDER_UNSUPPORTED', 'Tools work with OpenAI and Anthropic models. Pick one of those in the Chat Model.')
 
-  const actor = await resolveToolActor(orgId, projectId, executionId)
+  const actor = input.actorUserId ? await confirmToolActor(orgId, input.actorUserId) : await resolveToolActor(orgId, projectId, executionId)
   if (!actor.ok) return actor
 
   let policy: Awaited<ReturnType<typeof loadAgentToolPolicy>>

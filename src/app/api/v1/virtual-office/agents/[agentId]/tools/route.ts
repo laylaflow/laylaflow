@@ -36,7 +36,7 @@ export const { GET, PUT } = createHandlers({
     const grants = parseToolGrants(body.grants)
     if (!grants) return badRequest(`grants must be a list of up to ${MAX_TOOL_GRANTS_PER_AGENT} connections, each with a credentialId and allowProposals true or false`)
     try {
-      await writeToolGrants(ctx.orgId, agentId, grants)
+      await writeToolGrants(ctx.orgId, agentId, grants, ctx.userId)
       const agent = await loadAgent(ctx.orgId, agentId)
       return ok({ grants, maxGrants: MAX_TOOL_GRANTS_PER_AGENT, unavailableReason: agent ? toolsUnavailableReason(agent.model) : null })
     } catch (error) {

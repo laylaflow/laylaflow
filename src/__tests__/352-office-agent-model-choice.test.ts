@@ -48,13 +48,15 @@ describe('Office agents use the model the owner chose', () => {
     expect(inspector).toContain('agent-model-editor')
   })
 
-  it('lets every offered model pass the desk check, because a desk makes one plain call with no tools', () => {
+  it('lets every offered model pass the desk check for a plain call, and keeps tool runs to models that can use tools', () => {
     for (const option of DESK_MODEL_OPTIONS) {
       const gate = checkAiModelTask({ provider: option.provider, model: option.model, task: 'workflow', estimatedInputTokens: 4000, maxOutputTokens: 4096 })
       expect(gate).toEqual({ ok: true })
     }
-    expect(runner).toContain("task: 'workflow'")
-    expect(runner).not.toContain("task: 'agent'")
-    expect(runner).not.toContain('toolBindings')
+    // A plain desk needs chat only. Only a desk that was given apps asks for tool calling, and only OpenAI and Claude do that.
+    expect(runner).toContain("task: tools.kind === 'ready' ? 'agent' : 'workflow'")
+    for (const option of DESK_MODEL_OPTIONS.filter(candidate => candidate.provider === 'openai' || candidate.provider === 'anthropic')) {
+      expect(checkAiModelTask({ provider: option.provider, model: option.model, task: 'agent', estimatedInputTokens: 4000, maxOutputTokens: 4096 })).toEqual({ ok: true })
+    }
   })
 })
