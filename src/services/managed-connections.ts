@@ -70,6 +70,18 @@ export async function loadManagedConnectionMap(orgId: string): Promise<ManagedCo
     .order('created_at', { ascending: true })
 
   if (error) {
+    // The designation table not existing yet (PGRST205 — migration 0219 not
+    // applied on this environment) means no designations can exist: the
+    // policy layer is simply not deployed, so treat it as "no app is
+    // managed" rather than failing every run and publish during rollout.
+    // Every other lookup failure fails closed — an outage must never
+    // silently disable an org's connection policy.
+    if ((error as { code?: string }).code === 'PGRST205') {
+      logger.warn({ orgId }, 'Managed connection table not deployed yet; treating as no designations')
+      const empty: ManagedConnectionMap = { byIntegration: new Map() }
+      cache.set(orgId, { map: empty, expiresAt: Date.now() + TTL_MS })
+      return empty
+    }
     // Fail closed: a lookup failure must not silently disable the policy.
     logger.error({ orgId, error }, 'Managed connection designation lookup failed')
     throw new Error('Managed connection policy lookup failed')

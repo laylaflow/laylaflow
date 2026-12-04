@@ -114,6 +114,20 @@ describe('managed-connections service', () => {
     }
   })
 
+  test('a not-yet-deployed policy table (PGRST205) means no designations, not an outage', async () => {
+    const missing = createFakeDb(tables, { failure: () => ({ code: 'PGRST205', message: 'Could not find the table' }) })
+    ;(supabaseAdmin as unknown as { from: unknown }).from = missing.from
+    try {
+      const map = await loadManagedConnectionMap('org-a')
+      expect(map.byIntegration.size).toBe(0)
+      const verdict = await assertManagedConnectionAllowed('org-a', 'slack', 'cred-1')
+      expect(verdict.ok).toBe(true)
+    } finally {
+      ;(supabaseAdmin as unknown as { from: unknown }).from = fake.from
+      invalidateManagedConnectionsCache()
+    }
+  })
+
   test('managedConnectionViolationReason reports the company connection for non-designated credentials', () => {
     seedDesignation()
     return loadManagedConnectionMap('org-a').then(map => {
