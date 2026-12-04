@@ -1,6 +1,7 @@
 import { applyFieldMapping, readMappedValue } from '@/lib/field-mapper'
 import { safeEval, SafeEvalError } from '../safe-evaluator'
 import { runJsSandbox } from '../js-sandbox'
+import { runPythonSandbox } from '../python-sandbox'
 import type { NodeExecutor } from './types'
 
 export const conditionExecutor: NodeExecutor = {
@@ -104,6 +105,42 @@ export const javascriptExecutor: NodeExecutor = {
       return {
         output: {},
         error: { message: result.message, code: `JS_${result.kind.toUpperCase()}`, retryable: false },
+        durationMs: result.durationMs,
+      }
+    }
+    return {
+      output: { result: result.result, logs: result.logs },
+      durationMs: result.durationMs,
+    }
+  },
+}
+
+// ─── Sandboxed Python Executor ────────────────────────────────────────
+// Real CPython executed as a hardened subprocess (src/services/python-sandbox.ts).
+// Same contract as the JavaScript node: `input` holds the execution context,
+// the global `result` variable becomes output.result, print() lines land in
+// output.logs. The abort signal is honoured before the run starts; inside the
+// child, audit hooks + rlimits + the parent wall-clock deadline bound it.
+
+export const pythonExecutor: NodeExecutor = {
+  type: 'python',
+  async execute({ node, context, signal }) {
+    const { code } = node.data as Record<string, unknown>
+    const codeStr = typeof code === 'string' ? code : String(code ?? '')
+
+    if (signal?.aborted) {
+      return {
+        output: {},
+        error: { message: 'Execution cancelled', code: 'CANCELLED', retryable: false },
+        durationMs: 0,
+      }
+    }
+
+    const result = await runPythonSandbox({ code: codeStr, input: context })
+    if (!result.ok) {
+      return {
+        output: {},
+        error: { message: result.message, code: `PY_${result.kind.toUpperCase()}`, retryable: false },
         durationMs: result.durationMs,
       }
     }

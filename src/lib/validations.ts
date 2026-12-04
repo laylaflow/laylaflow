@@ -43,7 +43,7 @@ export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
   id: z.string().min(1).max(100),
   type: z.enum([
     'trigger', 'action', 'condition', 'loop', 'ai_agent',
-    'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'javascript', 'delay', 'respond_to_webhook', 'file', 'convert',
+    'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'javascript', 'python', 'delay', 'respond_to_webhook', 'file', 'convert',
     'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger', 'slack_message', 'openai_completion', 'rag_query', 'format_social', 'manual_handoff',
     'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'chat_model', 'memory', 'whatsapp_message', 'tool', 'data_store', 'integration_action',
     // Registered for legacy compatibility: renderable and saveable, but the

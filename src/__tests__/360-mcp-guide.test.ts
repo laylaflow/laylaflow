@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'bun:test'
 import { handleMcpMessage, MCP_MAX_TOOL_RESULT_BYTES, type McpToolDefinition } from '@/services/mcp-protocol'
 import { MCP_PROMPTS, annotationsFor, fitToolResult } from '@/services/mcp-guide'
@@ -20,7 +21,7 @@ describe('MCP guide, prompts, annotations, result fitting', () => {
   test('every tool name the instructions mention exists in the real tool list', async () => {
     const src = (await import('node:fs')).readFileSync('src/services/mcp-guide.ts', 'utf8')
     const names = Array.from(new Set(src.match(/\b(?:[a-z]+_){1,3}[a-z]+\b/g) ?? [])).filter(n => /^(describe_building_blocks|list_credentials|list_templates|get_template|create_workflow|update_workflow|validate_workflow|test_node|test_workflow|get_execution|get_workflow|get_workflow_triggers|list_executions|diff_workflow_versions|rollback_workflow|list_data_stores|create_data_store|list_files|list_variables|set_variable)$/.test(n))
-    const registered = ['mcp-tools', 'mcp-build-tools', 'mcp-build-write-tools', 'mcp-inspect-tools', 'mcp-test-tools', 'mcp-platform-tools'].map(f => (require('node:fs').readFileSync(`src/services/${f}.ts`, 'utf8') as string)).join('\n')
+    const registered = ['mcp-tools', 'mcp-build-tools', 'mcp-build-write-tools', 'mcp-inspect-tools', 'mcp-test-tools', 'mcp-platform-tools'].map(f => readFileSync(`src/services/${f}.ts`, 'utf8')).join('\n')
     for (const n of names) expect(registered).toContain(`name: '${n}'`)
     expect(names.length).toBeGreaterThan(15)
   })

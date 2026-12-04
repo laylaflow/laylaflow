@@ -56,6 +56,7 @@ export type NodeType =
   | 'set_variable'
   | 'code'
   | 'javascript'
+  | 'python'
   | 'delay'
   | 'webhook_trigger'
   | 'manual_trigger'

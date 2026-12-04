@@ -195,6 +195,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'JavaScript', code: 'return input' }, inputs: ['input', 'code'], outputs: ['result'],
       },
       {
+        type: 'python', editor: 'code', label: 'Python (Sandbox)', description: 'Run real Python in a hardened subprocess — no network, subprocesses or file writes, capped memory and time', icon: 'Terminal', color: '#f59e0b',
+        defaultData: { label: 'Python', code: 'result = input' }, inputs: ['input', 'code'], outputs: ['result'],
+      },
+      {
         type: 'delay', editor: 'delay', label: 'Delay', description: 'Delay execution by a bounded number of seconds', icon: 'Hourglass', color: '#ec4899',
         defaultData: { label: 'Delay', seconds: 5 }, inputs: ['seconds'], outputs: ['delayedOutput'],
       },
@@ -284,6 +288,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   mapper: 'executor',
   code: 'executor',
   javascript: 'executor',
+  python: 'executor',
   delay: 'executor',
   data_store: 'executor',
   file: 'executor',

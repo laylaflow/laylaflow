@@ -1519,7 +1519,10 @@ function CodeFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
     (patch: Record<string, unknown>) => updateNodeData(nodeId, patch),
     [nodeId, updateNodeData]
   )
-  const isSandboxJs = String(data.__nodeType || 'code') === 'javascript'
+  const nodeType = String(data.__nodeType || 'code')
+  const isSandboxJs = nodeType === 'javascript'
+  const isSandboxPy = nodeType === 'python'
+  const isSandbox = isSandboxJs || isSandboxPy
 
   return (
     <>
@@ -1534,14 +1537,14 @@ function CodeFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
       </FieldWrapper>
       <FieldWrapper>
         <Label className="text-xs text-slate-500">Expression mode</Label>
-        <Select value={isSandboxJs ? 'sandbox' : 'restricted'} disabled>
+        <Select value={isSandboxJs ? 'sandbox' : isSandboxPy ? 'sandbox-python' : 'restricted'} disabled>
           <SelectTrigger size="sm" className="text-xs w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {isSandboxJs
-              ? <SelectItem value="sandbox">Real JavaScript (sandboxed VM)</SelectItem>
-              : <SelectItem value="restricted">Restricted expression</SelectItem>}
+            {isSandboxJs && <SelectItem value="sandbox">Real JavaScript (sandboxed VM)</SelectItem>}
+            {isSandboxPy && <SelectItem value="sandbox-python">Real Python (sandboxed subprocess)</SelectItem>}
+            {!isSandbox && <SelectItem value="restricted">Restricted expression</SelectItem>}
           </SelectContent>
         </Select>
       </FieldWrapper>
@@ -1551,13 +1554,28 @@ function CodeFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
           Bounded CPU deadline and memory cap; the returned value must be JSON-serializable.
         </p>
       )}
+      {isSandboxPy && (
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Runs real Python in a hardened subprocess: no network, subprocesses, native code or file writes;
+          stdlib only; capped memory, CPU and wall-clock deadline. Set the `result` variable to return data;
+          print() lines land in the run timeline.
+        </p>
+      )}
       <FieldWrapper>
-        <Label className="text-xs text-slate-500">{isSandboxJs ? 'JavaScript (sandboxed)' : 'Restricted Expression (not JavaScript)'}</Label>
+        <Label className="text-xs text-slate-500">
+          {isSandboxJs ? 'JavaScript (sandboxed)' : isSandboxPy ? 'Python (sandboxed)' : 'Restricted Expression (not JavaScript)'}
+        </Label>
         <Textarea
           value={(data.code as string) || ''}
           onChange={e => update({ code: e.target.value })}
           className="text-xs font-mono min-h-[160px] leading-relaxed"
-          placeholder={isSandboxJs ? 'const names = (input.items || []).map(x => x.name)\nreturn { count: names.length, names }' : 'triggerData.body.email'}
+          placeholder={
+            isSandboxJs
+              ? 'const names = (input.items || []).map(x => x.name)\nreturn { count: names.length, names }'
+              : isSandboxPy
+                ? 'rows = [r for r in (input.items or []) if r.get("ok")]\nresult = { "count": len(rows), "rows": rows }'
+                : 'triggerData.body.email'
+          }
         />
       </FieldWrapper>
     </>

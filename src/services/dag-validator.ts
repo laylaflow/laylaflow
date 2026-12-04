@@ -335,7 +335,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   // shape data or choose a path are flagged: their result goes nowhere.
   const sourcesOfEdges = new Set(edges.map(e => e.source))
   const failureBranchTargets = new Set(edges.filter(e => e.sourceHandle === 'error' || e.sourceHandle === 'rejected').map(e => e.target))
-  const resultOnlyTypes = new Set(['condition', 'router', 'merge', 'iterator', 'aggregator', 'formula', 'set_variable', 'transform', 'mapper', 'convert', 'code', 'javascript'])
+  const resultOnlyTypes = new Set(['condition', 'router', 'merge', 'iterator', 'aggregator', 'formula', 'set_variable', 'transform', 'mapper', 'convert', 'code', 'javascript', 'python'])
   for (const node of nonTriggerNodes) {
     if (!sourcesOfEdges.has(node.id) && resultOnlyTypes.has(node.type) && !failureBranchTargets.has(node.id)) {
       warnings.push(`Node '${node.id}' has no outgoing edges — it is a dead end`)

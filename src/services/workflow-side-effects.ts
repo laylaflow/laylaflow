@@ -152,6 +152,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   set_variable: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Sets a workflow variable' },
   code: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Runs a restricted expression on workflow data' },
   javascript: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Runs sandboxed JavaScript on workflow data' },
+  python: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Runs sandboxed Python on workflow data' },
   delay: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Pauses the workflow' },
   transform: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Transforms workflow data' },
   merge: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Merges parallel branches' },

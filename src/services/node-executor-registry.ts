@@ -16,7 +16,7 @@ import { fileExecutor } from './file-node'
 import { convertExecutor } from './convert-node'
 
 import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor, eventTriggerExecutor, conversationTriggerExecutor } from './node-executors/triggers'
-import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
+import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, pythonExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
 import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
 import { slackMessageExecutor, whatsappMessageExecutor, gmailSendExecutor, customConnectorExecutor } from './node-executors/integrations'
@@ -55,6 +55,7 @@ const builtInExecutors: NodeExecutor[] = [
   setVariableExecutor,
   codeExecutor,
   javascriptExecutor,
+  pythonExecutor,
   delayExecutor,
   slackMessageExecutor,
   whatsappMessageExecutor,

@@ -258,6 +258,11 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     sources: [{ handle: '*', types: ['any'] }],
     targets: [{ handle: '*', types: ['any'] }],
   },
+  python: {
+    // Runs the user's own Python in the hardened subprocess; the result is untyped.
+    sources: [{ handle: '*', types: ['any'] }],
+    targets: [{ handle: '*', types: ['any'] }],
+  },
   format_social: {
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['string', 'object', 'any'] }],
