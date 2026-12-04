@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { BadgeCheck, Building2, KeyRound, MessageSquareText, MousePointerClick, Network, ShieldCheck } from 'lucide-react'
 import { OpenAppIfSignedIn } from '@/components/site/open-app-redirect'
 import { SitePage } from '@/components/site/site-chrome'
 import { SITE } from '@/lib/site-config'
@@ -45,13 +46,6 @@ const STEPS = [
   { n: '3', icon: '⚡', title: 'Turn it on', body: 'Switch it on. Watch runs, approve the sensitive ones and fix failures from the run record.' },
 ]
 
-const STATS = [
-  { value: '200+', label: 'Integrations' },
-  { value: 'AI', label: 'Agents with guardrails' },
-  { value: 'Free', label: 'To start, no card' },
-  { value: '0', label: 'Code required' },
-]
-
 export default function LandingPage() {
   return (
     <SitePage>
@@ -60,7 +54,136 @@ export default function LandingPage() {
       {/* Signature hero: the executive office and human approval moment. */}
       <ExecutiveOfficeHero />
       <WorkflowProofSection />
-      
+
+      {/* Three ways into the same engine: prompt, canvas, MCP. Each is a real
+          build surface in the product (the assistant draft, the workflow
+          canvas, and the MCP build tools), so every claim here is clickable. */}
+      <section id="build" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-20 sm:py-28">
+        <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">Build by prompting, drag-and-drop, or MCP</h2>
+        <p className="mx-auto mt-4 max-w-2xl text-center text-slate-600 dark:text-slate-300">
+          Three ways into the same governed engine. Start with whichever fits the job and switch any time; everything you build runs on the same guardrails.
+        </p>
+        <div className="mt-12 grid gap-6 md:grid-cols-3">
+          <div className="group rounded-2xl border border-slate-200 bg-white p-6 transition-all hover:border-violet-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900">
+            <span className="flex size-11 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+              <MessageSquareText className="size-5" aria-hidden />
+            </span>
+            <h3 className="mt-4 font-bold">By prompting</h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Describe the job in plain words. The assistant drafts the workflow, and you review every step before it runs.</p>
+          </div>
+          <div className="group rounded-2xl border border-slate-200 bg-white p-6 transition-all hover:border-violet-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900">
+            <span className="flex size-11 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+              <MousePointerClick className="size-5" aria-hidden />
+            </span>
+            <h3 className="mt-4 font-bold">By drag-and-drop</h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Shape it yourself on the workflow canvas. Pick nodes, wire steps, and test with sample data as you build.</p>
+          </div>
+          <div className="group rounded-2xl border border-slate-200 bg-white p-6 transition-all hover:border-violet-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900">
+            <span className="flex size-11 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+              <Network className="size-5" aria-hidden />
+            </span>
+            <h3 className="mt-4 font-bold">By MCP</h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Your AI tools build, inspect and manage workflows through MCP, under the same guardrails as a human builder.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* lay flash: the agentic engine. Every line maps to shipped code:
+          iterator nodes and the sandboxed JavaScript executor, agent memory,
+          the incident and proposal pipeline, and per-agent spending limits
+          with a cheaper-model fallback. */}
+      <section id="lay-flash" className="scroll-mt-16 bg-gradient-to-br from-violet-950 to-indigo-950 py-20 sm:py-28">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-violet-300">The agentic engine</p>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              <span className="bg-gradient-to-r from-violet-300 to-indigo-300 bg-clip-text text-transparent">lay flash</span>
+            </h2>
+            <p className="mt-2 text-lg font-medium text-violet-200">Workflows your AI builds, lay runs.</p>
+            <p className="mt-5 text-lg text-slate-300">
+              lay flash handles the complex work: loop through thousands of records, run your own JavaScript, and let agents build memory as they work, so runs get better the longer they run. When a run fails, lay pinpoints what broke and proposes the fix. And cost stays in your hands: set monthly spending limits per agent, and expensive steps fall back to a cheaper model automatically.
+            </p>
+          </div>
+          <ul className="mx-auto mt-12 grid max-w-4xl gap-4 sm:grid-cols-2">
+            {[
+              'Loops through thousands of records without babysitting',
+              'Sandboxed JavaScript steps when you need exact behavior',
+              'Agents carry memory, so repeated work gets sharper',
+              'Finds what broke and proposes the fix for approval',
+              'Continues from the step that failed; nothing re-runs',
+              'Monthly spending limits with a cheaper-model fallback',
+            ].map(line => (
+              <li key={line} className="flex items-start gap-3 rounded-xl border border-violet-400/20 bg-white/5 p-4 text-sm text-slate-200 backdrop-blur">
+                <BadgeCheck className="mt-0.5 size-4 shrink-0 text-violet-300" aria-hidden />
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-10 text-center">
+            <Link href="/app" className="inline-block rounded-xl bg-gradient-to-r from-violet-500 to-indigo-500 px-8 py-4 text-lg font-semibold text-white shadow-lg shadow-violet-500/30 transition-all hover:from-violet-400 hover:to-indigo-400">
+              Try lay flash free
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Governance: the enterprise buying reason. Claims map to shipped
+          surfaces: workspaces (orgs, projects, roles), tool policy and
+          endpoint-level MCP grants, AES-256-GCM encrypted org-scoped
+          credentials, and human approval plus publish gates. */}
+      <section id="governance" className="border-y border-slate-200 bg-slate-50 py-16 sm:py-24 dark:border-slate-800 dark:bg-slate-900/40">
+        <div className="mx-auto max-w-6xl px-4">
+          <div className="mx-auto max-w-3xl text-center">
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Built for companies where every team builds</h2>
+            <p className="mt-5 text-lg text-slate-600 dark:text-slate-300">
+              Most platforms assume a small circle of trusted builders. lay is designed to govern builders who aren&rsquo;t security experts. You set the guardrails; teams build inside them.
+            </p>
+          </div>
+          <div className="mt-12 grid gap-6 md:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                  <Building2 className="size-5" aria-hidden />
+                </span>
+                <h3 className="text-lg font-semibold">Workspaces</h3>
+              </div>
+              <p className="mt-3 text-slate-600 dark:text-slate-300">Every team&rsquo;s work stays separate, scoped, and visible: projects, members and roles keep it that way.</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                  <ShieldCheck className="size-5" aria-hidden />
+                </span>
+                <h3 className="text-lg font-semibold">App control</h3>
+              </div>
+              <p className="mt-3 text-slate-600 dark:text-slate-300">Allow or block any app, then restrict who can use it and what it may touch, down to individual endpoints.</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                  <KeyRound className="size-5" aria-hidden />
+                </span>
+                <h3 className="text-lg font-semibold">Company-owned connections</h3>
+              </div>
+              <p className="mt-3 text-slate-600 dark:text-slate-300">Credentials are encrypted, owned by the organization and chosen per workflow. Teams use them; they never paste secrets into steps.</p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                  <BadgeCheck className="size-5" aria-hidden />
+                </span>
+                <h3 className="text-lg font-semibold">Approval gates</h3>
+              </div>
+              <p className="mt-3 text-slate-600 dark:text-slate-300">Sensitive steps wait for a person, and publishes go through approval gates you define. Nothing ships without signoff.</p>
+            </div>
+          </div>
+          <p className="mt-10 text-center text-lg font-semibold text-violet-800 dark:text-violet-300">Guardrails, not gatekeepers.</p>
+          <p className="mt-2 text-center">
+            <Link href="/security" className="text-sm font-medium text-violet-600 underline underline-offset-2 dark:text-violet-400">Read the security page</Link>
+          </p>
+        </div>
+      </section>
+
       {/* "What you can count on" Section */}
       <section id="why" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-20 sm:py-28">
         <h2 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">What you can count on</h2>

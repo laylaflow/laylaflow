@@ -2,11 +2,6 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { HAS_CONTACT_EMAIL, SITE } from '@/lib/site-config'
 
-const NAV = [
-  { href: '/templates', label: 'Templates' },
-  { href: '/pricing', label: 'Pricing' },
-]
-
 const FOUNDERS_CONTACT_HREF = HAS_CONTACT_EMAIL ? `mailto:${SITE.contactEmail}` : '/invest#founder-contact'
 
 interface FooterLink {
@@ -61,10 +56,11 @@ export function SiteHeader() {
           <span className="bg-gradient-to-r from-violet-600 to-indigo-600 bg-clip-text text-transparent">{SITE.name}</span>
         </Link>
         <nav aria-label="Main" className="flex items-center gap-1 text-sm sm:gap-4">
-          {NAV.map(item => (
-            <Link key={item.href} href={item.href} className="rounded px-2 py-1 text-slate-600 hover:text-violet-700 dark:text-slate-300 dark:hover:text-violet-400">{item.label}</Link>
-          ))}
-          <Link href="/app" className="rounded px-2 py-1 text-slate-600 hover:text-violet-700 dark:text-slate-300 dark:hover:text-violet-400">Sign in</Link>
+          {/* Templates and Sign in drop below the smallest breakpoint so the
+              brand and the primary CTA always fit on a 390px viewport. */}
+          <Link href="/templates" className="hidden rounded px-2 py-1 text-slate-600 hover:text-violet-700 sm:inline dark:text-slate-300 dark:hover:text-violet-400">Templates</Link>
+          <Link href="/pricing" className="rounded px-2 py-1 text-slate-600 hover:text-violet-700 dark:text-slate-300 dark:hover:text-violet-400">Pricing</Link>
+          <Link href="/app" className="hidden rounded px-2 py-1 text-slate-600 hover:text-violet-700 sm:inline dark:text-slate-300 dark:hover:text-violet-400">Sign in</Link>
           <Link href="/app" className="rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-1.5 font-medium text-white shadow-sm transition-all hover:from-violet-500 hover:to-indigo-500">Start free</Link>
         </nav>
       </div>
