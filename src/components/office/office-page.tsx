@@ -65,7 +65,7 @@ const VIEW_TABS: Array<{ value: OfficeView; label: string; icon: React.ElementTy
 export default function OfficePage() {
   const user = useAppStore(s => s.user)
   const {
-    snapshot, loading, refreshing, error, floorIssue, floorIssueText, live,
+    snapshot, loading, refreshing, error, notice, clearNotice, floorIssue, floorIssueText, live,
     desksByCode, agentsById, pendingApprovals, activeRun, packetPath, openSeats,
     refresh, assignAgent, unseatDesk, renameDesk, removeDesk, moveDesk, addDesk, hireAgent, changeAgentModel, resumeRun, offboardAgent,
     startRun, decideApproval, updateControls, createDepartment, clearError,
@@ -244,6 +244,16 @@ export default function OfficePage() {
               <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
               Retry
             </Button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Notice: something worked, with a next step (two-person approval) ── */}
+      {notice && (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" role="status" data-testid="office-notice">
+          <div className="flex items-start gap-3">
+            <p className="min-w-0 flex-1 text-sm text-emerald-900">{notice}</p>
+            <Button size="sm" variant="outline" onClick={clearNotice}>Dismiss</Button>
           </div>
         </div>
       )}

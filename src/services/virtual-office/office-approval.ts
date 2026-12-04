@@ -24,6 +24,8 @@ export interface ApprovalRecord {
   approvedBy?: string
   approvedAt?: string
   decision?: 'approve' | 'edit_approve'
+  /** Two-person approval: the first owner or admin's approval, kept while the run waits for a second one. */
+  firstApproval?: { by: string; at: string; hash: string }
 }
 
 export interface ApprovalSubject {
@@ -84,4 +86,24 @@ export function checkApprovedForDispatch(record: ApprovalRecord | undefined, inp
     return { ok: false, reason: 'changed', message: 'The message no longer matches what the executive approved, so it was not sent. Ask for approval again.' }
   }
   return { ok: true }
+}
+
+export type TwoPersonStep =
+  | { kind: 'final' }
+  | { kind: 'first'; record: ApprovalRecord }
+  | { kind: 'refused'; message: string }
+
+/**
+ * With two-person approval on, one approval is never enough. The first is kept while the run waits. A second counts only
+ * when it comes from a different person about exactly the same message. An edit changes the message, so it starts over
+ * as a new first approval and the other person has to look at the edited text.
+ */
+export function twoPersonStep(record: ApprovalRecord, input: { required: boolean; userId: string; hash: string; now: Date }): TwoPersonStep {
+  if (!input.required) return { kind: 'final' }
+  const first = record.firstApproval
+  if (first && first.hash === input.hash) {
+    if (first.by === input.userId) return { kind: 'refused', message: 'You already approved this. A different owner or admin must approve it too before anything is sent.' }
+    return { kind: 'final' }
+  }
+  return { kind: 'first', record: { ...record, contentHash: input.hash, firstApproval: { by: input.userId, at: input.now.toISOString(), hash: input.hash } } }
 }

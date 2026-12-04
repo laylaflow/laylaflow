@@ -15,12 +15,15 @@ export interface ApprovalAlertSettings {
   backupApproverId: string | null
   remindAfterMinutes: number
   escalateAfterMinutes: number
+  /** When on, two different owners or admins must approve before anything is sent. */
+  requireTwoApprovers: boolean
 }
 
 export const DEFAULT_APPROVAL_SETTINGS: ApprovalAlertSettings = {
   backupApproverId: null,
   remindAfterMinutes: DEFAULT_REMIND_AFTER_MINUTES,
   escalateAfterMinutes: DEFAULT_ESCALATE_AFTER_MINUTES,
+  requireTwoApprovers: false,
 }
 
 export type ApprovalAlertAction = 'none' | 'remind' | 'escalate'
@@ -43,13 +46,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 /** Clean settings from a request. Returns an error sentence the owner can read, or the settings. */
 export function parseApprovalSettings(input: unknown): { ok: true; settings: ApprovalAlertSettings } | { ok: false; message: string } {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, message: 'Send the approval settings as an object.' }
-  const { backupApproverId, remindAfterMinutes, escalateAfterMinutes } = input as Record<string, unknown>
+  const { backupApproverId, remindAfterMinutes, escalateAfterMinutes, requireTwoApprovers } = input as Record<string, unknown>
+  if (requireTwoApprovers !== undefined && typeof requireTwoApprovers !== 'boolean') return { ok: false, message: 'Two-person approval must be on or off.' }
   if (backupApproverId !== null && (typeof backupApproverId !== 'string' || !UUID.test(backupApproverId))) return { ok: false, message: 'Choose the backup approver from your owners and admins, or none.' }
   const whole = (value: unknown) => typeof value === 'number' && Number.isInteger(value)
   if (!whole(remindAfterMinutes) || (remindAfterMinutes as number) < MIN_REMIND_MINUTES || (remindAfterMinutes as number) > MAX_ALERT_MINUTES) return { ok: false, message: `Remind after must be a whole number of minutes from ${MIN_REMIND_MINUTES} to ${MAX_ALERT_MINUTES}.` }
   if (!whole(escalateAfterMinutes) || (escalateAfterMinutes as number) < MIN_ESCALATE_MINUTES || (escalateAfterMinutes as number) > MAX_ALERT_MINUTES) return { ok: false, message: `Escalate after must be a whole number of minutes from ${MIN_ESCALATE_MINUTES} to ${MAX_ALERT_MINUTES}.` }
   if ((escalateAfterMinutes as number) <= (remindAfterMinutes as number)) return { ok: false, message: 'Escalation must come after the reminder.' }
-  return { ok: true, settings: { backupApproverId: backupApproverId as string | null, remindAfterMinutes: remindAfterMinutes as number, escalateAfterMinutes: escalateAfterMinutes as number } }
+  return { ok: true, settings: { backupApproverId: backupApproverId as string | null, remindAfterMinutes: remindAfterMinutes as number, escalateAfterMinutes: escalateAfterMinutes as number, requireTwoApprovers: requireTwoApprovers === true } }
 }
 
 export function waitedLabel(minutes: number): string {

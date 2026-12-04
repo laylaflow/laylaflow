@@ -25,7 +25,7 @@ describe('a waiting approval is reminded about, then escalated, each only once',
 })
 
 describe('approval settings', () => {
-  const good = { backupApproverId: '3f6c1c52-8f0a-4a8b-9a5f-0f3a2f2e7c11', remindAfterMinutes: 30, escalateAfterMinutes: 120 }
+  const good = { backupApproverId: '3f6c1c52-8f0a-4a8b-9a5f-0f3a2f2e7c11', remindAfterMinutes: 30, escalateAfterMinutes: 120, requireTwoApprovers: false }
   it('accepts a named backup, or none', () => {
     expect(parseApprovalSettings(good)).toEqual({ ok: true, settings: good })
     expect(parseApprovalSettings({ ...good, backupApproverId: null })).toEqual({ ok: true, settings: { ...good, backupApproverId: null } })

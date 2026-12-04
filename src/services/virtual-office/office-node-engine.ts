@@ -28,7 +28,8 @@ import { openRunContext, openStepData, sealRunContext, sealRunJob, sealStepData,
 import { consultKnowledge, recallSharedMemory } from './desk-knowledge'
 import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
 import { attachRunToIntakeEvent, claimIntakeEvent, intakeEventKey, releaseIntakeEvent, secretsMatch } from './office-intake-guard'
-import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, type ApprovalRecord } from './office-approval'
+import { approvalHash, checkApprovedForDispatch, checkDecision, recipientOf, recordDecision, requestApproval, twoPersonStep, type ApprovalRecord } from './office-approval'
+import { readApprovalSettings } from './office-approval-alerts'
 import { nextCronOccurrence, validateCron } from '@/services/cron'
 import { isCredentiallessEventTrigger, isEventTriggerIntegration } from '@/services/event-triggers/types'
 import { officeRunDispatch, publishOfficeRun } from './office-run-queue'
@@ -1361,7 +1362,7 @@ export async function resumeOfficeGraphRun(
   runId: string,
   decision: 'approve' | 'edit_approve' | 'reject',
   editedSummary?: string,
-): Promise<OfficeRun> {
+): Promise<OfficeRun & { awaitingSecondApproval?: true }> {
   const run = await loadOfficeRunById(orgId, runId)
   if (!run) throw new OfficeRunError('not_found', 'That office run no longer exists.')
   if (run.status !== 'waiting_approval') {
@@ -1389,6 +1390,22 @@ export async function resumeOfficeGraphRun(
   if (decision !== 'reject') {
     const check = checkDecision(savedApproval, { runId, subject: run.subject, draftSummary: run.draftSummary, recipient: recipientOf(savedTrigger), decision, now: decidedAt })
     if (!check.ok) throw new OfficeRunError('conflict', check.message)
+
+    // Two-person approval. If the rule cannot be read, nothing is approved: a safety rule fails closed.
+    const rules = await readApprovalSettings(orgId).catch(() => null)
+    if (!rules) throw new OfficeRunError('conflict', 'The approval rules could not be checked, so nothing was approved. Try again.')
+    const approvedText = decision === 'edit_approve' && editedSummary && editedSummary.trim() ? editedSummary.trim().slice(0, 8000) : run.draftSummary
+    const step = twoPersonStep(savedApproval as ApprovalRecord, { required: rules.requireTwoApprovers, userId, hash: approvalHash({ runId, subject: run.subject, draftSummary: approvedText, recipient: recipientOf(savedTrigger) }), now: decidedAt })
+    if (step.kind === 'refused') throw new OfficeRunError('conflict', step.message)
+    if (step.kind === 'first') {
+      // Keep the first approval and keep waiting. An edit locks the approval to the edited text for the second person.
+      const { data: kept, error: keepError } = await supabaseAdmin.from(TABLES.virtual_office_runs)
+        .update({ context: sealRunContext({ ...savedContext, approval: step.record }), draft_summary: approvedText })
+        .eq('id', runId).eq('org_id', orgId).eq('status', 'waiting_approval').select('id')
+      if (keepError || !(Array.isArray(kept) ? kept.length > 0 : Boolean(kept))) throw new OfficeRunError('conflict', 'Your approval could not be recorded, so nothing was approved. Try again.')
+      await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_first', message: decision === 'edit_approve' ? 'First approval recorded with an edited draft. A different owner or admin must approve it before anything is sent.' : 'First approval recorded. A different owner or admin must approve it before anything is sent.', payload: { decision, approvedHash: step.record.contentHash }, actor: userId })
+      return { ...run, draftSummary: approvedText, awaitingSecondApproval: true }
+    }
   }
 
   const gate = paused.output && typeof paused.output === 'object' ? (paused.output as Row).gate : undefined
@@ -1418,7 +1435,7 @@ export async function resumeOfficeGraphRun(
 
   // Record exactly what was approved, by whom and when. Anything sent later must match this fingerprint.
   const decided = recordDecision(savedApproval as ApprovalRecord, { runId, subject: run.subject, draftSummary, recipient: recipientOf(savedTrigger), decision, userId, now: decidedAt })
-  await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision, edited, draftSummary, approvedHash: decided.approvedHash, approvedBy: userId, approvedAt: decided.approvedAt } })
+  await completeStep(orgId, paused.stepId, { status: 'COMPLETED', output: { actionKind: 'human_approval', decision, edited, draftSummary, approvedHash: decided.approvedHash, approvedBy: userId, approvedAt: decided.approvedAt, ...(decided.firstApproval ? { firstApprovedBy: decided.firstApproval.by, firstApprovedAt: decided.firstApproval.at } : {}) } })
   await recordEvent(orgId, { runId, deskId: desk05.id, deskCode: desk05.deskCode, event: 'approval_decided', message: edited ? 'Executive edited the draft and approved it.' : 'Executive approved the draft.', payload: { decision, edited, approvedHash: decided.approvedHash }, actor: userId })
   await persistRunContext(orgId, runId, { subject: run.subject, draftSummary, visited: new Set(), stepCount: steps.length, handoffs: readHandoffs(savedContext), edited, trigger: savedTrigger, steps: (savedContext.steps && typeof savedContext.steps === 'object' ? savedContext.steps : {}) as Record<string, unknown>, approval: decided })
   if (dispatch === 'queued') {

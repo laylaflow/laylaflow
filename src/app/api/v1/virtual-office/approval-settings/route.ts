@@ -41,11 +41,14 @@ export const { GET, PUT } = createHandlers({
         const all = await candidates(ctx.orgId)
         if (!all.some(person => person.userId === parsed.settings.backupApproverId) && !approvers.some(person => person.userId === parsed.settings.backupApproverId)) return badRequest('The backup approver must be an active owner or admin of this organization.')
       }
+      // Two approvers are needed, so there must be two people who can approve. Otherwise every approval would be stuck.
+      if (parsed.settings.requireTwoApprovers && (await candidates(ctx.orgId)).length < 2) return badRequest('Two-person approval needs at least two active owners or admins. Add another one first, or every approval would be stuck.')
       const { error } = await supabaseAdmin.from('office_approval_settings').upsert({
         org_id: ctx.orgId,
         backup_approver_id: parsed.settings.backupApproverId,
         remind_after_minutes: parsed.settings.remindAfterMinutes,
         escalate_after_minutes: parsed.settings.escalateAfterMinutes,
+        require_two_approvers: parsed.settings.requireTwoApprovers,
         updated_by: ctx.userId,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'org_id' })

@@ -61,6 +61,7 @@ export function useOfficeFloor() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [floorIssue, setFloorIssue] = useState<OfficeFloorIssue | null>(null)
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const user = useAppStore(s => s.user)
@@ -179,7 +180,12 @@ export function useOfficeFloor() {
     }), [withRefresh])
 
   const decideApproval = useCallback((runId: string, decision: ApprovalDecision, editedSummary?: string) =>
-    withRefresh(() => officeRequest(api.post(`/api/v1/virtual-office/approvals/${runId}`, { decision, editedSummary }))), [withRefresh])
+    withRefresh(async () => {
+      setNotice('')
+      const result = await officeRequest<{ awaitingSecondApproval?: boolean }>(api.post(`/api/v1/virtual-office/approvals/${runId}`, { decision, editedSummary }))
+      // Two-person approval: the first approval is kept and the run keeps waiting. Say so, so it is not mistaken for a failure.
+      if (result?.awaitingSecondApproval) setNotice('Your approval is recorded. A different owner or admin must approve it too before anything is sent.')
+    }), [withRefresh])
 
   // Resume a run a restart stopped. Answers whether it worked, or whether a person must confirm an outside step first.
   const resumeRun = useCallback(async (runId: string, confirmed = false): Promise<{ ok: true } | { ok: false; needsConfirm: boolean; message: string }> => {
@@ -239,12 +245,15 @@ export function useOfficeFloor() {
   }, [])
 
   const clearError = useCallback(() => setError(''), [])
+  const clearNotice = useCallback(() => setNotice(''), [])
 
   return {
     snapshot,
     loading,
     refreshing,
     error,
+    notice,
+    clearNotice,
     floorIssue,
     floorIssueText: floorIssue ? floorIssueMessage(floorIssue) : '',
     live,

@@ -20,6 +20,7 @@ export function ApprovalSettingsCard() {
   const [backup, setBackup] = useState('')
   const [remind, setRemind] = useState(String(DEFAULT_APPROVAL_SETTINGS.remindAfterMinutes))
   const [escalate, setEscalate] = useState(String(DEFAULT_APPROVAL_SETTINGS.escalateAfterMinutes))
+  const [twoPerson, setTwoPerson] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -29,6 +30,7 @@ export function ApprovalSettingsCard() {
     setBackup(next.settings.backupApproverId ?? '')
     setRemind(String(next.settings.remindAfterMinutes))
     setEscalate(String(next.settings.escalateAfterMinutes))
+    setTwoPerson(next.settings.requireTwoApprovers)
   }
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export function ApprovalSettingsCard() {
         backupApproverId: backup === '' ? null : backup,
         remindAfterMinutes: Number(remind),
         escalateAfterMinutes: Number(escalate),
+        requireTwoApprovers: twoPerson,
       })
       if (response.success !== false && response.data) { load(response.data); setMessage('Saved.') }
     } catch (failure) {
@@ -54,7 +57,7 @@ export function ApprovalSettingsCard() {
   }
 
   if (hidden || view === null) return null
-  const dirty = backup !== (view.settings.backupApproverId ?? '') || Number(remind) !== view.settings.remindAfterMinutes || Number(escalate) !== view.settings.escalateAfterMinutes
+  const dirty = backup !== (view.settings.backupApproverId ?? '') || Number(remind) !== view.settings.remindAfterMinutes || Number(escalate) !== view.settings.escalateAfterMinutes || twoPerson !== view.settings.requireTwoApprovers
 
   return (
     <Card data-testid="approval-settings-card">
@@ -77,6 +80,13 @@ export function ApprovalSettingsCard() {
             {view.candidates.map(person => <option key={person.userId} value={person.userId}>{person.email || person.userId} ({person.role})</option>)}
           </select>
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={twoPerson} onChange={event => setTwoPerson(event.target.checked)} disabled={saving} data-testid="approval-two-person" />
+          <span>
+            <span className="font-medium">Require two people to approve</span>
+            <span className="block text-xs text-slate-500">Two different owners or admins must approve before anything is sent. If the message is edited, both approvals start over. Needs at least two owners or admins.</span>
+          </span>
+        </label>
         <div className="flex items-center gap-2">
           <Button type="button" size="sm" className="h-8" disabled={saving || !dirty} onClick={() => void save()} data-testid="approval-settings-save">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}

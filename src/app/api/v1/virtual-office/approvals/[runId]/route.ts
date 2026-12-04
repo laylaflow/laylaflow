@@ -1,6 +1,7 @@
 import { badRequest, createHandlers, forbidden, notFound, ok, serverError } from '@/lib/api-handler'
 import { decideApproval, OfficeRunError } from '@/services/virtual-office/office-runs'
 import { resumeOfficeGraphRun, runHasSteps } from '@/services/virtual-office/office-node-engine'
+import { readApprovalSettings } from '@/services/virtual-office/office-approval-alerts'
 
 const DECISIONS = new Set(['approve', 'edit_approve', 'reject'])
 
@@ -40,10 +41,18 @@ export const { POST } = createHandlers({
       const decisionTyped = decision as 'approve' | 'edit_approve' | 'reject'
       // Graph runs (with a step trace) resume their node walk; fixed-pipeline
       // runs dispatch directly from DESK-04.
-      const run = (await runHasSteps(ctx.orgId, runId))
-        ? await resumeOfficeGraphRun(ctx.orgId, ctx.userId, runId, decisionTyped, editedSummary)
-        : await decideApproval(ctx.orgId, ctx.userId, runId, { decision: decisionTyped, editedSummary })
-      return ok({ run })
+      if (await runHasSteps(ctx.orgId, runId)) {
+        const run = await resumeOfficeGraphRun(ctx.orgId, ctx.userId, runId, decisionTyped, editedSummary)
+        return ok({ run, awaitingSecondApproval: run.awaitingSecondApproval === true })
+      }
+      // A fixed-pipeline run cannot collect two approvals, so with the rule on it is not approved at all.
+      if (decisionTyped !== 'reject') {
+        const rules = await readApprovalSettings(ctx.orgId).catch(() => null)
+        if (!rules) return badRequest('The approval rules could not be checked, so nothing was approved. Try again.')
+        if (rules.requireTwoApprovers) return badRequest('Two-person approval is on, and this older kind of run cannot collect two approvals. Reject it and start it again.')
+      }
+      const run = await decideApproval(ctx.orgId, ctx.userId, runId, { decision: decisionTyped, editedSummary })
+      return ok({ run, awaitingSecondApproval: false })
     } catch (error) {
       return decisionError(error)
     }

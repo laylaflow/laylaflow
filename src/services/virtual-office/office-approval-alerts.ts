@@ -30,7 +30,7 @@ export const defaultApprovalAlertDeps = (): ApprovalAlertDeps => ({
 })
 
 export async function readApprovalSettings(orgId: string): Promise<ApprovalAlertSettings> {
-  const { data, error } = await supabaseAdmin.from('office_approval_settings').select('backup_approver_id,remind_after_minutes,escalate_after_minutes').eq('org_id', orgId).maybeSingle()
+  const { data, error } = await supabaseAdmin.from('office_approval_settings').select('backup_approver_id,remind_after_minutes,escalate_after_minutes,require_two_approvers').eq('org_id', orgId).maybeSingle()
   if (error) throw new Error(`Approval settings could not be read: ${error.message}`)
   const row = data as Row | null
   if (!row) return { ...DEFAULT_APPROVAL_SETTINGS }
@@ -38,6 +38,7 @@ export async function readApprovalSettings(orgId: string): Promise<ApprovalAlert
     backupApproverId: row.backup_approver_id ? String(row.backup_approver_id) : null,
     remindAfterMinutes: Number(row.remind_after_minutes),
     escalateAfterMinutes: Number(row.escalate_after_minutes),
+    requireTwoApprovers: row.require_two_approvers === true,
   }
 }
 
