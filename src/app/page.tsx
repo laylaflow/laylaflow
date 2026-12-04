@@ -104,7 +104,7 @@ export default function LandingPage() {
               lay flash handles the complex work: loop through thousands of records, run your own JavaScript or Python, and let agents build memory as they work, so runs get better the longer they run. When a run fails, lay pinpoints what broke and proposes the fix. When an AI step keeps reaching the same decision, lay offers a deterministic replacement that costs fewer tokens. And cost stays in your hands: set monthly spending limits per agent, and expensive steps fall back to a cheaper model automatically.
             </p>
           </div>
-          {/* lay flash: every line maps to shipped code — iterator nodes,
+          {/* lay flash: every line maps to shipped code: iterator nodes,
               the sandboxed JavaScript and CPython executors, agent memory,
               the incident-to-proposal pipeline, deterministic replacement
               of repeating AI decisions, and per-agent spending limits with
@@ -171,7 +171,7 @@ export default function LandingPage() {
                 </span>
                 <h3 className="text-lg font-semibold">Managed connections</h3>
               </div>
-              <p className="mt-3 text-slate-600 dark:text-slate-300">Designate an app and it runs only on the company connection you choose — the runtime refuses anything else, and publishing requires it.</p>
+              <p className="mt-3 text-slate-600 dark:text-slate-300">Designate an app and it runs only on the company connection you choose. The runtime refuses anything else, and publishing requires it.</p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
               <div className="flex items-center gap-3">
