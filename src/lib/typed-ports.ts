@@ -401,10 +401,10 @@ export function computeEdgeTypeVerdicts(definition: WorkflowDefinition): EdgeTyp
       continue
     }
     let verdict = edgeVerdict(sourcePort.types, targetPort.types)
-    // A loop step reads its list from its own setting, so a plain object response (an HTTP reply, a record) that
+    // The loop step reads its list from its own setting, so a plain object response (an HTTP reply, a record) that
     // carries the list is fine once the step names it. Domain shapes such as events stay mismatches.
-    if (verdict === 'mismatch' && (targetNode.type === 'iterator' || targetNode.type === 'aggregator') && sourcePort.types.includes('object')) {
-      const named = [targetNode.data?.items, targetNode.data?.source, targetNode.data?.expression].some(value => typeof value === 'string' && value.trim() !== '')
+    if (verdict === 'mismatch' && targetNode.type === 'iterator' && sourcePort.types.includes('object')) {
+      const named = typeof targetNode.data?.items === 'string' && targetNode.data.items.trim() !== ''
       if (named) verdict = 'compatible'
     }
     const firstSource = sourcePort.types[0] ?? null
