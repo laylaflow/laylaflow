@@ -45,6 +45,8 @@ export function requiredApiTokenScope(pathname: string, method: string): ApiToke
   // The MCP endpoint is a single JSON-RPC POST. Its coarse gate is mcp:access;
   // each tool then re-checks the token's own resource scopes.
   if (pathname === MCP_ENDPOINT_PATH) return method.toUpperCase() === 'POST' ? 'mcp:access' : null
+  // Checking files only reads: a CI check token needs workflows:read, not write access.
+  if (pathname === '/api/v1/workflows/validate-files') return method.toUpperCase() === 'POST' ? 'workflows:read' : null
   const prefix = ROUTE_PREFIXES.find(([route]) => pathname === route || pathname.startsWith(`${route}/`))
   if (!prefix) return null
   const verb = method.toUpperCase()

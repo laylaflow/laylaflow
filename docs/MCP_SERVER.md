@@ -307,3 +307,7 @@ Code: `src/services/mcp-guide.ts` (instructions, resources, prompts, annotations
 - Streaming: responses are single JSON replies (no SSE progress). Long tool calls return when finished.
 - Verified against real Claude and ChatGPT clients: not yet. Unit tests cover the protocol, not a live client.
 - Parallel branches that race: the engine runs steps one after another.
+
+## Pull request check for workflows in GitHub
+
+`POST /api/v1/workflows/validate-files` takes `{ files: [{ path, content }] }` (up to 100) and returns a result per file using the same rules as a Git Sync import: format, schema, graph, and which accounts the file expects. It reads and writes nothing in the organization, so a token with only `workflows:read` is enough. Copy `.github/examples/laylaflow-check.yml` into the synced repository as `.github/workflows/laylaflow-check.yml`, add the token as the `LAYLAFLOW_TOKEN` secret, and a pull request that breaks a workflow file fails its check before merge.

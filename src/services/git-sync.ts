@@ -536,6 +536,25 @@ function parseImportFile(path: string, raw: string): { ok: true; file: ParsedImp
   }
 }
 
+export interface FileCheckResult { path: string; ok: boolean; name?: string; errors: string[]; missingAccounts: string[] }
+
+export const FILE_CHECK_MAX_FILES = 100
+export const FILE_CHECK_MAX_FILE_BYTES = GIT_SYNC_MAX_FILE_BYTES
+
+/**
+ * Check workflow export files without touching the database or GitHub: the same parsing, schema and
+ * graph rules an import applies. Used by pull request checks to refuse a broken workflow before merge.
+ */
+export function checkWorkflowFiles(files: Array<{ path: string; content: string }>): FileCheckResult[] {
+  return files.slice(0, FILE_CHECK_MAX_FILES).map(file => {
+    if (Buffer.byteLength(file.content, 'utf8') > FILE_CHECK_MAX_FILE_BYTES) return { path: file.path, ok: false, errors: ['file is larger than 1 MB'], missingAccounts: [] }
+    const parsed = parseImportFile(file.path, file.content)
+    if (!parsed.ok) return { path: file.path, ok: false, errors: [parsed.error.replace(`${file.path}: `, '')], missingAccounts: [] }
+    const dag = validateWorkflowDAG(parsed.file.definition, { allowIncompleteConfig: false })
+    return { path: file.path, ok: dag.isValid, name: parsed.file.name, errors: dag.isValid ? [] : dag.errors.slice(0, 10), missingAccounts: parsed.file.credentialRefs.map(r => r.name) }
+  })
+}
+
 async function fetchImportFiles(ctx: RepoContext): Promise<{ files: Array<{ path: string; raw: string }>; issues: ImportFileIssue[] }> {
   const refResponse = await githubRequest(ctx.token, 'GET', `${ctx.repoPath}/git/ref/heads/${encodeURIComponent(ctx.connection.branch)}`)
   if (!refResponse.ok) {
