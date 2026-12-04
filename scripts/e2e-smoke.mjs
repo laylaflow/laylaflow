@@ -1010,6 +1010,46 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     throw new Error('Workflow AI node bypassed shared budget enforcement or provider request attribution')
   }
 
+  // Conversation Trigger: a customer message starts a run, the chat is saved, and a second message from the
+  // same customer joins the same chat with its history.
+  const conversationCustomer = `e2e-customer-${Date.now()}`
+  const conversationWorkflowId = await createActiveWorkflow(`E2E Conversation Trigger ${Date.now()}`, {
+    nodes: [
+      { id: 'chat', type: 'conversation_trigger', position: { x: 0, y: 0 }, data: { channel: 'whatsapp' } },
+      { id: 'note', type: 'set_variable', position: { x: 300, y: 0 }, data: { variableName: 'received', value: '{{ chat.message }}' } },
+    ],
+    edges: [{ id: 'chat-note', source: 'chat', target: 'note' }],
+    variables: [],
+  })
+  const runConversationTurn = async (message) => {
+    const start = await request(`/api/v1/workflows/${conversationWorkflowId}/execute`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': `e2e-conversation-${Date.now()}-${Math.random()}` },
+      body: JSON.stringify({ triggerType: 'api', triggerData: { message, customerId: conversationCustomer, channel: 'whatsapp' } }),
+    })
+    const id = start?.data?.executionId
+    if (!id) throw new Error('Conversation trigger run did not return an execution id')
+    let detail = null
+    for (let i = 0; i < 40; i += 1) {
+      detail = (await request(`/api/v1/executions/${id}`))?.data
+      if (['completed', 'failed', 'timeout', 'cancelled'].includes(detail?.status)) break
+      await new Promise(resolve => setTimeout(resolve, 500))
+    }
+    if (detail?.status !== 'completed') throw new Error(`Conversation trigger run did not complete: ${detail?.status} ${JSON.stringify(detail?.error ?? null)}`)
+  }
+  await runConversationTurn('Hello, do you have this in stock?')
+  await runConversationTurn('And how long is delivery?')
+  const { data: conversationRows, error: conversationError } = await localAdmin.from('office_blueprint_conversations')
+    .select('id,message_count,messages')
+    .eq('org_id', localOrgId)
+    .eq('channel', 'whatsapp')
+    .eq('customer_id', conversationCustomer)
+  const customerTexts = (conversationRows?.[0]?.messages ?? []).filter(item => item?.role === 'customer').map(item => item.content)
+  if (conversationError || conversationRows?.length !== 1 || customerTexts.length !== 2
+    || customerTexts[0] !== 'Hello, do you have this in stock?' || customerTexts[1] !== 'And how long is delivery?') {
+    throw new Error(`Conversation trigger did not keep one chat with both messages: ${JSON.stringify({ conversationError, rows: conversationRows?.length, customerTexts })}`)
+  }
+
   // Inspect a real execution that completed an external AI provider action.
   // This proves the read/detail and step-log paths do not re-run side effects.
   const providerCallsBeforeInspection = fakeLlmCalls

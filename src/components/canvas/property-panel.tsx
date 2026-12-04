@@ -487,6 +487,36 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
         </div>
       )}
 
+      {effectiveNodeType === 'conversation_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Channel to assume when a message does not say</Label>
+            <Select value={String(data.channel || 'whatsapp')} onValueChange={value => update({ channel: value })}>
+              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="WhatsApp" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                <SelectItem value="messenger">Messenger</SelectItem>
+                <SelectItem value="instagram">Instagram</SelectItem>
+                <SelectItem value="telegram">Telegram</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Instant answers for simple messages</Label>
+            <Select value={data.fastPathEnabled === false ? 'off' : 'on'} onValueChange={value => update({ fastPathEnabled: value === 'on' })}>
+              <SelectTrigger size="sm" className="w-full text-xs"><SelectValue placeholder="On" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="on">On: greetings and other simple messages get an instant answer</SelectItem>
+                <SelectItem value="off">Off: every message goes through your steps</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldWrapper>
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+            Messages arrive through a webhook for the channel (create one under Webhooks and point WhatsApp, Messenger, Instagram or Telegram at it). Later steps can use {'{{ step-id.message }}'}, customerId, history, repliedInstantly and fastPathReply. Add a Condition on repliedInstantly so an instant answer skips the slower steps, then send the reply with a message step.
+          </div>
+        </>
+      )}
+
       {effectiveNodeType === 'schedule_trigger' && (
         <>
           <FieldWrapper>
@@ -2517,7 +2547,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4" onFocusCapture={event => { if (isInsertTarget(event.target)) lastField.current = event.target }}>
           <NodeLastRun nodeId={selectedNode.id} />
-          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' ? { nodeType: selectedNode.type } : {})} />}
+          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' || selectedNode.type === 'conversation_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           <StepNoteField nodeId={selectedNode.id} data={selectedNode.data} />
           {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} retryable={classifyNodeSideEffect({ type: selectedNode.type, data: selectedNode.data } as never).effect === 'external_read'} />}

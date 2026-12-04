@@ -28,7 +28,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
       },
       {
         type: 'conversation_trigger', editor: 'trigger', label: 'Conversation Trigger', description: 'Start a workflow from a customer message on WhatsApp, Messenger, Telegram, or Instagram. Arrives through a webhook for that channel; the step records the chat, answers simple messages instantly and hands your workflow the message and history.', icon: 'MessageSquare', color: '#10b981',
-        defaultData: { label: 'Conversation Trigger', channel: 'whatsapp', credentialId: '', fastPathEnabled: true, fastPathTimeoutMs: 5000, typingIndicator: true, typingMessage: 'Let me check that for you…' }, inputs: [], outputs: ['message', 'customerId', 'channel', 'conversationId', 'history'],
+        defaultData: { label: 'Conversation Trigger', channel: 'whatsapp', fastPathEnabled: true }, inputs: [], outputs: ['message', 'customerId', 'channel', 'conversationId', 'history', 'repliedInstantly', 'fastPathReply'],
       },
       {
         type: 'trigger', editor: 'trigger', label: 'Legacy Trigger', description: 'Legacy saved workflow trigger', icon: 'Play', color: '#10b981', hidden: true,

@@ -12,7 +12,7 @@
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
 
 const NEVER_DISABLED = new Set([
-  'trigger', 'manual_trigger', 'webhook_trigger', 'schedule_trigger', 'event_trigger',
+  'trigger', 'manual_trigger', 'webhook_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger',
   'human_approval',
   'condition', 'router', 'loop', 'iterator', 'aggregator', 'merge',
   'chat_model', 'memory', 'tool',

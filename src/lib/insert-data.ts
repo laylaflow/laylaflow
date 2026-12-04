@@ -131,7 +131,7 @@ export function insertableGroups(
   const groups: InsertGroup[] = []
   const current = definition.nodes.find(node => node.id === nodeId)
 
-  const hasTrigger = definition.nodes.some(node => ['webhook_trigger', 'event_trigger', 'manual_trigger', 'trigger', 'schedule_trigger', 'form_trigger'].includes(node.type))
+  const hasTrigger = definition.nodes.some(node => ['webhook_trigger', 'event_trigger', 'manual_trigger', 'trigger', 'schedule_trigger', 'form_trigger', 'conversation_trigger'].includes(node.type))
   if (hasTrigger) {
     groups.push({
       id: '__trigger',
