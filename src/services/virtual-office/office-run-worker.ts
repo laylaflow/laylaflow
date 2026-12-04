@@ -6,6 +6,7 @@
 // runs whose worker stopped beating are ended as failed with an honest message
 // (never silently re-run, because a step may already have sent something).
 
+import { sweepOfficeApprovalAlerts } from './office-approval-alerts'
 import crypto from 'node:crypto'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -196,7 +197,10 @@ let sweepTimer: ReturnType<typeof setInterval> | null = null
 
 export function startOfficeRunSweep(): void {
   if (sweepTimer) return
-  const tick = () => { sweepOfficeRuns().catch(error => logger.error({ error }, 'Office run recovery sweep failed')) }
+  const tick = () => {
+    sweepOfficeRuns().catch(error => logger.error({ error }, 'Office run recovery sweep failed'))
+    sweepOfficeApprovalAlerts().catch(error => logger.error({ error }, 'Office approval alerts failed'))
+  }
   tick()
   sweepTimer = setInterval(tick, SWEEP_INTERVAL_MS)
   if (typeof sweepTimer.unref === 'function') sweepTimer.unref()

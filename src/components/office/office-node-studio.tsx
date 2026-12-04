@@ -9,6 +9,7 @@
 // OPEN_SEAT raises a guardrail warning right on its step.
 
 import { StoppedRunsCard, type ResumeResult } from './stopped-runs-card'
+import { ApprovalSettingsCard } from './approval-settings-card'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -219,6 +220,8 @@ export function OfficeNodeStudio({
       </ol>
 
       {stoppedRuns && onResumeRun && <StoppedRunsCard runs={stoppedRuns} onResume={onResumeRun} />}
+
+      <ApprovalSettingsCard />
 
       {/* ── Execution graph: persisted nodes + directed connections ── */}
       {nodes && connections && (

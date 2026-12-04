@@ -53,7 +53,7 @@ export async function sendReviewDigests(deps: DigestDeps): Promise<{ sent: numbe
   return { sent, failed, skipped: false }
 }
 
-async function sendWithResend(email: DigestEmail, apiKey: string, from: string): Promise<boolean> {
+export async function sendWithResend(email: DigestEmail, apiKey: string, from: string): Promise<boolean> {
   const response = await fetch(RESEND_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
