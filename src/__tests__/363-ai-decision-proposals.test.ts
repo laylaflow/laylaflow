@@ -276,3 +276,15 @@ describe('decision proposal contracts', () => {
     expect(dismiss).toContain(".eq('status', 'pending')")
   })
 })
+
+
+describe('AI decision proposal RPC privilege lockdown', () => {
+  test('privileged SECURITY DEFINER RPCs are executable only by service_role', () => {
+    const migration = readFileSync(join(process.cwd(), 'supabase/migrations/0225_ai_decision_proposal_rpc_lockdown.sql'), 'utf8')
+    expect(migration).toContain('revoke all on function public.create_ai_decision_proposal(')
+    expect(migration).toContain('revoke all on function public.apply_ai_decision_proposal(')
+    expect(migration).toContain(') from public, anon, authenticated;')
+    expect(migration.match(/grant execute on function public\.(?:create|apply)_ai_decision_proposal/g)).toHaveLength(2)
+    expect(migration).toContain(') to service_role;')
+  })
+})
