@@ -1,5 +1,7 @@
 # LaylaFlow Production Deployment
 
+> Status 2026-12-05: this deployment model is running against the live `laylaflow` Supabase project. Migrations 0209, 0210, 0226, 0229 and 0231 are not yet applied there; apply them before relying on workflow publish, branch nodes, breakpoints or event-delivery fencing.
+
 ## Required runtime
 
 - Bun 1.3.4

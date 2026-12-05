@@ -1,11 +1,11 @@
 # Launch checklist
 
-A list to work through top to bottom before real customers use LaylaFlow. Everything here was checked against the code, but the product itself has only been tested against fakes, so the steps marked **Prove it** are there to catch what fakes cannot. Tick each box in a copy of this file or in an issue.
+A list to work through top to bottom before real customers use LaylaFlow. Status 2026-12-05: the database, sign-up, workflows, executions, approvals, the Virtual Office and the audit chain are running on the live `laylaflow` Supabase project. The steps marked **Prove it** that are not ticked below (payments, webhooks, schedules, backups) have no live evidence yet. Tick each box in a copy of this file or in an issue.
 
 ## 1. Database (Supabase)
 
-- [ ] Create the Supabase project. Note the project URL, the anon key and the service role key.
-- [ ] Apply every migration file currently present in `supabase/migrations/` in filename order (`supabase db push`); do not rely on a hard-coded file count because the migration set continues to grow. The first migration is `0001_production_schema.sql`. Verify the complete migration history and SQL test suite against a fresh disposable Postgres before applying anything to a hosted project.
+- [x] Create the Supabase project (done: `laylaflow`, eu-west-1). Note the project URL, the anon key and the service role key.
+- [x] (live project is at ~0225; 0209, 0210, 0226, 0229, 0231 still to apply, 2026-12-05) Apply every migration file currently present in `supabase/migrations/` in filename order (`supabase db push`); do not rely on a hard-coded file count because the migration set continues to grow. The first migration is `0001_production_schema.sql`. Verify the complete migration history and SQL test suite against a fresh disposable Postgres before applying anything to a hosted project.
 - [ ] **If your database already ran 0078 before today:** run `select data_type from information_schema.columns where table_name='mcp_run_requests' and column_name='api_token_id'`. If it says `text`, stop and tell the team before going further.
 - [ ] Confirm the vector extension is on (migration 0001 creates it in the `extensions` schema).
 - [ ] Run the SQL tests in `supabase/tests/` against the migrated database (`bun run test:db`, or `scripts/test-sql-ci.sh`). Two (0069 and 0091) failed on a stand-in database and have not been confirmed either way.
@@ -51,7 +51,7 @@ Replace `APP` with your `NEXT_PUBLIC_APP_URL`.
 
 ## 5. Prove it (things only a live run can show)
 
-- [ ] Sign up a new account, create an organization, build a workflow, run it, and see the run finish.
+- [x] Sign up a new account, create an organization, build a workflow, run it, and see the run finish. (live: 6 organizations, 15 workflows, 6 completed executions)
 - [ ] Webhook: send a signed request to a webhook workflow (`x-webhook-timestamp` and signature are required by default).
 - [ ] Form: switch on "Public form" on a Webhook Trigger step, open `APP/f/<path>` in a private window (not signed in), submit it, and see a run start. Submit it with a missing required field and with a made-up choice and see both refused.
 - [ ] Kill switch: with a test organization, set `execution_enabled` to false via `/api/v1/feature-flags`, confirm a manual run is refused with 403 and a webhook with 503, then set it back to true.
@@ -59,7 +59,7 @@ Replace `APP` with your `NEXT_PUBLIC_APP_URL`.
 - [ ] **Flutterwave payment:** one test payment, same two checks.
 - [ ] **M-Pesa payment:** one test payment.
 - [ ] Break the plan save on purpose (for example, a wrong service role key on the webhook server) and confirm the provider shows the webhook as failed and **retries** it; when fixed, the retry grants the plan.
-- [ ] Audit chain: `GET /api/v1/organizations/<id>/audit-chain` reports an intact chain after a few actions.
+- [x] Audit chain (live: 110 of 110 rows chained): `GET /api/v1/organizations/<id>/audit-chain` reports an intact chain after a few actions.
 - [ ] Backup: with `BACKUP_ENABLED=true`, wait for one sweep and see the files in the bucket. Old backups are deleted after `BACKUP_RETENTION_DAYS` (default 30; S3 only). Check that the newest backup of each organization is still there after a cleanup.
 - [ ] Run the live trial in `docs/LIVE_TRIAL.md` (Google, Slack, AI).
 

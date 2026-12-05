@@ -1,5 +1,26 @@
 # LaylaFlow AI — Remaining Work Across All Phases
 
+## Verified live state — 2026-12-05 (supersedes every "no hosted Supabase" / "tested against fakes only" statement below)
+
+The owner runs LaylaFlow against a real hosted Supabase project (`laylaflow`, eu-west-1, Postgres 17, status ACTIVE_HEALTHY, created 2026-11-22) with real sign-ins and real automation. Older records in this register that say there is no hosted database, that migrations were never applied, or that nothing ran against real services describe the state at the time they were written. They are kept as history and are no longer current.
+
+Checked directly against the live project on 2026-12-05:
+
+- [x] About 200 migrations are applied (0001 through 0225 plus the later office/webhook/variable migrations, several applied under timestamped names). Row-level security is enabled on every public table.
+- [x] Real data exists: 6 organizations, 6 profiles and members, 15 workflows with 38 versions, 10 executions (6 completed, 3 cancelled, 1 waiting), 24 node executions, 6 human approvals, 1 stored credential, and a working Virtual Office (5 agents, 10 desks, 3 office runs, 51 desk events).
+- [x] Audit chain is on: all 110 audit rows carry chain hashes (first row 2026-11-24, latest 2026-12-04).
+- [x] Supabase security advisor: no errors. Warnings: `is_org_member(text)` is executable by signed-in users as SECURITY DEFINER, and leaked-password protection is off. Info only: 90 tables have RLS on with no policies (intended: they are reached only through the service role).
+
+Not applied to the live database yet (present in `supabase/migrations/`, absent from the live project):
+
+- 0209 `event_subscription_url_check` and 0210 `event_delivery_worker_fencing` (`event_deliveries.claimed_by` is missing).
+- 0226 `workflow_draft_publish` (`publish_workflow` and the draft columns on `workflows` are missing).
+- 0229 `branch_parallel_node_start` (`begin_branch_node_executions` is missing).
+- 0231 `breakpoint_pause_resume` (the pause/resume breakpoint functions are missing).
+
+Not yet exercised on the live project (tables are empty): Paystack, Flutterwave and M-Pesa payment events, webhook deliveries, workflow schedules, connected integrations, the knowledge base, API tokens, MCP servers and data stores. Treat those paths as implemented and unit-tested but not proven live.
+
+
 **Repository:** `jyinka66/laylaflow`  
 **Working branch:** `main` (direct commits only)  
 **Status date:** 2026-11-21  

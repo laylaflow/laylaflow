@@ -23,7 +23,7 @@ Every finding above has been dealt with on main. Details for each are in docs/IM
 
 Final check: typecheck clean, lint clean, all tests pass. A scan for source files nothing imports finds only the stock UI component library parts (src/components/ui).
 
-Still open, and not code work: apply migrations 0094 to 0107 to a database, add the Paystack and other keys, and run the product against real services. Everything so far is tested against fakes only.
+Update 2026-12-05: migrations 0094 to 0225 are applied to the live `laylaflow` Supabase project and the product has been run with real sign-ins and automation (see the live-state section in docs/IMPLEMENTATION_STATUS.md). Still open: migrations 0209, 0210, 0226, 0229 and 0231 are not applied yet, and the payment, webhook, schedule and integration paths have no live rows, so they are not proven live.
 
 ## Fixed (security pass, after the audit)
 
