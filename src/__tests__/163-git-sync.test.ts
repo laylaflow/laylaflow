@@ -341,6 +341,21 @@ describe('exportWorkflowsToGit', () => {
     expect(paths).not.toContain('other/keep.json')
   })
 
+  it('an export is limited to this organization before the row limit, so other tenants cannot crowd it out', async () => {
+    const others = Array.from({ length: 250 }, (_, i) => WORKFLOW({ id: `other-${i}`, name: `Other ${i}`, project_id: 'p-other', created_at: '2025-01-01T00:00:00Z' }))
+    const db = makeDb({ ...baseTables(), workflows: [...others, WORKFLOW()] })
+    ;(supabaseAdmin as any).from = db.from
+    ;(supabaseAdmin as any).rpc = db.rpc
+    stubConnectionAndCredentials()
+    okRoute((m, p) => m === 'GET' && p.includes('recursive=1'), { tree: [{ path: 'laylaflow-workflows/synced-flow.json', type: 'blob', sha: 'bold' }], truncated: false })
+    const result = await exportWorkflowsToGit({ orgId: 'org-1', userId: 'user-1', connectionId: 'gsc-1' })
+    expect(result.ok).toBe(true)
+    expect(result.workflowCount).toBe(1)
+    const treeCall = calls.find(c => c.method === 'POST' && c.path === '/repos/acme/workflows/git/trees')
+    const entries = treeCall?.body.tree as Row[]
+    expect(entries.map(e => e.path)).toEqual(['laylaflow-workflows/synced-flow.json'])
+  })
+
   it('an export of chosen workflows never deletes the files of the others', async () => {
     const db = makeDb({ ...baseTables(), workflows: [WORKFLOW()] })
     ;(supabaseAdmin as any).from = db.from
@@ -478,6 +493,41 @@ describe('importWorkflowsFromGit', () => {
     expect(runs[0].direction).toBe('import')
     expect(runs[0].status).toBe('success')
     expect(runs[0].workflow_count).toBe(1)
+  })
+
+  it('assistant imports never replace a workflow that is switched on, and do replace a switched-off one', async () => {
+    const run = async (isActive: boolean) => {
+      const db = makeDb(baseTables())
+      ;(supabaseAdmin as any).from = db.from
+      ;(supabaseAdmin as any).rpc = db.rpc
+      ;(db.tables.workflows as Row[]).push({ ...WORKFLOW({ name: 'Existing Flow', is_active: isActive }) })
+      stubImportRepo([{ name: 'existing-flow.json', sha: 'b1', content: importDoc('Existing Flow', VALID_DEFINITION('Existing Flow')) }])
+      const result = await importWorkflowsFromGit({ orgId: 'org-1', userId: 'user-1', connectionId: 'gsc-1', defaultProjectId: 'p1', onlyInactive: true })
+      return { result, db }
+    }
+    const live = await run(true)
+    expect(live.result.updated).toEqual([])
+    expect(live.result.failed[0].error).toContain('switched on')
+    expect(live.db.tables.workflows[0].version).toBe(3)
+    expect(live.db.tables.workflow_versions.length).toBe(0)
+    const draft = await run(false)
+    expect(draft.result.updated).toEqual(['Existing Flow'])
+    expect(draft.db.tables.workflows[0].version).toBe(4)
+  })
+
+  it('only the chosen files are imported', async () => {
+    const tables: Record<string, Row[]> = baseTables()
+    const db = makeDb(tables, { onCreateWorkflow: args => { (tables.workflows as Row[]).push({ id: args.p_workflow_id, name: args.p_name, version: 1, project_id: args.p_project_id }) } })
+    ;(supabaseAdmin as any).from = db.from
+    ;(supabaseAdmin as any).rpc = db.rpc
+    stubImportRepo([
+      { name: 'one.json', sha: 'b1', content: importDoc('One', VALID_DEFINITION('One')) },
+      { name: 'two.json', sha: 'b2', content: importDoc('Two', VALID_DEFINITION('Two')) },
+    ])
+    const plan = await planImportFromGit({ orgId: 'org-1', connectionId: 'gsc-1' })
+    const onlyTwo = plan.entries.find(e => e.name === 'Two')!.path
+    const result = await importWorkflowsFromGit({ orgId: 'org-1', userId: 'user-1', connectionId: 'gsc-1', defaultProjectId: 'p1', onlyPaths: [onlyTwo] })
+    expect(result.created).toEqual(['Two'])
   })
 
   it('updates existing workflows with a new version row', async () => {

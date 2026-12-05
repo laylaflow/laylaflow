@@ -322,3 +322,15 @@ Besides the per-minute rate limit (`MCP_RATE_LIMIT_PER_MIN`, default 120), each 
 ## Progress while a test run waits
 
 A client that sends `_meta.progressToken` on `tools/call` and accepts `text/event-stream` gets the reply as server-sent events: `notifications/progress` messages (how long it has waited, and how many steps have run) and then the final result as the last event. `test_workflow` reports every couple of seconds. Everything else still answers with plain JSON, and a client that does not ask for a stream never gets one.
+
+
+## Review fixes (independent security review)
+
+- Git Sync export is scoped to the organization's projects inside the query (it used to filter after a 200-row limit, so other organizations' newer workflows could crowd it out).
+- Git imports from an assistant re-check, at the moment of writing, that the workflow is still switched off and unchanged; otherwise the file is reported as left unchanged.
+- `test_workflow` refuses a workflow that is switched on and runs exactly the definition it checked.
+- Test runs refuse HTTP Request steps and file downloads (they could send variables or earlier results to an outside address). Python was already refused.
+- Secret-looking variable names are matched more widely (`hook`, `dsn`, `cert`, `session`, `bearer`...). Names that hold a secret under an innocent name are still the owner's responsibility: secrets belong in accounts, not variables.
+- Daily quotas check the overall budget first so a refused call does not use up the heavy-tool budget.
+
+Known and not fixed: saving a workflow revision (`update_workflow`, `rollback_workflow`) checks that the workflow is switched off just before the save, not inside it, so a person switching it on in that same instant can race it. `test_node` may use the latest captured webhook payload as sample data. Streams are not cancelled when a client disconnects.

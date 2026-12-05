@@ -25,7 +25,7 @@ describe('MCP daily limits per connection', () => {
     expect(refused).toContain('Stop retrying')
     expect(await checkMcpDailyQuota('t1', 'get_workflow', c.check, limits, 1_000_000)).toBeNull()
     expect(c.seen['mcp-day-heavy:t1']).toBe(3)
-    expect(c.seen['mcp-day:t1']).toBe(3)
+    expect(c.seen['mcp-day:t1']).toBe(4)
   })
   test('overall budget stops everything; tokens are counted separately', async () => {
     const c = counter(); const limits = { dailyCalls: 2, dailyHeavyCalls: 10 }

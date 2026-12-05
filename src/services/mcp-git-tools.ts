@@ -158,7 +158,8 @@ export function createGitTools(deps: GitToolDeps = defaultGitToolDeps): McpToolD
       const result = await deps.importApply({ orgId: ctx.orgId, userId: ctx.userId, connectionId: connection.id, projectId: args.projectId, onlyPaths: args.paths })
       if (!result.ok && result.created.length === 0 && result.updated.length === 0 && result.failed.length === 0) throw new McpToolError(result.error ?? 'Import failed')
       try { await deps.audit({ orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId, action: 'mcp.git_import', resourceId: connection.id, metadata: { created: result.created.length, updated: result.updated.length, failed: result.failed.length } }) } catch { /* applied already */ }
-      return { data: { created: result.created, updated: result.updated, blockedOrFailed: result.failed, unreadable: result.issues.slice(0, 20), note: 'Imported workflows are switched off until a person switches them on.' } }
+      const nothing = result.created.length === 0 && result.updated.length === 0 && result.failed.length === 0
+      return { data: { created: result.created, updated: result.updated, blockedOrFailed: result.failed, unreadable: result.issues.slice(0, 20), note: nothing ? 'Nothing was imported: no file matched. Check the paths with preview_git_import.' : 'Imported workflows are switched off until a person switches them on.' } }
     },
   }
 

@@ -9,6 +9,7 @@ import { firstFailure, loadExecutionSteps, type ExecutionStepView } from '@/serv
 import { runNodeTest, type NodeTestOutcome } from '@/services/node-test-runner'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { classifyNodeSideEffect } from '@/services/workflow-side-effects'
+import type { WorkflowDefinition } from '@/lib/types'
 import { McpToolError, type McpToolDefinition } from './mcp-protocol'
 
 /**
@@ -22,6 +23,16 @@ const TERMINAL = new Set(['completed', 'failed', 'timeout', 'cancelled'])
 /** Steps that run code on our own servers. People may test them in the app; assistants may not. */
 export const MCP_NEVER_TESTED_TYPES: ReadonlySet<string> = new Set(['python'])
 export const MCP_NEVER_TESTED_WHY = 'It runs Python on the server, and Python tests are not allowed through an assistant connection. A person can test it in LaylaFlow.'
+export const MCP_NO_OUTBOUND_WHY = 'It sends a request to an address typed into the step, and a test run could carry organization data (variables, earlier results) to that address. A person can test it in LaylaFlow.'
+
+/** Why a step may not be tested through an assistant connection, or null when it may. */
+export function neverTestedReason(node: { type?: unknown; data?: Record<string, unknown> }): string | null {
+  const type = String(node.type ?? '')
+  if (MCP_NEVER_TESTED_TYPES.has(type)) return MCP_NEVER_TESTED_WHY
+  if (type === 'http_request') return MCP_NO_OUTBOUND_WHY
+  if (type === 'file' && node.data?.operation === 'download') return MCP_NO_OUTBOUND_WHY
+  return null
+}
 const OPAQUE_TYPES = new Set(['sub_workflow', 'mcp_tool', 'custom_connector', 'custom_connector_action'])
 
 export interface TestableNode { id: string; type: string; data?: Record<string, unknown> }
@@ -30,7 +41,8 @@ export interface TestableNode { id: string; type: string; data?: Record<string, 
 export function stepsBlockingTestRun(nodes: TestableNode[]): Array<{ nodeId: string; type: string; why: string }> {
   const blockers: Array<{ nodeId: string; type: string; why: string }> = []
   for (const node of nodes) {
-    if (MCP_NEVER_TESTED_TYPES.has(node.type)) { blockers.push({ nodeId: node.id, type: node.type, why: MCP_NEVER_TESTED_WHY }); continue }
+    const never = neverTestedReason(node)
+    if (never) { blockers.push({ nodeId: node.id, type: node.type, why: never }); continue }
     if (OPAQUE_TYPES.has(node.type)) { blockers.push({ nodeId: node.id, type: node.type, why: 'It can call another workflow or service, so a test run cannot promise it changes nothing.' }); continue }
     const effect = classifyNodeSideEffect({ type: node.type, data: node.data ?? {} } as Parameters<typeof classifyNodeSideEffect>[0])
     if (effect.effect === 'external_write') blockers.push({ nodeId: node.id, type: node.type, why: effect.summary || 'It writes to another app.' })
@@ -38,13 +50,13 @@ export function stepsBlockingTestRun(nodes: TestableNode[]): Array<{ nodeId: str
   return blockers
 }
 
-export interface TestWorkflowRow { id: string; projectId: string; isValid: boolean; definition: unknown }
+export interface TestWorkflowRow { id: string; projectId: string; isValid: boolean; isActive?: boolean; definition: unknown }
 
 export interface TestToolDeps {
   loadWorkflow(workflowId: string, orgId: string): Promise<TestWorkflowRow | null>
   checkRate(key: string, limit: number): Promise<boolean>
   testNode(input: Parameters<typeof runNodeTest>[0]): Promise<NodeTestOutcome>
-  start(p: { workflowId: string; projectId: string; userId: string; triggerData: Record<string, unknown> }): Promise<string>
+  start(p: { workflowId: string; projectId: string; userId: string; triggerData: Record<string, unknown>; definition: unknown }): Promise<string>
   getStatus(executionId: string): Promise<{ status: string; error: unknown } | null>
   loadSteps(executionId: string): Promise<ExecutionStepView[]>
   sleep(ms: number): Promise<void>
@@ -55,12 +67,12 @@ export interface TestToolDeps {
 export const defaultTestToolDeps: TestToolDeps = {
   async loadWorkflow(workflowId, orgId) {
     const row = await verifyOrgAccess(TABLES.workflows, workflowId, orgId)
-    return row ? { id: String(row.id), projectId: String(row.project_id), isValid: Boolean(row.is_valid), definition: row.definition } : null
+    return row ? { id: String(row.id), projectId: String(row.project_id), isValid: Boolean(row.is_valid), isActive: row.is_active === true, definition: row.definition } : null
   },
   async checkRate(key, limit) { return (await checkRateLimit(key, limit, 60_000)).allowed },
   testNode: runNodeTest,
   async start(p) {
-    return startExecution({ workflowId: p.workflowId, projectId: p.projectId, userId: p.userId, triggeredBy: 'test', triggerData: p.triggerData, requireActive: false })
+    return startExecution({ workflowId: p.workflowId, projectId: p.projectId, userId: p.userId, triggeredBy: 'test', triggerData: p.triggerData, requireActive: false, workflowDefinition: p.definition as WorkflowDefinition })
   },
   async getStatus(executionId) {
     const { data } = await supabaseAdmin.from(TABLES.executions).select('status,error').eq('id', executionId).maybeSingle()
@@ -128,7 +140,8 @@ export function createTestTools(deps: TestToolDeps = defaultTestToolDeps): McpTo
     requiredScopes: ['workflows:write'],
     async run(rawArgs, ctx) {
       const args = parseArgs(TestNodeArgs, rawArgs)
-      if (args.node && typeof args.node === 'object' && MCP_NEVER_TESTED_TYPES.has(String((args.node as { type?: unknown }).type))) throw new McpToolError(MCP_NEVER_TESTED_WHY)
+      const never = args.node && typeof args.node === 'object' ? neverTestedReason(args.node as { type?: unknown; data?: Record<string, unknown> }) : null
+      if (never) throw new McpToolError(never)
       const parsed = parseNodeTestRequest({ node: args.node, outputs: args.outputs, triggerData: args.triggerData })
       if (!parsed.ok) throw new McpToolError(parsed.reason)
       if (!(await deps.checkRate(`node-test:${ctx.userId}`, 30))) throw new McpToolError('Too many step tests. Wait a minute and try again.')
@@ -162,6 +175,7 @@ export function createTestTools(deps: TestToolDeps = defaultTestToolDeps): McpTo
       if (Buffer.byteLength(JSON.stringify(args.input), 'utf8') > 200_000) throw new McpToolError('The sample input must be 200 KB or smaller')
       const workflow = await deps.loadWorkflow(args.workflowId, ctx.orgId)
       if (!workflow) throw new McpToolError('Workflow not found')
+      if (workflow.isActive) throw new McpToolError('This workflow is switched on. Test runs only work on a draft that is switched off, so a person must switch it off first.')
       if (!workflow.isValid) throw new McpToolError('This workflow has validation problems. Fix them first (see validate_workflow), then test.')
       const definition = workflow.definition as { nodes?: TestableNode[] } | null
       const nodes = Array.isArray(definition?.nodes) ? definition!.nodes : []
@@ -173,7 +187,7 @@ export function createTestTools(deps: TestToolDeps = defaultTestToolDeps): McpTo
 
       let executionId: string
       try {
-        executionId = await deps.start({ workflowId: workflow.id, projectId: workflow.projectId, userId: ctx.userId, triggerData: args.input })
+        executionId = await deps.start({ workflowId: workflow.id, projectId: workflow.projectId, userId: ctx.userId, triggerData: args.input, definition: workflow.definition })
       } catch (error) {
         throw new McpToolError(sanitizeErrorMessage(error instanceof Error ? error.message : 'Could not start the test run'))
       }

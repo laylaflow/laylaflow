@@ -18,6 +18,7 @@ const handlers = createHandlers({
     } catch {
       return badRequest('Invalid or oversized JSON body')
     }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('The body must be a JSON object')
     const files = body.files
     if (!Array.isArray(files) || files.length === 0) return badRequest('files must be a non-empty array of { path, content }')
     if (files.length > FILE_CHECK_MAX_FILES) return badRequest(`At most ${FILE_CHECK_MAX_FILES} files per request`)

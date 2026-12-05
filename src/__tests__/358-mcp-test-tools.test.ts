@@ -57,14 +57,16 @@ describe('test_workflow', () => {
     expect(blockers.map(b => b.nodeId).sort()).toEqual(['g', 'm', 's', 'sub'])
   })
   test('lets safe steps and plain reads through', () => {
-    expect(stepsBlockingTestRun([{ id: 'x', type: 'formula', data: {} }, { id: 'h', type: 'http_request', data: { method: 'GET', url: 'https://example.com' } }, { id: 'ds', type: 'data_store', data: {} }, { id: 'cv', type: 'convert', data: {} }])).toEqual([])
+    expect(stepsBlockingTestRun([{ id: 'x', type: 'formula', data: {} }, { id: 'ds', type: 'data_store', data: {} }, { id: 'cv', type: 'convert', data: {} }])).toEqual([])
   })
   test('runs a safe draft, waits for the end and returns the steps', async () => {
     const m = make({ statuses: ['running', 'running', 'completed'] })
     const { data } = await m.tool('test_workflow').run({ workflowId: 'wf-1', input: { a: 1 } }, ctx) as { data: any }
     expect(data).toMatchObject({ executionId: 'exec-1', status: 'completed', finished: true, failedStep: null })
     expect(data.steps).toHaveLength(1)
-    expect(m.started).toEqual([{ workflowId: 'wf-1', projectId: 'p-a', userId: 'u1', triggerData: { a: 1 } }])
+    expect(m.started).toHaveLength(1)
+    expect(m.started[0]).toMatchObject({ workflowId: 'wf-1', projectId: 'p-a', userId: 'u1', triggerData: { a: 1 } })
+    expect((m.started[0] as { definition: unknown }).definition).toBeTruthy()
     expect(m.audits).toEqual(['exec-1'])
   })
   test('reports a failure with the failing step, and a run still going with a note', async () => {
@@ -114,5 +116,19 @@ describe('test_node and list_executions', () => {
     const m = make()
     await expect(m.tool('test_node').run({ workflowId: 'wf-1', node: { id: 'py', type: 'python', data: { code: 'print(1)' } } }, ctx)).rejects.toThrow('Python')
     expect(m.calls.node).toBe(0)
+  })
+  test('steps that send a request to a typed-in address are never tested through an assistant', async () => {
+    const blockers = stepsBlockingTestRun([{ id: 'h', type: 'http_request', data: { method: 'GET', url: 'https://example.com/?x={{vars.A}}' } }, { id: 'd', type: 'file', data: { operation: 'download', url: 'https://example.com/f' } }, { id: 'r', type: 'file', data: { operation: 'read_text' } }])
+    expect(blockers.map(b => b.nodeId)).toEqual(['h', 'd'])
+    expect(blockers[0].why).toContain('carry organization data')
+    const m = make()
+    await expect(m.tool('test_node').run({ workflowId: 'wf-1', node: { id: 'h', type: 'http_request', data: { url: 'https://example.com' } } }, ctx)).rejects.toThrow('carry organization data')
+    expect(m.calls.node).toBe(0)
+  })
+  test('a switched-on workflow is refused, and the checked definition is what runs', async () => {
+    const source = readFileSync('src/services/mcp-test-tools.ts', 'utf8')
+    expect(source).toContain("if (workflow.isActive) throw new McpToolError('This workflow is switched on.")
+    expect(source).toContain('definition: workflow.definition })')
+    expect(source).toContain('workflowDefinition: p.definition as WorkflowDefinition')
   })
 })

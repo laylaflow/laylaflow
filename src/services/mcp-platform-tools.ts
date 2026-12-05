@@ -15,7 +15,7 @@ import { McpToolError, type McpToolDefinition } from './mcp-protocol'
  * anything that looks like a secret: a person enters secrets in LaylaFlow.
  */
 
-const SECRET_NAME = /secret|token|password|passwd|api[_-]?key|private[_-]?key|credential|auth/i
+const SECRET_NAME = /secret|token|password|passwd|pwd|api[_-]?key|private[_-]?key|credential|auth|bearer|signing|hook|dsn|cert|session|cookie|salt|\bkey\b|_key$/i
 
 export interface TriggerRow { id: string; path: string; provider: string; active: boolean; lastTriggeredAt: string | null }
 export interface ScheduleRow { id: string; cron: string; timezone: string; enabled: boolean; nextRunAt: string | null; lastRunAt: string | null }

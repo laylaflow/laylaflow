@@ -31,11 +31,11 @@ function hoursText(resetAt: number, now: number): string {
 
 /** Returns null when the call may go ahead, or the plain refusal to show the assistant. */
 export async function checkMcpDailyQuota(tokenId: string, tool: string, check: QuotaCheck, limits: McpQuotaLimits = mcpQuotaLimits(), now: number = Date.now()): Promise<string | null> {
+  const all = await check(`mcp-day:${tokenId}`, limits.dailyCalls, DAY_MS)
+  if (!all.allowed) return `This connection reached its daily limit of ${limits.dailyCalls} calls. It resets in ${hoursText(all.resetAt, now)}. Stop retrying and tell the person.`
   if (HEAVY_MCP_TOOLS.has(tool)) {
     const heavy = await check(`mcp-day-heavy:${tokenId}`, limits.dailyHeavyCalls, DAY_MS)
     if (!heavy.allowed) return `This connection reached its daily limit of ${limits.dailyHeavyCalls} test, run and GitHub calls. It resets in ${hoursText(heavy.resetAt, now)}. Stop retrying and tell the person.`
   }
-  const all = await check(`mcp-day:${tokenId}`, limits.dailyCalls, DAY_MS)
-  if (!all.allowed) return `This connection reached its daily limit of ${limits.dailyCalls} calls. It resets in ${hoursText(all.resetAt, now)}. Stop retrying and tell the person.`
   return null
 }

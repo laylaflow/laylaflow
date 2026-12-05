@@ -417,20 +417,24 @@ export async function exportWorkflowsToGit(params: {
   }
 
   try {
-    const query = supabaseAdmin
+    // Scope to this organization's projects in the query itself: filtering after the row limit would
+    // let other organizations' newer workflows push this one's out of the export (and make a full
+    // export delete this organization's own files as stale).
+    const projectIds = await supabaseAdmin.from(TABLES.projects).select('id').eq('org_id', params.orgId)
+    const scopedIds = (projectIds.data ?? []).map(p => String(p.id))
+    if (scopedIds.length === 0) throw new Error('No valid workflows matched the export selection')
+    let query = supabaseAdmin
       .from(TABLES.workflows)
       .select('id, name, description, version, definition, project_id')
       .eq('is_valid', true)
+      .in('project_id', scopedIds)
+    if (params.workflowIds && params.workflowIds.length > 0) query = query.in('id', params.workflowIds)
+    const { data: rows, error } = await query
       .order('updated_at', { ascending: false })
       .limit(GIT_SYNC_MAX_WORKFLOWS_PER_EXPORT)
-    const projectIds = await supabaseAdmin.from(TABLES.projects).select('id').eq('org_id', params.orgId)
-    const scoped = new Set((projectIds.data ?? []).map(p => String(p.id)))
-    const { data: rows, error } = await query
     if (error) throw new Error('Failed to load workflows for export')
 
-    const selected = (rows ?? [])
-      .filter(row => scoped.has(String(row.project_id)))
-      .filter(row => !params.workflowIds || params.workflowIds.includes(String(row.id)))
+    const selected = rows ?? []
     if (selected.length === 0) throw new Error('No valid workflows matched the export selection')
 
     const files = selected.map(row => ({
@@ -763,12 +767,17 @@ export async function importWorkflowsFromGit(params: {
         const workflowId = entry.existingWorkflowId
         const { data: current, error: currentError } = await supabaseAdmin
           .from(TABLES.workflows)
-          .select('id, version, project_id')
+          .select('id, version, project_id, is_active')
           .eq('id', workflowId)
           .maybeSingle()
         if (currentError || !current) throw new Error('existing workflow disappeared')
+        // Checked again here: the plan was read a while ago and the workflow may have been switched on since.
+        if (params.onlyInactive && current.is_active === true) {
+          failed.push({ path: entry.path, error: 'This workflow was switched on while importing, so it was left unchanged.' })
+          continue
+        }
         const nextVersion = Number(current.version ?? 1) + 1
-        const { error: updateError } = await supabaseAdmin
+        let updateQuery = supabaseAdmin
           .from(TABLES.workflows)
           .update({
             definition: parsedFile.file.definition,
@@ -779,7 +788,14 @@ export async function importWorkflowsFromGit(params: {
             updated_at: new Date().toISOString(),
           })
           .eq('id', workflowId)
+          .eq('version', Number(current.version ?? 1))
+        if (params.onlyInactive) updateQuery = updateQuery.eq('is_active', false)
+        const { data: changedRows, error: updateError } = await updateQuery.select('id')
         if (updateError) throw new Error('versioned update failed')
+        if (!changedRows || changedRows.length === 0) {
+          failed.push({ path: entry.path, error: 'This workflow changed while importing, so it was left unchanged. Preview and import again.' })
+          continue
+        }
         const { error: versionError } = await supabaseAdmin
           .from(TABLES.workflow_versions)
           .insert({
