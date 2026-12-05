@@ -225,6 +225,8 @@ export async function emitWorkflowPublished(params: {
   workflowName: string
   publishedBy: string
 }): Promise<void> {
+  // Optional: save the published workflow to the organization's GitHub repository. Not awaited, never throws.
+  void import('./git-sync-on-publish').then(m => m.syncPublishedWorkflowToGit({ orgId: params.orgId, workflowId: params.workflowId, publishedBy: params.publishedBy })).catch(() => undefined)
   await emitPlatformEvent({
     orgId: params.orgId,
     type: 'workflow.published',

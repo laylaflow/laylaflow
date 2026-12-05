@@ -7,6 +7,7 @@ import { requestLogger } from '@/lib/logger'
 /**
  * GET    /api/v1/git-sync  — the org's Git Sync connection (token never included).
  * PUT    /api/v1/git-sync  — upsert the connection (owner/admin only).
+ *          autoExportOnPublish (optional boolean): commit a workflow's file to the repo whenever it is published.
  * DELETE /api/v1/git-sync  — remove the connection (owner/admin only); audit runs are kept.
  *
  * The credential must be a GitHub credential in the org (integration_id
@@ -14,7 +15,7 @@ import { requestLogger } from '@/lib/logger'
  * before every sync so a moved or shared credential cannot leak access.
  */
 
-const CONNECTION_COLUMNS = 'id, org_id, repo_owner, repo_name, branch, directory, credential_id, created_by, created_at, updated_at'
+const CONNECTION_COLUMNS = 'id, org_id, repo_owner, repo_name, branch, directory, credential_id, auto_export_on_publish, created_by, created_at, updated_at'
 
 const handlers = createHandlers({
   async GET(req, ctx) {
@@ -56,6 +57,7 @@ const handlers = createHandlers({
     const branch = typeof body.branch === 'string' && body.branch.trim() ? body.branch.trim() : 'main'
     const directory = typeof body.directory === 'string' && body.directory.trim() ? body.directory.trim() : 'laylaflow-workflows'
     const credentialId = typeof body.credentialId === 'string' ? body.credentialId.trim() : ''
+    if (body.autoExportOnPublish !== undefined && typeof body.autoExportOnPublish !== 'boolean') return badRequest('autoExportOnPublish must be true or false')
 
     const target = validateGitSyncTarget({ repoOwner, repoName, branch, directory })
     if (!target.ok) return badRequest(target.error)
@@ -87,6 +89,8 @@ const handlers = createHandlers({
         credential_id: credentialId,
         created_by: ctx.userId,
         updated_at: new Date().toISOString(),
+        // Left out when not sent, so saving the other settings never switches it on or off.
+        ...(typeof body.autoExportOnPublish === 'boolean' ? { auto_export_on_publish: body.autoExportOnPublish } : {}),
       }, { onConflict: 'org_id' })
       .select(CONNECTION_COLUMNS)
       .single()

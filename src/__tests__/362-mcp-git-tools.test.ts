@@ -17,7 +17,7 @@ function make(role: string | null = 'owner', connected = true) {
   let allowed = true
   const deps: GitToolDeps = {
     async getRole() { return role },
-    async getConnection() { return connected ? { id: 'gc1', repo: 'acme/flows', branch: 'main', directory: 'workflows' } : null },
+    async getConnection() { return connected ? { id: 'gc1', repo: 'acme/flows', branch: 'main', directory: 'workflows', autoExportOnPublish: true } : null },
     async recentRuns() { return [{ direction: 'export', status: 'success', workflowCount: 2, commitSha: 'abc', error: null, createdAt: 't' }] },
     async projectInOrg(id) { return id === 'p1' },
     async plan() { calls.push('plan'); return plan },

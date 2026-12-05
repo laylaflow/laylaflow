@@ -13,7 +13,7 @@ import { McpToolError, type McpToolDefinition } from './mcp-protocol'
  * secrets are never exported (accounts travel as id and name only). The GitHub token stays on the server.
  */
 
-export interface GitConnectionInfo { id: string; repo: string; branch: string; directory: string }
+export interface GitConnectionInfo { id: string; repo: string; branch: string; directory: string; autoExportOnPublish: boolean }
 export interface GitRunInfo { direction: string; status: string; workflowCount: number; commitSha: string | null; error: string | null; createdAt: string }
 
 export interface GitToolDeps {
@@ -36,8 +36,8 @@ export const defaultGitToolDeps: GitToolDeps = {
     return error || !data ? null : String(data.role || 'member')
   },
   async getConnection(orgId) {
-    const { data } = await supabaseAdmin.from(TABLES.git_sync_connections).select('id,repo_owner,repo_name,branch,directory').eq('org_id', orgId).maybeSingle()
-    return data ? { id: String(data.id), repo: `${data.repo_owner}/${data.repo_name}`, branch: String(data.branch), directory: String(data.directory ?? '') } : null
+    const { data } = await supabaseAdmin.from(TABLES.git_sync_connections).select('id,repo_owner,repo_name,branch,directory,auto_export_on_publish').eq('org_id', orgId).maybeSingle()
+    return data ? { id: String(data.id), repo: `${data.repo_owner}/${data.repo_name}`, branch: String(data.branch), directory: String(data.directory ?? ''), autoExportOnPublish: data.auto_export_on_publish === true } : null
   },
   async recentRuns(orgId, limit) {
     const { data } = await supabaseAdmin.from(TABLES.git_sync_runs).select('direction,status,workflow_count,commit_sha,error,created_at').eq('org_id', orgId).order('created_at', { ascending: false }).limit(limit)
@@ -104,7 +104,7 @@ export function createGitTools(deps: GitToolDeps = defaultGitToolDeps): McpToolD
       parse(EmptyArgs, rawArgs)
       const connection = await deps.getConnection(ctx.orgId)
       if (!connection) return { data: { connected: false, note: 'No GitHub repository is connected. A person sets that up under Git Sync in LaylaFlow.' } }
-      return { data: { connected: true, repo: connection.repo, branch: connection.branch, directory: connection.directory, recentRuns: await deps.recentRuns(ctx.orgId, 5) } }
+      return { data: { connected: true, repo: connection.repo, branch: connection.branch, directory: connection.directory, savesOnPublish: connection.autoExportOnPublish, recentRuns: await deps.recentRuns(ctx.orgId, 5) } }
     },
   }
 

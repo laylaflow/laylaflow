@@ -29,6 +29,7 @@ interface GitSyncConnection {
   branch: string
   directory: string
   credential_id: string
+  auto_export_on_publish?: boolean
   credential?: { id: string; name: string; integrationId: string; isValid: boolean | null } | null
 }
 
@@ -81,6 +82,7 @@ export default function GitSyncPage() {
   const [branch, setBranch] = useState('main')
   const [directory, setDirectory] = useState('laylaflow-workflows')
   const [credentialId, setCredentialId] = useState('')
+  const [autoExport, setAutoExport] = useState(false)
 
   const [plan, setPlan] = useState<PlanResponse | null>(null)
   const [applyTargetProject, setApplyTargetProject] = useState('')
@@ -111,6 +113,7 @@ export default function GitSyncPage() {
         setBranch(conn.branch)
         setDirectory(conn.directory)
         setCredentialId(conn.credential_id)
+        setAutoExport(conn.auto_export_on_publish === true)
       }
     } catch (error) {
       toast.error(error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : 'Could not load Git Sync settings')
@@ -133,7 +136,7 @@ export default function GitSyncPage() {
     setSaving(true)
     try {
       const saved = unwrap(await api.put<GitSyncConnection>('/api/v1/git-sync', {
-        repoOwner, repoName, branch, directory, credentialId,
+        repoOwner, repoName, branch, directory, credentialId, autoExportOnPublish: autoExport,
       }))
       setConnection(saved)
       toast.success('Git Sync connection saved')
@@ -142,7 +145,7 @@ export default function GitSyncPage() {
     } finally {
       setSaving(false)
     }
-  }, [repoOwner, repoName, branch, directory, credentialId])
+  }, [repoOwner, repoName, branch, directory, credentialId, autoExport])
 
   const runExport = useCallback(async () => {
     setExporting(true)
@@ -276,6 +279,10 @@ export default function GitSyncPage() {
                 </SelectContent>
               </Select>
             </div>
+            <label className="flex items-start gap-2 md:col-span-2 text-sm text-slate-600">
+              <input type="checkbox" className="mt-1" checked={autoExport} onChange={e => setAutoExport(e.target.checked)} />
+              <span>Save to GitHub when a workflow is published<span className="block text-xs text-slate-500">Commits that one workflow&apos;s file to the branch above each time it is switched on. It never removes other files.</span></span>
+            </label>
           </div>
           <div className="flex items-center gap-2 pt-1">
             <Button size="sm" onClick={() => void save()} disabled={saving || !repoOwner || !repoName || !credentialId}>

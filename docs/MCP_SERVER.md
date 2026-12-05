@@ -311,3 +311,5 @@ Code: `src/services/mcp-guide.ts` (instructions, resources, prompts, annotations
 ## Pull request check for workflows in GitHub
 
 `POST /api/v1/workflows/validate-files` takes `{ files: [{ path, content }] }` (up to 100) and returns a result per file using the same rules as a Git Sync import: format, schema, graph, and which accounts the file expects. It reads and writes nothing in the organization, so a token with only `workflows:read` is enough. Copy `.github/examples/laylaflow-check.yml` into the synced repository as `.github/workflows/laylaflow-check.yml`, add the token as the `LAYLAFLOW_TOKEN` secret, and a pull request that breaks a workflow file fails its check before merge.
+
+Optional: **save to GitHub on publish**. On the Git Sync settings page (or `PUT /api/v1/git-sync` with `autoExportOnPublish: true`) an owner or admin can make every publish, from the app or from an assistant, also commit that one workflow's file to the repository. It is off by default, limited to 30 a hour per organization, never removes other files, and a failure is recorded as a failed Git Sync run without blocking the publish. `get_git_sync_status` shows `savesOnPublish`.
