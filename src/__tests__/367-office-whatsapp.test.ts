@@ -64,7 +64,7 @@ describe('the channel is private, limited and approval-gated', () => {
   const route = read('src/app/api/webhooks/office/whatsapp/[code]/route.ts')
   const admin = read('src/app/api/v1/virtual-office/whatsapp/route.ts')
   it('keeps the table server-only and the secret sealed', () => {
-    const migration = read('supabase/migrations/0228_office_whatsapp_channels.sql')
+    const migration = read('supabase/migrations/0230_office_whatsapp_channels.sql')
     expect(migration).toContain('enable row level security')
     expect(migration).toContain('from anon, authenticated')
     expect(service).toContain('encryptCredential(')
