@@ -46,7 +46,7 @@ describe('the public form link', () => {
 })
 
 describe('the form is private, limited and hidden from search', () => {
-  const migration = read('supabase/migrations/0223_office_intake_forms.sql')
+  const migration = read('supabase/migrations/0227_office_intake_forms.sql')
   const route = read('src/app/api/office-forms/[code]/route.ts')
   const service = read('src/services/virtual-office/office-intake-form.ts')
   const admin = read('src/app/api/v1/virtual-office/intake-form/route.ts')
