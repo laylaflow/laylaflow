@@ -24,6 +24,8 @@ type Options = {
   /** Node-position broadcasts for this workflow id are applied; others are ignored. */
   workflowId?: string | null
   onWorkflowNodePosition?: (nodeId: string, position: { x: number; y: number }, committed: boolean) => void
+  /** A teammate saved this workflow; `version` is the stored version after their save. */
+  onWorkflowSaved?: (version: number, byUserId: string) => void
 }
 
 /** Milliseconds until a JWT's `exp`, or 50 minutes when it cannot be read. */
@@ -44,7 +46,7 @@ export function msUntilExpiry(token: string | null): number {
  * node-position updates for the selected workflow. The channel name is kept
  * stable so concurrent tabs keep seeing each other across deploys.
  */
-export function useCanvasSocket({ room, workflowId, onWorkflowNodePosition }: Options) {
+export function useCanvasSocket({ room, workflowId, onWorkflowNodePosition, onWorkflowSaved }: Options) {
   const user = useAppStore(state => state.user)
   const [connected, setConnected] = useState(false)
   const [presence, setPresence] = useState<PresenceMember[]>([])
@@ -55,6 +57,8 @@ export function useCanvasSocket({ room, workflowId, onWorkflowNodePosition }: Op
   const nodePositionRef = useRef(onWorkflowNodePosition)
 
   useEffect(() => { nodePositionRef.current = onWorkflowNodePosition }, [onWorkflowNodePosition])
+  const savedRef = useRef(onWorkflowSaved)
+  useEffect(() => { savedRef.current = onWorkflowSaved }, [onWorkflowSaved])
 
   useEffect(() => {
     if (!room || !user?.id || !user.orgId) return
@@ -92,6 +96,14 @@ export function useCanvasSocket({ room, workflowId, onWorkflowNodePosition }: Op
           const state = channel!.presenceState()
           if (!update.userId || !Object.prototype.hasOwnProperty.call(state, update.userId)) return
           nodePositionRef.current?.(update.nodeId, { x: update.position!.x, y: update.position!.y }, Boolean(update.committed))
+        })
+        .on('broadcast', { event: 'workflow-saved' }, ({ payload }) => {
+          const saved = payload as { userId?: string; workflowId?: string; version?: number }
+          if (!workflowId || saved.workflowId !== workflowId || !saved.userId || saved.userId === user.id ||
+              !Number.isFinite(saved.version)) return
+          const state = channel!.presenceState()
+          if (!Object.prototype.hasOwnProperty.call(state, saved.userId)) return
+          savedRef.current?.(saved.version as number, saved.userId)
         })
         .on('broadcast', { event: 'cursor' }, ({ payload }) => {
           const cursor = payload as PresenceCursor
@@ -179,5 +191,15 @@ export function useCanvasSocket({ room, workflowId, onWorkflowNodePosition }: Op
     })
   }, [user])
 
-  return { connected, presence, cursors, broadcastCursor, broadcastWorkflowNodePosition }
+  const broadcastWorkflowSaved = useCallback((targetWorkflowId: string, version: number) => {
+    const channel = channelRef.current
+    if (!channel || !user?.id) return
+    void channel.send({
+      type: 'broadcast',
+      event: 'workflow-saved',
+      payload: { userId: user.id, workflowId: targetWorkflowId, version },
+    })
+  }, [user])
+
+  return { connected, presence, cursors, broadcastCursor, broadcastWorkflowNodePosition, broadcastWorkflowSaved }
 }

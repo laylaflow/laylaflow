@@ -875,11 +875,35 @@ function CanvasArea() {
       useAppStore.setState({ workflowDefinition: { ...current, nodes: updatedNodes }, isDirty: true })
     }
   }, [setNodes])
-  const { broadcastWorkflowNodePosition } = useCanvasSocket({
+  const applyRemoteSave = useCallback((version: number) => {
+    const state = useAppStore.getState()
+    if (state.workflowBaseVersion !== null && version <= state.workflowBaseVersion) return
+    if (!state.selectedWorkflowId) return
+    if (state.isDirty) {
+      toast.info('A teammate saved this workflow', {
+        description: 'You have unsaved changes. When you save, you will be asked which version to keep.',
+      })
+      return
+    }
+    void state.fetchWorkflowDefinition(state.selectedWorkflowId).then(() => {
+      toast.info('A teammate saved this workflow — your canvas is now up to date')
+    })
+  }, [])
+  const { broadcastWorkflowNodePosition, broadcastWorkflowSaved } = useCanvasSocket({
     room: selectedWorkflowId,
     workflowId: selectedWorkflowId,
     onWorkflowNodePosition: applyRemoteNodePosition,
+    onWorkflowSaved: applyRemoteSave,
   })
+  // Tell teammates when *our* save succeeds so their canvas can catch up.
+  useEffect(() => {
+    return useAppStore.subscribe((state, previous) => {
+      if (previous.isSaving && !state.isSaving && state.selectedWorkflowId &&
+          state.workflowBaseVersion !== null && state.workflowBaseVersion !== previous.workflowBaseVersion) {
+        broadcastWorkflowSaved(state.selectedWorkflowId, state.workflowBaseVersion)
+      }
+    })
+  }, [broadcastWorkflowSaved])
   const history = useRef(createCanvasHistory())
   const previousDefinition = useRef(workflowDefinition)
   const restoringHistory = useRef(false)
