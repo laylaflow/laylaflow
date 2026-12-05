@@ -70,6 +70,7 @@ const sqlTests = [
   'supabase/tests/0180_social_safe_pacing.sql',
   'supabase/tests/0181_external_callback_waits.sql',
   'supabase/tests/0226_workflow_draft_publish.sql',
+  'supabase/tests/0229_branch_parallel_node_start.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {

@@ -39,6 +39,7 @@ import { canContinueAfterError, failedStepOutput, readStepFallback, readStepOnEr
 import { approvalBranchFromOutput, computeLoopReopen, isLoopSourceHandle, loopEdgeIsActive, loopReopenAllowed, readLoopIteration, readLoopMaxIterations, withLoopIteration } from '@/lib/loop-edges'
 import { ERROR_PORT_HANDLE, hasConnectedErrorPort, resolveErrorRoute } from '@/lib/error-edge'
 import { getPinned } from '@/lib/node-test'
+import { isParallelBranchNode } from './execution-branch-policy'
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
 import { emitExecutionTerminalEvent } from './event-emitter'
@@ -1729,10 +1730,14 @@ export async function runWorkflowExecution(
       void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'timeout' })
       break
     }
-    // Execute a contiguous ready prefix of independent, deterministic local
-    // transforms as one bounded wave. All other node types retain the original
-    // sequential path so provider side effects, waits, approvals and child
-    // workflows preserve FIFO ordering.
+    // Execute a contiguous ready prefix of independent nodes as one bounded
+    // wave: the deterministic pure transforms through their dedicated commit
+    // discipline, and provider branch steps (HTTP, messaging, spreadsheets,
+    // connector actions, sandboxed code) through the honest per-member branch
+    // commit. The wave still stops at the first queued node that cannot join
+    // — pauses, waits, approvals, child workflows, AI budget steps, context
+    // mutators, "run once per item" steps and loop-edge sources keep the
+    // original sequential path so their FIFO semantics are preserved.
     const parallelLimit = workerLeaseId
       ? pureNodeConcurrency(process.env.LAYLAFLOW_PURE_NODE_CONCURRENCY)
       : 1
@@ -1743,12 +1748,24 @@ export async function runWorkflowExecution(
         const candidateId = queue[waveCursor]
         if (completedOrSkipped.has(candidateId)) { waveCursor += 1; continue }
         const candidate = nodeById.get(candidateId)
-        if (!candidate || !isParallelPureNode(candidate.type, candidate.data) || readForEachSetting(candidate.data, candidate.type) || readStepOnError(candidate.data) !== 'stop') break
+        if (!candidate) break
+        // Pure members keep the original gate (deterministic and replay-safe
+        // with the stop error route). Branch members join through the branch
+        // commit, which honors every per-step error route. A pure step with
+        // "continue on error" also takes the branch commit so its failure is
+        // routed instead of aborting the wave.
+        const candidatePure = isParallelPureNode(candidate.type, candidate.data) && readStepOnError(candidate.data) === 'stop'
+        const candidateBranch = isParallelBranchNode(candidate.type)
+        if (
+          (!candidatePure && !candidateBranch)
+          || readForEachSetting(candidate.data, candidate.type)
+          || (loopEdgesBySource.get(candidateId)?.length ?? 0) > 0
+        ) break
         wave.push({
           nodeId: candidateId,
           node: candidate,
           nodeExecutionId: `ne-${crypto.randomUUID()}`,
-          resolvedData: resolveWorkflowTemplates(candidate.data, context),
+          resolvedData: applyApprovedSocialCaption(candidate, resolveWorkflowTemplates(candidate.data, context), nodes, edges, context),
           startedAt: Date.now(),
         })
         waveCursor += 1
@@ -1759,6 +1776,221 @@ export async function runWorkflowExecution(
         // transforms publish the same flattened context key, the lexically
         // greatest node ID wins; each full result also remains namespaced.
         wave.sort((left, right) => left.nodeId < right.nodeId ? -1 : left.nodeId > right.nodeId ? 1 : 0)
+        const waveIsPure = wave.every(item => isParallelPureNode(item.node.type, item.node.data) && readStepOnError(item.node.data) === 'stop')
+        if (!waveIsPure) {
+          const { data: branchWaveStarted, error: branchWaveStartError } = await supabaseAdmin.rpc('begin_branch_node_executions', {
+            p_execution_id: executionId,
+            p_worker_id: workerLeaseId,
+            p_node_ids: wave.map(item => item.nodeId),
+            p_node_execution_ids: wave.map(item => item.nodeExecutionId),
+            p_node_types: wave.map(item => item.node.type),
+            p_node_inputs: wave.map(item => encodeSensitiveField('node_executions', 'input', item.resolvedData)),
+          })
+          if (branchWaveStartError) throw branchWaveStartError
+          if (branchWaveStarted !== true) { clearExecutionCredentialCache(executionId); return }
+          queueHead = waveCursor
+
+          const waveContext = context
+          const waveResults = await Promise.all(wave.map(async item => {
+            try {
+              const credentialVault = projectId
+                ? await resolveNodeCredential(executionId, projectId, item.resolvedData, executionOrgId)
+                : undefined
+              const result = await executeNodeWithSafeRetries(
+                { ...item.node, data: item.resolvedData },
+                waveContext,
+                credentialVault,
+                effectiveTimeoutMs,
+                executionAbortController.signal,
+                executionId,
+                item.nodeExecutionId,
+                executionOrgId,
+                projectId,
+                [...new Set(edges.filter(edge => edge.target === item.nodeId).map(edge => edge.source))],
+              )
+              return result
+            } catch (error) {
+              return {
+                output: {},
+                error: {
+                  message: error instanceof Error ? sanitizeErrorMessage(error.message) : 'Parallel branch execution failed',
+                  code: 'EXECUTION_ERROR',
+                  retryable: true,
+                },
+                durationMs: Date.now() - item.startedAt,
+              }
+            }
+          }))
+
+          // Abort while the wave was in flight: no member's outcome may be
+          // trusted — an external side effect may have committed even when the
+          // executor returned success. Preserve the ambiguity for review
+          // instead of labelling any member skipped or silently continuing.
+          if (executionAbortController.signal.aborted) {
+            for (const item of wave) {
+              const { error: abortedPersistError } = await updateNodeExecution(item.nodeExecutionId, {
+                status: 'error',
+                output: {},
+                error: {
+                  message: 'The step was interrupted inside a parallel branch after its operation began. An external side effect may have completed; review the provider before retrying.',
+                  code: 'EXECUTION_OUTCOME_UNKNOWN',
+                  retryable: false,
+                },
+                finished_at: new Date().toISOString(),
+                duration_ms: Date.now() - item.startedAt,
+              })
+              if (abortedPersistError) throw abortedPersistError
+            }
+            clearExecutionCredentialCache(executionId)
+            return
+          }
+
+          // Honest per-member commit in canonical node-ID order. Provider side
+          // effects already fired for every member, so nothing is ever marked
+          // "not committed": successes checkpoint, routed failures follow the
+          // step's own error choice, and the FIRST run-fatal step is failed
+          // last — after every sibling's outcome is durably recorded.
+          let fatalBranch: { item: (typeof wave)[number]; error: NonNullable<(typeof waveResults)[number]['error']>; output: Record<string, unknown>; durationMs: number } | null = null
+          for (let index = 0; index < wave.length; index += 1) {
+            const item = wave[index]
+            const result = waveResults[index]
+            if ((result.retryCount || 0) > 0) {
+              const { data: retrySaved, error: retryError } = await updateNodeExecution(item.nodeExecutionId, {
+                retry_count: result.retryCount,
+              }).eq('status', 'running').select('id').maybeSingle()
+              if (retryError) throw retryError
+              if (!retrySaved) { clearExecutionCredentialCache(executionId); return }
+            }
+
+            if (fatalBranch && result.error) {
+              // A sibling already doomed the run and the run is failed after
+              // the wave; record this member's own failure without routing
+              // (its downstream never starts).
+              const { error: lateFailureError } = await updateNodeExecution(item.nodeExecutionId, {
+                status: 'error',
+                output: encodeSensitiveField('node_executions', 'output', result.output && typeof result.output === 'object' && !Array.isArray(result.output) ? result.output : {}),
+                error: encodeSensitiveField('node_executions', 'error', { ...result.error, message: sanitizeErrorMessage(result.error.message) }),
+                finished_at: new Date().toISOString(),
+                duration_ms: result.durationMs,
+              })
+              if (lateFailureError) throw lateFailureError
+              continue
+            }
+
+            if (result.error) {
+              const errorRoute = resolveErrorRoute(item.node.type, item.node.data, result.error, hasConnectedErrorPort(adjList.get(item.nodeId) || [], item.nodeId))
+              if (errorRoute === 'fail') {
+                fatalBranch = { item, error: result.error, output: result.output && typeof result.output === 'object' && !Array.isArray(result.output) ? result.output : {}, durationMs: result.durationMs }
+                continue
+              }
+              if (errorRoute === 'error-port') {
+                // The step's failure travels down its connected error port:
+                // the step is marked error (so the canvas shows the red path)
+                // while the run continues from the error edge instead of
+                // stopping — same as the sequential path.
+                const failedOutput = failedStepOutput(result.error, result.output && typeof result.output === 'object' ? result.output : {}, readStepFallback(item.node.data))
+                const { error: routedPersistError } = await updateNodeExecution(item.nodeExecutionId, {
+                  status: 'error',
+                  output: encodeSensitiveField('node_executions', 'output', failedOutput),
+                  error: encodeSensitiveField('node_executions', 'error', { message: sanitizeErrorMessage(result.error.message), code: result.error.code || 'NODE_EXECUTION_FAILED', retryable: result.error.retryable ?? false }),
+                  finished_at: new Date().toISOString(),
+                  duration_ms: result.durationMs,
+                })
+                if (routedPersistError) throw routedPersistError
+                context = mergeWorkflowNodeOutput(context, item.nodeId, failedOutput)
+                completedOrSkipped.add(item.nodeId)
+                for (const edge of adjList.get(item.nodeId) || []) {
+                  const edgeIsActive = edge.sourceHandle === ERROR_PORT_HANDLE
+                  await propagateResolution(edge.target, edgeIsActive, edgeIsActive ? undefined : {
+                    code: 'ERROR_PORT_SELECTED',
+                    sourceNodeId: item.nodeId,
+                    message: `Step ${item.nodeId} failed and routed its error down the error port, so this downstream step was not eligible to run.`,
+                  })
+                }
+                continue
+              }
+              // No error port connected: the error becomes the step's output
+              // and the run continues from the normal edge.
+              result.output = failedStepOutput(result.error, result.output && typeof result.output === 'object' ? result.output : {}, readStepFallback(item.node.data))
+              result.error = undefined
+            }
+
+            const nextContext = mergeWorkflowNodeOutput(context, item.nodeId, result.output)
+            const contextBytes = Buffer.byteLength(JSON.stringify(nextContext), 'utf8')
+            if (contextBytes > 4 * 1024 * 1024) {
+              // Same 4 MiB cap as the sequential path. The overflowing member
+              // becomes the run-fatal step (committed last, below) unless a
+              // sibling already claimed that role — then it is recorded as its
+              // own failure and every remaining sibling still commits.
+              if (!fatalBranch) {
+                fatalBranch = { item, error: { code: 'CONTEXT_TOO_LARGE', message: 'Execution context exceeds the 4 MiB safety limit', retryable: false }, output: {}, durationMs: result.durationMs }
+              } else {
+                const { error: sizeLateError } = await updateNodeExecution(item.nodeExecutionId, {
+                  status: 'error',
+                  output: encodeSensitiveField('node_executions', 'output', {}),
+                  error: encodeSensitiveField('node_executions', 'error', { code: 'CONTEXT_TOO_LARGE', message: 'Execution context exceeds the 4 MiB safety limit', retryable: false }),
+                  finished_at: new Date().toISOString(),
+                  duration_ms: result.durationMs,
+                })
+                if (sizeLateError) throw sizeLateError
+              }
+              continue
+            }
+
+            const { data: successCheckpoint, error: successError } = await supabaseAdmin.rpc('checkpoint_node_success', {
+              p_execution_id: executionId,
+              p_node_execution_id: item.nodeExecutionId,
+              p_worker_id: workerLeaseId,
+              p_output: encodeSensitiveField('node_executions', 'output', result.output),
+              p_context: encodeSensitiveField('executions', 'context', nextContext),
+              p_duration_ms: result.durationMs,
+            })
+            if (successError) throw successError
+            if (successCheckpoint !== true) { clearExecutionCredentialCache(executionId); return }
+            context = nextContext
+            completedOrSkipped.add(item.nodeId)
+
+            if ((await getExecutionStatus(executionId)) === 'cancelled') {
+              clearExecutionCredentialCache(executionId)
+              return
+            }
+            const selectedBranch = (item.node.type === 'condition' || item.node.type === 'router')
+              ? String(result.output.branch || result.output.route || '')
+              : null
+            for (const edge of adjList.get(item.nodeId) || []) {
+              const edgeIsActive = selectedBranch === null || edge.sourceHandle === selectedBranch
+              await propagateResolution(edge.target, edgeIsActive, edgeIsActive ? undefined : {
+                code: 'BRANCH_NOT_SELECTED',
+                sourceNodeId: item.nodeId,
+                selectedBranch,
+                skippedHandle: edge.sourceHandle ?? null,
+                message: `Branch ${String(edge.sourceHandle ?? '(default)')} was not selected by ${item.nodeId}; selected branch: ${selectedBranch || '(none)'}.`,
+              })
+            }
+          }
+
+          if (fatalBranch) {
+            const { data: failureCheckpoint, error: failureError } = await supabaseAdmin.rpc('fail_node_and_execution', {
+              p_execution_id: executionId,
+              p_node_execution_id: fatalBranch.item.nodeExecutionId,
+              p_worker_id: workerLeaseId,
+              p_node_error: encodeSensitiveField('node_executions', 'error', { ...fatalBranch.error, message: sanitizeErrorMessage(fatalBranch.error.message) }),
+              p_output: encodeSensitiveField('node_executions', 'output', fatalBranch.output),
+              p_duration_ms: fatalBranch.durationMs,
+              p_execution_error: encodeSensitiveField('executions', 'error', {
+                message: sanitizeErrorMessage(fatalBranch.error.message),
+                code: fatalBranch.error.code || 'NODE_EXECUTION_FAILED',
+                retryable: fatalBranch.error.retryable ?? false,
+              }),
+            })
+            if (failureError) throw failureError
+            if (failureCheckpoint !== true) { clearExecutionCredentialCache(executionId); return }
+            hasError = true
+            // Event subscriptions: the run ended in a branch-node failure.
+            void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
+          }
+          continue
+        }
         const { data: waveStarted, error: waveStartError } = await supabaseAdmin.rpc('begin_parallel_node_executions', {
           p_execution_id: executionId,
           p_worker_id: workerLeaseId,

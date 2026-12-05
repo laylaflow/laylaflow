@@ -36,7 +36,11 @@ describe('continue on error', () => {
     const routing = read('src/lib/error-edge.ts')
     expect(routing).toContain('canContinueAfterError(nodeType, data, error)')
     expect(routing).toContain('readStepOnError(data)')
-    expect(engine).toContain("readStepOnError(candidate.data) !== 'stop') break")
+    // Pure-wave membership still requires the stop error route; steps that
+    // opted into continue-on-error take the branch-wave commit instead, which
+    // routes the failure through resolveErrorRoute like the sequential path.
+    expect(engine).toContain("readStepOnError(candidate.data) === 'stop'")
+    expect(engine).toContain('resolveErrorRoute(item.node.type, item.node.data, result.error, hasConnectedErrorPort(adjList.get(item.nodeId) || [], item.nodeId))')
     expect(read('src/components/canvas/property-panel.tsx')).toContain('on-error-select')
   })
 })

@@ -15,13 +15,12 @@ describe('parallel DAG orchestration contracts', () => {
     expect(engine).toContain('isParallelPureNode(candidate.type, candidate.data)')
     expect(engine).toContain('Promise.all(wave.map(async item')
     expect(engine).toContain('begin_parallel_node_executions')
-    // Wording as committed in da16840. The sentence wraps across two
-    // comment lines in the source ('...approvals and child' / '//
-    // workflows preserve FIFO ordering.'), so assert each fragment
-    // separately — a single toContain spanning the line break can never
-    // match the raw file text.
-    expect(engine).toContain('provider side effects, waits, approvals and child')
-    expect(engine).toContain('workflows preserve FIFO ordering.')
+    // Wording as committed with the branch-wave extension. The wave comment
+    // describes both commit disciplines and wraps across comment lines, so
+    // assert each fragment separately — a single toContain spanning the line
+    // break can never match the raw file text.
+    expect(engine).toContain('provider branch steps (HTTP, messaging, spreadsheets,')
+    expect(engine).toContain('original sequential path so their FIFO semantics are preserved.')
     // The pure-node type allowlist ships as a multi-line Set in
     // execution-parallel-policy.ts. After the later policy tightening,
     // only {formula, condition, merge} remain pure — context-mutating

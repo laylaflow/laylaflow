@@ -305,6 +305,11 @@ const parallelStartMigration = fs.readFileSync(path.join(root, 'supabase/migrati
 for (const required of ['begin_parallel_node_executions', 'item_count > 8', 'for update', "execution_row.worker_lease_id is distinct from p_worker_id", "'formula', 'condition', 'merge'", 'to service_role']) {
   if (!parallelStartMigration.includes(required)) throw new Error(`Atomic parallel-wave start is missing: ${required}`)
 }
+const branchStartMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0229_branch_parallel_node_start.sql'), 'utf8')
+for (const required of ['begin_branch_node_executions', 'item_count < 2', 'item_count > 8', 'for update', "execution_row.worker_lease_id is distinct from p_worker_id", "'http_request', 'slack_message'", "'custom_connector', 'integration_action'", 'to service_role']) {
+  if (!branchStartMigration.includes(required)) throw new Error(`Branch-wave start migration is missing: ${required}`)
+}
+if (!fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8').includes('supabase/tests/0229_branch_parallel_node_start.sql')) throw new Error('Disposable DB runner does not execute the branch-wave start regression')
 const parallelPolicy = fs.readFileSync(path.join(root, 'src/services/execution-parallel-policy.ts'), 'utf8')
 for (const required of ['DEFAULT_PURE_NODE_CONCURRENCY', 'MAX_PURE_NODE_CONCURRENCY', "'formula'", "'condition'", "'merge'"]) {
   if (!parallelPolicy.includes(required)) throw new Error(`Pure-node parallel policy is missing: ${required}`)
@@ -313,6 +318,7 @@ const executionEngineParallel = fs.readFileSync(path.join(root, 'src/services/ex
 for (const required of ["rpc('begin_parallel_node_executions'", 'Promise.all(wave.map(async item', 'wave.sort((left, right)', 'markUncommittedWaveNodes']) {
   if (!executionEngineParallel.includes(required)) throw new Error(`Deterministic parallel execution is missing: ${required}`)
 }
+if (!executionEngineParallel.includes("rpc('begin_branch_node_executions'")) throw new Error('Branch waves do not use the atomic branch-wave start RPC')
 if (!executionEngineParallel.includes("rpc('cancel_execution_tree'")) throw new Error('Execution cancellation does not use the atomic descendant-tree RPC')
 const fencedChildCreationMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0123_fenced_subworkflow_child_creation.sql'), 'utf8')
 for (const required of ['create_subworkflow_execution', 'parent_row.current_node_id is distinct from p_parent_node_id', 'parent_row.worker_lease_id is distinct from p_parent_worker_id', 'for update', 'to service_role']) {
@@ -701,7 +707,7 @@ const memoryQueue = queueManagerReliability.slice(memoryQueueStart, memoryQueueE
 if (!memoryQueue.includes('memoryJobKey(queueName, id)') || !memoryQueue.includes('memoryJobKey(queueName, jobId)') || !memoryQueue.includes('if (existing) return existing.id')) throw new Error('In-memory queue must deduplicate by queue-scoped job identity')
 const executionWorkerReliability = read('src/services/execution-worker.ts')
 const executionEngineReliability = read('src/services/execution-engine.ts')
-if (!executionEngineReliability.includes(".select('id, project_id, definition, version, is_active, is_valid')")) throw new Error('Active workflow checks must select the is_active field')
+if (!executionEngineReliability.includes(".select('id, project_id, definition, version, published_definition, published_version, is_active, is_valid')")) throw new Error('Active workflow checks must select the published-definition snapshot fields')
 if (!executionEngineReliability.includes('Execution persisted but queue publication failed; durable recovery will retry') || !executionEngineReliability.includes('return id')) throw new Error('All persisted executions must remain recoverable after queue publication failures')
 if (!executionWorkerReliability.includes('does not match the queued workflow/project scope')) throw new Error('Worker must validate queued workflow/project scope against the execution record')
 if (!executionWorkerReliability.includes("else query = query.eq('status', 'pending')")) throw new Error('Unclaimed worker failures must not overwrite running executions')
