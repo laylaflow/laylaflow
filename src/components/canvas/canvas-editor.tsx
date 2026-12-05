@@ -56,6 +56,7 @@ import { BlastRadiusOverlay } from './blast-radius-overlay'
 import { BlastRadiusToolbar } from './blast-radius-toolbar'
 import { SketchLauncher } from './sketch-launcher'
 import { CoEditingOverlay } from './co-editing-overlay'
+import { SaveConflictDialog } from './save-conflict-dialog'
 import { TypedEdgesOverlay } from './typed-edges-overlay'
 import { ReviewOverlay } from './review-overlay'
 import { ReviewToolbar } from './review-toolbar'
@@ -1495,6 +1496,7 @@ function CanvasArea() {
       <BlastRadiusOverlay />
       <SketchLauncher />
       <CoEditingOverlay />
+      <SaveConflictDialog />
       <TypedEdgesOverlay />
       <ReviewToolbar />
       <ReviewOverlay />

@@ -12,6 +12,8 @@ export interface ApiError {
   /** Machine-readable reason, set by routes that offer a fix (for example MISSING_CREDENTIALS). */
   code?: string
   errors?: unknown
+  /** Set with VERSION_CONFLICT: the version now stored on the server. */
+  currentVersion?: number
 }
 
 export interface ApiSuccess<T = unknown> {

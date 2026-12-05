@@ -128,6 +128,9 @@ export const UpdateWorkflowSchema = z.object({
   definition: WorkflowDefinitionSchema.optional(),
   isActive: z.boolean().optional(),
   settings: WorkflowFailureSettingsSchema.optional(),
+  // The version the editor last loaded or saved. When it is behind the stored version, someone else saved in between
+  // and the update is refused with VERSION_CONFLICT instead of silently overwriting their work.
+  baseVersion: z.number().int().min(0).optional(),
   // Publish-gate proofs (Track 3). Only consumed by the workflow update
   // route when the inactive → active transition requires them: an explicit
   // confirmation for unguarded external writes, and a fresh authenticator

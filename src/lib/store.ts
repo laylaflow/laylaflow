@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { AppPage, WorkflowDefinition, Execution, WorkflowSummary, ProjectSummary, DashboardStats, KnowledgeBaseItem, Credential, Integration, OrgMember, Organization } from './types'
 import { NodeExecution } from './types'
-import { api, fetchWithTimeout, setTokens, clearTokens } from './api-client'
+import { api, ApiClientError, fetchWithTimeout, setTokens, clearTokens } from './api-client'
 import { isPortHandle } from './sub-nodes'
 import { toast } from 'sonner'
 
@@ -76,6 +76,12 @@ interface AppState {
   /** The connection currently opened in the edge inspector panel (click-to-inspect). */
   selectedEdgeId: string | null
   isDirty: boolean
+  /** Version of the selected workflow as last loaded or saved here; sent with each save to detect concurrent edits. */
+  workflowBaseVersion: number | null
+  /** Set when a save was refused because someone else saved first. */
+  saveConflict: { currentVersion: number } | null
+  /** Resolve a save conflict: take their version (dropping local edits) or save over it. */
+  resolveSaveConflict: (choice: 'reload' | 'overwrite') => Promise<void>
   isSaving: boolean
   setSelectedNode: (id: string | null) => void
   setSelectedEdge: (id: string | null) => void
@@ -523,7 +529,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectWorkflow: (id) => {
     const workflow = get().workflows.find((item) => item.id === id)
     if (!workflow) return
-    set({ selectedWorkflowId: id })
+    set({ selectedWorkflowId: id, workflowBaseVersion: null, saveConflict: null })
     get().fetchWorkflowDefinition(id)
     get().fetchExecutions(id)
     get().fetchWorkflowVersions(id)
@@ -557,7 +563,11 @@ export const useAppStore = create<AppState>((set, get) => ({
         return false
       }
       const workflow = mapWorkflowRow(res.data)
-      set((state) => ({ workflows: state.workflows.map((item) => item.id === id ? { ...item, ...workflow } : item) }))
+      const savedVersion = typeof res.data.version === 'number' ? res.data.version : null
+      set((state) => ({
+        workflows: state.workflows.map((item) => item.id === id ? { ...item, ...workflow } : item),
+        workflowBaseVersion: savedVersion !== null && state.selectedWorkflowId === id ? savedVersion : state.workflowBaseVersion,
+      }))
       return true
     } catch (error) {
       toast.error('Could not update the workflow', { description: actionErrorMessage(error, 'Please try again.') })
@@ -587,6 +597,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedNodeId: null,
   selectedEdgeId: null,
   isDirty: false,
+  workflowBaseVersion: null,
+  saveConflict: null,
   isSaving: false,
   setSelectedNode: (id) => set({ selectedNodeId: id }),
   setSelectedEdge: (id) => set({ selectedEdgeId: id }),
@@ -662,8 +674,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     const submittedDefinition = workflowDefinition
     set({ isSaving: true })
     try {
+      const baseVersion = get().workflowBaseVersion
       const res = await api.put<Record<string, unknown>>(`/api/v1/workflows/${selectedWorkflowId}`, {
         definition: submittedDefinition,
+        ...(baseVersion !== null ? { baseVersion } : {}),
       })
       if (!res.success) {
         set({ isSaving: false })
@@ -675,6 +689,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       const savedRow = res.data && res.data.id === selectedWorkflowId ? mapWorkflowRow(res.data) : null
       set((state) => ({
         isSaving: false,
+        saveConflict: null,
+        workflowBaseVersion: typeof res.data?.version === 'number' ? res.data.version : state.workflowBaseVersion,
         isDirty: state.selectedWorkflowId === selectedWorkflowId &&
           state.workflowDefinition === submittedDefinition ? false : state.isDirty,
         workflows: savedRow
@@ -692,9 +708,26 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch (error) {
       // A failed save must never clear the dirty indicator.
       set({ isSaving: false })
+      if (error instanceof ApiClientError && error.status === 409 && error.body.code === 'VERSION_CONFLICT') {
+        set({ saveConflict: { currentVersion: Number(error.body.currentVersion ?? 0) } })
+        return false
+      }
       toast.error('Could not save the workflow', { description: actionErrorMessage(error, 'Please try again.') })
       return false
     }
+  },
+
+  resolveSaveConflict: async (choice) => {
+    const { selectedWorkflowId, saveConflict } = get()
+    if (!selectedWorkflowId || !saveConflict) return
+    if (choice === 'reload') {
+      await get().fetchWorkflowDefinition(selectedWorkflowId)
+      toast.success('Loaded the latest version')
+      return
+    }
+    // Save over it: adopt the stored version as the base, then save again.
+    set({ workflowBaseVersion: saveConflict.currentVersion, saveConflict: null })
+    await get().saveWorkflow()
   },
 
   fetchWorkflowDefinition: async (workflowId) => {
@@ -703,7 +736,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (res.success && res.data) {
         const raw = res.data as Record<string, unknown>
         const def = raw.definition as WorkflowDefinition || EMPTY_WORKFLOW_DEF
-        set({ workflowDefinition: def, isDirty: false })
+        set({ workflowDefinition: def, isDirty: false, workflowBaseVersion: Number(raw.version ?? 0), saveConflict: null })
       }
     } catch { /* non-critical */ }
   },

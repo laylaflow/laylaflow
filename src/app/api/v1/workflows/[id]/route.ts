@@ -169,7 +169,16 @@ const handlers = createHandlers({
         if (gateDenial) return gateDenial
       }
 
-      const nextVersion = ((resource.version as number) || 0) + 1
+      const storedVersion = (resource.version as number) || 0
+      if (result.data.baseVersion !== undefined && result.data.baseVersion !== storedVersion) {
+        return NextResponse.json({
+          success: false,
+          code: 'VERSION_CONFLICT',
+          error: 'Someone else saved this workflow after you opened it.',
+          currentVersion: storedVersion,
+        }, { status: 409 })
+      }
+      const nextVersion = storedVersion + 1
       const { data, error } = await supabaseAdmin.rpc('save_workflow_revision', {
         p_workflow_id: id,
         p_definition: parsedDefinition.data,
