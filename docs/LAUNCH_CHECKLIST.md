@@ -5,7 +5,7 @@ A list to work through top to bottom before real customers use LaylaFlow. Status
 ## 1. Database (Supabase)
 
 - [x] Create the Supabase project (done: `laylaflow`, eu-west-1). Note the project URL, the anon key and the service role key.
-- [x] (live project is at ~0225; 0209, 0210, 0226, 0229, 0231 still to apply, 2026-12-05) Apply every migration file currently present in `supabase/migrations/` in filename order (`supabase db push`); do not rely on a hard-coded file count because the migration set continues to grow. The first migration is `0001_production_schema.sql`. Verify the complete migration history and SQL test suite against a fresh disposable Postgres before applying anything to a hosted project.
+- [x] (live project is at 0231, 2026-12-05) Apply every migration file currently present in `supabase/migrations/` in filename order (`supabase db push`); do not rely on a hard-coded file count because the migration set continues to grow. The first migration is `0001_production_schema.sql`. Verify the complete migration history and SQL test suite against a fresh disposable Postgres before applying anything to a hosted project.
 - [ ] **If your database already ran 0078 before today:** run `select data_type from information_schema.columns where table_name='mcp_run_requests' and column_name='api_token_id'`. If it says `text`, stop and tell the team before going further.
 - [ ] Confirm the vector extension is on (migration 0001 creates it in the `extensions` schema).
 - [ ] Run the SQL tests in `supabase/tests/` against the migrated database (`bun run test:db`, or `scripts/test-sql-ci.sh`). Two (0069 and 0091) failed on a stand-in database and have not been confirmed either way.

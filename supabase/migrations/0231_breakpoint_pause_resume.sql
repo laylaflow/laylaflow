@@ -180,7 +180,7 @@ begin
 end;
 $$;
 
-revoke all on function public.pause_execution_for_breakpoint(text,text,text,jsonb,text,uuid) from public, anon, authenticated;
-grant execute on function public.pause_execution_for_breakpoint(text,text,text,jsonb,text,uuid) to service_role;
+revoke all on function public.pause_execution_for_breakpoint(text,text,text,text,jsonb,text,uuid) from public, anon, authenticated;
+grant execute on function public.pause_execution_for_breakpoint(text,text,text,text,jsonb,text,uuid) to service_role;
 revoke all on function public.resume_execution_from_breakpoint(text,text,text) from public, anon, authenticated;
 grant execute on function public.resume_execution_from_breakpoint(text,text,text) to service_role;
