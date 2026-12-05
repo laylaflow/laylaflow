@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { supabaseAdmin } from '@/lib/db'
 import { decodeSensitiveField } from '@/services/data-encryption'
+import { mcpQuotaLimits } from './mcp-quota'
 import { McpToolError, type McpToolDefinition } from './mcp-protocol'
 
 /**
@@ -64,7 +65,7 @@ export function createUsageTools(deps: UsageDeps = defaultUsageDeps): McpToolDef
       const since = new Date(Date.now() - parsed.data.days * 86_400_000).toISOString()
       const rows = await deps.loadRows(ctx.orgId, since, USAGE_ROW_CAP)
       const summary = summarizeUsage(rows, ctx.apiTokenId, parsed.data.days)
-      return { data: { ...summary, partial: rows.length >= USAGE_ROW_CAP } }
+      return { data: { ...summary, dailyLimits: mcpQuotaLimits(), partial: rows.length >= USAGE_ROW_CAP } }
     },
   }]
 }

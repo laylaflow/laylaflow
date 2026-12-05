@@ -5,6 +5,7 @@ import logger from '@/lib/logger'
 import { writeAuditLog } from '@/services/audit-log'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { handleMcpMessage, isMcpOriginAllowed, JSON_RPC_ERRORS } from '@/services/mcp-protocol'
+import { checkMcpDailyQuota } from '@/services/mcp-quota'
 import { LAYLAFLOW_MCP_TOOLS } from '@/services/mcp-tools'
 import { checkRateLimit } from '@/services/rate-limiter'
 
@@ -49,6 +50,7 @@ export const { POST } = createHandlers({
       tools: LAYLAFLOW_MCP_TOOLS,
       ctx: { orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId, scopes: ctx.apiTokenScopes || [] },
       serverVersion: MCP_SERVER_VERSION,
+      beforeToolCall: tool => checkMcpDailyQuota(ctx.apiTokenId as string, tool, checkRateLimit),
       onToolCall: async ({ tool, ok }) => {
         try {
           const ip = getClientIp(req.headers)

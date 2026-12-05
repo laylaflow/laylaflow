@@ -72,6 +72,8 @@ export interface McpHandleOptions {
   serverVersion: string
   /** Called once per tools/call, after it finished. Failures here are ignored. */
   onToolCall?: (record: McpCallRecord) => void | Promise<void>
+  /** Asked before a tool runs. A returned text refuses the call as a tool error (used for daily limits). */
+  beforeToolCall?: (tool: string) => Promise<string | null>
 }
 
 function rpcError(id: JsonRpcId, code: number, message: string): McpOutcome {
@@ -177,6 +179,12 @@ export async function handleMcpMessage(raw: unknown, options: McpHandleOptions):
     // callers cannot probe for capabilities they were not granted.
     const tool = toolsVisibleTo(options.tools, options.ctx.scopes).find((candidate) => candidate.name === name)
     if (!tool) return rpcError(id, JSON_RPC_ERRORS.invalidParams, `Unknown tool: ${name.slice(0, 64)}`)
+
+    if (options.beforeToolCall) {
+      let refusal: string | null = null
+      try { refusal = await options.beforeToolCall(tool.name) } catch { refusal = 'Limits could not be checked right now. Try again shortly.' }
+      if (refusal) return rpcResult(id, toolResultText(refusal, true))
+    }
 
     let outcome: McpOutcome
     let succeeded = false
