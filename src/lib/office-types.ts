@@ -165,6 +165,9 @@ export interface OfficeDeskEvent {
 export interface OfficeControls {
   paused: boolean
   maxRunsPerWorkflow: number
+  /** Set when the circuit breaker (not a person) paused the office: why it paused. */
+  pausedReason?: string | null
+  pausedByBreaker?: boolean
 }
 
 export interface OfficeCounters {

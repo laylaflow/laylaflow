@@ -107,7 +107,7 @@ describe('virtual office snapshot — the pre-built floor', () => {
 
     expect(data.knowledgeStations).toHaveLength(3)
     expect(data.knowledgeStations.map((s: Row) => s.key).sort()).toEqual(['brand_voice', 'pricing', 'sop'])
-    expect(data.controls).toEqual({ paused: false, maxRunsPerWorkflow: 50 })
+    expect(data.controls).toEqual({ paused: false, maxRunsPerWorkflow: 50, pausedReason: null, pausedByBreaker: false })
     expect(data.floorIssue).toBeNull()
     expect(data.agentDesksIssue).toBeNull()
   })

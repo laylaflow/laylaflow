@@ -531,7 +531,15 @@ export interface OfficeControlsPatch {
 
 export async function updateOfficeControls(orgId: string, userId: string, patch: OfficeControlsPatch): Promise<{ paused: boolean; maxRunsPerWorkflow: number }> {
   const update: Record<string, unknown> = { updated_by: userId }
-  if (typeof patch.paused === 'boolean') update.paused = patch.paused
+  if (typeof patch.paused === 'boolean') {
+    update.paused = patch.paused
+    // A person pausing or resuming takes over from the circuit breaker. Resuming also marks the moment, so the
+    // breaker ignores runs that finished before it and does not trip again on the same old failures.
+    update.paused_reason = null
+    update.paused_by_breaker = false
+    update.paused_at = patch.paused ? new Date().toISOString() : null
+    if (!patch.paused) update.breaker_cleared_at = new Date().toISOString()
+  }
   if (typeof patch.maxRunsPerWorkflow === 'number' && Number.isFinite(patch.maxRunsPerWorkflow)) {
     const cap = Math.round(patch.maxRunsPerWorkflow)
     if (cap < 1 || cap > 10000) throw new OfficeDeskError('invalid', 'Max runs per workflow must be between 1 and 10000.')

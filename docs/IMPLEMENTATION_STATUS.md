@@ -16,6 +16,15 @@
 - Verification: 10 new tests (`190-agent-loop-guard.test.ts`); full suite 7143 pass, 0 fail; `tsc --noEmit` clean.
 - Not done yet: a cost-spike or error-burst kill switch per agent, and approval timeouts with escalation.
 
+## Implementation record — 2026-12-05: office circuit breaker (error-burst auto-pause)
+
+- [x] Migration `0233_office_circuit_breaker.sql` (applied to the live `laylaflow` project): `virtual_office_state.paused_reason`, `paused_at`, `paused_by_breaker`, `breaker_cleared_at`, and the service-role-only RPC `trip_office_circuit_breaker(p_window_minutes, p_failure_threshold, p_min_failure_ratio)`.
+- [x] Rules inside the RPC, in one atomic statement: only runs that finished in the window count (default 15 minutes); it trips when at least 5 runs failed and failed / (failed + completed) >= 0.8; runs that finished before the last manual resume are ignored so a resume never re-trips on the same old failures; an already-paused office (including a manual pause) is never overwritten.
+- [x] `src/services/virtual-office/office-circuit-breaker.ts` runs it every minute from the worker, writes a chained `office.circuit_breaker_tripped` audit row per tripped office (a failed audit write never undoes the pause), and never throws. Settings: `OFFICE_CIRCUIT_BREAKER_ENABLED` (default on), `_WINDOW_MINUTES`, `_FAILURES`, `_RATIO`.
+- [x] The Office page shows the reason in an alert banner; a person pausing or resuming clears the breaker state, and resuming records the moment.
+- Verification: 16 new tests (`191-office-circuit-breaker.test.ts`); full suite 7159 pass, 0 fail; `tsc --noEmit` clean. The RPC was exercised on the live database in a rolled-back transaction: below the threshold no trip; the fifth failure trips with the reason and the breaker flag; an already-paused office is not tripped again; after a manual resume the old failures are ignored; many completions in the window keep it from tripping. No rows were left behind.
+- Not done yet: a cost-spike trigger (monthly agent budgets still apply) and the same breaker for canvas workflows; approval timeouts with escalation.
+
 ## Verified live state — 2026-12-05 (supersedes every "no hosted Supabase" / "tested against fakes only" statement below)
 
 The owner runs LaylaFlow against a real hosted Supabase project (`laylaflow`, eu-west-1, Postgres 17, status ACTIVE_HEALTHY, created 2026-11-22) with real sign-ins and real automation. Older records in this file that say there is no hosted database, that migrations were never applied, or that nothing ran against real services describe the state at the time they were written. They are kept as history and are no longer current.

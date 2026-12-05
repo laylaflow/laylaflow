@@ -436,7 +436,7 @@ async function buildSnapshotBody(orgId: string, floor: FloorReadResult, options:
     withHistory
       ? supabaseAdmin.from(TABLES.virtual_office_desk_events).select(EVENT_SELECT_FULL).eq('org_id', orgId).order('created_at', { ascending: false }).limit(40)
       : Promise.resolve({ data: [], error: null }),
-    supabaseAdmin.from(TABLES.virtual_office_state).select('paused,max_runs_per_workflow').eq('org_id', orgId).maybeSingle(),
+    supabaseAdmin.from(TABLES.virtual_office_state).select('paused,max_runs_per_workflow,paused_reason,paused_by_breaker').eq('org_id', orgId).maybeSingle(),
     countRuns(orgId, { status: 'running' }).then(async running => running + await countRuns(orgId, { status: 'queued' })),
     countRuns(orgId, { status: 'waiting_approval' }),
     countRuns(orgId, { status: 'failed', since }),
@@ -451,6 +451,8 @@ async function buildSnapshotBody(orgId: string, floor: FloorReadResult, options:
   const controls: OfficeControls = {
     paused: stateRow.paused === true,
     maxRunsPerWorkflow: Number(stateRow.max_runs_per_workflow ?? 50) || 50,
+    pausedReason: stateRow.paused === true && typeof stateRow.paused_reason === 'string' ? stateRow.paused_reason : null,
+    pausedByBreaker: stateRow.paused === true && stateRow.paused_by_breaker === true,
   }
 
   const desksByCode = new Map(floor.desks.map(desk => [desk.deskCode, desk]))

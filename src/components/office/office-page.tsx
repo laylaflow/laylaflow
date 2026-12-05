@@ -231,6 +231,13 @@ export default function OfficePage() {
         </CardContent>
       </Card>
 
+      {/* ── Circuit breaker banner: shown when the office paused itself after an error burst ── */}
+      {snapshot.controls.paused && snapshot.controls.pausedByBreaker && snapshot.controls.pausedReason && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="alert" data-testid="office-breaker-banner">
+          {snapshot.controls.pausedReason}
+        </div>
+      )}
+
       {/* ── Degraded floor banner ── */}
       {floorIssue && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4" role="alert" data-testid="office-floor-issue">
