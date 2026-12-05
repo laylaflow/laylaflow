@@ -8,6 +8,14 @@
 - Verification: 14 new tests (`181-dead-letter-auto-replay.test.ts`) pass; `tsc --noEmit` clean. The RPC was exercised on the live database inside a rolled-back transaction with a synthetic dead-lettered row: replayed once, not picked up again while pending, not replayed inside the backoff window, replayed after it, never replayed at the cap or for another dead-letter reason; no rows left behind.
 - Remaining limitation: no UI surface yet for the auto-replay count; the dead-letter list still shows only currently dead-lettered rows.
 
+## Implementation record — 2026-12-05: agent loop guard
+
+- [x] `src/services/agent-loop-guard.ts`: a pure state machine the agent tool loop (`runReActLoop`) consults before every tool call. Calls are identified by tool name plus key-sorted arguments. The first two identical calls run (a retry after a transient error is legitimate); from the third the call is refused without executing anything or contacting a provider, and the model is told to use the results it has; at the fifth the run ends with error code `AGENT_LOOP_DETECTED`. Alternating between a few calls is caught the same way, through the per-call count.
+- [x] A run resumed from a checkpoint counts the calls it made before the pause.
+- [x] The existing "runaway" safety scenarios assumed an identical call repeated forever ends at the iteration limit; that now ends earlier, by design. `runaway-tool-loop-is-stopped` expects `AGENT_LOOP_DETECTED` (2 executions, 5 provider requests) and a new `varied-tool-calls-stop-at-the-iteration-limit` scenario keeps the iteration-limit and per-run cap checks with distinct arguments. The token-ceiling tests were changed to use distinct arguments for the same reason.
+- Verification: 10 new tests (`190-agent-loop-guard.test.ts`); full suite 7143 pass, 0 fail; `tsc --noEmit` clean.
+- Not done yet: a cost-spike or error-burst kill switch per agent, and approval timeouts with escalation.
+
 ## Verified live state — 2026-12-05 (supersedes every "no hosted Supabase" / "tested against fakes only" statement below)
 
 The owner runs LaylaFlow against a real hosted Supabase project (`laylaflow`, eu-west-1, Postgres 17, status ACTIVE_HEALTHY, created 2026-11-22) with real sign-ins and real automation. Older records in this file that say there is no hosted database, that migrations were never applied, or that nothing ran against real services describe the state at the time they were written. They are kept as history and are no longer current.

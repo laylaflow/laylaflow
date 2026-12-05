@@ -6,6 +6,7 @@ import { normalizeAiModelId } from './ai-models'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { LlmProviderError } from './llm-provider-error'
 import { assertAgentSnapshotSafeData } from './agent-orchestration-snapshot'
+import { AGENT_LOOP_DETECTED_ERROR, createAgentLoopGuard, loopWarningObservation } from './agent-loop-guard'
 
 export interface LLMConfig {
   provider: 'openai' | 'anthropic' | 'local'
@@ -512,6 +513,9 @@ export async function runReActLoop(params: {
 
   const iterations: ReActResult['iterations'] = []
   const allToolCalls: ToolCall[] = messages.flatMap(message => message.role === 'assistant' ? (message.tool_calls || []) : [])
+  // Loop guard: a resumed run counts the calls it already made before the pause.
+  const loopGuard = createAgentLoopGuard()
+  for (const earlierCall of allToolCalls) loopGuard.record(earlierCall.function.name, earlierCall.function.arguments)
   const totalTokens = initialUsage ? { ...initialUsage, providerRequestIds: [...initialUsage.providerRequestIds] } : { promptTokens: 0, completionTokens: 0, totalTokens: 0, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] as string[], pricingRegion: null as string | null, pricingTier: null as string | null, pricingRateType: null as string | null }
   try { usageSink?.(totalTokens) } catch { /* observability must not change the run */ }
   let pricingScopeInitialized = Boolean(initialUsage)
@@ -690,12 +694,20 @@ export async function runReActLoop(params: {
       const toolName = tc.function.name
       const localTool = tools.find(candidate => candidate.name === toolName)
       const tool = localTool
+      const loopVerdict = loopGuard.record(toolName, tc.function.arguments)
+      if (loopVerdict === 'stop') {
+        throw codedError(`Agent stopped: it kept repeating the same tool call ('${toolName}') without making progress`, AGENT_LOOP_DETECTED_ERROR)
+      }
 
       let observation: string
       let outcome: TraceOutcome = 'ok'
       let truncated = false
       let argKeys: string[] = []
-      if (tool) {
+      if (tool && loopVerdict === 'warn') {
+        // Refused as a repeat: nothing is executed and no provider call is made.
+        outcome = 'error'
+        observation = loopWarningObservation(toolName)
+      } else if (tool) {
         let parsed = false
         try {
           if (typeof tc.function.arguments !== 'string' || Buffer.byteLength(tc.function.arguments, 'utf8') > MAX_TOOL_ARGUMENT_BYTES) throw new Error('Tool arguments exceed the 32 KiB limit')

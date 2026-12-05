@@ -24,7 +24,7 @@ function stub(options: { report?: boolean; callsPerStep?: number } = {}) {
     const prompt = Math.ceil(body.length / 4) // realistic: fewer tokens than chars/3
     const completion = 50
     reportedTotal += prompt + completion
-    const calls = Array.from({ length: options.callsPerStep ?? 1 }, (_, i) => ({ id: `call_${requests}_${i}`, type: 'function', function: { name: 'big', arguments: '{}' } }))
+    const calls = Array.from({ length: options.callsPerStep ?? 1 }, (_, i) => ({ id: `call_${requests}_${i}`, type: 'function', function: { name: 'big', arguments: JSON.stringify({ n: `${requests}_${i}` }) } }))
     return new Response(JSON.stringify({
       id: `c${requests}`, choices: [{ message: { content: 'working', tool_calls: calls }, finish_reason: 'tool_calls' }],
       ...(options.report === false ? {} : { usage: { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion } }),
