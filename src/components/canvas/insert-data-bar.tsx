@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { columnsFromRows } from '@/lib/data-store-columns'
-import { insertAtCaret, insertableGroups, upstreamNodeIds, type InsertItem } from '@/lib/insert-data'
+import { insertAtCaret, insertableGroups, upstreamNodeIds, type InsertItem, type PickerVariable } from '@/lib/insert-data'
 import { latestStepRecord } from '@/lib/node-last-run'
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement
@@ -89,7 +89,18 @@ export function InsertDataBar({ nodeId, getField }: { nodeId: string; getField: 
     return outputs
   }, [definition, nodeId, latestRecords])
 
-  const groups = useMemo(() => insertableGroups(definition, nodeId, { columnsByStore, lastRun }), [definition, nodeId, columnsByStore, lastRun])
+  // The organization's variables, fetched once when the list is first opened.
+  const [variables, setVariables] = useState<PickerVariable[]>([])
+  const variablesLoaded = useRef(false)
+  useEffect(() => {
+    if (!open || variablesLoaded.current) return
+    variablesLoaded.current = true
+    void api.get<{ variables?: PickerVariable[] }>('/api/v1/variables').then(response => {
+      if (response.success && response.data) setVariables(response.data.variables ?? [])
+    }).catch(() => { variablesLoaded.current = false })
+  }, [open])
+
+  const groups = useMemo(() => insertableGroups(definition, nodeId, { columnsByStore, lastRun, variables }), [definition, nodeId, columnsByStore, lastRun, variables])
 
   const pick = useCallback((item: InsertItem) => {
     const field = getField()

@@ -30,7 +30,7 @@ describe('variables', () => {
     expect(mergeWorkflowNodeOutput(context, 'vars', { x: 1 }).vars).toEqual({ A: '1' })
   })
   test('the engine loads them per run and the API is admin-only for writes', () => {
-    expect(readFileSync('src/services/execution-engine.ts', 'utf8')).toContain('vars: await loadOrgVariables(executionOrgId)')
+    expect(readFileSync('src/services/execution-engine.ts', 'utf8')).toContain('vars: await loadOrgVariables(executionOrgId, runEnvironment)')
     const route = readFileSync('src/app/api/v1/variables/route.ts', 'utf8')
     expect(route).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
     expect(route).toContain('ctx.orgId')

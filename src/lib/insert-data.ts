@@ -12,6 +12,7 @@ import { deriveEdgeSchema } from '@/lib/edge-schema'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isBlockedPathSegment } from '@/lib/template-path'
 import type { WorkflowDefinition } from '@/lib/types'
+import { SYSTEM_VALUES, VARIABLE_ENVIRONMENT_LABELS, VARIABLE_TYPE_LABELS, type VariableEnvironment, type VariableType } from '@/lib/org-variables'
 
 export interface InsertItem {
   /** What the person sees. */
@@ -122,10 +123,38 @@ function itemColumns(definition: WorkflowDefinition, forEach: string, columnsByS
   return columnsByStore[str(source.data?.storeName)] ?? []
 }
 
+export interface PickerVariable { key: string; value: string; type?: VariableType | string | null; environment?: VariableEnvironment | string | null }
+
+const VARIABLE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
+
+/** Organization variables (one entry per name, with the value each environment holds) for the picker. */
+export function variableItems(variables: PickerVariable[]): InsertItem[] {
+  const byKey = new Map<string, PickerVariable[]>()
+  for (const variable of variables) {
+    if (!VARIABLE_NAME.test(variable.key)) continue
+    byKey.set(variable.key, [...(byKey.get(variable.key) ?? []), variable])
+  }
+  return [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, rows]) => {
+    const type = VARIABLE_TYPE_LABELS[(rows[0].type as VariableType) in VARIABLE_TYPE_LABELS ? rows[0].type as VariableType : 'text']
+    const values = rows
+      .map(row => {
+        const env = (row.environment as VariableEnvironment) in VARIABLE_ENVIRONMENT_LABELS ? row.environment as VariableEnvironment : 'all'
+        const shown = row.value.length > 40 ? `${row.value.slice(0, 40)}…` : row.value || '(empty)'
+        return rows.length > 1 || env !== 'all' ? `${VARIABLE_ENVIRONMENT_LABELS[env]}: ${shown}` : shown
+      })
+      .join(' · ')
+    return { label: `${key} (${type})`, ref: ref(`vars.${key}`), hint: values }
+  })
+}
+
+export function systemItems(): InsertItem[] {
+  return SYSTEM_VALUES.map(value => ({ label: value.label, ref: ref(`system.${value.name}`), hint: value.hint }))
+}
+
 export function insertableGroups(
   definition: WorkflowDefinition,
   nodeId: string,
-  options: { columnsByStore?: Record<string, string[]>; lastRun?: Record<string, Record<string, unknown>> } = {},
+  options: { columnsByStore?: Record<string, string[]>; lastRun?: Record<string, Record<string, unknown>>; variables?: PickerVariable[] } = {},
 ): InsertGroup[] {
   const columnsByStore = options.columnsByStore ?? {}
   const lastRun = options.lastRun ?? {}
@@ -188,6 +217,9 @@ export function insertableGroups(
     }
     if (items.length > 0) groups.push({ id, title, items })
   }
+  const variables = variableItems(options.variables ?? [])
+  if (variables.length > 0) groups.push({ id: '__variables', title: 'Variables (set in Settings → Variables)', items: variables })
+  groups.push({ id: '__system', title: 'Built-in values', items: systemItems() })
   return groups
 }
 
