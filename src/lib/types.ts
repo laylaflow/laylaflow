@@ -148,6 +148,8 @@ export interface Execution {
   status: ExecutionStatus
   context: Record<string, unknown>
   currentNodeId: string | null
+  /** What a waiting run waits for: 'delay', 'iterator', 'breakpoint'; null otherwise. */
+  waitKind?: string | null
   startedAt: string | null
   finishedAt: string | null
   durationMs: number | null

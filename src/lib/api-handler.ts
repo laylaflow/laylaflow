@@ -273,7 +273,7 @@ export async function verifyOrgAccess(
     [TABLES.external_secret_stores]: 'id, org_id, name, provider, endpoint_url, aws_region, status, last_tested_at, last_error, created_by, created_at, updated_at',
     [TABLES.event_deliveries]: 'id, subscription_id, org_id, event_type, event_id, status, attempt, max_attempts, next_attempt_at, last_response_status, last_error, delivered_at, created_at, updated_at',
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
-    [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
+    [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, wait_kind, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
     [TABLES.organization_members]: 'id, org_id, user_id, email, role, status, created_at, updated_at, invited_by',
   }
 

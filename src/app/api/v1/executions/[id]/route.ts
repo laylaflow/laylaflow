@@ -13,6 +13,7 @@ const handlers = createHandlers({
       timeout_ms: resource.timeout_ms,
       replay_of: resource.replay_of ?? null,
       status: resource.status, triggered_by: resource.triggered_by,
+      wait_kind: resource.wait_kind ?? null,
       trigger_data: redactSensitive(decodeSensitiveField('executions', 'trigger_data', resource.trigger_data)),
       context: redactSensitive(decodeSensitiveField('executions', 'context', resource.context)), current_node_id: resource.current_node_id,
       error: redactSensitive(decodeSensitiveField('executions', 'error', resource.error)),

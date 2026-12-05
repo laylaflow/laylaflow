@@ -38,6 +38,7 @@ import { stripStepNotes } from '@/lib/step-notes'
 import { canContinueAfterError, failedStepOutput, readStepFallback, readStepOnError } from '@/lib/continue-on-error'
 import { approvalBranchFromOutput, computeLoopReopen, isLoopSourceHandle, loopEdgeIsActive, loopReopenAllowed, readLoopIteration, readLoopMaxIterations, withLoopIteration } from '@/lib/loop-edges'
 import { ERROR_PORT_HANDLE, hasConnectedErrorPort, resolveErrorRoute } from '@/lib/error-edge'
+import { hasBreakpoint, shouldPauseAtBreakpoint } from './execution-breakpoints'
 import { getPinned } from '@/lib/node-test'
 import { isParallelBranchNode } from './execution-branch-policy'
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
@@ -1759,6 +1760,7 @@ export async function runWorkflowExecution(
         if (
           (!candidatePure && !candidateBranch)
           || readForEachSetting(candidate.data, candidate.type)
+          || hasBreakpoint(candidate)
           || (loopEdgesBySource.get(candidateId)?.length ?? 0) > 0
         ) break
         wave.push({
@@ -2168,6 +2170,35 @@ export async function runWorkflowExecution(
 
     const nodeExecId = `ne-${crypto.randomUUID()}`
     const nodeStart = Date.now()
+
+    // Breakpoints pause debug runs only. Before this step starts — so nothing
+    // has acted yet — the run parks transactionally (status 'waiting',
+    // wait_kind 'breakpoint', lease released, the paused node row recorded)
+    // and the step is released from the run's snapshot, so "continue" runs it
+    // exactly once. Production runs carry no debug marker and never pause.
+    if (shouldPauseAtBreakpoint(node, triggerData)) {
+      const { data: breakpointCurrentNode, error: breakpointCurrentNodeError } = await updateExecution({ current_node_id: nodeId }).select('id').maybeSingle()
+      if (breakpointCurrentNodeError) throw breakpointCurrentNodeError
+      if (workerLeaseId && !breakpointCurrentNode) { clearExecutionCredentialCache(executionId); return }
+      const { data: breakpointPauseResult, error: breakpointPauseError } = await supabaseAdmin.rpc('pause_execution_for_breakpoint', {
+        p_execution_id: executionId,
+        p_node_execution_id: nodeExecId,
+        p_node_id: nodeId,
+        p_node_type: node.type,
+        p_node_input: encodeSensitiveField('node_executions', 'input', resolvedNode.data),
+        p_org_id: executionOrgId,
+        p_worker_id: workerLeaseId || null,
+      })
+      if (breakpointPauseError) throw breakpointPauseError
+      if (!breakpointPauseResult || typeof breakpointPauseResult !== 'object' || !('wait' in breakpointPauseResult)) {
+        const breakpointReason = breakpointPauseResult && typeof breakpointPauseResult === 'object' && 'error' in breakpointPauseResult
+          ? String(breakpointPauseResult.error)
+          : 'unknown_error'
+        throw new Error(`Could not pause the debug run at its breakpoint: ${breakpointReason}`)
+      }
+      clearExecutionCredentialCache(executionId)
+      return
+    }
 
     if (node.type === 'human_approval' || node.type === 'manual_handoff') {
       const isManualHandoff = node.type === 'manual_handoff'

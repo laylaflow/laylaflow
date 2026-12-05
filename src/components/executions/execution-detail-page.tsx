@@ -485,6 +485,7 @@ export default function ExecutionDetailPage() {
   const [isReplaying, setIsReplaying] = useState(false)
   const [isResuming, setIsResuming] = useState(false)
   const [isCancelling, setIsCancelling] = useState(false)
+  const [isContinuing, setIsContinuing] = useState(false)
   const [stepReplayNodeId, setStepReplayNodeId] = useState<string | null>(null)
   const [replayError, setReplayError] = useState('')
   const fullReplayRequestKeyRef = useRef<string | null>(null)
@@ -735,6 +736,29 @@ export default function ExecutionDetailPage() {
     }
   }
 
+  /** Release a debug run parked at a breakpoint; the paused step runs fresh. */
+  const handleContinueBreakpoint = async () => {
+    const confirmed = window.confirm(
+      'Continue this debug run from the breakpoint? The paused step has not acted yet and runs once after the release. Any breakpoint later in the workflow pauses again.',
+    )
+    if (!confirmed) return
+    setIsContinuing(true)
+    setReplayError('')
+    try {
+      const response = await api.post<{ resumed: boolean }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/continue`, {})
+      if (!response.success) throw new Error(response.error || 'Unable to continue this run')
+      await Promise.all([
+        fetchExecutionById(execution.id),
+        fetchNodeExecutions(execution.id),
+        fetchExecutions(),
+      ])
+    } catch (error) {
+      setReplayError(error instanceof Error ? error.message : 'Unable to continue this run')
+    } finally {
+      setIsContinuing(false)
+    }
+  }
+
   /** Continue from the failed step; steps that already succeeded are not run again. */
   const handleResume = async () => {
     const confirmed = window.confirm(
@@ -910,6 +934,19 @@ export default function ExecutionDetailPage() {
             >
               {isResuming ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
               {isResuming ? 'Resuming…' : 'Resume from failed step'}
+            </Button>
+          )}
+          {execution.status === 'waiting' && execution.waitKind === 'breakpoint' && (
+            <Button
+              size="sm"
+              className="shrink-0 bg-emerald-600 text-white hover:bg-emerald-700"
+              data-testid="continue-breakpoint"
+              onClick={() => void handleContinueBreakpoint()}
+              disabled={isContinuing || isReplaying || isResuming}
+              title="Run the paused step once and continue the debug run"
+            >
+              {isContinuing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
+              {isContinuing ? 'Continuing…' : 'Continue from breakpoint'}
             </Button>
           )}
           <Button

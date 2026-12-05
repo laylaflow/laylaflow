@@ -170,6 +170,7 @@ function mapExecutionRow(e: Record<string, unknown>): Execution {
     status: (e.status as Execution['status']) || 'pending',
     context: (e.context as Record<string, unknown>) || {},
     currentNodeId: e.current_node_id as string | null,
+    waitKind: (e.wait_kind as string | null) ?? null,
     startedAt: e.started_at as string | null,
     finishedAt: e.finished_at as string | null,
     durationMs: e.duration_ms as number | null,

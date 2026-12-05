@@ -310,6 +310,21 @@ for (const required of ['begin_branch_node_executions', 'item_count < 2', 'item_
   if (!branchStartMigration.includes(required)) throw new Error(`Branch-wave start migration is missing: ${required}`)
 }
 if (!fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8').includes('supabase/tests/0229_branch_parallel_node_start.sql')) throw new Error('Disposable DB runner does not execute the branch-wave start regression')
+const breakpointMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0231_breakpoint_pause_resume.sql'), 'utf8')
+for (const required of ['pause_execution_for_breakpoint', 'resume_execution_from_breakpoint', "wait_kind = 'breakpoint'", "wait_kind is distinct from 'breakpoint'", "(raw_node->'data') - 'breakpoint'", "'BREAKPOINT_RESUMED'", 'for update', 'to service_role']) {
+  if (!breakpointMigration.includes(required)) throw new Error(`Breakpoint pause/release migration is missing: ${required}`)
+}
+if (!fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8').includes('supabase/tests/0231_breakpoint_pause_resume.sql')) throw new Error('Disposable DB runner does not execute the breakpoint pause/release regression')
+const executionEngineBreakpoints = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+if (!executionEngineBreakpoints.includes("rpc('pause_execution_for_breakpoint'")) throw new Error('The engine never pauses debug runs at breakpoints')
+if (!executionEngineBreakpoints.includes('shouldPauseAtBreakpoint(node, triggerData)')) throw new Error('The breakpoint pause does not gate on the debug marker')
+if (!executionEngineBreakpoints.includes('hasBreakpoint(candidate)')) throw new Error('Breakpoint nodes can join parallel waves')
+const breakpointExecuteRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/execute/route.ts'), 'utf8')
+if (!breakpointExecuteRoute.includes('DEBUG_RUN_MARKER') || !breakpointExecuteRoute.includes('allowInactive ? { [DEBUG_RUN_MARKER]: true } : {}')) throw new Error('Manual app runs do not carry the debug marker')
+const breakpointContinueRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/continue/route.ts'), 'utf8')
+for (const required of ["rpc('resume_execution_from_breakpoint'", "triggeredBy: 'breakpoint_resume'", "execution.wait_kind !== 'breakpoint'"]) {
+  if (!breakpointContinueRoute.includes(required)) throw new Error(`Breakpoint continue route is missing: ${required}`)
+}
 const parallelPolicy = fs.readFileSync(path.join(root, 'src/services/execution-parallel-policy.ts'), 'utf8')
 for (const required of ['DEFAULT_PURE_NODE_CONCURRENCY', 'MAX_PURE_NODE_CONCURRENCY', "'formula'", "'condition'", "'merge'"]) {
   if (!parallelPolicy.includes(required)) throw new Error(`Pure-node parallel policy is missing: ${required}`)

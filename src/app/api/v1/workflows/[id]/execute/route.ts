@@ -6,6 +6,7 @@ import { validateInput, ExecuteWorkflowSchema } from '@/lib/validations'
 import { executionGate } from '@/lib/workflow-run-gate'
 import { checkPlanLimit } from '@/lib/plan-limits'
 import { TEST_MODELS_MARKER } from '@/lib/ai-tier-constants'
+import { DEBUG_RUN_MARKER } from '@/services/execution-breakpoints'
 
 // Execution-specific rate limit: 20 executions per minute per user
 const EXEC_LIMIT = parseInt(process.env.EXEC_RATE_LIMIT_PER_MIN || '20', 10)
@@ -63,7 +64,7 @@ const handlers = createHandlers({
     }
 
     // Cheaper-model test runs are for a signed-in user's manual Run. A caller can never supply the marker through trigger data.
-    const { [TEST_MODELS_MARKER]: _ignored, ...callerTriggerData } = parsed.data.triggerData
+    const { [TEST_MODELS_MARKER]: _ignored, [DEBUG_RUN_MARKER]: _ignoredDebug, ...callerTriggerData } = parsed.data.triggerData
     const testModels = parsed.data.testModels === true && allowInactive
     if (parsed.data.testModels === true && !allowInactive) return badRequest('Test models can only be used for a manual run from the app')
 
@@ -74,7 +75,14 @@ const handlers = createHandlers({
       projectId: workflow.project_id as string,
       userId: ctx.userId,
       triggeredBy: parsed.data.triggerType,
-      triggerData: testModels ? { ...callerTriggerData, [TEST_MODELS_MARKER]: true } : callerTriggerData,
+      triggerData: {
+        ...callerTriggerData,
+        ...(testModels ? { [TEST_MODELS_MARKER]: true } : {}),
+        // A manual Run from the app is a debug run: it serves the draft and
+        // pauses at breakpoints. API-token runs, webhooks, schedules and
+        // events are production runs and never carry the debug marker.
+        ...(allowInactive ? { [DEBUG_RUN_MARKER]: true } : {}),
+      },
       timeoutMs: parsed.data.timeoutMs,
       requireActive: true,
       allowInactive,

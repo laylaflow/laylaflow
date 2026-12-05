@@ -9,10 +9,10 @@
  *   data.breakpoint = true
  *
  * When the engine encounters a node with breakpoint=true, it sets
- * the execution status to 'waiting' and records the node as 'waiting'.
- * The user can then:
+ * the execution status to 'waiting' and records the node as 'waiting'
+ * (wait_kind 'breakpoint'). The user can then:
  *   1. Inspect the inputs and state at that point
- *   2. Continue execution (POST /executions/{id}/resume)
+ *   2. Continue execution (POST /executions/{id}/continue)
  *   3. Modify the node and continue
  *
  * This is a debugging feature — breakpoints are NOT persisted to the
@@ -21,6 +21,15 @@
  */
 
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
+
+/**
+ * The trigger-data marker that marks a run as a debug run. Only debug runs
+ * pause at breakpoints: the manual Run from the app is a test run against the
+ * draft, so it carries the marker; API-token runs, webhooks, schedules and
+ * events are production runs and never pause. Like the other __laylaflow_*
+ * markers, a caller can never supply it through trigger data.
+ */
+export const DEBUG_RUN_MARKER = '__laylaflow_debug'
 
 /**
  * Check if a node has a breakpoint set. Pure function.
@@ -75,7 +84,7 @@ export function stripBreakpoints(definition: WorkflowDefinition): WorkflowDefini
 /**
  * Check if the execution engine should pause at a given node.
  * Returns true if the node has a breakpoint AND the execution is
- * running in debug mode (triggerData.__laylaflow_debug = true).
+ * running in debug mode (triggerData[DEBUG_RUN_MARKER] = true).
  *
  * In production (no debug flag), breakpoints are ignored — the
  * execution runs straight through. This prevents a saved breakpoint
@@ -87,5 +96,5 @@ export function shouldPauseAtBreakpoint(
 ): boolean {
   if (!hasBreakpoint(node)) return false
   // Only pause in debug mode — production runs skip breakpoints.
-  return triggerData.__laylaflow_debug === true
+  return triggerData[DEBUG_RUN_MARKER] === true
 }
