@@ -84,8 +84,12 @@ describe('the app access screen matches what the tool system really offers', () 
     const block = broker.slice(broker.indexOf(`export const ${name}`)).split('\n}\n')[0]
     return [...block.matchAll(/^\s{2}([a-z_]+): \[/gm)].map(match => match[1]).sort()
   }
-  it('lists exactly the apps with read tools, and offers writes only where a proposal exists', () => {
-    expect(Object.keys(TOOL_APP_CAPABILITIES).sort()).toEqual(keysOf('SAFE_AGENT_READ_OPERATIONS'))
+  it('lists exactly the apps with read or proposal tools, and offers writes only where a proposal exists', () => {
+    const readable = keysOf('SAFE_AGENT_READ_OPERATIONS')
+    const proposable = keysOf('SAFE_AGENT_PROPOSAL_OPERATIONS')
+    expect(Object.keys(TOOL_APP_CAPABILITIES).sort()).toEqual([...new Set([...readable, ...proposable])].sort())
+    const withReads = Object.entries(TOOL_APP_CAPABILITIES).filter(([, value]) => value.reads !== null).map(([key]) => key).sort()
+    expect(withReads).toEqual(readable)
     const withWrites = Object.entries(TOOL_APP_CAPABILITIES).filter(([, value]) => value.writes !== null).map(([key]) => key).sort()
     expect(withWrites).toEqual(keysOf('SAFE_AGENT_PROPOSAL_OPERATIONS'))
   })

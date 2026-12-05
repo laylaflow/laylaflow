@@ -25,7 +25,7 @@ export interface ToolPolicyForm {
 }
 
 /** Integrations that have agent tools today (a test keeps this equal to the server's lists). */
-export const KNOWN_AGENT_INTEGRATIONS = ['airtable', 'github', 'gmail', 'google_sheets', 'notion', 'stripe'] as const
+export const KNOWN_AGENT_INTEGRATIONS = ['airtable', 'github', 'gmail', 'google_sheets', 'notion', 'stripe', 'whatsapp'] as const
 const INTEGRATION_ID = /^[a-z0-9][a-z0-9_-]{0,49}$/
 
 export const DEFAULT_TOOL_POLICY: ToolPolicyShape = { allowedIntegrations: null, mcpEnabled: true, proposalsEnabled: true, maxToolCalls: null, maxIterations: null, allowedResources: null }

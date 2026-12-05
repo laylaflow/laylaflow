@@ -11,6 +11,7 @@
 import { StoppedRunsCard, type ResumeResult } from './stopped-runs-card'
 import { ApprovalSettingsCard } from './approval-settings-card'
 import { IntakeFormCard } from './intake-form-card'
+import { WhatsappChannelCard } from './whatsapp-channel-card'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -225,6 +226,8 @@ export function OfficeNodeStudio({
       <ApprovalSettingsCard />
 
       <IntakeFormCard />
+
+      <WhatsappChannelCard />
 
       {/* ── Execution graph: persisted nodes + directed connections ── */}
       {nodes && connections && (

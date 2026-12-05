@@ -58,7 +58,7 @@ describe('folding Tool sub-nodes into their step', () => {
     expect(readAttachments(onSet).issues.join('|')).toContain("has no 'tools' port")
   })
   test('the canvas list of integrations matches what the server can read and propose', () => {
-    expect([...TOOL_INTEGRATIONS].sort()).toEqual(Object.keys(SAFE_AGENT_READ_OPERATIONS).sort())
+    expect([...TOOL_INTEGRATIONS].sort()).toEqual([...new Set([...Object.keys(SAFE_AGENT_READ_OPERATIONS), ...Object.keys(SAFE_AGENT_PROPOSAL_OPERATIONS)])].sort())
     for (const integration of Object.keys(SAFE_AGENT_PROPOSAL_OPERATIONS)) expect(TOOL_INTEGRATIONS).toContain(integration)
   })
   test('layout lines several Tools up side by side, right of the Chat Model and Memory spots', () => {

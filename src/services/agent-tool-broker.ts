@@ -32,6 +32,7 @@ export const SAFE_AGENT_PROPOSAL_OPERATIONS: Readonly<Record<string, readonly st
   google_sheets: ['append_row'],
   notion: ['create_page'],
   github: ['create_issue'],
+  whatsapp: ['send_text'],
 }
 
 export class AgentToolBrokerError extends Error {

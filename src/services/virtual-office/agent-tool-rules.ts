@@ -60,11 +60,12 @@ export function toolsUnavailableReason(modelName: string): string | null {
 }
 
 /** The apps an agent can use today, in plain words. Kept here so the screen needs no server code; a test keeps it equal to the tool broker. */
-export const TOOL_APP_CAPABILITIES: Readonly<Record<string, { label: string; reads: string; writes: string | null }>> = {
+export const TOOL_APP_CAPABILITIES: Readonly<Record<string, { label: string; reads: string | null; writes: string | null }>> = {
   airtable: { label: 'Airtable', reads: 'read records', writes: null },
   stripe: { label: 'Stripe', reads: 'read customers', writes: null },
   google_sheets: { label: 'Google Sheets', reads: 'read rows', writes: 'add a row' },
   gmail: { label: 'Gmail', reads: 'read emails', writes: null },
   notion: { label: 'Notion', reads: 'query a database', writes: 'create a page' },
   github: { label: 'GitHub', reads: 'list pull requests', writes: 'create an issue' },
+  whatsapp: { label: 'WhatsApp', reads: null, writes: 'send a text message' },
 }

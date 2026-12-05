@@ -61,7 +61,7 @@ export function normalizeMemoryRecall(value: unknown): MemoryRecallSettings {
  */
 export interface ToolBinding { credentialId: string; proposals: boolean }
 /** Integrations that have reviewed read operations for agents (keep in step with SAFE_AGENT_READ_OPERATIONS; a test checks it). */
-export const TOOL_INTEGRATIONS: readonly string[] = ['airtable', 'stripe', 'google_sheets', 'gmail', 'notion', 'github']
+export const TOOL_INTEGRATIONS: readonly string[] = ['airtable', 'stripe', 'google_sheets', 'gmail', 'notion', 'github', 'whatsapp']
 export const TOOL_MAX_PER_STEP = 5
 /** The app a Tool is meant for ("github"), kept on the Tool so a template can say what it needs before any connection exists. Never a secret. */
 export function readToolIntegration(data: unknown): string {

@@ -81,7 +81,7 @@ export function AgentToolsEditor({ agentId, model }: { agentId: string; model: s
                 <input type="checkbox" className="mt-1" checked={Boolean(grant)} disabled={saving || view === null || (!grant && grants.length >= max)} onChange={event => toggle(app.id, event.target.checked)} />
                 <span>
                   <span className="font-medium">{app.name || capability.label}</span>
-                  <span className="block text-xs text-slate-500">{capability.label}: can {capability.reads}</span>
+                  <span className="block text-xs text-slate-500">{capability.label}: {capability.reads ? `can ${capability.reads}` : 'cannot read anything, only ask to send'}</span>
                 </span>
               </label>
               {grant && capability.writes && (
