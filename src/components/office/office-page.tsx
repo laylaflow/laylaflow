@@ -98,9 +98,9 @@ export default function OfficePage() {
   // Assign dialog context: the desk being seated.
   const assignDesk = assignDeskId ? snapshot.desks.find(desk => desk.id === assignDeskId) || null : null
 
-  const handleDecide = useCallback(async (runId: string, decision: 'approve' | 'edit_approve' | 'reject', editedSummary?: string) => {
+  const handleDecide = useCallback(async (runId: string, decision: 'approve' | 'edit_approve' | 'reject', editedSummary?: string, lesson?: string) => {
     setDecidingRunId(runId)
-    const done = await decideApproval(runId, decision, editedSummary)
+    const done = await decideApproval(runId, decision, editedSummary, lesson)
     setDecidingRunId(null)
     return done
   }, [decideApproval])

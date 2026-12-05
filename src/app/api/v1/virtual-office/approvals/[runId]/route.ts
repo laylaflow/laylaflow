@@ -2,6 +2,8 @@ import { badRequest, createHandlers, forbidden, notFound, ok, serverError } from
 import { decideApproval, OfficeRunError } from '@/services/virtual-office/office-runs'
 import { resumeOfficeGraphRun, runHasSteps } from '@/services/virtual-office/office-node-engine'
 import { readApprovalSettings } from '@/services/virtual-office/office-approval-alerts'
+import { parseLesson } from '@/services/virtual-office/office-learning-rules'
+import { saveReviewerLesson } from '@/services/virtual-office/office-learning'
 
 const DECISIONS = new Set(['approve', 'edit_approve', 'reject'])
 
@@ -37,13 +39,17 @@ export const { POST } = createHandlers({
     }
 
     const editedSummary = typeof body.editedSummary === 'string' ? body.editedSummary : undefined
+    // What desks should remember from this correction. Only a rejection or an edit teaches anything.
+    const parsedLesson = parseLesson(body.lesson)
+    if (!parsedLesson.ok) return badRequest(parsedLesson.message)
+    const lesson = decision === 'approve' ? null : parsedLesson.lesson
     try {
       const decisionTyped = decision as 'approve' | 'edit_approve' | 'reject'
       // Graph runs (with a step trace) resume their node walk; fixed-pipeline
       // runs dispatch directly from DESK-04.
       if (await runHasSteps(ctx.orgId, runId)) {
         const run = await resumeOfficeGraphRun(ctx.orgId, ctx.userId, runId, decisionTyped, editedSummary)
-        return ok({ run, awaitingSecondApproval: run.awaitingSecondApproval === true })
+        return ok({ run, awaitingSecondApproval: run.awaitingSecondApproval === true, lesson: await saveReviewerLesson({ orgId: ctx.orgId, userId: ctx.userId, runId, decision, lesson }) })
       }
       // A fixed-pipeline run cannot collect two approvals, so with the rule on it is not approved at all.
       if (decisionTyped !== 'reject') {
@@ -52,7 +58,7 @@ export const { POST } = createHandlers({
         if (rules.requireTwoApprovers) return badRequest('Two-person approval is on, and this older kind of run cannot collect two approvals. Reject it and start it again.')
       }
       const run = await decideApproval(ctx.orgId, ctx.userId, runId, { decision: decisionTyped, editedSummary })
-      return ok({ run, awaitingSecondApproval: false })
+      return ok({ run, awaitingSecondApproval: false, lesson: await saveReviewerLesson({ orgId: ctx.orgId, userId: ctx.userId, runId, decision, lesson }) })
     } catch (error) {
       return decisionError(error)
     }

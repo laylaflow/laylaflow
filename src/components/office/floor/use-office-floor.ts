@@ -24,6 +24,7 @@ import {
 } from '@/lib/office-types'
 import { OFFICE_PACKET_ROUTE, buildPacketPath } from '@/services/virtual-office/floor-layout'
 import { useOfficeRealtime } from './use-office-realtime'
+import { lessonNotice, type LessonOutcome } from '@/services/virtual-office/office-learning-rules'
 
 const EMPTY_SNAPSHOT: OfficeSnapshot = {
   canvas: { x: 0, y: 0, width: 1180, height: 860 },
@@ -179,12 +180,14 @@ export function useOfficeFloor() {
       }
     }), [withRefresh])
 
-  const decideApproval = useCallback((runId: string, decision: ApprovalDecision, editedSummary?: string) =>
+  const decideApproval = useCallback((runId: string, decision: ApprovalDecision, editedSummary?: string, lesson?: string) =>
     withRefresh(async () => {
       setNotice('')
-      const result = await officeRequest<{ awaitingSecondApproval?: boolean }>(api.post(`/api/v1/virtual-office/approvals/${runId}`, { decision, editedSummary }))
+      const result = await officeRequest<{ awaitingSecondApproval?: boolean; lesson?: LessonOutcome }>(api.post(`/api/v1/virtual-office/approvals/${runId}`, { decision, editedSummary, ...(lesson?.trim() ? { lesson: lesson.trim() } : {}) }))
       // Two-person approval: the first approval is kept and the run keeps waiting. Say so, so it is not mistaken for a failure.
       if (result?.awaitingSecondApproval) setNotice('Your approval is recorded. A different owner or admin must approve it too before anything is sent.')
+      const learned = lessonNotice(result?.lesson)
+      if (learned) setNotice(current => (current ? `${current} ${learned}` : learned))
     }), [withRefresh])
 
   // Resume a run a restart stopped. Answers whether it worked, or whether a person must confirm an outside step first.

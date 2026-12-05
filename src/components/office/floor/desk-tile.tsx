@@ -31,7 +31,7 @@ interface DeskTileProps {
   onRenameDesk?: (deskId: string, roleTitle: string) => Promise<string | null>
   onChangeAgentModel?: (agentId: string, model: string) => Promise<string | null>
   onRemoveDesk?: (deskId: string) => Promise<string | null>
-  onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
+  onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string, lesson?: string) => Promise<boolean>
   deciding: string | null
   /** Recent desk events for the inspector dialog (optional; empty until wired by the owner). */
   activity?: OfficeDeskEvent[]
@@ -84,6 +84,9 @@ export function DeskTile({
 }: DeskTileProps) {
   const [editDialogFor, setEditDialogFor] = useState<OfficeRun | null>(null)
   const [editedSummary, setEditedSummary] = useState('')
+  // What desks should remember from a correction. Optional, and it only becomes a note an owner or admin approves.
+  const [lesson, setLesson] = useState('')
+  const [rejectFor, setRejectFor] = useState<OfficeRun | null>(null)
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const statusChip = STATUS_CHIP[desk.status]
   const isWorkingLike = desk.status === 'WORKING' || desk.status === 'WAITING_APPROVAL'
@@ -240,7 +243,7 @@ export function DeskTile({
                   variant="outline"
                   className="h-5 flex-1 gap-0.5 border-white/30 bg-transparent px-1 text-[9px] text-white hover:bg-white/10"
                   disabled={deciding === run.id}
-                  onClick={e => { e.stopPropagation(); setEditDialogFor(run); setEditedSummary(run.draftSummary) }}
+                  onClick={e => { e.stopPropagation(); setEditDialogFor(run); setEditedSummary(run.draftSummary); setLesson('') }}
                   onPointerDown={stopPointer}
                 >
                   <Pencil className="h-2.5 w-2.5" />
@@ -252,7 +255,7 @@ export function DeskTile({
                   variant="outline"
                   className="h-5 flex-1 gap-0.5 border-red-400/50 bg-transparent px-1 text-[9px] text-red-300 hover:bg-red-500/20"
                   disabled={deciding === run.id}
-                  onClick={e => { e.stopPropagation(); void onDecide(run.id, 'reject') }}
+                  onClick={e => { e.stopPropagation(); setRejectFor(run); setLesson('') }}
                   onPointerDown={stopPointer}
                 >
                   <X className="h-2.5 w-2.5" />
@@ -322,6 +325,15 @@ export function DeskTile({
             aria-label="Draft summary"
             onClick={stopPointer}
           />
+          <Textarea
+            value={lesson}
+            onChange={e => setLesson(e.target.value)}
+            rows={2}
+            maxLength={500}
+            placeholder="What should desks remember from this? (optional)"
+            aria-label="What desks should remember"
+            onClick={stopPointer}
+          />
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditDialogFor(null)}>Cancel</Button>
             <Button
@@ -329,12 +341,49 @@ export function DeskTile({
               onClick={async e => {
                 e.stopPropagation()
                 if (!editDialogFor) return
-                const done = await onDecide(editDialogFor.id, 'edit_approve', editedSummary)
+                const done = await onDecide(editDialogFor.id, 'edit_approve', editedSummary, lesson)
                 if (done) setEditDialogFor(null)
               }}
             >
               {deciding === editDialogFor?.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Approve edited
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reject dialog: a reason is optional, and becomes a note for review */}
+      <Dialog open={Boolean(rejectFor)} onOpenChange={open => { if (!open) setRejectFor(null) }}>
+        <DialogContent className="sm:max-w-md" onClick={stopPointer}>
+          <DialogHeader>
+            <DialogTitle>Reject this draft</DialogTitle>
+            <DialogDescription>
+              Nothing is sent. You can tell desks what to do differently next time. An owner or admin approves the note before any desk uses it.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={lesson}
+            onChange={e => setLesson(e.target.value)}
+            rows={3}
+            maxLength={500}
+            placeholder="What should desks remember from this? (optional)"
+            aria-label="What desks should remember"
+            onClick={stopPointer}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectFor(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              disabled={deciding === rejectFor?.id}
+              onClick={async e => {
+                e.stopPropagation()
+                if (!rejectFor) return
+                const done = await onDecide(rejectFor.id, 'reject', undefined, lesson)
+                if (done) setRejectFor(null)
+              }}
+            >
+              {deciding === rejectFor?.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+              Reject
             </Button>
           </DialogFooter>
         </DialogContent>

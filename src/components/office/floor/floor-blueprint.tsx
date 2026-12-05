@@ -45,7 +45,7 @@ interface FloorBlueprintProps {
   onRenameDesk?: (deskId: string, roleTitle: string) => Promise<string | null>
   onChangeAgentModel?: (agentId: string, model: string) => Promise<string | null>
   onRemoveDesk?: (deskId: string) => Promise<string | null>
-  onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string) => Promise<boolean>
+  onDecide: (runId: string, decision: ApprovalDecision, editedSummary?: string, lesson?: string) => Promise<boolean>
   decidingRunId: string | null
   activity?: OfficeDeskEvent[]
   loadSteps?: (deskCode: string) => Promise<RunStepTrace[]>
