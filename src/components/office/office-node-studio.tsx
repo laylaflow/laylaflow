@@ -10,6 +10,7 @@
 
 import { StoppedRunsCard, type ResumeResult } from './stopped-runs-card'
 import { ApprovalSettingsCard } from './approval-settings-card'
+import { IntakeFormCard } from './intake-form-card'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -222,6 +223,8 @@ export function OfficeNodeStudio({
       {stoppedRuns && onResumeRun && <StoppedRunsCard runs={stoppedRuns} onResume={onResumeRun} />}
 
       <ApprovalSettingsCard />
+
+      <IntakeFormCard />
 
       {/* ── Execution graph: persisted nodes + directed connections ── */}
       {nodes && connections && (
