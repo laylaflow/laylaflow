@@ -35,7 +35,7 @@ beforeEach(() => {
   installServer()
   useAppStore.setState({
     selectedWorkflowId: 'wf-1',
-    workflows: [{ id: 'wf-1', name: 'Flow', description: '', projectId: 'p1', isActive: false, isValid: true, version: 5, updatedAt: '' }],
+    workflows: [{ id: 'wf-1', name: 'Flow', description: '', projectId: 'p1', isActive: false, isValid: true, version: 5, publishedVersion: null, updatedAt: '' }],
     workflowDefinition: { nodes: [{ id: 'mine', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] } as never,
     workflowBaseVersion: 5,
     saveConflict: null,
