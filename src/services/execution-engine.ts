@@ -691,7 +691,9 @@ export async function replayExecutionFromStep(
   if (!origExec) throw new Error('Execution not found')
 
   const exec = origExec as Record<string, unknown>
-  if (exec.status !== 'failed' && exec.status !== 'timeout') {
+  // Successful runs are allowed too: re-running one step with the stored
+  // upstream results is how a person tests a change without re-triggering.
+  if (exec.status !== 'failed' && exec.status !== 'timeout' && exec.status !== 'completed') {
     throw new Error('Only failed or timed-out executions can be replayed from a step')
   }
 

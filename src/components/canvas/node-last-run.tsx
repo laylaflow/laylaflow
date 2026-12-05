@@ -39,8 +39,8 @@ export const NodeLastRun = memo(function NodeLastRun({ nodeId }: { nodeId: strin
 
   const record = latest ? latestStepRecord(loaded, nodeId) : undefined
   if (!record || !latest) return null
-  // The server only replays failed or timed-out runs, so the button appears only for those.
-  const canRunFromHere = latest.status === 'failed' || latest.status === 'timeout'
+  // The server replays finished runs (failed, timed-out or successful) from a chosen step.
+  const canRunFromHere = latest.status === 'failed' || latest.status === 'timeout' || latest.status === 'completed'
 
   const runFromHere = async () => {
     setStarting(true)
