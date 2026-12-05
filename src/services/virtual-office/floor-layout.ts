@@ -260,6 +260,9 @@ export function buildPacketPath(
 /** Desk codes visited by a full run (used for the packet animation). */
 export const OFFICE_PACKET_ROUTE: readonly string[] = ['DESK-01', 'DESK-02', 'DESK-03', 'DESK-04', 'DESK-05', 'DESK-04']
 
+/** Most desks one office can have, the five pre-built ones included. Keeps the floor usable and the lists small. */
+export const MAX_DESKS_PER_OFFICE = 25
+
 /** The next free desk code (DESK-06, DESK-07, …) when adding extra desks. */
 export function nextDeskCode(existingCodes: readonly string[]): string {
   const numbers = existingCodes

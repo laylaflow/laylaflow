@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server'
 import { badRequest, createHandlers, forbidden, ok, requireOrgRole, serverError } from '@/lib/api-handler'
 import { OFFICE_DESK_ROLE_SLOTS, type OfficeDesk } from '@/lib/office-types'
 import { addDesk, OfficeDeskError } from '@/services/virtual-office/desk-assignment'
@@ -34,6 +35,7 @@ export const { POST } = createHandlers({
       return ok({ desk })
     } catch (error) {
       if (error instanceof OfficeDeskError) {
+        if (error.code === 'conflict') return NextResponse.json({ success: false, error: error.message }, { status: 409 })
         return error.code === 'invalid' ? badRequest(error.message) : error.code === 'forbidden' ? forbidden(error.message) : serverError(error.message)
       }
       return serverError('Failed to add the desk')

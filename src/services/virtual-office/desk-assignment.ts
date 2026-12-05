@@ -20,7 +20,7 @@ import {
   mapDesk,
   mapRoom,
 } from './floor-store'
-import { clampDeskToRoom, nextDeskCode } from './floor-layout'
+import { clampDeskToRoom, MAX_DESKS_PER_OFFICE, nextDeskCode } from './floor-layout'
 
 // ─── Typed errors ────────────────────────────────────────
 
@@ -259,6 +259,7 @@ export async function addDesk(orgId: string, userId: string, input: AddDeskInput
   if (!room) throw new OfficeDeskError('invalid', 'The target room does not exist on this floor.')
 
   const desks = await listDesks(orgId)
+  if (desks.length >= MAX_DESKS_PER_OFFICE) throw new OfficeDeskError('conflict', `An office can have up to ${MAX_DESKS_PER_OFFICE} desks. Remove one you no longer use before adding another.`)
   const deskCode = nextDeskCode(desks.map(desk => desk.deskCode))
 
   // Place the desk in the first free slot inside the room (a simple
