@@ -15,6 +15,7 @@ import { nextCronOccurrence } from './cron'
 import { executionQueueFor, SUBWORKFLOW_QUEUE_NAMES } from './execution-queue-routing'
 import { getOrgConcurrencyCeilingForProject, noteQueueDeferral, deadLetterExecution, incrementQueueRepublishCount, maxQueueRepublishAttempts, RECENT_QUEUE_DEFER_WINDOW_MS } from './execution-queue-fairness'
 import { reconcilePendingAiBudgetSettlements } from './ai-budget'
+import { autoReplayDeadLetters } from './dead-letter-auto-replay'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { runDueEventTriggers } from './event-trigger-poller'
 import { emitExecutionTerminalEvent } from './event-emitter'
@@ -911,7 +912,7 @@ export async function startExecutionWorker(): Promise<void> {
     await runDueOfficeEventTriggers()
     void runAiBudgetReconciliationSweep()
     scheduleTimer = setInterval(() => { void runDueSchedules(); void runDueOfficeSchedules() }, SCHEDULE_SCAN_INTERVAL_MS)
-    pendingRecoveryTimer = setInterval(() => { void recoverPendingExecutions() }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
+    pendingRecoveryTimer = setInterval(() => { void autoReplayDeadLetters().finally(() => recoverPendingExecutions()) }, PENDING_EXECUTION_RECOVERY_INTERVAL_MS)
     waitResumeTimer = setInterval(() => { void resumeDueDelayWaits(); void resumeDueIteratorWaits() }, WAIT_RESUME_SCAN_INTERVAL_MS)
     eventTriggerTimer = setInterval(() => { void runDueEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)
     officeEventTimer = setInterval(() => { void runDueOfficeEventTriggers() }, EVENT_TRIGGER_SWEEP_INTERVAL_MS)

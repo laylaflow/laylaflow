@@ -1,5 +1,13 @@
 # LaylaFlow AI implementation status
 
+## Implementation record — 2026-12-05: self-healing queue (automatic dead-letter replay)
+
+- [x] Migration `0232_dead_letter_auto_replay.sql` (applied to the live `laylaflow` project): `executions.dead_letter_auto_replays`, `dead_letter_last_replay_at`, and the service-role-only RPC `auto_replay_dead_letters(p_max_replays, p_base_backoff_seconds, p_limit)`.
+- [x] Safety rules live in the RPC under row locks (`for update skip locked`): only `queue_republish_limit` dead-letters, only rows that never started and have no node executions (so no step ran and no provider side effect happened), at most 3 automatic replays per execution by default, exponential backoff (base 300s, doubled per replay, capped at 1 hour). Anything that ran a step is never replayed automatically.
+- [x] `src/services/dead-letter-auto-replay.ts` runs the RPC from the worker's pending-recovery timer, just before pending rows are republished, so no second queue exists. Settings: `DEAD_LETTER_AUTO_REPLAY_ENABLED` (default on), `DEAD_LETTER_AUTO_REPLAY_MAX`, `DEAD_LETTER_AUTO_REPLAY_BACKOFF_SECONDS`. The sweep never throws.
+- Verification: 14 new tests (`181-dead-letter-auto-replay.test.ts`) pass; `tsc --noEmit` clean. The RPC was exercised on the live database inside a rolled-back transaction with a synthetic dead-lettered row: replayed once, not picked up again while pending, not replayed inside the backoff window, replayed after it, never replayed at the cap or for another dead-letter reason; no rows left behind.
+- Remaining limitation: no UI surface yet for the auto-replay count; the dead-letter list still shows only currently dead-lettered rows.
+
 ## Verified live state — 2026-12-05 (supersedes every "no hosted Supabase" / "tested against fakes only" statement below)
 
 The owner runs LaylaFlow against a real hosted Supabase project (`laylaflow`, eu-west-1, Postgres 17, status ACTIVE_HEALTHY, created 2026-11-22) with real sign-ins and real automation. Older records in this file that say there is no hosted database, that migrations were never applied, or that nothing ran against real services describe the state at the time they were written. They are kept as history and are no longer current.
