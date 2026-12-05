@@ -4,7 +4,7 @@ import { getClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 import { writeAuditLog } from '@/services/audit-log'
 import { readBoundedRequestJson } from '@/services/http-utils'
-import { handleMcpMessage, isMcpOriginAllowed, JSON_RPC_ERRORS } from '@/services/mcp-protocol'
+import { handleMcpMessage, isMcpOriginAllowed, isStreamableToolCall, JSON_RPC_ERRORS } from '@/services/mcp-protocol'
 import { checkMcpDailyQuota } from '@/services/mcp-quota'
 import { LAYLAFLOW_MCP_TOOLS } from '@/services/mcp-tools'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -19,7 +19,8 @@ function allowedOrigins(): string[] {
 
 // LaylaFlow as an MCP server: one JSON-RPC 2.0 message per POST, JSON responses.
 // Auth is a service API token carrying mcp:access; each tool re-checks the
-// token's own resource scopes. Only POST is exposed (no SSE stream yet).
+// token's own resource scopes. Only POST is exposed. A tools/call that carries a progress token and
+// accepts text/event-stream is answered as a stream of progress notifications and then the result.
 export const { POST } = createHandlers({
   async POST(req, ctx) {
     if (!ctx.apiTokenId) return forbidden('The MCP endpoint requires a service API token')
@@ -46,10 +47,13 @@ export const { POST } = createHandlers({
       )
     }
 
-    const outcome = await handleMcpMessage(message, {
+    const wantsStream = (req.headers.get('accept') || '').includes('text/event-stream')
+      && isStreamableToolCall(message)
+    const handle = (onProgress?: (n: Record<string, unknown>) => void) => handleMcpMessage(message, {
       tools: LAYLAFLOW_MCP_TOOLS,
-      ctx: { orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId, scopes: ctx.apiTokenScopes || [] },
+      ctx: { orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId as string, scopes: ctx.apiTokenScopes || [] },
       serverVersion: MCP_SERVER_VERSION,
+      onProgress,
       beforeToolCall: tool => checkMcpDailyQuota(ctx.apiTokenId as string, tool, checkRateLimit),
       onToolCall: async ({ tool, ok }) => {
         try {
@@ -70,7 +74,29 @@ export const { POST } = createHandlers({
       },
     })
 
+    if (wantsStream) {
+      // Streamable HTTP: progress notifications, then the final response, as server-sent events.
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const send = (payload: unknown) => { try { controller.enqueue(encoder.encode(`event: message\ndata: ${JSON.stringify(payload)}\n\n`)) } catch { /* client went away */ } }
+          try {
+            const outcome = await handle(send)
+            if (outcome.kind === 'response') send(outcome.body)
+          } catch (err) {
+            logger.error({ err }, 'MCP streamed call failed')
+            send({ jsonrpc: '2.0', id: (message as { id?: unknown })?.id ?? null, error: { code: JSON_RPC_ERRORS.internal, message: 'Internal error' } })
+          } finally {
+            try { controller.close() } catch { /* already closed */ }
+          }
+        },
+      })
+      return new NextResponse(stream, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } })
+    }
+
+    const outcome = await handle()
     if (outcome.kind === 'accepted') return new NextResponse(null, { status: 202 })
     return NextResponse.json(outcome.body)
   },
 })
+

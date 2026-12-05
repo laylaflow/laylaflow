@@ -304,7 +304,7 @@ Code: `src/services/mcp-guide.ts` (instructions, resources, prompts, annotations
 
 ### Still not done
 
-- Streaming: responses are single JSON replies (no SSE progress). Long tool calls return when finished.
+- Streaming: only progress notifications while `test_workflow` waits (see below). There is no standalone server-to-client stream (GET) and tools do not stream partial results.
 - Verified against real Claude and ChatGPT clients: not yet. Unit tests cover the protocol, not a live client.
 - Parallel branches that race: the engine runs steps one after another.
 
@@ -317,3 +317,8 @@ Optional: **save to GitHub on publish**. On the Git Sync settings page (or `PUT 
 ## Daily limits per connection
 
 Besides the per-minute rate limit (`MCP_RATE_LIMIT_PER_MIN`, default 120), each token has two daily budgets: `MCP_DAILY_CALLS` (default 5000, every tool call) and `MCP_DAILY_HEAVY_CALLS` (default 300, for `test_workflow`, `test_node`, `run_workflow`, `retry_execution` and the Git Sync tools). Over a budget, the call is refused as a tool error that says when it resets and tells the assistant to stop retrying; the tool never runs. If the limiter itself fails, calls are refused rather than allowed. `get_token_usage` shows the limits.
+
+
+## Progress while a test run waits
+
+A client that sends `_meta.progressToken` on `tools/call` and accepts `text/event-stream` gets the reply as server-sent events: `notifications/progress` messages (how long it has waited, and how many steps have run) and then the final result as the last event. `test_workflow` reports every couple of seconds. Everything else still answers with plain JSON, and a client that does not ask for a stream never gets one.

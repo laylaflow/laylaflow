@@ -69,7 +69,12 @@ export const MCP_PROMPTS: readonly McpPrompt[] = [
   {
     name: 'build_automation', title: 'Build an automation', description: 'Design, test and refine a new workflow from a goal.',
     arguments: [{ name: 'goal', description: 'What the automation should do, in plain words.', required: true }],
-    render: a => `Build a LaylaFlow workflow for this goal: ${a.goal}\n\nFirst read laylaflow://guide/building, then call describe_building_blocks and list_credentials. Draft with create_workflow, run validate_workflow, and try it with test_workflow or test_node using realistic sample input. Fix every problem the tests show. Do not try to switch it on: tell me what a person must connect or approve, and summarize what you built.`,
+    render: a => `Build a LaylaFlow workflow for this goal: ${a.goal}\n\nFirst read laylaflow://guide/building, then search list_templates for a close match (get_template shows its steps), and call describe_building_blocks and list_credentials. Draft with create_workflow, run validate_workflow, and try it with test_workflow or test_node using realistic sample input. Fix every problem the tests show. Do not try to switch it on: tell me what a person must connect or approve, and summarize what you built.`,
+  },
+  {
+    name: 'start_from_template', title: 'Start from a template', description: 'Adapt a starter template to what the person needs and prove it works.',
+    arguments: [{ name: 'need', description: 'What the person wants, in plain words.', required: true }, { name: 'templateId', description: 'A template id from list_templates, if known.', required: false }],
+    render: a => `Adapt a LaylaFlow starter template for this need: ${a.need}\n\n${a.templateId ? `Start with get_template for ${a.templateId}.` : 'Use list_templates with a search word to find the closest one, then get_template.'} Create the workflow with create_workflow, change only what the need requires, run validate_workflow, and prove it with test_workflow using the template's sample input adjusted to the need. List the accounts a person must connect and the steps they should review before switching it on.`,
   },
   {
     name: 'debug_failed_run', title: 'Debug a failed run', description: 'Find why an execution failed and propose a fix.',

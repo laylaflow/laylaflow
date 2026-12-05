@@ -31,6 +31,8 @@ export interface McpToolContext {
   userId: string
   apiTokenId: string
   scopes: readonly string[]
+  /** Present only when the client asked for progress and the reply can stream. Never required. */
+  progress?: (update: { progress: number; total?: number; message?: string }) => void
 }
 
 export interface McpToolResult {
@@ -74,6 +76,8 @@ export interface McpHandleOptions {
   onToolCall?: (record: McpCallRecord) => void | Promise<void>
   /** Asked before a tool runs. A returned text refuses the call as a tool error (used for daily limits). */
   beforeToolCall?: (tool: string) => Promise<string | null>
+  /** Receives progress a tool reports, already tied to the client's progress token. */
+  onProgress?: (notification: Record<string, unknown>) => void
 }
 
 function rpcError(id: JsonRpcId, code: number, message: string): McpOutcome {
@@ -189,7 +193,12 @@ export async function handleMcpMessage(raw: unknown, options: McpHandleOptions):
     let outcome: McpOutcome
     let succeeded = false
     try {
-      const result = await tool.run((params.arguments as Record<string, unknown> | undefined) ?? {}, options.ctx)
+      const meta = isRecord(params._meta) ? params._meta : {}
+      const token = typeof meta.progressToken === 'string' || typeof meta.progressToken === 'number' ? meta.progressToken : null
+      const toolCtx: McpToolContext = token !== null && options.onProgress
+        ? { ...options.ctx, progress: (u) => { try { options.onProgress?.({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: u.progress, ...(u.total !== undefined ? { total: u.total } : {}), ...(u.message ? { message: u.message.slice(0, 300) } : {}) } }) } catch { /* progress is optional */ } } }
+        : options.ctx
+      const result = await tool.run((params.arguments as Record<string, unknown> | undefined) ?? {}, toolCtx)
       const fitted = fitToolResult(result.data ?? null, MCP_MAX_TOOL_RESULT_BYTES)
       if (!fitted) {
         outcome = rpcResult(id, toolResultText('Result is too large. Narrow the request, for example with a smaller limit.', true))
@@ -220,4 +229,12 @@ export async function handleMcpMessage(raw: unknown, options: McpHandleOptions):
 export function isMcpOriginAllowed(origin: string | null, requestOrigin: string, allowedOrigins: readonly string[]): boolean {
   if (!origin) return true
   return origin === requestOrigin || allowedOrigins.includes(origin)
+}
+
+/** A tools/call that carries a progress token: the only request that gains from a stream. */
+export function isStreamableToolCall(message: unknown): boolean {
+  if (!message || typeof message !== 'object') return false
+  const m = message as { method?: unknown; params?: { _meta?: { progressToken?: unknown } } }
+  const token = m.params?._meta?.progressToken
+  return m.method === 'tools/call' && (typeof token === 'string' || typeof token === 'number')
 }

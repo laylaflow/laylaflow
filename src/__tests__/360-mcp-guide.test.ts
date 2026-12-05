@@ -42,6 +42,9 @@ describe('MCP guide, prompts, annotations, result fitting', () => {
     const got = (await rpc('prompts/get', { name: 'build_automation', arguments: { goal: 'email me new leads' } })).result
     expect(got.messages[0].content.text).toContain('email me new leads')
     expect((await rpc('prompts/get', { name: 'build_automation', arguments: {} })).error.message).toContain('Missing argument')
+    const tpl = (await rpc('prompts/get', { name: 'start_from_template', arguments: { need: 'weekly report', templateId: 'weekly-support-report' } })).result.messages[0].content.text
+    expect(tpl).toContain('get_template for weekly-support-report')
+    expect((await rpc('prompts/get', { name: 'start_from_template', arguments: { need: 'weekly report' } })).result.messages[0].content.text).toContain('list_templates')
     expect((await rpc('prompts/get', { name: 'nope' })).error.message).toContain('Unknown prompt')
     const long = (await rpc('prompts/get', { name: 'debug_failed_run', arguments: { executionId: 'x'.repeat(5000) } })).result
     expect(long.messages[0].content.text.length).toBeLessThan(2600)

@@ -179,12 +179,19 @@ export function createTestTools(deps: TestToolDeps = defaultTestToolDeps): McpTo
       }
       try { await deps.audit({ orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId, workflowId: workflow.id, executionId }) } catch { /* the run has started */ }
 
-      const deadline = Date.now() + args.waitSeconds * 1000
+      const startedWait = Date.now()
+      let lastProgressAt = 0
+      const deadline = startedWait + args.waitSeconds * 1000
       let status = 'running'
       let runError: unknown = null
       for (;;) {
         const current = await deps.getStatus(executionId)
         if (current) { status = current.status; runError = current.error }
+        if (ctx.progress && !TERMINAL.has(status) && Date.now() - lastProgressAt >= 2000) {
+          lastProgressAt = Date.now()
+          const done = await deps.loadSteps(executionId).catch(() => [] as ExecutionStepView[])
+          ctx.progress({ progress: Math.round((Date.now() - startedWait) / 1000), total: args.waitSeconds, message: `Run ${status}: ${done.length} step${done.length === 1 ? '' : 's'} so far${done.length ? `, latest ${String(done[done.length - 1]?.nodeId ?? '')}` : ''}` })
+        }
         if (TERMINAL.has(status) || Date.now() >= deadline) break
         await deps.sleep(500)
       }
