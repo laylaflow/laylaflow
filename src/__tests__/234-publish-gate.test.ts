@@ -167,27 +167,75 @@ describe('publish gate safety — no outbound calls in the decision path', () =>
     expect(source.match(/^import /gm)).toHaveLength(1)
   })
 
-  it('the route verifies the authenticator code with the caller bearer token, never admin credentials', () => {
-    const source = readSource('src/app/api/v1/workflows/[id]/route.ts')
+  it('the shared publish service verifies the authenticator code with the caller bearer token, never admin credentials', () => {
+    const source = readSource('src/services/workflow-publish.ts')
     expect(source).toContain("verifyTotp(bearerToken, verifiedFactors[0], decision.totpCode)")
     expect(source).toMatch(/req\.headers\.get\('authorization'\)/)
     expect(source).not.toContain('supabaseAdmin.auth.admin.mfa')
   })
 })
 
-describe('PUT /api/v1/workflows/[id] — publish gate contracts', () => {
-  const source = () => readSource('src/app/api/v1/workflows/[id]/route.ts')
-
+describe('publish service — shared review wiring', () => {
   it('wires the shared review and the pure gate decision — no local requirement logic', () => {
-    const src = source()
+    const src = readSource('src/services/workflow-publish.ts')
     expect(src).toContain("import { buildDraftReview } from '@/services/ai/draft-review'")
     expect(src).toContain("import { evaluatePublishGate, type PublishGateDenial } from '@/services/workflow-publish-gate'")
     expect(src).toContain('buildDraftReview(params.definition')
-    // The route never computes or hardcodes the requirements itself: every
+    // The service never computes or hardcodes the requirements itself: every
     // reference reads them off the shared review's requirements object.
     expect(src).not.toMatch(/requiresMfaStepUp\s*[:=]\s*(true|false|!)/)
     expect(src).not.toMatch(/requiresExplicitConfirmation\s*[:=]\s*(true|false|!)/)
     expect(src).toContain('const requirements = review.publishRequirements')
+  })
+
+  it('fails closed when a stored definition is malformed and treats an absent one as empty', () => {
+    const src = readSource('src/services/workflow-publish.ts')
+    expect(src).toContain('The published workflow snapshot is malformed — publish the workflow again')
+    expect(src).toContain('return { definition: { nodes: [], edges: [] } }')
+    expect(src).toContain('!Array.isArray(nodes)')
+    expect(src).toContain('!Array.isArray(edges)')
+  })
+
+  it('fails closed on a factor-lookup failure instead of waving the publish through', () => {
+    const src = readSource('src/services/workflow-publish.ts')
+    expect(src).toContain("return serviceUnavailable('Could not verify two-factor status')")
+    expect(src).toContain('verifiedFactorIds(ctx.userId)')
+  })
+
+  it('maps a rejected code to MFA_STEP_UP_INVALID before anything is persisted', () => {
+    expect(readSource('src/services/workflow-publish.ts')).toContain("code: 'MFA_STEP_UP_INVALID'")
+  })
+
+  it('audits gated publishes with what was demanded and what was proven', () => {
+    const src = readSource('src/services/workflow-publish.ts')
+    expect(src).toContain("action: 'workflow.publish_gate'")
+    expect(src).toContain('confirmedByUser')
+    expect(src).toContain('totpVerified')
+  })
+
+  it('scopes the publish evidence queries like the review endpoint does', () => {
+    const src = readSource('src/services/workflow-publish.ts')
+    expect(src).toContain('.from(TABLES.credentials)')
+    expect(src).toMatch(/TABLES\.credentials[\s\S]{0,120}\.eq\('project_id', params\.projectId\)/)
+    expect(src).toMatch(/TABLES\.custom_connectors[\s\S]{0,120}\.eq\('org_id', ctx\.orgId\)/)
+    expect(src).toMatch(/TABLES\.workflows[\s\S]{0,120}\.eq\('project_id', params\.projectId\)/)
+  })
+
+  it('promotes the draft through the publish_workflow RPC and announces the version', () => {
+    const src = readSource('src/services/workflow-publish.ts')
+    expect(src).toContain("rpc('publish_workflow'")
+    expect(src).toContain('p_is_valid: params.isValid')
+    expect(src).toContain('emitWorkflowPublished({')
+  })
+})
+
+describe('PUT /api/v1/workflows/[id] — publish gate contracts', () => {
+  const source = () => readSource('src/app/api/v1/workflows/[id]/route.ts')
+
+  it('feeds the validated proofs from the request body, not raw input', () => {
+    const src = source()
+    expect(src).toContain('confirmPublish: result.data.confirmPublish')
+    expect(src).toContain('mfaCode: result.data.mfaCode')
   })
 
   it('gates BOTH activation branches, each before its persistence call', () => {
@@ -199,62 +247,65 @@ describe('PUT /api/v1/workflows/[id] — publish gate contracts', () => {
     // Revision branch: gate before save_workflow_revision.
     const revisionPersist = src.indexOf("rpc('save_workflow_revision'")
     expect(firstGate).toBeLessThan(revisionPersist)
-    // Metadata branch: gate before update_workflow_metadata.
-    const metadataPersist = src.indexOf("rpc('update_workflow_metadata'")
+    // Metadata branch: gate before update_workflow_metadata. The revision
+    // branch's own deactivate path calls the same RPC earlier in the file,
+    // so anchor on the metadata branch's marker.
+    const metadataBranch = src.indexOf('Metadata-only activation')
+    expect(metadataBranch).toBeGreaterThan(-1)
+    const metadataPersist = src.indexOf("rpc('update_workflow_metadata'", metadataBranch)
+    expect(secondGate).toBeGreaterThan(metadataBranch)
     expect(secondGate).toBeLessThan(metadataPersist)
   })
 
-  it('gates exactly the inactive → active transition (the publish moment)', () => {
-    const occurrences = source().match(/result\.data\.isActive === true && !resource\.is_active/g) || []
-    expect(occurrences.length).toBe(2)
-    expect(source()).toContain('definitionForPublishGate(parsedDefinition, resource)')
-    expect(source()).toContain('definitionForPublishGate(null, resource)')
+  it('gates exactly the publish moments: every explicit revision activation, and the inactive → active metadata flip', () => {
+    const src = source()
+    expect(src).toContain('definitionForPublishGate(parsedDefinition, resource)')
+    expect(src).toContain('definitionForPublishGate(null, resource)')
+    // The gate judges exactly two moments: the revision branch's explicit
+    // activation (with the draft / publish model the definition that ships
+    // IS the publish, even when the workflow is already active) and the
+    // metadata branch's inactive → active flip (a re-activation of the
+    // published snapshot).
+    expect((src.match(/definitionForPublishGate\(/g) || []).length).toBe(2)
+    expect((src.match(/result\.data\.isActive === true && !resource\.is_active/g) || []).length).toBe(1)
   })
 
-  it('fails closed when a stored definition is malformed and treats an absent one as empty', () => {
-    const src = readSource('src/app/api/v1/workflows/[id]/route.ts')
-    expect(src).toContain('The stored workflow definition is malformed — re-save the workflow before activating it')
-    expect(src).toContain('return { definition: { nodes: [], edges: [] } }')
-    expect(src).toContain("!Array.isArray(nodes)")
-    expect(src).toContain("!Array.isArray(edges)")
+  it('a plain definition save never publishes — production keeps the last snapshot', () => {
+    const src = source()
+    expect(src).toContain('publishWorkflowRow')
+    // Publishing rides only the explicit activation branch and the publish
+    // endpoint; the revision path's p_is_active argument is compatibility-only.
+    expect(src).toContain('p_is_active: Boolean(resource.is_active)')
   })
 
-  it('fails closed on a factor-lookup failure instead of waving the publish through', () => {
-    expect(source()).toContain("return serviceUnavailable('Could not verify two-factor status')")
-    expect(source()).toContain('verifiedFactorIds(ctx.userId)')
-  })
-
-  it('maps a rejected code to MFA_STEP_UP_INVALID before anything is persisted', () => {
-    expect(source()).toContain("code: 'MFA_STEP_UP_INVALID'")
-  })
-
-  it('audits gated publishes with what was demanded and what was proven', () => {
-    expect(source()).toContain("action: 'workflow.publish_gate'")
-    expect(source()).toContain('confirmedByUser')
-    expect(source()).toContain('totpVerified')
-  })
-
-  it('feeds the validated proofs from the request body, not raw input', () => {
-    expect(source()).toContain('confirmPublish: result.data.confirmPublish')
-    expect(source()).toContain('mfaCode: result.data.mfaCode')
+  it('metadata-only activation refuses a never-published or diverged workflow', () => {
+    const src = source()
+    expect(src).toContain('This workflow has never been published. Save it, then publish it to activate.')
+    expect(src).toContain('This workflow has unpublished draft changes. Publish them to activate the workflow.')
   })
 
   it('keeps every existing guard intact', () => {
-    expect(source()).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
-    expect(source()).toContain('checkActiveWorkflowLimit(ctx.orgId)')
-    expect(source()).toContain('Cannot activate an invalid workflow')
-    expect(source()).toContain('readBoundedRequestJson(req, 4 * 1024 * 1024)')
-    expect(source()).toContain('validateWorkflowDAG(parsedDefinition.data')
-    expect(source()).toContain('emitWorkflowPublished({')
-    expect(source()).not.toContain('generateRecoveryCodes')
+    const src = source()
+    expect(src).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
+    expect(src).toContain('checkActiveWorkflowLimit(ctx.orgId)')
+    expect(src).toContain('Cannot activate an invalid workflow')
+    expect(src).toContain('readBoundedRequestJson(req, 4 * 1024 * 1024)')
+    expect(src).toContain('validateWorkflowDAG(parsedDefinition.data')
+    expect(src).toContain('announceWorkflowPublished({')
+    expect(src).not.toContain('generateRecoveryCodes')
   })
 
-  it('scopes the publish evidence queries like the review endpoint does', () => {
-    const src = source()
-    expect(src).toContain(".from(TABLES.credentials)")
-    expect(src).toMatch(/TABLES\.credentials[\s\S]{0,120}\.eq\('project_id', params\.projectId\)/)
-    expect(src).toMatch(/TABLES\.custom_connectors[\s\S]{0,120}\.eq\('org_id', ctx\.orgId\)/)
-    expect(src).toMatch(/TABLES\.workflows[\s\S]{0,120}\.eq\('project_id', params\.projectId\)/)
+  it('the publish endpoint revalidates the stored draft, gates it and promotes it atomically', () => {
+    const src = readSource('src/app/api/v1/workflows/[id]/publish/route.ts')
+    expect(src).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
+    expect(src).toContain('validateWorkflowDAG(definition)')
+    expect(src).toContain('Cannot publish an invalid workflow')
+    expect(src).toContain('checkActiveWorkflowLimit(ctx.orgId)')
+    expect(src).toContain('enforcePublishGate({')
+    expect(src).toContain('publishWorkflowRow')
+    expect(src.indexOf('enforcePublishGate({')).toBeLessThan(src.indexOf('const published = await publishWorkflowRow('))
+    expect(src).toContain('announceWorkflowPublished({')
+    expect(src).toContain('readBoundedRequestJson(req, 4 * 1024 * 1024)')
   })
 })
 

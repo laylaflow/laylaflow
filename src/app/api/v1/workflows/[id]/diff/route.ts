@@ -16,10 +16,10 @@ import type { WorkflowDefinition } from '@/lib/types'
  * requirement deltas, credential-gap deltas, and AI-cost deltas.
  *
  * Two modes:
- *   1. published-vs-draft: base = the currently published definition
- *      (workflows.definition where is_active=true), head = the same
- *      workflows.definition row. This is the "what would I be
- *      promoting" view.
+ *   1. published-vs-draft: base = the currently published snapshot
+ *      (workflows.published_definition, stamped by publish_workflow),
+ *      head = the editor draft (workflows.definition). This is the
+ *      "what would I be promoting" view.
  *   2. version-vs-version: base = workflow_versions.definition where
  *      version=baseVersion, head = workflow_versions.definition where
  *      version=headVersion. This is the "what changed between two
@@ -64,45 +64,47 @@ const handlers = createHandlers({
       if (baseMode !== 'published' || headMode !== 'draft') {
         return badRequest('base and head must be "published" and "draft" respectively (the only supported mode pair)')
       }
-      // The published-vs-draft mode uses the workflows.definition row
-      // itself for both sides. In LaylaFlow the workflows.definition
-      // column IS the draft; the published version is the same row
-      // (the publish gate activates it). To make this diff useful, we
-      // treat the most recent workflow_versions row as the "previously
-      // published" base and the current workflows.definition as the
-      // "draft" head. This matches the PR-review mental model: the
-      // reviewer is comparing the working draft against the last
-      // published version.
+      // published-vs-draft: the base is the published snapshot
+      // (workflows.published_definition, stamped by the publish RPC), the
+      // head is the editor draft (workflows.definition). This is the
+      // "what would I be promoting" view: every difference here goes live
+      // when the draft is published.
       const currentDefinition = workflow.definition as WorkflowDefinition | null
       if (!currentDefinition || !Array.isArray(currentDefinition.nodes) || !Array.isArray(currentDefinition.edges)) {
         return badRequest('Workflow definition is missing or invalid')
       }
       headDefinition = currentDefinition
       headVersionLabel = `draft v${workflow.version ?? 1}`
-      // Find the previous published version. If this is the first
-      // version (no workflow_versions rows), base is an empty definition.
-      const currentVersion = Number(workflow.version ?? 1)
-      const { data: prevVersionRow, error: prevVersionError } = await supabaseAdmin
-        .from(TABLES.workflow_versions)
-        .select('definition, version')
-        .eq('workflow_id', id)
-        .eq('version', currentVersion - 1)
-        .maybeSingle()
-      if (prevVersionError) {
-        return serverError('Failed to load the previous workflow version')
-      }
-      if (prevVersionRow) {
-        const def = prevVersionRow.definition as WorkflowDefinition | null
-        if (def && Array.isArray(def.nodes) && Array.isArray(def.edges)) {
-          baseDefinition = def
-          baseVersionLabel = `published v${prevVersionRow.version ?? currentVersion - 1}`
+      const publishedDefinition = workflow.published_definition as WorkflowDefinition | null
+      if (publishedDefinition && Array.isArray(publishedDefinition.nodes) && Array.isArray(publishedDefinition.edges)) {
+        baseDefinition = publishedDefinition
+        baseVersionLabel = `published v${workflow.published_version ?? '—'}`
+      } else {
+        // Legacy row that predates its first publish in the new model: fall
+        // back to the previous saved version, as before.
+        const currentVersion = Number(workflow.version ?? 1)
+        const { data: prevVersionRow, error: prevVersionError } = await supabaseAdmin
+          .from(TABLES.workflow_versions)
+          .select('definition, version')
+          .eq('workflow_id', id)
+          .eq('version', currentVersion - 1)
+          .maybeSingle()
+        if (prevVersionError) {
+          return serverError('Failed to load the previous workflow version')
+        }
+        if (prevVersionRow) {
+          const def = prevVersionRow.definition as WorkflowDefinition | null
+          if (def && Array.isArray(def.nodes) && Array.isArray(def.edges)) {
+            baseDefinition = def
+            baseVersionLabel = `published v${prevVersionRow.version ?? currentVersion - 1}`
+          } else {
+            baseDefinition = { nodes: [], edges: [], variables: [] }
+            baseVersionLabel = 'empty (first version)'
+          }
         } else {
           baseDefinition = { nodes: [], edges: [], variables: [] }
           baseVersionLabel = 'empty (first version)'
         }
-      } else {
-        baseDefinition = { nodes: [], edges: [], variables: [] }
-        baseVersionLabel = 'empty (first version)'
       }
     } else {
       // Version-vs-version mode. Parse and validate the version numbers.

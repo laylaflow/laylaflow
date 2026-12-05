@@ -121,6 +121,34 @@ export const { POST } = createHandlers({
     if (result.error === 'proposed_workflow_invalid') return NextResponse.json({ success: false, error: 'The proposed workflow failed validation and was not applied.', code: 'REPAIR_DEFINITION_INVALID' }, { status: 409 })
     if (result.error) return badRequest('The approved repair proposal could not be applied')
 
+    // Draft / publish model (migration 0226): the repair RPC lands the fix
+    // as a draft revision. A live workflow must keep serving the repair, so
+    // promote it immediately. The diff only tunes http_request retry/timeout
+    // values — it adds no external writes — and the apply was already
+    // owner/admin-gated with an integrity-checked proposal, so the promotion
+    // reuses that proof instead of re-running the publish review.
+    let publishedVersion: number | null = null
+    if (result.already_applied !== true && typeof result.version === 'number') {
+      const { data: wfRow, error: wfRowError } = await supabaseAdmin
+        .from(TABLES.workflows)
+        .select('is_active')
+        .eq('id', String(incident.workflow_id))
+        .maybeSingle()
+      if (!wfRowError && wfRow?.is_active === true) {
+        const { data: promoted, error: promoteError } = await supabaseAdmin.rpc('publish_workflow', {
+          p_workflow_id: String(incident.workflow_id),
+          p_actor_user_id: ctx.userId,
+          p_is_valid: true,
+          p_validation_errors: [],
+        })
+        if (promoteError) {
+          logger.error({ promoteError, incidentId: params.id, workflowId: incident.workflow_id }, 'Repair applied to the draft but publishing failed')
+        } else if (promoted && typeof (promoted as Record<string, unknown>).published_version === 'number') {
+          publishedVersion = (promoted as Record<string, unknown>).published_version as number
+        }
+      }
+    }
+
     if (result.already_applied !== true) {
       try {
         await writeAuditLog({
@@ -137,6 +165,6 @@ export const { POST } = createHandlers({
         logger.error({ err: auditError, incidentId: params.id }, 'Repair applied but secondary audit log write failed')
       }
     }
-    return ok({ incidentId: result.id, status: result.status, version: result.version, alreadyApplied: result.already_applied === true })
+    return ok({ incidentId: result.id, status: result.status, version: result.version, publishedVersion, alreadyApplied: result.already_applied === true })
   },
 })

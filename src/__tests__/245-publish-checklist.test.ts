@@ -185,18 +185,20 @@ describe('the publish checklist dialog renders canonical outputs only', () => {
 
 // ─── Canvas wiring ───────────────────────────────────────────────────────
 
-describe('the canvas intercepts only the publish direction', () => {
+describe('the canvas intercepts the publish direction', () => {
   const editor = () => read('src/components/canvas/canvas-editor.tsx')
 
-  test('an inactive → active flip runs the review endpoint before any update', () => {
-    expect(editor()).toContain('if (nextActive && !(currentWorkflow?.isActive ?? false)) {')
+  test('going live runs the review endpoint before the publish', () => {
+    // Draft / publish model: activating IS publishing, so the checklist runs
+    // on every activation, not only the inactive → active flip.
+    expect(editor()).toContain('if (nextActive) {')
     expect(editor()).toContain("api.post<ReviewResponse>('/api/v1/ai/workflows/review'")
     expect(editor()).toContain('publishChecklistRequestPayload({')
     expect(editor()).toContain('useAppStore.getState().workflowDefinition')
   })
 
-  test('confirm continues into the same gated update path; cancel persists nothing', () => {
-    expect(editor()).toContain('updateWorkflow(selectedWorkflowId, { isActive: true })')
+  test('confirm publishes through the publish endpoint; cancel persists nothing', () => {
+    expect(editor()).toContain('await publishWorkflow(selectedWorkflowId)')
     expect(editor()).toContain('onCancel={() => setChecklistOpen(false)}')
     expect(editor()).toContain('onConfirm={() => { void handleChecklistConfirm() }}')
     const confirmBlock = editor().slice(editor().indexOf('handleChecklistConfirm'))
@@ -205,7 +207,7 @@ describe('the canvas intercepts only the publish direction', () => {
 
   test('deactivation keeps its old direct path — no checklist on the way down', () => {
     const source = editor()
-    const deactivate = source.indexOf("toast.success(nextActive ? 'Workflow activated' : 'Workflow deactivated')")
+    const deactivate = source.indexOf("toast.success('Workflow deactivated')")
     expect(deactivate).toBeGreaterThan(-1)
   })
 
@@ -215,5 +217,12 @@ describe('the canvas intercepts only the publish direction', () => {
     expect(editor()).toContain('review={checklistReview}')
     expect(editor()).toContain('loading={checklistLoading}')
     expect(editor()).toContain('error={checklistError}')
+  })
+
+  test('a diverged draft offers the Publish button and the badge', () => {
+    const source = editor()
+    expect(source).toContain('handlePublishClick')
+    expect(source).toContain('draftOutOfSync')
+    expect(source).toContain('neverPublished')
   })
 })

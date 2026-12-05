@@ -72,7 +72,7 @@ export async function runBackup(): Promise<number> {
   // Fetch all workflows with their org IDs.
   const { data: workflows, error } = await supabaseAdmin
     .from(TABLES.workflows)
-    .select('id, name, description, definition, version, is_active, project_id, updated_at')
+    .select('id, name, description, definition, version, published_definition, published_version, is_active, project_id, updated_at')
     .order('updated_at', { ascending: false })
 
   if (error || !workflows || workflows.length === 0) {
@@ -100,6 +100,8 @@ export async function runBackup(): Promise<number> {
       description: wf.description,
       definition: wf.definition,
       version: wf.version,
+      published_definition: wf.published_definition,
+      published_version: wf.published_version,
       is_active: wf.is_active,
       updated_at: wf.updated_at,
     })

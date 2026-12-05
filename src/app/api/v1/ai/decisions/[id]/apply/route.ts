@@ -56,6 +56,34 @@ const handlers = createHandlers({
       return badRequest(`Could not apply the replacement (${reason})`)
     }
 
+    // Draft / publish model (migration 0226): the RPC lands the fix as a
+    // draft revision. A live workflow must keep serving the fix, so promote
+    // it immediately. The replacement pins a deterministic output on an
+    // existing AI step — it adds no external writes — and the apply was
+    // already owner/admin-gated and audited, so the promotion reuses that
+    // proof instead of re-running the publish review.
+    let publishedVersion: number | null = null
+    if (verdict.version != null) {
+      const { data: wfRow, error: wfRowError } = await supabaseAdmin
+        .from(TABLES.workflows)
+        .select('is_active')
+        .eq('id', String(proposal.workflow_id))
+        .maybeSingle()
+      if (!wfRowError && wfRow?.is_active === true) {
+        const { data: promoted, error: promoteError } = await supabaseAdmin.rpc('publish_workflow', {
+          p_workflow_id: String(proposal.workflow_id),
+          p_actor_user_id: ctx.userId,
+          p_is_valid: true,
+          p_validation_errors: [],
+        })
+        if (promoteError) {
+          log.error({ promoteError, proposalId: id, workflowId: proposal.workflow_id }, 'Fix applied to the draft but publishing failed')
+        } else if (promoted && typeof (promoted as Record<string, unknown>).published_version === 'number') {
+          publishedVersion = (promoted as Record<string, unknown>).published_version as number
+        }
+      }
+    }
+
     try {
       await writeAuditLog({
         orgId: ctx.orgId,
@@ -70,14 +98,15 @@ const handlers = createHandlers({
           occurrences: proposal.occurrences,
           windowTotal: proposal.window_total,
           appliedVersion: verdict.version ?? null,
+          publishedVersion,
         },
       })
     } catch (auditError) {
       log.warn({ auditError, proposalId: id }, 'Failed to write the decision proposal audit record')
     }
 
-    log.info({ proposalId: id, version: verdict.version }, 'Decision proposal applied')
-    return ok({ applied: true, version: verdict.version ?? null, alreadyApplied: verdict.already_applied === true })
+    log.info({ proposalId: id, version: verdict.version, publishedVersion }, 'Decision proposal applied')
+    return ok({ applied: true, version: verdict.version ?? null, publishedVersion, alreadyApplied: verdict.already_applied === true })
   },
 })
 

@@ -48,11 +48,13 @@ export interface BuildWriteDeps {
   createWorkflow(params: { workflowId: string; projectId: string; name: string; description: string; definition: WorkflowDefinition; isValid: boolean; validationErrors: unknown[]; userId: string }): Promise<Record<string, unknown> | null>
   saveRevision(params: { workflowId: string; definition: WorkflowDefinition; version: number; userId: string; isValid: boolean; validationErrors: unknown[]; name: string | null; description: string | null }): Promise<Record<string, unknown> | null>
   updateMetadata(params: { workflowId: string; userId: string; name: string | null; description: string | null; isActive: boolean | null }): Promise<Record<string, unknown> | null>
+  /** Promote the saved draft to what production serves (the publish_workflow RPC). */
+  promoteDraft(params: { workflowId: string; userId: string }): Promise<Record<string, unknown> | null>
   loadReviewEvidence(projectId: string, orgId: string): Promise<ReviewEvidence | null>
   checkActiveLimit(orgId: string): Promise<{ allowed: boolean; reason?: string }>
   /** Adds a workflow id to the token's run allowlist. Returns false when it could not be added. */
   allowTokenToRun(tokenId: string, orgId: string, workflowId: string): Promise<boolean>
-  afterPublish(params: { orgId: string; projectId: string; workflowId: string; workflowName: string; userId: string }): Promise<void>
+  afterPublish(params: { orgId: string; projectId: string; workflowId: string; workflowName: string; userId: string; publishedVersion?: number | null }): Promise<void>
   audit(entry: { orgId: string; userId: string; apiTokenId: string; action: string; workflowId: string; metadata?: Record<string, unknown> }): Promise<void>
 }
 
@@ -120,6 +122,15 @@ export const defaultBuildWriteDeps: BuildWriteDeps = {
     })
     return error || !data ? null : data as Record<string, unknown>
   },
+  async promoteDraft(p) {
+    const { data, error } = await supabaseAdmin.rpc('publish_workflow', {
+      p_workflow_id: p.workflowId,
+      p_actor_user_id: p.userId,
+      p_is_valid: true,
+      p_validation_errors: [],
+    })
+    return error || !data ? null : data as Record<string, unknown>
+  },
   async loadReviewEvidence(projectId, orgId) {
     const [credentials, connectors, workflows] = await Promise.all([
       supabaseAdmin.from(TABLES.credentials).select('id,integration_id,name,auth_type,is_valid').eq('project_id', projectId),
@@ -151,7 +162,7 @@ export const defaultBuildWriteDeps: BuildWriteDeps = {
     return !updateError
   },
   async afterPublish(p) {
-    await emitWorkflowPublished({ orgId: p.orgId, projectId: p.projectId, workflowId: p.workflowId, workflowName: p.workflowName, publishedBy: p.userId })
+    await emitWorkflowPublished({ orgId: p.orgId, projectId: p.projectId, workflowId: p.workflowId, workflowName: p.workflowName, publishedBy: p.userId, publishedVersion: p.publishedVersion ?? null })
     await clearPlanPauseFlag(p.workflowId)
   },
   async audit(entry) {
@@ -380,10 +391,16 @@ export function createBuildWriteTools(deps: BuildWriteDeps = defaultBuildWriteDe
       const limit = await deps.checkActiveLimit(ctx.orgId)
       if (!limit.allowed) throw new McpToolError(limit.reason ?? 'The plan limit for active workflows is reached')
 
-      const published = await deps.updateMetadata({ workflowId: workflow.id, userId: ctx.userId, name: null, description: null, isActive: true })
+      // Draft / publish model: promote the saved draft (published_definition
+      // gets stamped and is_active flips true in one RPC), never a metadata
+      // toggle — the assistant's last revision is what goes live.
+      const published = await deps.promoteDraft({ workflowId: workflow.id, userId: ctx.userId })
       if (!published) throw new McpToolError('Failed to publish the workflow')
       try {
-        await deps.afterPublish({ orgId: ctx.orgId, projectId: workflow.projectId, workflowId: workflow.id, workflowName: workflow.name, userId: ctx.userId })
+        await deps.afterPublish({
+          orgId: ctx.orgId, projectId: workflow.projectId, workflowId: workflow.id, workflowName: workflow.name, userId: ctx.userId,
+          publishedVersion: typeof published.published_version === 'number' ? published.published_version : null,
+        })
       } catch { /* the workflow is live; follow-up bookkeeping must not undo that */ }
       await auditQuietly(deps, { orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId, action: 'mcp.workflow_publish', workflowId: workflow.id })
       return { data: { workflowId: workflow.id, active: true, message: 'The workflow is live. Use run_workflow to test it.' } }

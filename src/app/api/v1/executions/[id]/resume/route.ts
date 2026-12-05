@@ -46,17 +46,22 @@ const handlers = createHandlers({
     const snapshot = execution.workflow_definition
     if (!isDefinition(snapshot)) return badRequest('The failed run has no valid workflow snapshot and cannot be resumed')
 
-    // Use the workflow as saved now, so a fix to the failed step applies.
+    // Production continuation: the run re-serves the published snapshot, so
+    // a draft fix must be published first — the canvas's publish badge
+    // tracks exactly this. The guard below compares the published snapshot
+    // against the failed run's, so carried results only get reused when the
+    // published workflow still matches them.
     const { data: workflow, error: workflowError } = await supabaseAdmin
       .from(TABLES.workflows)
-      .select('definition, version')
+      .select('definition, version, published_definition, published_version')
       .eq('id', execution.workflow_id as string)
       .eq('project_id', execution.project_id as string)
       .maybeSingle()
     if (workflowError) return serverError('Failed to read the workflow')
-    if (!workflow || !isDefinition(workflow.definition)) return badRequest('The workflow no longer exists and the run cannot be resumed')
+    const resumeDefinition = (workflow?.published_definition ?? workflow?.definition) as import('@/lib/types').WorkflowDefinition | undefined
+    if (!workflow || !isDefinition(resumeDefinition)) return badRequest('The workflow no longer exists and the run cannot be resumed')
 
-    const changed = findChangedCarriedSteps(snapshot, workflow.definition, carriedStepIds(steps))
+    const changed = findChangedCarriedSteps(snapshot, resumeDefinition, carriedStepIds(steps))
     if (changed.length) {
       return NextResponse.json({
         success: false,
@@ -75,8 +80,8 @@ const handlers = createHandlers({
         userId: ctx.userId,
         triggeredBy: 'retry',
         triggerData: (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) as Record<string, unknown>) || {},
-        workflowDefinition: workflow.definition,
-        workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
+        workflowDefinition: resumeDefinition as import('@/lib/types').WorkflowDefinition,
+        workflowVersion: typeof (workflow.published_version ?? workflow.version) === 'number' ? Number(workflow.published_version ?? workflow.version) : undefined,
         timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,
         replayOf: id,
         resumeFrom: id,

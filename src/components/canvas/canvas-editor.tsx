@@ -123,6 +123,7 @@ import {
   Search,
   Moon,
   Sun,
+  UploadCloud,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { NEON, setCanvasStyle, useCanvasStyle } from '@/lib/canvas-style'
@@ -268,6 +269,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const workflowVersions = useAppStore(s => s.workflowVersions)
   const fetchWorkflowVersions = useAppStore(s => s.fetchWorkflowVersions)
   const updateWorkflow = useAppStore(s => s.updateWorkflow)
+  const publishWorkflow = useAppStore(s => s.publishWorkflow)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
 
@@ -291,10 +293,17 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
 
   const currentWorkflow = workflows.find((item) => item.id === selectedWorkflowId)
   const isActive = currentWorkflow?.isActive ?? false
+  // Draft / publish model: the canvas edits the draft; production serves the
+  // published snapshot. When the two disagree — or nothing was ever
+  // published — say so and offer the publish action.
+  const draftOutOfSync = currentWorkflow != null && currentWorkflow.publishedVersion !== null && currentWorkflow.version !== currentWorkflow.publishedVersion
+  const neverPublished = currentWorkflow != null && currentWorkflow.publishedVersion === null
+  const needsPublish = draftOutOfSync || neverPublished
   const [isTogglingActive, setIsTogglingActive] = useState(false)
-  // Publish checklist (Play 3): intercepts the inactive→active publish moment
-  // with the deterministic review the server already provides. Cancelling
-  // persists nothing; confirming continues into the same gated update path.
+  // Publish checklist (Play 3): intercepts the publish moment — activating,
+  // or promoting draft changes on a live workflow — with the deterministic
+  // review the server already provides. Cancelling persists nothing;
+  // confirming continues into the gated publish path.
   const [checklistOpen, setChecklistOpen] = useState(false)
   const [checklistReview, setChecklistReview] = useState<ReviewResponse | null>(null)
   const [checklistLoading, setChecklistLoading] = useState(false)
@@ -318,65 +327,86 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
     return saveWorkflow()
   }, [saveWorkflow])
 
+  // Shared: load the deterministic review, then open the checklist. The
+  // publish endpoint re-checks everything behind the gate; this only
+  // surfaces it before the user commits.
+  const openPublishChecklist = useCallback(async () => {
+    if (!selectedWorkflowId) return
+    setChecklistError('')
+    setChecklistReview(null)
+    setChecklistLoading(true)
+    setChecklistOpen(true)
+    try {
+      const built = publishChecklistRequestPayload({
+        projectId: selectedProjectId || '',
+        workflowId: selectedWorkflowId,
+        definition: useAppStore.getState().workflowDefinition,
+      })
+      if (!built.ok) {
+        setChecklistError(built.error)
+        return
+      }
+      const response = await api.post<ReviewResponse>('/api/v1/ai/workflows/review', built.payload)
+      if (!response.success) {
+        setChecklistError(response.error || 'The publish review could not be loaded.')
+        return
+      }
+      if (!response.data) {
+        setChecklistError('The publish review returned no result.')
+        return
+      }
+      setChecklistReview(response.data)
+    } catch (error) {
+      setChecklistError(error instanceof Error ? error.message : 'The publish review could not be loaded.')
+    } finally {
+      setChecklistLoading(false)
+    }
+  }, [selectedWorkflowId, selectedProjectId])
+
   const handleActiveChange = useCallback(async (nextActive: boolean) => {
     if (!selectedWorkflowId || isTogglingActive) return
     setIsTogglingActive(true)
     try {
       if (!(await ensureSaved())) return
-      // Publish moment: an inactive → active flip shows the checklist first.
-      // The server re-checks everything at publish; this only surfaces it.
-      if (nextActive && !(currentWorkflow?.isActive ?? false)) {
-        setChecklistError('')
-        setChecklistReview(null)
-        setChecklistLoading(true)
-        setChecklistOpen(true)
-        try {
-          const built = publishChecklistRequestPayload({
-            projectId: selectedProjectId || '',
-            workflowId: selectedWorkflowId,
-            definition: useAppStore.getState().workflowDefinition,
-          })
-          if (!built.ok) {
-            setChecklistError(built.error)
-            return
-          }
-          const response = await api.post<ReviewResponse>('/api/v1/ai/workflows/review', built.payload)
-          if (!response.success) {
-            setChecklistError(response.error || 'The publish review could not be loaded.')
-            return
-          }
-          if (!response.data) {
-            setChecklistError('The publish review returned no result.')
-            return
-          }
-          setChecklistReview(response.data)
-        } catch (error) {
-          setChecklistError(error instanceof Error ? error.message : 'The publish review could not be loaded.')
-        } finally {
-          setChecklistLoading(false)
-        }
+      // Going live IS a publish: the server promotes the saved draft. The
+      // checklist surfaces the deterministic review first.
+      if (nextActive) {
+        await openPublishChecklist()
         return
       }
-      const ok = await updateWorkflow(selectedWorkflowId, { isActive: nextActive })
-      if (ok) toast.success(nextActive ? 'Workflow activated' : 'Workflow deactivated')
+      const ok = await updateWorkflow(selectedWorkflowId, { isActive: false })
+      if (ok) toast.success('Workflow deactivated')
     } finally {
       setIsTogglingActive(false)
     }
-  }, [selectedWorkflowId, isTogglingActive, ensureSaved, updateWorkflow, currentWorkflow, selectedProjectId])
+  }, [selectedWorkflowId, isTogglingActive, ensureSaved, updateWorkflow, openPublishChecklist])
+
+  // The Publish button (draft differs from the published snapshot, or
+  // nothing published yet) funnels into the same review-then-publish flow.
+  const handlePublishClick = useCallback(async () => {
+    if (!selectedWorkflowId || isTogglingActive) return
+    setIsTogglingActive(true)
+    try {
+      if (!(await ensureSaved())) return
+      await openPublishChecklist()
+    } finally {
+      setIsTogglingActive(false)
+    }
+  }, [selectedWorkflowId, isTogglingActive, ensureSaved, openPublishChecklist])
 
   const handleChecklistConfirm = useCallback(async () => {
     if (!selectedWorkflowId) return
     setChecklistOpen(false)
     setIsTogglingActive(true)
     try {
-      const ok = await updateWorkflow(selectedWorkflowId, { isActive: true })
-      if (ok) toast.success('Workflow activated', {
-        description: 'Runs of this workflow are evaluated on their detail page — approvals, guardrails and AI cost.',
+      const ok = await publishWorkflow(selectedWorkflowId)
+      if (ok) toast.success('Workflow published', {
+        description: 'Webhooks, schedules and API runs now serve this version. Draft edits stay local until the next publish.',
       })
     } finally {
       setIsTogglingActive(false)
     }
-  }, [selectedWorkflowId, updateWorkflow])
+  }, [selectedWorkflowId, publishWorkflow])
 
   const defaultModelTier = useAppStore(state => state.workflowDefinition.defaultModelTier)
   const setDefaultModelTier = useCallback((tier: AiTier | undefined) => {
@@ -512,7 +542,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         <ScheduleChip />
         <label
           className="hidden md:flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
-          title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
+          title="Active workflows respond to webhooks and schedules with their published version. You can still run an inactive workflow manually."
         >
           <Switch
             checked={isActive}
@@ -523,6 +553,22 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           {isActive ? 'Active' : 'Inactive'}
         </label>
 
+        {/* Draft / publish: when the saved draft differs from the published
+            snapshot (or nothing was published yet), offer the promotion. */}
+        {needsPublish && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs gap-1.5 border-amber-300 text-amber-700 hover:border-amber-400 hover:bg-amber-50"
+            disabled={isTogglingActive || isDirty || !selectedWorkflowId}
+            title={isDirty ? 'Save changes before publishing' : neverPublished ? 'Publish this workflow to make it respond to triggers' : 'Promote the saved draft — webhooks and schedules keep the published version until you publish'}
+            onClick={() => { void handlePublishClick() }}
+          >
+            <UploadCloud className="w-3.5 h-3.5" />
+            Publish
+          </Button>
+        )}
+
         {/* Auto-save indicator */}
         <div className="flex items-center gap-1.5 mr-1">
           <div
@@ -532,7 +578,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             )}
           />
           <span className="hidden md:inline text-[10px] text-slate-400">
-            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved!' : 'Saved'}
+            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved!' : needsPublish && !neverPublished ? 'Draft ≠ published' : 'Saved'}
           </span>
         </div>
 

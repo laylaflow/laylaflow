@@ -764,7 +764,7 @@ describe('event trigger poller', () => {
     expect(row.enabled).toBe(true)
     expect(row.cursor).toEqual({ at: 5, ids: [] })
     expect(row.claim_token).toBeNull()
-    expect(String(row.last_error)).toContain('inactive or invalid')
+    expect(String(row.last_error)).toContain('inactive')
     expect(new Date(String(row.next_poll_at)).getTime()).toBeGreaterThan(Date.now() + 200_000)
     expect(harness.providerCalls).toHaveLength(0)
 

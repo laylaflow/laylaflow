@@ -67,6 +67,8 @@ interface AppState {
   fetchWorkflows: (projectId?: string) => Promise<void>
   createWorkflow: (projectId: string, name: string, description?: string) => Promise<WorkflowSummary | null>
   updateWorkflow: (id: string, updates: { name?: string; description?: string; isActive?: boolean }) => Promise<boolean>
+  /** Promote the saved draft to what production serves (POST /publish). */
+  publishWorkflow: (id: string, proofs?: { confirmPublish?: boolean; mfaCode?: string }) => Promise<boolean>
 
   // Canvas (editor state stays local — only save hits the API)
   workflowDefinition: WorkflowDefinition
@@ -148,6 +150,7 @@ function mapWorkflowRow(w: Record<string, unknown>): WorkflowSummary {
     isActive: Boolean(w.is_active),
     isValid: Boolean(w.is_valid),
     version: (w.version as number) || 1,
+    publishedVersion: (w.published_version as number | null | undefined) ?? null,
     updatedAt: w.updated_at as string,
   }
 }
@@ -558,6 +561,22 @@ export const useAppStore = create<AppState>((set, get) => ({
       return true
     } catch (error) {
       toast.error('Could not update the workflow', { description: actionErrorMessage(error, 'Please try again.') })
+      return false
+    }
+  },
+
+  publishWorkflow: async (id, proofs) => {
+    try {
+      const res = await api.post<Record<string, unknown>>(`/api/v1/workflows/${id}/publish`, proofs ?? {})
+      if (!res.success || !res.data) {
+        toast.error('Could not publish the workflow', { description: res.success ? undefined : res.error })
+        return false
+      }
+      const workflow = mapWorkflowRow(res.data)
+      set((state) => ({ workflows: state.workflows.map((item) => item.id === id ? { ...item, ...workflow } : item) }))
+      return true
+    } catch (error) {
+      toast.error('Could not publish the workflow', { description: actionErrorMessage(error, 'Please try again.') })
       return false
     }
   },

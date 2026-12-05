@@ -74,7 +74,10 @@ describe('trigger schema', () => {
   })
   test('the handler refuses a bad body with 400 before reserving the delivery', () => {
     const handler = readFileSync('src/services/webhook-handler.ts', 'utf8')
-    expect(handler.indexOf('readTriggerSchema(workflow.definition, path)')).toBeGreaterThan(0)
-    expect(handler.indexOf('readTriggerSchema(workflow.definition, path)')).toBeLessThan(handler.indexOf('Plan run limit. Checked before the delivery is reserved'))
+    // The published snapshot decides what the webhook expects (draft / publish
+    // model): the schema check reads serveDefinition, resolved from
+    // published_definition before the plan limit gates the delivery.
+    expect(handler.indexOf('readTriggerSchema(serveDefinition, path)')).toBeGreaterThan(0)
+    expect(handler.indexOf('readTriggerSchema(serveDefinition, path)')).toBeLessThan(handler.indexOf('Plan run limit. Checked before the delivery is reserved'))
   })
 })

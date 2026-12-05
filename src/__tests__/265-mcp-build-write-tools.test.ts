@@ -29,6 +29,7 @@ function makeDeps(opts: { role?: string | null; workflows?: WorkflowRow[]; limit
     },
     async saveRevision(p) { calls.push('save'); return { id: p.workflowId } },
     async updateMetadata(p) { calls.push(p.isActive ? 'publish' : 'meta'); return { id: p.workflowId } },
+    async promoteDraft(p) { calls.push('publish'); return { id: p.workflowId, published_version: 2 } },
     async loadReviewEvidence() { return { credentials: [], customConnectors: [], workflows: [] } },
     async checkActiveLimit() { return opts.limitOk === false ? { allowed: false, reason: 'Plan limit reached' } : { allowed: true } },
     async allowTokenToRun(_t, _o, w) { allowlist.push(w); return true },

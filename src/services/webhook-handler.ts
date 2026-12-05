@@ -388,7 +388,7 @@ export async function handleIncomingWebhook(
     const { data: workflow, error: workflowError } = await safeSingle(
       supabaseAdmin
         .from(TABLES.workflows)
-        .select('id, project_id, is_active, is_valid, definition, version')
+        .select('id, project_id, is_active, definition, published_definition, published_version')
         .eq('id', workflowId)
         .eq('project_id', projectId),
     )
@@ -402,12 +402,14 @@ export async function handleIncomingWebhook(
     if (!workflow.is_active) {
       return { success: false, message: 'Webhook workflow is inactive', statusCode: 409 }
     }
-    if (!workflow.is_valid) {
-      return { success: false, message: 'Webhook workflow is invalid', statusCode: 409 }
-    }
+    // Production serves the published snapshot (validated when it was
+    // promoted), so only activity gates the delivery — a draft edit that
+    // fails validation can never silence a live webhook.
+    const serveDefinition = (workflow.published_definition ?? workflow.definition) as import('@/lib/types').WorkflowDefinition
+    const serveVersion = Number(workflow.published_version ?? (workflow.version || 1))
 
     // Optional payload check set on the trigger: refuse a body that does not match before anything is reserved or run.
-    const schemaFields = readTriggerSchema(workflow.definition, path)
+    const schemaFields = readTriggerSchema(serveDefinition, path)
     if (schemaFields.length > 0) {
       const problems = checkPayload(schemaFields, parsedBody)
       if (problems.length > 0) {
@@ -547,7 +549,7 @@ export async function handleIncomingWebhook(
       // and finalized; otherwise a DB hiccup could release the key after side
       // effects have already started. The durable pending-execution recovery
       // scan covers a crash or queue outage after this point.
-      executionId = await startExecution({ executionId, workflowId, projectId, triggeredBy: 'webhook', triggerData: safeBody, workflowDefinition: workflow.definition as import('@/lib/types').WorkflowDefinition, workflowVersion: Number(workflow.version || 1), background: false, sourceWebhookId: String(webhook.id) })
+      executionId = await startExecution({ executionId, workflowId, projectId, triggeredBy: 'webhook', triggerData: safeBody, workflowDefinition: serveDefinition, workflowVersion: serveVersion, background: false, sourceWebhookId: String(webhook.id) })
       if (deliveryReserved && idempotencyKey) {
         const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
         if (attachError || attached !== true) {
@@ -676,7 +678,7 @@ export async function handleIncomingWebhook(
 
     // A webhook trigger set to "respond with a Respond to Webhook step" holds the caller until that step
     // answers. Only the public ingress waits; every other path acknowledges at once, as before.
-    const responseMode = options?.waitForReply ? readResponseMode(workflow.definition, path) : null
+    const responseMode = options?.waitForReply ? readResponseMode(serveDefinition, path) : null
     if (responseMode?.mode === 'respond_node') {
       const outcome = await waitForWebhookReply(executionId, responseMode.timeoutSeconds * 1000)
       if (outcome.kind === 'reply') {

@@ -97,8 +97,10 @@ describe('turning a workflow on', () => {
       const b = from(table)
       if (table === 'workflows') {
         const real = b.select.bind(b)
-        // The workflow being edited, as verifyOrgAccess reads it.
-        b.select = (...a: any[]) => { const q = real(...a); const orig = q.eq.bind(q); q.eq = (f: string, v: unknown) => (f === 'id' && v === 'target' ? Object.assign(q, { then: (res: any) => Promise.resolve({ data: [{ id: 'target', project_id: 'p1', is_active: isActive, is_valid: true, version: 1, validation_errors: [] }], error: null }).then(res), maybeSingle: () => Promise.resolve({ data: { id: 'target', project_id: 'p1', is_active: isActive, is_valid: true, version: 1, validation_errors: [] }, error: null }), single: () => Promise.resolve({ data: { id: 'target', project_id: 'p1', is_active: isActive, is_valid: true, version: 1, validation_errors: [] }, error: null }) }) : orig(f, v)); return q }
+        // The workflow being edited, as verifyOrgAccess reads it (published_version
+        // set: the draft/publish model — metadata activation requires an in-sync
+        // published snapshot, which this mock provides).
+        b.select = (...a: any[]) => { const q = real(...a); const orig = q.eq.bind(q); q.eq = (f: string, v: unknown) => (f === 'id' && v === 'target' ? Object.assign(q, { then: (res: any) => Promise.resolve({ data: [{ id: 'target', project_id: 'p1', is_active: isActive, is_valid: true, version: 1, published_version: 1, validation_errors: [] }], error: null }).then(res), maybeSingle: () => Promise.resolve({ data: { id: 'target', project_id: 'p1', is_active: isActive, is_valid: true, version: 1, published_version: 1, validation_errors: [] }, error: null }), single: () => Promise.resolve({ data: { id: 'target', project_id: 'p1', is_active: isActive, is_valid: true, version: 1, published_version: 1, validation_errors: [] }, error: null }) }) : orig(f, v)); return q }
       }
       return b
     }

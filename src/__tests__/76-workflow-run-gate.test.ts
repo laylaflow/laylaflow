@@ -45,8 +45,11 @@ describe('executionGate (server-side)', () => {
     expect(executionGate({ requireActive: true, allowInactive: true, isActive: true, isValid: false })).toEqual({ status: 400, message: INVALID })
   })
 
-  it('reports an active but invalid workflow as invalid', () => {
-    expect(executionGate({ requireActive: true, isActive: true, isValid: false })).toEqual({ status: 400, message: INVALID })
+  it('serves an active workflow even when the draft is invalid — production runs the published snapshot', () => {
+    // Draft / publish model: the published snapshot was validated when it was
+    // promoted, so a later draft edit that fails validation can never
+    // silence a live webhook, schedule or API token.
+    expect(executionGate({ requireActive: true, isActive: true, isValid: false })).toBeNull()
   })
 
   it('keeps the established precedence: inactive and invalid without allowInactive is reported as inactive', () => {
@@ -56,7 +59,10 @@ describe('executionGate (server-side)', () => {
   it('keeps messages the MCP run tool matches on ("inactive" / "invalid")', () => {
     const matcher = /not active|inactive|invalid|not valid|Invalid trigger data/i
     expect(matcher.test(executionGate({ requireActive: true, isActive: false, isValid: true })!.message)).toBe(true)
-    expect(matcher.test(executionGate({ requireActive: true, isActive: true, isValid: false })!.message)).toBe(true)
+    // Manual runs execute the draft, so an invalid draft is denied with the
+    // established message; production runs of an invalid draft never reach
+    // that denial (they serve the published snapshot).
+    expect(matcher.test(executionGate({ requireActive: true, allowInactive: true, isActive: true, isValid: false })!.message)).toBe(true)
   })
 })
 

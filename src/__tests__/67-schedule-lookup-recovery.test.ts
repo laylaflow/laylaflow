@@ -37,7 +37,10 @@ describe('scheduled workflow lookup recovery', () => {
     const scheduleStart = worker.indexOf('async function runDueSchedules')
     const scheduleEnd = worker.indexOf('const PENDING_EXECUTION_RECOVERY_INTERVAL_MS', scheduleStart)
     const schedule = worker.slice(scheduleStart, scheduleEnd)
-    const skipCondition = schedule.indexOf('if (!wf || !project || !wf.is_active || !wf.is_valid)')
+    // Draft / publish model: production serves the published snapshot, so
+    // only inactivity (or a missing workflow/project) skips an occurrence —
+    // the draft's validation state must not silence a live schedule.
+    const skipCondition = schedule.indexOf('if (!wf || !project || !wf.is_active)')
     const advance = schedule.indexOf('next_run_at: next.toISOString()', skipCondition)
     const catchBlock = schedule.indexOf('} catch (scheduleError)', advance)
     expect(skipCondition).toBeGreaterThan(-1)

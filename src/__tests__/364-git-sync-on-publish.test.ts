@@ -38,7 +38,12 @@ describe('Git Sync on publish', () => {
     expect(migration).toContain('boolean not null default false')
     const route = readFileSync('src/app/api/v1/git-sync/route.ts', 'utf8')
     expect(route).toContain("typeof body.autoExportOnPublish === 'boolean'")
-    for (const file of ['src/app/api/v1/workflows/[id]/route.ts', 'src/services/mcp-build-write-tools.ts']) {
+    // The update route announces through the shared publish service (which
+    // calls emitWorkflowPublished); the MCP build tools emit directly. The
+    // hook lives inside emitWorkflowPublished, so every publish path above
+    // reaches it.
+    expect(readFileSync('src/app/api/v1/workflows/[id]/route.ts', 'utf8')).toContain('announceWorkflowPublished')
+    for (const file of ['src/services/workflow-publish.ts', 'src/services/mcp-build-write-tools.ts']) {
       expect(readFileSync(file, 'utf8')).toContain('emitWorkflowPublished')
     }
   })

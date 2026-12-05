@@ -319,6 +319,15 @@ export async function startExecution(params: {
   requireActive?: boolean
   /** With requireActive: still run an inactive workflow (interactive manual runs only). Invalid workflows never run. */
   allowInactive?: boolean
+  /**
+   * Which stored definition a run uses when the caller did not pass one.
+   * 'draft' (default) executes `workflows.definition` — test and manual
+   * runs. 'published' executes `published_definition` — what production
+   * serves; production callers that pass no explicit snapshot (API/MCP
+   * runs) set this. Callers that do pass a snapshot control the choice
+   * themselves and should pass the published columns.
+   */
+  definitionSource?: 'draft' | 'published'
   replayOf?: string
   /** Continue a failed run: start a new run that carries its successful and skipped steps (needs retryRequestKey). */
   resumeFrom?: string
@@ -344,7 +353,7 @@ export async function startExecution(params: {
 
   const { data: workflow, error: workflowLookupError } = await supabaseAdmin
     .from(TABLES.workflows)
-    .select('id, project_id, definition, version, is_active, is_valid')
+    .select('id, project_id, definition, version, published_definition, published_version, is_active, is_valid')
     .eq('id', params.workflowId)
     .eq('project_id', params.projectId)
     .maybeSingle()
@@ -363,8 +372,19 @@ export async function startExecution(params: {
   if (gateFailure) throw new Error(gateFailure.message)
   await assertExecutionEnabled(params.projectId)
 
-  const workflowDefinition = params.workflowDefinition || (workflow.definition as WorkflowDefinition)
-  const workflowVersion = params.workflowVersion || Number(workflow.version || 1)
+  // Definition resolution: an explicit snapshot always wins. Otherwise the
+  // source is the draft (test/manual runs) or the published snapshot
+  // (production callers without a pre-loaded copy), falling back to the
+  // draft when a row predates its first publish.
+  const servePublished = params.definitionSource === 'published'
+  const resolvedDefinition = servePublished
+    ? (workflow.published_definition ?? workflow.definition)
+    : workflow.definition
+  const resolvedVersion = servePublished
+    ? (workflow.published_version ?? workflow.version)
+    : workflow.version
+  const workflowDefinition = (params.workflowDefinition || (resolvedDefinition as WorkflowDefinition))
+  const workflowVersion = params.workflowVersion || Number(resolvedVersion || 1)
   const triggerIdempotencyKey = params.triggerIdempotencyKey?.trim()
   if (triggerIdempotencyKey && (triggerIdempotencyKey.length > 200 || /[\r\n]/.test(triggerIdempotencyKey))) {
     throw new Error('Idempotency-Key must be at most 200 characters and contain no line breaks')
@@ -683,12 +703,15 @@ export async function replayExecutionFromStep(
     throw new Error('The chosen step is not part of this run\'s workflow snapshot')
   }
 
-  // The workflow as saved now drives the new run, so fixes apply. Its
-  // definition must be structurally valid before anything else happens.
+  // The published snapshot drives the new run — this is a production
+  // continuation, so it re-serves what production serves. A draft fix must
+  // be published first (the canvas's publish badge tracks exactly this);
+  // debug replays with overrides deliberately run the draft instead. The
+  // published definition must be structurally valid before anything happens.
   const { data: workflow, error: workflowLookupError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.workflows)
-      .select('definition, version')
+      .select('definition, version, published_definition, published_version')
       .eq('id', String(exec.workflow_id))
       .eq('project_id', String(exec.project_id))
       .maybeSingle(),
@@ -697,10 +720,11 @@ export async function replayExecutionFromStep(
     logger.error({ executionId, error: workflowLookupError }, 'Step replay workflow lookup failed')
     throw new Error('Workflow lookup is temporarily unavailable')
   }
-  if (!workflow || !isWorkflowDefinition(workflow.definition)) {
+  const replayDefinition = (workflow?.published_definition ?? workflow?.definition) as WorkflowDefinition | undefined
+  if (!workflow || !isWorkflowDefinition(replayDefinition)) {
     throw new Error('The workflow no longer exists and the run cannot be replayed from a step')
   }
-  const currentDefinition = workflow.definition as WorkflowDefinition
+  const currentDefinition = replayDefinition as WorkflowDefinition
 
   // Carry only the chosen step's upstream. The prior run's step rows decide
   // safety: an unknown-outcome step anywhere in the run blocks the replay
@@ -740,7 +764,7 @@ export async function replayExecutionFromStep(
     triggeredBy: 'replay',
     triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
     workflowDefinition: currentDefinition,
-    workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
+    workflowVersion: typeof (workflow.published_version ?? workflow.version) === 'number' ? Number(workflow.published_version ?? workflow.version) : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
     replayOf: executionId,
     resumeFrom: executionId,
@@ -1136,7 +1160,7 @@ async function executeSubWorkflow(
   if (depth >= 3) return { output: {}, error: { message: 'Sub Workflow nesting limit exceeded', code: 'SUBWORKFLOW_DEPTH', retryable: false }, durationMs: 0 }
   const { data: childWorkflow, error: childError } = await supabaseAdmin
     .from(TABLES.workflows)
-    .select('id,project_id,definition,version,is_active,is_valid')
+    .select('id,project_id,definition,version,published_definition,published_version,is_active')
     .eq('id', childWorkflowId)
     .eq('project_id', parentProjectId)
     .maybeSingle()
@@ -1145,7 +1169,10 @@ async function executeSubWorkflow(
     return { output: {}, error: { message: 'Sub Workflow lookup is temporarily unavailable', code: 'SUBWORKFLOW_LOOKUP_UNAVAILABLE', retryable: true }, durationMs: Date.now() - start }
   }
   if (!childWorkflow) return { output: {}, error: { message: 'Sub Workflow not found in the current project', code: 'SUBWORKFLOW_NOT_FOUND', retryable: false }, durationMs: Date.now() - start }
-  if (!childWorkflow.is_active || !childWorkflow.is_valid) return { output: {}, error: { message: 'Sub Workflow must be active and valid', code: 'SUBWORKFLOW_INVALID', retryable: false }, durationMs: Date.now() - start }
+  // Production semantics: the parent runs the child's published snapshot, so
+  // only activity gates it — the child's draft validity is irrelevant to what
+  // has already been promoted.
+  if (!childWorkflow.is_active) return { output: {}, error: { message: 'Sub Workflow must be active and valid', code: 'SUBWORKFLOW_INVALID', retryable: false }, durationMs: Date.now() - start }
   if (signal.aborted) return { output: {}, error: { message: 'Execution cancelled', code: 'EXECUTION_CANCELLED', retryable: false }, durationMs: Date.now() - start }
 
   let childId: string
@@ -1187,8 +1214,8 @@ async function executeSubWorkflow(
         },
         background: true,
         timeoutMs: Math.min(timeoutMs, 300000),
-        workflowDefinition: childWorkflow.definition as WorkflowDefinition,
-        workflowVersion: Number(childWorkflow.version || 1),
+        workflowDefinition: (childWorkflow.published_definition ?? childWorkflow.definition) as WorkflowDefinition,
+        workflowVersion: Number(childWorkflow.published_version ?? (childWorkflow.version || 1)),
         // A stale parent worker and its recovery replacement may both reach
         // this point. The DB's unique trigger-idempotency index makes child
         // creation converge on one durable child even if both lookup queries

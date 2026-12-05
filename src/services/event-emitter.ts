@@ -224,6 +224,8 @@ export async function emitWorkflowPublished(params: {
   workflowId: string
   workflowName: string
   publishedBy: string
+  /** The draft revision number that was promoted (null = pre-model row). */
+  publishedVersion?: number | null
 }): Promise<void> {
   // Optional: save the published workflow to the organization's GitHub repository. Not awaited, never throws.
   void import('./git-sync-on-publish').then(m => m.syncPublishedWorkflowToGit({ orgId: params.orgId, workflowId: params.workflowId, publishedBy: params.publishedBy })).catch(() => undefined)
@@ -236,6 +238,7 @@ export async function emitWorkflowPublished(params: {
       workflowName: params.workflowName,
       projectId: params.projectId,
       publishedBy: params.publishedBy,
+      ...(params.publishedVersion != null ? { publishedVersion: params.publishedVersion } : {}),
     },
   })
 }

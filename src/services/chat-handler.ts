@@ -52,20 +52,22 @@ async function loadChat(path: string): Promise<LoadedChat | typeof NOT_FOUND> {
   if (!webhook) return NOT_FOUND
   const { data: workflow } = await supabaseAdmin
     .from(TABLES.workflows)
-    .select('id, project_id, is_active, is_valid, definition, version')
+    .select('id, project_id, is_active, definition, version, published_definition, published_version')
     .eq('id', String(webhook.workflow_id))
     .eq('project_id', String(webhook.project_id))
     .single()
-  if (!workflow || !workflow.is_active || !workflow.is_valid) return NOT_FOUND
+  // Production serves the published snapshot (validated when it was
+  // promoted), so only activity decides whether the chat is live.
+  if (!workflow || !workflow.is_active) return NOT_FOUND
 
-  const definition = workflow.definition as WorkflowDefinition
+  const definition = (workflow.published_definition ?? workflow.definition) as WorkflowDefinition
   const node = (definition?.nodes ?? []).find(n => n.type === 'webhook_trigger' && (n.data as Record<string, unknown>)?.path === path && readChatConfig(n.data as Record<string, unknown>)?.enabled)
   const config = node ? readChatConfig(node.data as Record<string, unknown>) : null
   if (!config || validateChatConfig(config, (definition.nodes ?? []).map(n => n.id)).length > 0) return NOT_FOUND
   return {
     config, definition,
     workflowId: String(workflow.id), projectId: String(workflow.project_id),
-    version: Number(workflow.version || 1), webhookId: String(webhook.id),
+    version: Number(workflow.published_version ?? (workflow.version || 1)), webhookId: String(webhook.id),
   }
 }
 

@@ -205,8 +205,10 @@ describe('worker schedule policy handling (source contract)', () => {
     expect(scheduler).toContain("String((schedule as Record<string, unknown>).overlap_policy || 'allow')")
   })
 
-  test('missed-run skip happens after the workflow validity guard and before the plan-limit check', () => {
-    const validityGuard = scheduler.indexOf('if (!wf || !project || !wf.is_active || !wf.is_valid)')
+  test('missed-run skip happens after the workflow activity guard and before the plan-limit check', () => {
+    // Draft / publish model: production serves the published snapshot, so the
+    // guard is activity only — the draft's validity never silences a schedule.
+    const validityGuard = scheduler.indexOf('if (!wf || !project || !wf.is_active)')
     const missedRunSkip = scheduler.indexOf("missedRunPolicy === 'skip_next' && Date.now() - Date.parse(scheduledFor) > SCHEDULE_MISSED_RUN_GRACE_MS")
     const planLimit = scheduler.indexOf('Plan run limit: over the monthly cap')
     expect(validityGuard).toBeGreaterThan(-1)

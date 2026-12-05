@@ -19,6 +19,7 @@ function workflow(id: string, overrides: Partial<WorkflowSummary> = {}): Workflo
     isActive: true,
     isValid: true,
     version: 1,
+    publishedVersion: null,
     updatedAt: '2026-01-01T00:00:00Z',
     ...overrides,
   }

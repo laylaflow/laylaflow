@@ -31,6 +31,7 @@ const baseWorkflow = {
   isActive: false,
   isValid: true,
   version: 1,
+  publishedVersion: null,
   updatedAt: '2026-11-05T00:00:00Z',
 }
 

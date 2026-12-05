@@ -108,7 +108,7 @@ export function RestoreVersionDialog({ version, dirty, onCancel, onConfirm }: {
           <AlertDialogTitle>Load version {version} into the canvas?</AlertDialogTitle>
           <AlertDialogDescription>
             {dirty ? 'Your unsaved edits on the canvas will be replaced. ' : ''}
-            The version loads as an unsaved draft. Nothing changes for running workflows until you press Save.
+            The version loads as an unsaved draft. Nothing changes for running workflows until you publish.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

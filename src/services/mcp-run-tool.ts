@@ -51,6 +51,8 @@ export const defaultRunWorkflowDeps: RunWorkflowDeps = {
       triggeredBy: 'api',
       triggerData: params.triggerData,
       requireActive: true,
+      // Production run: serve the published snapshot, not the canvas draft.
+      definitionSource: 'published',
       triggerIdempotencyKey: params.idempotencyKey,
     })
   },

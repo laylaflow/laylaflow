@@ -41,11 +41,11 @@ const handlers = createHandlers({
       return badRequest('Idempotency-Key must be at most 200 characters and contain no line breaks')
     }
 
-    // A signed-in user's manual Run is a test run and may run an inactive
-    // workflow. API tokens and every other trigger type still require an
-    // active workflow. An invalid workflow never runs. The refusal is returned
-    // here with its real reason; an Error thrown from the engine would reach
-    // the client only as a generic 500.
+    // A signed-in user's manual Run is a test run against the draft and may
+    // run an inactive workflow. API tokens are production runs: they serve
+    // the published snapshot and require an active workflow. The refusal is
+    // returned here with its real reason; an Error thrown from the engine
+    // would reach the client only as a generic 500.
     const allowInactive = parsed.data.triggerType === 'manual' && !ctx.apiTokenId
     const gateFailure = executionGate({
       requireActive: true,
@@ -78,6 +78,9 @@ const handlers = createHandlers({
       timeoutMs: parsed.data.timeoutMs,
       requireActive: true,
       allowInactive,
+      // Manual runs test the draft; API-token runs serve the published
+      // snapshot (draft / publish model, migration 0226).
+      definitionSource: allowInactive ? 'draft' : 'published',
       triggerIdempotencyKey: suppliedKey || undefined,
       })
     } catch (error) {

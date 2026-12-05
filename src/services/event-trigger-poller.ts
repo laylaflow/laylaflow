@@ -187,7 +187,7 @@ async function processClaimedTrigger(
   // ── Tenant safety: workflow + project + org, verified on every poll ──────
   const { data: wf, error: workflowLookupError } = await supabaseAdmin
     .from(TABLES.workflows)
-    .select('id, project_id, definition, version, is_active, is_valid')
+    .select('id, project_id, definition, version, published_definition, published_version, is_active')
     .eq('id', trigger.workflow_id)
     .maybeSingle()
   if (workflowLookupError) throw workflowLookupError
@@ -205,8 +205,10 @@ async function processClaimedTrigger(
     await disableTrigger(trigger, 'Disabled automatically: the workflow does not belong to this organization.')
     return
   }
-  if (wf.is_active !== true || wf.is_valid !== true) {
-    await deferTrigger(trigger, 'Paused: the workflow is inactive or invalid. Polling resumes on its own once it is validated and active.')
+  // Production serves the published snapshot (validated when it was
+  // promoted), so only activity gates the poll.
+  if (wf.is_active !== true) {
+    await deferTrigger(trigger, 'Paused: the workflow is inactive. Polling resumes on its own once it is published and active.')
     return
   }
 
@@ -237,8 +239,9 @@ async function processClaimedTrigger(
   }
 
   // The node must still exist in the definition — a trigger row without its
-  // node is an orphan and would poll with stale config.
-  const definition = wf.definition as WorkflowDefinition | null
+  // node is an orphan and would poll with stale config. The published
+  // snapshot decides: it is what the run will execute.
+  const definition = (wf.published_definition ?? wf.definition) as WorkflowDefinition | null
   const nodes = definition && Array.isArray(definition.nodes) ? definition.nodes : []
   const node = nodes.find(n => n && typeof n === 'object' && (n as unknown as Record<string, unknown>).id === trigger.node_id && (n as unknown as Record<string, unknown>).type === 'event_trigger')
   if (!node) {
@@ -389,7 +392,7 @@ async function processClaimedTrigger(
         triggerData,
         background: true,
         workflowDefinition: definition ?? undefined,
-        workflowVersion: Number(wf.version || 1),
+        workflowVersion: Number(wf.published_version ?? (wf.version || 1)),
         requireActive: true,
         triggerIdempotencyKey: eventTriggerIdempotencyKey(trigger.id, event.id),
       })

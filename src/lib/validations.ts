@@ -145,6 +145,15 @@ export const ExecuteWorkflowSchema = z.object({
   testModels: z.boolean().optional(),
 })
 
+// The publish endpoint promotes the saved draft to what production serves.
+// The proofs match the update route's activation branch (Track 3): explicit
+// confirmation for unguarded external writes, a fresh authenticator code for
+// money-movement workflows. Both are optional so ordinary publishes work.
+export const PublishWorkflowSchema = z.object({
+  confirmPublish: z.boolean().optional(),
+  mfaCode: z.string().max(32).optional(),
+})
+
 // ─── Credentials ───────────────────────────────────────────
 
 export const CreateCredentialSchema = z.object({

@@ -166,12 +166,13 @@ describe('GET/POST/DELETE /api/v1/workflows/{id}/breakpoints — route contract'
 // ─── Publish gate wiring ──────────────────────────────────────────
 
 describe('Publish gate strips breakpoints', () => {
-  it('the workflow update route imports stripBreakpoints', () => {
-    expect(readSource('src/app/api/v1/workflows/[id]/route.ts')).toContain("import { stripBreakpoints } from '@/services/execution-breakpoints'")
+  it('the shared publish service imports stripBreakpoints and the update route wires the gate', () => {
+    expect(readSource('src/services/workflow-publish.ts')).toContain("import { stripBreakpoints } from '@/services/execution-breakpoints'")
+    expect(readSource('src/app/api/v1/workflows/[id]/route.ts')).toContain('definitionForPublishGate')
   })
 
   it('the definitionForPublishGate function calls stripBreakpoints', () => {
-    expect(readSource('src/app/api/v1/workflows/[id]/route.ts')).toContain('stripBreakpoints({ ...def, variables: [] })')
+    expect(readSource('src/services/workflow-publish.ts')).toContain('stripBreakpoints({ ...def, variables: [] })')
   })
 })
 

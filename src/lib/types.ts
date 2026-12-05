@@ -309,6 +309,8 @@ export interface WorkflowSummary {
   isActive: boolean
   isValid: boolean
   version: number
+  /** The draft revision production serves (null = never published). */
+  publishedVersion: number | null
   updatedAt: string
 }
 

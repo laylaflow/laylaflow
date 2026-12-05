@@ -4,9 +4,10 @@ import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 
 // Drives the REAL POST /api/v1/workflows/:id/execute handler with a real API
-// token against an in-memory database. API tokens must keep requiring an active,
-// valid workflow (only a signed-in user's manual Run may run an inactive one),
-// and a refusal must carry its real reason instead of a generic 500.
+// token against an in-memory database. API tokens are production runs: they
+// serve the published snapshot and require an active workflow (only a
+// signed-in user's manual Run may run an inactive one), and a refusal must
+// carry its real reason instead of a generic 500.
 
 type Row = Record<string, any>
 
@@ -40,7 +41,7 @@ const TOKEN = `lf_live_${'writer'.padEnd(44, 'x')}`
 
 const workflow = (id: string, projectId: string, orgId: string, isActive: boolean, isValid: boolean): Row => ({
   id, name: id, description: '', project_id: projectId, definition: { nodes: [], edges: [], variables: [] }, version: 1,
-  is_active: isActive, is_valid: isValid, validation_errors: [], is_template: false, template_category: null,
+  is_active: isActive, is_valid: isValid, published_definition: null, published_version: null, validation_errors: [], is_template: false, template_category: null,
   last_execution_at: null, created_at: 'x', updated_at: 'x', projects: { org_id: orgId },
 })
 
@@ -50,6 +51,7 @@ const tables: Record<string, Row[]> = {
   ],
   organization_members: [{ org_id: 'org-a', user_id: 'u1', status: 'active', role: 'admin', email: 'a@example.com' }],
   projects: [{ id: 'p-a', org_id: 'org-a' }, { id: 'p-b', org_id: 'org-b' }],
+  organizations: [{ id: 'org-a', plan: 'pro', subscription_status: null, current_period_end: null }],
   workflows: [
     workflow('w-inactive', 'p-a', 'org-a', false, true),
     workflow('w-invalid', 'p-a', 'org-a', true, false),
@@ -87,10 +89,18 @@ describe('POST /api/v1/workflows/:id/execute gate (API token)', () => {
     expect(((await res.json()) as any).error).toBe('Workflow is inactive and cannot be executed')
   })
 
-  test('an invalid workflow is refused with a 400 and its reason', async () => {
+  test('an active workflow with an invalid draft is not gate-refused for a token — the run serves the published snapshot', async () => {
+    // Draft / publish model: the published snapshot was validated at publish
+    // time, so a draft edit that fails validation can never silence a live
+    // API workflow. The gate passes; the in-memory fake cannot run the full
+    // engine path, so the run fails after the gate — but never with the
+    // gate's refusal.
     const res = await execute('w-invalid')
-    expect(res.status).toBe(400)
-    expect(((await res.json()) as any).error).toBe('Workflow is invalid and cannot be executed')
+    const body = ((await res.json()) as any)
+    expect(res.status).not.toBe(400)
+    expect(res.status).not.toBe(409)
+    expect(body.error).not.toBe('Workflow is invalid and cannot be executed')
+    expect(body.error).not.toBe('Workflow is inactive and cannot be executed')
   })
 
   test('inactive and invalid is reported as inactive for a token (established precedence)', async () => {

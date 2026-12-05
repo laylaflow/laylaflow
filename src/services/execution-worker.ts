@@ -396,7 +396,7 @@ async function runDueSchedules(): Promise<void> {
     const scheduledFor = String(schedule.scheduled_for || schedule.last_run_at || new Date().toISOString())
     try {
       const { data: wf, error: workflowLookupError } = await supabaseAdmin.from(TABLES.workflows)
-        .select('id,project_id,is_active,is_valid,definition,version')
+        .select('id,project_id,is_active,definition,version,published_definition,published_version')
         .eq('id', schedule.workflow_id).maybeSingle()
       // A transient lookup failure is not evidence that the workflow was
       // deleted or deactivated. Throw into the claim retry path; otherwise the
@@ -410,8 +410,11 @@ async function runDueSchedules(): Promise<void> {
       if (projectResult.error) throw projectResult.error
       const project = projectResult.data
       const next = nextCronOccurrence(String(schedule.cron), String(schedule.timezone || 'UTC'), new Date(Math.max(Date.now(), Date.parse(scheduledFor) + 1)))
-      if (!wf || !project || !wf.is_active || !wf.is_valid) {
-        logger.warn({ scheduleId, workflowId: schedule.workflow_id }, 'Skipped inactive or invalid scheduled workflow')
+      // Production serves the published snapshot, so only activity gates the
+      // occurrence — a draft edit that fails validation cannot silence a live
+      // schedule.
+      if (!wf || !project || !wf.is_active) {
+        logger.warn({ scheduleId, workflowId: schedule.workflow_id }, 'Skipped inactive scheduled workflow')
         const { error: skippedScheduleUpdateError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
           next_run_at: next.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
           schedule_claim_token: null, updated_at: new Date().toISOString(),
@@ -476,8 +479,8 @@ async function runDueSchedules(): Promise<void> {
       const executionId = await startExecution({
         workflowId: String(wf.id), projectId: String(wf.project_id), triggeredBy: 'schedule',
         triggerData: { scheduleId, scheduledAt: scheduledFor }, background: true,
-        workflowDefinition: wf.definition as import('@/lib/types').WorkflowDefinition,
-        workflowVersion: Number(wf.version || 1), requireActive: true, scheduleRunKey,
+        workflowDefinition: ((wf.published_definition ?? wf.definition) as import('@/lib/types').WorkflowDefinition),
+        workflowVersion: Number(wf.published_version ?? (wf.version || 1)), requireActive: true, scheduleRunKey,
       })
       const { error: scheduleCommitError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
         next_run_at: next.toISOString(), last_run_at: scheduledFor, schedule_claimed_at: null,

@@ -65,6 +65,17 @@ function fakeRpc(name: string, args: Row) {
     if (args.p_is_active !== null && args.p_is_active !== undefined) w.is_active = args.p_is_active
     return Promise.resolve({ data: w, error: null })
   }
+  if (name === 'publish_workflow') {
+    // Mirrors migration 0226's RPC: promote the draft and go live, refusing
+    // an invalid payload at the boundary.
+    const w = tables.workflows.find(x => x.id === args.p_workflow_id)
+    if (!w) return Promise.resolve({ data: null, error: { message: 'not found' } })
+    if (args.p_is_valid !== true) return Promise.resolve({ data: null, error: { message: 'cannot publish an invalid workflow' } })
+    w.published_definition = w.definition
+    w.published_version = w.version
+    w.is_active = true
+    return Promise.resolve({ data: w, error: null })
+  }
   return Promise.resolve({ data: null, error: { message: `unexpected rpc ${name}` } })
 }
 

@@ -80,7 +80,7 @@ describe('MCP tool scope isolation', () => {
 
   test('only the run-control and write tools need a non-read scope, each with one scope', () => {
     const executeTools = ['run_workflow', 'get_run_request', 'cancel_execution', 'retry_execution']
-    const writeTools = ['create_workflow', 'update_workflow', 'publish_workflow', 'rollback_workflow', 'test_node', 'test_workflow', 'create_data_store', 'set_variable']
+    const writeTools = ['create_workflow', 'update_workflow', 'publish_workflow', 'rollback_workflow', 'test_node', 'test_workflow', 'create_data_store', 'set_variable', 'export_to_git', 'import_from_git']
     expect(LAYLAFLOW_MCP_TOOLS.filter(t => !t.requiredScopes.every(scope => scope.endsWith(':read'))).map(t => t.name).sort()).toEqual([...executeTools, ...writeTools].sort())
     for (const tool of LAYLAFLOW_MCP_TOOLS) {
       expect(tool.requiredScopes.length).toBeGreaterThan(0)
