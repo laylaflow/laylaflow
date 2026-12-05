@@ -3,7 +3,7 @@
 import { STEP_NOTE_MAX } from '@/lib/step-notes'
 import { readStepFallback, readStepOnError } from '@/lib/continue-on-error'
 import { parseSchemaText } from '@/lib/trigger-schema'
-import { classifyNodeSideEffect } from '@/services/workflow-side-effects'
+import { classifyNodeSideEffect, type NodeSideEffect } from '@/services/workflow-side-effects'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/lib/store'
 import { api } from '@/lib/api-client'
@@ -2425,10 +2425,20 @@ function StepNoteField({ nodeId, data }: { nodeId: string; data: Record<string, 
   )
 }
 
-/** Per-step "what if this fails": stop the run (default) or carry on with the error as this step's output. */
-function OnErrorFields({ nodeId, data, retryable = false }: { nodeId: string; data: Record<string, unknown>; retryable?: boolean }) {
+/**
+ * Per-step "what if this fails": stop the run (default) or carry on with the error as this step's output.
+ * The retry controls come from node-retry-policy.ts: read-only steps keep the legacy "Try again first"
+ * select; provider steps choose between the automatic layer (only outcomes the provider refused before
+ * running), an explicit opt-in for transient failures, or never retrying. Financial and destructive steps
+ * lock the automatic layer — the explicit opt-in is refused there by the runtime policy too.
+ */
+function OnErrorFields({ nodeId, data, sideEffect }: { nodeId: string; data: Record<string, unknown>; sideEffect: NodeSideEffect }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const mode = readStepOnError(data)
+  const retryable = sideEffect.effect === 'external_read'
+  const providerStep = sideEffect.effect === 'external_write' || sideEffect.effect === 'external_transfer'
+  const retryLocked = sideEffect.financial || sideEffect.destructive
+  const retryMode = data.retryOnFailure === true ? 'any' : data.retryOnFailure === false ? 'never' : 'auto'
   return (
     <div className="space-y-2 rounded-md border border-slate-200 p-2.5" data-testid="on-error-fields">
       <Label className="text-xs text-slate-600">If this step fails</Label>
@@ -2460,6 +2470,39 @@ function OnErrorFields({ nodeId, data, retryable = false }: { nodeId: string; da
         </div>
       )}
       {retryable && <p className="text-[10px] text-slate-500">Only for steps that read data, so a retry can never send or charge twice. Waits a little longer each time.</p>}
+      {providerStep && (
+        <div className="flex items-center gap-2" data-testid="retry-mode-field">
+          <Label className="text-[11px] text-slate-500 whitespace-nowrap">Retry</Label>
+          <Select
+            value={retryMode}
+            onValueChange={value => updateNodeData(nodeId, {
+              retryOnFailure: value === 'any' ? true : value === 'never' ? false : undefined,
+              ...(value === 'any' ? {} : { retryMaxAttempts: undefined }),
+            })}
+            disabled={retryLocked}
+          >
+            <SelectTrigger className="h-8 w-56 text-xs" data-testid="retry-mode-select"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">Automatic (rate limits only)</SelectItem>
+              {!retryLocked && <SelectItem value="any">Retry transient failures</SelectItem>}
+              {!retryLocked && <SelectItem value="never">Never retry</SelectItem>}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      {providerStep && retryMode === 'any' && !retryLocked && (
+        <div className="flex items-center gap-2" data-testid="retry-attempts-field">
+          <Label className="text-[11px] text-slate-500 whitespace-nowrap">Try up to</Label>
+          <Select value={String(Math.min(5, Math.max(1, Number(data.retryMaxAttempts ?? 3) || 3)))} onValueChange={value => updateNodeData(nodeId, { retryMaxAttempts: Number(value) })}>
+            <SelectTrigger className="h-8 w-32 text-xs" data-testid="retry-attempts-select"><SelectValue /></SelectTrigger>
+            <SelectContent>{[1, 2, 3, 4, 5].map(n => <SelectItem key={n} value={String(n)}>{n === 1 ? '1 extra time' : `${n} extra times`}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+      )}
+      {providerStep && retryLocked && <p className="text-[10px] text-slate-500" data-testid="retry-locked-note">Money movement and deletions are never retried on an uncertain failure — the provider may have already applied the change. Rate limits still try again, because there the request never ran.</p>}
+      {providerStep && !retryLocked && retryMode === 'auto' && <p className="text-[10px] text-slate-500">Rate limits and request timeouts are retried a few times, waiting what the provider asks — those are refused before they run, so nothing happens twice. Other failures stop the step.</p>}
+      {providerStep && !retryLocked && retryMode === 'any' && <p className="text-[10px] text-slate-500">Any temporary failure is retried, even one where the provider may have already done the work. Only enable this when doing the step twice is safe, like an upsert or an idempotent API.</p>}
+      {providerStep && !retryLocked && retryMode === 'never' && <p className="text-[10px] text-slate-500">This step never repeats automatically, even when the provider only throttled it.</p>}
       <p className="text-[11px] text-slate-500">
         {mode === 'default' ? 'The run keeps going. Later steps get your default fields, plus {{ this_step.failed }} and {{ this_step.error.message }} so they can still tell it failed.' : mode === 'continue'
           ? 'The run keeps going. Later steps can read {{ this_step.failed }} and {{ this_step.error.message }}, for example in a condition that sends an alert.'
@@ -2593,7 +2636,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' || selectedNode.type === 'conversation_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           <StepNoteField nodeId={selectedNode.id} data={selectedNode.data} />
-          {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} retryable={classifyNodeSideEffect({ type: selectedNode.type, data: selectedNode.data } as never).effect === 'external_read'} />}
+          {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} sideEffect={classifyNodeSideEffect({ type: selectedNode.type, data: selectedNode.data } as never)} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
         </div>
       </ScrollArea>

@@ -1,6 +1,6 @@
 import { get as getNodeExecutor } from './node-executor-registry'
 import { runWithSafeRetries } from './safe-node-retry'
-import { classifyNodeSideEffect } from './workflow-side-effects'
+import { resolveNodeRetryPolicy } from './node-retry-policy'
 
 export const DEFAULT_TIMEOUT_MS = 300000 // 5 minutes
 
@@ -12,9 +12,13 @@ export type NodeExecutionResult = {
 }
 
 /**
- * Retry only explicitly safe HTTP reads. A generic POST/PUT/PATCH/DELETE or
- * provider action is never retried automatically because a timeout/5xx can
- * hide a committed side effect. Retries are bounded and abort-aware.
+ * Retry policy comes from node-retry-policy.ts, resolved for this exact step:
+ * read-only steps keep their legacy setting (maxRetries field, any retryable
+ * error); provider steps retry outcomes the provider provably refused before
+ * processing (429/408) — and, when the person opted in on the step, the
+ * transient class too. Financial and destructive steps refuse that opt-in;
+ * money movement and deletions are never auto-retried on an uncertain
+ * failure. Bounded and abort-aware either way.
  */
 export async function executeNodeWithSafeRetries(
   node: { id: string; type: string; data: Record<string, unknown> },
@@ -28,16 +32,15 @@ export async function executeNodeWithSafeRetries(
   projectIdForNode?: string,
   incomingNodeIds: string[] = [],
 ): Promise<NodeExecutionResult> {
-  const isHttpRead = (node.type === 'http_request' || (node.type === 'action' && typeof node.data.url === 'string'))
-    && ['GET', 'HEAD', 'OPTIONS'].includes(String(node.data.method || node.data.httpMethod || 'GET').toUpperCase())
-  // Reads of any kind may be retried when the person asks; HTTP reads keep their built-in default of 3.
-  const safeToRetry = isHttpRead || classifyNodeSideEffect({ type: node.type, data: node.data } as never).effect === 'external_read'
-  const configuredRetries = Number(node.data.maxRetries ?? node.data.max_retries ?? (isHttpRead ? 3 : 0))
-  const maxRetries = Number.isFinite(configuredRetries) ? Math.max(0, Math.min(3, Math.trunc(configuredRetries))) : 0
+  const policy = resolveNodeRetryPolicy(node)
 
   return runWithSafeRetries({
-    safeToRetry,
-    maxRetries,
+    safeToRetry: policy.enabled,
+    maxRetries: policy.maxRetries,
+    maxRetriesCeiling: policy.maxRetriesCeiling,
+    shouldRetry: policy.shouldRetry,
+    backoffBaseMs: policy.baseBackoffMs,
+    backoffCapMs: policy.backoffCapMs,
     signal: executionSignal,
     run: () => executeNode(node, context, credentialVault, nodeTimeoutMs, executionSignal, executionIdForNode, nodeExecutionId, orgIdForNode, projectIdForNode, incomingNodeIds),
   })

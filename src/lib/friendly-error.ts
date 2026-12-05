@@ -92,6 +92,14 @@ const RULES: Rule[] = [
     },
   },
   {
+    // The automatic retry layer already tried this step a few times before the failure surfaced.
+    match: byCode('PROVIDER_RATE_LIMITED', 'PROVIDER_TIMEOUT'),
+    result: {
+      title: 'The other service kept saying it was too busy for this step, even after several automatic tries.',
+      action: 'Wait a few minutes and run again from this step, or slow the workflow down, for example by adding a delay before this step.',
+    },
+  },
+  {
     match: byCode('SLACK_API_ERROR', 'GMAIL_API_ERROR', 'WHATSAPP_CONFIG', 'INVALID_EMAIL_HEADER'),
     result: {
       title: 'The app this step talks to refused the request.',

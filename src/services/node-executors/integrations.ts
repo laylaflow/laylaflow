@@ -70,9 +70,15 @@ export const slackMessageExecutor: NodeExecutor = {
       const data = await readBoundedJson(response)
 
       if (!data.ok) {
+        // Slack's in-band `ratelimited` verdict means the message was refused before
+        // processing — the same proof an HTTP 429 carries — so it carries the shared
+        // rejected code and the runner's automatic retry layer covers it.
+        const rateLimited = data.error === 'ratelimited' || data.error === 'rate_limited'
         return {
           output: {},
-          error: { message: `Slack API error: ${data.error || 'Unknown error'}`, code: 'SLACK_API_ERROR', retryable: false },
+          error: rateLimited
+            ? { message: 'Slack is rate limiting this channel. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true }
+            : { message: `Slack API error: ${data.error || 'Unknown error'}`, code: 'SLACK_API_ERROR', retryable: false },
           durationMs: Date.now() - start,
         }
       }
@@ -168,10 +174,20 @@ export const whatsappMessageExecutor: NodeExecutor = {
       if (!response.ok) {
         const msg = (data as Record<string, unknown>)?.message as string
         const code = String((data as Record<string, unknown>)?.code || '')
-        // All Twilio API errors are retryable only on 429 / 5xx; auth and content errors are not.
+        // A 429 is the provider refusing the request before it ran, so it carries the
+        // shared rejected code and the automatic retry layer handles the wait. Other
+        // Twilio errors keep their own verdict: 5xx stays ambiguous (the message may
+        // have been accepted), auth and content errors are permanent.
+        if (response.status === 429) {
+          return {
+            output: {},
+            error: { message: msg || 'Twilio WhatsApp is rate limiting sends. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true },
+            durationMs: Date.now() - start,
+          }
+        }
         return {
           output: {},
-          error: { message: msg || `Twilio WhatsApp API error ${response.status}`, code: `TWILIO_WHATSAPP_${code || response.status}`, retryable: response.status === 429 || response.status >= 500 },
+          error: { message: msg || `Twilio WhatsApp API error ${response.status}`, code: `TWILIO_WHATSAPP_${code || response.status}`, retryable: response.status >= 500 },
           durationMs: Date.now() - start,
         }
       }
@@ -285,11 +301,18 @@ export const gmailSendExecutor: NodeExecutor = {
       const data = await readBoundedJson(response)
 
       if (!response.ok) {
+        if (response.status === 429) {
+          return {
+            output: {},
+            error: { message: 'Gmail is rate limiting sends. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true },
+            durationMs: Date.now() - start,
+          }
+        }
         return {
           output: {},
           error: response.status >= 500
             ? { message: 'Gmail returned a server error after accepting the send request; delivery outcome may be unknown. Reconcile Sent mail using the stable Message-ID before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
-            : { message: `Gmail API error: ${data.error || data.message || response.status}`, code: 'GMAIL_API_ERROR', retryable: response.status === 429 },
+            : { message: `Gmail API error: ${data.error || data.message || response.status}`, code: 'GMAIL_API_ERROR', retryable: false },
           durationMs: Date.now() - start,
         }
       }
@@ -610,7 +633,10 @@ async function customConnectorFetch(url: string, init: RequestInit, allowLocalAi
     const data = await readBoundedData(response)
     if (!response.ok) {
       if (isWrite && response.status >= 500) return { output: {}, error: { message: 'Custom connector returned a server error for a write operation; provider outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }, durationMs: Date.now()-start }
-      return { output: {}, error: { message: `Custom connector request failed (${response.status})`, code: 'CUSTOM_CONNECTOR_HTTP_ERROR', retryable: response.status===429 || (!isWrite && response.status>=500) }, durationMs: Date.now()-start }
+      // A 429 is the provider refusing the request before it ran — carry the shared
+      // rejected code so the automatic retry layer handles the wait for reads and writes alike.
+      if (response.status === 429) return { output: {}, error: { message: 'The provider is rate limiting this operation. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true }, durationMs: Date.now()-start }
+      return { output: {}, error: { message: `Custom connector request failed (${response.status})`, code: 'CUSTOM_CONNECTOR_HTTP_ERROR', retryable: !isWrite && response.status>=500 }, durationMs: Date.now()-start }
     }
     const requestIds = data && typeof data === 'object' && !Array.isArray(data) ? providerRequestIds(data as Record<string, unknown>, response) : providerRequestIds({}, response)
     return { output: { status: response.status, data, ...(requestIds.length ? { providerRequestIds: requestIds } : {}) }, durationMs: Date.now()-start }
