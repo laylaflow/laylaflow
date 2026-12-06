@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow,
   ReactFlowProvider,
+  ViewportPortal,
   Background,
   Controls,
   MiniMap,
@@ -14,6 +15,7 @@ import {
   type Edge,
   type EdgeChange,
   type Node,
+  type NodeChange,
   type OnConnectEnd,
   type OnNodeDrag,
   BackgroundVariant,
@@ -32,6 +34,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
 import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
 import { isPortHandle, portsFor } from '@/lib/sub-nodes'
+import { computeAlignment, ALIGN_THRESHOLD_PX, type AlignmentGuide } from '@/lib/canvas-alignment'
 import { findFreeNodePosition, offersNextStepOnDrop, preserveFlowNodeState, propertyPanelNodeId, reconnectedEdge, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
@@ -767,6 +770,20 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   )
 }
 
+/** The thin lines drawn while a dragged step lines up with another one. */
+function AlignmentGuides({ guides }: { guides: AlignmentGuide[] }) {
+  if (guides.length === 0) return null
+  return (
+    <ViewportPortal>
+      <svg width={1} height={1} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible', pointerEvents: 'none' }} data-testid="alignment-guides">
+        {guides.map(guide => guide.orientation === 'vertical'
+          ? <line key={`v${guide.position}`} x1={guide.position} x2={guide.position} y1={guide.start - 12} y2={guide.end + 12} stroke="#d946ef" strokeWidth={1} strokeDasharray="4 3" />
+          : <line key={`h${guide.position}`} y1={guide.position} y2={guide.position} x1={guide.start - 12} x2={guide.end + 12} stroke="#d946ef" strokeWidth={1} strokeDasharray="4 3" />)}
+      </svg>
+    </ViewportPortal>
+  )
+}
+
 function CanvasArea() {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
@@ -775,7 +792,7 @@ function CanvasArea() {
   const addEdge = useAppStore(s => s.addEdge)
   const removeEdge = useAppStore(s => s.removeEdge)
 
-  const { screenToFlowPosition, fitView, setCenter, getNodes } = useReactFlow()
+  const { screenToFlowPosition, fitView, setCenter, getNodes, getZoom } = useReactFlow()
 
   // Touch screens have no middle or right button, so one finger pans the canvas and two fingers pinch to zoom.
   const [touchDevice, setTouchDevice] = useState(false)
@@ -866,6 +883,32 @@ function CanvasArea() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState(workflowDefinition.nodes.map(toFlowNode))
   const [edges, setEdges, onEdgesChange] = useEdgesState(workflowDefinition.edges.map(toFlowEdge))
+  // Live alignment: while ONE step is dragged it snaps to line up with the other steps
+  // (edges and centres) and the lines it lined up with are drawn. Dragging several steps
+  // together moves them as they are, and the lines disappear on drop.
+  const [alignGuides, setAlignGuides] = useState<AlignmentGuide[]>([])
+  const nodesRef = useRef<Node[]>([])
+  nodesRef.current = nodes
+  const handleNodesChange = useCallback((changes: NodeChange<Node>[]) => {
+    const moves = changes.filter(change => change.type === 'position' && change.position)
+    if (moves.length === 0) { if (changes.some(change => change.type === 'position')) setAlignGuides([]); onNodesChange(changes); return }
+    const dragging = moves.filter(change => change.type === 'position' && change.dragging)
+    if (dragging.length !== 1 || moves.length !== 1) {
+      setAlignGuides([])
+      onNodesChange(changes)
+      return
+    }
+    const move = dragging[0] as Extract<NodeChange<Node>, { type: 'position' }>
+    const current = nodesRef.current.find(node => node.id === move.id)
+    if (!current || !move.position) { onNodesChange(changes); return }
+    const toRect = (node: Node, position = node.position) => ({ x: position.x, y: position.y, width: node.measured?.width ?? node.width ?? 200, height: node.measured?.height ?? node.height ?? 80 })
+    const others = nodesRef.current.filter(node => node.id !== move.id && !node.hidden).map(node => toRect(node))
+    const zoom = Math.max(0.2, getZoom())
+    const { dx, dy, guides } = computeAlignment(toRect(current, move.position), others, ALIGN_THRESHOLD_PX / zoom)
+    setAlignGuides(guides)
+    if (dx === 0 && dy === 0) { onNodesChange(changes); return }
+    onNodesChange(changes.map(change => change === move ? { ...move, position: { x: move.position!.x + dx, y: move.position!.y + dy } } : change))
+  }, [onNodesChange, getZoom])
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }, committed: boolean) => {
     setNodes(current => current.map(node => node.id === nodeId ? { ...node, position } : node))
@@ -1285,7 +1328,7 @@ function CanvasArea() {
         broadcastWorkflowNodePosition(
           selectedWorkflowId,
           candidate.id,
-          candidate.id === node.id ? node.position : candidate.position,
+          candidate.id === node.id ? (nodesRef.current.find(n => n.id === node.id)?.position ?? node.position) : candidate.position,
           false,
         )
       }
@@ -1297,7 +1340,8 @@ function CanvasArea() {
     (_, node) => {
       const moving = nodes.filter(candidate => candidate.selected || candidate.id === node.id)
       const positions = new Map(moving.map(candidate => [candidate.id, candidate.position]))
-      positions.set(node.id, node.position)
+      // The position after live alignment lives in our node state, not in the drag event.
+      positions.set(node.id, nodesRef.current.find(n => n.id === node.id)?.position ?? node.position)
       const store = useAppStore.getState()
       const updatedNodes = store.workflowDefinition.nodes.map(current => {
         const position = positions.get(current.id)
@@ -1602,7 +1646,7 @@ function CanvasArea() {
       <ReactFlow
         nodes={visibleNodes}
         edges={edges}
-        onNodesChange={onNodesChange}
+        onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
         selectionOnDrag={!touchDevice}
         selectionMode={SelectionMode.Partial}
@@ -1659,6 +1703,7 @@ function CanvasArea() {
           />
         )}
         <AnnotationsLayer />
+        <AlignmentGuides guides={alignGuides} />
         <Controls
           showInteractive={false}
           className={neon
