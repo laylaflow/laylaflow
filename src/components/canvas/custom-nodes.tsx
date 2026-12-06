@@ -3,7 +3,7 @@
 import { isStepDisabled } from '@/lib/disabled-steps'
 import { readStepNote } from '@/lib/step-notes'
 import { Fragment, memo } from 'react'
-import { Handle, Position, useNodeConnections, useStore, type NodeProps } from '@xyflow/react'
+import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
@@ -545,19 +545,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
   )
 }
 
-/**
- * Names must stay readable when the canvas is zoomed out to fit a big workflow. Below 80% zoom the
- * card text (and the card's width) grow by up to 1.6x so the name keeps a readable size on screen.
- * At 80% and above this is exactly 1, so normal-size cards are unchanged. Bucketed to one decimal so
- * a card re-renders only when the boost really changes, not on every wheel tick.
- */
-export function zoomBoostFor(zoom: number): number {
-  if (!Number.isFinite(zoom) || zoom >= 0.8) return 1
-  return Math.min(1.6, Math.round((0.8 / Math.max(zoom, 0.05)) * 10) / 10)
-}
-
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
-  const boost = useStore(state => zoomBoostFor(state.transform[2]))
   const config = getNodeTypeConfig(type)
   const neon = useCanvasStyle() === 'neon'
   const color = config?.color || '#6b7280'
@@ -605,10 +593,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
-      style={{
-        ...(disabled ? {} : { backgroundImage: `linear-gradient(135deg, ${color} 0%, ${color}D0 100%)`, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 6px ${color}55` }),
-        ...(boost > 1 ? { maxWidth: Math.round(104 * boost), minWidth: Math.round(78 * boost) } : {}),
-      }}
+      style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color} 0%, ${color}D0 100%)`, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 6px ${color}55` }}
       className={cn(
         // A pill: fully rounded ends, filled with the step's own colour.
         'relative min-w-[78px] max-w-[104px] rounded-[20px] transition-shadow',
@@ -660,7 +645,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
               ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className={cn('w-3 h-3 object-contain', disabled && 'grayscale opacity-60')} />
               : <NodeIcon name={iconName} className="w-2.5 h-2.5 text-white" style={{ color: '#ffffff' }} />}
           </div>
-          <span title={label} style={boost > 1 ? { fontSize: `${(10.5 * boost).toFixed(1)}px` } : undefined} className={cn('canvas-node-copy text-[10.5px] font-semibold leading-[1.15] line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
+          <span title={label} className={cn('canvas-node-copy text-[10.5px] font-semibold leading-[1.15] line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
             {label}
           </span>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-0.5 text-[8px] font-medium text-slate-600">Off</span>}

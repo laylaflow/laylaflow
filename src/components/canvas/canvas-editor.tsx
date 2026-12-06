@@ -828,7 +828,7 @@ function CanvasArea() {
       lastHeight = pane.clientHeight
       if (viewMovedByUser.current) return
       clearTimeout(timer)
-      timer = setTimeout(() => { void fitView({ padding: 0.18, maxZoom: 1, minZoom: 0.1, duration: 200 }) }, 150)
+      timer = setTimeout(() => { void fitView({ padding: 0.18, maxZoom: 1, minZoom: 0.05, duration: 200 }) }, 150)
     })
     observer.observe(pane)
     return () => { clearTimeout(timer); observer.disconnect() }
@@ -1108,7 +1108,7 @@ function CanvasArea() {
     const current = useAppStore.getState().workflowDefinition
     const sizes = Object.fromEntries(getNodes().map(node => [node.id, { width: node.measured?.width, height: node.measured?.height }]))
     useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current, sizes))
-    window.requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.1, duration: 250 }))
+    window.requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.05, duration: 250 }))
     toast.success('Workflow layout organized')
   }, [fitView, getNodes])
 
@@ -1492,7 +1492,7 @@ function CanvasArea() {
       { id: 'ed-snippets', label: 'Snippets: save selection or insert', group: 'Edit', perform: () => setSnippetsOpen(true) },
       { id: 'ed-note', label: 'Add sticky note', group: 'Edit', perform: addNote },
       { id: 'ed-group', label: 'Group selected steps in a frame', group: 'Edit', perform: addGroup },
-      { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { viewMovedByUser.current = false; void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.1, duration: 250 }) } },
+      { id: 'ed-fit', label: 'Fit workflow to view', group: 'Edit', perform: () => { viewMovedByUser.current = false; void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.05, duration: 250 }) } },
     ]
 
     const viewCommands: PaletteCommand[] = [
@@ -1612,7 +1612,7 @@ function CanvasArea() {
         onPaneAddStep={at => { addAfterRef.current = { at }; openAddPicker(false) }}
         onPaneAddNote={addNoteAt}
         onPanePaste={() => { void pasteSelection() }}
-        onPaneFitView={() => { viewMovedByUser.current = false; void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.1, duration: 250 }) }}
+        onPaneFitView={() => { viewMovedByUser.current = false; void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.05, duration: 250 }) }}
         toFlowPosition={point => screenToFlowPosition(point)}
         onToggleDisabled={(nodeId, disabled) => {
           useAppStore.getState().updateNodeData(nodeId, { disabled })
@@ -1697,8 +1697,8 @@ function CanvasArea() {
         nodeTypes={nodeTypes}
         deleteKeyCode={['Backspace', 'Delete']}
         fitView
-        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: 0.1 }}
-        minZoom={0.1}
+        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: 0.05 }}
+        minZoom={0.05}
         onMoveStart={event => { if (event) viewMovedByUser.current = true }}
         maxZoom={2}
         snapToGrid
