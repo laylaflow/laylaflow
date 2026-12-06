@@ -173,7 +173,7 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
         <>
           <span className="flex-1 text-left truncate">{label}</span>
           {pendingLabel !== undefined && (
-            <Badge className="h-5 min-w-[20px] text-[10px] px-1.5 border-0 text-white bg-amber-500" title={item.page === 'agent-memory' ? `${pendingMemory} memory suggestion${pendingMemory === 1 ? '' : 's'} waiting for approval` : item.page === 'mcp-servers' ? `${pendingMcp.count} MCP tool request${pendingMcp.count === 1 ? '' : 's'} waiting for review` : `${pendingRuns.count} MCP run${pendingRuns.count === 1 ? '' : 's'} waiting for approval`} aria-label={item.page === 'agent-memory' ? `${pendingMemory} memory suggestions waiting for approval` : item.page === 'mcp-servers' ? `${pendingMcp.count} MCP tool requests waiting for review` : `${pendingRuns.count} MCP runs waiting for approval`}>
+            <Badge className="h-5 min-w-[20px] text-[10px] px-1.5 border-0 text-white bg-amber-500" title={item.page === 'agent-memory' ? `${pendingMemory} memory suggestions waiting for approval` : `${pendingRuns.count} runs waiting for approval`} aria-label={item.page === 'agent-memory' ? `${pendingMemory} memory suggestions waiting for approval` : `${pendingRuns.count} runs waiting for approval`}>
               {pendingLabel}
             </Badge>
           )}
