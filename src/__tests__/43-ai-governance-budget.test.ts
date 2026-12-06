@@ -69,7 +69,8 @@ describe('AI governance token budget', () => {
   test('knowledge-base ingestion enforces a streaming request byte limit before JSON parsing', () => {
     const route = fs.readFileSync(path.join(root, 'src/app/api/v1/knowledge-base/route.ts'), 'utf8')
     expect(route).toContain("import { readBoundedRequestJson } from '@/services/http-utils'")
-    expect(route).toContain('readBoundedRequestJson(req, 1_000_000)')
+    // 3 MB: room for a 2 MB Word or Excel file as base64. Text content is still capped at 200k characters by the schema.
+    expect(route).toContain('readBoundedRequestJson(req, 3_000_000)')
     expect(route).not.toContain('body = await req.json()')
     expect(route).toContain('Invalid or oversized JSON body')
   })

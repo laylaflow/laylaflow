@@ -132,6 +132,13 @@ const item = {
   show: { opacity: 1, y: 0 },
 }
 
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
 export default function KnowledgeBasePage() {
   const { knowledgeBaseItems, projects, uploadDocument, removeDocument, fetchKnowledgeBase } = useAppStore()
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
@@ -166,9 +173,18 @@ export default function KnowledgeBasePage() {
         toast.error('Tags must be lowercase letters, numbers, and hyphens')
         return
       }
-      const content = await selectedFile.text()
-      const uploaded = await uploadDocument(selectedProject, selectedFile.name, content, tags)
-      if (!uploaded) throw new Error('Upload failed')
+      const isOffice = /\.(docx|xlsx)$/i.test(selectedFile.name)
+      if (isOffice && selectedFile.size > 2 * 1024 * 1024) {
+        toast.error('This file is too large. The limit is 2 MB')
+        return
+      }
+      const outcome = isOffice
+        ? await uploadDocument(selectedProject, selectedFile.name, '', tags, await fileToBase64(selectedFile))
+        : await uploadDocument(selectedProject, selectedFile.name, await selectedFile.text(), tags)
+      if (outcome !== true) {
+        toast.error(outcome)
+        return
+      }
       toast.success(`Uploaded ${selectedFile.name}`)
       setSelectedFile(null)
       setSelectedProject('')
@@ -253,14 +269,14 @@ export default function KnowledgeBasePage() {
                   <Input
                     id="kb-file"
                     type="file"
-                    accept=".txt,.md,.csv,.json"
+                    accept=".txt,.md,.csv,.json,.docx,.xlsx"
                     onChange={(e) => {
                       const file = e.target.files?.[0]
                       if (file) setSelectedFile(file)
                     }}
                   />
                   <p className="text-xs text-slate-400">
-                    Supported text formats: .txt, .md, .csv, .json
+                    Supported: .txt, .md, .csv, .json, .docx, .xlsx (up to 2 MB). Save older .doc or .xls files as .docx or .xlsx first.
                   </p>
                 </div>
                 <div className="space-y-2">

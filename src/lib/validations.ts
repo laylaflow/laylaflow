@@ -328,11 +328,13 @@ export const CreateKnowledgeBaseSchema = z.object({
   projectId: IdSchema,
   source: z.enum(['upload', 'url', 'text']),
   sourcePath: z.string().min(1, 'Source path is required').max(500),
-  content: z.string().min(1, 'Content is required').max(200_000),
+  content: z.string().min(1, 'Content is required').max(200_000).optional(),
+  /** A .docx or .xlsx file as base64 (2 MB file limit). The server extracts the text. Send this or content, not both. */
+  fileBase64: z.string().min(1).max(2_800_000).optional(),
   tags: z.array(z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'Tags must be lowercase slugs')).max(20).default([]).refine((tags) => new Set(tags).size === tags.length, { message: 'Tags must be unique' }),
   /** Replace this existing document with the new text (the old one is removed only after the new one is saved). */
   replaceDocumentId: z.string().regex(/^doc-[0-9a-f-]{36}$/, 'Invalid document id').optional(),
-})
+}).refine((value) => (value.content === undefined) !== (value.fileBase64 === undefined), { message: 'Send either text content or a file, not both', path: ['content'] })
 
 // ─── Organizations ─────────────────────────────────────────
 

@@ -131,7 +131,8 @@ interface AppState {
   // Knowledge Base
   knowledgeBaseItems: KnowledgeBaseItem[]
   fetchKnowledgeBase: (projectId?: string) => Promise<void>
-  uploadDocument: (projectId: string, name: string, content: string, tags?: string[]) => Promise<boolean>
+  /** Resolves to true, or to the message to show when the upload was refused or failed. */
+  uploadDocument: (projectId: string, name: string, content: string, tags?: string[], fileBase64?: string) => Promise<true | string>
   removeDocument: (id: string) => Promise<boolean>
 
   // Sidebar
@@ -989,26 +990,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch { /* non-critical */ }
   },
-  uploadDocument: async (projectId, name, content, tags = []) => {
+  uploadDocument: async (projectId, name, content, tags = [], fileBase64) => {
     try {
       const res = await api.post<Record<string, unknown>>('/api/v1/knowledge-base', {
         projectId,
         source: 'upload',
         sourcePath: name,
-        content,
+        ...(fileBase64 !== undefined ? { fileBase64 } : { content }),
         tags,
-        chunkIndex: 0,
-        chunkCount: 0,
       })
       if (res.success && res.data) {
         const rows = Array.isArray(res.data) ? res.data : [res.data]
         const newItems = rows.map((row) => mapKbRow(row as Record<string, unknown>))
         set((state) => ({ knowledgeBaseItems: [...newItems, ...state.knowledgeBaseItems] }))
-        return newItems.length > 0
+        return newItems.length > 0 ? true : 'Upload failed'
       }
-      return false
-    } catch {
-      return false
+      return 'Upload failed'
+    } catch (error) {
+      // A refused upload (duplicate, unreadable or oversized file) comes back as an error that carries the reason.
+      return error instanceof ApiClientError && error.message ? error.message : 'Upload failed'
     }
   },
   removeDocument: async (id) => {

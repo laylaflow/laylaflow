@@ -3,6 +3,7 @@ import { createHandlers, serverError, ok, created, badRequest, forbidden, notFou
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateKnowledgeBaseSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
+import { ExtractionError, extractUploadedText } from '@/services/document-text-extraction'
 import { ingestKnowledgeBaseDocument, contentHashOf, findDuplicateDocument, findDocumentVersion, removeDocument, DuplicateDocumentError } from '@/services/knowledge-base-ingestion'
 import { buildServerAiConfig } from '@/services/ai-orchestrator'
 import { serviceUnavailable } from '@/lib/api-handler'
@@ -60,7 +61,7 @@ const handlers = createHandlers({
       // The schema caps document text at 200k characters, but req.json()
       // buffers an unbounded body before schema validation. Enforce a streaming
       // byte limit first so oversized uploads cannot exhaust API memory.
-      body = await readBoundedRequestJson(req, 1_000_000)
+      body = await readBoundedRequestJson(req, 3_000_000)
     } catch {
       return badRequest('Invalid or oversized JSON body')
     }
@@ -71,12 +72,24 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { projectId, source, sourcePath, content, tags, replaceDocumentId } = result.data
-
+    const { projectId, source, sourcePath, tags, replaceDocumentId } = result.data
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
     if (!orgProjectIds.includes(projectId)) {
       log.warn({ projectId }, 'Project not found in organization')
       return forbidden('Project not found in your organization')
+    }
+
+    let content = result.data.content ?? ''
+    if (result.data.fileBase64 !== undefined) {
+      // Word and Excel files are read on the server, where the limits on size and structure are enforced.
+      try {
+        content = extractUploadedText(sourcePath, result.data.fileBase64)
+      } catch (err) {
+        if (err instanceof ExtractionError) return badRequest(err.message)
+        log.error({ error: err instanceof Error ? err.message : String(err) }, 'Unexpected document extraction failure')
+        return badRequest('This file could not be read')
+      }
+      if (content.length > 200_000) return badRequest('The text in this file is over the 200,000 character limit. Split it into smaller files')
     }
 
     // Duplicates and replacements are settled before any embedding money is reserved or spent.
