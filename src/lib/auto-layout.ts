@@ -61,6 +61,17 @@ const SUB_SIZE = { width: 110, height: 96 }
 
 export type NodeSizes = Record<string, { width?: number; height?: number }>
 
+/** Event the canvas listens for: tidy the whole workflow once its cards have been measured. */
+export const TIDY_REQUEST_EVENT = 'laylaflow:tidy-request'
+
+/**
+ * Asks the open canvas to run Tidy with the real card sizes, after a whole new workflow lands on it (a template, an
+ * import, a sketch). The definition is already laid out with default sizes, so nothing breaks if no canvas is open.
+ */
+export function requestCanvasTidy() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(TIDY_REQUEST_EVENT))
+}
+
 const sizeOf = (sizes: NodeSizes, id: string) => ({
   width: sizes[id]?.width || DEFAULT_NODE_SIZE.width,
   height: sizes[id]?.height || DEFAULT_NODE_SIZE.height,
@@ -107,7 +118,9 @@ export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSi
     if (!offset || !at) return node
     return { ...node, position: { x: at.x + offset.dx, y: at.y + offset.dy } }
   })
-  return { ...steps, nodes: [...steps.nodes, ...hung] }
+  // The steps were laid out without the plug-in connections; hand every original connection back unchanged.
+  const moved = new Map([...steps.nodes, ...hung].map(node => [node.id, node]))
+  return { ...steps, edges: definition.edges, nodes: definition.nodes.map(node => moved.get(node.id) ?? node) }
 }
 
 /** Where a connection leaves its step, as a fraction from -0.5 (top) to 0.5 (bottom). */

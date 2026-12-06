@@ -3,6 +3,7 @@ import { isSubNodeType, readAttachments } from '@/lib/sub-nodes'
 import type { WorkflowTemplate } from '@/lib/template-helpers'
 import { instantiateCanvasClipboard } from '@/lib/canvas-editing'
 import { freeOffset } from '@/lib/snippets'
+import { autoLayoutWorkflow } from '@/lib/auto-layout'
 
 /** One thing a template needs from the user before it can run, and the steps it applies to. */
 export interface TemplateSetupItem {
@@ -84,9 +85,13 @@ export const canvasHasContent = (definition: Pick<WorkflowDefinition, 'nodes' | 
   return steps + notes > 0
 }
 
-/** Replace everything with the template. Notes and groups described the old steps, so they go too. */
+/**
+ * Replace everything with the template. Notes and groups described the old steps, so they go too.
+ * The template is laid out with Tidy, so every template opens with straight lines and even branches whatever
+ * positions it was saved with.
+ */
 export function replaceWithTemplate(template: WorkflowTemplate): WorkflowDefinition {
-  return structuredClone(template.definition)
+  return autoLayoutWorkflow(structuredClone(template.definition))
 }
 
 /**
@@ -94,7 +99,7 @@ export function replaceWithTemplate(template: WorkflowTemplate): WorkflowDefinit
  * connection, note, group and variable as it is.
  */
 export function addTemplateToCanvas(current: WorkflowDefinition, template: WorkflowTemplate): WorkflowDefinition {
-  const fresh = structuredClone(template.definition)
+  const fresh = autoLayoutWorkflow(structuredClone(template.definition))
   const lowest = current.nodes.reduce((max, node) => Math.max(max, node.position.y), 0)
   const xs = current.nodes.map(node => node.position.x)
   const centreX = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0

@@ -32,6 +32,7 @@ import { publishChecklistRequestPayload, type ReviewResponse } from '@/services/
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
+import { TIDY_REQUEST_EVENT } from '@/lib/auto-layout'
 import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
 import { isPortHandle, portsFor } from '@/lib/sub-nodes'
 import { computeAlignment, ALIGN_THRESHOLD_PX, type AlignmentGuide } from '@/lib/canvas-alignment'
@@ -1104,13 +1105,33 @@ function CanvasArea() {
   const { addNote, addGroup, addNoteNextTo, addNoteAt } = useAnnotationActions()
   const [snippetsOpen, setSnippetsOpen] = useState(false)
 
-  const layout = useCallback(() => {
+  const layout = useCallback((quiet = false) => {
     const current = useAppStore.getState().workflowDefinition
     const sizes = Object.fromEntries(getNodes().map(node => [node.id, { width: node.measured?.width, height: node.measured?.height }]))
     useAppStore.getState().applyWorkflowDraft(autoLayoutWorkflow(current, sizes))
     window.requestAnimationFrame(() => void fitView({ padding: 0.25, maxZoom: 1, minZoom: 0.05, duration: 250 }))
-    toast.success('Workflow layout organized')
+    if (!quiet) toast.success('Workflow layout organized')
   }, [fitView, getNodes])
+
+  // A whole new workflow (template, import, sketch) asks for Tidy once its cards are on screen, so the layout uses
+  // the real card sizes of the current canvas style. Waits until every step has been measured, for at most ~1s.
+  useEffect(() => {
+    let frame = 0
+    const onTidy = () => {
+      window.cancelAnimationFrame(frame)
+      let tries = 0
+      const attempt = () => {
+        const expected = useAppStore.getState().workflowDefinition.nodes.map(node => node.id)
+        const shown = new Map(getNodes().map(node => [node.id, node]))
+        const ready = expected.every(id => shown.get(id)?.measured?.width)
+        if (ready || ++tries > 60) { if (expected.length) layout(true); return }
+        frame = window.requestAnimationFrame(attempt)
+      }
+      frame = window.requestAnimationFrame(attempt)
+    }
+    window.addEventListener(TIDY_REQUEST_EVENT, onTidy)
+    return () => { window.removeEventListener(TIDY_REQUEST_EVENT, onTidy); window.cancelAnimationFrame(frame) }
+  }, [getNodes, layout])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1488,7 +1509,7 @@ function CanvasArea() {
       { id: 'ed-redo', label: 'Redo', group: 'Edit', shortcut: '⌘⇧Z', perform: redo },
       { id: 'ed-copy', label: 'Copy selection', group: 'Edit', shortcut: '⌘C', perform: copySelection },
       { id: 'ed-paste', label: 'Paste', group: 'Edit', shortcut: '⌘V', perform: () => { void pasteSelection() } },
-      { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: layout },
+      { id: 'ed-layout', label: 'Auto-layout workflow', group: 'Edit', perform: () => layout() },
       { id: 'ed-snippets', label: 'Snippets: save selection or insert', group: 'Edit', perform: () => setSnippetsOpen(true) },
       { id: 'ed-note', label: 'Add sticky note', group: 'Edit', perform: addNote },
       { id: 'ed-group', label: 'Group selected steps in a frame', group: 'Edit', perform: addGroup },
@@ -1565,7 +1586,7 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Copy selected nodes (Ctrl/Cmd+C)" onClick={copySelection}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={() => layout()}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Add a sticky note to the canvas" onClick={addNote}><StickyNote className="mr-1 h-3.5 w-3.5" />Note</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Frame the selected steps in a group, or add an empty group" onClick={addGroup}><Group className="mr-1 h-3.5 w-3.5" />Group</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Save the selected steps as a shared snippet, or insert one" onClick={() => setSnippetsOpen(true)}><Library className="mr-1 h-3.5 w-3.5" />Snippets</Button>

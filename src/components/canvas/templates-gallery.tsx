@@ -33,6 +33,7 @@ import { addTemplateToCanvas, catalogShape, canvasContents, canvasHasContent, de
 import { LayoutGrid, Lock, Save, Trash2, X, Search } from 'lucide-react'
 import { SaveTemplateDialog } from './save-template-dialog'
 import { toast } from 'sonner'
+import { requestCanvasTidy } from '@/lib/auto-layout'
 
 export interface TemplatesGalleryProps {
   /** Open state. */
@@ -123,6 +124,7 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
   const place = (template: WorkflowTemplate) => {
     if (canvasHasContent(useAppStore.getState().workflowDefinition)) { setPending(template); return }
     applyWorkflowDraft(replaceWithTemplate(template))
+    requestCanvasTidy()
     finish(template, 'inserted')
   }
 
@@ -163,6 +165,7 @@ export function TemplatesGallery({ open, onClose, onInserted }: TemplatesGallery
 
   const replaceCanvas = (template: WorkflowTemplate) => {
     applyWorkflowDraft(replaceWithTemplate(template))
+    requestCanvasTidy()
     finish(template, 'inserted')
   }
 

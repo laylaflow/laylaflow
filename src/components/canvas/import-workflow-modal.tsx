@@ -15,6 +15,7 @@ import { Upload, X, FileJson, AlertTriangle, CheckCircle2, Loader2, ClipboardLis
 import { toast } from 'sonner'
 import { MigrationReportView } from '@/components/canvas/workflow-migration-report'
 import type { MigrationReport } from '@/services/workflow-migration'
+import { autoLayoutWorkflow, requestCanvasTidy } from '@/lib/auto-layout'
 
 interface ImportResult {
   definition: unknown
@@ -82,7 +83,8 @@ export function ImportWorkflowModal({ open, onClose }: { open: boolean; onClose:
 
   const handleApplyToCanvas = useCallback(() => {
     if (!result?.definition) return
-    applyWorkflowDraft(result.definition as import('@/lib/types').WorkflowDefinition)
+    applyWorkflowDraft(autoLayoutWorkflow(result.definition as import('@/lib/types').WorkflowDefinition))
+    requestCanvasTidy()
     toast.success('Workflow imported to canvas', {
       description: 'Edit the nodes and save when ready.',
     })

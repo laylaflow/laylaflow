@@ -21,6 +21,7 @@ import { useAppStore } from '@/lib/store'
 import type { WorkflowDefinition } from '@/lib/types'
 import { Sparkles, X, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { autoLayoutWorkflow, requestCanvasTidy } from '@/lib/auto-layout'
 
 interface SketchPanelProps {
   open: boolean
@@ -90,7 +91,8 @@ export function SketchPanel({ open, onClose }: SketchPanelProps) {
     // Applying replaces the whole canvas, so ask once when there is work on it.
     if (existingNodeCount > 0 && !confirmReplace) { setConfirmReplace(true); return }
     setConfirmReplace(false)
-    applyWorkflowDraft(preview)
+    applyWorkflowDraft(autoLayoutWorkflow(preview))
+    requestCanvasTidy()
     // Reset for next time.
     setDescription('')
     setPreview(null)
