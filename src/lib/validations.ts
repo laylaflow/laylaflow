@@ -330,6 +330,8 @@ export const CreateKnowledgeBaseSchema = z.object({
   sourcePath: z.string().min(1, 'Source path is required').max(500),
   content: z.string().min(1, 'Content is required').max(200_000),
   tags: z.array(z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'Tags must be lowercase slugs')).max(20).default([]).refine((tags) => new Set(tags).size === tags.length, { message: 'Tags must be unique' }),
+  /** Replace this existing document with the new text (the old one is removed only after the new one is saved). */
+  replaceDocumentId: z.string().regex(/^doc-[0-9a-f-]{36}$/, 'Invalid document id').optional(),
 })
 
 // ─── Organizations ─────────────────────────────────────────

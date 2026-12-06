@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import { createHandlers, serverError, ok, created, badRequest, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds } from '@/lib/api-handler'
+import { createHandlers, serverError, ok, created, badRequest, forbidden, notFound, parseValidatedPagination, paginatedResponse, getOrgProjectIds } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateKnowledgeBaseSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
-import { ingestKnowledgeBaseDocument } from '@/services/knowledge-base-ingestion'
+import { ingestKnowledgeBaseDocument, contentHashOf, findDuplicateDocument, findDocumentVersion, removeDocument, DuplicateDocumentError } from '@/services/knowledge-base-ingestion'
 import { buildServerAiConfig } from '@/services/ai-orchestrator'
 import { serviceUnavailable } from '@/lib/api-handler'
 import crypto from 'node:crypto'
@@ -71,12 +71,28 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { projectId, source, sourcePath, content, tags } = result.data
+    const { projectId, source, sourcePath, content, tags, replaceDocumentId } = result.data
 
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
     if (!orgProjectIds.includes(projectId)) {
       log.warn({ projectId }, 'Project not found in organization')
       return forbidden('Project not found in your organization')
+    }
+
+    // Duplicates and replacements are settled before any embedding money is reserved or spent.
+    let version = 1
+    if (replaceDocumentId) {
+      const current = await findDocumentVersion(projectId, replaceDocumentId)
+      if (!current) return notFound('The document to replace was not found in this project')
+      version = current.version + 1
+    }
+    const duplicate = await findDuplicateDocument(projectId, contentHashOf(content))
+    if (duplicate) {
+      const unchanged = duplicate.documentId === replaceDocumentId
+      return NextResponse.json({
+        success: false, code: 'DUPLICATE_DOCUMENT', documentId: duplicate.documentId,
+        error: unchanged ? 'This document is already up to date. Nothing changed.' : `This content is already in the knowledge base as ${duplicate.sourcePath}.`,
+      }, { status: 409 })
     }
 
     const embeddingModel = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
@@ -96,7 +112,7 @@ const handlers = createHandlers({
       })
       if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
       budgetReserved = true
-      const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content, tags })
+      const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content, tags, version, replacesDocumentId: replaceDocumentId })
       const chargedTokens = ingestion.usageReported && ingestion.usageTokens !== null ? ingestion.usageTokens : requestedBudgetTokens
       await finalizeAiRunBudget(ctx.orgId, budgetRunId, chargedTokens, 'completed', {
         inputTokens: ingestion.usageTokens,
@@ -108,6 +124,10 @@ const handlers = createHandlers({
         pricingRateType: ingestion.pricingRateType,
       })
       budgetFinalized = true
+      // The old version goes only after the new one is safely stored, so a failure never leaves a gap.
+      if (replaceDocumentId && !(await removeDocument(projectId, replaceDocumentId))) {
+        log.error({ projectId, replaceDocumentId }, 'Replaced knowledge base document could not be removed; delete it manually')
+      }
       log.info({ projectId, source, chunks: ingestion.rows.length, usageReported: ingestion.usageReported }, 'Knowledge base document ingested')
       return created(ingestion.rows)
     } catch (err) {
@@ -119,6 +139,7 @@ const handlers = createHandlers({
       if (err instanceof Error && err.message.includes('OPENAI_API_KEY')) {
         return serviceUnavailable('Knowledge-base ingestion is not configured')
       }
+      if (err instanceof DuplicateDocumentError) return NextResponse.json({ success: false, code: 'DUPLICATE_DOCUMENT', error: 'This content is already in the knowledge base.' }, { status: 409 })
       const message = err instanceof Error ? err.message : ''
       if (message.startsWith('Document exceeds ') || message === 'Document content is empty') {
         return badRequest(message)
