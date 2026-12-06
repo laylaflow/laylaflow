@@ -1,78 +1,140 @@
 /**
- * Auto-layout: left-to-right layers, with fewer crossing lines, and group
- * frames and notes that stay with their steps.
+ * Auto-layout ("Tidy"): left-to-right layers with clean, aligned connections.
  *
  *  1. Layer = longest path from a start step. Cycles and steps with unknown
- *     endpoints go in a final layer, as before.
- *  2. Order inside each layer by the average position of neighbours
- *     (barycenter), swept down and up a few times. Ties keep the current order.
- *  3. Group frames: each step inside a frame (by centre, the same rule that
- *     decides what a frame carries) belongs to that frame's lane. Lanes are
- *     stacked vertically so a frame can wrap its steps without covering any
- *     other step. Steps in no frame share the last lane. With no frames there
- *     is a single lane, which is the plain layout.
- *  4. Each frame is re-wrapped around its steps' new positions. Notes keep
- *     their offset from the nearest step. A frame with no steps stays where it is.
+ *     endpoints go in a final layer.
+ *  2. A connection that skips layers gets invisible waypoints in the layers it
+ *     passes, so it has its own clear lane and no step sits on top of it.
+ *  3. Order inside each layer by the average position of neighbours
+ *     (barycenter), swept down and up a few times. A branch's outputs count in
+ *     the order their ports sit on the step (true above false, routes in their
+ *     listed order, error last), so branch lines never cross at the split.
+ *  4. Vertical positions: each step lines up with the steps it connects to, so a
+ *     straight chain is one straight line, a branch fans out evenly around the
+ *     step it leaves, and a merge sits centred between the steps that feed it.
+ *     Steps keep their order and never overlap.
+ *  5. Group frames: each step inside a frame belongs to that frame's lane. Lanes
+ *     are stacked vertically so a frame wraps its steps without covering any
+ *     other step. Steps in no frame share the last lane.
+ *  6. Steps with plugged-in sub-nodes (Chat Model, Memory, Tools) reserve room
+ *     below and beside them for that row, so the row never overlaps the next step.
+ *  7. Frames are re-wrapped around their steps; notes keep their offset from the
+ *     nearest step. A frame with no steps stays where it is.
  *
  * Pure and deterministic. Never changes node data, edges or variables.
  */
 
 import { isSubNodeType, portsFor, readAttachments } from './sub-nodes'
-import type { WorkflowAnnotation, WorkflowDefinition } from '@/lib/types'
+import type { WorkflowAnnotation, WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
 import { annotationsOf, DEFAULT_NODE_SIZE, frameAround, membersOfFrame } from '@/lib/annotations'
 
 const X0 = 80
 const Y0 = 80
+/** Smallest distance from one layer's left edge to the next. */
 const COLUMN = 280
+/** Smallest clear space between the widest thing in a layer and the next layer. */
+const MIN_COLUMN_GAP = 80
+/** Smallest distance between the centres of two steps stacked in one layer. */
 const ROW = 160
+/** Smallest clear space between two steps stacked in one layer. */
+const ROW_GAP = 48
+/** Clear space next to an invisible waypoint of a long connection. */
+const WAYPOINT_GAP = 36
 /** Room above and below a lane for its frame: padding plus title. */
 const LANE_GAP = 140
-const SWEEPS = 4
+const SWEEPS = 6
+const ALIGN_PASSES = 8
 /**
- * A long chain laid out in one row becomes a thin line far wider than the screen.
- * Past this many layers the flow wraps onto the next band down, like lines of text.
- * Only for workflows without group frames (frames keep their own lanes).
+ * A long straight chain laid out in one row becomes a thin line far wider than the screen.
+ * Past this many layers a chain with no branches wraps onto the next band down, like lines of text.
+ * Workflows with branches or group frames always stay on one line, so no connection has to run back across the canvas.
  */
 export const MAX_LAYERS_PER_ROW = 6
 /** Space between one band and the next. */
 const BAND_GAP = 120
 
+/** Where a sub-node row hangs under its step. Shared with the sub-node placement below. */
+const SUB_DROP = 90
+const SUB_SLOT = 140
+const SUB_RANK = 120
+const SUB_SIZE = { width: 110, height: 96 }
+
 export type NodeSizes = Record<string, { width?: number; height?: number }>
 
+const sizeOf = (sizes: NodeSizes, id: string) => ({
+  width: sizes[id]?.width || DEFAULT_NODE_SIZE.width,
+  height: sizes[id]?.height || DEFAULT_NODE_SIZE.height,
+})
+
 /**
- * Lays out the steps and their connections, then hangs each sub-node (a Chat Model) just below the step it plugs into,
- * so the plug-in connections never take part in the left-to-right flow.
+ * Lays out the steps and their connections, then hangs each sub-node (a Chat Model, Memory or Tool) in a row just
+ * below the step it plugs into, so the plug-in connections never take part in the left-to-right flow.
  */
 export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSizes = {}): WorkflowDefinition {
   const subs = definition.nodes.filter(node => isSubNodeType(node.type))
-  if (subs.length === 0) return layoutSteps(definition, sizes)
   const subIds = new Set(subs.map(node => node.id))
-  const steps = layoutSteps({ ...definition, nodes: definition.nodes.filter(node => !subIds.has(node.id)), edges: definition.edges.filter(edge => !subIds.has(edge.source) && !subIds.has(edge.target)) }, sizes)
-  const placed = new Map(steps.nodes.map(node => [node.id, node.position]))
-  const attachments = readAttachments(definition).valid
-  const hung = subs.map(node => {
-    const attachment = attachments.find(item => item.sub.id === node.id)
-    const at = attachment ? placed.get(attachment.parent.id) : undefined
-    if (!attachment || !at) return node
+  const attachments = subs.length ? readAttachments(definition).valid : []
+
+  // Where each attached sub-node sits relative to its step's top-left corner.
+  const subOffset = new Map<string, { parent: string; dx: number; dy: number }>()
+  const footprint = new Map<string, { width: number; height: number }>()
+  for (const attachment of attachments) {
+    const parent = attachment.parent.id
+    if (subIds.has(parent)) continue
     // Each port has its own spot under the step, so a Chat Model and a Memory never overlap.
     const slot = Math.max(0, portsFor(attachment.parent.type).indexOf(attachment.port))
     // Several sub-nodes on one port (Tools) line up to the right of each other.
-    const rank = attachments.filter(item => item.parent.id === attachment.parent.id && item.port.handle === attachment.port.handle).findIndex(item => item.sub.id === node.id)
-    return { ...node, position: { x: at.x - 10 + slot * 140 + rank * 120, y: at.y + (sizes[attachment.parent.id]?.height || DEFAULT_NODE_SIZE.height) + 90 } }
+    const rank = attachments.filter(item => item.parent.id === parent && item.port.handle === attachment.port.handle).findIndex(item => item.sub.id === attachment.sub.id)
+    const card = sizeOf(sizes, parent)
+    const dx = -10 + slot * SUB_SLOT + rank * SUB_RANK
+    const dy = card.height + SUB_DROP
+    subOffset.set(attachment.sub.id, { parent, dx, dy })
+    const sub = { width: sizes[attachment.sub.id]?.width || SUB_SIZE.width, height: sizes[attachment.sub.id]?.height || SUB_SIZE.height }
+    const room = footprint.get(parent) ?? card
+    footprint.set(parent, { width: Math.max(room.width, dx + sub.width), height: Math.max(room.height, dy + sub.height) })
+  }
+
+  const stepsOnly = subs.length
+    ? { ...definition, nodes: definition.nodes.filter(node => !subIds.has(node.id)), edges: definition.edges.filter(edge => !subIds.has(edge.source) && !subIds.has(edge.target)) }
+    : definition
+  const steps = layoutSteps(stepsOnly, sizes, footprint)
+  if (subs.length === 0) return steps
+
+  const placed = new Map(steps.nodes.map(node => [node.id, node.position]))
+  const hung = subs.map(node => {
+    const offset = subOffset.get(node.id)
+    const at = offset ? placed.get(offset.parent) : undefined
+    if (!offset || !at) return node
+    return { ...node, position: { x: at.x + offset.dx, y: at.y + offset.dy } }
   })
   return { ...steps, nodes: [...steps.nodes, ...hung] }
 }
 
-function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes): WorkflowDefinition {
+/** Where a connection leaves its step, as a fraction from -0.5 (top) to 0.5 (bottom). */
+function portFraction(node: WorkflowNode | undefined, handle: string | null | undefined): number {
+  if (!node || !handle || handle === 'source-1' || handle === 'output') return 0
+  if (handle === 'error') return 0.45
+  const order = node.type === 'condition' ? ['true', 'false']
+    : node.type === 'human_approval' ? ['approved', 'rejected']
+    : node.type === 'router' ? String((node.data as Record<string, unknown>)?.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean)
+    : []
+  const index = order.indexOf(handle)
+  if (index === -1) return 0
+  return (index + 1) / (order.length + 1) - 0.5
+}
+
+interface Item { id: string; real: boolean; layer: number; lane: number }
+interface Link { from: string; to: string; port: number }
+
+function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint: Map<string, { width: number; height: number }>): WorkflowDefinition {
   const ids = definition.nodes.map(node => node.id)
+  const byId = new Map(definition.nodes.map(node => [node.id, node]))
   const known = new Set(ids)
+  const edges: WorkflowEdge[] = definition.edges.filter(edge => known.has(edge.source) && known.has(edge.target) && edge.source !== edge.target)
   const indegree = new Map(ids.map(id => [id, 0]))
   const outgoing = new Map(ids.map(id => [id, [] as string[]]))
-  const incoming = new Map(ids.map(id => [id, [] as string[]]))
-  for (const edge of definition.edges) {
-    if (!known.has(edge.source) || !known.has(edge.target)) continue
+  for (const edge of edges) {
     outgoing.get(edge.source)!.push(edge.target)
-    incoming.get(edge.target)!.push(edge.source)
     indegree.set(edge.target, indegree.get(edge.target)! + 1)
   }
 
@@ -93,31 +155,9 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes): Workflow
   }
   const maxLayer = Math.max(0, ...layer.values())
   for (const id of ids) if (!visited.has(id)) layer.set(id, maxLayer + 1)
-  const depthCount = Math.max(0, ...layer.values()) + 1
+  const depthCount = ids.length ? Math.max(0, ...layer.values()) + 1 : 0
 
-  // 2. Order inside layers.
-  const columns: string[][] = Array.from({ length: depthCount }, () => [])
-  for (const id of ids) columns[layer.get(id)!].push(id)
-  const rowOf = new Map<string, number>()
-  const reindex = () => columns.forEach(column => column.forEach((id, index) => rowOf.set(id, index)))
-  reindex()
-  const average = (id: string, neighbours: string[]) => {
-    const placed = neighbours.filter(n => layer.get(n) !== layer.get(id))
-    return placed.length ? placed.reduce((sum, n) => sum + rowOf.get(n)!, 0) / placed.length : rowOf.get(id)!
-  }
-  for (let sweep = 0; sweep < SWEEPS; sweep++) {
-    const down = sweep % 2 === 0
-    const order = down ? columns.map((_, i) => i) : columns.map((_, i) => columns.length - 1 - i)
-    for (const depth of order) {
-      const column = columns[depth]
-      const keyed = column.map((id, index) => ({ id, index, key: average(id, down ? incoming.get(id)! : outgoing.get(id)!) }))
-      keyed.sort((a, b) => a.key - b.key || a.index - b.index)
-      columns[depth] = keyed.map(item => item.id)
-      columns[depth].forEach((id, index) => rowOf.set(id, index))
-    }
-  }
-
-  // 3. Lanes, one per frame that holds steps, then one for everything else.
+  // Lanes, one per frame that holds steps, then one for everything else.
   const frames = annotationsOf(definition).filter(a => a.kind === 'group')
   const boxes = definition.nodes.map(node => ({ id: node.id, position: node.position, ...sizes[node.id] }))
   const laneOf = new Map<string, number>()
@@ -132,65 +172,165 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes): Workflow
   const otherLane = laneFrames.length
   for (const id of ids) if (!laneOf.has(id)) laneOf.set(id, otherLane)
 
-  // Lanes read top to bottom in the order their steps already appear.
-  const laneMean = (lane: number) => {
-    const rows = ids.filter(id => laneOf.get(id) === lane).map(id => rowOf.get(id)!)
-    return rows.length ? rows.reduce((a, b) => a + b, 0) / rows.length : Infinity
+  // 2. Items: the steps plus invisible waypoints for connections that skip layers.
+  const items = new Map<string, Item>(ids.map(id => [id, { id, real: true, layer: layer.get(id)!, lane: laneOf.get(id)! }]))
+  const links: Link[] = []
+  for (const edge of edges) {
+    const from = layer.get(edge.source)!, to = layer.get(edge.target)!
+    const port = portFraction(byId.get(edge.source), edge.sourceHandle)
+    if (to <= from + 1) { links.push({ from: edge.source, to: edge.target, port }); continue }
+    let previous = edge.source
+    for (let depth = from + 1; depth < to; depth++) {
+      const waypoint = `\u0000${edge.id}\u0000${depth}`
+      items.set(waypoint, { id: waypoint, real: false, layer: depth, lane: laneOf.get(edge.source)! })
+      links.push({ from: previous, to: waypoint, port: previous === edge.source ? port : 0 })
+      previous = waypoint
+    }
+    links.push({ from: previous, to: edge.target, port: 0 })
   }
-  const laneOrder = Array.from({ length: otherLane + 1 }, (_, lane) => lane)
-    .sort((a, b) => (a === otherLane ? 1 : 0) - (b === otherLane ? 1 : 0) || laneMean(a) - laneMean(b) || a - b)
+  const into = new Map<string, Link[]>([...items.keys()].map(id => [id, []]))
+  const outOf = new Map<string, Link[]>([...items.keys()].map(id => [id, []]))
+  for (const link of links) { into.get(link.to)!.push(link); outOf.get(link.from)!.push(link) }
 
-  const rowsInLane = new Map<number, number>()
-  const slot = new Map<string, number>()
-  for (const column of columns) {
-    const used = new Map<number, number>()
-    for (const lane of laneOrder) {
-      for (const id of column) {
-        if (laneOf.get(id) !== lane) continue
-        const index = used.get(lane) ?? 0
-        slot.set(id, index)
-        used.set(lane, index + 1)
+  // 3. Order inside layers.
+  const columns: string[][] = Array.from({ length: depthCount }, () => [])
+  for (const item of items.values()) columns[item.layer].push(item.id)
+  const rowOf = new Map<string, number>()
+  columns.forEach(column => column.forEach((id, index) => rowOf.set(id, index)))
+  for (let sweep = 0; sweep < SWEEPS; sweep++) {
+    const down = sweep % 2 === 0
+    const order = down ? columns.map((_, i) => i) : columns.map((_, i) => columns.length - 1 - i)
+    for (const depth of order) {
+      const keyed = columns[depth].map((id, index) => {
+        const neighbours = down
+          ? into.get(id)!.map(link => rowOf.get(link.from)! + link.port * 0.9)
+          : outOf.get(id)!.map(link => rowOf.get(link.to)! - link.port * 0.9)
+        const key = neighbours.length ? neighbours.reduce((a, b) => a + b, 0) / neighbours.length : index
+        return { id, index, key }
+      })
+      keyed.sort((a, b) => a.key - b.key || a.index - b.index)
+      columns[depth] = keyed.map(item => item.id)
+      columns[depth].forEach((id, index) => rowOf.set(id, index))
+    }
+  }
+
+  // Sizes: the card itself, and the room it needs including a sub-node row under it.
+  const card = (id: string) => (items.get(id)!.real ? sizeOf(sizes, id) : { width: 0, height: 0 })
+  const room = (id: string) => (items.get(id)!.real ? footprint.get(id) ?? sizeOf(sizes, id) : { width: 0, height: 0 })
+  /** Smallest distance between the card centres of `upper` and `lower` stacked in one layer. */
+  const separation = (upper: string, lower: string) => {
+    const below = room(upper).height - card(upper).height / 2
+    const above = card(lower).height / 2
+    if (!items.get(upper)!.real || !items.get(lower)!.real) return below + above + WAYPOINT_GAP
+    return Math.max(ROW, below + above + ROW_GAP)
+  }
+
+  // Column x positions: wide enough for the widest step or sub-node row in each layer.
+  const pitch = columns.map(column => Math.max(COLUMN, ...column.map(id => room(id).width + MIN_COLUMN_GAP)))
+  const columnX: number[] = []
+  for (let depth = 0, x = X0; depth < depthCount; depth++) { columnX.push(x); x += pitch[depth] }
+
+  // 4. Vertical positions, one lane at a time. `centre` is the vertical centre of each card.
+  const lanes = [...new Set([...items.values()].map(item => item.lane))]
+  const centre = new Map<string, number>()
+  for (const lane of lanes) {
+    const laneColumns = columns.map(column => column.filter(id => items.get(id)!.lane === lane))
+    for (const column of laneColumns) {
+      let y = 0
+      column.forEach((id, index) => { if (index > 0) y += separation(column[index - 1], id); centre.set(id, y) })
+    }
+    const sameLane = (id: string) => items.get(id)!.lane === lane
+    // The "main path" link between two items: the one plain (non-branch) connection out of a step into a step, and
+    // the only connection into that step. Waypoints of a long connection chain to each other the same way.
+    // Main-path items hold their line; branches, error routes and long connections move around them.
+    const straightOut = (id: string) => {
+      const out = outOf.get(id)!.filter(link => sameLane(link.to))
+      if (!items.get(id)!.real) return out.length === 1 ? out[0] : null
+      const plain = out.filter(link => link.port === 0 && items.get(link.to)!.real)
+      return plain.length === 1 ? plain[0] : null
+    }
+    const straightIn = (id: string) => {
+      const ins = into.get(id)!.filter(link => sameLane(link.from))
+      if (!items.get(id)!.real) return ins.length === 1 ? ins[0] : null
+      const real = ins.filter(link => items.get(link.from)!.real)
+      return real.length === 1 && real[0].port === 0 ? real[0] : null
+    }
+    const MAIN = 1e6
+    const align = (forward: boolean) => {
+      const order = forward ? laneColumns.map((_, i) => i) : laneColumns.map((_, i) => laneColumns.length - 1 - i)
+      for (const depth of order) {
+        const column = laneColumns[depth]
+        if (column.length === 0) continue
+        const wanted = column.map(id => {
+          const neighbours = (forward ? into.get(id)!.map(link => link.from) : outOf.get(id)!.map(link => link.to)).filter(sameLane)
+          return neighbours.length ? neighbours.reduce((sum, n) => sum + centre.get(n)!, 0) / neighbours.length : centre.get(id)!
+        })
+        const weights = column.map(id => {
+          const link = forward ? straightIn(id) : straightOut(id)
+          if (!link) return 1
+          const main = forward ? straightOut(link.from) === link : straightIn(link.to) === link
+          return main ? MAIN : 1
+        })
+        const placed = packInOrder(wanted, column.slice(1).map((id, i) => separation(column[i], id)), weights)
+        column.forEach((id, index) => centre.set(id, placed[index]))
       }
     }
-    for (const [lane, count] of used) rowsInLane.set(lane, Math.max(rowsInLane.get(lane) ?? 0, count))
+    for (let pass = 0; pass < ALIGN_PASSES; pass++) { align(true); align(false) }
+    align(true)
   }
-  const laneTop = new Map<number, number>()
+
+  // 5. Stack lanes top to bottom in the order their steps already appear.
+  const laneSpan = new Map<number, { top: number; bottom: number; mean: number }>()
+  for (const lane of lanes) {
+    const members = [...items.values()].filter(item => item.lane === lane)
+    const top = Math.min(...members.map(item => centre.get(item.id)! - card(item.id).height / 2))
+    const bottom = Math.max(...members.map(item => centre.get(item.id)! - card(item.id).height / 2 + room(item.id).height))
+    const reals = members.filter(item => item.real)
+    const mean = reals.length ? reals.reduce((sum, item) => sum + rowOf.get(item.id)!, 0) / reals.length : Infinity
+    laneSpan.set(lane, { top, bottom, mean })
+  }
+  const laneOrder = [...lanes].sort((a, b) => (a === otherLane ? 1 : 0) - (b === otherLane ? 1 : 0) || laneSpan.get(a)!.mean - laneSpan.get(b)!.mean || a - b)
+  const laneShift = new Map<number, number>()
   let cursor = Y0
   for (const lane of laneOrder) {
-    const rows = rowsInLane.get(lane) ?? 0
-    if (rows === 0) continue
-    laneTop.set(lane, cursor)
-    cursor += rows * ROW + (lane === otherLane ? 0 : LANE_GAP)
+    const span = laneSpan.get(lane)!
+    laneShift.set(lane, cursor - span.top)
+    cursor += span.bottom - span.top + (lane === otherLane ? 0 : LANE_GAP)
   }
 
   const positions = new Map<string, { x: number; y: number }>()
-  const wrap = laneFrames.length === 0 && depthCount > MAX_LAYERS_PER_ROW
-  const bandTop: number[] = []
-  if (wrap) {
+  // A plain chain (every step has at most one way in and one way out) wraps like lines of text.
+  const isChain = laneFrames.length === 0 && links.length === edges.length
+    && ids.every(id => (outgoing.get(id)?.length ?? 0) <= 1 && (indegree.get(id) ?? 0) <= 1)
+    && columns.every(column => column.length <= 1)
+  if (isChain && depthCount > MAX_LAYERS_PER_ROW) {
+    const step = Math.max(...pitch)
     let top = Y0
+    const bandTop: number[] = []
     for (let band = 0; band * MAX_LAYERS_PER_ROW < depthCount; band++) {
       bandTop.push(top)
-      const rows = Math.max(1, ...columns.slice(band * MAX_LAYERS_PER_ROW, (band + 1) * MAX_LAYERS_PER_ROW).map(column => column.length))
-      top += rows * ROW + BAND_GAP
+      const band_ = columns.slice(band * MAX_LAYERS_PER_ROW, (band + 1) * MAX_LAYERS_PER_ROW).flat()
+      top += Math.max(ROW, ...band_.map(id => room(id).height + ROW_GAP)) + BAND_GAP
     }
-  }
-  for (const id of ids) {
-    const depth = layer.get(id)!
-    if (wrap) {
-      positions.set(id, { x: X0 + (depth % MAX_LAYERS_PER_ROW) * COLUMN, y: bandTop[Math.floor(depth / MAX_LAYERS_PER_ROW)] + slot.get(id)! * ROW })
-    } else {
-      positions.set(id, { x: X0 + depth * COLUMN, y: (laneTop.get(laneOf.get(id)!) ?? Y0) + slot.get(id)! * ROW })
+    for (const id of ids) {
+      const depth = layer.get(id)!
+      positions.set(id, { x: X0 + (depth % MAX_LAYERS_PER_ROW) * step, y: bandTop[Math.floor(depth / MAX_LAYERS_PER_ROW)] })
+    }
+  } else {
+    for (const id of ids) {
+      const item = items.get(id)!
+      positions.set(id, { x: columnX[item.layer], y: Math.round(centre.get(id)! + laneShift.get(item.lane)! - card(id).height / 2) })
     }
   }
   const nodes = definition.nodes.map(node => ({ ...node, position: positions.get(node.id) || node.position }))
 
-  // 4. Frames and notes.
+  // 7. Frames and notes.
   if (!definition.annotations?.length) return { ...definition, nodes }
   const nearest = (point: { x: number; y: number }) => {
     let best: { id: string; dx: number; dy: number } | null = null
     let bestDistance = Infinity
     for (const node of definition.nodes) {
-      const size = { width: sizes[node.id]?.width || DEFAULT_NODE_SIZE.width, height: sizes[node.id]?.height || DEFAULT_NODE_SIZE.height }
+      const size = sizeOf(sizes, node.id)
       const dx = point.x - (node.position.x + size.width / 2), dy = point.y - (node.position.y + size.height / 2)
       const distance = dx * dx + dy * dy
       if (distance < bestDistance) { bestDistance = distance; best = { id: node.id, dx, dy } }
@@ -208,8 +348,32 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes): Workflow
     const anchor = nearest({ x: annotation.x + annotation.width / 2, y: annotation.y + annotation.height / 2 })
     if (!anchor) return annotation
     const moved = positions.get(anchor.id)!
-    const size = { width: sizes[anchor.id]?.width || DEFAULT_NODE_SIZE.width, height: sizes[anchor.id]?.height || DEFAULT_NODE_SIZE.height }
+    const size = sizeOf(sizes, anchor.id)
     return { ...annotation, x: Math.round(moved.x + size.width / 2 + anchor.dx - annotation.width / 2), y: Math.round(moved.y + size.height / 2 + anchor.dy - annotation.height / 2) }
   })
   return { ...definition, nodes, annotations }
+}
+
+/**
+ * Places items that must stay in order and keep at least `gaps[i]` between item i and i+1, as close as possible to
+ * where each wants to be (weighted least squares: a heavier item moves less). Pool-adjacent-violators on positions
+ * shifted by the running gap total.
+ */
+export function packInOrder(wanted: number[], gaps: number[], weights: number[] = []): number[] {
+  const offset: number[] = [0]
+  for (let i = 0; i < gaps.length; i++) offset.push(offset[i] + gaps[i])
+  const blocks: Array<{ sum: number; weight: number; count: number; start: number }> = []
+  wanted.forEach((value, index) => {
+    const weight = weights[index] ?? 1
+    blocks.push({ sum: (value - offset[index]) * weight, weight, count: 1, start: index })
+    while (blocks.length > 1) {
+      const last = blocks[blocks.length - 1], prev = blocks[blocks.length - 2]
+      if (prev.sum / prev.weight <= last.sum / last.weight) break
+      prev.sum += last.sum; prev.weight += last.weight; prev.count += last.count
+      blocks.pop()
+    }
+  })
+  const out: number[] = []
+  for (const block of blocks) for (let i = 0; i < block.count; i++) out.push(block.sum / block.weight + offset[block.start + i])
+  return out
 }

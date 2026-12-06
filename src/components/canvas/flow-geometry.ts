@@ -71,3 +71,75 @@ export function connectorLaneOffset(
   }
   return Math.min(76, base + Math.min(obstructions, 3) * 12)
 }
+
+/** A connection wider than this (flow pixels, left to right) is drawn along a clear lane instead of one curve. */
+export const LONG_CONNECTOR = 300
+/** Horizontal room a long connection uses to turn into its lane after the source and out of it before the target. */
+const LONG_BEND = 120
+/** Clear space kept between a long connection's lane and any step it passes. */
+const LANE_CLEARANCE = 14
+
+type Obstacle = Pick<Node, 'id' | 'position' | 'measured' | 'width' | 'height'>
+
+/**
+ * Path for a connection that spans more than the gap between two neighbouring layers. Tidy leaves such a connection
+ * its own clear lane, so the line turns into a free horizontal lane just after its source, runs straight past the
+ * steps in between, and turns into its target only in the last gap, instead of cutting diagonally across the steps.
+ * The lane is the source's height when that is clear, then the target's, then the nearest free gap above or below
+ * the steps in the way. Returns null for ordinary connections, which keep their usual curve.
+ * Result: [svg path, label x, label y].
+ */
+export function longConnectorPath(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+  obstacles: readonly Obstacle[] = [],
+  endpointIds: readonly string[] = [],
+  corner: number | null = null,
+): [string, number, number] | null {
+  const dx = targetX - sourceX
+  if (dx <= LONG_CONNECTOR || Math.abs(targetY - sourceY) < 2) return null
+  const bend = Math.min(LONG_BEND, dx / 3)
+  const runFrom = sourceX + bend, runTo = targetX - bend
+  const skip = new Set(endpointIds)
+  const boxes = obstacles.filter(node => !skip.has(node.id)).map(node => {
+    const width = node.measured?.width ?? node.width ?? 180
+    const height = node.measured?.height ?? node.height ?? 60
+    return { left: node.position.x, right: node.position.x + width, top: node.position.y, bottom: node.position.y + height }
+  }).filter(box => box.right > runFrom && box.left < runTo)
+  const clear = (y: number) => boxes.every(box => y < box.top - LANE_CLEARANCE || y > box.bottom + LANE_CLEARANCE)
+  const gaps = boxes.flatMap(box => [box.top - LANE_CLEARANCE * 2, box.bottom + LANE_CLEARANCE * 2])
+    .sort((a, b) => Math.abs(a - sourceY) - Math.abs(b - sourceY) || a - b)
+  const lane = [sourceY, targetY, ...gaps].find(clear) ?? sourceY
+  const half = bend / 2
+  if (corner != null) {
+    // Square style: the same lane, drawn as straight segments with rounded corners.
+    const points = [[sourceX, sourceY], [sourceX + half, sourceY], [sourceX + half, lane], [runTo + half, lane], [runTo + half, targetY], [targetX, targetY]]
+    return [roundedPolyline(points, corner), (runFrom + runTo) / 2, lane]
+  }
+  const path = `M${sourceX},${sourceY} C${sourceX + half},${sourceY} ${sourceX + half},${lane} ${runFrom},${lane} L${runTo},${lane} C${runTo + half},${lane} ${runTo + half},${targetY} ${targetX},${targetY}`
+  return [path, (runFrom + runTo) / 2, lane]
+}
+
+/** SVG path through the points with each corner rounded. Repeated and in-line points are skipped. */
+export function roundedPolyline(input: number[][], radius: number): string {
+  const points = input.filter((point, index) => index === 0 || point[0] !== input[index - 1][0] || point[1] !== input[index - 1][1])
+  const corners = points.filter((point, index) => {
+    if (index === 0 || index === points.length - 1) return true
+    const [a, b] = [points[index - 1], points[index + 1]]
+    return (point[0] - a[0]) * (b[1] - point[1]) !== (point[1] - a[1]) * (b[0] - point[0])
+  })
+  let path = `M${corners[0][0]},${corners[0][1]}`
+  for (let i = 1; i < corners.length; i++) {
+    const [x, y] = corners[i]
+    if (i === corners.length - 1) { path += ` L${x},${y}`; break }
+    const [px, py] = corners[i - 1], [nx, ny] = corners[i + 1]
+    const inLength = Math.hypot(x - px, y - py), outLength = Math.hypot(nx - x, ny - y)
+    const r = Math.min(radius, inLength / 2, outLength / 2)
+    const ax = x - ((x - px) / inLength) * r, ay = y - ((y - py) / inLength) * r
+    const bx = x + ((nx - x) / outLength) * r, by = y + ((ny - y) / outLength) * r
+    path += ` L${ax},${ay} Q${x},${y} ${bx},${by}`
+  }
+  return path
+}

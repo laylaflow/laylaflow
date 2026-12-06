@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
-import { connectorLaneOffset } from './flow-geometry'
+import { connectorLaneOffset, longConnectorPath } from './flow-geometry'
 import { NEON, useCanvasStyle } from '@/lib/canvas-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
@@ -66,9 +66,13 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const canvasNodes = useStore(state => state.nodes)
   const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
   const isErrorEdge = sourceHandleId === 'error'
-  const [path, labelX, labelY] = neon
-    ? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
-    : getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
+  // A connection that spans more than one gap runs along its own clear lane and turns only just after its source
+  // and just before its target, so it never cuts across the steps in between.
+  const long = longConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? null : CONNECTOR_CORNER_RADIUS)
+  const [path, labelX, labelY] = long
+    ?? (neon
+      ? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
+      : getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset }))
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
   const failedColor = neon ? NEON.rose : CONNECTOR_FAILED
