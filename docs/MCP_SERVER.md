@@ -312,7 +312,7 @@ Code: `src/services/mcp-guide.ts` (instructions, resources, prompts, annotations
 
 Set `raceGroup` (letters, digits, `_` or `-`, up to 40) in the `data` of two or more steps that start together. The first to finish without an error continues the flow; the others are stopped and shown as skipped with the reason `RACE_LOST`, like a branch that was not selected, so a merge step downstream sees one active input. Only steps that compute or read may race: `code`, `javascript`, `python`, `mapper`, `aggregator`, `convert` and `http_request` with GET, HEAD or OPTIONS. A step that sends, writes or pays is never raced, because stopping it cannot undo what it already did; if any member of a group is ineligible, or the group has fewer than two members in the same wave, the setting is ignored and all of them run normally. If every member fails, there is no winner and each failure follows its own error setting. Steps without `raceGroup` behave exactly as before. Code: `execution-race.ts`, wired into the branch wave in `execution-engine.ts`; test 376.
 
-Not verified: a real run through the engine and database (only the race logic and the wiring are tested), the canvas has no control for `raceGroup` yet (set it through `update_workflow` or the definition), and runs without a worker lease still execute steps one at a time, so a race there simply runs them in order.
+Not verified: a real run through the engine and database (only the race logic and the wiring are tested), the step settings panel shows a "Race with other steps" field for steps that may race (not tried in a browser), and runs without a worker lease still execute steps one at a time, so a race there simply runs them in order.
 
 ## Pull request check for workflows in GitHub
 

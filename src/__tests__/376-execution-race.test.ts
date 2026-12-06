@@ -97,3 +97,12 @@ describe('engine wiring', () => {
     expect(planRaceGroups([{ type: 'http_request', data: {} }, { type: 'http_request', data: {} }]).size).toBe(0)
   })
 })
+
+describe('property panel', () => {
+  const { readFileSync } = require('node:fs') as typeof import('node:fs')
+  const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+  test('eligible steps get a race group field and it clears when emptied', () => {
+    expect(panel).toContain('isRaceEligible(selectedNode.type, selectedNode.data) && <RaceGroupField')
+    expect(panel).toContain("raceGroup: e.target.value.trim() === '' ? undefined : e.target.value")
+  })
+})

@@ -16,6 +16,7 @@ import { validateWebhookNodePath } from '@/lib/canvas-graph'
 import { discoverMapperFields } from '@/lib/mapper-field-discovery'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Input } from '@/components/ui/input'
+import { isRaceEligible, readRaceGroup } from '@/services/execution-race'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
@@ -2512,6 +2513,23 @@ function OnErrorFields({ nodeId, data, sideEffect }: { nodeId: string; data: Rec
   )
 }
 
+function RaceGroupField({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const value = typeof data.raceGroup === 'string' ? data.raceGroup : ''
+  const invalid = value.trim() !== '' && readRaceGroup({ raceGroup: value }) === null
+  return (
+    <div className="space-y-1.5 rounded-md border border-slate-200 p-2.5" data-testid="race-group-field">
+      <Label className="text-xs text-slate-600">Race with other steps (optional)</Label>
+      <Input value={value} onChange={e => updateNodeData(nodeId, { raceGroup: e.target.value.trim() === '' ? undefined : e.target.value })} className="h-8 text-xs" placeholder="e.g. fastest" maxLength={40} data-testid="race-group-input" />
+      <p className={`text-[11px] ${invalid ? 'text-rose-600' : 'text-slate-500'}`}>
+        {invalid
+          ? 'Use letters, numbers, - or _ only (up to 40).'
+          : 'Give two or more steps that start together the same name. The first one to finish without an error continues; the others are stopped and skipped. Only steps that read or compute can race.'}
+      </p>
+    </div>
+  )
+}
+
 function RepeatFields({ nodeId, nodeType, data }: { nodeId: string; nodeType: string; data: Record<string, unknown> }) {
   const limits = forEachLimits(nodeType)
   const durableCapable = limits.hardMax > FOR_EACH_DURABLE_THRESHOLD
@@ -2635,6 +2653,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
           <NodeLastRun nodeId={selectedNode.id} />
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' || selectedNode.type === 'conversation_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
+          {isRaceEligible(selectedNode.type, selectedNode.data) && <RaceGroupField nodeId={selectedNode.id} data={selectedNode.data} />}
           <StepNoteField nodeId={selectedNode.id} data={selectedNode.data} />
           {!selectedNode.type.endsWith('_trigger') && selectedNode.type !== 'trigger' && <OnErrorFields nodeId={selectedNode.id} data={selectedNode.data} sideEffect={classifyNodeSideEffect({ type: selectedNode.type, data: selectedNode.data } as never)} />}
           <NodeTestPanel key={selectedNode.id} node={selectedNode} />
