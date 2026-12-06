@@ -100,6 +100,10 @@ describe('Canvas is an independent full-screen workspace', () => {
     expect(canvasSidebar).toContain('aria-label={collapsed ?')
   })
 
+  test('execution details stay inside Canvas only when opened from Canvas executions', () => {
+    expect(appShell).toContain("currentPage === 'execution-detail' && previousPage === 'execution-history'")
+  })
+
   test('Canvas workspace routing includes its editor and all eight destinations', () => {
     for (const page of ['canvas', 'mcp-servers', 'knowledge-base', 'data-stores', 'variables', 'execution-history', 'conversations', 'credentials', 'api-tokens']) {
       expect(appShell).toContain("'" + page + "'")

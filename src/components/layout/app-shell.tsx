@@ -264,6 +264,7 @@ export default function AppShell() {
   const isAuthenticated = useAppStore(s => s.isAuthenticated)
   const isInitialized = useAppStore(s => s.isInitialized)
   const currentPage = useAppStore(s => s.currentPage)
+  const previousPages = useAppStore(s => s.previousPages)
   const sidebarOpen = useAppStore(s => s.sidebarOpen)
 
   // Keep the desktop navigation expanded by default, but start mobile users
@@ -275,7 +276,8 @@ export default function AppShell() {
   }, [])
 
   const isAuth = AUTH_PAGES.includes(currentPage)
-  const isCanvasWorkspace = CANVAS_WORKSPACE_PAGES.includes(currentPage)
+  const previousPage = previousPages[previousPages.length - 1]?.page
+  const isCanvasWorkspace = CANVAS_WORKSPACE_PAGES.includes(currentPage) || (currentPage === 'execution-detail' && previousPage === 'execution-history')
 
   // Show loading screen while session is being restored
   if (!isInitialized) {
