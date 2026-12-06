@@ -25,6 +25,10 @@
 - Verification: 16 new tests (`191-office-circuit-breaker.test.ts`); full suite 7159 pass, 0 fail; `tsc --noEmit` clean. The RPC was exercised on the live database in a rolled-back transaction: below the threshold no trip; the fifth failure trips with the reason and the breaker flag; an already-paused office is not tripped again; after a manual resume the old failures are ignored; many completions in the window keep it from tripping. No rows were left behind.
 - Not done yet: a cost-spike trigger (monthly agent budgets still apply) and the same breaker for canvas workflows; approval timeouts with escalation.
 
+## Observability (2026-12-06)
+
+Labelled counters, gauges and histograms (200-series cap per metric), W3C trace context with `traceId` on every log line and `traceparent`/`x-request-id` on every API response, HTTP request counters and latency, and database-sourced queue, dead-letter, approval and office gauges from `operational_metrics()` (migration 0234, applied live; 3s timeout so a slow database cannot stall a scrape). The scrape route no longer double-counts. Tests: `192-observability.test.ts`. Alert rules, SLOs and runbook: `docs/OBSERVABILITY.md`.
+
 ## Verified live state — 2026-12-05 (supersedes every "no hosted Supabase" / "tested against fakes only" statement below)
 
 The owner runs LaylaFlow against a real hosted Supabase project (`laylaflow`, eu-west-1, Postgres 17, status ACTIVE_HEALTHY, created 2026-11-22) with real sign-ins and real automation. Older records in this file that say there is no hosted database, that migrations were never applied, or that nothing ran against real services describe the state at the time they were written. They are kept as history and are no longer current.

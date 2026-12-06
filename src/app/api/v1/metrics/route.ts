@@ -1,4 +1,5 @@
 import { renderPrometheusMetrics, incrementCounter } from '@/lib/metrics'
+import { refreshOperationalMetrics } from '@/services/operational-metrics'
 import { NextResponse } from 'next/server'
 import crypto from 'node:crypto'
 
@@ -57,7 +58,8 @@ export async function GET(request: Request) {
   }
 
   incrementCounter('laylaflow_metrics_scrapes_total')
-  incrementCounter('laylaflow_metrics_scrapes_total')
+  // Queue, dead-letter, approval and office gauges come from the database; a failed refresh never fails the scrape.
+  await refreshOperationalMetrics()
   const body = renderPrometheusMetrics()
   return new NextResponse(body, {
     status: 200,

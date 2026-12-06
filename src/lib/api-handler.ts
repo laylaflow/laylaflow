@@ -7,6 +7,8 @@ import { MCP_ENDPOINT_PATH, requiredApiTokenScope, tokenHasScope } from '@/lib/a
 import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyResult } from 'jose'
 import logger from '@/lib/logger'
 import { reportError } from '@/lib/error-reporter'
+import { incrementCounter, observeHistogram } from '@/lib/metrics'
+import { formatTraceparent, runWithTrace, traceContextFromHeaders } from '@/lib/request-trace'
 import { supabaseAdmin, TABLES, type TableName } from './db'
 import { checkUserRateLimit } from '@/services/rate-limiter'
 import { writeAuditLog } from '@/services/audit-log'
@@ -457,7 +459,35 @@ export function rateLimited(retryAfter?: number) {
 // ─── Handler Factory ─────────────────────────────────────
 
 export function createHandlers(config: RouteConfig) {
-  async function handleRequest(req: NextRequest, method: string, routeCtx?: { params: Promise<Record<string, string>> }): Promise<NextResponse> {
+  type RouteContext = { params: Promise<Record<string, string>> }
+
+  /**
+   * Every request runs inside a trace (a valid incoming `traceparent` is continued), is counted and timed
+   * by method and status class (route paths hold ids, so they are not a label), and hands the trace id back
+   * in `traceparent` and `x-request-id` so a user report can quote it.
+   */
+  async function handleRequest(req: NextRequest, method: string, routeCtx?: RouteContext): Promise<NextResponse> {
+    const trace = traceContextFromHeaders(req.headers)
+    const startedAt = performance.now()
+    let status = 500
+    try {
+      const response = await runWithTrace(trace, () => handleRequestInner(req, method, routeCtx))
+      status = response.status
+      try {
+        response.headers.set('traceparent', formatTraceparent(trace))
+        response.headers.set('x-request-id', trace.traceId)
+      } catch {
+        // A response with immutable headers (a redirect, say) is returned as it is.
+      }
+      return response
+    } finally {
+      const labels = { method, status_class: `${Math.floor(status / 100)}xx` }
+      incrementCounter('laylaflow_http_requests_total', 1, labels)
+      observeHistogram('laylaflow_http_request_duration_ms', performance.now() - startedAt, { method })
+    }
+  }
+
+  async function handleRequestInner(req: NextRequest, method: string, routeCtx?: RouteContext): Promise<NextResponse> {
     const handler = config[method as keyof RouteConfig]
     if (!handler) {
       return NextResponse.json(

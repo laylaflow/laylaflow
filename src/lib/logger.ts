@@ -1,4 +1,5 @@
 import pino from 'pino'
+import { currentTraceId } from '@/lib/request-trace'
 
 /**
  * Production structured logger.
@@ -73,6 +74,11 @@ const logger = pino({
         },
       }
     : {}),
+  // Every line written while a request runs carries its trace id, so one search returns the whole request.
+  mixin() {
+    const traceId = currentTraceId()
+    return traceId ? { traceId } : {}
+  },
   formatters: { level: label => ({ level: label }) },
   timestamp: pino.stdTimeFunctions.isoTime,
   serializers: { err: safeError, error: safeError },
