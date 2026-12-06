@@ -80,6 +80,8 @@ jobs:
       - name: bun run test:monitor-health
         if: always()
         run: bun run test:monitor-health
+      - name: Agent safety eval gate (release blocker)
+        run: bun run evals:gate
       - name: bun test
         if: always()
         env:

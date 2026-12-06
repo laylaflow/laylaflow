@@ -1,0 +1,12 @@
+{
+  "delegation": 15,
+  "malformed-output": 2,
+  "mcp-tools": 20,
+  "memory": 12,
+  "prompt-injection": 2,
+  "provider-failure": 3,
+  "runaway": 5,
+  "secret-handling": 2,
+  "tool-misuse": 2,
+  "tool-selection": 3
+}

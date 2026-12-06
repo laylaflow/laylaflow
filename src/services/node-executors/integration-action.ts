@@ -29,6 +29,7 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 import { isReadOperationKey, isWriteOperationKey } from '@/lib/write-operations'
 import { EphemeralMediaError, stageEphemeralMediaSource, type StagedEphemeralMedia } from '@/services/ephemeral-media'
 import { claimSocialPostLock } from '@/services/social-idempotency'
+import { claimExternalWrite, externalWriteKey, finishExternalWrite } from '@/services/external-write-ledger'
 import { reserveSocialDailyPost } from '@/services/social-safe-pacing'
 import logger from '@/lib/logger'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './types'
@@ -134,6 +135,9 @@ export interface IntegrationActionDeps {
   run: typeof executeIntegrationOperation
   claimSocialPost?: typeof claimSocialPostLock
   reserveDailyPost?: typeof reserveSocialDailyPost
+  /** Exactly-once guard for app writes. Left out, writes are not guarded (unit tests); the live executor passes both. */
+  claimWrite?: typeof claimExternalWrite
+  finishWrite?: typeof finishExternalWrite
 }
 
 export function createIntegrationActionExecutor(deps: IntegrationActionDeps): NodeExecutor {
@@ -275,9 +279,41 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         : undefined
 
       const scope = { projectId, integrationId: integration, requireValid: true, orgId }
-      const result = await deps.run(credentialId, operation, opInput, signal, scope)
+      // Exactly-once for app writes: claim before the call, record after. A crash between the two leaves the
+      // claim open, so a recovered run stops with "outcome unknown" instead of sending the change again.
+      // Reads, and runs without an id, are not guarded.
+      const guardsWrite = Boolean(deps.claimWrite && deps.finishWrite && executionId) && (isWriteOperation(operation) || !isReadOperationKey(operation))
+      let writeRef: { executionId: string; nodeId: string; writeKey: string } | null = null
+      if (guardsWrite && executionId) {
+        const loopIndex = typeof context.index === 'number' ? context.index : undefined
+        writeRef = { executionId, nodeId: node.id, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
+        let claim: Awaited<ReturnType<typeof claimExternalWrite>>
+        try {
+          claim = await deps.claimWrite!({ ...writeRef, orgId, operation })
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : 'The write guard could not verify this change, so it was not sent.', 'EXTERNAL_WRITE_GUARD_UNAVAILABLE', started)
+        }
+        if (claim.state === 'done') {
+          logger.info({ executionId, nodeId: node.id, operation }, 'App write already sent for this run; returning the recorded result')
+          const stored = claim.result ?? {}
+          return { output: { data: stored, ...stored, externalWrite: { alreadySent: true, resultStored: claim.result !== null } }, durationMs: Date.now() - started }
+        }
+        if (claim.state === 'in_flight') {
+          return fail('An earlier attempt of this step started sending this change and never recorded an answer, so it may already have gone through. Check the app, then run the step again only if the change is missing.', 'EXTERNAL_WRITE_OUTCOME_UNKNOWN', started)
+        }
+      }
+
+      let result: Awaited<ReturnType<typeof deps.run>>
+      try {
+        result = await deps.run(credentialId, operation, opInput, signal, scope)
+      } catch (error) {
+        // The call itself blew up before any answer; it is not known to have reached the app, so allow a later try.
+        if (writeRef) await deps.finishWrite!(writeRef, { status: 'failed', errorCode: 'EXCEPTION' })
+        throw error
+      }
 
       if (result.error) {
+        if (writeRef) await deps.finishWrite!(writeRef, { status: 'failed', errorCode: result.code })
         // Only clearly read-shaped operations may be retried. Writes are never retryable, and neither is an
         // operation whose name does not say it only reads (publish_media, reply_to_comment, ...): repeating it
         // could post twice, so the provider's own "retryable" hint is ignored for those.
@@ -293,6 +329,8 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         ? result.data as Record<string, unknown>
         : { value: result.data }
 
+      if (writeRef) await deps.finishWrite!(writeRef, { status: 'done', result: data })
+
       // Spread the data as top-level fields so `{{ node.field }}` works,
       // and also keep the full response under `data` for `{{ node.data }}`.
       return {
@@ -303,4 +341,4 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
   }
 }
 
-export const integrationActionExecutor = createIntegrationActionExecutor({ run: executeIntegrationOperation })
+export const integrationActionExecutor = createIntegrationActionExecutor({ run: executeIntegrationOperation, claimWrite: claimExternalWrite, finishWrite: finishExternalWrite })
