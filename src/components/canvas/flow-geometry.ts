@@ -143,3 +143,42 @@ export function roundedPolyline(input: number[][], radius: number): string {
   }
   return path
 }
+
+/** How far a loop-back connection steps out to the side of its source and target before it turns. */
+const LOOP_STEP = 36
+
+/**
+ * Path for a connection that goes backwards (a rejection sent back for revision, a retry). Tidy lays the flow out
+ * without it, so it is drawn as a loop: out of the source, round the steps in between through the nearest clear lane
+ * above or below them, and back into the target from its left. Returns null for a connection that goes forwards.
+ * Result: [svg path, label x, label y].
+ */
+export function loopBackPath(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+  obstacles: readonly Obstacle[] = [],
+  endpointIds: readonly string[] = [],
+  corner = 18,
+): [string, number, number] | null {
+  if (targetX > sourceX - 10) return null
+  const left = targetX - LOOP_STEP, right = sourceX + LOOP_STEP
+  const skip = new Set(endpointIds)
+  const boxes = obstacles.map(node => {
+    const width = node.measured?.width ?? node.width ?? 180
+    const height = node.measured?.height ?? node.height ?? 60
+    return { id: node.id, left: node.position.x, right: node.position.x + width, top: node.position.y, bottom: node.position.y + height }
+  }).filter(box => box.right > left && box.left < right)
+  // The source and target cards themselves must be cleared too, so the lane starts beyond both of them.
+  const ends = boxes.filter(box => skip.has(box.id))
+  const others = boxes.filter(box => !skip.has(box.id))
+  const clear = (y: number) => others.every(box => y < box.top - LANE_CLEARANCE || y > box.bottom + LANE_CLEARANCE)
+  const lowest = Math.max(sourceY, targetY, ...ends.map(box => box.bottom)) + LANE_CLEARANCE * 2
+  const highest = Math.min(sourceY, targetY, ...ends.map(box => box.top)) - LANE_CLEARANCE * 2
+  const below = [lowest, ...others.map(box => box.bottom + LANE_CLEARANCE * 2)].filter(y => y >= lowest).sort((a, b) => a - b).find(clear) ?? lowest
+  const above = [highest, ...others.map(box => box.top - LANE_CLEARANCE * 2)].filter(y => y <= highest).sort((a, b) => b - a).find(clear) ?? highest
+  const lane = below - lowest <= highest - above ? below : above
+  const points = [[sourceX, sourceY], [right, sourceY], [right, lane], [left, lane], [left, targetY], [targetX, targetY]]
+  return [roundedPolyline(points, corner), (left + right) / 2, lane]
+}

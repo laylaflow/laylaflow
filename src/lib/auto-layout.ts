@@ -136,14 +136,52 @@ function portFraction(node: WorkflowNode | undefined, handle: string | null | un
   return (index + 1) / (order.length + 1) - 0.5
 }
 
+/** Handles whose connections may go backwards. Their edges are the first choice when a cycle has to be broken. */
+const LOOP_HANDLES = new Set(['rejected', 'retry'])
+
+/**
+ * The connections that close a cycle, found by a depth-first walk from the start steps. Plain connections are walked
+ * before loop handles (rejected, retry), so when a cycle exists it is the loop-back connection that gets set aside.
+ */
+export function findLoopBackEdges(ids: string[], edges: WorkflowEdge[]): Set<string> {
+  const out = new Map(ids.map(id => [id, [] as WorkflowEdge[]]))
+  const indegree = new Map(ids.map(id => [id, 0]))
+  for (const edge of edges) { out.get(edge.source)?.push(edge); indegree.set(edge.target, (indegree.get(edge.target) ?? 0) + 1) }
+  for (const list of out.values()) list.sort((a, b) => Number(LOOP_HANDLES.has(a.sourceHandle ?? '')) - Number(LOOP_HANDLES.has(b.sourceHandle ?? '')))
+  const state = new Map<string, 0 | 1 | 2>(ids.map(id => [id, 0]))
+  const back = new Set<string>()
+  const walk = (root: string) => {
+    const stack: Array<{ id: string; next: number }> = [{ id: root, next: 0 }]
+    state.set(root, 1)
+    while (stack.length) {
+      const top = stack[stack.length - 1]
+      const list = out.get(top.id) ?? []
+      if (top.next >= list.length) { state.set(top.id, 2); stack.pop(); continue }
+      const edge = list[top.next++]
+      const seen = state.get(edge.target)
+      if (seen === 1) back.add(edge.id)
+      else if (seen === 0) { state.set(edge.target, 1); stack.push({ id: edge.target, next: 0 }) }
+    }
+  }
+  // Start steps first, then anything only reachable through a cycle, in the order the steps were added.
+  for (const id of ids) if (indegree.get(id) === 0 && state.get(id) === 0) walk(id)
+  for (const id of ids) if (state.get(id) === 0) walk(id)
+  return back
+}
+
 interface Item { id: string; real: boolean; layer: number; lane: number }
-interface Link { from: string; to: string; port: number }
+/** `branch`: the connection leaves through a named output (true/false, approved/rejected, a route, error). */
+interface Link { from: string; to: string; port: number; branch: boolean }
 
 function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint: Map<string, { width: number; height: number }>): WorkflowDefinition {
   const ids = definition.nodes.map(node => node.id)
   const byId = new Map(definition.nodes.map(node => [node.id, node]))
   const known = new Set(ids)
-  const edges: WorkflowEdge[] = definition.edges.filter(edge => known.has(edge.source) && known.has(edge.target) && edge.source !== edge.target)
+  const connected = definition.edges.filter(edge => known.has(edge.source) && known.has(edge.target) && edge.source !== edge.target)
+  // Loop-back connections (a rejection sent back for revision, a retry) point backwards on purpose. They are left out
+  // of the layout so the rest still flows left to right; the canvas draws them as a loop under the steps.
+  const loopBack = findLoopBackEdges(ids, connected)
+  const edges: WorkflowEdge[] = connected.filter(edge => !loopBack.has(edge.id))
   const indegree = new Map(ids.map(id => [id, 0]))
   const outgoing = new Map(ids.map(id => [id, [] as string[]]))
   for (const edge of edges) {
@@ -191,15 +229,16 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   for (const edge of edges) {
     const from = layer.get(edge.source)!, to = layer.get(edge.target)!
     const port = portFraction(byId.get(edge.source), edge.sourceHandle)
-    if (to <= from + 1) { links.push({ from: edge.source, to: edge.target, port }); continue }
+    const branch = !!edge.sourceHandle && edge.sourceHandle !== 'source-1' && edge.sourceHandle !== 'output'
+    if (to <= from + 1) { links.push({ from: edge.source, to: edge.target, port, branch }); continue }
     let previous = edge.source
     for (let depth = from + 1; depth < to; depth++) {
       const waypoint = `\u0000${edge.id}\u0000${depth}`
       items.set(waypoint, { id: waypoint, real: false, layer: depth, lane: laneOf.get(edge.source)! })
-      links.push({ from: previous, to: waypoint, port: previous === edge.source ? port : 0 })
+      links.push({ from: previous, to: waypoint, port: previous === edge.source ? port : 0, branch: previous === edge.source && branch })
       previous = waypoint
     }
-    links.push({ from: previous, to: edge.target, port: 0 })
+    links.push({ from: previous, to: edge.target, port: 0, branch: false })
   }
   const into = new Map<string, Link[]>([...items.keys()].map(id => [id, []]))
   const outOf = new Map<string, Link[]>([...items.keys()].map(id => [id, []]))
@@ -259,14 +298,14 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
     const straightOut = (id: string) => {
       const out = outOf.get(id)!.filter(link => sameLane(link.to))
       if (!items.get(id)!.real) return out.length === 1 ? out[0] : null
-      const plain = out.filter(link => link.port === 0 && items.get(link.to)!.real)
+      const plain = out.filter(link => !link.branch && items.get(link.to)!.real)
       return plain.length === 1 ? plain[0] : null
     }
     const straightIn = (id: string) => {
       const ins = into.get(id)!.filter(link => sameLane(link.from))
       if (!items.get(id)!.real) return ins.length === 1 ? ins[0] : null
       const real = ins.filter(link => items.get(link.from)!.real)
-      return real.length === 1 && real[0].port === 0 ? real[0] : null
+      return real.length === 1 && !real[0].branch ? real[0] : null
     }
     const MAIN = 1e6
     const align = (forward: boolean) => {
@@ -313,7 +352,7 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
 
   const positions = new Map<string, { x: number; y: number }>()
   // A plain chain (every step has at most one way in and one way out) wraps like lines of text.
-  const isChain = laneFrames.length === 0 && links.length === edges.length
+  const isChain = laneFrames.length === 0 && loopBack.size === 0 && links.length === edges.length
     && ids.every(id => (outgoing.get(id)?.length ?? 0) <= 1 && (indegree.get(id) ?? 0) <= 1)
     && columns.every(column => column.length <= 1)
   if (isChain && depthCount > MAX_LAYERS_PER_ROW) {
