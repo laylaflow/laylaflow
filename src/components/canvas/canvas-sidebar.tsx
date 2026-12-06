@@ -18,6 +18,7 @@ import {
   PlayCircle,
   Plug,
   Workflow,
+  PanelLeft,
 } from 'lucide-react'
 
 interface CanvasNavItem {
@@ -51,7 +52,12 @@ const ICON_STYLES: Record<string, string> = {
   'api-tokens': 'bg-violet-400/15 text-violet-300',
 }
 
-export function CanvasSidebar() {
+interface CanvasSidebarProps {
+  dashboardSidebarVisible: boolean
+  onToggleDashboardSidebar: () => void
+}
+
+export function CanvasSidebar({ dashboardSidebarVisible, onToggleDashboardSidebar }: CanvasSidebarProps) {
   const [collapsed, setCollapsed] = useState(false)
   const currentPage = useAppStore(state => state.currentPage)
   const navigate = useAppStore(state => state.navigate)
@@ -82,6 +88,9 @@ export function CanvasSidebar() {
               <p className="truncate text-[10px] text-slate-400">Workflow workspace</p>
             </div>
           )}
+          <button type="button" onClick={onToggleDashboardSidebar} aria-label={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} aria-expanded={dashboardSidebarVisible} title={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} className={cn('ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors', dashboardSidebarVisible ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:bg-white/[0.08] hover:text-white')}>
+            <PanelLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       </div>
 

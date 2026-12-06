@@ -1,7 +1,7 @@
 'use client'
 
 import { EmailVerificationBanner } from '@/components/layout/email-verification-banner'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { readPendingConnect, clearPendingConnect } from '@/lib/connect-return'
 import { useAppStore } from '@/lib/store'
@@ -266,6 +266,7 @@ export default function AppShell() {
   const currentPage = useAppStore(s => s.currentPage)
   const previousPages = useAppStore(s => s.previousPages)
   const sidebarOpen = useAppStore(s => s.sidebarOpen)
+  const [dashboardSidebarVisible, setDashboardSidebarVisible] = useState(false)
 
   // Keep the desktop navigation expanded by default, but start mobile users
   // with the drawer closed so it never obscures the first dashboard view.
@@ -319,30 +320,6 @@ export default function AppShell() {
     )
   }
 
-  if (isCanvasWorkspace) {
-    // Canvas is a separate full-screen workspace. Its navigation is independent
-    // of the parent dashboard sidebar; leaving Canvas returns to the dashboard.
-    const isEditor = currentPage === 'canvas'
-    return (
-      <div className="flex h-screen w-screen overflow-hidden bg-white" data-testid="canvas-shell">
-        <CanvasSidebar />
-        <div className={cn('h-full min-w-0 flex-1', isEditor ? 'overflow-hidden' : 'overflow-y-auto bg-slate-50')}>
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentPage}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15 }}
-              className={cn('h-full w-full', isEditor ? 'overflow-hidden' : 'min-h-full')}
-            >
-              <PageRenderer />
-            </motion.div>
-          </AnimatePresence>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
@@ -351,7 +328,7 @@ export default function AppShell() {
       <BillingReturn />
       <OAuthReturn />
       <ConnectResume />
-      <Sidebar />
+      {!isCanvasWorkspace && <Sidebar />}
       {/* Mobile backdrop when sidebar is open */}
       {sidebarOpen && (
         <div
@@ -376,11 +353,30 @@ export default function AppShell() {
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.2 }}
             >
-              <PageRenderer />
+              {isCanvasWorkspace ? <DashboardPage /> : <PageRenderer />}
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
+      {isCanvasWorkspace && (
+        <div className="fixed inset-0 z-50 flex h-screen w-screen overflow-hidden bg-white" data-testid="canvas-overlay">
+          <CanvasSidebar dashboardSidebarVisible={dashboardSidebarVisible} onToggleDashboardSidebar={() => {
+            setDashboardSidebarVisible(visible => {
+              const next = !visible
+              if (next) useAppStore.getState().setSidebarOpen(true)
+              return next
+            })
+          }} />
+          <div className="h-full min-w-0 flex-1 overflow-hidden">
+            <AnimatePresence mode="wait">
+              <motion.div key={currentPage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="h-full w-full overflow-hidden">
+                <PageRenderer />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          {dashboardSidebarVisible && <div className="fixed inset-y-0 left-0 z-[70]" data-testid="dashboard-sidebar-overlay"><Sidebar /></div>}
+        </div>
+      )}
       <DocsChatbotWidget />
     </div>
   )

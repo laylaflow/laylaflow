@@ -77,13 +77,14 @@ describe('Canvas is an independent full-screen workspace', () => {
   const canvasEditor = fs.readFileSync(path.join(process.cwd(), 'src/components/canvas/canvas-editor.tsx'), 'utf8')
   const canvasSidebar = fs.readFileSync(path.join(process.cwd(), 'src/components/canvas/canvas-sidebar.tsx'), 'utf8')
 
-  test('Canvas shell uses its own sidebar and covers the parent dashboard', () => {
+  test('Canvas renders as an overlay above a mounted dashboard and keeps its own navigation', () => {
     const branch = appShell.slice(appShell.indexOf('if (isCanvasWorkspace)'), appShell.indexOf('if (isCanvasWorkspace)') + 1800)
-    expect(branch).toContain('<CanvasSidebar />')
-    expect(branch).not.toContain('<Sidebar />')
-    expect(branch).toContain('flex h-screen w-screen overflow-hidden')
-    expect(branch).not.toContain('lg:ml-[260px]')
-    expect(branch).not.toContain('sidebarOpen ?')
+    expect(appShell).toContain('data-testid="canvas-overlay"')
+    expect(appShell).toContain('{isCanvasWorkspace ? <DashboardPage /> : <PageRenderer />}')
+    expect(appShell).toContain('data-testid="dashboard-sidebar-overlay"')
+    expect(appShell).toContain('<CanvasSidebar')
+    expect(appShell).toContain('dashboardSidebarVisible')
+    expect(appShell).toContain('fixed inset-0 z-50 flex h-screen w-screen')
   })
 
   test('all eight workspace destinations live in the Canvas sidebar, not the dashboard sidebar', () => {
@@ -93,9 +94,13 @@ describe('Canvas is an independent full-screen workspace', () => {
     }
   })
 
-  test('Canvas exposes a dashboard exit and an independent sidebar collapse control', () => {
+  test('Canvas exposes dashboard sidebar toggle and dashboard exit controls', () => {
     expect(canvasSidebar).toContain("navigate('dashboard')")
     expect(canvasSidebar).toContain('toggleCanvasSidebar')
+    expect(canvasSidebar).toContain('onToggleDashboardSidebar')
+    expect(canvasSidebar).toContain('aria-expanded={dashboardSidebarVisible}')
+    expect(canvasSidebar).toContain('Show dashboard sidebar')
+    expect(canvasSidebar).toContain('Hide dashboard sidebar')
     expect(canvasSidebar).toContain('aria-label="Return to dashboard"')
     expect(canvasSidebar).toContain('aria-label={collapsed ?')
   })
