@@ -37,12 +37,13 @@ const MIN_COLUMN_GAP = 80
 /** Smallest distance between the centres of two steps stacked in one layer. */
 const ROW = 160
 /** Smallest clear space between two steps stacked in one layer. */
-const ROW_GAP = 48
+const ROW_GAP = 64
 /** Clear space next to an invisible waypoint of a long connection. */
 const WAYPOINT_GAP = 36
 /** Room above and below a lane for its frame: padding plus title. */
 const LANE_GAP = 140
-const SWEEPS = 6
+/** Odd, so the last sweep runs left to right and every step follows the steps that feed it. */
+const SWEEPS = 7
 const ALIGN_PASSES = 8
 /**
  * A long straight chain laid out in one row becomes a thin line far wider than the screen.
@@ -58,6 +59,8 @@ const SUB_DROP = 90
 const SUB_SLOT = 140
 const SUB_RANK = 120
 const SUB_SIZE = { width: 110, height: 96 }
+/** Room under a step for its plug-in port labels and + buttons. */
+const PORT_ROW = 46
 
 export type NodeSizes = Record<string, { width?: number; height?: number }>
 
@@ -103,6 +106,14 @@ export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSi
     const sub = { width: sizes[attachment.sub.id]?.width || SUB_SIZE.width, height: sizes[attachment.sub.id]?.height || SUB_SIZE.height }
     const room = footprint.get(parent) ?? card
     footprint.set(parent, { width: Math.max(room.width, dx + sub.width), height: Math.max(room.height, dy + sub.height) })
+  }
+
+  // A step that shows plug-in ports (Model / Memory / Tools) keeps room for that row and its + buttons, even with
+  // nothing plugged in, so no other step or line sits on top of them.
+  for (const node of definition.nodes) {
+    if (subIds.has(node.id) || portsFor(node.type).length === 0) continue
+    const room = footprint.get(node.id) ?? sizeOf(sizes, node.id)
+    footprint.set(node.id, { width: room.width, height: Math.max(room.height, sizeOf(sizes, node.id).height + PORT_ROW) })
   }
 
   const stepsOnly = subs.length
@@ -249,6 +260,25 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   for (const item of items.values()) columns[item.layer].push(item.id)
   const rowOf = new Map<string, number>()
   columns.forEach(column => column.forEach((id, index) => rowOf.set(id, index)))
+  // Outputs of one branching step always keep the order of its ports (true above false, routes in their listed order,
+  // error last): the steps they lead to swap into that order within the rows they already hold.
+  const keepPortOrder = (column: string[]) => {
+    const bySource = new Map<string, Array<{ id: string; port: number }>>()
+    for (const id of column) {
+      const ins = into.get(id)!
+      if (ins.length !== 1 || !ins[0].branch) continue
+      const list = bySource.get(ins[0].from) ?? []
+      list.push({ id, port: ins[0].port })
+      bySource.set(ins[0].from, list)
+    }
+    for (const list of bySource.values()) {
+      if (list.length < 2) continue
+      const slots = list.map(item => column.indexOf(item.id)).sort((a, b) => a - b)
+      const wanted = [...list].sort((a, b) => a.port - b.port)
+      slots.forEach((slot, index) => { column[slot] = wanted[index].id })
+    }
+    column.forEach((id, index) => rowOf.set(id, index))
+  }
   for (let sweep = 0; sweep < SWEEPS; sweep++) {
     const down = sweep % 2 === 0
     const order = down ? columns.map((_, i) => i) : columns.map((_, i) => columns.length - 1 - i)
@@ -262,19 +292,50 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
       })
       keyed.sort((a, b) => a.key - b.key || a.index - b.index)
       columns[depth] = keyed.map(item => item.id)
-      columns[depth].forEach((id, index) => rowOf.set(id, index))
+      keepPortOrder(columns[depth])
+    }
+  }
+
+  for (const column of columns) keepPortOrder(column)
+
+  // Greedy clean-up: swap two neighbours in a layer whenever that removes crossings with the layers on either side.
+  // Where two lines leave one step, the port they leave from decides which is upper.
+  const pos = (id: string, port = 0) => rowOf.get(id)! + port * 0.9
+  const crossingsWith = (upper: string, lower: string) => {
+    let count = 0
+    for (const a of outOf.get(upper)!) for (const b of outOf.get(lower)!) if (pos(a.to) > pos(b.to)) count++
+    for (const a of into.get(upper)!) for (const b of into.get(lower)!) if (pos(a.from, a.port) > pos(b.from, b.port)) count++
+    return count
+  }
+  for (let round = 0, changed = true; changed && round < 12; round++) {
+    changed = false
+    for (const column of columns) {
+      for (let index = 0; index + 1 < column.length; index++) {
+        const [upper, lower] = [column[index], column[index + 1]]
+        const [upperIn, lowerIn] = [into.get(upper)!, into.get(lower)!]
+        if (upperIn.length === 1 && lowerIn.length === 1 && upperIn[0].branch && lowerIn[0].branch && upperIn[0].from === lowerIn[0].from && upperIn[0].port !== lowerIn[0].port) continue
+        if (crossingsWith(lower, upper) < crossingsWith(upper, lower)) {
+          column[index] = lower; column[index + 1] = upper
+          rowOf.set(lower, index); rowOf.set(upper, index + 1)
+          changed = true
+        }
+      }
     }
   }
 
   // Sizes: the card itself, and the room it needs including a sub-node row under it.
   const card = (id: string) => (items.get(id)!.real ? sizeOf(sizes, id) : { width: 0, height: 0 })
   const room = (id: string) => (items.get(id)!.real ? footprint.get(id) ?? sizeOf(sizes, id) : { width: 0, height: 0 })
+  // Steps stacked in a layer sit on one even grid of rows, as tall as the tallest step needs, so parallel chains
+  // stay on shared rows and never have to bend around a taller neighbour.
+  const reals = [...items.values()].filter(item => item.real).map(item => item.id)
+  const rowPitch = Math.max(ROW, ...reals.map(id => room(id).height - card(id).height / 2 + Math.max(...reals.map(other => card(other).height / 2)) + ROW_GAP))
   /** Smallest distance between the card centres of `upper` and `lower` stacked in one layer. */
   const separation = (upper: string, lower: string) => {
     const below = room(upper).height - card(upper).height / 2
     const above = card(lower).height / 2
     if (!items.get(upper)!.real || !items.get(lower)!.real) return below + above + WAYPOINT_GAP
-    return Math.max(ROW, below + above + ROW_GAP)
+    return rowPitch
   }
 
   // Column x positions: wide enough for the widest step or sub-node row in each layer.
@@ -308,6 +369,18 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
       return real.length === 1 && !real[0].branch ? real[0] : null
     }
     const MAIN = 1e6
+    // Main-path chains: when two of them want the same spot, the longer chain keeps its line and the shorter one
+    // (with everything feeding it) moves as a whole, so neither ends up bent. Equal chains: the upper one wins.
+    const isMain = (link: Link | null) => !!link && straightOut(link.from) === link && straightIn(link.to) === link
+    const chainOf = new Map<string, string>()
+    const chainSize = new Map<string, number>()
+    for (const column of laneColumns) for (const id of column) {
+      const link = straightIn(id)
+      const head = isMain(link) ? chainOf.get(link!.from) ?? link!.from : id
+      chainOf.set(id, head)
+      chainSize.set(head, (chainSize.get(head) ?? 0) + 1)
+    }
+    const priority = (id: string) => chainSize.get(chainOf.get(id) ?? id) ?? 1
     const align = (forward: boolean) => {
       const order = forward ? laneColumns.map((_, i) => i) : laneColumns.map((_, i) => laneColumns.length - 1 - i)
       for (const depth of order) {
@@ -317,11 +390,13 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
           const neighbours = (forward ? into.get(id)!.map(link => link.from) : outOf.get(id)!.map(link => link.to)).filter(sameLane)
           return neighbours.length ? neighbours.reduce((sum, n) => sum + centre.get(n)!, 0) / neighbours.length : centre.get(id)!
         })
-        const weights = column.map(id => {
-          const link = forward ? straightIn(id) : straightOut(id)
-          if (!link) return 1
-          const main = forward ? straightOut(link.from) === link : straightIn(link.to) === link
-          return main ? MAIN : 1
+        const main = column.map(id => isMain(forward ? straightIn(id) : straightOut(id)))
+        const ranked = column.filter((_, index) => main[index])
+          .sort((a, b) => priority(b) - priority(a) || column.indexOf(a) - column.indexOf(b))
+        const weights = column.map((id, index) => {
+          if (!main[index]) return 1
+          const rank = Math.min(3, ranked.length - 1 - ranked.indexOf(id))
+          return MAIN * 1e4 ** rank
         })
         const placed = packInOrder(wanted, column.slice(1).map((id, i) => separation(column[i], id)), weights)
         column.forEach((id, index) => centre.set(id, placed[index]))

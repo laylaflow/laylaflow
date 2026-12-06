@@ -94,7 +94,7 @@ export function longConnectorPath(
   sourceY: number,
   targetX: number,
   targetY: number,
-  obstacles: readonly Obstacle[] = [],
+  obstacles: readonly (Obstacle & { type?: string })[] = [],
   endpointIds: readonly string[] = [],
   corner: number | null = null,
 ): [string, number, number] | null {
@@ -103,11 +103,7 @@ export function longConnectorPath(
   const bend = Math.min(LONG_BEND, dx / 3)
   const runFrom = sourceX + bend, runTo = targetX - bend
   const skip = new Set(endpointIds)
-  const boxes = obstacles.filter(node => !skip.has(node.id)).map(node => {
-    const width = node.measured?.width ?? node.width ?? 180
-    const height = node.measured?.height ?? node.height ?? 60
-    return { left: node.position.x, right: node.position.x + width, top: node.position.y, bottom: node.position.y + height }
-  }).filter(box => box.right > runFrom && box.left < runTo)
+  const boxes = obstacleBoxes(obstacles.filter(node => !skip.has(node.id))).filter(box => box.right > runFrom && box.left < runTo)
   const clear = (y: number) => boxes.every(box => y < box.top - LANE_CLEARANCE || y > box.bottom + LANE_CLEARANCE)
   const gaps = boxes.flatMap(box => [box.top - LANE_CLEARANCE * 2, box.bottom + LANE_CLEARANCE * 2])
     .sort((a, b) => Math.abs(a - sourceY) - Math.abs(b - sourceY) || a - b)
@@ -146,11 +142,69 @@ export function roundedPolyline(input: number[][], radius: number): string {
 
 /** How far a loop-back connection steps out to the side of its source and target before it turns. */
 const LOOP_STEP = 36
+/** Extra step-out for each further loop into the same target (or out of the same source), so their turns never overlap. */
+const LOOP_STAGGER = 18
+/** Room under a step that shows Model / Memory / Tools plug-in ports and their + buttons. */
+const PORT_ROW = 46
+
+const SUB_PORT_TYPES = new Set(['ai_agent'])
+
+type LoopObstacle = Obstacle & { type?: string }
+
+/** Card boxes, with the plug-in port row under AI steps counted as part of the step. */
+function obstacleBoxes(obstacles: readonly LoopObstacle[]) {
+  return obstacles.map(node => {
+    const width = node.measured?.width ?? node.width ?? 180
+    const height = (node.measured?.height ?? node.height ?? 60) + (node.type && SUB_PORT_TYPES.has(node.type) ? PORT_ROW : 0)
+    return { id: node.id, left: node.position.x, right: node.position.x + width, top: node.position.y, bottom: node.position.y + height }
+  })
+}
+
+/** Where one loop-back connection runs: its horizontal lane, and how far it steps out of the source and before the target. */
+export interface LoopRoute { lane: number; out: number; back: number }
+
+/** One backward connection, with the approximate ends of its line (right side of the source, left side of the target). */
+export interface LoopRequest { id: string; source: string; target: string; sourceX: number; sourceY: number; targetX: number; targetY: number }
+
+/**
+ * Plans every loop-back connection on the canvas together, so no two of them share a path. Shorter loops are placed
+ * first and stay closest to the steps; each placed lane then counts as taken for the loops after it, and loops into the
+ * same target (or out of the same source) step out a little further each, so their turns sit side by side.
+ */
+export function planLoopBacks(requests: readonly LoopRequest[], obstacles: readonly LoopObstacle[]): Map<string, LoopRoute> {
+  const plan = new Map<string, LoopRoute>()
+  const boxes = obstacleBoxes(obstacles)
+  const taken: Array<{ id: string; left: number; right: number; top: number; bottom: number }> = []
+  const intoCount = new Map<string, number>(), outCount = new Map<string, number>()
+  const ordered = requests.filter(r => r.targetX <= r.sourceX - 10)
+    .sort((a, b) => (a.sourceX - a.targetX) - (b.sourceX - b.targetX) || a.id.localeCompare(b.id))
+  for (const request of ordered) {
+    const back = LOOP_STEP + LOOP_STAGGER * (intoCount.get(request.target) ?? 0)
+    const out = LOOP_STEP + LOOP_STAGGER * (outCount.get(request.source) ?? 0)
+    intoCount.set(request.target, (intoCount.get(request.target) ?? 0) + 1)
+    outCount.set(request.source, (outCount.get(request.source) ?? 0) + 1)
+    const left = request.targetX - back, right = request.sourceX + out
+    const inRange = [...boxes, ...taken].filter(box => box.right > left && box.left < right)
+    const ends = inRange.filter(box => box.id === request.source || box.id === request.target)
+    const others = inRange.filter(box => box.id !== request.source && box.id !== request.target)
+    const clear = (y: number) => others.every(box => y < box.top - LANE_CLEARANCE || y > box.bottom + LANE_CLEARANCE)
+    const lowest = Math.max(request.sourceY, request.targetY, ...ends.map(box => box.bottom)) + LANE_CLEARANCE * 2
+    const highest = Math.min(request.sourceY, request.targetY, ...ends.map(box => box.top)) - LANE_CLEARANCE * 2
+    const below = [lowest, ...others.map(box => box.bottom + LANE_CLEARANCE * 2)].filter(y => y >= lowest).sort((x, y) => x - y).find(clear) ?? lowest
+    const above = [highest, ...others.map(box => box.top - LANE_CLEARANCE * 2)].filter(y => y <= highest).sort((x, y) => y - x).find(clear) ?? highest
+    const lane = Math.round(below - lowest <= highest - above ? below : above)
+    plan.set(request.id, { lane, out, back })
+    // The lane and both turns are now taken: later loops keep clear of them.
+    taken.push({ id: `lane:${request.id}`, left, right, top: lane, bottom: lane })
+  }
+  return plan
+}
 
 /**
  * Path for a connection that goes backwards (a rejection sent back for revision, a retry). Tidy lays the flow out
- * without it, so it is drawn as a loop: out of the source, round the steps in between through the nearest clear lane
- * above or below them, and back into the target from its left. Returns null for a connection that goes forwards.
+ * without it, so it is drawn as a loop: out of the source, round the steps in between through a clear lane above or
+ * below them, and back into the target from its left. `route` comes from planLoopBacks so loops never overlap; without
+ * one, the loop is planned on its own. Returns null for a connection that goes forwards.
  * Result: [svg path, label x, label y].
  */
 export function loopBackPath(
@@ -158,27 +212,14 @@ export function loopBackPath(
   sourceY: number,
   targetX: number,
   targetY: number,
-  obstacles: readonly Obstacle[] = [],
+  obstacles: readonly LoopObstacle[] = [],
   endpointIds: readonly string[] = [],
   corner = 18,
+  route?: LoopRoute | null,
 ): [string, number, number] | null {
   if (targetX > sourceX - 10) return null
-  const left = targetX - LOOP_STEP, right = sourceX + LOOP_STEP
-  const skip = new Set(endpointIds)
-  const boxes = obstacles.map(node => {
-    const width = node.measured?.width ?? node.width ?? 180
-    const height = node.measured?.height ?? node.height ?? 60
-    return { id: node.id, left: node.position.x, right: node.position.x + width, top: node.position.y, bottom: node.position.y + height }
-  }).filter(box => box.right > left && box.left < right)
-  // The source and target cards themselves must be cleared too, so the lane starts beyond both of them.
-  const ends = boxes.filter(box => skip.has(box.id))
-  const others = boxes.filter(box => !skip.has(box.id))
-  const clear = (y: number) => others.every(box => y < box.top - LANE_CLEARANCE || y > box.bottom + LANE_CLEARANCE)
-  const lowest = Math.max(sourceY, targetY, ...ends.map(box => box.bottom)) + LANE_CLEARANCE * 2
-  const highest = Math.min(sourceY, targetY, ...ends.map(box => box.top)) - LANE_CLEARANCE * 2
-  const below = [lowest, ...others.map(box => box.bottom + LANE_CLEARANCE * 2)].filter(y => y >= lowest).sort((a, b) => a - b).find(clear) ?? lowest
-  const above = [highest, ...others.map(box => box.top - LANE_CLEARANCE * 2)].filter(y => y <= highest).sort((a, b) => b - a).find(clear) ?? highest
-  const lane = below - lowest <= highest - above ? below : above
-  const points = [[sourceX, sourceY], [right, sourceY], [right, lane], [left, lane], [left, targetY], [targetX, targetY]]
-  return [roundedPolyline(points, corner), (left + right) / 2, lane]
+  const planned = route ?? planLoopBacks([{ id: 'loop', source: endpointIds[0] ?? '', target: endpointIds[1] ?? '', sourceX, sourceY, targetX, targetY }], obstacles).get('loop')!
+  const left = targetX - planned.back, right = sourceX + planned.out
+  const points = [[sourceX, sourceY], [right, sourceY], [right, planned.lane], [left, planned.lane], [left, targetY], [targetX, targetY]]
+  return [roundedPolyline(points, corner), (left + right) / 2, planned.lane]
 }

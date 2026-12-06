@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
-import { connectorLaneOffset, longConnectorPath, loopBackPath } from './flow-geometry'
+import { connectorLaneOffset, longConnectorPath, loopBackPath, planLoopBacks, type LoopRequest } from './flow-geometry'
 import { NEON, useCanvasStyle } from '@/lib/canvas-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
@@ -68,7 +68,29 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const isErrorEdge = sourceHandleId === 'error'
   // A connection that spans more than one gap runs along its own clear lane and turns only just after its source
   // and just before its target, so it never cuts across the steps in between.
-  const long = loopBackPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? 22 : CONNECTOR_CORNER_RADIUS)
+  // Every loop-back on the canvas is planned together so no two share a lane or a turn.
+  const loopRoute = useStore(state => {
+    if (targetX > sourceX - 10) return ''
+    const requests: LoopRequest[] = []
+    for (const edge of state.edges) {
+      const from = state.nodeLookup.get(edge.source), to = state.nodeLookup.get(edge.target)
+      if (!from || !to) continue
+      const fromAt = from.internals.positionAbsolute, toAt = to.internals.positionAbsolute
+      const fromX = fromAt.x + (from.measured?.width ?? 0)
+      if (toAt.x > fromX - 10) continue
+      const out = from.internals.handleBounds?.source?.find(handle => handle.id === (edge.sourceHandle ?? null)) ?? from.internals.handleBounds?.source?.[0]
+      const into = to.internals.handleBounds?.target?.find(handle => handle.id === (edge.targetHandle ?? null)) ?? to.internals.handleBounds?.target?.[0]
+      requests.push({
+        id: edge.id, source: edge.source, target: edge.target,
+        sourceX: fromX, sourceY: fromAt.y + (out ? out.y + out.height / 2 : (from.measured?.height ?? 0) / 2),
+        targetX: toAt.x, targetY: toAt.y + (into ? into.y + into.height / 2 : (to.measured?.height ?? 0) / 2),
+      })
+    }
+    const route = planLoopBacks(requests, state.nodes).get(id)
+    return route ? `${route.lane}|${route.out}|${route.back}` : ''
+  })
+  const [laneY, stepOut, stepBack] = loopRoute ? loopRoute.split('|').map(Number) : []
+  const long = loopBackPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? 22 : CONNECTOR_CORNER_RADIUS, loopRoute ? { lane: laneY, out: stepOut, back: stepBack } : null)
     ?? longConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? null : CONNECTOR_CORNER_RADIUS)
   const [path, labelX, labelY] = long
     ?? (neon

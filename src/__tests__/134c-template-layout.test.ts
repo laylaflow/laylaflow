@@ -34,6 +34,27 @@ function problems(d: WorkflowDefinition) {
     if (loopBack.has(edge.id)) continue
     if (box(edge.target).x <= box(edge.source).x && !(isChain && box(edge.target).y > box(edge.source).y)) issues.push(`backwards ${edge.source}->${edge.target}`)
   }
+  // Outputs of a branching step keep the order of its ports from top to bottom.
+  const portOrder = (type: string, data: Record<string, unknown>) => type === 'condition' ? ['true', 'false'] : type === 'human_approval' ? ['approved', 'rejected'] : type === 'router' ? String(data.routes || '').split(',').map(r => r.trim()) : []
+  for (const step of steps) {
+    const order = portOrder(step.type, step.data as Record<string, unknown>)
+    const outs = flow.filter(e => e.source === step.id && order.includes(e.sourceHandle ?? '') && !loopBack.has(e.id) && flow.filter(x => x.target === e.target).length === 1)
+      .sort((a, b) => order.indexOf(a.sourceHandle!) - order.indexOf(b.sourceHandle!))
+    for (let i = 1; i < outs.length; i++) {
+      const [a, b] = [box(outs[i - 1].target), box(outs[i].target)]
+      if (a.x === b.x && a.y >= b.y && outs[i - 1].sourceHandle !== outs[i].sourceHandle) issues.push(`port order ${step.id}: ${outs[i - 1].target} below ${outs[i].target}`)
+    }
+  }
+  // No two connections between the same pair of neighbouring columns cross.
+  const forward = flow.filter(e => !loopBack.has(e.id))
+  for (let i = 0; i < forward.length; i++) for (let j = i + 1; j < forward.length; j++) {
+    const [a, b] = [forward[i], forward[j]]
+    if (a.source === b.source || a.target === b.target) continue
+    if (box(a.source).x !== box(b.source).x || box(a.target).x !== box(b.target).x) continue
+    // Two steps that both feed the same two steps cross however they are ordered.
+    if (forward.some(e => e.source === a.source && e.target === b.target) || forward.some(e => e.source === b.source && e.target === a.target)) continue
+    if ((box(a.source).y - box(b.source).y) * (box(a.target).y - box(b.target).y) < 0) issues.push(`crossing ${a.source}->${a.target} x ${b.source}->${b.target}`)
+  }
   // Steps never pile up in one column: no column holds more than half of a workflow's steps once it has 8 or more.
   const perColumn = new Map<number, number>()
   for (const step of steps) perColumn.set(box(step.id).x, (perColumn.get(box(step.id).x) ?? 0) + 1)
