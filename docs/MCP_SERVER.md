@@ -306,7 +306,7 @@ Code: `src/services/mcp-guide.ts` (instructions, resources, prompts, annotations
 
 - Streaming: only progress notifications while `test_workflow` waits (see below). There is no standalone server-to-client stream (GET) and tools do not stream partial results.
 - Verified against real Claude and ChatGPT clients: not yet. Unit tests cover the protocol, not a live client.
-- Parallel branches that race: the engine runs steps one after another.
+- Parallel branches: independent branches already run side by side in a fan-out wave (local steps and most app steps; commit a8a7e7df). Not done: "race" semantics where the first branch to finish wins and the others are cancelled, and parallel AI, data store, file and sub-workflow steps.
 
 ## Pull request check for workflows in GitHub
 
