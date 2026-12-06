@@ -1648,11 +1648,12 @@ function CanvasArea() {
         edges={edges}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
-        selectionOnDrag={!touchDevice}
+        selectionOnDrag={false}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode={['Control', 'Meta']}
         selectionKeyCode="Shift"
-        panOnDrag={touchDevice ? true : [1, 2]}
+        // Dragging the empty background with any mouse button moves the whole workflow; hold Shift and drag to box-select steps.
+        panOnDrag
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}

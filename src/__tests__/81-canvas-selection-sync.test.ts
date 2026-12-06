@@ -133,8 +133,10 @@ describe('quick-add connecting', () => {
     expect(edge).toContain("strokeWidth: isErrorEdge ? 2 : active || flowing ? 2 : completed ? 2 : 1.5")
     const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
     expect(editor).toContain('maxZoom: 1')
-    expect(editor).toContain('panOnDrag={touchDevice ? true : [1, 2]}')
-    expect(editor).toContain('selectionOnDrag={!touchDevice}')
+    // Dragging the empty background moves the whole workflow; Shift+drag box-selects.
+    expect(editor).toMatch(/\n\s+panOnDrag\n/)
+    expect(editor).toContain('selectionOnDrag={false}')
+    expect(editor).toContain('selectionKeyCode="Shift"')
     expect(fs.readFileSync('src/components/canvas/templates-launcher.tsx', 'utf8')).toContain('top-12 left-1/2')
   })
   it('phone layout uses sheets and the top bar never falls back to native browser dialogs', () => {
