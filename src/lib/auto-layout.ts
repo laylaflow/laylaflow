@@ -28,6 +28,14 @@ const ROW = 160
 /** Room above and below a lane for its frame: padding plus title. */
 const LANE_GAP = 140
 const SWEEPS = 4
+/**
+ * A long chain laid out in one row becomes a thin line far wider than the screen.
+ * Past this many layers the flow wraps onto the next band down, like lines of text.
+ * Only for workflows without group frames (frames keep their own lanes).
+ */
+export const MAX_LAYERS_PER_ROW = 6
+/** Space between one band and the next. */
+const BAND_GAP = 120
 
 export type NodeSizes = Record<string, { width?: number; height?: number }>
 
@@ -156,8 +164,23 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes): Workflow
   }
 
   const positions = new Map<string, { x: number; y: number }>()
+  const wrap = laneFrames.length === 0 && depthCount > MAX_LAYERS_PER_ROW
+  const bandTop: number[] = []
+  if (wrap) {
+    let top = Y0
+    for (let band = 0; band * MAX_LAYERS_PER_ROW < depthCount; band++) {
+      bandTop.push(top)
+      const rows = Math.max(1, ...columns.slice(band * MAX_LAYERS_PER_ROW, (band + 1) * MAX_LAYERS_PER_ROW).map(column => column.length))
+      top += rows * ROW + BAND_GAP
+    }
+  }
   for (const id of ids) {
-    positions.set(id, { x: X0 + layer.get(id)! * COLUMN, y: (laneTop.get(laneOf.get(id)!) ?? Y0) + slot.get(id)! * ROW })
+    const depth = layer.get(id)!
+    if (wrap) {
+      positions.set(id, { x: X0 + (depth % MAX_LAYERS_PER_ROW) * COLUMN, y: bandTop[Math.floor(depth / MAX_LAYERS_PER_ROW)] + slot.get(id)! * ROW })
+    } else {
+      positions.set(id, { x: X0 + depth * COLUMN, y: (laneTop.get(laneOf.get(id)!) ?? Y0) + slot.get(id)! * ROW })
+    }
   }
   const nodes = definition.nodes.map(node => ({ ...node, position: positions.get(node.id) || node.position }))
 

@@ -95,3 +95,28 @@ describe('groups', () => {
     expect(autoLayoutWorkflow(d).annotations![0]).toMatchObject({ x: 2000, y: 2000, width: 300, height: 200 })
   })
 })
+
+describe('long chains wrap instead of becoming one thin line', () => {
+  const chain = (n: number) => {
+    const ids = Array.from({ length: n }, (_, i) => `s${i}`)
+    return def(ids.map(id => node(id)), ids.slice(1).map((id, i) => edge(ids[i], id)))
+  }
+  it('keeps a short chain on one row', () => {
+    const d = autoLayoutWorkflow(chain(6))
+    expect(new Set(d.nodes.map(n => n.position.y)).size).toBe(1)
+  })
+  it('wraps a long chain onto rows of at most 6 steps, in reading order, with no overlap', () => {
+    const d = autoLayoutWorkflow(chain(15))
+    const rows = new Set(d.nodes.map(n => n.position.y))
+    expect(rows.size).toBe(3)
+    expect(Math.max(...d.nodes.map(n => n.position.x))).toBeLessThanOrEqual(80 + 5 * 280)
+    expect(pos(d, 's6').y).toBeGreaterThan(pos(d, 's5').y)
+    expect(pos(d, 's6').x).toBe(pos(d, 's0').x)
+    expect(new Set(d.nodes.map(n => `${n.position.x},${n.position.y}`)).size).toBe(15)
+  })
+  it('gives a band with branches enough height for them', () => {
+    const base = chain(9)
+    const d = autoLayoutWorkflow({ ...base, nodes: [...base.nodes, node('x')], edges: [...base.edges, edge('s0', 'x')] })
+    expect(new Set(d.nodes.map(n => `${n.position.x},${n.position.y}`)).size).toBe(10)
+  })
+})
