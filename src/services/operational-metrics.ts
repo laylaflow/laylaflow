@@ -2,7 +2,7 @@
  * Operational gauges for the Prometheus scrape (queue depth, dead letters, stuck runs, overdue
  * approvals, paused offices).
  *
- * The numbers come from one read-only database call (`operational_metrics`, migration 0234), not
+ * The numbers come from one read-only database call (`operational_metrics`, migration 0236), not
  * from in-process counters, so every web replica and the worker report the same truth. The result
  * is cached for a few seconds so a scrape storm cannot hammer the database. A failed refresh never
  * fails the scrape: `laylaflow_operational_metrics_up` drops to 0 (alert on it) and the last

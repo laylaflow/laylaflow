@@ -1,5 +1,5 @@
 // Observability: labelled metrics, W3C trace context, operational gauges from the database,
-// HTTP request metrics (src/lib/metrics.ts, request-trace.ts, services/operational-metrics.ts, migration 0234).
+// HTTP request metrics (src/lib/metrics.ts, request-trace.ts, services/operational-metrics.ts, migration 0236).
 import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -201,8 +201,8 @@ describe('operational metrics', () => {
   })
 })
 
-describe('migration 0234 and wiring', () => {
-  const migration = read('supabase/migrations/0234_operational_metrics.sql')
+describe('migration 0236 and wiring', () => {
+  const migration = read('supabase/migrations/0236_operational_metrics.sql')
   test('the function is read-only, service-role only and returns every field the service reads', () => {
     expect(migration).toContain('language plpgsql\nstable\nsecurity definer')
     expect(migration).toContain("auth.role(), '') <> 'service_role'")

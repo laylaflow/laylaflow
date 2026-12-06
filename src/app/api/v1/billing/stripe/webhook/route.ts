@@ -10,7 +10,7 @@ import logger from '@/lib/logger'
  * POST /api/v1/billing/stripe/webhook
  *
  * Public ingress for Stripe events, protected by the Stripe-Signature HMAC (5 minute tolerance) and the
- * sha256 replay guard (migration 0235). A plan is granted only from Stripe's own record of the Checkout
+ * sha256 replay guard (migration 0237). A plan is granted only from Stripe's own record of the Checkout
  * Session, re-read here, never from the webhook body. A provider or database failure answers 500 so Stripe
  * retries (the replay record is released); a payment that does not qualify is final and answered 200.
  */

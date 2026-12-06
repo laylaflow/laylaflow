@@ -251,7 +251,7 @@ describe('stripe webhook route', () => {
 
 describe('wiring', () => {
   it('migration is service-role only and the initiate route is owner/admin gated and 503 when off', () => {
-    const sql = fs.readFileSync('supabase/migrations/0235_stripe_webhook_replay_guard.sql', 'utf8')
+    const sql = fs.readFileSync('supabase/migrations/0237_stripe_webhook_replay_guard.sql', 'utf8')
     expect(sql).toContain('enable row level security')
     expect(sql).toContain('revoke all on public.stripe_webhook_events from public, anon, authenticated')
     const route = fs.readFileSync('src/app/api/v1/billing/stripe/initiate/route.ts', 'utf8')

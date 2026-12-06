@@ -19,7 +19,7 @@ Scrape `GET /api/v1/metrics` with `Authorization: Bearer $METRICS_SCRAPE_TOKEN` 
 | `laylaflow_operational_metrics_up` | gauge | process | 1 when the database numbers are fresh, 0 when the refresh failed or timed out (3s) |
 | `laylaflow_metrics_dropped_series_total` | counter | process | label sets dropped by the 200-series cap per metric |
 
-Database-sourced gauges come from `operational_metrics()` (migration 0234), cached 15s, so every replica reports the same numbers. A failed refresh never fails the scrape; the last numbers stay and `operational_metrics_up` goes to 0.
+Database-sourced gauges come from `operational_metrics()` (migration 0236), cached 15s, so every replica reports the same numbers. A failed refresh never fails the scrape; the last numbers stay and `operational_metrics_up` goes to 0.
 
 ## Tracing
 
