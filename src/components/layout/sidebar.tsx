@@ -6,10 +6,9 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
-  LayoutDashboard, Workflow, PlayCircle, Puzzle, Database, KeyRound, BookOpen, 
-  Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, MessageSquare, ShieldCheck, Bot, KeySquare, Gauge, Plug, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2
+  LayoutDashboard, Workflow, Puzzle, Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, ShieldCheck, Bot, Gauge, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2
 } from 'lucide-react'
-import { Inbox, Braces } from 'lucide-react'
+import { Inbox } from 'lucide-react'
 import { usePlatformOperator } from '@/lib/use-platform-operator'
 import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
@@ -18,7 +17,6 @@ import { Badge } from '@/components/ui/badge'
 import { pendingBadgeLabel } from '@/lib/mcp-tool-rows'
 import { usePendingMcpRuns } from '@/lib/use-pending-mcp-runs'
 import { usePendingMemorySuggestions } from '@/lib/use-pending-memory-suggestions'
-import { usePendingMcpRequests } from '@/lib/use-pending-mcp-requests'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useI18n } from '@/lib/i18n/provider'
 
@@ -52,10 +50,6 @@ const BUILD_NAV: NavItem[] = [
   { page: 'canvas', label: 'Canvas', icon: Workflow },
   { page: 'automation-hub', label: 'Automation Platform', icon: Rocket },
   { page: 'integrations', label: 'Integrations', icon: Puzzle },
-  { page: 'mcp-servers', label: 'MCP Servers', icon: Plug },
-  { page: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
-  { page: 'data-stores', label: 'Data Stores', icon: Database },
-  { page: 'variables', label: 'Variables', icon: Braces },
   { page: 'git-sync', label: 'Git Sync', icon: GitBranch },
 ]
 
@@ -71,10 +65,6 @@ const AI_GOVERNANCE_NAV: NavItem[] = [
 ]
 
 const SETTINGS_NAV: NavItem[] = [
-  { page: 'execution-history', label: 'Executions', icon: PlayCircle },
-  { page: 'conversations', label: 'Conversations', icon: MessageSquare },
-  { page: 'credentials', label: 'Credentials', icon: KeyRound },
-  { page: 'api-tokens', label: 'API Tokens', icon: KeySquare },
   { page: 'org-settings', label: 'Organization', icon: Settings },
   { page: 'profile', label: 'Profile', icon: User },
 ]
@@ -123,16 +113,13 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
   const setSidebarOpen = useAppStore(s => s.setSidebarOpen)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const user = useAppStore(s => s.user)
-  const stats = useAppStore(s => s.stats)
   const integrations = useAppStore(s => s.integrations)
   const isReviewer = user?.role === 'owner' || user?.role === 'admin'
-  // Only the MCP Servers item asks, and only for people who can review. Re-checked when the page changes.
-  const pendingMcp = usePendingMcpRequests(item.page === 'mcp-servers' && isReviewer, currentPage)
   const pendingMemory = usePendingMemorySuggestions(item.page === 'agent-memory' && Boolean(user), currentPage)
   const pendingRuns = usePendingMcpRuns(item.page === 'approval-inbox' && isReviewer, currentPage)
-  if ((item.page === 'git-sync' || item.page === 'approval-inbox' || item.page === 'api-tokens' || item.page === 'mcp-servers' || item.page === 'ai-governance' || item.page === 'agent-tool-policy' || item.page === 'ai-model-policy') && user?.role !== 'owner' && user?.role !== 'admin') return null
-  const dynamicBadge = item.page === 'execution-history' ? (stats.totalExecutions || undefined) : item.page === 'integrations' ? (integrations.length || undefined) : item.badge
-  const pendingLabel = item.page === 'mcp-servers' ? pendingBadgeLabel(pendingMcp.count) : item.page === 'approval-inbox' ? pendingBadgeLabel(pendingRuns.count) : item.page === 'agent-memory' ? pendingBadgeLabel(pendingMemory) : undefined
+  if ((item.page === 'git-sync' || item.page === 'approval-inbox' || item.page === 'ai-governance' || item.page === 'agent-tool-policy' || item.page === 'ai-model-policy') && user?.role !== 'owner' && user?.role !== 'admin') return null
+  const dynamicBadge = item.page === 'integrations' ? (integrations.length || undefined) : item.badge
+  const pendingLabel = item.page === 'approval-inbox' ? pendingBadgeLabel(pendingRuns.count) : item.page === 'agent-memory' ? pendingBadgeLabel(pendingMemory) : undefined
   const isActive = currentPage === item.page
   const Icon = item.icon
 

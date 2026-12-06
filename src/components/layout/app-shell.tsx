@@ -8,6 +8,7 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import dynamic from 'next/dynamic'
 import { Sidebar } from './sidebar'
+import { CanvasSidebar } from '@/components/canvas/canvas-sidebar'
 import { Header } from './header'
 import { cn } from '@/lib/utils'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -49,7 +50,17 @@ const GitSyncPage = dynamic(() => import('@/components/settings/git-sync-page'),
 const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
 
 const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
-const CANVAS_PAGES: AppPage[] = ['canvas']
+const CANVAS_WORKSPACE_PAGES: AppPage[] = [
+  'canvas',
+  'mcp-servers',
+  'knowledge-base',
+  'data-stores',
+  'variables',
+  'execution-history',
+  'conversations',
+  'credentials',
+  'api-tokens',
+]
 
 function PageRenderer() {
   const currentPage = useAppStore(s => s.currentPage)
@@ -264,7 +275,7 @@ export default function AppShell() {
   }, [])
 
   const isAuth = AUTH_PAGES.includes(currentPage)
-  const isCanvas = CANVAS_PAGES.includes(currentPage)
+  const isCanvasWorkspace = CANVAS_WORKSPACE_PAGES.includes(currentPage)
 
   // Show loading screen while session is being restored
   if (!isInitialized) {
@@ -306,21 +317,14 @@ export default function AppShell() {
     )
   }
 
-  if (isCanvas) {
-    // The editor fills the screen, but on computer-size screens the sidebar stays on the left so
-    // people can move between pages without leaving the canvas. On phones there is no room for
-    // both, so the editor keeps the full width as before.
+  if (isCanvasWorkspace) {
+    // Canvas is a separate full-screen workspace. Its navigation is independent
+    // of the parent dashboard sidebar; leaving Canvas returns to the dashboard.
+    const isEditor = currentPage === 'canvas'
     return (
-      <div className="h-screen w-screen overflow-hidden bg-white" data-testid="canvas-shell">
-        <div className="hidden lg:block" data-testid="canvas-sidebar">
-          <Sidebar />
-        </div>
-        <div
-          className={cn(
-            'h-full min-w-0 transition-[margin] duration-200',
-            sidebarOpen ? 'ml-0 lg:ml-[260px]' : 'ml-0 lg:ml-[68px]'
-          )}
-        >
+      <div className="flex h-screen w-screen overflow-hidden bg-white" data-testid="canvas-shell">
+        <CanvasSidebar />
+        <div className={cn('h-full min-w-0 flex-1', isEditor ? 'overflow-hidden' : 'overflow-y-auto bg-slate-50')}>
           <AnimatePresence mode="wait">
             <motion.div
               key={currentPage}
@@ -328,7 +332,7 @@ export default function AppShell() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className="h-full w-full"
+              className={cn('h-full w-full', isEditor ? 'overflow-hidden' : 'min-h-full')}
             >
               <PageRenderer />
             </motion.div>

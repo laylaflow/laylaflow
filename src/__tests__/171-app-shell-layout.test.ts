@@ -73,15 +73,40 @@ describe('shared application workspace layout', () => {
   })
 })
 
-describe('canvas pages keep the sidebar', () => {
+describe('Canvas is an independent full-screen workspace', () => {
   const canvasEditor = fs.readFileSync(path.join(process.cwd(), 'src/components/canvas/canvas-editor.tsx'), 'utf8')
-  test('canvas branch renders the sidebar and offsets the editor on large screens', () => {
-    const branch = appShell.slice(appShell.indexOf('if (isCanvas)'), appShell.indexOf('if (isCanvas)') + 1500)
-    expect(branch).toContain('<Sidebar />')
-    expect(branch).toContain('lg:ml-[260px]')
-    expect(branch).toContain('lg:ml-[68px]')
+  const canvasSidebar = fs.readFileSync(path.join(process.cwd(), 'src/components/canvas/canvas-sidebar.tsx'), 'utf8')
+
+  test('Canvas shell uses its own sidebar and covers the parent dashboard', () => {
+    const branch = appShell.slice(appShell.indexOf('if (isCanvasWorkspace)'), appShell.indexOf('if (isCanvasWorkspace)') + 1800)
+    expect(branch).toContain('<CanvasSidebar />')
+    expect(branch).not.toContain('<Sidebar />')
+    expect(branch).toContain('flex h-screen w-screen overflow-hidden')
+    expect(branch).not.toContain('lg:ml-[260px]')
+    expect(branch).not.toContain('sidebarOpen ?')
   })
-  test('editor root fits beside the sidebar instead of forcing full screen width', () => {
+
+  test('all eight workspace destinations live in the Canvas sidebar, not the dashboard sidebar', () => {
+    for (const page of ['mcp-servers', 'knowledge-base', 'data-stores', 'variables', 'execution-history', 'conversations', 'credentials', 'api-tokens']) {
+      expect(canvasSidebar).toContain("'" + page + "'")
+      expect(sidebar).not.toContain("page: '" + page + "'")
+    }
+  })
+
+  test('Canvas exposes a dashboard exit and an independent sidebar collapse control', () => {
+    expect(canvasSidebar).toContain("navigate('dashboard')")
+    expect(canvasSidebar).toContain('toggleCanvasSidebar')
+    expect(canvasSidebar).toContain('aria-label="Return to dashboard"')
+    expect(canvasSidebar).toContain('aria-label={collapsed ?')
+  })
+
+  test('Canvas workspace routing includes its editor and all eight destinations', () => {
+    for (const page of ['canvas', 'mcp-servers', 'knowledge-base', 'data-stores', 'variables', 'execution-history', 'conversations', 'credentials', 'api-tokens']) {
+      expect(appShell).toContain("'" + page + "'")
+    }
+  })
+
+  test('editor root remains width-safe inside the Canvas workspace', () => {
     expect(canvasEditor).toContain('h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white')
     expect(canvasEditor).not.toContain('h-screen w-screen flex flex-col')
   })
