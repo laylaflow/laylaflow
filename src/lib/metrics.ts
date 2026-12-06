@@ -86,6 +86,11 @@ export function setGauge(name: string, value: number, labels?: MetricLabels): vo
   series.set(key, value)
 }
 
+/** Drop every series of one gauge, so a refresh that no longer lists a label set does not leave its old value behind. */
+export function clearGauge(name: string): void {
+  gauges.delete(name)
+}
+
 /**
  * Observe a value in a histogram (latency tracking).
  * Buckets are in milliseconds: 10, 50, 100, 250, 500, 1000, 2500, 5000, +Inf.

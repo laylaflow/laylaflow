@@ -10,7 +10,7 @@
  */
 import { supabaseAdmin } from '@/lib/db'
 import logger from '@/lib/logger'
-import { setGauge } from '@/lib/metrics'
+import { clearGauge, setGauge } from '@/lib/metrics'
 
 export const OPERATIONAL_METRICS_TTL_MS = 15_000
 /** A slow database must never stall a scrape (Prometheus times out at 10s by default). */
@@ -60,6 +60,50 @@ export function applyOperationalMetrics(row: Record<string, unknown>): void {
   if (paused !== null) setGauge('laylaflow_offices_paused', paused, { cause: 'any' })
   const breaker = num(row.offices_paused_by_breaker)
   if (breaker !== null) setGauge('laylaflow_offices_paused', breaker, { cause: 'circuit_breaker' })
+  applyUsageAndStepMetrics(row)
+}
+
+const MAX_INTEGRATION_SERIES = 20
+
+/** AI consumption, step health, per-integration errors and credential health (migration 0241). Missing fields are skipped. */
+function applyUsageAndStepMetrics(row: Record<string, unknown>): void {
+  const simple: Array<[string, string]> = [
+    ['laylaflow_ai_tokens_last_hour', 'ai_tokens_1h'],
+    ['laylaflow_ai_cost_microusd_last_hour', 'ai_cost_microusd_1h'],
+    ['laylaflow_ai_outcome_unknown', 'ai_outcome_unknown'],
+    ['laylaflow_step_retries_last_hour', 'step_retries_1h'],
+    ['laylaflow_step_avg_duration_ms_last_hour', 'step_avg_duration_ms_1h'],
+  ]
+  for (const [metric, field] of simple) {
+    const value = num(row[field])
+    if (value !== null) setGauge(metric, value)
+  }
+  const labelled: Array<[string, string, string, string]> = [
+    ['laylaflow_ai_requests_last_hour', 'outcome', 'completed', 'ai_completed_1h'],
+    ['laylaflow_ai_requests_last_hour', 'outcome', 'failed', 'ai_failed_1h'],
+    ['laylaflow_steps_last_hour', 'outcome', 'success', 'steps_success_1h'],
+    ['laylaflow_steps_last_hour', 'outcome', 'error', 'steps_error_1h'],
+    ['laylaflow_credentials_current', 'state', 'invalid', 'credentials_invalid'],
+    ['laylaflow_credentials_current', 'state', 'refresh_failing', 'credentials_refresh_failing'],
+  ]
+  for (const [metric, label, value, field] of labelled) {
+    const n = num(row[field])
+    if (n !== null) setGauge(metric, n, { [label]: value })
+  }
+  const perIntegration = row.integration_steps_1h
+  if (Array.isArray(perIntegration)) {
+    clearGauge('laylaflow_integration_steps_last_hour')
+    for (const entry of perIntegration.slice(0, MAX_INTEGRATION_SERIES)) {
+      if (!entry || typeof entry !== 'object') continue
+      const item = entry as Record<string, unknown>
+      const integration = typeof item.integration === 'string' && /^[a-z0-9_-]{1,64}$/i.test(item.integration) ? item.integration : null
+      const errors = num(item.error)
+      const total = num(item.total)
+      if (!integration || errors === null || total === null) continue
+      setGauge('laylaflow_integration_steps_last_hour', errors, { integration, outcome: 'error' })
+      setGauge('laylaflow_integration_steps_last_hour', Math.max(0, total - errors), { integration, outcome: 'ok' })
+    }
+  }
 }
 
 /** Refresh the gauges when the cache is stale. Never throws. Resolves to whether the numbers are fresh. */
