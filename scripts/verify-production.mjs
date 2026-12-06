@@ -376,7 +376,7 @@ for (const required of ['reconcile_stale_execution', 'begin_node_execution', "re
 }
 if (!fs.existsSync(path.join(root, 'supabase/tests/0046_stale_execution_recovery.sql'))) throw new Error('Stale execution recovery SQL regression test is missing')
 const safeRetrySource = fs.readFileSync(path.join(root, 'src/services/safe-node-retry.ts'), 'utf8')
-for (const required of ['safeToRetry', 'retryable !== true', 'Math.min(3', 'EXECUTION_ABORTED']) {
+for (const required of ['safeToRetry', 'retryable === true', 'maxRetriesCeiling', ': 3, Math.trunc(options.maxRetries)', 'EXECUTION_ABORTED']) {
   if (!safeRetrySource.includes(required)) throw new Error(`Safe node retry policy is missing: ${required}`)
 }
 const engineRetrySource = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
@@ -384,7 +384,9 @@ const nodeRunnerRetrySource = fs.readFileSync(path.join(root, 'src/services/exec
 for (const required of ['executeNodeWithSafeRetries', 'retry_count: result.retryCount']) {
   if (!engineRetrySource.includes(required)) throw new Error(`Workflow safe retry integration is missing: ${required}`)
 }
-if (!nodeRunnerRetrySource.includes("['GET', 'HEAD', 'OPTIONS']")) throw new Error('Workflow safe retry integration is missing: [\'GET\', \'HEAD\', \'OPTIONS\']')
+// The safe-method list lives with the retry policy modules (moved out of the node runner by the per-node retry policy work).
+const retryPolicySources = ['src/services/execution-retry-policy.ts', 'src/services/node-retry-policy.ts'].map(file => fs.readFileSync(path.join(root, file), 'utf8'))
+if (!retryPolicySources.every(source => source.includes("['GET', 'HEAD', 'OPTIONS']"))) throw new Error('Workflow safe retry integration is missing: only GET, HEAD and OPTIONS may be retried automatically')
 if (!fs.existsSync(path.join(root, 'scripts/test-execution-lease-concurrency.sh'))) throw new Error('Concurrent execution lease regression test is missing')
 const engineRecoverySource = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
 if (!engineRecoverySource.includes("rpc('begin_node_execution'")) throw new Error('Workflow node starts are not fenced by an atomic worker lease check')
