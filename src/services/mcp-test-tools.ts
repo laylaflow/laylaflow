@@ -126,7 +126,7 @@ export function createTestTools(deps: TestToolDeps = defaultTestToolDeps): McpTo
   const testNodeTool: McpToolDefinition = {
     name: 'test_node',
     title: 'Test one step',
-    description: 'Run ONE step on stand-in data to see what it produces, before wiring it in. Nothing is saved and no run is recorded. Only steps with no outside effect work: transforms, conditions, formulas, code, routing, and HTTP GET requests without a saved account, plus read-only app actions. Everything else is refused with the reason. outputs maps an earlier step id to the output it would have produced, so {{nodeId.field}} templates resolve. If triggerData is empty and the workflow has a webhook trigger, the latest captured webhook payload is used.',
+    description: 'Run ONE step on stand-in data to see what it produces, before wiring it in. Nothing is saved and no run is recorded. Only steps with no outside effect work: transforms, conditions, formulas, code, routing, and HTTP GET requests without a saved account, plus read-only app actions. Everything else is refused with the reason. outputs maps an earlier step id to the output it would have produced, so {{nodeId.field}} templates resolve. If triggerData is empty and the workflow has a webhook trigger, the latest captured webhook payload is used only when the token also has executions:read; otherwise give triggerData.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -150,6 +150,8 @@ export function createTestTools(deps: TestToolDeps = defaultTestToolDeps): McpTo
       const outcome = await deps.testNode({
         workflow: { id: workflow.id, projectId: workflow.projectId, definition: workflow.definition }, orgId: ctx.orgId,
         node: parsed.value.node, outputs: parsed.value.outputs, triggerData: parsed.value.triggerData,
+        // Captured webhook payloads are real production data: only tokens that can read executions may use them.
+        useCapturedWebhook: (ctx.scopes ?? []).includes('executions:read'),
       })
       if (outcome.kind !== 'ok') throw new McpToolError(outcome.message)
       return { data: outcome.body }

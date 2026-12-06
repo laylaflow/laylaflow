@@ -12,11 +12,12 @@ function make(opts: { workflow?: TestWorkflowRow | null; statuses?: string[]; ra
   const started: Array<Record<string, unknown>> = []
   const audits: string[] = []
   const calls = { status: 0, node: 0 }
+  const seen: Array<Record<string, unknown>> = []
   const statuses = opts.statuses ?? ['completed']
   const deps: TestToolDeps = {
     async loadWorkflow(id, org) { return org === 'org-a' && id === 'wf-1' ? (opts.workflow === undefined ? wf() : opts.workflow) : null },
     async checkRate() { return opts.rateOk ?? true },
-    async testNode(input) { calls.node++; return { kind: 'ok', body: { status: 'success', output: { sum: 3 }, nodeId: input.node.id } } },
+    async testNode(input) { calls.node++; seen.push(input as any); return { kind: 'ok', body: { status: 'success', output: { sum: 3 }, nodeId: input.node.id } } },
     async start(p) { started.push(p); return 'exec-1' },
     async getStatus() { const s = statuses[Math.min(calls.status++, statuses.length - 1)]; return { status: s, error: s === 'failed' ? { message: 'boom' } : null } },
     async loadSteps() { return opts.steps ?? [{ nodeId: 'calc', nodeType: 'formula', status: 'success', startedAt: null, finishedAt: null, durationMs: 1, retryCount: 0, error: null }] },
@@ -25,7 +26,7 @@ function make(opts: { workflow?: TestWorkflowRow | null; statuses?: string[]; ra
     async audit(e) { audits.push(e.executionId) },
   }
   const tools = createTestTools(deps)
-  return { tool: (n: string) => tools.find(t => t.name === n)!, started, audits, calls }
+  return { tool: (n: string) => tools.find(t => t.name === n)!, started, audits, calls, seen }
 }
 
 describe('execution step view', () => {
@@ -85,6 +86,16 @@ describe('test_workflow', () => {
     const limited = make({ rateOk: false })
     await expect(limited.tool('test_workflow').run({ workflowId: 'wf-1' }, ctx)).rejects.toThrow('Too many')
     expect(unsafe.started).toEqual([]); expect(limited.started).toEqual([])
+  })
+})
+
+describe('test_node and captured production data', () => {
+  const node = { id: 'calc', type: 'formula', data: {} }
+  test('captured webhook payloads are only used when the token can read executions', async () => {
+    const m = make()
+    await m.tool('test_node').run({ workflowId: 'wf-1', node }, ctx)
+    await m.tool('test_node').run({ workflowId: 'wf-1', node }, { ...ctx, scopes: ['mcp:access', 'workflows:write'] })
+    expect(m.seen.map(s => s.useCapturedWebhook)).toEqual([true, false])
   })
 })
 

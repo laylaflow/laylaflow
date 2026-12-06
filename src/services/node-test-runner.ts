@@ -30,6 +30,8 @@ export async function runNodeTest(input: {
   triggerData: Record<string, unknown>
   signal?: AbortSignal
   correlationId?: string
+  /** Set false to never fall back to the latest captured webhook payload (real production data). Default true. */
+  useCapturedWebhook?: boolean
 }): Promise<NodeTestOutcome> {
   const { node, outputs, triggerData } = input
   const params = { id: input.workflow.id }
@@ -50,7 +52,7 @@ export async function runNodeTest(input: {
   let effectiveTriggerData = triggerData
   let triggerSource: 'caller' | 'webhook-capture' | 'none' = 'caller'
   const hasCallerTriggerData = Object.keys(triggerData).length > 0
-  if (!hasCallerTriggerData) {
+  if (!hasCallerTriggerData && input.useCapturedWebhook !== false) {
     // Look up whether this workflow has a webhook trigger. The
     // workflow's definition holds the nodes; a webhook_trigger node
     // type indicates the workflow is webhook-triggered.

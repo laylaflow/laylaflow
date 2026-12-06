@@ -86,9 +86,9 @@ export const defaultInspectDeps: InspectDeps = {
     return { ...emptyDraftReviewData(), credentials: credentials.data ?? [], customConnectors: connectors.data ?? [], workflows: workflows.data ?? [] }
   },
   async saveRevision(p) {
-    const { data, error } = await supabaseAdmin.rpc('save_workflow_revision', {
+    const { data, error } = await supabaseAdmin.rpc('save_workflow_revision_if_inactive', {
       p_workflow_id: p.workflowId, p_definition: p.definition, p_version: p.version, p_user_id: p.userId, p_actor_user_id: p.userId,
-      p_is_active: false, p_is_valid: p.isValid, p_validation_errors: p.validationErrors, p_name: null, p_description: null,
+      p_is_valid: p.isValid, p_validation_errors: p.validationErrors, p_name: null, p_description: null,
     })
     return !error && Boolean(data)
   },

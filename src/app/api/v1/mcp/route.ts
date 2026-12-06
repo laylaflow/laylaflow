@@ -49,6 +49,7 @@ export const { POST } = createHandlers({
 
     const wantsStream = (req.headers.get('accept') || '').includes('text/event-stream')
       && isStreamableToolCall(message)
+      && (message as { id?: unknown }).id !== undefined
     const handle = (onProgress?: (n: Record<string, unknown>) => void) => handleMcpMessage(message, {
       tools: LAYLAFLOW_MCP_TOOLS,
       ctx: { orgId: ctx.orgId, userId: ctx.userId, apiTokenId: ctx.apiTokenId as string, scopes: ctx.apiTokenScopes || [] },
@@ -77,9 +78,14 @@ export const { POST } = createHandlers({
     if (wantsStream) {
       // Streamable HTTP: progress notifications, then the final response, as server-sent events.
       const encoder = new TextEncoder()
+      let closed = false
+      let keepalive: ReturnType<typeof setInterval> | undefined
+      const stop = () => { closed = true; if (keepalive) clearInterval(keepalive) }
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
-          const send = (payload: unknown) => { try { controller.enqueue(encoder.encode(`event: message\ndata: ${JSON.stringify(payload)}\n\n`)) } catch { /* client went away */ } }
+          const write = (chunk: string) => { if (closed) return; try { controller.enqueue(encoder.encode(chunk)) } catch { stop() } }
+          const send = (payload: unknown) => write(`event: message\ndata: ${JSON.stringify(payload)}\n\n`)
+          keepalive = setInterval(() => write(': keepalive\n\n'), 15_000)
           try {
             const outcome = await handle(send)
             if (outcome.kind === 'response') send(outcome.body)
@@ -87,9 +93,13 @@ export const { POST } = createHandlers({
             logger.error({ err }, 'MCP streamed call failed')
             send({ jsonrpc: '2.0', id: (message as { id?: unknown })?.id ?? null, error: { code: JSON_RPC_ERRORS.internal, message: 'Internal error' } })
           } finally {
-            try { controller.close() } catch { /* already closed */ }
+            const wasOpen = !closed
+            stop()
+            if (wasOpen) { try { controller.close() } catch { /* already closed */ } }
           }
         },
+        // The client disconnected: stop writing and stop the keepalive timer.
+        cancel() { stop() },
       })
       return new NextResponse(stream, { headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-transform', 'x-accel-buffering': 'no' } })
     }
