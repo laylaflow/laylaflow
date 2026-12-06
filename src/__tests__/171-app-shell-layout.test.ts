@@ -78,7 +78,6 @@ describe('Canvas is an independent full-screen workspace', () => {
   const canvasSidebar = fs.readFileSync(path.join(process.cwd(), 'src/components/canvas/canvas-sidebar.tsx'), 'utf8')
 
   test('Canvas renders as an overlay above a mounted dashboard and keeps its own navigation', () => {
-    const branch = appShell.slice(appShell.indexOf('if (isCanvasWorkspace)'), appShell.indexOf('if (isCanvasWorkspace)') + 1800)
     expect(appShell).toContain('data-testid="canvas-overlay"')
     expect(appShell).toContain('{isCanvasWorkspace ? <DashboardPage /> : <PageRenderer />}')
     expect(appShell).toContain('data-testid="dashboard-sidebar-overlay"')

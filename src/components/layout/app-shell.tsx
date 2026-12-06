@@ -280,6 +280,10 @@ export default function AppShell() {
   const previousPage = previousPages[previousPages.length - 1]?.page
   const isCanvasWorkspace = CANVAS_WORKSPACE_PAGES.includes(currentPage) || (currentPage === 'execution-detail' && previousPage === 'execution-history')
 
+  useEffect(() => {
+    if (!isCanvasWorkspace) setDashboardSidebarVisible(false)
+  }, [isCanvasWorkspace])
+
   // Show loading screen while session is being restored
   if (!isInitialized) {
     return (

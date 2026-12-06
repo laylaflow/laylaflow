@@ -88,9 +88,16 @@ export function CanvasSidebar({ dashboardSidebarVisible, onToggleDashboardSideba
               <p className="truncate text-[10px] text-slate-400">Workflow workspace</p>
             </div>
           )}
-          <button type="button" onClick={onToggleDashboardSidebar} aria-label={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} aria-expanded={dashboardSidebarVisible} title={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} className={cn('ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors', dashboardSidebarVisible ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:bg-white/[0.08] hover:text-white')}>
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {!collapsed && (
+            <button type="button" onClick={onToggleDashboardSidebar} aria-label={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} aria-expanded={dashboardSidebarVisible} title={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} className={cn('ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors', dashboardSidebarVisible ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:bg-white/[0.08] hover:text-white')}>
+              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          {collapsed && (
+            <button type="button" onClick={onToggleDashboardSidebar} aria-label={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} aria-expanded={dashboardSidebarVisible} title={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} className={cn('absolute right-1 top-[4.5rem] z-30 flex h-8 w-8 items-center justify-center rounded-lg', dashboardSidebarVisible ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:bg-white/[0.08] hover:text-white')}>
+              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
