@@ -20,6 +20,7 @@ import { usePendingMcpRuns } from '@/lib/use-pending-mcp-runs'
 import { usePendingMemorySuggestions } from '@/lib/use-pending-memory-suggestions'
 import { usePendingMcpRequests } from '@/lib/use-pending-mcp-requests'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { useI18n } from '@/lib/i18n/provider'
 
 interface NavItem {
   page: AppPage
@@ -115,6 +116,8 @@ const ALL_NAV_SECTIONS = [
 ]
 
 function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; collapsed: boolean }) {
+  const { t } = useI18n()
+  const label = t(`nav.${item.page}`, undefined, item.label)
   const currentPage = useAppStore(s => s.currentPage)
   const navigate = useAppStore(s => s.navigate)
   const setSidebarOpen = useAppStore(s => s.setSidebarOpen)
@@ -174,14 +177,14 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
           ? 'bg-[#29234B] text-white shadow-sm shadow-black/10'
           : 'text-slate-300 hover:bg-white/[0.07] hover:text-white',
       )}
-      title={collapsed ? item.label : undefined}
+      title={collapsed ? label : undefined}
     >
       <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset', NAV_ICON_STYLES[item.page] || 'bg-slate-500/15 text-slate-300 ring-slate-400/20')}>
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
       {!collapsed && (
         <>
-          <span className="flex-1 text-left truncate">{item.label}</span>
+          <span className="flex-1 text-left truncate">{label}</span>
           {pendingLabel !== undefined && (
             <Badge className="h-5 min-w-[20px] text-[10px] px-1.5 border-0 text-white bg-amber-500" title={item.page === 'agent-memory' ? `${pendingMemory} memory suggestion${pendingMemory === 1 ? '' : 's'} waiting for approval` : item.page === 'mcp-servers' ? `${pendingMcp.count} MCP tool request${pendingMcp.count === 1 ? '' : 's'} waiting for review` : `${pendingRuns.count} MCP run${pendingRuns.count === 1 ? '' : 's'} waiting for approval`} aria-label={item.page === 'agent-memory' ? `${pendingMemory} memory suggestions waiting for approval` : item.page === 'mcp-servers' ? `${pendingMcp.count} MCP tool requests waiting for review` : `${pendingRuns.count} MCP runs waiting for approval`}>
               {pendingLabel}
@@ -199,6 +202,7 @@ function NavItemButton({ item, collapsed }: { key?: React.Key; item: NavItem; co
 }
 
 export function Sidebar() {
+  const { t } = useI18n()
   const sidebarOpen = useAppStore(s => s.sidebarOpen)
   const toggleSidebar = useAppStore(s => s.toggleSidebar)
   const setSidebarOpen = useAppStore(s => s.setSidebarOpen)
@@ -293,7 +297,7 @@ export function Sidebar() {
                     className="flex w-full items-center justify-between rounded-lg px-2.5 pt-0.5 pb-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400 hover:bg-white/[0.05] hover:text-slate-200 transition-colors"
                     title={groupOpen ? `Collapse ${section.label}` : `Expand ${section.label}`}
                   >
-                    <span>{section.label}</span>
+                    <span>{t(`nav.section.${section.id}`, undefined, section.label)}</span>
                     <ChevronDown className={cn('h-3 w-3 transition-transform duration-150', groupOpen ? 'rotate-0' : '-rotate-90')} aria-hidden="true" />
                   </button>
                 ) : (

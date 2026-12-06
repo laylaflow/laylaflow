@@ -29,6 +29,12 @@
 
 Labelled counters, gauges and histograms (200-series cap per metric), W3C trace context with `traceId` on every log line and `traceparent`/`x-request-id` on every API response, HTTP request counters and latency, and database-sourced queue, dead-letter, approval and office gauges from `operational_metrics()` (migration 0234, applied live; 3s timeout so a slow database cannot stall a scrape). The scrape route no longer double-counts. Tests: `192-observability.test.ts`. Alert rules, SLOs and runbook: `docs/OBSERVABILITY.md`.
 
+## Global payments and i18n (2026-12-06)
+
+**Stripe Checkout** (`billing-stripe.ts`, `/api/v1/billing/stripe/initiate` and `/webhook`, migration 0235 applied live): card payments in the customer's currency, priced per currency from `STRIPE_PRO_PRICES` / `STRIPE_ENTERPRISE_PRICES`. A plan is granted only after the Stripe-Signature HMAC passes (5 minute tolerance), the replay guard accepts the body, and Stripe's own Checkout Session is re-read and found paid, in a configured currency, covering that currency's price. Off (503) until keys and prices are set; not yet exercised against a live Stripe account. Tests: `193-billing-stripe.test.ts`.
+
+**Interface languages** (`src/lib/i18n/`): English, French, Spanish, Portuguese, Arabic (right to left), Swahili. Saved choice (cookie), then Accept-Language, then English; `<html lang dir>` set per request; language picker in the header; locale-aware money, number and date formatting. Catalogs are checked for key and placeholder parity by test. Covered so far: sidebar navigation and a starter set of common and billing strings. The other screens still show English and fall back safely; move them over screen by screen with `useI18n().t(key, vars, englishFallback)`. Translations were written by Claude and should get a native-speaker review before launch. Layout is not yet audited for right-to-left (fixed left/right offsets). Tests: `194-i18n.test.ts`.
+
 ## Verified live state — 2026-12-05 (supersedes every "no hosted Supabase" / "tested against fakes only" statement below)
 
 The owner runs LaylaFlow against a real hosted Supabase project (`laylaflow`, eu-west-1, Postgres 17, status ACTIVE_HEALTHY, created 2026-11-22) with real sign-ins and real automation. Older records in this file that say there is no hosted database, that migrations were never applied, or that nothing ran against real services describe the state at the time they were written. They are kept as history and are no longer current.

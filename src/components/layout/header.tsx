@@ -12,6 +12,7 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger 
 } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { LocaleSwitcher } from '@/components/layout/locale-switcher'
 import {
   Tooltip, TooltipContent, TooltipTrigger
 } from '@/components/ui/tooltip'
@@ -114,6 +115,8 @@ export function Header() {
         </TooltipTrigger>
         <TooltipContent>Create new workflow</TooltipContent>
       </Tooltip>
+
+      <LocaleSwitcher />
 
       {/* Notifications */}
       <DropdownMenu>

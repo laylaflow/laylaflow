@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { cookies, headers } from "next/headers";
+import { LOCALE_COOKIE, directionOf, resolveLocale } from "@/lib/i18n/config";
+import { I18nProvider } from "@/lib/i18n/provider";
 
 // Self-hosted (SIL Open Font License) so builds and page loads never depend on reaching Google Fonts.
 const geistSans = localFont({
@@ -40,17 +43,20 @@ export const metadata: Metadata = {
 // no-store, so per-request rendering is the correct default here.
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // A saved language choice wins, then the browser's language, then English.
+  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
+  const locale = resolveLocale({ cookie: cookieStore.get(LOCALE_COOKIE)?.value, acceptLanguage: headerStore.get("accept-language") });
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} dir={directionOf(locale)} suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
-        {children}
+        <I18nProvider locale={locale}>{children}</I18nProvider>
         <Toaster richColors position="top-right" />
       </body>
     </html>

@@ -16,7 +16,7 @@ import { mock } from 'bun:test'
  *     exactly as it did before, so this mock is safe to leave registered.
  */
 export const PROVIDER_TEST_IP = '93.184.216.34'
-export const PROVIDER_HOSTS = ['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'openrouter.ai', 'api.flutterwave.com', 'api.github.com']
+export const PROVIDER_HOSTS = ['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'openrouter.ai', 'api.flutterwave.com', 'api.stripe.com', 'api.github.com']
 
 export function mockProviderDns(): void {
   mock.module('node:dns/promises', () => ({

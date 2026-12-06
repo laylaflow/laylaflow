@@ -34,6 +34,7 @@ const ALLOWLIST = new Map([
   ['api/webhooks/[path]/route.ts', 're-export of api/webhooks/route.ts'],
   ['api/v1/billing/paystack/webhook/route.ts', 'HMAC-SHA512 + replay guard + provider-side re-verification'],
   ['api/v1/billing/flutterwave/webhook/route.ts', 'verif-hash + replay guard + provider-side re-verification'],
+  ['api/v1/billing/stripe/webhook/route.ts', 'Stripe-Signature HMAC (5 min tolerance) + replay guard + provider-side session re-read'],
   ['api/v1/billing/mpesa/callback/route.ts', 'server-issued checkout binding + status re-query + replay guard'],
   ['api/v1/oauth/callback/route.ts', 'state cookie + atomic state consume + membership revalidation'],
   ['api/v1/mcp-oauth/callback/route.ts', 'state cookie + single use; fail-closed redirect base'],

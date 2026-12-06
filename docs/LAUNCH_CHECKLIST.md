@@ -45,6 +45,7 @@ Replace `APP` with your `NEXT_PUBLIC_APP_URL`.
 | --- | --- | --- |
 | Paystack | `APP/api/v1/billing/paystack/webhook` | Dashboard, Settings, API Keys and Webhooks. Create Pro and Enterprise plans in USD (Pro 2000, Enterprise 20000 in the smallest unit) and set the two plan codes. |
 | Flutterwave | `APP/api/v1/billing/flutterwave/webhook` | Set the secret hash in the dashboard to the same value as `FLUTTERWAVE_SECRET_HASH`. Set `FLUTTERWAVE_PRO_AMOUNT` and `FLUTTERWAVE_ENTERPRISE_AMOUNT` (KES): they are also the price a payment must cover. |
+| Stripe | `APP/api/v1/billing/stripe/webhook` | Add the endpoint in the Stripe dashboard for `checkout.session.completed` and `checkout.session.async_payment_succeeded`; set `STRIPE_WEBHOOK_SECRET` to its signing secret, `STRIPE_SECRET_KEY`, and `STRIPE_PRO_PRICES` / `STRIPE_ENTERPRISE_PRICES` (minor units per currency, e.g. `{"USD":2000,"EUR":1900}`): they are also the price a payment must cover. Card payments stay off (503) until the key and a price are set. |
 | M-Pesa | `APP/api/v1/billing/mpesa/callback` | Needs the consumer key and secret, shortcode, passkey and amounts. |
 | Google, Slack, GitHub | `APP/api/v1/oauth/callback` | Must match exactly, including `https`. |
 | MCP OAuth | `APP/api/v1/mcp-oauth/callback` | Only if you use MCP servers that sign in with OAuth. |
