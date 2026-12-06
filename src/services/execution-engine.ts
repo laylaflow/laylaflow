@@ -41,6 +41,7 @@ import { ERROR_PORT_HANDLE, hasConnectedErrorPort, resolveErrorRoute } from '@/l
 import { hasBreakpoint, shouldPauseAtBreakpoint } from './execution-breakpoints'
 import { getPinned } from '@/lib/node-test'
 import { isParallelBranchNode } from './execution-branch-policy'
+import { planRaceGroups, raceFirstSuccess } from './execution-race'
 import { isParallelPureNode, pureNodeConcurrency } from './execution-parallel-policy'
 import type { NodeExecutionResult } from './execution-node-runner'
 import { emitExecutionTerminalEvent } from './event-emitter'
@@ -1793,7 +1794,7 @@ export async function runWorkflowExecution(
           queueHead = waveCursor
 
           const waveContext = context
-          const waveResults = await Promise.all(wave.map(async item => {
+          const runWaveMember = async (item: (typeof wave)[number], signal: AbortSignal) => {
             try {
               const credentialVault = projectId
                 ? await resolveNodeCredential(executionId, projectId, item.resolvedData, executionOrgId)
@@ -1803,7 +1804,7 @@ export async function runWorkflowExecution(
                 waveContext,
                 credentialVault,
                 effectiveTimeoutMs,
-                executionAbortController.signal,
+                signal,
                 executionId,
                 item.nodeExecutionId,
                 executionOrgId,
@@ -1822,7 +1823,31 @@ export async function runWorkflowExecution(
                 durationMs: Date.now() - item.startedAt,
               }
             }
-          }))
+          }
+          // First-wins races: members that share data.raceGroup (read-only or
+          // computing steps only, see execution-race.ts) run side by side and
+          // the first success wins; the others are stopped and recorded as
+          // skipped below. Without a raceGroup nothing here changes.
+          const racePlan = planRaceGroups(wave.map(item => ({ type: item.node.type, data: item.resolvedData })))
+          const racingIndexes = new Set([...racePlan.values()].flat())
+          const raceLost = new Set<number>()
+          const waveResults: Array<Awaited<ReturnType<typeof runWaveMember>>> = new Array(wave.length)
+          await Promise.all([
+            ...wave.map(async (item, index) => {
+              if (racingIndexes.has(index)) return
+              waveResults[index] = await runWaveMember(item, executionAbortController.signal)
+            }),
+            ...[...racePlan.values()].map(async indexes => {
+              const outcome = await raceFirstSuccess(
+                indexes.map(index => (signal: AbortSignal) => runWaveMember(wave[index], signal)),
+                executionAbortController.signal,
+              )
+              indexes.forEach((index, position) => {
+                waveResults[index] = outcome.results[position]
+                if (outcome.winner !== -1 && position !== outcome.winner) raceLost.add(index)
+              })
+            }),
+          ])
 
           // Abort while the wave was in flight: no member's outcome may be
           // trusted — an external side effect may have committed even when the
@@ -1856,6 +1881,24 @@ export async function runWorkflowExecution(
           for (let index = 0; index < wave.length; index += 1) {
             const item = wave[index]
             const result = waveResults[index]
+            if (raceLost.has(index)) {
+              // Another member of the race group finished first. This one is
+              // stopped and recorded like a branch that was not selected.
+              const raceReason = { code: 'RACE_LOST', sourceNodeId: item.nodeId, message: `Step ${item.nodeId} lost a race: another step in the same race group finished first, so its result was not used.` }
+              const { error: raceLostError } = await updateNodeExecution(item.nodeExecutionId, {
+                status: 'skipped',
+                output: encodeSensitiveField('node_executions', 'output', {}),
+                error: encodeSensitiveField('node_executions', 'error', raceReason),
+                finished_at: new Date().toISOString(),
+                duration_ms: Date.now() - item.startedAt,
+              })
+              if (raceLostError) throw raceLostError
+              completedOrSkipped.add(item.nodeId)
+              for (const edge of adjList.get(item.nodeId) || []) {
+                await propagateResolution(edge.target, false, raceReason)
+              }
+              continue
+            }
             if ((result.retryCount || 0) > 0) {
               const { data: retrySaved, error: retryError } = await updateNodeExecution(item.nodeExecutionId, {
                 retry_count: result.retryCount,

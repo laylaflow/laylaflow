@@ -306,7 +306,13 @@ Code: `src/services/mcp-guide.ts` (instructions, resources, prompts, annotations
 
 - Streaming: only progress notifications while `test_workflow` waits (see below). There is no standalone server-to-client stream (GET) and tools do not stream partial results.
 - Verified against real Claude and ChatGPT clients: not yet. Unit tests cover the protocol, not a live client.
-- Parallel branches: independent branches already run side by side in a fan-out wave (local steps and most app steps; commit a8a7e7df). Not done: "race" semantics where the first branch to finish wins and the others are cancelled, and parallel AI, data store, file and sub-workflow steps.
+- Parallel branches: independent branches already run side by side in a fan-out wave (local steps and most app steps; commit a8a7e7df). Not done: parallel AI, data store, file and sub-workflow steps.
+
+### Racing branches (first one wins)
+
+Set `raceGroup` (letters, digits, `_` or `-`, up to 40) in the `data` of two or more steps that start together. The first to finish without an error continues the flow; the others are stopped and shown as skipped with the reason `RACE_LOST`, like a branch that was not selected, so a merge step downstream sees one active input. Only steps that compute or read may race: `code`, `javascript`, `python`, `mapper`, `aggregator`, `convert` and `http_request` with GET, HEAD or OPTIONS. A step that sends, writes or pays is never raced, because stopping it cannot undo what it already did; if any member of a group is ineligible, or the group has fewer than two members in the same wave, the setting is ignored and all of them run normally. If every member fails, there is no winner and each failure follows its own error setting. Steps without `raceGroup` behave exactly as before. Code: `execution-race.ts`, wired into the branch wave in `execution-engine.ts`; test 376.
+
+Not verified: a real run through the engine and database (only the race logic and the wiring are tested), the canvas has no control for `raceGroup` yet (set it through `update_workflow` or the definition), and runs without a worker lease still execute steps one at a time, so a race there simply runs them in order.
 
 ## Pull request check for workflows in GitHub
 

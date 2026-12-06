@@ -95,7 +95,8 @@ describe('branch wave engine contract', () => {
 
   test('branch members execute concurrently with their own resolved credentials', () => {
     const branch = engine.slice(branchStart, branchEnd)
-    expect(branch).toContain('Promise.all(wave.map(async item')
+    expect(branch).toContain('runWaveMember(item, executionAbortController.signal)')
+    expect(branch).toContain('await Promise.all([')
     expect(branch).toContain('await resolveNodeCredential(executionId, projectId, item.resolvedData, executionOrgId)')
     expect(branch).toContain('executeNodeWithSafeRetries(')
   })
