@@ -148,7 +148,7 @@ export function CanvasSidebar({ dashboardSidebarVisible, onToggleDashboardSideba
             const holdsActivePage = group.items.some(item => item.page === currentPage)
             return (
               <section key={group.items[0]?.page ?? group.label} className="flex flex-col gap-1">
-                {!collapsed && (
+                {!collapsed && group.label && (
                   <button
                     type="button"
                     onClick={() => toggleGroup(group.label)}
