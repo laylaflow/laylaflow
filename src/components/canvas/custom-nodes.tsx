@@ -662,7 +662,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   }, [definitionForCost, data, id])
 
   const statusLabel = disabled ? 'Disabled' : executionStatus ? String(executionStatus).replace(/_/g, ' ') : type === 'trigger' || type.endsWith('_trigger') ? 'Ready' : 'Ready'
-  const statusTone = disabled ? 'bg-slate-100 text-slate-500' : executionStatus === 'running' ? 'bg-amber-100 text-amber-700' : executionStatus === 'failed' || executionStatus === 'timeout' ? 'bg-rose-100 text-rose-700' : executionStatus === 'completed' ? 'bg-emerald-100 text-emerald-700' : type === 'human_approval' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+  const statusTone = disabled ? 'bg-slate-100 text-slate-500' : executionStatus === 'running' ? 'bg-amber-100 text-amber-700' : executionStatus === 'error' || executionStatus === 'timeout' ? 'bg-rose-100 text-rose-700' : executionStatus === 'success' ? 'bg-emerald-100 text-emerald-700' : type === 'human_approval' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
   const iconTint = color
   const isTerminal = type === 'end' || type === 'end_node'
   return (
