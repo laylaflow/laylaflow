@@ -57,6 +57,28 @@ describe('folding Tool sub-nodes into their step', () => {
     const onSet: WorkflowDefinition = { nodes: [node('s', 'set_variable'), node('t0', 'tool', GH)], edges: [plugTool('e', 't0', 's')], variables: [] }
     expect(readAttachments(onSet).issues.join('|')).toContain("has no 'tools' port")
   })
+  test('AI Agent exposes five independent Tool slots while preserving the legacy Tools handle', () => {
+    const { ATTACHMENT_PORTS, attachmentPortFor, portsFor, isPortHandle } = require('@/lib/sub-nodes') as typeof import('@/lib/sub-nodes')
+    expect(portsFor('ai_agent').filter(port => port.accepts === 'tool').map(port => port.handle)).toEqual(['tool-1', 'tool-2', 'tool-3', 'tool-4', 'tool-5'])
+    expect(attachmentPortFor('ai_agent', 'tools')?.max).toBe(TOOL_MAX_PER_STEP)
+    expect(isPortHandle('tools')).toBe(true)
+    expect(isPortHandle('tool-3')).toBe(true)
+    expect(ATTACHMENT_PORTS.ai_agent.filter(port => port.accepts === 'tool')).toHaveLength(TOOL_MAX_PER_STEP)
+  })
+  test('new Tool slots and old saved Tools edges share one five-Tool limit', () => {
+    const mixed = def(Array.from({ length: 6 }, (_, i) => ({ credentialId: `c${i}` })))
+    mixed.edges[1].targetHandle = 'tools'
+    mixed.edges[2].targetHandle = 'tool-1'
+    mixed.edges[3].targetHandle = 'tool-2'
+    mixed.edges[4].targetHandle = 'tool-3'
+    mixed.edges[5].targetHandle = 'tool-4'
+    mixed.edges[6].targetHandle = 'tool-5'
+    expect(readAttachments(mixed).issues.join('|')).toContain('accepts at most 5 Tools')
+    const five = { ...mixed, nodes: mixed.nodes.slice(0, 6), edges: mixed.edges.slice(0, 6) }
+    expect(readAttachments(five).issues).toEqual([])
+    expect(foldAttachments(five).nodes.find(item => item.id === 'ai')?.data.toolBindings).toHaveLength(5)
+    expect(validateAttachmentConnection({ source: 't5', target: 'ai', sourceHandle: 'attach', targetHandle: 'tool-5' }, five)).toContain('accepts at most 5 Tools')
+  })
   test('the canvas list of integrations matches what the server can read and propose', () => {
     expect([...TOOL_INTEGRATIONS].sort()).toEqual([...new Set([...Object.keys(SAFE_AGENT_READ_OPERATIONS), ...Object.keys(SAFE_AGENT_PROPOSAL_OPERATIONS)])].sort())
     for (const integration of Object.keys(SAFE_AGENT_PROPOSAL_OPERATIONS)) expect(TOOL_INTEGRATIONS).toContain(integration)
