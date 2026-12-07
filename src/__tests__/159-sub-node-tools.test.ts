@@ -89,6 +89,17 @@ describe('folding Tool sub-nodes into their step', () => {
     expect(xs[1] - xs[0]).toBeGreaterThanOrEqual(110); expect(xs[2] - xs[1]).toBeGreaterThanOrEqual(110)
     expect(new Set(['t0', 't1', 't2'].map(id => laid.nodes.find(n => n.id === id)!.position.y)).size).toBe(1)
   })
+  test('legacy Tools handles stay in the Tool group when auto-layout orders multi-port attachments', () => {
+    const d = def([GH, { credentialId: 'cred-notion' }, { credentialId: 'cred-sheets' }])
+    d.edges.find(item => item.source === 't0')!.targetHandle = 'tool-5'
+    d.edges.find(item => item.source === 't1')!.targetHandle = 'tools'
+    d.edges.find(item => item.source === 't2')!.targetHandle = 'tool-1'
+    const laid = autoLayoutWorkflow(d)
+    const x = (id: string) => laid.nodes.find(item => item.id === id)!.position.x
+    expect(x('t0')).toBeGreaterThan(x('t1'))
+    expect(x('t2')).toBeGreaterThan(x('t1'))
+    expect(laid.nodes.find(item => item.id === 't0')!.position.y).toBe(laid.nodes.find(item => item.id === 't1')!.position.y)
+  })
 })
 
 describe('what the save-time check says', () => {
