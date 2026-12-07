@@ -552,7 +552,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
             {preview && <p title={preview} className="mt-1 line-clamp-2 break-words text-[10px] leading-snug text-slate-500">{preview}</p>}
           </div>
         </div>
-        {isAiNode && <div className="flex items-center border-t border-slate-100 pt-2"><AiCostBadge nodeType={type} data={effectiveData} /></div>
+        {isAiNode && <div className="flex items-center border-t border-slate-100 pt-2"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
         <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
           <span className="min-w-0 truncate text-[10px] font-medium text-slate-600">{getNodeConfigSummary(type, data)}</span>
           <button
@@ -567,7 +567,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
           >
             Configure <ChevronDown className="h-3 w-3" />
           </button>
-        </div>}
+        </div>
       </div>
 
       {branches.map(branch => (
