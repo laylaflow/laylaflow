@@ -630,7 +630,6 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
 
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
-  const neon = useCanvasStyle() === 'neon'
   const color = config?.color || '#6b7280'
   const label = (data.label as string) || config?.label || 'Unknown Node'
   const preview = getNodePreview(type, data as CustomNodeData)
@@ -641,7 +640,6 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   // "Calm canvas, loud state": the left spine shows the step-type color while nothing runs, and
   // switches to the run-state color (pulsing while in flight) for the selected execution.
   const executionStatus = useNodeExecutionStatus(id)
-  const spine = spineAccentColor(executionStatus, color)
   const isCondition = type === 'condition'
   const isRouter = type === 'router'
   const isApproval = type === 'human_approval'
