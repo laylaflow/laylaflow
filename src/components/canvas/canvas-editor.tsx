@@ -1555,7 +1555,7 @@ function CanvasEditorInner() {
   const isMobile = useIsMobile()
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
-  const [rightOpen, setRightOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(false)
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
   const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
   const hasUnsavedChanges = useAppStore(s => s.isDirty)
