@@ -661,200 +661,80 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
   }, [definitionForCost, data, id])
 
-  if (neon) {
-    return (
-      <NeonCard
-        id={id} type={type} data={data as Record<string, unknown>} selected={selected} label={label} preview={preview} logo={logo}
-        iconName={iconName} disabled={disabled} executionStatus={executionStatus} routerRoutes={routerRoutes}
-        isCondition={isCondition} isRouter={isRouter} isApproval={isApproval} isMerge={isMerge} withErrorPort={withErrorPort}
-        isAiNode={isAiNode} effectiveData={effectiveData}
-      />
-    )
-  }
-
+  const statusLabel = disabled ? 'Disabled' : executionStatus ? String(executionStatus).replace(/_/g, ' ') : type === 'trigger' || type.endsWith('_trigger') ? 'Ready' : 'Ready'
+  const statusTone = disabled ? 'bg-slate-100 text-slate-500' : executionStatus === 'running' ? 'bg-amber-100 text-amber-700' : executionStatus === 'failed' || executionStatus === 'timeout' ? 'bg-rose-100 text-rose-700' : executionStatus === 'completed' ? 'bg-emerald-100 text-emerald-700' : type === 'human_approval' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
+  const iconTint = color
+  const isTerminal = type === 'end' || type === 'end_node'
   return (
     <div
+      data-testid="workflow-node-card"
+      data-node-type={type}
       data-disabled-step={disabled ? 'true' : undefined}
-      // Each step type tints its own card (soft fill, matching border) so the canvas reads by color, not by labels.
-      style={disabled ? undefined : { backgroundImage: `linear-gradient(135deg, ${color} 0%, ${color}D0 100%)`, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 6px ${color}55` }}
       className={cn(
-        // A pill: fully rounded ends, filled with the step's own colour.
-        'relative min-w-[78px] max-w-[104px] rounded-[20px] transition-shadow',
-        'hover:brightness-105',
-        disabled && 'border border-dashed border-slate-300 bg-slate-100 opacity-60',
-        selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
+        'group relative w-[260px] rounded-[20px] border bg-white shadow-[0_8px_22px_rgba(15,23,42,0.08)] transition-[box-shadow,transform,border-color] duration-150 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(15,23,42,0.12)]',
+        disabled && 'opacity-60',
+        selected && 'ring-2 ring-offset-2 shadow-[0_14px_32px_rgba(15,23,42,0.14)]'
       )}
+      style={{ borderColor: selected ? color : `${color}99`, ...(selected ? { '--tw-ring-color': color } as React.CSSProperties : {}) }}
     >
-      {/* Per-node execution status overlay. Renders only when an execution is
-          selected in the log panel; reads the store's nodeExecutions map. */}
       <ExecutionStatusBadge nodeId={id} />
-
-      {/* Run state: a ring around the pill while an execution is selected (pulsing while in flight). */}
-      {executionStatus && (
-        <div
-          data-testid="node-status-ring"
-          className={cn('pointer-events-none absolute -inset-[2px] rounded-[22px] border-2', spine.pulse && 'animate-pulse')}
-          style={{ borderColor: spine.color }}
-        />
-      )}
-
-      {/* Input handles. A trigger starts the workflow, so it has no input port. */}
-      {!isTriggerNodeType(type) && <Handle
-        type="target"
-        position={Position.Left}
-        id="target-1"
-        className={PORT_IN}
-      />}
-      {isMerge && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="target-2"
-          style={{ top: '75%' }}
-          className={PORT_IN}
-        />
-      )}
-
-      {/* Node content */}
-      <div className={cn("pl-1.5 pr-3 py-1", type === "ai_agent" && "pb-3")}>
-        {/* Header */}
-        <div className="flex items-center gap-1.5">
-          <div
-            className="flex items-center justify-center w-4 h-4 rounded-full shrink-0"
-            style={disabled ? { backgroundColor: '#94a3b8' } : logo ? { backgroundColor: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.18)' } : { backgroundColor: 'rgba(255,255,255,0.25)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.45)' }}
-          >
-            {logo
-              // An app step shows the app's own logo on a white tile, so it reads at a glance which app it uses.
-              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className={cn('w-3 h-3 object-contain', disabled && 'grayscale opacity-60')} />
-              : <NodeIcon name={iconName} className="w-2.5 h-2.5 text-white" style={{ color: '#ffffff' }} />}
+      {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-slate-900 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />}
+      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-slate-900 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />}
+      <div className="p-3.5">
+        <div className="mb-2.5 flex items-center gap-2.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}18`, color }}>
+            {logo ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 object-contain" /> : <NodeIcon name={iconName} className="h-5 w-5" style={{ color }} />}
           </div>
-          <span title={label} className={cn('canvas-node-copy text-[10.5px] font-semibold leading-[1.15] line-clamp-2 break-words min-w-0 flex-1', disabled ? 'text-slate-600 line-through' : 'text-white [text-shadow:0_1px_1px_rgba(0,0,0,0.28)]')}>
-            {label}
+          <div className="min-w-0 flex-1">
+            <p title={label} className="canvas-node-copy truncate text-[15px] font-semibold leading-5 text-slate-900">{label}</p>
+            <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">{config?.label || type.replace(/_/g, ' ')}</p>
+          </div>
+          <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold capitalize', statusTone)}>
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />{statusLabel}
           </span>
-          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-0.5 text-[8px] font-medium text-slate-600">Off</span>}
-          {Boolean(data.pinned || data.pinnedOutput) && typeof (data.pinned ?? data.pinnedOutput) === 'object' && (
-            <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-white"><Pin className="w-3 h-3" /></span>
-          )}
         </div>
-        {isAiNode && (
-          <div className="pl-[24px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>
-        )}
-
-        {readStepNote(data as Record<string, unknown>) && (
-          <div className="ml-[24px] mt-0.5 rounded bg-amber-50 px-1 py-0.5 text-[9px] italic leading-snug text-amber-800 line-clamp-2" data-testid="step-note">
-            {readStepNote(data as Record<string, unknown>)}
-          </div>
-        )}
-
-        {/* Preview body */}
-        {preview && (
-          <div className={cn("canvas-node-copy text-[8px] leading-tight truncate pl-[24px]", disabled ? "text-slate-500" : "text-white/85")}>
-            {preview}
-          </div>
-        )}
+        {preview && <p className="mb-3 min-h-4 pl-[50px] text-[12px] leading-4 text-slate-600 line-clamp-2">{preview}</p>}
+        {isAiNode && <div className="mb-2 pl-[50px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
+        {readStepNote(data as Record<string, unknown>) && <p className="mb-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10px] italic text-amber-800" data-testid="step-note">{readStepNote(data as Record<string, unknown>)}</p>}
+        <div className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
+          {logo ? <img src={logo} alt="" className="h-4 w-4 shrink-0 object-contain" /> : <NodeIcon name={iconName} className="h-4 w-4 shrink-0 text-slate-500" />}
+          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-slate-700">{preview || label}</span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+        </div>
       </div>
-
-      {/* Plug-in ports (sub-nodes) hang below the step. */}
       <SubNodePorts nodeId={id} type={type} />
-
-      {/* Output handles */}
-      {!isCondition && !isRouter && !isApproval && <Handle
-        type="source"
-        position={Position.Right}
-        id="source-1"
-        className={PORT_OUT}
-      />}
-      {!isCondition && !isRouter && !isApproval && <AddNextButton nodeId={id} handleId="source-1" />}
+      {!isCondition && !isRouter && !isApproval && !isTerminal && <Handle type="source" position={Position.Right} id="source-1" className={cn('!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]', '!bg-emerald-600')} />}
+      {!isCondition && !isRouter && !isApproval && !isTerminal && <AddNextButton nodeId={id} handleId="source-1" />}
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
-          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
-          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px', marginRight: '-12px' }}>{route}</div>
+          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-indigo-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
+          <div className="absolute -right-1 text-[10px] font-semibold text-indigo-700" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '7px' }}>{route}</div>
         </Fragment>
       ))}
-      {withErrorPort && (
-        <>
-          <div
-            className="absolute -right-0.5 text-[9px] text-rose-600 font-medium"
-            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
-          >
-            error
-          </div>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="error"
-            style={{ top: '75%' }}
-            className={cn(PORT_OUT, '!bg-rose-600')}
-          />
-          <AddNextButton nodeId={id} handleId="error" top="75%" far />
-        </>
-      )}
-      {isCondition && (
-        <>
-          <div
-            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
-          >
-            true
-          </div>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="true"
-            style={{ top: '50%' }}
-            className={PORT_OUT}
-          />
-          <AddNextButton nodeId={id} handleId="true" top="50%" far />
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="false"
-            style={{ top: '75%' }}
-            className={PORT_OUT}
-          />
-          <AddNextButton nodeId={id} handleId="false" top="75%" far />
-          <div
-            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px', marginRight: '-12px' }}
-          >
-            false
-          </div>
-        </>
-      )}
-      {isApproval && (
-        <>
-          <div
-            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(40% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
-          >
-            approved
-          </div>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="approved"
-            style={{ top: '40%' }}
-            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-emerald-600 hover:!scale-125 !cursor-crosshair transition-all"
-          />
-          <AddNextButton nodeId={id} handleId="approved" top="40%" far />
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="rejected"
-            style={{ top: '70%' }}
-            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-rose-600 hover:!scale-125 !cursor-crosshair transition-all"
-          />
-          <AddNextButton nodeId={id} handleId="rejected" top="70%" far />
-          <div
-            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(70% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
-          >
-            rejected
-          </div>
-        </>
-      )}
+      {withErrorPort && <>
+        <div className="absolute -right-1 text-[10px] font-semibold text-rose-600" style={{ top: 'calc(78% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>error</div>
+        <Handle type="source" position={Position.Right} id="error" style={{ top: '78%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-rose-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
+        <AddNextButton nodeId={id} handleId="error" top="78%" far />
+      </>}
+      {isCondition && <>
+        <div className="absolute -right-1 text-[10px] font-semibold text-emerald-700" style={{ top: 'calc(42% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>true</div>
+        <Handle type="source" position={Position.Right} id="true" style={{ top: '42%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-emerald-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
+        <AddNextButton nodeId={id} handleId="true" top="42%" far />
+        <div className="absolute -right-1 text-[10px] font-semibold text-rose-600" style={{ top: 'calc(76% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>false</div>
+        <Handle type="source" position={Position.Right} id="false" style={{ top: '76%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-rose-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
+        <AddNextButton nodeId={id} handleId="false" top="76%" far />
+      </>}
+      {isApproval && <>
+        <div className="absolute -right-1 text-[10px] font-semibold text-emerald-700" style={{ top: 'calc(38% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>approved</div>
+        <Handle type="source" position={Position.Right} id="approved" style={{ top: '38%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-emerald-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
+        <AddNextButton nodeId={id} handleId="approved" top="38%" far />
+        <div className="absolute -right-1 text-[10px] font-semibold text-rose-600" style={{ top: 'calc(72% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>rejected</div>
+        <Handle type="source" position={Position.Right} id="rejected" style={{ top: '72%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-rose-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
+        <AddNextButton nodeId={id} handleId="rejected" top="72%" far />
+      </>}
     </div>
   )
+}
 }
 
 const TriggerNode = memo((props: NodeProps) => (
