@@ -12,12 +12,12 @@ Two kinds of verification are kept apart. **Source** means code read, unit tests
 
 | # | Workstream | Status | Basis |
 |---|---|---|---|
-| 1 | Agent durable execution | PARTIAL | Source audit found recovery sweeps and resume logic in place. Only gap found was shutdown latency. No worker was killed in a live test. |
+| 1 | Agent durable execution | PARTIAL | Source audit found recovery sweeps and resume logic in place. The one gap found, slow hand-back of running work on a deploy, is fixed: the worker stops taking jobs, lets running executions finish, then releases the rest so another worker resumes them at once (test 382). No worker was killed in a live test. |
 | 2 | Workflow reliability | PARTIAL | Source audit. Per-node retry policy, external write ledger (0238) and execution recovery exist with unit tests. Not exercised against a live worker and Redis. |
 | 3 | Integration runtime | PARTIAL | Source audit. No connector has been run against its real provider, so none may be labelled operational. |
 | 4 | Security and tenant isolation | PARTIAL | Table privileges revoked and verified on the production database (Deployed). Policies and API guards checked in source and by `scripts/check-route-guards.mjs`. No live two-organization attack test. Leaked-password protection is an owner action. |
 | 5 | Approval governance | PARTIAL | Hash-bound proposals, single-claim execution, different executor, expiry, revocation, and now approver-still-authorized (0239). Verified in source and by tests. Live approve, modify, replay not run. |
-| 6 | Knowledge and retrieval | PARTIAL | Duplicate refusal by content hash, replace with versioning, Word and Excel ingestion. PDF not supported. No live upload, search and delete run. |
+| 6 | Knowledge and retrieval | PARTIAL | Duplicate refusal by content hash, replace with versioning, Word, Excel and PDF ingestion, embeddings sent in batches of 50, and a history of every upload attempt with its failure reason (migration 0242, live on production). No live upload, search and delete run, and PDF reading has not been exercised on the deployed site. |
 | 7 | Infrastructure and recovery | BLOCKED | Disaster recovery plan written. Blueprint exists in `render.yaml` but is not applied, so the live service has no CI gate. Backups and PITR status unknown. No restore drill. |
 | 8 | Observability | PARTIAL | Gauges for queue, stuck runs, AI cost, steps, integrations, credentials. Alert rules documented. Optional OTLP span export added. No alert target configured (`ERROR_WEBHOOK_URL` unset), no collector connected. |
 
@@ -38,11 +38,11 @@ All eight are **not run**, status BLOCKED. They need a deployed worker, Redis, a
 
 ## Files and migrations from this effort
 
-Migrations added and applied to production by name: 0235 revoke excess table privileges, 0239 proposal approver still authorized, 0240 knowledge base content hash unique, 0241 operational metrics for AI, steps and integrations. Each file carries its rollback note. 0236 to 0238 came from other sessions. Production also has `0239_workflow_circuit_breaker`, which has no file in the repo.
+Migrations added and applied to production by name: 0235 revoke excess table privileges, 0239 proposal approver still authorized, 0240 knowledge base content hash unique, 0241 operational metrics for AI, steps and integrations, 0242 knowledge ingestion log. Each file carries its rollback note. 0236 to 0238 came from other sessions. Production also has `0239_workflow_circuit_breaker`, which has no file in the repo.
 
 Code and docs: `src/services/document-text-extraction.ts`, `src/services/knowledge-base-rules.ts`, `src/services/knowledge-base-ingestion.ts`, `src/lib/otlp-exporter.ts`, `src/services/operational-metrics.ts`, `src/lib/metrics.ts`, knowledge base and proposal execute routes, `src/lib/validations.ts`, `src/lib/store.ts`, the knowledge base settings page, `scripts/verify-production.mjs`, `docs/OBSERVABILITY.md`, `docs/DISASTER_RECOVERY.md`, `PRODUCTION.md`.
 
-Tests added: 370 table privilege hardening, 371 approver still authorized, 372 knowledge duplicates and replacement, 373 usage metrics, 379 Office extraction, 380 Office upload wiring, 381 OTLP export.
+Tests added: 370 table privilege hardening, 371 approver still authorized, 372 knowledge duplicates and replacement, 373 usage metrics, 379 Office extraction, 380 Office upload wiring, 381 OTLP export, 382 worker shutdown drain, 383 embedding batches, 384 upload history, 385 PDF ingestion.
 
 ## Security issues resolved
 
@@ -66,14 +66,17 @@ Neither has been run.
 
 ## Remaining limitations
 
-- PDF files cannot be ingested (needs a parser library).
-- Ingestion has no job tracking. Embeddings run one chunk at a time, pinned by cost tests 45, 46 and 127.
-- Graceful shutdown of a worker can take longer than ideal.
+- Scanned PDFs (pictures of text) cannot be read; that needs OCR.
+- Uploads are still processed inside the web request (now two provider calls at most for a maximum size document) rather than by a background queue. Each attempt is recorded, but a request killed mid-way is only marked failed the next time the history is read.
 - One database in one region.
+
+## Incident: main overwritten, 2026-12-07
+
+Between 01:12 and 01:38 UTC the `main` branch was force-pushed over four times with an unrelated 15-file project, authored as `qwen.ai[bot]` but pushed with the repository owner's own credentials. Render tried to build it and every build failed, so the live service never served it. `main` was restored to its exact pre-incident commit (confirmed from GitHub's ref update log, which shows an unbroken chain of pushes) and the owner revoked the access. Recommended: branch protection on `main` that blocks force pushes (needs a paid plan for a private repo).
 
 ## Production release blockers
 
-1. Fix GitHub billing so CI runs, then confirm the full suite and build pass.
+1. Fix GitHub billing so CI runs (every job still ends in 3 seconds with no steps run), then confirm the full suite and build pass. Until then the only build check is Render's own build, which does type-check.
 2. Apply the Render Blueprint with the same two encryption keys so deploys wait for checks, then remove the hand-made service.
 3. Find out Supabase backup and PITR status, keep an offline copy of both encryption keys, and run the restore drill in `docs/DISASTER_RECOVERY.md`.
 4. Run scenarios A to H on a deployed environment with test accounts and record results here.
