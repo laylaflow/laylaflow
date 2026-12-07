@@ -11,6 +11,7 @@ import crypto from 'node:crypto'
 import { gateEmbeddingModel } from '@/services/ai-model-gate'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { startIngestionRecord, finishIngestionRecord } from '@/services/knowledge-ingestion-log'
 
 const handlers = createHandlers({
   async GET(req, ctx, _params) {
@@ -108,6 +109,13 @@ const handlers = createHandlers({
       }, { status: 409 })
     }
 
+    // From here the attempt is on the record, so a refusal or failure is visible in the upload history.
+    const recordId = await startIngestionRecord({ orgId: ctx.orgId, projectId, sourcePath, userId: ctx.userId })
+    const refuse = async (message: string, response: Response) => {
+      await finishIngestionRecord(recordId, { ok: false, message })
+      return response
+    }
+
     const embeddingModel = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
     const aiConfig = buildServerAiConfig(process.env.OPENAI_API_KEY || '', embeddingModel, { embeddingModel })
     const budgetRunId = `knowledge-base-ingest:${crypto.randomUUID()}`
@@ -118,12 +126,15 @@ const handlers = createHandlers({
     let budgetFinalized = false
     // Org model policy for the embedding model, fail closed, before any budget is reserved.
     const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: aiConfig.provider, model: embeddingModel, estimatedTokens: Math.min(8_192, Math.ceil(Math.min(content.length, 4_000) * 1.5)), task: 'knowledge_base' })
-    if (!embeddingGate.ok) return NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status })
+    if (!embeddingGate.ok) return refuse(embeddingGate.message, NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status }))
     try {
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, {
         operation: 'knowledge_base_ingestion', provider: aiConfig.provider, model: aiConfig.model,
       })
-      if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`)
+      if (!reservation.allowed) {
+        const message = reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`
+        return refuse(message, forbidden(message))
+      }
       budgetReserved = true
       const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content, tags, version, replacesDocumentId: replaceDocumentId })
       const chargedTokens = ingestion.usageReported && ingestion.usageTokens !== null ? ingestion.usageTokens : requestedBudgetTokens
@@ -142,6 +153,7 @@ const handlers = createHandlers({
         log.error({ projectId, replaceDocumentId }, 'Replaced knowledge base document could not be removed; delete it manually')
       }
       log.info({ projectId, source, chunks: ingestion.rows.length, usageReported: ingestion.usageReported }, 'Knowledge base document ingested')
+      await finishIngestionRecord(recordId, { ok: true, documentId: String(ingestion.rows[0]?.document_id ?? ''), chunks: ingestion.rows.length })
       return created(ingestion.rows)
     } catch (err) {
       if (budgetReserved && !budgetFinalized) {
@@ -150,14 +162,17 @@ const handlers = createHandlers({
       }
       log.error({ err, projectId, source }, 'Knowledge base ingestion failed')
       if (err instanceof Error && err.message.includes('OPENAI_API_KEY')) {
-        return serviceUnavailable('Knowledge-base ingestion is not configured')
+        return refuse('Knowledge-base ingestion is not configured', serviceUnavailable('Knowledge-base ingestion is not configured'))
       }
-      if (err instanceof DuplicateDocumentError) return NextResponse.json({ success: false, code: 'DUPLICATE_DOCUMENT', error: 'This content is already in the knowledge base.' }, { status: 409 })
+      if (err instanceof DuplicateDocumentError) {
+        const message = 'This content is already in the knowledge base.'
+        return refuse(message, NextResponse.json({ success: false, code: 'DUPLICATE_DOCUMENT', error: message }, { status: 409 }))
+      }
       const message = err instanceof Error ? err.message : ''
       if (message.startsWith('Document exceeds ') || message === 'Document content is empty') {
-        return badRequest(message)
+        return refuse(message, badRequest(message))
       }
-      return serverError('Knowledge base ingestion failed')
+      return refuse('Knowledge base ingestion failed. Try again, and contact support if it keeps failing.', serverError('Knowledge base ingestion failed'))
     }
   },
 })

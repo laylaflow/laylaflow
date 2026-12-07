@@ -151,6 +151,22 @@ export default function KnowledgeBasePage() {
 
   useEffect(() => { fetchKnowledgeBase() }, [fetchKnowledgeBase])
 
+  // Upload attempts that did not end in a stored document in the last week, so a failure is not lost with its toast.
+  const [attempts, setAttempts] = useState<{ id: string; source_path: string; status: string; error: string | null; created_at: string }[]>([])
+  const [attemptsTick, setAttemptsTick] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await api.get<{ id: string; source_path: string; status: string; error: string | null; created_at: string }[]>('/api/v1/knowledge-base/ingestions?limit=20')
+        if (cancelled || !res.success || !Array.isArray(res.data)) return
+        const weekAgo = Date.now() - 7 * 86_400_000
+        setAttempts(res.data.filter((row) => row.status !== 'ready' && new Date(row.created_at).getTime() > weekAgo).slice(0, 5))
+      } catch { /* the history is a convenience; the page works without it */ }
+    })()
+    return () => { cancelled = true }
+  }, [attemptsTick])
+
   const items = useMemo(() => {
     // Deduplicate by id
     const seen = new Set<string>()
@@ -194,6 +210,7 @@ export default function KnowledgeBasePage() {
       toast.error('Failed to upload document')
     } finally {
       setIsUploading(false)
+      setAttemptsTick((n) => n + 1)
     }
   }
 
@@ -315,6 +332,26 @@ export default function KnowledgeBasePage() {
             </DialogContent>
           </Dialog>
         </div>
+
+        {attempts.length > 0 && (
+          <Card className="border-amber-200">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Uploads that did not finish</CardTitle>
+              <CardDescription>From the last 7 days. Fix the reason and upload the file again.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 pt-0">
+              {attempts.map((row) => (
+                <div key={row.id} className="flex items-start justify-between gap-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-700">{row.source_path}</p>
+                    <p className="text-slate-500">{row.status === 'processing' ? 'Still processing' : row.error ?? 'Failed'}</p>
+                  </div>
+                  <Badge variant="outline" className="shrink-0">{new Date(row.created_at).toLocaleString()}</Badge>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
 
         {/* Document List */}
         {items.length === 0 ? (
