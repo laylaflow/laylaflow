@@ -1,7 +1,8 @@
 /**
- * Plain text out of Word (.docx) and Excel (.xlsx) files, with no third party packages.
+ * Plain text out of Word (.docx), Excel (.xlsx) and PDF files.
  *
- * Both formats are zip files that hold XML. Uploaded files are untrusted, so this reader is strict:
+ * Word and Excel are read here with no third party packages: both are zip files that hold XML. PDF is read
+ * with `unpdf` (pdf.js), loaded only when a PDF is uploaded, with page, time and size limits. Uploaded files are untrusted, so this reader is strict:
  * it never writes to disk, never follows a path inside the archive, refuses encrypted, zip64 and
  * truncated files, and caps how much it will inflate so a small "zip bomb" cannot exhaust memory.
  * Every failure is an ExtractionError with a message that is safe to show to the person uploading.
@@ -193,6 +194,74 @@ export function extractUploadedText(fileName: string, fileBase64: string): strin
   if (Math.floor((fileBase64.length * 3) / 4) > MAX_FILE_BYTES) throw new ExtractionError('This file is too large. The limit is 2 MB')
   const buf = Buffer.from(fileBase64, 'base64')
   const text = kind === 'docx' ? extractDocxText(buf) : extractXlsxText(buf)
+  if (!text) throw new ExtractionError('No readable text was found in this file')
+  return text
+}
+
+// ─── PDF ────────────────────────────────────────────────
+
+/** Most pages read from one PDF. */
+export const MAX_PDF_PAGES = 200
+/** Longest a PDF may take to read before it is given up on. */
+export const PDF_TIMEOUT_MS = 20_000
+
+type PdfModule = {
+  getDocumentProxy(data: Uint8Array, options?: Record<string, unknown>): Promise<{ numPages: number; destroy?: () => Promise<void> | void }>
+  extractText(pdf: unknown, options: { mergePages: false }): Promise<{ totalPages: number; text: string[] }>
+}
+
+/**
+ * Text of a PDF: one block per page, in reading order. Scanned PDFs (pictures of text) hold no text and are
+ * refused with a clear message, because reading them needs OCR, which is not done here.
+ */
+export async function extractPdfText(buf: Buffer, load: () => Promise<PdfModule> = () => import('unpdf') as unknown as Promise<PdfModule>): Promise<string> {
+  if (buf.length < 8 || buf.toString('latin1', 0, 1024).indexOf('%PDF-') < 0) throw new ExtractionError('This file is not a valid PDF')
+  let mod: PdfModule
+  try { mod = await load() } catch { throw new ExtractionError('PDF reading is not available right now. Try a Word or text file instead') }
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ExtractionError('This PDF took too long to read. Try a smaller file')), PDF_TIMEOUT_MS) })
+  // Held in an object so the cleanup below sees the document even though it is opened inside the closure.
+  const opened: { pdf?: Awaited<ReturnType<PdfModule['getDocumentProxy']>> } = {}
+  try {
+    const work = (async () => {
+      // A copy: the reader takes ownership of the bytes it is given.
+      const pdf = await mod.getDocumentProxy(new Uint8Array(buf), { isEvalSupported: false, useSystemFonts: false })
+      opened.pdf = pdf
+      if (pdf.numPages > MAX_PDF_PAGES) throw new ExtractionError(`This PDF has ${pdf.numPages} pages. The limit is ${MAX_PDF_PAGES}. Split it into smaller files`)
+      const { text } = await mod.extractText(pdf, { mergePages: false })
+      return text
+    })()
+    work.catch(() => {}) // when the timeout wins, a late failure must not become an unhandled rejection
+    const pages = await Promise.race([work, timeout])
+    const blocks = pages.map((page, i) => ({ n: i + 1, text: page.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() })).filter((b) => b.text)
+    if (blocks.length === 0) throw new ExtractionError('No readable text was found. This PDF looks like scanned pictures of pages, which cannot be read here. Use a PDF with selectable text')
+    return tidy(blocks.length === 1 ? blocks[0].text : blocks.map((b) => `Page ${b.n}\n${b.text}`).join('\n\n'))
+  } catch (err) {
+    if (err instanceof ExtractionError) throw err
+    const name = err instanceof Error ? err.name : ''
+    if (name === 'PasswordException') throw new ExtractionError('Password protected files are not supported')
+    throw new ExtractionError('This PDF could not be read. It may be damaged')
+  } finally {
+    if (timer) clearTimeout(timer)
+    try { await opened.pdf?.destroy?.() } catch { /* nothing to free */ }
+  }
+}
+
+export type SupportedUploadKind = SupportedOfficeKind | 'pdf'
+
+export function uploadKindFromName(fileName: string): SupportedUploadKind | null {
+  return fileName.trim().toLowerCase().endsWith('.pdf') ? 'pdf' : officeKindFromName(fileName)
+}
+
+/** Decode a base64 upload (.pdf, .docx or .xlsx) and return its text. Throws ExtractionError with a message safe to show. */
+export async function readUploadedDocument(fileName: string, fileBase64: string, load?: Parameters<typeof extractPdfText>[1]): Promise<string> {
+  const kind = uploadKindFromName(fileName)
+  if (!kind) throw new ExtractionError('Only .pdf, .docx and .xlsx files can be read here. Save older .doc or .xls files as .docx or .xlsx first')
+  if (kind !== 'pdf') return extractUploadedText(fileName, fileBase64)
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(fileBase64) || fileBase64.length % 4 !== 0) throw new ExtractionError('The file data is not valid')
+  if (Math.floor((fileBase64.length * 3) / 4) > MAX_FILE_BYTES) throw new ExtractionError('This file is too large. The limit is 2 MB')
+  const text = await extractPdfText(Buffer.from(fileBase64, 'base64'), load)
   if (!text) throw new ExtractionError('No readable text was found in this file')
   return text
 }

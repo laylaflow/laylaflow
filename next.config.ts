@@ -19,7 +19,8 @@ const nextConfig: NextConfig = {
   // The QuickJS WASM sandbox ships CJS glue with embedded base64 that Turbopack
   // cannot re-parse as ESM chunks; require it at runtime from node_modules
   // (single-file variant, so no extra .wasm asset needs tracing).
-  serverExternalPackages: ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-cjs-release-sync'],
+  // unpdf carries a full pdf.js build that is only needed when a PDF is uploaded; it is loaded at runtime, not bundled.
+  serverExternalPackages: ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-cjs-release-sync', 'unpdf'],
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
   },

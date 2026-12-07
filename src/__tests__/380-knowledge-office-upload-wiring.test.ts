@@ -23,12 +23,12 @@ describe('upload schema: text or a file, never both, never neither', () => {
 
 describe('route wiring', () => {
   it('extracts on the server, shows only safe messages, and caps the extracted text', () => {
-    expect(route).toContain('extractUploadedText(sourcePath, result.data.fileBase64)')
+    expect(route).toContain('readUploadedDocument(sourcePath, result.data.fileBase64)')
     expect(route).toContain('if (err instanceof ExtractionError) return badRequest(err.message)')
     expect(route).toContain('content.length > 200_000')
   })
   it('extracts before duplicates, budget or embedding, so a bad file costs nothing', () => {
-    const extract = route.indexOf('extractUploadedText(')
+    const extract = route.indexOf('readUploadedDocument(')
     expect(extract).toBeGreaterThan(0)
     expect(extract).toBeLessThan(route.indexOf('findDuplicateDocument('))
     expect(extract).toBeLessThan(route.indexOf('reserveAiRunBudget('))

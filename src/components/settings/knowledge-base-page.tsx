@@ -189,7 +189,7 @@ export default function KnowledgeBasePage() {
         toast.error('Tags must be lowercase letters, numbers, and hyphens')
         return
       }
-      const isOffice = /\.(docx|xlsx)$/i.test(selectedFile.name)
+      const isOffice = /\.(pdf|docx|xlsx)$/i.test(selectedFile.name)
       if (isOffice && selectedFile.size > 2 * 1024 * 1024) {
         toast.error('This file is too large. The limit is 2 MB')
         return
@@ -286,14 +286,14 @@ export default function KnowledgeBasePage() {
                   <Input
                     id="kb-file"
                     type="file"
-                    accept=".txt,.md,.csv,.json,.docx,.xlsx"
+                    accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx"
                     onChange={(e) => {
                       const file = e.target.files?.[0]
                       if (file) setSelectedFile(file)
                     }}
                   />
                   <p className="text-xs text-slate-400">
-                    Supported: .txt, .md, .csv, .json, .docx, .xlsx (up to 2 MB). Save older .doc or .xls files as .docx or .xlsx first.
+                    Supported: .txt, .md, .csv, .json, .pdf, .docx, .xlsx (up to 2 MB). PDFs need selectable text; scans are not read. Save older .doc or .xls files as .docx or .xlsx first.
                   </p>
                 </div>
                 <div className="space-y-2">

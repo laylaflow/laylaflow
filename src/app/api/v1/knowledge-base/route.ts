@@ -3,7 +3,7 @@ import { createHandlers, serverError, ok, created, badRequest, forbidden, notFou
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateKnowledgeBaseSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
-import { ExtractionError, extractUploadedText } from '@/services/document-text-extraction'
+import { ExtractionError, readUploadedDocument } from '@/services/document-text-extraction'
 import { ingestKnowledgeBaseDocument, contentHashOf, findDuplicateDocument, findDocumentVersion, removeDocument, DuplicateDocumentError } from '@/services/knowledge-base-ingestion'
 import { buildServerAiConfig } from '@/services/ai-orchestrator'
 import { serviceUnavailable } from '@/lib/api-handler'
@@ -82,9 +82,9 @@ const handlers = createHandlers({
 
     let content = result.data.content ?? ''
     if (result.data.fileBase64 !== undefined) {
-      // Word and Excel files are read on the server, where the limits on size and structure are enforced.
+      // PDF, Word and Excel files are read on the server, where the limits on size and structure are enforced.
       try {
-        content = extractUploadedText(sourcePath, result.data.fileBase64)
+        content = await readUploadedDocument(sourcePath, result.data.fileBase64)
       } catch (err) {
         if (err instanceof ExtractionError) return badRequest(err.message)
         log.error({ error: err instanceof Error ? err.message : String(err) }, 'Unexpected document extraction failure')
