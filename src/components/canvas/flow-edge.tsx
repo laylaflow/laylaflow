@@ -1,13 +1,13 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
-import { Braces, Copy, Plus, X } from 'lucide-react'
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, useReactFlow, useStore, type EdgeProps } from '@xyflow/react'
+import { Braces, Copy, Plus, RotateCcw, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
-import { connectorLaneOffset, longConnectorPath, loopBackPath, planLoopBacks, type LoopRequest } from './flow-geometry'
+import { connectorLaneOffset, longConnectorPath } from './flow-geometry'
 import { NEON, useCanvasStyle } from '@/lib/canvas-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
@@ -68,30 +68,11 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const isErrorEdge = sourceHandleId === 'error'
   // A connection that spans more than one gap runs along its own clear lane and turns only just after its source
   // and just before its target, so it never cuts across the steps in between.
-  // Every loop-back on the canvas is planned together so no two share a lane or a turn.
-  const loopRoute = useStore(state => {
-    if (targetX > sourceX - 10) return ''
-    const requests: LoopRequest[] = []
-    for (const edge of state.edges) {
-      const from = state.nodeLookup.get(edge.source), to = state.nodeLookup.get(edge.target)
-      if (!from || !to) continue
-      const fromAt = from.internals.positionAbsolute, toAt = to.internals.positionAbsolute
-      const fromX = fromAt.x + (from.measured?.width ?? 0)
-      if (toAt.x > fromX - 10) continue
-      const out = from.internals.handleBounds?.source?.find(handle => handle.id === (edge.sourceHandle ?? null)) ?? from.internals.handleBounds?.source?.[0]
-      const into = to.internals.handleBounds?.target?.find(handle => handle.id === (edge.targetHandle ?? null)) ?? to.internals.handleBounds?.target?.[0]
-      requests.push({
-        id: edge.id, source: edge.source, target: edge.target,
-        sourceX: fromX, sourceY: fromAt.y + (out ? out.y + out.height / 2 : (from.measured?.height ?? 0) / 2),
-        targetX: toAt.x, targetY: toAt.y + (into ? into.y + into.height / 2 : (to.measured?.height ?? 0) / 2),
-      })
-    }
-    const route = planLoopBacks(requests, state.nodes).get(id)
-    return route ? `${route.lane}|${route.out}|${route.back}` : ''
-  })
-  const [laneY, stepOut, stepBack] = loopRoute ? loopRoute.split('|').map(Number) : []
-  const long = loopBackPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? 22 : CONNECTOR_CORNER_RADIUS, loopRoute ? { lane: laneY, out: stepOut, back: stepBack } : null)
-    ?? longConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? null : CONNECTOR_CORNER_RADIUS)
+  const long = longConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? null : CONNECTOR_CORNER_RADIUS)
+  // A connection that goes backwards (a rejection sent back for revision, a retry) is not drawn as a line at all:
+  // its port shows a "back to" badge instead, so no line ever has to cross the flow.
+  const loopBack = targetX < sourceX - 10
+  const targetLabel = useStore(state => String((state.nodeLookup.get(target)?.data as { label?: unknown } | undefined)?.label || target))
   const [path, labelX, labelY] = long
     ?? (neon
       ? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
@@ -101,6 +82,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const failedColor = neon ? NEON.rose : CONNECTOR_FAILED
   const doneColor = neon ? NEON.cyan : CONNECTOR_TO
   const lineStroke = failed ? failedColor : neon ? `url(#${gradientId})` : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
+
+  if (loopBack) return <LoopBackBadge id={id} target={target} targetLabel={targetLabel} x={sourceX} y={sourceY} branchLabel={branchLabel} neon={neon} selected={!!selected} />
 
   return (
     <g
@@ -260,6 +243,50 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
         )}
       </EdgeLabelRenderer>
     </g>
+  )
+}
+
+/**
+ * A loop-back connection, shown as a badge on the port it leaves from instead of a line back across the canvas:
+ * "↺ back to <step>". Clicking it brings that step into view and selects it; the × removes the connection.
+ */
+function LoopBackBadge({ id, target, targetLabel, x, y, branchLabel, neon, selected }: { id: string; target: string; targetLabel: string; x: number; y: number; branchLabel: string | null; neon: boolean; selected: boolean }) {
+  const { fitView, setNodes } = useReactFlow()
+  const [hovered, setHovered] = useState(false)
+  const reveal = () => {
+    setNodes(nodes => nodes.map(node => (node.selected === (node.id === target) ? node : { ...node, selected: node.id === target })))
+    void fitView({ nodes: [{ id: target }], padding: 0.6, maxZoom: 1.1, duration: 400 })
+  }
+  return (
+    <EdgeLabelRenderer>
+      <div
+        data-testid="edge-loop-badge"
+        data-edge-id={id}
+        className={`nodrag nopan absolute flex max-w-[190px] items-center gap-1 rounded-full border py-0.5 pl-2 pr-1 text-[10px] font-semibold shadow-sm ${neon ? 'border-rose-400/50 bg-slate-900/90 text-rose-300' : 'border-rose-200 bg-rose-50 text-rose-700'} ${selected ? 'ring-2 ring-rose-400/60' : ''}`}
+        style={{ transform: `translate(${x + 10}px, ${y + 4}px)`, pointerEvents: 'all' }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+      >
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-1"
+          aria-label={`${branchLabel ? `${branchLabel}: ` : ''}goes back to ${targetLabel}. Show that step`}
+          title={`${branchLabel ? `${branchLabel}: ` : ''}goes back to ${targetLabel}`}
+          onClick={event => { event.stopPropagation(); reveal() }}
+        >
+          <RotateCcw className="h-3 w-3 shrink-0" />
+          <span className="truncate">back to {targetLabel}</span>
+        </button>
+        <button
+          type="button"
+          data-testid="edge-remove"
+          aria-label="Remove this connection"
+          title="Remove this connection"
+          onClick={event => { event.stopPropagation(); useAppStore.getState().removeEdge(id) }}
+          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-opacity hover:bg-rose-500 hover:text-white ${hovered || selected ? 'opacity-100' : 'opacity-0'}`}
+        ><X className="h-2.5 w-2.5" /></button>
+      </div>
+    </EdgeLabelRenderer>
   )
 }
 

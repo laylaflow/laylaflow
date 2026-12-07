@@ -69,10 +69,18 @@ describe('inserting a template', () => {
     expect(canvasHasContent(existing())).toBe(true)
   })
 
-  test('replace gives exactly the template and drops notes', () => {
-    const next = replaceWithTemplate(template('webhook-to-slack'))
+  test('replace gives exactly the template, wrapped in one titled group', () => {
+    const t = template('webhook-to-slack')
+    const next = replaceWithTemplate(t)
     expect(next.nodes.map(n => n.id)).toEqual(['webhook', 'set-var', 'approval', 'slack'])
-    expect(next.annotations).toBeUndefined()
+    expect(next.annotations).toHaveLength(1)
+    const frame = next.annotations![0]
+    expect(frame.kind).toBe('group')
+    expect(frame.text).toBe(t.name)
+    for (const node of next.nodes) {
+      expect(node.position.x).toBeGreaterThanOrEqual(frame.x)
+      expect(node.position.y).toBeGreaterThanOrEqual(frame.y)
+    }
   })
 
   test('add keeps everything and places the template below with new ids', () => {

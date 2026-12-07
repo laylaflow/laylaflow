@@ -56,8 +56,9 @@ const BAND_GAP = 120
 
 /** Where a sub-node row hangs under its step. Shared with the sub-node placement below. */
 const SUB_DROP = 90
-const SUB_SLOT = 140
-const SUB_RANK = 120
+/** Space between sub-nodes in a row, and how many sit in one row before wrapping. */
+const SUB_GAP = 24
+const SUB_PER_ROW = 6
 const SUB_SIZE = { width: 110, height: 96 }
 /** Room under a step for its plug-in port labels and + buttons. */
 const PORT_ROW = 46
@@ -89,23 +90,40 @@ export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSi
   const subIds = new Set(subs.map(node => node.id))
   const attachments = subs.length ? readAttachments(definition).valid : []
 
-  // Where each attached sub-node sits relative to its step's top-left corner.
+  // Where each attached sub-node sits relative to its step's top-left corner: in neat rows centred under the step,
+  // Chat Model first, then Memory, then each Tool, wrapping onto a new row after SUB_PER_ROW, so the dashed plug-in
+  // lines fan out evenly from the step's ports. `left` is how far that row reaches to the left of the card.
   const subOffset = new Map<string, { parent: string; dx: number; dy: number }>()
-  const footprint = new Map<string, { width: number; height: number }>()
+  const footprint = new Map<string, { width: number; height: number; left?: number }>()
+  const byParent = new Map<string, typeof attachments>()
   for (const attachment of attachments) {
-    const parent = attachment.parent.id
-    if (subIds.has(parent)) continue
-    // Each port has its own spot under the step, so a Chat Model and a Memory never overlap.
-    const slot = Math.max(0, portsFor(attachment.parent.type).indexOf(attachment.port))
-    // Several sub-nodes on one port (Tools) line up to the right of each other.
-    const rank = attachments.filter(item => item.parent.id === parent && item.port.handle === attachment.port.handle).findIndex(item => item.sub.id === attachment.sub.id)
+    if (subIds.has(attachment.parent.id)) continue
+    const list = byParent.get(attachment.parent.id) ?? []
+    list.push(attachment)
+    byParent.set(attachment.parent.id, list)
+  }
+  for (const [parent, list] of byParent) {
+    const ports = portsFor(list[0].parent.type)
+    const ordered = [...list].sort((x, y) => ports.indexOf(x.port) - ports.indexOf(y.port))
     const card = sizeOf(sizes, parent)
-    const dx = -10 + slot * SUB_SLOT + rank * SUB_RANK
-    const dy = card.height + SUB_DROP
-    subOffset.set(attachment.sub.id, { parent, dx, dy })
-    const sub = { width: sizes[attachment.sub.id]?.width || SUB_SIZE.width, height: sizes[attachment.sub.id]?.height || SUB_SIZE.height }
-    const room = footprint.get(parent) ?? card
-    footprint.set(parent, { width: Math.max(room.width, dx + sub.width), height: Math.max(room.height, dy + sub.height) })
+    const subSize = (id: string) => ({ width: sizes[id]?.width || SUB_SIZE.width, height: sizes[id]?.height || SUB_SIZE.height })
+    const cellWidth = Math.max(...ordered.map(item => subSize(item.sub.id).width)) + SUB_GAP
+    const cellHeight = Math.max(...ordered.map(item => subSize(item.sub.id).height)) + SUB_GAP + 14
+    let left = 0, right = card.width, bottom = card.height
+    for (let start = 0, row = 0; start < ordered.length; start += SUB_PER_ROW, row++) {
+      const rowItems = ordered.slice(start, start + SUB_PER_ROW)
+      const rowWidth = rowItems.length * cellWidth - SUB_GAP
+      const rowLeft = card.width / 2 - rowWidth / 2
+      rowItems.forEach((item, index) => {
+        const dx = Math.round(rowLeft + index * cellWidth)
+        const dy = card.height + SUB_DROP + row * cellHeight
+        subOffset.set(item.sub.id, { parent, dx, dy })
+        left = Math.max(left, -dx)
+        right = Math.max(right, dx + subSize(item.sub.id).width)
+        bottom = Math.max(bottom, dy + subSize(item.sub.id).height)
+      })
+    }
+    footprint.set(parent, { width: right + left, height: bottom, left })
   }
 
   // A step that shows plug-in ports (Model / Memory / Tools) keeps room for that row and its + buttons, even with
@@ -113,7 +131,7 @@ export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSi
   for (const node of definition.nodes) {
     if (subIds.has(node.id) || portsFor(node.type).length === 0) continue
     const room = footprint.get(node.id) ?? sizeOf(sizes, node.id)
-    footprint.set(node.id, { width: room.width, height: Math.max(room.height, sizeOf(sizes, node.id).height + PORT_ROW) })
+    footprint.set(node.id, { ...room, height: Math.max(room.height, sizeOf(sizes, node.id).height + PORT_ROW) })
   }
 
   const stepsOnly = subs.length
@@ -184,7 +202,7 @@ interface Item { id: string; real: boolean; layer: number; lane: number }
 /** `branch`: the connection leaves through a named output (true/false, approved/rejected, a route, error). */
 interface Link { from: string; to: string; port: number; branch: boolean }
 
-function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint: Map<string, { width: number; height: number }>): WorkflowDefinition {
+function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint: Map<string, { width: number; height: number; left?: number }>): WorkflowDefinition {
   const ids = definition.nodes.map(node => node.id)
   const byId = new Map(definition.nodes.map(node => [node.id, node]))
   const known = new Set(ids)
@@ -339,9 +357,15 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   }
 
   // Column x positions: wide enough for the widest step or sub-node row in each layer.
-  const pitch = columns.map(column => Math.max(COLUMN, ...column.map(id => room(id).width + MIN_COLUMN_GAP)))
+  // Column x positions: a sub-node row can reach left and right of its card, so each gap is wide enough for the row
+  // reaching right out of one layer plus the row reaching left out of the next.
+  const reachLeft = (id: string) => (items.get(id)!.real ? footprint.get(id)?.left ?? 0 : 0)
+  const reachRight = (id: string) => room(id).width - reachLeft(id)
+  const maxLeft = columns.map(column => Math.max(0, ...column.map(reachLeft)))
+  const maxRight = columns.map(column => Math.max(0, ...column.map(reachRight)))
+  const pitch = columns.map((_, depth) => Math.max(COLUMN, maxRight[depth] + MIN_COLUMN_GAP + (maxLeft[depth + 1] ?? 0)))
   const columnX: number[] = []
-  for (let depth = 0, x = X0; depth < depthCount; depth++) { columnX.push(x); x += pitch[depth] }
+  for (let depth = 0, x = X0 + (maxLeft[0] ?? 0); depth < depthCount; depth++) { columnX.push(x); x += pitch[depth] }
 
   // 4. Vertical positions, one lane at a time. `centre` is the vertical centre of each card.
   const lanes = [...new Set([...items.values()].map(item => item.lane))]
@@ -468,7 +492,13 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
     if (annotation.kind === 'group') {
       const lane = laneFrames.indexOf(annotation)
       if (lane === -1) return annotation
-      const members = nodes.filter(node => laneOf.get(node.id) === lane).map(node => ({ id: node.id, position: node.position, ...sizes[node.id] }))
+      // A frame wraps its steps together with the sub-node rows hanging under them.
+      const members = nodes.filter(node => laneOf.get(node.id) === lane).map(node => {
+        const reach = footprint.get(node.id)
+        return reach
+          ? { id: node.id, position: { x: node.position.x - (reach.left ?? 0), y: node.position.y }, width: reach.width, height: reach.height }
+          : { id: node.id, position: node.position, ...sizes[node.id] }
+      })
       const box = frameAround(members)
       return box ? { ...annotation, x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) } : annotation
     }

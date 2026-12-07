@@ -135,3 +135,25 @@ describe('packInOrder', () => {
     expect(packInOrder([], [])).toEqual([])
   })
 })
+
+describe('loop-back lines', () => {
+  it('two loops into one step get their own lane and their own entry point, nested so they never cross', async () => {
+    const { planLoopBacks } = await import('@/components/canvas/flow-geometry')
+    const card = (id: string, x: number, y: number, type = 'formula') => ({ id, type, position: { x, y }, width: 130, height: 130 })
+    const nodes = [card('ai', 0, 300, 'ai_agent'), card('route', 280, 300), card('m', 560, 120), card('l', 560, 480)]
+    const plan = planLoopBacks([
+      { id: 'loop-m', source: 'm', target: 'ai', sourceX: 690, sourceY: 220, targetX: 0, targetY: 365 },
+      { id: 'loop-l', source: 'l', target: 'ai', sourceX: 690, sourceY: 580, targetX: 0, targetY: 365 },
+    ], nodes)
+    const [m, l] = [plan.get('loop-m')!, plan.get('loop-l')!]
+    expect(m.side).toBe('top')
+    expect(l.side).toBe('top')
+    expect(m.lane).not.toBe(l.lane)
+    expect(m.entryX).not.toBe(l.entryX)
+    expect(m.out).not.toBe(l.out)
+    // Nested: the loop on the outer lane turns further out and drops in further left.
+    const [inner, outer] = m.lane > l.lane ? [m, l] : [l, m]
+    expect(outer.out).toBeGreaterThan(inner.out)
+    expect(outer.entryX).toBeLessThan(inner.entryX)
+  })
+})
