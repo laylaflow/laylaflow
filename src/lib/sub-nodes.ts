@@ -29,7 +29,7 @@ export const ATTACHMENT_PORTS: Record<string, AttachmentPort[]> = {
   ai_agent: [
     { handle: 'model', accepts: 'chat_model', max: 1, label: 'Chat Model' },
     { handle: 'memory', accepts: 'memory', max: 1, label: 'Memory' },
-    { handle: 'tools', accepts: 'tool', max: 5, label: 'Tools' },
+    ...Array.from({ length: TOOL_MAX_PER_STEP }, (_, index) => ({ handle: `tool-${index + 1}`, accepts: 'tool' as const, max: 1, label: `Tool ${index + 1}` })),
   ],
 }
 
@@ -96,8 +96,14 @@ export function readToolBindings(value: unknown): ToolBinding[] {
 }
 
 export const isSubNodeType = (type: string): type is SubNodeType => (SUB_NODE_TYPES as readonly string[]).includes(type)
+const LEGACY_TOOL_PORT: AttachmentPort = { handle: 'tools', accepts: 'tool', max: TOOL_MAX_PER_STEP, label: 'Tools' }
 export const portsFor = (nodeType: string): AttachmentPort[] => ATTACHMENT_PORTS[nodeType] ?? []
-export const isPortHandle = (handle: string | null | undefined): boolean => Boolean(handle) && Object.values(ATTACHMENT_PORTS).some(ports => ports.some(port => port.handle === handle))
+export const attachmentPortFor = (nodeType: string, handle: string | null | undefined): AttachmentPort | undefined => {
+  if (!handle) return undefined
+  if (nodeType === 'ai_agent' && handle === LEGACY_TOOL_PORT.handle) return LEGACY_TOOL_PORT
+  return portsFor(nodeType).find(port => port.handle === handle)
+}
+export const isPortHandle = (handle: string | null | undefined): boolean => Boolean(handle) && (handle === LEGACY_TOOL_PORT.handle || Object.values(ATTACHMENT_PORTS).some(ports => ports.some(port => port.handle === handle)))
 
 type Attachments = { valid: Array<{ edge: WorkflowEdge; sub: WorkflowNode; parent: WorkflowNode; port: AttachmentPort }>; issues: string[] }
 
@@ -108,6 +114,7 @@ export function readAttachments(definition: Pick<WorkflowDefinition, 'nodes' | '
   const issues: string[] = []
   const attachedTo = new Map<string, string[]>()
   const perPort = new Map<string, number>()
+  const toolsPerAgent = new Map<string, number>()
 
   for (const edge of definition.edges) {
     const source = byId.get(edge.source), target = byId.get(edge.target)
@@ -119,12 +126,17 @@ export function readAttachments(definition: Pick<WorkflowDefinition, 'nodes' | '
       continue
     }
     if (!source || !target) { issues.push(`Connection '${edge.id}' references a step that no longer exists.`); continue }
-    const port = portsFor(target.type).find(candidate => candidate.handle === edge.targetHandle)
+    const port = attachmentPortFor(target.type, edge.targetHandle)
     if (!port) { issues.push(`${label(source)} is plugged into ${label(target)}, which has no '${edge.targetHandle ?? ''}' port.`); continue }
     if (port.accepts !== source.type) { issues.push(`${label(source)} cannot plug into the ${port.label} port of ${label(target)}.`); continue }
     const key = `${target.id}:${port.handle}`
     perPort.set(key, (perPort.get(key) ?? 0) + 1)
     if ((perPort.get(key) ?? 0) > port.max) { issues.push(`${label(target)} accepts at most ${port.max} ${port.label}${port.max === 1 ? '' : 's'}.`); continue }
+    if (port.accepts === 'tool') {
+      const total = (toolsPerAgent.get(target.id) ?? 0) + 1
+      toolsPerAgent.set(target.id, total)
+      if (total > TOOL_MAX_PER_STEP) { issues.push(`${label(target)} accepts at most ${TOOL_MAX_PER_STEP} Tools.`); continue }
+    }
     attachedTo.set(source.id, [...(attachedTo.get(source.id) ?? []), target.id])
     valid.push({ edge, sub: source, parent: target, port })
   }
@@ -149,11 +161,15 @@ export function validateAttachmentConnection(
   if (isSubNodeType(target.type)) return `A ${typeName(target.type)} only plugs into a step; nothing connects into it.`
   const sourceIsSub = isSubNodeType(source.type)
   if (!sourceIsSub) return isPortHandle(candidate.targetHandle) ? 'Only a matching sub-node can plug into that port.' : null
-  const port = portsFor(target.type).find(item => item.handle === candidate.targetHandle)
+  const port = attachmentPortFor(target.type, candidate.targetHandle)
   if (!port) return `${typeName(source.type)} plugs into a port at the bottom of a step.`
   if (port.accepts !== source.type) return `That port takes a ${typeName(port.accepts)}.`
   const already = definition.edges.filter(edge => edge.target === target.id && edge.targetHandle === port.handle && edge.source !== source.id).length
   if (already >= port.max) return `${label(target)} already has a ${port.label}. Remove it first or replace it.`
+  if (port.accepts === 'tool') {
+    const totalTools = definition.edges.filter(edge => edge.target === target.id && edge.source !== source.id && attachmentPortFor(target.type, edge.targetHandle)?.accepts === 'tool').length
+    if (totalTools >= TOOL_MAX_PER_STEP) return `${label(target)} accepts at most ${TOOL_MAX_PER_STEP} Tools.`
+  }
   const elsewhere = definition.edges.some(edge => edge.source === source.id && edge.target !== target.id)
   if (elsewhere) return `${label(source)} is already plugged into another step.`
   return null
