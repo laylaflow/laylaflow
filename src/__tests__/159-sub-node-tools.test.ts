@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { supabaseAdmin } from '@/lib/db'
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
-import { TOOL_INTEGRATIONS, TOOL_MAX_PER_STEP, foldAttachments, readAttachments, readToolBindings, validateAttachmentConnection } from '@/lib/sub-nodes'
+import { ATTACHMENT_PORTS, TOOL_INTEGRATIONS, TOOL_MAX_PER_STEP, attachmentPortFor, foldAttachments, isPortHandle, portsFor, readAttachments, readToolBindings, validateAttachmentConnection } from '@/lib/sub-nodes'
 import { autoLayoutWorkflow } from '@/lib/auto-layout'
 import { SAFE_AGENT_READ_OPERATIONS, SAFE_AGENT_PROPOSAL_OPERATIONS } from '@/services/agent-tool-broker'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -58,7 +58,6 @@ describe('folding Tool sub-nodes into their step', () => {
     expect(readAttachments(onSet).issues.join('|')).toContain("has no 'tools' port")
   })
   test('AI Agent exposes five independent Tool slots while preserving the legacy Tools handle', () => {
-    const { ATTACHMENT_PORTS, attachmentPortFor, portsFor, isPortHandle } = require('@/lib/sub-nodes') as typeof import('@/lib/sub-nodes')
     expect(portsFor('ai_agent').filter(port => port.accepts === 'tool').map(port => port.handle)).toEqual(['tool-1', 'tool-2', 'tool-3', 'tool-4', 'tool-5'])
     expect(attachmentPortFor('ai_agent', 'tools')?.max).toBe(TOOL_MAX_PER_STEP)
     expect(isPortHandle('tools')).toBe(true)
@@ -74,7 +73,7 @@ describe('folding Tool sub-nodes into their step', () => {
     mixed.edges[5].targetHandle = 'tool-4'
     mixed.edges[6].targetHandle = 'tool-5'
     expect(readAttachments(mixed).issues.join('|')).toContain('accepts at most 5 Tools')
-    const five = { ...mixed, nodes: mixed.nodes.slice(0, 6), edges: mixed.edges.slice(0, 6) }
+    const five = { ...mixed, edges: mixed.edges.slice(0, 6) }
     expect(readAttachments(five).issues).toEqual([])
     expect(foldAttachments(five).nodes.find(item => item.id === 'ai')?.data.toolBindings).toHaveLength(5)
     expect(validateAttachmentConnection({ source: 't5', target: 'ai', sourceHandle: 'attach', targetHandle: 'tool-5' }, five)).toContain('accepts at most 5 Tools')
