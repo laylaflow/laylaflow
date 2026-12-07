@@ -439,6 +439,22 @@ const NEON_RING_STYLE: React.CSSProperties = {
   mask: 'linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0)',
 }
 
+function getNodeConfigSummary(type: string, data: Record<string, unknown>): string {
+  if (type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query') {
+    return String(data.model || data.provider || 'Choose AI model')
+  }
+  if (type === 'schedule_trigger') return String(data.cron || 'Set schedule')
+  if (type === 'human_approval') return String(data.approvers || 'Choose approver')
+  if (type === 'router') return String(data.routes || 'Configure routes')
+  if (type === 'condition') return String(data.condition || 'Set condition')
+  if (type === 'delay' || type === 'wait') return data.seconds ? `Wait ${String(data.seconds)} seconds` : 'Set delay'
+  if (type === 'gmail_send') return String(data.credentialId ? 'Gmail connected' : 'Connect Gmail')
+  if (type === 'slack_message') return String(data.channel ? `#${String(data.channel)}` : 'Choose Slack channel')
+  if (type === 'integration_action') return String(data.integration || 'Choose app connection')
+  if (type === 'webhook_trigger') return String(data.method || 'Configure webhook')
+  return 'Edit node settings'
+}
+
 interface NeonCardProps {
   id: string
   type: string
