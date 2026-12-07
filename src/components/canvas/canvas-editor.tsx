@@ -498,7 +498,6 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           className="h-7 w-full min-w-0 md:w-56 text-sm font-medium border-transparent hover:border-slate-200 focus-visible:border-emerald-300 focus-visible:ring-emerald-500/20 bg-transparent"
         />
       </div>
-
       {/* Right section */}
       <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
         <label
@@ -819,9 +818,8 @@ function CanvasArea() {
     }
   }, [setNodes])
   const { broadcastWorkflowNodePosition } = useCanvasSocket({
-    officeId: selectedWorkflowId,
+    room: selectedWorkflowId,
     workflowId: selectedWorkflowId,
-    onDeskUpdate: () => {},
     onWorkflowNodePosition: applyRemoteNodePosition,
   })
   const history = useRef(createCanvasHistory())
@@ -998,7 +996,6 @@ function CanvasArea() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [undo, redo, copySelection, pasteSelection, getNodes])
-
   // Sync from store → React Flow (when nodes/edges change externally)
   // Keep React Flow's own per-node state (selection, measured size) across
   // store changes. Replacing the nodes wholesale cleared a multi-selection as
@@ -1497,8 +1494,7 @@ function CanvasArea() {
         onDragOver={onDragOver}
         onDrop={onDrop}
         nodeTypes={nodeTypes}
-        deleteKeyCode={['Backspace', 'Delete']}
-        fitView
+        deleteKeyCode={['Backspace', 'Delete']}        fitView
         fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: touchDevice ? 0.55 : 0.3 }}
         minZoom={0.15}
         maxZoom={2}
