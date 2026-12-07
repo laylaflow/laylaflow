@@ -111,7 +111,7 @@ const handlers = createHandlers({
 
     // From here the attempt is on the record, so a refusal or failure is visible in the upload history.
     const recordId = await startIngestionRecord({ orgId: ctx.orgId, projectId, sourcePath, userId: ctx.userId })
-    const refuse = async (message: string, response: Response) => {
+    const refuse = async (message: string, response: NextResponse) => {
       await finishIngestionRecord(recordId, { ok: false, message })
       return response
     }
