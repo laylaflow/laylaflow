@@ -23,7 +23,7 @@ Two kinds of verification are kept apart. **Source** means code read, unit tests
 
 ## Acceptance scenarios
 
-All eight are **not run**, status BLOCKED. They need a deployed worker, Redis, a second organization, provider test accounts and a throwaway Supabase project.
+All eight are **not run**, status BLOCKED. A runner (`scripts/acceptance-live.mjs`, covers C, F and the recovery check of B) and a step list for the rest (`docs/ACCEPTANCE_RUNBOOK.md`) are ready, so each can be recorded as PASS or FAIL once the accounts exist. They need a deployed worker, Redis, a second organization, provider test accounts and a throwaway Supabase project.
 
 | Test | Status | What is missing |
 |---|---|---|
