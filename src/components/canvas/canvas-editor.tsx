@@ -1498,8 +1498,6 @@ function CanvasArea() {
         fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: touchDevice ? 0.55 : 0.3 }}
         minZoom={0.15}
         maxZoom={2}
-        snapToGrid
-        snapGrid={[16, 16]}
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
