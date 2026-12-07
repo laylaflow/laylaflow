@@ -9,6 +9,7 @@ import { useAppStore } from '@/lib/store'
 import { api } from '@/lib/api-client'
 import { columnsFromRows, columnTemplate } from '@/lib/data-store-columns'
 import { InsertDataBar, isInsertTarget, type TextField } from './insert-data-bar'
+import { ExpressionInput } from './expression-input'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { stepLogo } from '@/lib/app-logos'
 import { type NodeType } from '@/lib/types'
@@ -985,11 +986,12 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">URL</Label>
-            <Input
+            <ExpressionInput
+              nodeId={nodeId}
               value={url}
-              onChange={e => update({ url: e.target.value })}
-              className="h-8 text-xs font-mono"
+              onChange={v => update({ url: v })}
               placeholder="https://api.example.com/endpoint"
+              className="font-mono"
             />
           </FieldWrapper>
           <FieldWrapper>
@@ -1068,10 +1070,12 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Body</Label>
-            <Textarea
+            <ExpressionInput
+              nodeId={nodeId}
               value={(data.body as string) || ''}
-              onChange={e => update({ body: e.target.value })}
-              className="text-xs min-h-[80px]"
+              onChange={v => update({ body: v })}
+              multiline
+              rows={4}
               placeholder="Email body..."
             />
           </FieldWrapper>
@@ -1091,10 +1095,12 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Message</Label>
-            <Textarea
+            <ExpressionInput
+              nodeId={nodeId}
               value={text}
-              onChange={e => update({ text: e.target.value })}
-              className="text-xs min-h-[80px]"
+              onChange={v => update({ text: v })}
+              multiline
+              rows={4}
               placeholder="Message text..."
             />
           </FieldWrapper>
@@ -1335,10 +1341,12 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       {isAgent && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">What the AI should work on</Label>
-          <Textarea
+          <ExpressionInput
+            nodeId={nodeId}
             value={(data.userMessage as string) || ''}
-            onChange={e => update({ userMessage: e.target.value })}
-            className="text-xs min-h-[100px]"
+            onChange={v => update({ userMessage: v })}
+            multiline
+            rows={4}
             placeholder="Describe the task for the model. Use {{context.path}} to reference workflow data."
           />
         </FieldWrapper>
