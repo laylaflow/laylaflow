@@ -280,7 +280,7 @@ function AddNextButton({ nodeId, handleId, top, far, neon }: { nodeId: string; h
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
   return (
-    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
+    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
       <span aria-hidden className={cn('h-0 w-4 border-t border-dashed', neon ? 'border-slate-600' : 'border-slate-300')} />
       <button
         type="button"
