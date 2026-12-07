@@ -127,7 +127,7 @@ export function CanvasSidebar({ dashboardSidebarVisible, onToggleDashboardSideba
             <span className="absolute left-[7px] top-[3px] h-7 w-2.5 -skew-x-[18deg] rounded-sm bg-gradient-to-b from-cyan-300 to-blue-500" />
             <span className="absolute left-[19px] top-[3px] h-7 w-2.5 -skew-x-[18deg] rounded-sm bg-gradient-to-b from-blue-500 to-indigo-600" />
           </span>
-          {!collapsed && <span className="text-[19px] font-semibold tracking-tight">LaylaFlow</span>}
+          {!collapsed && <span className="text-[22px] font-semibold tracking-tight">LaylaFlow</span>}
           {!collapsed && (
             <button type="button" onClick={onToggleDashboardSidebar} aria-label={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} aria-expanded={dashboardSidebarVisible} title={dashboardSidebarVisible ? 'Hide dashboard sidebar' : 'Show dashboard sidebar'} className={cn('ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors', dashboardSidebarVisible ? 'bg-blue-500/25 text-blue-200' : 'text-slate-400 hover:bg-white/[0.08] hover:text-white')}>
               <PanelLeft className="h-4 w-4" aria-hidden="true" />
@@ -171,7 +171,7 @@ export function CanvasSidebar({ dashboardSidebarVisible, onToggleDashboardSideba
                       aria-label={item.page === 'dashboard' ? 'Return to dashboard' : item.label}
                       title={collapsed ? item.label : undefined}
                       className={cn(
-                        'flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors',
+                        'flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-[14px] font-medium transition-colors',
                         collapsed && 'justify-center px-0',
                         active ? 'bg-[#1763b7] text-white shadow-[0_4px_14px_rgba(23,99,183,0.28)]' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'
                       )}
