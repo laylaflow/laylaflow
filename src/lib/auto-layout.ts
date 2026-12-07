@@ -98,7 +98,12 @@ export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSi
   }
   for (const [parent, list] of byParent) {
     const ports = portsFor(list[0].parent.type)
-    const ordered = [...list].sort((x, y) => ports.indexOf(x.port) - ports.indexOf(y.port))
+    const portOrder = (port: (typeof list)[number]['port']) => {
+      const index = ports.indexOf(port)
+      // Legacy saved workflows use the single "tools" handle; keep those Tool nodes with the Tool group.
+      return index >= 0 ? index : port.accepts === 'tool' ? ports.findIndex(item => item.accepts === 'tool') : ports.length
+    }
+    const ordered = [...list].sort((x, y) => portOrder(x.port) - portOrder(y.port))
     const card = sizeOf(sizes, parent)
     const subSize = (id: string) => ({ width: sizes[id]?.width || SUB_SIZE.width, height: sizes[id]?.height || SUB_SIZE.height })
     const cellWidth = Math.max(...ordered.map(item => subSize(item.sub.id).width)) + SUB_GAP
