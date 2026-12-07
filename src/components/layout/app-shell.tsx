@@ -60,6 +60,11 @@ const CANVAS_WORKSPACE_PAGES: AppPage[] = [
   'conversations',
   'credentials',
   'api-tokens',
+  'agent-playground',
+  'automation-hub',
+  'webhooks',
+  'integrations',
+  'org-settings',
 ]
 
 function PageRenderer() {
