@@ -106,6 +106,7 @@ import {
   PanelRightOpen,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
   Check,
   Terminal,
   Sparkles,
