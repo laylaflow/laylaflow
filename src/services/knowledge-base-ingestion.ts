@@ -1,4 +1,4 @@
-import { embedTextWithUsage } from './rag-service'
+import { embedTextsWithUsage } from './rag-service'
 import { buildServerAiConfig } from './ai-orchestrator'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
@@ -10,6 +10,8 @@ export { contentHashOf, DuplicateDocumentError }
 const MAX_DOCUMENT_CHARS = 200_000
 const CHUNK_SIZE = 4_000
 const CHUNK_OVERLAP = 400
+/** Chunks sent to the embedding provider in one request. A full 200,000 character document is about 55 chunks. */
+export const EMBEDDING_BATCH_SIZE = 50
 
 /** The document in this project that already holds exactly this content, if any. */
 export async function findDuplicateDocument(projectId: string, hash: string): Promise<{ documentId: string; sourcePath: string } | null> {
@@ -92,9 +94,11 @@ export async function ingestKnowledgeBaseDocument(params: {
   const providerRequestIds: string[] = []
   let pricingRegion: string | null = null, pricingTier: string | null = null, pricingRateType: string | null = null
   let pricingScopeInitialized = false, pricingScopeConsistent = true
-  for (const chunk of chunks) {
-    const embeddingResult = await embedTextWithUsage(chunk, buildServerAiConfig(apiKey, model, { embeddingModel: model }))
-    const embedding = embeddingResult.embedding
+  for (let from = 0; from < chunks.length; from += EMBEDDING_BATCH_SIZE) {
+    const batch = chunks.slice(from, from + EMBEDDING_BATCH_SIZE)
+    // One provider request per batch. The batch call checks that every vector came back once, in order,
+    // and with the right size, so a short or reordered reply fails the whole document instead of misfiling text.
+    const embeddingResult = await embedTextsWithUsage(batch, buildServerAiConfig(apiKey, model, { embeddingModel: model }), { maxTextChars: 50_000 })
     if (embeddingResult.usageTokens === null) usageReported = false
     else usageTokens += embeddingResult.usageTokens
     providerRequestIds.push(...embeddingResult.providerRequestIds)
@@ -102,11 +106,14 @@ export async function ingestKnowledgeBaseDocument(params: {
       pricingRegion = embeddingResult.pricingRegion; pricingTier = embeddingResult.pricingTier; pricingRateType = embeddingResult.pricingRateType
       pricingScopeInitialized = true
     } else if (pricingRegion !== embeddingResult.pricingRegion || pricingTier !== embeddingResult.pricingTier || pricingRateType !== embeddingResult.pricingRateType) pricingScopeConsistent = false
-    if (embedding.length !== 1536) {
-      throw new Error('Embedding provider returned an invalid vector dimension')
+    for (const embedding of embeddingResult.embeddings) {
+      if (embedding.length !== 1536) {
+        throw new Error('Embedding provider returned an invalid vector dimension')
+      }
+      embeddings.push(embedding)
     }
-    embeddings.push(embedding)
   }
+  if (embeddings.length !== chunks.length) throw new Error('Embedding provider returned an invalid vector dimension')
 
   usageReported = usageReported && pricingScopeConsistent
   const documentId = `doc-${crypto.randomUUID()}`

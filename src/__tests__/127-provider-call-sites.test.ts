@@ -41,7 +41,9 @@ describe('where requests to a model provider can originate', () => {
     expect(callers(/\brunRAGPipeline\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/app/api/v1/ai/rag/query/route.ts', 'src/services/node-executors/ai.ts'])
   })
   test('who calls the embedding entry points', () => {
-    expect(callers(/\b(embedText|embedTextWithUsage)\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/ai-orchestrator.ts', 'src/services/knowledge-base-ingestion.ts'])
+    expect(callers(/\b(embedText|embedTextWithUsage)\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/ai-orchestrator.ts'])
+    // The batch entry point: knowledge base ingestion sends its chunks in batches, agent memory batches its notes.
+    expect(callers(/\bembedTextsWithUsage\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/agent-memory.ts', 'src/services/knowledge-base-ingestion.ts'])
     expect(callers(/\bingestKnowledgeBaseDocument\b/, [...infrastructure, /^src\/services\/knowledge-base-ingestion\.ts$/])).toEqual(['src/app/api/v1/knowledge-base/route.ts'])
   })
 })
