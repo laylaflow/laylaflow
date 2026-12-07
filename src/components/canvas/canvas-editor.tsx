@@ -30,7 +30,7 @@ import { publishChecklistRequestPayload, type ReviewResponse } from '@/services/
 import { useIsMobile } from '@/hooks/use-mobile'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { flowEdgeTypes, INSERT_ON_EDGE_EVENT, type InsertOnEdgeDetail } from './flow-edge'
-import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
+import { ADD_NEXT_EVENT, ADD_SUBNODE_EVENT, OPEN_NODE_PROPERTIES_EVENT, type AddNextDetail, type AddSubNodeDetail } from './custom-nodes'
 import { isPortHandle, portsFor } from '@/lib/sub-nodes'
 import { findFreeNodePosition, offersNextStepOnDrop, preserveFlowNodeState, propertyPanelNodeId, reconnectedEdge, resolveCanvasDropConfig, validateCanvasConnection } from '@/lib/canvas-graph'
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
@@ -1557,6 +1557,17 @@ function CanvasEditorInner() {
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
   const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
   const hasUnsavedChanges = useAppStore(s => s.isDirty)
+
+  useEffect(() => {
+    const openProperties = (event: Event) => {
+      const detail = (event as CustomEvent<{ nodeId?: string }>).detail
+      if (!detail?.nodeId) return
+      setSelectedNode(detail.nodeId)
+      setRightOpen(true)
+    }
+    window.addEventListener(OPEN_NODE_PROPERTIES_EVENT, openProperties)
+    return () => window.removeEventListener(OPEN_NODE_PROPERTIES_EVENT, openProperties)
+  }, [setSelectedNode])
 
   // Warn before a tab close or reload throws away unsaved canvas edits.
   useEffect(() => {
