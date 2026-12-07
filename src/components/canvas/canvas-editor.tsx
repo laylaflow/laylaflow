@@ -508,14 +508,11 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         </div>
 
         {/* Auto-save indicator */}
-        <div className="flex items-center gap-1.5 mr-1">
-          <div
-            className={cn(
-              'w-2 h-2 rounded-full transition-colors',
-              isDirty ? 'bg-amber-400' : 'bg-emerald-500'
-            )}
-          />
-          <span className="hidden md:inline text-[10px] text-slate-400">
+        <div className="mr-1 flex items-center gap-1.5">
+          <span className={cn('flex h-5 w-5 items-center justify-center rounded-full', isDirty ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600')}>
+            {isDirty ? <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> : <Check className="h-3 w-3" />}
+          </span>
+          <span className="hidden text-[11px] text-slate-500 md:inline">
             {isDirty ? 'Unsaved changes' : justSaved ? 'Saved just now' : 'Saved'}
           </span>
         </div>
