@@ -503,7 +503,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
     : isApproval
       ? [{ handle: 'approved', label: 'Approved', top: '36%', tone: 'text-emerald-700' }, { handle: 'rejected', label: 'Rejected', top: '64%', tone: 'text-rose-700' }]
       : isRouter
-        ? routerRoutes.map((route, index) => ({ handle: route, label: route, top: \`\${((index + 1) / (routerRoutes.length + 1)) * 100}%\`, tone: 'text-slate-600' }))
+        ? routerRoutes.map((route, index) => ({ handle: route, label: route, top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, tone: 'text-slate-600' }))
         : []
   const openProperties = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
@@ -519,7 +519,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
       style={{
         borderColor: disabled ? '#cbd5e1' : accent,
         boxShadow: selected
-          ? \`0 0 0 3px \${accent}26, 0 12px 28px rgba(15,23,42,0.13)\`
+          ? `0 0 0 3px ${accent}26, 0 12px 28px rgba(15,23,42,0.13)`
           : '0 8px 22px rgba(15,23,42,0.08), 0 2px 5px rgba(15,23,42,0.04)',
       }}
     >
@@ -528,7 +528,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
           type="target"
           position={Position.Left}
           id="target-1"
-          style={{ background: '#fff', borderColor: accent, boxShadow: \`0 0 0 2px #fff, 0 0 0 4px \${accent}25\` }}
+          style={{ background: '#fff', borderColor: accent, boxShadow: `0 0 0 2px #fff, 0 0 0 4px ${accent}25` }}
           className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid"
         />
       )}
@@ -537,7 +537,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
           type="target"
           position={Position.Left}
           id="target-2"
-          style={{ top: '68%', background: '#fff', borderColor: accent, boxShadow: \`0 0 0 2px #fff, 0 0 0 4px \${accent}25\` }}
+          style={{ top: '68%', background: '#fff', borderColor: accent, boxShadow: `0 0 0 2px #fff, 0 0 0 4px ${accent}25` }}
           className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid"
         />
       )}
@@ -546,7 +546,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
         <div className="flex min-w-0 items-center gap-2.5">
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            style={{ background: accent, boxShadow: \`0 3px 8px \${accent}30\` }}
+            style={{ background: accent, boxShadow: `0 3px 8px ${accent}30` }}
           >
             {logo
               ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-7 w-7 rounded-md bg-white object-contain p-1" />
@@ -562,7 +562,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
             title={dot.label}
             aria-label={dot.label}
             className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-semibold"
-            style={{ color: dot.color, background: \`\${dot.color}18\` }}
+            style={{ color: dot.color, background: `${dot.color}18` }}
           >
             <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color }} />
             {dot.label}
@@ -573,7 +573,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
 
         {isAiNode ? (
           <>
-            <button type="button" className={controlClass} aria-label={\`Configure \${label} model\`} title="Choose AI model and settings" onClick={openProperties}>
+            <button type="button" className={controlClass} aria-label={`Configure ${label} model`} title="Choose AI model and settings" onClick={openProperties}>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50">
                 <Brain className="h-4 w-4 text-slate-700" />
               </span>
@@ -587,7 +587,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
             </button>
           </>
         ) : (
-          <button type="button" className={controlClass} aria-label={\`Configure \${label}\`} title={\`Configure \${label}\`} onClick={openProperties}>
+          <button type="button" className={controlClass} aria-label={`Configure ${label}`} title={`Configure ${label}`} onClick={openProperties}>
             <span className="min-w-0 flex-1 truncate">{getNodeConfigSummary(type, data)}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
           </button>
@@ -597,13 +597,13 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
       {branches.map(branch => (
         <Fragment key={branch.handle}>
           <span className={cn('pointer-events-none absolute right-3 -translate-y-1/2 text-[9px] font-semibold', branch.tone)} style={{ top: branch.top }}>{branch.label}</span>
-          <Handle type="source" position={Position.Right} id={branch.handle} style={{ top: branch.top, background: accent, borderColor: '#fff', boxShadow: \`0 0 0 2px \${accent}30\` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
+          <Handle type="source" position={Position.Right} id={branch.handle} style={{ top: branch.top, background: accent, borderColor: '#fff', boxShadow: `0 0 0 2px ${accent}30` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
           <AddNextButton nodeId={id} handleId={branch.handle} top={branch.top} far neon />
         </Fragment>
       ))}
       {branches.length === 0 && (
         <>
-          <Handle type="source" position={Position.Right} id="source-1" style={{ background: accent, borderColor: '#fff', boxShadow: \`0 0 0 2px \${accent}30\` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
+          <Handle type="source" position={Position.Right} id="source-1" style={{ background: accent, borderColor: '#fff', boxShadow: `0 0 0 2px ${accent}30` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
           <AddNextButton nodeId={id} handleId="source-1" neon />
         </>
       )}
