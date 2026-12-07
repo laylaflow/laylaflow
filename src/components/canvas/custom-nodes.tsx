@@ -477,7 +477,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
     <div
       data-testid="neon-node"
       data-disabled-step={disabled ? 'true' : undefined}
-      className={cn('group relative min-h-[164px] w-[248px] rounded-[20px] border border-white/80 backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
+      className={cn('group relative min-h-[132px] w-[208px] rounded-[16px] border border-white/80 backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
       style={{
         background: 'rgba(255,255,255,0.96)',
         boxShadow: selected
@@ -646,7 +646,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         {/* Header */}
         <div className="flex items-center gap-1.5">
           <div
-            className="flex items-center justify-center w-[18px] h-[18px] rounded-full shrink-0"
+            className="flex items-center justify-center w-4 h-4 rounded-full shrink-0"
             style={disabled ? { backgroundColor: '#94a3b8' } : logo ? { backgroundColor: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.18)' } : { backgroundColor: 'rgba(255,255,255,0.25)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.45)' }}
           >
             {logo
