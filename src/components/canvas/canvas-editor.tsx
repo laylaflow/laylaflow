@@ -98,6 +98,8 @@ import {
 import {
   Save,
   Play,
+  ArrowLeft,
+  Rocket,
   Share2,
   History,
   Settings2,
@@ -262,6 +264,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const fetchWorkflowVersions = useAppStore(s => s.fetchWorkflowVersions)
   const updateWorkflow = useAppStore(s => s.updateWorkflow)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
+  const navigate = useAppStore(s => s.navigate)
   const applyWorkflowDraft = useAppStore(s => s.applyWorkflowDraft)
 
   const [justSaved, setJustSaved] = useState(false)
@@ -476,42 +479,34 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   }
 
   return (
-    <header className="h-12 flex items-center justify-between px-3 border-b border-slate-200 bg-white shrink-0 z-10">
-      {/* Left section */}
-      <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
+    <header className="h-16 flex items-center justify-between gap-3 px-4 border-b border-slate-200 bg-white shrink-0 z-10">
+      {/* Workflow breadcrumb */}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
-          aria-label="Add a step"
-          title="Add a step"
-          data-testid="add-step"
-          onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
+          className="h-9 w-9 shrink-0 p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          aria-label="Back to workflows"
+          title="Back to workflows"
+          onClick={() => navigate('dashboard')}
         >
-          <Plus className="w-4 h-4" />
+          <ArrowLeft className="h-4 w-4" />
         </Button>
-        <div className="w-px h-5 bg-slate-200" />
+        <button type="button" onClick={() => navigate('dashboard')} className="hidden shrink-0 text-sm text-slate-500 transition-colors hover:text-slate-900 sm:inline">Workflows</button>
+        <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-300 sm:block" />
         <Input
           value={editingName}
           onChange={e => setEditingName(e.target.value)}
           onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
-          className="h-7 w-full min-w-0 md:w-56 text-sm font-medium border-transparent hover:border-slate-200 focus-visible:border-emerald-300 focus-visible:ring-emerald-500/20 bg-transparent"
+          className="h-9 w-full min-w-0 max-w-[360px] border-transparent bg-transparent px-1 text-[15px] font-semibold tracking-tight text-slate-900 hover:border-slate-200 focus-visible:border-blue-300 focus-visible:ring-blue-500/20"
         />
       </div>
       {/* Right section */}
       <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
-        <label
-          className="hidden md:flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
-          title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
-        >
-          <Switch
-            checked={isActive}
-            onCheckedChange={(checked) => { void handleActiveChange(checked) }}
-            disabled={!selectedWorkflowId || isTogglingActive}
-            aria-label="Workflow active"
-          />
-          {isActive ? 'Active' : 'Inactive'}
-        </label>
+        <div className="hidden items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-medium text-slate-500 md:flex" title="Active workflows respond to webhooks and schedules.">
+          <span className={cn('h-2 w-2 rounded-full', isActive ? 'bg-emerald-500' : 'bg-slate-300')} />
+          {isActive ? 'Published' : 'Draft'}
+        </div>
 
         {/* Auto-save indicator */}
         <div className="flex items-center gap-1.5 mr-1">
@@ -522,7 +517,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             )}
           />
           <span className="hidden md:inline text-[10px] text-slate-400">
-            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved!' : 'Saved'}
+            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved just now' : 'Saved'}
           </span>
         </div>
 
@@ -575,14 +570,14 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         <div className="inline-flex">
           <Button
             size="sm"
-            className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-r-none"
+            className="h-9 text-xs gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 shadow-sm rounded-r-none"
             onClick={() => { void handleRun() }}
           >
-            <Play className="w-3.5 h-3.5" /> Run
+            <Play className="w-3.5 h-3.5" /> Test Run
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" aria-label="More ways to run" className="h-8 w-7 p-0 rounded-l-none border-l border-emerald-500 bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button size="sm" aria-label="More ways to run" className="h-9 w-8 p-0 rounded-l-none border-l border-slate-200 bg-white hover:bg-slate-50 text-slate-600">
                 <ChevronDown className="w-3.5 h-3.5" />
               </Button>
             </DropdownMenuTrigger>
@@ -602,6 +597,16 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        <Button
+          size="sm"
+          className="h-9 gap-1.5 bg-violet-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-violet-700"
+          onClick={() => { void handleActiveChange(!isActive) }}
+          disabled={!selectedWorkflowId || isTogglingActive}
+          title={isActive ? 'Unpublish this workflow' : 'Publish this workflow'}
+        >
+          <Rocket className="h-3.5 w-3.5" /> {isActive ? 'Published' : 'Publish'}
+        </Button>
 
         <Button
           variant="outline"
