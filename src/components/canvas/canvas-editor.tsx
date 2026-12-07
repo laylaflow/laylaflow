@@ -416,252 +416,64 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   useEffect(() => {
     const open = () => { if (selectedProjectId && selectedWorkflowId) setChatOpen(true) }
     window.addEventListener(OPEN_AI_CHAT_EVENT, open)
-    return () => window.removeEventListener(OPEN_AI_CHAT_EVENT, open)
-  }, [selectedProjectId, selectedWorkflowId])
-  const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
-  const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
-
-  const handleExplain = async () => {
-    if (!selectedProjectId || !selectedWorkflowId) return
-    setIsExplaining(true)
-    try {
-      const response = await api.post<{ explanation: string; validation: { isValid: boolean; warnings: string[] } }>(
-        '/api/v1/ai/workflows/explain',
-        { projectId: selectedProjectId, workflowId: selectedWorkflowId },
-      )
-      if (!response.success || !response.data) {
-        toast.error(!response.success ? response.error : 'AI explanation returned no result.')
-        return
-      }
-      setExplainResult({ explanation: response.data.explanation, warnings: response.data.validation.warnings || [] })
-    } catch {
-      toast.error('Could not explain this workflow', { description: 'Check that AI workflow explanation is configured and try again.' })
-    } finally {
-      setIsExplaining(false)
-    }
-  }
-
-  const handleGenerate = () => setPromptOpen(true)
-
-  const submitGenerate = async (description: string) => {
-    setIsGenerating(true)
-    try {
-      const response = await api.post<{ definition: WorkflowDefinition; reviewRequired: Array<{ label: string; type: string }>; configurationWarnings: string[]; saved: boolean; executed: boolean }>(
-        '/api/v1/ai/workflows/generate',
-        { projectId: selectedProjectId, workflowId: selectedWorkflowId, description },
-      )
-      if (!response.success || !response.data) {
-        toast.error(!response.success ? response.error : 'AI workflow generation returned no draft.')
-        return
-      }
-      pendingDraft.current = response.data.definition
-      setPromptOpen(false)
-      setDraftReview({
-        sideEffects: (response.data.reviewRequired || []).map(item => `${item.label} (${item.type})`),
-        configWarnings: response.data.configurationWarnings || [],
-      })
-    } catch {
-      toast.error('Could not generate a workflow draft', { description: 'Check that AI workflow generation is configured and try again.' })
-    } finally {
-      setIsGenerating(false)
-    }
-  }
-
-  const handleShare = async () => {
-    if (!selectedWorkflowId) return
-    const url = `${window.location.origin}/app?workflow=${encodeURIComponent(selectedWorkflowId)}`
-    try {
-      await navigator.clipboard.writeText(url)
-      toast.success('Workflow link copied')
-    } catch {
-      toast.message('Copy this workflow link', { description: url, duration: 15000 })
-    }
-  }
-
-  return (
-    <header className="h-16 flex items-center justify-between gap-3 px-4 border-b border-slate-200 bg-white shrink-0 z-10">
-      {/* Workflow breadcrumb */}
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-9 w-9 shrink-0 p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-          aria-label="Back to workflows"
-          title="Back to workflows"
-          onClick={() => navigate('dashboard')}
-        >
+    return (
+    <header className="relative z-30 flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-5">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Button variant="ghost" size="sm" className="h-9 w-9 shrink-0 p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Back to workflows" title="Back to workflows" onClick={() => navigate('dashboard')}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
-        <button type="button" onClick={() => navigate('dashboard')} className="hidden shrink-0 text-sm text-slate-500 transition-colors hover:text-slate-900 sm:inline">Workflows</button>
+        <button type="button" onClick={() => navigate('dashboard')} className="hidden shrink-0 text-[14px] font-medium text-slate-500 transition-colors hover:text-slate-900 sm:inline">Workflows</button>
         <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-300 sm:block" />
-        <Input
-          value={editingName}
-          onChange={e => setEditingName(e.target.value)}
-          onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
-          className="h-9 w-full min-w-0 max-w-[360px] border-transparent bg-transparent px-1 text-[15px] font-semibold tracking-tight text-slate-900 hover:border-slate-200 focus-visible:border-blue-300 focus-visible:ring-blue-500/20"
-        />
+        <Input aria-label="Workflow name" value={editingName} onChange={e => setEditingName(e.target.value)} onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }} className="h-10 w-full min-w-0 max-w-[420px] border-transparent bg-transparent px-1 text-[16px] font-semibold tracking-tight text-slate-950 hover:border-slate-200 focus-visible:border-blue-300 focus-visible:ring-blue-500/20" />
       </div>
-      {/* Right section */}
-      <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
-        <div className="hidden items-center gap-1.5 rounded-full px-2 py-1 text-[10px] font-medium text-slate-500 md:flex" title="Active workflows respond to webhooks and schedules.">
-          <span className={cn('h-2 w-2 rounded-full', isActive ? 'bg-emerald-500' : 'bg-slate-300')} />
-          {isActive ? 'Published' : 'Draft'}
-        </div>
-
-        {/* Auto-save indicator */}
-        <div className="mr-1 flex items-center gap-1.5">
-          <span className={cn('flex h-5 w-5 items-center justify-center rounded-full', isDirty ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600')}>
-            {isDirty ? <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> : <Check className="h-3 w-3" />}
+      <div className="flex shrink-0 items-center gap-3">
+        <div className="hidden items-center gap-2 pr-2 text-[12px] font-medium text-slate-600 sm:flex" title={isDirty ? 'Your latest changes have not been saved' : 'All workflow changes are saved'}>
+          <span className={cn('flex h-6 w-6 items-center justify-center rounded-full', isDirty ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700')}>
+            {isDirty ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : <Check className="h-3.5 w-3.5" />}
           </span>
-          <span className="hidden text-[11px] text-slate-500 md:inline">
-            {isDirty ? 'Unsaved changes' : justSaved ? 'Saved just now' : 'Saved'}
-          </span>
+          {isDirty ? 'Unsaved changes' : justSaved ? 'Saved just now' : 'Saved'}
         </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-indigo-700 border-indigo-200 hover:border-indigo-300"
-          disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty}
-          title={isDirty ? 'Save changes before asking AI to explain this workflow' : 'Explain the saved workflow'}
-          onClick={handleExplain}
-        >
-          <Sparkles className="w-3.5 h-3.5" /> {isExplaining ? 'Explaining…' : 'Explain'}
+        <Button variant="outline" size="sm" className="h-10 gap-2 rounded-xl border-slate-200 bg-white px-4 text-[13px] font-semibold text-slate-800 shadow-sm hover:bg-slate-50" onClick={() => { void handleRun() }}>
+          <Play className="h-4 w-4 fill-current" /> Test Run
         </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
-          disabled={isGenerating || !selectedProjectId || !selectedWorkflowId}
-          onClick={handleGenerate}
-        >
-          <Sparkles className="w-3.5 h-3.5" /> {isGenerating ? 'Generating…' : 'AI Draft'}
+        <Button size="sm" className="h-10 gap-2 rounded-xl bg-gradient-to-r from-violet-700 to-indigo-600 px-5 text-[13px] font-semibold text-white shadow-[0_4px_12px_rgba(79,70,229,0.24)] hover:from-violet-800 hover:to-indigo-700" onClick={() => { void handleActiveChange(!isActive) }} disabled={!selectedWorkflowId || isTogglingActive} title={isActive ? 'Unpublish this workflow' : 'Publish this workflow'}>
+          <Rocket className="h-4 w-4" /> {isActive ? 'Published' : 'Publish'}
         </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
-          title="Describe a workflow in chat and refine it before it reaches the canvas"
-          disabled={!selectedProjectId || !selectedWorkflowId}
-          onClick={() => setChatOpen(true)}
-          data-testid="open-ai-chat"
-        >
-          <Sparkles className="w-3.5 h-3.5" /> AI Chat
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 text-xs gap-1.5 text-slate-600 border-slate-200 hover:border-slate-300"
-          onClick={handleSave}
-        >
-          {justSaved ? (
-            <><Check className="w-3.5 h-3.5 text-emerald-500" /> <span className="hidden sm:inline">Saved</span></>
-          ) : (
-            <><Save className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Save</span></>
-          )}
-        </Button>
-
-        <div className="inline-flex">
-          <Button
-            size="sm"
-            className="h-9 text-xs gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 shadow-sm rounded-r-none"
-            onClick={() => { void handleRun() }}
-          >
-            <Play className="w-3.5 h-3.5" /> Test Run
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" aria-label="More ways to run" className="h-9 w-8 p-0 rounded-l-none border-l border-slate-200 bg-white hover:bg-slate-50 text-slate-600">
-                <ChevronDown className="w-3.5 h-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              <DropdownMenuItem onClick={() => { void handleRun() }}>
-                <div><p className="text-sm">Run</p><p className="text-xs text-slate-500">Uses the models set on each step.</p></div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { void handleRun(true) }}>
-                <div><p className="text-sm">Test with cheaper models</p><p className="text-xs text-slate-500">AI steps use each provider's Fast model. Results may be weaker than a real run.</p></div>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs text-slate-500">AI steps without their own model tier</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={defaultModelTier ?? 'step'} onValueChange={value => setDefaultModelTier(value === 'step' ? undefined : value as AiTier)}>
-                <DropdownMenuRadioItem value="step" className="text-xs">Use the model set on each step</DropdownMenuRadioItem>
-                {AI_TIERS.map(tier => <DropdownMenuRadioItem key={tier} value={tier} className="text-xs">{AI_TIER_LABELS[tier].label}</DropdownMenuRadioItem>)}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-
-        <Button
-          size="sm"
-          className="h-9 gap-1.5 bg-violet-600 px-4 text-xs font-semibold text-white shadow-sm hover:bg-violet-700"
-          onClick={() => { void handleActiveChange(!isActive) }}
-          disabled={!selectedWorkflowId || isTogglingActive}
-          title={isActive ? 'Unpublish this workflow' : 'Publish this workflow'}
-        >
-          <Rocket className="h-3.5 w-3.5" /> {isActive ? 'Published' : 'Publish'}
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
-          onClick={handleShare}
-        >
-          <Share2 className="w-3.5 h-3.5" />
-        </Button>
-
-        {isMobile && (
-          <MobileToolsMenu
-            isActive={isActive}
-            activeBusy={isTogglingActive}
-            onActiveChange={checked => { void handleActiveChange(checked) }}
-            canExplain={!!selectedProjectId && !!selectedWorkflowId && !isDirty}
-            explaining={isExplaining}
-            onExplain={handleExplain}
-            canGenerate={!!selectedProjectId && !!selectedWorkflowId}
-            generating={isGenerating}
-            onGenerate={handleGenerate}
-            onShare={handleShare}
-          />
-        )}
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
-          onClick={() => setFailureSettingsOpen(true)}
-          disabled={!selectedWorkflowId}
-          title="Failure handling — what runs when this workflow fails"
-        >
-          <Settings2 className="w-3.5 h-3.5" />
-        </Button>
-
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
-            >
-              <History className="w-3.5 h-3.5" />
+            <Button variant="outline" size="sm" aria-label="More workflow actions" title="More workflow actions" className="h-10 w-10 rounded-xl border-slate-200 bg-white p-0 text-slate-600 shadow-sm hover:bg-slate-50">
+              <span className="text-xl leading-none">⋮</span>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
-              <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
-            ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
-              <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
-                <span className="flex-1">Version {version.version}</span>
-                <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
-              </DropdownMenuItem>
-            ))}
+          <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-slate-400">Workflow</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => { void handleSave() }}><Save className="mr-2 h-4 w-4" />Save changes</DropdownMenuItem>
+            <DropdownMenuItem disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty} onSelect={handleExplain}><Sparkles className="mr-2 h-4 w-4" />{isExplaining ? 'Explaining…' : 'Explain workflow'}</DropdownMenuItem>
+            <DropdownMenuItem disabled={isGenerating || !selectedProjectId || !selectedWorkflowId} onSelect={handleGenerate}><WandSparkles className="mr-2 h-4 w-4" />{isGenerating ? 'Generating…' : 'Generate AI draft'}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!selectedProjectId || !selectedWorkflowId} onSelect={() => setChatOpen(true)} data-testid="open-ai-chat"><Sparkles className="mr-2 h-4 w-4" />Open AI workflow chat</DropdownMenuItem>
+            <DropdownMenuItem onSelect={handleShare}><Share2 className="mr-2 h-4 w-4" />Share workflow</DropdownMenuItem>
+            <DropdownMenuItem disabled={!selectedWorkflowId} onSelect={() => setFailureSettingsOpen(true)}><Settings2 className="mr-2 h-4 w-4" />Failure handling</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-slate-400">Run settings</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => { void handleRun(true) }}>Test with cheaper AI models</DropdownMenuItem>
+            <DropdownMenuRadioGroup value={defaultModelTier ?? 'step'} onValueChange={value => setDefaultModelTier(value === 'step' ? undefined : value as AiTier)}>
+              <DropdownMenuRadioItem value="step" className="text-xs">Use each step's model</DropdownMenuRadioItem>
+              {AI_TIERS.map(tier => <DropdownMenuRadioItem key={tier} value={tier} className="text-xs">{AI_TIER_LABELS[tier].label}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-slate-400">Version history</DropdownMenuLabel>
+            {(selectedWorkflowId ? workflowVersions[selectedWorkflowId] || [] : []).length === 0
+              ? <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
+              : (selectedWorkflowId ? workflowVersions[selectedWorkflowId] || [] : []).slice(0, 8).map(version => (
+                <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
+                  <History className="mr-2 h-3.5 w-3.5" /><span className="flex-1">Version {version.version}</span>
+                  <span className="ml-2 text-slate-400">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
+                </DropdownMenuItem>
+              ))}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      <span className="sr-only" data-mobile-canvas={isMobile ? 'true' : 'false'}>{isMobile ? 'Mobile canvas' : 'Desktop canvas'}</span>
 
       <ExplainDialog result={explainResult} onClose={() => setExplainResult(null)} />
       <FailureSettingsDialog
