@@ -182,6 +182,7 @@ export function CanvasSidebar({ dashboardSidebarVisible, onToggleDashboardSideba
                       type="button"
                       onClick={() => navigate(item.page)}
                       aria-current={active ? 'page' : undefined}
+                      aria-label={item.page === 'dashboard' ? 'Return to dashboard' : item.label}
                       title={collapsed ? item.label : undefined}
                       className={cn(
                         'flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors',
