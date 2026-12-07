@@ -39,7 +39,7 @@ describe('sign-up confirmation link', () => {
     process.env.NEXT_PUBLIC_APP_URL = 'https://app.example'
     let seen: { options?: { emailRedirectTo?: string } } = {}
     auth.signUp = async (arg: typeof seen) => { seen = arg; return { data: { user: { id: 'u' }, session: null }, error: null } }
-    const res = await call({ action: 'register', email: 'a@x.com', password: 'secret1', orgName: 'Org' })
+    const res = await call({ action: 'register', email: 'a@x.com', password: 'Quartz-Ember-7412', orgName: 'Org' })
     expect(res.status).toBe(200)
     expect(seen.options?.emailRedirectTo).toBe('https://app.example/auth/callback')
   })

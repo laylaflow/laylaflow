@@ -46,9 +46,9 @@ describe('pending MCP request notifications', () => {
     for (const verb of ['GET', 'POST']) expect(requiredApiTokenScope('/api/v1/mcp-servers/pending-requests', verb)).toBeNull()
   })
 
-  test('the sidebar asks only for owners/admins on the MCP item, and the hook never fetches otherwise', () => {
-    const sidebar = read('src/components/layout/sidebar.tsx')
-    expect(sidebar).toContain("usePendingMcpRequests(item.page === 'mcp-servers' && isReviewer, currentPage)")
+  test('the approval inbox asks only for owners/admins, and the hook never fetches otherwise', () => {
+    const inbox = read('src/components/approvals/approval-inbox-page.tsx')
+    expect(inbox).toContain('usePendingMcpRequests(isAdmin)')
     const hook = read('src/lib/use-pending-mcp-requests.ts')
     expect(hook).toContain('if (!enabled) return')
     expect(hook).toContain('enabled ? state : EMPTY')

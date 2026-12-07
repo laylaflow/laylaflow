@@ -52,9 +52,12 @@ describe('MCP servers page wiring and safety', () => {
     expect(page).toContain('readOnly: enabled ? readOnly : false')
     expect(page).toContain("user?.role === 'owner' || user?.role === 'admin'")
     expect(page).toContain('if (!isAdmin) return')
-    const sidebar = read('src/components/layout/sidebar.tsx')
-    expect(sidebar).toContain("item.page === 'mcp-servers'")
-    expect(sidebar).toContain("page: 'mcp-servers'")
+    // Navigation lives in the Canvas sidebar: the MCP item is marked privileged, and privileged items are
+    // filtered out for anyone who is not an owner or admin.
+    const sidebar = read('src/components/canvas/canvas-sidebar.tsx')
+    expect(sidebar).toMatch(/\{ page: 'mcp-servers',[^}]*privileged: true/)
+    expect(sidebar).toContain("user?.role === 'owner' || user?.role === 'admin'")
+    expect(sidebar).toContain('!item.privileged || isPrivileged')
   })
 
   test('the page is registered as a route', () => {

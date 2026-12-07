@@ -252,7 +252,7 @@ describe('POST /api/v1/workflows/{id}/test-node — webhook capture auto-fill', 
   it('auto-fills triggerData from the captured webhook snapshot when the caller did not supply one', () => {
     const src = source()
     expect(src).toContain('const hasCallerTriggerData = Object.keys(triggerData).length > 0')
-    expect(src).toContain('if (!hasCallerTriggerData)')
+    expect(src).toContain('if (!hasCallerTriggerData && input.useCapturedWebhook !== false)')
     expect(src).toContain('await getRawWebhookCaptureSnapshot')
   })
 
@@ -273,10 +273,10 @@ describe('POST /api/v1/workflows/{id}/test-node — webhook capture auto-fill', 
   })
 
   it('only auto-fills when the caller did NOT supply triggerData (caller-supplied data wins)', () => {
-    // The auto-fill is gated on `!hasCallerTriggerData`; the caller's
+    // The auto-fill is gated on `!hasCallerTriggerData` (and the useCapturedWebhook opt-out); the caller's
     // explicit triggerData always wins.
     expect(source()).toContain('const hasCallerTriggerData = Object.keys(triggerData).length > 0')
-    expect(source()).toContain('if (!hasCallerTriggerData)')
+    expect(source()).toContain('if (!hasCallerTriggerData && input.useCapturedWebhook !== false)')
   })
 
   it('still calls executeNode with the same arguments (no behavior change to the engine)', () => {

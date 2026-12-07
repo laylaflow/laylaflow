@@ -25,7 +25,7 @@ describe('LaylaFlow Flight Path connectors', () => {
     expect(edge).toContain('offset: laneOffset')
     // Bezier curves belong to the neon look only; the classic look keeps the lane-routed step lines.
     const flowEdge = edge.slice(edge.indexOf('export function FlowEdge'), edge.indexOf('export function AttachEdge'))
-    expect(flowEdge).toContain('neon\n    ? getBezierPath(')
+    expect(flowEdge).toMatch(/neon\s+\? getBezierPath\(/)
     expect(flowEdge).toContain(': getSmoothStepPath(')
     expect(live).toContain('getSmoothStepPath')
     expect(live).toContain('CONNECTOR_CORNER_RADIUS')
