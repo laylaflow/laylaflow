@@ -457,7 +457,19 @@ interface NeonCardProps {
 }
 
 function NeonCard({ id, type, data, selected, label, preview, logo, iconName, disabled, executionStatus, routerRoutes, isCondition, isRouter, isApproval, isMerge, withErrorPort, isAiNode, effectiveData }: NeonCardProps) {
-  const accent = isTriggerNodeType(type) || type === 'ai_agent' || isApproval ? NEON.purple : NEON.cyan
+  const accent = isTriggerNodeType(type)
+    ? '#059669'
+    : type === 'ai_agent'
+      ? '#7c3aed'
+      : isApproval
+        ? '#0284c7'
+        : isRouter || isCondition
+          ? '#6d28d9'
+          : type === 'delay' || type === 'wait'
+            ? '#2563eb'
+            : type === 'gmail_send' || type === 'slack_message' || type === 'whatsapp_message' || type === 'integration_action' || type === 'action'
+              ? '#059669'
+              : '#2563eb'
   const state = executionStatus ? NEON_STATE_DOT[executionStatus] : null
   const dot = disabled ? { color: '#64748b', label: 'Off: this step is skipped when the workflow runs', pulse: false }
     : state ? { color: state.color, label: state.label, pulse: Boolean(state.pulse) }
@@ -479,13 +491,14 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
       data-disabled-step={disabled ? 'true' : undefined}
       className={cn('group relative min-h-[132px] w-[208px] rounded-[16px] border border-white/80 backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
       style={{
-        background: 'rgba(255,255,255,0.96)',
+        background: 'rgba(255,255,255,0.98)',
+        borderColor: `${accent}65`,
         boxShadow: selected
           ? '0 0 0 2px rgba(59,130,246,0.32), 0 12px 30px rgba(59,130,246,0.16)'
           : '0 8px 24px rgba(15,23,42,0.08), 0 2px 6px rgba(15,23,42,0.04), inset 0 1px 0 rgba(255,255,255,0.95)',
       }}
     >
-      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[22px]" style={{ ...NEON_RING_STYLE, ...(disabled ? { background: '#475569' } : {}) }} />
+      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[16px]" style={{ ...NEON_RING_STYLE, background: disabled ? '#94a3b8' : accent }} />
 
       {/* Status dot pill, floating above the top-right corner. */}
       <div
@@ -493,9 +506,10 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
         data-state={disabled ? 'off' : executionStatus ?? 'ready'}
         title={dot.label}
         aria-label={dot.label}
-        className="absolute -top-2.5 right-4 flex items-center rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm backdrop-blur-sm"
+        className="absolute -top-2 right-3 flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-1 text-[9px] font-semibold text-slate-700 shadow-sm backdrop-blur-sm"
       >
         <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color, boxShadow: `0 0 6px ${dot.color}` }} />
+        <span>{dot.label}</span>
       </div>
 
       {/* Ports: input on the left, output on the right. A trigger starts the workflow, so it has no input. */}
