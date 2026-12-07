@@ -141,11 +141,15 @@ describe.skipIf(!hasPython)('python sandbox — real Python execution', () => {
     expect(osRemove.ok).toBe(false)
     if (!osRemove.ok) expect(osRemove.kind).toBe('policy')
 
+    // Reads are limited to Python's own library and the run's work folder (host files, /proc and
+    // the app's environment are refused; see test 380).
     const read = ok(await runPythonSandbox({
-      code: 'result = isinstance(open("/etc/hosts").read(1), str)',
+      code: 'import os\nresult = isinstance(open(os.__file__).read(1), str)',
       input: {},
     }))
     expect(read.result).toBe(true)
+    const hostRead = await runPythonSandbox({ code: 'result = open("/etc/hosts").read(1)', input: {} })
+    expect(hostRead.ok).toBe(false)
   })
 
   it('rejects oversized code with a policy failure', async () => {

@@ -16,8 +16,10 @@
  *   networking, subprocess/os.system/exec/spawn/fork, pty, webbrowser,
  *   ctypes and other native-code entry points, every filesystem mutation
  *   (remove/rename/mkdir/truncate/chmod/...), and any open() with a write,
- *   append or exclusive mode. Reads stay allowed: imports need them, and a
- *   read-only filesystem cannot corrupt the host.
+ *   append or exclusive mode. Reads and directory listings are limited to
+ *   Python's own standard library and the run's empty work folder, so user
+ *   code cannot read /proc/<parent>/environ (the app's secrets), the app's
+ *   source, .env files or other host files.
  * - Resource limits inside the child: RLIMIT_AS (address space) and
  *   RLIMIT_CPU (CPU seconds, backstop for busy loops), plus a parent-side
  *   wall-clock deadline enforced with SIGKILL. Timeout classification
@@ -172,8 +174,41 @@ BLOCKED_EVENTS = frozenset([
 
 WRITE_MODE_CHARS = frozenset("wax+")
 
+# Reads are limited to where Python itself lives and this run's own empty work directory. Without this,
+# user code could open /proc/<parent pid>/environ (the app's secrets), the app's source, .env files, or
+# any other file the server account can read, and return the contents as its result.
+_CWD = os.path.realpath(os.getcwd())
+_ALLOWED_READ_ROOTS = tuple(sorted(set([
+    os.path.realpath(os.path.dirname(os.__file__)),
+    _CWD,
+])))
+_ALLOWED_READ_FILES = frozenset(["/dev/null", "/dev/urandom", "/dev/random"])
+
+def _read_allowed(path):
+    if path is None:
+        return True
+    if isinstance(path, int):
+        return True
+    try:
+        text = os.fsdecode(os.fspath(path))
+    except Exception:
+        return False
+    if text in _ALLOWED_READ_FILES:
+        return True
+    real = os.path.realpath(os.path.join(_CWD, text))
+    for root in _ALLOWED_READ_ROOTS:
+        if real == root or real.startswith(root + os.sep):
+            return True
+    return False
+
 def _audit(event, args):
+    if event in ("os.listdir", "os.scandir"):
+        if not _read_allowed(args[0] if args else None):
+            raise PermissionError("sandbox policy: directory is outside the allowed area")
+        return
     if event == "open":
+        if not _read_allowed(args[0] if args else None):
+            raise PermissionError("sandbox policy: file is outside the allowed area")
         mode = ""
         if len(args) >= 2:
             mode = args[1] or ""
