@@ -68,3 +68,22 @@ export const NEON = Object.freeze({
   amber: '#fbbf24',
   slate: '#94a3b8',
 })
+
+/**
+ * Category accent colors for the top border bar on neon cards.
+ * Maps node types to a color that represents their category:
+ *   Purple/Indigo: Triggers & AI Agents
+ *   Blue: Actions & HTTP Requests
+ *   Amber/Orange: Logic, Code & Routers
+ *   Emerald/Teal: CRM & Success Branches
+ *   Rose/Red: Error Handlers & Alerts
+ */
+export function nodeCategoryAccent(type: string): string {
+  if (isTriggerNodeType(type) || type === 'ai_agent' || type === 'human_approval' || type === 'rag_query' || type === 'openai_completion' || type === 'format_social' || type === 'chat_model' || type === 'memory' || type === 'conversation_trigger') return NEON.purple
+  if (type === 'http_request' || type === 'gmail_send' || type === 'slack_message' || type === 'whatsapp_message' || type === 'integration_action' || type === 'custom_connector' || type === 'data_store' || type === 'calendar_event') return NEON.cyan
+  if (type === 'condition' || type === 'router' || type === 'code' || type === 'javascript' || type === 'formula' || type === 'mapper' || type === 'loop' || type === 'iterator' || type === 'aggregator' || type === 'merge' || type === 'set_variable' || type === 'delay' || type === 'sub_workflow' || type === 'mcp_tool') return NEON.amber
+  if (type === 'spreadsheet' || type === 'github' || type === 'zendesk_ticket' || type === 'freshdesk_ticket' || type === 'helpscout_conversation') return NEON.emerald
+  return NEON.slate
+}
+
+import { isTriggerNodeType } from '@/lib/canvas-graph'
