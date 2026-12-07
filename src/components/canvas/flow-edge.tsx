@@ -7,7 +7,10 @@ import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
-import { connectorLaneOffset, longConnectorPath } from './flow-geometry'
+import { connectorLaneOffset, longConnectorPath, wrapConnectorPath, type WrapEnds } from './flow-geometry'
+import { findLoopBackEdges } from '@/lib/auto-layout'
+import type { WorkflowEdge } from '@/lib/types'
+import { isSubNodeType } from '@/lib/sub-nodes'
 import { NEON, useCanvasStyle } from '@/lib/canvas-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
@@ -69,11 +72,19 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   // A connection that spans more than one gap runs along its own clear lane and turns only just after its source
   // and just before its target, so it never cuts across the steps in between.
   const long = longConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], neon ? null : CONNECTOR_CORNER_RADIUS)
-  // A connection that goes backwards (a rejection sent back for revision, a retry) is not drawn as a line at all:
-  // its port shows a "back to" badge instead, so no line ever has to cross the flow.
-  const loopBack = targetX < sourceX - 10
+  // A connection that closes a loop (a rejection sent back for revision, a retry) is not drawn as a line at all:
+  // its step shows a "back to" badge instead, so no line ever has to cross the flow.
+  const canvasEdges = useStore(state => state.edges)
+  const loopBack = loopEdgesOf(canvasNodes, canvasEdges).has(id)
+  // The connection that carries a wrapped workflow on to its next row runs down the side and along the gap between
+  // the rows, in its own lane when several make the same jump.
+  const wrap = !loopBack && targetX < sourceX - 10
+    ? wrapConnectorPath({ id, sourceX, sourceY, targetX, targetY }, jumpsOf(canvasNodes, canvasEdges).jumps, canvasNodes, CONNECTOR_CORNER_RADIUS, jumpsOf(canvasNodes, canvasEdges).spans)
+    : null
   const targetLabel = useStore(state => String((state.nodeLookup.get(target)?.data as { label?: unknown } | undefined)?.label || target))
-  const [path, labelX, labelY] = long
+  // Bottom edge of the step a loop leaves from: its badge hangs just under the card, clear of the next step.
+  const sourceBottom = useStore(state => { const node = state.nodeLookup.get(source); return node ? node.internals.positionAbsolute.y + (node.measured.height ?? 0) : null })
+  const [path, labelX, labelY] = wrap ?? long
     ?? (neon
       ? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.4 })
       : getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset }))
@@ -83,7 +94,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const doneColor = neon ? NEON.cyan : CONNECTOR_TO
   const lineStroke = failed ? failedColor : neon ? `url(#${gradientId})` : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
 
-  if (loopBack) return <LoopBackBadge id={id} target={target} targetLabel={targetLabel} x={sourceX} y={sourceY} branchLabel={branchLabel} neon={neon} selected={!!selected} />
+  if (loopBack) return <LoopBackBadge id={id} target={target} targetLabel={targetLabel} x={sourceX} y={Math.max(sourceY, sourceBottom ?? sourceY)} branchLabel={branchLabel} neon={neon} selected={!!selected} />
 
   return (
     <g
@@ -247,7 +258,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
 }
 
 /**
- * A loop-back connection, shown as a badge on the port it leaves from instead of a line back across the canvas:
+ * A loop-back connection, shown as a badge hanging under the step it leaves from instead of a line back across the canvas:
  * "↺ back to <step>". Clicking it brings that step into view and selects it; the × removes the connection.
  */
 function LoopBackBadge({ id, target, targetLabel, x, y, branchLabel, neon, selected }: { id: string; target: string; targetLabel: string; x: number; y: number; branchLabel: string | null; neon: boolean; selected: boolean }) {
@@ -263,7 +274,7 @@ function LoopBackBadge({ id, target, targetLabel, x, y, branchLabel, neon, selec
         data-testid="edge-loop-badge"
         data-edge-id={id}
         className={`nodrag nopan absolute flex max-w-[190px] items-center gap-1 rounded-full border py-0.5 pl-2 pr-1 text-[10px] font-semibold shadow-sm ${neon ? 'border-rose-400/50 bg-slate-900/90 text-rose-300' : 'border-rose-200 bg-rose-50 text-rose-700'} ${selected ? 'ring-2 ring-rose-400/60' : ''}`}
-        style={{ transform: `translate(${x + 10}px, ${y + 4}px)`, pointerEvents: 'all' }}
+        style={{ transform: `translate(-100%, 0) translate(${x + 6}px, ${y + 8}px)`, pointerEvents: 'all' }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
@@ -288,6 +299,43 @@ function LoopBackBadge({ id, target, targetLabel, x, y, branchLabel, neon, selec
       </div>
     </EdgeLabelRenderer>
   )
+}
+
+/** The loop-closing connections of the canvas, worked out once per change to its steps or connections. */
+const loopCache = new WeakMap<object, { nodes: unknown; loops: Set<string> }>()
+function loopEdgesOf(nodes: readonly { id: string }[], edges: readonly { id: string; source: string; target: string; sourceHandle?: string | null }[]): Set<string> {
+  const hit = loopCache.get(edges)
+  if (hit && hit.nodes === nodes) return hit.loops
+  const loops = findLoopBackEdges(nodes.map(node => node.id), edges as WorkflowEdge[])
+  loopCache.set(edges, { nodes, loops })
+  return loops
+}
+
+/**
+ * Rough ends of every forward connection that points back to the left (a jump to the next row), and the vertical
+ * extent of every other connection, from the cards' positions: enough to find the gap between rows and give each
+ * jump its own lane. Worked out once per change to the canvas.
+ */
+type CanvasCard = { id: string; type?: string; position: { x: number; y: number }; measured?: { width?: number; height?: number } }
+interface Jumps { jumps: WrapEnds[]; spans: Array<{ top: number; bottom: number }> }
+const jumpCache = new WeakMap<object, { edges: unknown; result: Jumps }>()
+function jumpsOf(nodes: readonly CanvasCard[], edges: readonly { id: string; source: string; target: string; sourceHandle?: string | null }[]): Jumps {
+  const hit = jumpCache.get(nodes)
+  if (hit && hit.edges === edges) return hit.result
+  const loops = loopEdgesOf(nodes, edges)
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  const result: Jumps = { jumps: [], spans: [] }
+  const middle = (node: CanvasCard) => node.position.y + (node.measured?.height ?? 0) / 2
+  for (const edge of edges) {
+    const from = byId.get(edge.source), to = byId.get(edge.target)
+    if (!from || !to || loops.has(edge.id)) continue
+    const sourceX = from.position.x + (from.measured?.width ?? 0), targetX = to.position.x
+    const plugIn = isSubNodeType(from.type ?? '') || isSubNodeType(to.type ?? '')
+    if (!plugIn && targetX < sourceX - 10) result.jumps.push({ id: edge.id, sourceX, sourceY: middle(from), targetX, targetY: middle(to) })
+    else result.spans.push({ top: Math.min(middle(from), middle(to)), bottom: Math.max(middle(from), middle(to)) })
+  }
+  jumpCache.set(nodes, { edges, result })
+  return result
 }
 
 /**

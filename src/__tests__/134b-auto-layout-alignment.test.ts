@@ -52,10 +52,12 @@ describe('alignment', () => {
   it('never overlaps two steps', () => {
     expect(overlaps(laid)).toEqual([])
   })
-  it('keeps a straight chain on one straight line', () => {
+  it('keeps a straight chain on one straight line (unless it carries on in the next row)', () => {
+    const at = (id: string) => laid.nodes.find(node => node.id === id)!.position
     expect(midY(laid, 'hook')).toBe(midY(laid, 'brief'))
     for (const [a, b] of [['waL', 'slackL'], ['slackL', 'mailL'], ['mailL', 'runL'], ['slackS', 'slackS2'], ['slackS2', 'mailS'], ['mailS', 'fileS'], ['mailO', 'fileO']]) {
-      expect(midY(laid, b)).toBe(midY(laid, a))
+      if (at(b).x > at(a).x) expect(midY(laid, b)).toBe(midY(laid, a))
+      else expect(at(b).y).toBeGreaterThan(at(a).y)
     }
   })
   it('spreads a fan-out evenly around the step it leaves, and centres the merge', () => {
@@ -136,24 +138,34 @@ describe('packInOrder', () => {
   })
 })
 
-describe('loop-back lines', () => {
-  it('two loops into one step get their own lane and their own entry point, nested so they never cross', async () => {
-    const { planLoopBacks } = await import('@/components/canvas/flow-geometry')
-    const card = (id: string, x: number, y: number, type = 'formula') => ({ id, type, position: { x, y }, width: 130, height: 130 })
-    const nodes = [card('ai', 0, 300, 'ai_agent'), card('route', 280, 300), card('m', 560, 120), card('l', 560, 480)]
-    const plan = planLoopBacks([
-      { id: 'loop-m', source: 'm', target: 'ai', sourceX: 690, sourceY: 220, targetX: 0, targetY: 365 },
-      { id: 'loop-l', source: 'l', target: 'ai', sourceX: 690, sourceY: 580, targetX: 0, targetY: 365 },
-    ], nodes)
-    const [m, l] = [plan.get('loop-m')!, plan.get('loop-l')!]
-    expect(m.side).toBe('top')
-    expect(l.side).toBe('top')
-    expect(m.lane).not.toBe(l.lane)
-    expect(m.entryX).not.toBe(l.entryX)
-    expect(m.out).not.toBe(l.out)
-    // Nested: the loop on the outer lane turns further out and drops in further left.
-    const [inner, outer] = m.lane > l.lane ? [m, l] : [l, m]
-    expect(outer.out).toBeGreaterThan(inner.out)
-    expect(outer.entryX).toBeLessThan(inner.entryX)
+describe('jump to the next row', () => {
+  it('runs down the side and along the gap between rows, never through a card, each jump in its own lane', async () => {
+    const { wrapConnectorPath } = await import('@/components/canvas/flow-geometry')
+    const card = (id: string, x: number, y: number) => ({ id, position: { x, y }, width: 130, height: 130 })
+    // Row 1: a, b (two branches end here). Row 2: c, d start there.
+    const cards = [card('a', 400, 0), card('b', 400, 200), card('c', 80, 500), card('d', 80, 700), card('x', 80, 0)]
+    const jumps = [
+      { id: 'j1', sourceX: 530, sourceY: 65, targetX: 80, targetY: 565 },
+      { id: 'j2', sourceX: 530, sourceY: 265, targetX: 80, targetY: 765 },
+    ]
+    const routes = jumps.map(jump => {
+      // Each row has a branch running between its two cards, which marks the strips inside the rows.
+      const result = wrapConnectorPath(jump, jumps, cards, 12, [{ top: 65, bottom: 265 }, { top: 565, bottom: 765 }])
+      expect(result).not.toBeNull()
+      const numbers = result![0].match(/-?\d+(\.\d+)?/g)!.map(Number)
+      return { path: result![0], laneY: result![2], xs: numbers.filter((_, k) => k % 2 === 0) }
+    })
+    // The lane runs in the clear gap between the rows (row 1 ends at 330, row 2 starts at 500).
+    for (const route of routes) expect(route.laneY > 330 && route.laneY < 500).toBe(true)
+    expect(routes[0].laneY).not.toBe(routes[1].laneY)
+    // It turns past the right end of row 1 and the left start of row 2.
+    for (const route of routes) {
+      expect(Math.max(...route.xs)).toBeGreaterThan(530)
+      expect(Math.min(...route.xs)).toBeLessThan(80)
+    }
+  })
+  it('leaves an ordinary connection alone', async () => {
+    const { wrapConnectorPath } = await import('@/components/canvas/flow-geometry')
+    expect(wrapConnectorPath({ id: 'e', sourceX: 100, sourceY: 50, targetX: 300, targetY: 50 }, [], [], 12)).toBeNull()
   })
 })

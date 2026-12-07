@@ -105,13 +105,20 @@ describe('long chains wrap instead of becoming one thin line', () => {
     const d = autoLayoutWorkflow(chain(6))
     expect(new Set(d.nodes.map(n => n.position.y)).size).toBe(1)
   })
-  it('wraps a long chain onto rows of at most 6 steps, in reading order, with no overlap', () => {
+  it('wraps a long chain onto rows that fit a screen, in reading order, with no overlap', () => {
     const d = autoLayoutWorkflow(chain(15))
-    const rows = new Set(d.nodes.map(n => n.position.y))
-    expect(rows.size).toBe(3)
+    const rows = [...new Set(d.nodes.map(n => n.position.y))].sort((a, b) => a - b)
+    expect(rows.length).toBeGreaterThanOrEqual(3)
     expect(Math.max(...d.nodes.map(n => n.position.x))).toBeLessThanOrEqual(80 + 5 * 280)
-    expect(pos(d, 's6').y).toBeGreaterThan(pos(d, 's5').y)
-    expect(pos(d, 's6').x).toBe(pos(d, 's0').x)
+    // Reading order: left to right along a row, then the next row starts back at the left.
+    const firstOfRow2 = d.nodes.find(n => n.position.y === rows[1])!
+    const index = Number(firstOfRow2.id.slice(1))
+    expect(pos(d, `s${index - 1}`).y).toBe(rows[0])
+    expect(firstOfRow2.position.x).toBe(pos(d, 's0').x)
+    for (let i = 1; i < 15; i++) {
+      const [a, b] = [pos(d, `s${i - 1}`), pos(d, `s${i}`)]
+      expect(b.y > a.y || (b.y === a.y && b.x > a.x)).toBe(true)
+    }
     expect(new Set(d.nodes.map(n => `${n.position.x},${n.position.y}`)).size).toBe(15)
   })
   it('gives a band with branches enough height for them', () => {

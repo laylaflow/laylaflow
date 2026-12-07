@@ -1,5 +1,4 @@
-import type { WorkflowAnnotation, WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
-import { annotationsOf, frameAround, makeFrame } from '@/lib/annotations'
+import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
 import { isSubNodeType, readAttachments } from '@/lib/sub-nodes'
 import type { WorkflowTemplate } from '@/lib/template-helpers'
 import { instantiateCanvasClipboard } from '@/lib/canvas-editing'
@@ -92,59 +91,22 @@ export const canvasHasContent = (definition: Pick<WorkflowDefinition, 'nodes' | 
  * positions it was saved with.
  */
 export function replaceWithTemplate(template: WorkflowTemplate): WorkflowDefinition {
-  return withFlowGroups(structuredClone(template.definition), template.name)
+  const definition = structuredClone(template.definition)
+  return autoLayoutWorkflow(definition, cardSizes(definition))
 }
 
-/** Space between one flow's group and the next. */
-const FLOW_GAP = 120
-/** Usual on-canvas size of a step card and a plug-in sub-node card before they are measured. */
+/** Usual on-canvas size of a step card and a plug-in sub-node card, used before the canvas has measured them. */
 const STEP_CARD = { width: 130, height: 130 }
 const SUB_CARD = { width: 110, height: 96 }
-
-/**
- * Lays a workflow out flow by flow and wraps each flow in its own titled group, the way a tidy canvas reads: every
- * set of connected steps (with its plug-in sub-nodes) is laid out on its own, groups are stacked top to bottom, and
- * each group is titled with the workflow name (one flow) or its first step's name (several flows). A workflow that
- * already has groups keeps them and is simply laid out.
- */
-export function withFlowGroups(definition: WorkflowDefinition, title: string): WorkflowDefinition {
-  if (definition.nodes.length === 0 || annotationsOf(definition).some(annotation => annotation.kind === 'group')) return autoLayoutWorkflow(definition)
-  // Connected flows, following every connection in both directions.
-  const flowOf = new Map(definition.nodes.map(node => [node.id, node.id]))
-  const find = (id: string): string => { let root = id; while (flowOf.get(root) !== root) root = flowOf.get(root)!; flowOf.set(id, root); return root }
-  for (const edge of definition.edges) if (flowOf.has(edge.source) && flowOf.has(edge.target)) flowOf.set(find(edge.source), find(edge.target))
-  const flows = new Map<string, WorkflowNode[]>()
-  for (const node of definition.nodes) { const root = find(node.id); flows.set(root, [...(flows.get(root) ?? []), node]) }
-
-  const placed = new Map<string, WorkflowNode['position']>()
-  const frames: WorkflowAnnotation[] = []
-  let top = 80
-  for (const members of flows.values()) {
-    const ids = new Set(members.map(node => node.id))
-    // Cards are not measured yet, so lay out with their usual on-canvas size; the canvas re-tidies once they are.
-    const sizes = Object.fromEntries(members.map(node => [node.id, isSubNodeType(node.type) ? SUB_CARD : STEP_CARD]))
-    const laid = autoLayoutWorkflow({ ...definition, nodes: members, edges: definition.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target)), annotations: [] }, sizes)
-    const box = frameAround(laid.nodes.map(node => ({ ...node, ...sizes[node.id] })))!
-    const dx = 80 - box.x, dy = top - box.y
-    for (const node of laid.nodes) placed.set(node.id, { x: node.position.x + dx, y: node.position.y + dy })
-    const first = laid.nodes.find(node => !isSubNodeType(node.type) && !definition.edges.some(edge => edge.target === node.id)) ?? laid.nodes[0]
-    const name = flows.size === 1 ? title : String((first.data as { label?: unknown })?.label || title)
-    frames.push(makeFrame({ x: 80, y: top, width: box.width, height: box.height }, frames, name))
-    top += box.height + FLOW_GAP
-  }
-  return {
-    ...definition,
-    nodes: definition.nodes.map(node => ({ ...node, position: placed.get(node.id) ?? node.position })),
-    annotations: [...annotationsOf(definition), ...frames],
-  }
-}
+const cardSizes = (definition: WorkflowDefinition) => Object.fromEntries(definition.nodes.map(node => [node.id, isSubNodeType(node.type) ? SUB_CARD : STEP_CARD]))
 
 /**
  * Place the template's steps below the existing ones, with fresh ids, leaving every existing step,
  * connection, note, group and variable as it is.
  */
 export function addTemplateToCanvas(current: WorkflowDefinition, template: WorkflowTemplate): WorkflowDefinition {
-  const fresh = autoLayoutWorkflow(structuredClone(template.definition))
+  const copy = structuredClone(template.definition)
+  const fresh = autoLayoutWorkflow(copy, cardSizes(copy))
   const lowest = current.nodes.reduce((max, node) => Math.max(max, node.position.y), 0)
   const xs = current.nodes.map(node => node.position.x)
   const centreX = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0

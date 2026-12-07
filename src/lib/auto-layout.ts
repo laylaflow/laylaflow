@@ -45,14 +45,8 @@ const LANE_GAP = 140
 /** Odd, so the last sweep runs left to right and every step follows the steps that feed it. */
 const SWEEPS = 7
 const ALIGN_PASSES = 8
-/**
- * A long straight chain laid out in one row becomes a thin line far wider than the screen.
- * Past this many layers a chain with no branches wraps onto the next band down, like lines of text.
- * Workflows with branches or group frames always stay on one line, so no connection has to run back across the canvas.
- */
-export const MAX_LAYERS_PER_ROW = 6
-/** Space between one band and the next. */
-const BAND_GAP = 120
+/** Clear gap between wrapped rows, where the connection carrying the flow on to the next row runs. */
+const WRAP_GAP = 150
 
 /** Where a sub-node row hangs under its step. Shared with the sub-node placement below. */
 const SUB_DROP = 90
@@ -450,29 +444,13 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   }
 
   const positions = new Map<string, { x: number; y: number }>()
-  // A plain chain (every step has at most one way in and one way out) wraps like lines of text.
-  const isChain = laneFrames.length === 0 && loopBack.size === 0 && links.length === edges.length
-    && ids.every(id => (outgoing.get(id)?.length ?? 0) <= 1 && (indegree.get(id) ?? 0) <= 1)
-    && columns.every(column => column.length <= 1)
-  if (isChain && depthCount > MAX_LAYERS_PER_ROW) {
-    const step = Math.max(...pitch)
-    let top = Y0
-    const bandTop: number[] = []
-    for (let band = 0; band * MAX_LAYERS_PER_ROW < depthCount; band++) {
-      bandTop.push(top)
-      const band_ = columns.slice(band * MAX_LAYERS_PER_ROW, (band + 1) * MAX_LAYERS_PER_ROW).flat()
-      top += Math.max(ROW, ...band_.map(id => room(id).height + ROW_GAP)) + BAND_GAP
-    }
-    for (const id of ids) {
-      const depth = layer.get(id)!
-      positions.set(id, { x: X0 + (depth % MAX_LAYERS_PER_ROW) * step, y: bandTop[Math.floor(depth / MAX_LAYERS_PER_ROW)] })
-    }
-  } else {
-    for (const id of ids) {
-      const item = items.get(id)!
-      positions.set(id, { x: columnX[item.layer], y: Math.round(Math.round((centre.get(id)! + laneShift.get(item.lane)!) * 1000) / 1000 - card(id).height / 2) })
-    }
+  for (const id of ids) {
+    const item = items.get(id)!
+    positions.set(id, { x: columnX[item.layer], y: Math.round(Math.round((centre.get(id)! + laneShift.get(item.lane)!) * 1000) / 1000 - card(id).height / 2) })
   }
+  // 6. A long workflow wraps like lines of text so it fits a screen: its layers are cut into rows, stacked top to
+  // bottom, with a clear gap between rows for the connection that carries the flow on to the next row.
+  if (laneFrames.length === 0) wrapIntoRows(ids, positions, layer, depthCount, edges, room, reachLeft)
   const nodes = definition.nodes.map(node => ({ ...node, position: positions.get(node.id) || node.position }))
 
   // 7. Frames and notes.
@@ -509,6 +487,85 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
     return { ...annotation, x: Math.round(moved.x + size.width / 2 + anchor.dx - annotation.width / 2), y: Math.round(moved.y + size.height / 2 + anchor.dy - annotation.height / 2) }
   })
   return { ...definition, nodes, annotations }
+}
+
+/** Canvas area of a typical laptop screen: a wrapped workflow is shaped so the whole of it shows here as large as possible. */
+const SCREEN = { width: 1500, height: 950 }
+/** Longest a workflow gets before it wraps at all, in layers. */
+const WRAP_FROM_LAYERS = 6
+
+/**
+ * Cuts the layers into rows that each fit about one screen across and stacks the rows, keeping every step's place
+ * inside its row so straight lines stay straight. A row break only goes where no connection skips across it (so the
+ * jump to the next row is always a single step-to-step hop) and, among those, where the fewest connections cross.
+ * The rows chosen are the ones that let the whole workflow show on one screen at the largest size.
+ */
+function wrapIntoRows(
+  ids: string[],
+  positions: Map<string, { x: number; y: number }>,
+  layer: Map<string, number>,
+  depthCount: number,
+  edges: WorkflowEdge[],
+  room: (id: string) => { width: number; height: number },
+  reachLeft: (id: string) => number,
+) {
+  if (depthCount <= WRAP_FROM_LAYERS) return
+  const byLayer: string[][] = Array.from({ length: depthCount }, () => [])
+  for (const id of ids) byLayer[layer.get(id)!].push(id)
+  if (byLayer.some(list => list.length === 0)) return
+  const left = byLayer.map(list => Math.min(...list.map(id => positions.get(id)!.x - reachLeft(id))))
+  const right = byLayer.map(list => Math.max(...list.map(id => positions.get(id)!.x - reachLeft(id) + room(id).width)))
+  const top = (id: string) => positions.get(id)!.y
+  const bottom = (id: string) => positions.get(id)!.y + room(id).height
+  // Cost of a row break after layer d: connections crossing it; a connection that skips a layer rules it out.
+  const breakCost = Array.from({ length: depthCount }, () => 0)
+  for (const edge of edges) {
+    const from = layer.get(edge.source)!, to = layer.get(edge.target)!
+    for (let d = from; d < to; d++) breakCost[d] += to - from > 1 ? Infinity : 1
+  }
+  const span = (from: number, to: number) => {
+    const members = byLayer.slice(from, to + 1).flat()
+    return { width: right[to] - left[from], top: Math.min(...members.map(top)), bottom: Math.max(...members.map(bottom)) }
+  }
+  // Try every row width that some run of layers gives; for each, the row breaks with the fewest crossings that keep
+  // every row within it. Keep the result that shows the whole workflow on one screen at the largest size.
+  const widths = [...new Set(byLayer.flatMap((_, from) => byLayer.slice(from).map((__, k) => right[from + k] - left[from])))].sort((a, b) => a - b)
+  let best: { rows: Array<[number, number]>; score: number } = { rows: [[0, depthCount - 1]], score: Infinity }
+  for (const limit of widths) {
+    // cheapest[i]: fewest crossings (then fewest rows) to lay out layers 0..i-1 in rows no wider than the limit.
+    const cheapest: Array<{ cost: number; rows: number; from: number }> = [{ cost: 0, rows: 0, from: -1 }]
+    for (let end = 1; end <= depthCount; end++) {
+      let pick = { cost: Infinity, rows: Infinity, from: -1 }
+      for (let from = end - 1; from >= 0 && right[end - 1] - left[from] <= limit; from--) {
+        const before = cheapest[from]
+        const cost = before.cost + (end < depthCount ? breakCost[end - 1] : 0)
+        if (cost < pick.cost || (cost === pick.cost && before.rows + 1 < pick.rows)) pick = { cost, rows: before.rows + 1, from }
+      }
+      cheapest.push(pick)
+    }
+    if (cheapest[depthCount].cost === Infinity) continue
+    const rows: Array<[number, number]> = []
+    for (let end = depthCount; end > 0; end = cheapest[end].from) rows.unshift([cheapest[end].from, end - 1])
+    const spans = rows.map(([from, to]) => span(from, to))
+    const width = Math.max(...spans.map(item => item.width))
+    const height = spans.reduce((sum, item) => sum + item.bottom - item.top, 0) + (rows.length - 1) * WRAP_GAP
+    // How far the whole workflow must zoom out to fit the screen (no gain past full size), plus a little for every
+    // connection that has to jump to the next row and for every extra row.
+    const zoom = Math.min(1, SCREEN.width / width, SCREEN.height / height)
+    const score = -Math.log(zoom) + 0.04 * cheapest[depthCount].cost + 0.03 * (rows.length - 1)
+    if (score < best.score - 1e-9) best = { rows, score }
+  }
+  if (best.rows.length === 1) return
+  let cursor = Y0
+  for (const [from, to] of best.rows) {
+    const { top: rowTop, bottom: rowBottom } = span(from, to)
+    const dx = left[0] - left[from], dy = cursor - rowTop
+    for (const id of byLayer.slice(from, to + 1).flat()) {
+      const at = positions.get(id)!
+      positions.set(id, { x: at.x + dx, y: at.y + dy })
+    }
+    cursor += rowBottom - rowTop + WRAP_GAP
+  }
 }
 
 /**

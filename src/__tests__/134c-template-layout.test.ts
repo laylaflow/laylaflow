@@ -27,12 +27,12 @@ function problems(d: WorkflowDefinition) {
       if (!wrapped) issues.push(`bent chain ${edge.source}->${edge.target}`)
     }
   }
-  // Every connection except a loop-back flows left to right (a wrapped plain chain may start the next band).
+  // Every connection except a loop-back flows left to right; the jump from the end of one row to the start of the
+  // next row of a wrapped workflow is the one forward connection that may point back to the left, always downwards.
   const loopBack = findLoopBackEdges(steps.map(node => node.id), flow)
-  const isChain = loopBack.size === 0 && flow.every(edge => flow.filter(e => e.source === edge.source).length === 1 && flow.filter(e => e.target === edge.target).length === 1)
   for (const edge of flow) {
     if (loopBack.has(edge.id)) continue
-    if (box(edge.target).x <= box(edge.source).x && !(isChain && box(edge.target).y > box(edge.source).y)) issues.push(`backwards ${edge.source}->${edge.target}`)
+    if (box(edge.target).x <= box(edge.source).x && !(box(edge.target).y > box(edge.source).y + box(edge.source).height)) issues.push(`backwards ${edge.source}->${edge.target}`)
   }
   // Outputs of a branching step keep the order of its ports from top to bottom.
   const portOrder = (type: string, data: Record<string, unknown>) => type === 'condition' ? ['true', 'false'] : type === 'human_approval' ? ['approved', 'rejected'] : type === 'router' ? String(data.routes || '').split(',').map(r => r.trim()) : []
