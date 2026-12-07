@@ -1,5 +1,6 @@
 'use client'
 
+import { checkNewPassword } from '@/lib/password-policy'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { User } from 'lucide-react'
@@ -49,8 +50,9 @@ export default function ProfilePage() {
       toast.error('New passwords do not match')
       return
     }
-    if (newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters')
+    const passwordProblem = checkNewPassword(newPassword)
+    if (passwordProblem) {
+      toast.error(passwordProblem)
       return
     }
     setIsChangingPassword(true)

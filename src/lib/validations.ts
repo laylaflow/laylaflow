@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { checkNewPassword } from '@/lib/password-policy'
 
 // ─── Reusable primitives ───────────────────────────────────
 
@@ -14,15 +15,23 @@ export const LoginSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
 })
 
+const NewPasswordSchema = z.string().superRefine((value, ctx) => {
+  const problem = checkNewPassword(value)
+  if (problem) ctx.addIssue({ code: 'custom', message: problem })
+})
+
 export const RegisterSchema = z.object({
   email: z.string().email('Invalid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: NewPasswordSchema,
   orgName: z.string().min(1, 'Organization name is required').max(200),
+}).superRefine((value, ctx) => {
+  const problem = checkNewPassword(value.password, value.email)
+  if (problem) ctx.addIssue({ code: 'custom', path: ['password'], message: problem })
 })
 
 export const ChangePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+  newPassword: NewPasswordSchema,
 })
 
 // ─── Projects ──────────────────────────────────────────────

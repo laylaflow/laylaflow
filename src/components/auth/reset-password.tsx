@@ -1,5 +1,6 @@
 'use client'
 
+import { checkNewPassword } from '@/lib/password-policy'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { describeAuthLinkError, parseAuthLinkHash } from '@/lib/auth-link-params'
 
@@ -30,7 +31,8 @@ export function ResetPassword() {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (password.length < 6) { setError('Password must be at least 6 characters'); return }
+    const problem = checkNewPassword(password)
+    if (problem) { setError(problem); return }
     if (password !== confirm) { setError('The two passwords do not match'); return }
     setState('saving')
     try {

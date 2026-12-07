@@ -1,5 +1,6 @@
 'use client'
 
+import { checkNewPassword } from '@/lib/password-policy'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
@@ -29,7 +30,7 @@ import {
 const registerSchema = z
   .object({
     email: z.string().email('Please enter a valid email address'),
-    password: z.string().min(6, 'Password must be at least 6 characters'),
+    password: z.string().superRefine((value, ctx) => { const problem = checkNewPassword(value); if (problem) ctx.addIssue({ code: 'custom', message: problem }) }),
     confirmPassword: z.string().min(1, 'Please confirm your password'),
     orgName: z.string().min(1, 'Organization name is required'),
   })
