@@ -662,6 +662,17 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const isTerminal = type === 'end' || type === 'end_node'
   const statusLabel = disabled ? 'Disabled' : executionStatus ? String(executionStatus).replace(/_/g, ' ') : type === 'human_approval' ? 'Waiting' : type === 'ai_agent' ? 'Active' : isTerminal ? 'Complete' : 'Ready'
   const statusTone = disabled ? 'bg-slate-100 text-slate-500' : executionStatus === 'running' ? 'bg-amber-100 text-amber-700' : executionStatus === 'error' || executionStatus === 'timeout' ? 'bg-rose-100 text-rose-700' : executionStatus === 'success' ? 'bg-emerald-100 text-emerald-700' : executionStatus === 'waiting' ? 'bg-amber-100 text-amber-700' : executionStatus === 'skipped' || executionStatus === 'pending' ? 'bg-slate-100 text-slate-600' : type === 'human_approval' ? 'bg-amber-100 text-amber-700' : type === 'ai_agent' ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700'
+  const selectorValue = type === 'schedule_trigger' ? 'Schedule Trigger'
+    : type === 'ai_agent' ? String(data.model || 'Choose model')
+    : type === 'human_approval' ? String(data.approvers || 'Choose approver')
+    : type === 'gmail_send' ? 'Gmail'
+    : type === 'slack_message' ? '# ' + String(data.channel || 'general')
+    : type === 'whatsapp_message' ? 'WhatsApp'
+    : type === 'delay' || type === 'wait' ? String(data.duration ?? data.seconds ?? 5) + ' ' + String(data.unit || 'minutes')
+    : type === 'router' || type === 'condition' ? String(data.condition || data.routes || 'Add a condition')
+    : type === 'integration_action' ? String(data.integration || 'Select app')
+    : type === 'http_request' ? String(data.method || 'GET')
+    : preview || label
   return (
     <div
       data-testid="workflow-node-card"
@@ -684,7 +695,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           </div>
           <div className="min-w-0 flex-1">
             <p title={label} className="canvas-node-copy truncate text-[15px] font-semibold leading-5 text-slate-900">{label}</p>
-            <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">{config?.label || type.replace(/_/g, ' ')}</p>
+            <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">{config?.description || type.replace(/_/g, ' ')}</p>
           </div>
           <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold capitalize', statusTone)}>
             <span className="h-1.5 w-1.5 rounded-full bg-current" />{statusLabel}
@@ -693,11 +704,11 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         {preview && <p className="mb-3 min-h-4 pl-[50px] text-[12px] leading-4 text-slate-600 line-clamp-2">{preview}</p>}
         {isAiNode && <div className="mb-2 pl-[50px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
         {readStepNote(data as Record<string, unknown>) && <p className="mb-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10px] italic text-amber-800" data-testid="step-note">{readStepNote(data as Record<string, unknown>)}</p>}
-        <div className="flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
+        <button type="button" className="nodrag flex min-h-10 w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30" onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } })) }} aria-label={`Configure ${label}`}>
           {logo ? <img src={logo} alt="" className="h-4 w-4 shrink-0 object-contain" /> : <NodeIcon name={iconName} className="h-4 w-4 shrink-0 text-slate-500" />}
-          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-slate-700">{preview || label}</span>
+          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-slate-700">{selectorValue}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
-        </div>
+        </button>
       </div>
       <SubNodePorts nodeId={id} type={type} />
       {!isCondition && !isRouter && !isApproval && !isTerminal && <Handle type="source" position={Position.Right} id="source-1" className={cn('!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]', '!bg-emerald-600')} />}
