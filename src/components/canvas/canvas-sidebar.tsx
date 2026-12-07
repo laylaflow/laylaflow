@@ -44,7 +44,7 @@ interface CanvasNavGroup {
 
 const CANVAS_GROUPS: CanvasNavGroup[] = [
   {
-    label: 'Workspace',
+    label: '',
     items: [
       { page: 'canvas', label: 'Canvas', icon: Workflow },
       { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -53,7 +53,7 @@ const CANVAS_GROUPS: CanvasNavGroup[] = [
     ],
   },
   {
-    label: 'Build',
+    label: '',
     items: [
       { page: 'agent-playground', label: 'AI Agent', icon: Bot },
       { page: 'automation-hub', label: 'Actions', icon: Zap },
@@ -62,26 +62,12 @@ const CANVAS_GROUPS: CanvasNavGroup[] = [
     ],
   },
   {
-    label: 'Connections',
+    label: '',
     items: [
       { page: 'mcp-servers', label: 'MCP Servers', icon: Plug, privileged: true },
       { page: 'api-tokens', label: 'API Tokens', icon: KeySquare, privileged: true },
-      { page: 'credentials', label: 'Credentials', icon: KeyRound },
+      { page: 'org-settings', label: 'Settings', icon: Settings },
     ],
-  },
-  {
-    label: 'Resources',
-    items: [
-      { page: 'knowledge-base', label: 'Knowledge Base', icon: BookOpen },
-      { page: 'data-stores', label: 'Data Stores', icon: Database },
-      { page: 'variables', label: 'Variables', icon: Braces },
-      { page: 'execution-history', label: 'Executions', icon: PlayCircle },
-      { page: 'conversations', label: 'Conversations', icon: MessageSquare },
-    ],
-  },
-  {
-    label: 'Preferences',
-    items: [{ page: 'org-settings', label: 'Settings', icon: Settings }],
   },
 ]
 
@@ -195,7 +181,7 @@ export function CanvasSidebar({ dashboardSidebarVisible, onToggleDashboardSideba
                     </button>
                   )
                 })}
-                {group.label !== 'Preferences' && !collapsed && <div className="mx-2 mt-1 border-b border-white/[0.08]" />}
+                {group !== visibleGroups[visibleGroups.length - 1] && !collapsed && <div className="mx-2 mt-2 border-b border-white/[0.08]" />}
               </section>
             )
           })}
