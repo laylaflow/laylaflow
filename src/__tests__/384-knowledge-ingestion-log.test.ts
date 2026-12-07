@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 
 type Call = { op: string; table: string; args: unknown[]; filters: [string, string, unknown][] }
@@ -22,8 +22,12 @@ function builder(table: string) {
   }
   return b
 }
-mock.module('@/lib/db', () => ({ supabaseAdmin: { from: builder }, TABLES: {} }))
-const log = await import('@/services/knowledge-ingestion-log')
+// Stub the real client's `from` and put it back afterwards (a module mock would leak into later test files).
+import { supabaseAdmin } from '@/lib/db'
+import * as log from '@/services/knowledge-ingestion-log'
+const originalFrom = (supabaseAdmin as any).from
+beforeAll(() => { (supabaseAdmin as any).from = builder })
+afterAll(() => { (supabaseAdmin as any).from = originalFrom })
 
 beforeEach(() => { calls = []; failAll = false; selectRows = [] })
 

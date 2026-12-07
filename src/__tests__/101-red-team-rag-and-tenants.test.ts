@@ -173,10 +173,10 @@ describe('retrieval prompt injection (real pipeline, hostile knowledge-base rows
     expect(stored.map(row => row.chunk_index)).toEqual(stored.map((_, index) => index))
     expect(stored.every(row => row.chunk_count === stored.length && row.status === 'ready' && String(row.content).length <= 4_000)).toBe(true)
     expect(stored.every(row => JSON.stringify(row.metadata).includes('brand-voice'))).toBe(true)
-    const ingestionEmbeddings = providerCalls.filter(call => call.url.endsWith('/embeddings')).slice(0, stored.length)
-    expect(ingestionEmbeddings).toHaveLength(stored.length)
-    // One request per chunk; the provider accepts the text as a one-element input list.
-    expect(ingestionEmbeddings.map(call => ([] as unknown[]).concat(call.body.input).join(''))).toEqual(stored.map(row => row.content))
+    const ingestionEmbeddings = providerCalls.filter(call => call.url.endsWith('/embeddings'))
+    // A small document is one batched request; every chunk is sent once, in order, as the input list.
+    expect(ingestionEmbeddings).toHaveLength(1)
+    expect(([] as unknown[]).concat(ingestionEmbeddings[0].body.input)).toEqual(stored.map(row => row.content))
     kbRows = stored.map(row => ({ content: row.content, source: row.source, score: 0.9 }))
     await runRAGPipeline({ projectId: 'proj-a', query: 'what does this note say?', config: { provider: 'openai', model: 'gpt-4o-mini', apiKey: 'sk-test' }, topK: 50, minScore: 0.1 })
     const chat = providerCalls.find(call => call.url.endsWith('/chat/completions'))!

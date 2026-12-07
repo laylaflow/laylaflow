@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import { renderPrometheusMetrics, resetMetrics } from '@/lib/metrics'
 
-// The mapping under test is pure; keep the database client out so this runs anywhere.
-mock.module('@/lib/db', () => ({ supabaseAdmin: { rpc: () => Promise.resolve({ data: null, error: null }) }, TABLES: {} }))
-const { applyOperationalMetrics } = await import('@/services/operational-metrics')
+// The mapping under test is pure and never calls the database. No module mock: a mock of '@/lib/db' would
+// stay registered for every test file that runs after this one.
+import { applyOperationalMetrics } from '@/services/operational-metrics'
 
 const sql = fs.readFileSync('supabase/migrations/0241_operational_metrics_ai_steps_integrations.sql', 'utf8')
 const baseSql = fs.readFileSync('supabase/migrations/0236_operational_metrics.sql', 'utf8')

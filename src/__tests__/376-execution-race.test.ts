@@ -71,7 +71,7 @@ describe('raceFirstSuccess', () => {
   })
   test('waits for every run to settle before returning', async () => {
     let settled = 0
-    const slowToStop = async (signal: AbortSignal) => { await new Promise<void>(r => signal.addEventListener('abort', () => r(), { once: true })); await wait(15); settled += 1; return { error: { code: 'ABORTED' } } }
+    const slowToStop = async (signal: AbortSignal): Promise<{ value: string; error?: { code: string } }> => { await new Promise<void>(r => signal.addEventListener('abort', () => r(), { once: true })); await wait(15); settled += 1; return { value: '', error: { code: 'ABORTED' } } }
     const out = await raceFirstSuccess([run(1, 'win'), slowToStop])
     expect(out.winner).toBe(0)
     expect(settled).toBe(1)

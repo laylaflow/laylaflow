@@ -39,8 +39,8 @@ describe('route wiring', () => {
 })
 
 describe('screen and store', () => {
-  it('offers .docx and .xlsx and enforces the 2 MB limit before sending', () => {
-    expect(page).toContain('accept=".txt,.md,.csv,.json,.docx,.xlsx"')
+  it('offers .pdf, .docx and .xlsx and enforces the 2 MB limit before sending', () => {
+    expect(page).toContain('accept=".txt,.md,.csv,.json,.pdf,.docx,.xlsx"')
     expect(page).toContain('2 * 1024 * 1024')
   })
   it('shows the real reason an upload was refused, such as a duplicate', () => {
