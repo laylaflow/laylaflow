@@ -1032,7 +1032,7 @@ const tokenScopes = read('src/lib/api-token-scopes.ts')
 if (!tokenScopes.includes('Unknown endpoints are denied for service tokens by default.') || !tokenScopes.includes("return required !== null && scopes.includes(required)")) throw new Error('Service API tokens must deny unmapped endpoints and missing scopes')
 const tokenUi = read('src/components/settings/api-tokens-page.tsx')
 for (const required of ['Service API tokens', 'Create service token', 'Copy token', 'Revoke service token', 'owner', 'admin']) if (!tokenUi.includes(required)) throw new Error(`Service token UI is missing ${required}`)
-if (!read('src/components/layout/app-shell.tsx').includes("case 'api-tokens': return <ApiTokensPage />") || !read('src/components/layout/sidebar.tsx').includes("page: 'api-tokens'")) throw new Error('Service API token UI is not reachable from application navigation')
+if (!read('src/components/layout/app-shell.tsx').includes("case 'api-tokens': return <ApiTokensPage />") || !read('src/components/canvas/canvas-sidebar.tsx').includes("page: 'api-tokens'")) throw new Error('Service API token UI is not reachable from application navigation')
 if (!fs.existsSync(path.join(root, 'src/__tests__/42-api-token-scopes.test.ts'))) throw new Error('Service API token scope regression tests are missing')
 console.log('Scoped service API token lifecycle invariants passed.')
 
