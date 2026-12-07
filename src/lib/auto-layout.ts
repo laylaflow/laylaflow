@@ -470,7 +470,7 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   } else {
     for (const id of ids) {
       const item = items.get(id)!
-      positions.set(id, { x: columnX[item.layer], y: Math.round(centre.get(id)! + laneShift.get(item.lane)! - card(id).height / 2) })
+      positions.set(id, { x: columnX[item.layer], y: Math.round(Math.round((centre.get(id)! + laneShift.get(item.lane)!) * 1000) / 1000 - card(id).height / 2) })
     }
   }
   const nodes = definition.nodes.map(node => ({ ...node, position: positions.get(node.id) || node.position }))
