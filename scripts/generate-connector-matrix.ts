@@ -15,6 +15,7 @@ import { listConnectors } from '../src/services/connectors/registry'
 import * as connectorSdk from '../src/services/connector-sdk'
 import { EVENT_TRIGGER_PROVIDERS } from '../src/services/event-triggers'
 import { INTEGRATION_EVENTS } from '../src/services/event-triggers/types'
+import { isLiveVerified } from '../src/services/connector-live-verification'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
@@ -47,6 +48,7 @@ const rows = manifests.map(m => {
     webhookTriggers,
     probe: runtime?.testConnection ? 'yes' : 'NO',
     premium: m.isPremium ? 'yes' : '',
+    live: isLiveVerified(m.key) ? 'yes' : 'no',
   }
 })
 
@@ -61,15 +63,16 @@ lines.push('The conformance harness (`src/__tests__/215-connector-conformance.te
 lines.push('no longer matches the code, so the matrix cannot rot.')
 lines.push('')
 lines.push(`Integrations: **${rows.length}** · Operations: **${rows.reduce((a, r) => a + r.totalOps, 0)}** · Polling-trigger integrations: **${rows.filter(r => r.pollingTrigger).length}**`)
+lines.push(`Verified against the real provider: **${rows.filter(r => r.live === 'yes').length} of ${rows.length}**. Everything else is built from provider documentation and tested against recorded responses only; see \`src/services/connector-live-verification.ts\`.`)
 lines.push('')
 lines.push('Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.')
 lines.push('')
-lines.push('| Integration | Category | Auth | Ops (rt/inline) | Polling trigger | Webhook triggers | Probe | Premium |')
-lines.push('|---|---|---|---|---|---|---|---|')
+lines.push('| Integration | Category | Auth | Ops (rt/inline) | Polling trigger | Webhook triggers | Probe | Premium | Live verified |')
+lines.push('|---|---|---|---|---|---|---|---|---|')
 for (const r of rows) {
   const ops = `${r.totalOps} (${r.runtimeOps}/${r.inlineOps}${r.inlineList.length ? ': ' + r.inlineList.join(', ') : ''})`
   const webhooks = r.webhookTriggers.length ? r.webhookTriggers.join(', ') : '—'
-  lines.push(`| ${r.name} (\`${r.key}\`) | ${r.category} | ${r.authTypes || '—'} | ${ops} | ${r.pollingTrigger ?? '—'} | ${webhooks} | ${r.probe} | ${r.premium} |`)
+  lines.push(`| ${r.name} (\`${r.key}\`) | ${r.category} | ${r.authTypes || '—'} | ${ops} | ${r.pollingTrigger ?? '—'} | ${webhooks} | ${r.probe} | ${r.premium} | ${r.live} |`)
 }
 lines.push('')
 

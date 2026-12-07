@@ -1,4 +1,5 @@
 import type { IntegrationCategory } from '@/lib/types'
+import { isLiveVerified, liveVerificationFor } from './connector-live-verification'
 import { listConnectors as listRuntimeConnectors, listOperations as listRuntimeOperations } from './connectors/registry'
 import { getOAuthProvider } from './connectors/oauth-providers'
 import { appLogoFor } from '@/lib/app-logos'
@@ -52,6 +53,10 @@ export interface IntegrationManifest {
   oauthConfigured?: boolean
   /** True when users can safely supply their own OAuth app credentials and refresh token. */
   supportsManualOAuth?: boolean
+  /** True only when this app has been run against the real provider (see connector-live-verification.ts). */
+  liveVerified?: boolean
+  /** The operations that were actually run for real. Empty unless liveVerified. */
+  liveVerifiedOperations?: string[]
 }
 
 const manifests = new Map<string, IntegrationManifest>()
@@ -2568,6 +2573,8 @@ function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationMani
     oauthManaged,
     oauthConfigured,
     supportsManualOAuth: !oauthManaged && hasManualOAuthFields,
+    liveVerified: isLiveVerified(manifest.key),
+    liveVerifiedOperations: liveVerificationFor(manifest.key)?.operations ?? [],
     operations: manifest.operations.map(operation => ({
       ...operation,
       runtimeAvailable: isOperationRuntimeAvailable(manifest.key, operation.key),

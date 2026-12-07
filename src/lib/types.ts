@@ -191,6 +191,8 @@ export interface Integration {
   oauthManaged?: boolean
   /** False when the server has no client ID/secret for this provider yet, so OAuth cannot start. */
   oauthConfigured?: boolean
+  /** True only when this app has been run against the real provider. Absent or false means not yet verified live. */
+  liveVerified?: boolean
   /** Per-connection metadata fields the user must fill in when creating a
    *  credential for this integration (e.g. Shopify shop domain, Jira site,
    *  QuickBooks clientId/clientSecret/refreshToken/realmId). Read from the

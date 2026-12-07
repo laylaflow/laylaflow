@@ -147,6 +147,15 @@ function IntegrationDetailDialog({
                     Pro
                   </Badge>
                 )}
+                {integration.liveVerified ? (
+                  <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800 shrink-0">
+                    Tested live
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="shrink-0 text-muted-foreground" title="Built from the provider's documentation and tested with recorded responses. Not yet run against the real service.">
+                    Not tested live
+                  </Badge>
+                )}
               </div>
               <DialogDescription className="mt-1">
                 {integration.description}
@@ -295,6 +304,13 @@ export default function IntegrationsPage() {
         </p>
       </div>
 
+      {integrations.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="live-verification-notice">
+          <strong>{integrations.filter(item => item.liveVerified).length} of {integrations.length} apps have been tested against the real service.</strong>{' '}
+          The rest are built from each provider&apos;s documentation and tested with recorded responses. Test a connection and a single step in a copy of your workflow before you rely on an app in production.
+        </div>
+      )}
+
       {/* Search + Category Filters */}
       <div className="space-y-4">
         <div className="relative max-w-sm">
@@ -396,6 +412,11 @@ export default function IntegrationsPage() {
                           {integration.isPremium && (
                             <Badge className="bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800 text-[10px] px-1.5 py-0">
                               Pro
+                            </Badge>
+                          )}
+                          {integration.liveVerified && (
+                            <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800 text-[10px] px-1.5 py-0">
+                              Tested live
                             </Badge>
                           )}
                         </div>
