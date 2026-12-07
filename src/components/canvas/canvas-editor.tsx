@@ -1367,7 +1367,7 @@ function CanvasArea() {
 
   return (
     <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
-      <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+      <div className="absolute bottom-16 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur-sm">
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
