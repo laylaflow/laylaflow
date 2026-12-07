@@ -324,8 +324,15 @@ function SubNodePort({ nodeId, port, left, neon }: { nodeId: string; port: Attac
           ? '!border-purple-300 !bg-[#0d111c] !shadow-[0_0_8px_rgba(168,85,247,0.8)] hover:!border-cyan-300'
           : '!border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50')}
       />
-      <div className={cn('pointer-events-none absolute whitespace-nowrap text-[8px] font-medium', neon ? 'text-slate-400' : 'text-slate-500')} style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
-        {port.label === 'Chat Model' ? 'Model' : port.label}{any ? '' : ' *'}
+      <div
+        className={cn('pointer-events-none absolute whitespace-nowrap text-[8px] font-semibold tracking-tight', neon ? 'text-slate-300' : 'text-slate-600')}
+        style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }}
+        data-testid={`port-label-${port.handle}`}
+        data-connected={any ? 'true' : 'false'}
+        title={`${port.label}${any ? ' connected' : ' not connected'}`}
+        aria-label={`${port.label} port${any ? ', connected' : ', empty'}`}
+      >
+        {port.accepts === 'tool' ? `T${port.handle.slice(-1)}` : port.label === 'Chat Model' ? 'Model' : 'Memory'}{any ? '' : ' *'}
       </div>
       {!plugged && (
         <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
