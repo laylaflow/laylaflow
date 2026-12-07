@@ -732,7 +732,6 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     </div>
   )
 }
-}
 
 const TriggerNode = memo((props: NodeProps) => (
   <BaseCustomNode {...props} type="trigger" />
