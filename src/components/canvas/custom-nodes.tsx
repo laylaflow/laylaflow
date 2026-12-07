@@ -426,6 +426,9 @@ const NEON_STATE_DOT: Record<string, { color: string; label: string; pulse?: boo
   pending: { color: '#cbd5e1', label: 'Pending' },
   timeout: { color: '#fb923c', label: 'Timed out' },
 }
+/** Opens the selected node's real configuration panel from its card. */
+export const OPEN_NODE_PROPERTIES_EVENT = 'laylaflow:open-node-properties'
+
 /** The ring: a 1.5px purple-to-cyan border drawn with a mask so the glass fill stays dark and see-through. */
 const NEON_RING_STYLE: React.CSSProperties = {
   padding: '1.5px',
@@ -433,6 +436,22 @@ const NEON_RING_STYLE: React.CSSProperties = {
   WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
   WebkitMaskComposite: 'xor',
   mask: 'linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0)',
+}
+
+function getNodeConfigSummary(type: string, data: Record<string, unknown>): string {
+  if (type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query') {
+    return String(data.model || data.provider || 'Choose AI model')
+  }
+  if (type === 'schedule_trigger') return String(data.cron || 'Set schedule')
+  if (type === 'human_approval') return String(data.approvers || 'Choose approver')
+  if (type === 'router') return String(data.routes || 'Configure routes')
+  if (type === 'condition') return String(data.condition || 'Set condition')
+  if (type === 'delay' || type === 'wait') return data.seconds ? `Wait ${String(data.seconds)} seconds` : 'Set delay'
+  if (type === 'gmail_send') return String(data.credentialId ? 'Gmail connected' : 'Connect Gmail')
+  if (type === 'slack_message') return String(data.channel ? `#${String(data.channel)}` : 'Choose Slack channel')
+  if (type === 'integration_action') return String(data.integration || 'Choose app connection')
+  if (type === 'webhook_trigger') return String(data.method || 'Configure webhook')
+  return 'Edit node settings'
 }
 
 interface NeonCardProps {
@@ -533,7 +552,22 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
             {preview && <p title={preview} className="mt-1 line-clamp-2 break-words text-[10px] leading-snug text-slate-500">{preview}</p>}
           </div>
         </div>
-        {isAiNode && <div className="flex items-center border-t border-slate-100 pt-2"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
+        {isAiNode && <div className="flex items-center border-t border-slate-100 pt-2"><AiCostBadge nodeType={type} data={effectiveData} /></div>
+        <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+          <span className="min-w-0 truncate text-[10px] font-medium text-slate-600">{getNodeConfigSummary(type, data)}</span>
+          <button
+            type="button"
+            className="nodrag nopan inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[9px] font-semibold text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
+            aria-label={`Configure ${label}`}
+            title={`Configure ${label}`}
+            onClick={event => {
+              event.stopPropagation()
+              window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } }))
+            }}
+          >
+            Configure <ChevronDown className="h-3 w-3" />
+          </button>
+        </div>}
       </div>
 
       {branches.map(branch => (
