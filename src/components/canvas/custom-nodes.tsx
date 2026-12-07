@@ -491,7 +491,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
               ? '#059669'
               : '#2563eb'
   const state = executionStatus ? NEON_STATE_DOT[executionStatus] : null
-  const dot = disabled ? { color: '#64748b', label: 'Off: this step is skipped when the workflow runs', pulse: false }
+  const dot = disabled ? { color: '#64748b', label: 'Off', pulse: false }
     : state ? { color: state.color, label: state.label, pulse: Boolean(state.pulse) }
     : { color: accent, label: 'Ready', pulse: false }
   const note = readStepNote(data)
@@ -499,95 +499,118 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
   const pinned = Boolean(data.pinned || data.pinnedOutput) && typeof (data.pinned ?? data.pinnedOutput) === 'object'
   const deterministic = Boolean(data.deterministicOutput) && typeof data.deterministicOutput === 'object'
   const branches: Array<{ handle: string; label: string; top: string; tone: string }> = isCondition
-    ? [{ handle: 'true', label: 'true', top: '36%', tone: 'text-emerald-300' }, { handle: 'false', label: 'false', top: '64%', tone: 'text-rose-300' }]
+    ? [{ handle: 'true', label: 'Yes', top: '36%', tone: 'text-emerald-700' }, { handle: 'false', label: 'No', top: '64%', tone: 'text-rose-700' }]
     : isApproval
-      ? [{ handle: 'approved', label: 'approved', top: '36%', tone: 'text-emerald-300' }, { handle: 'rejected', label: 'rejected', top: '64%', tone: 'text-rose-300' }]
+      ? [{ handle: 'approved', label: 'Approved', top: '36%', tone: 'text-emerald-700' }, { handle: 'rejected', label: 'Rejected', top: '64%', tone: 'text-rose-700' }]
       : isRouter
-        ? routerRoutes.map((route, index) => ({ handle: route, label: route, top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, tone: 'text-slate-300' }))
+        ? routerRoutes.map((route, index) => ({ handle: route, label: route, top: \`\${((index + 1) / (routerRoutes.length + 1)) * 100}%\`, tone: 'text-slate-600' }))
         : []
+  const openProperties = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } }))
+  }
+  const controlClass = 'nodrag nopan flex min-w-0 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[12px] font-medium text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300 hover:bg-slate-50'
+
   return (
     <div
       data-testid="neon-node"
       data-disabled-step={disabled ? 'true' : undefined}
-      className={cn('group relative min-h-[132px] w-[208px] rounded-[16px] border border-white/80 backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
+      className={cn('group relative min-h-[150px] w-[252px] rounded-[18px] border-2 bg-white transition-all', disabled && 'opacity-60 grayscale')}
       style={{
-        background: 'rgba(255,255,255,0.98)',
-        borderColor: `${accent}65`,
+        borderColor: disabled ? '#cbd5e1' : accent,
         boxShadow: selected
-          ? '0 0 0 2px rgba(59,130,246,0.32), 0 12px 30px rgba(59,130,246,0.16)'
-          : '0 8px 24px rgba(15,23,42,0.08), 0 2px 6px rgba(15,23,42,0.04), inset 0 1px 0 rgba(255,255,255,0.95)',
+          ? \`0 0 0 3px \${accent}26, 0 12px 28px rgba(15,23,42,0.13)\`
+          : '0 8px 22px rgba(15,23,42,0.08), 0 2px 5px rgba(15,23,42,0.04)',
       }}
     >
-      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[16px]" style={{ ...NEON_RING_STYLE, background: disabled ? '#94a3b8' : accent }} />
+      {!isTriggerNodeType(type) && (
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="target-1"
+          style={{ background: '#fff', borderColor: accent, boxShadow: \`0 0 0 2px #fff, 0 0 0 4px \${accent}25\` }}
+          className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid"
+        />
+      )}
+      {isMerge && (
+        <Handle
+          type="target"
+          position={Position.Left}
+          id="target-2"
+          style={{ top: '68%', background: '#fff', borderColor: accent, boxShadow: \`0 0 0 2px #fff, 0 0 0 4px \${accent}25\` }}
+          className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid"
+        />
+      )}
 
-      {/* Status dot pill, floating above the top-right corner. */}
-      <div
-        data-testid="node-status-dot"
-        data-state={disabled ? 'off' : executionStatus ?? 'ready'}
-        title={dot.label}
-        aria-label={dot.label}
-        className="absolute -top-2 right-3 flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2 py-1 text-[9px] font-semibold text-slate-700 shadow-sm backdrop-blur-sm"
-      >
-        <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color, boxShadow: `0 0 6px ${dot.color}` }} />
-        <span>{dot.label}</span>
-      </div>
-
-      {/* Ports: input on the left, output on the right. A trigger starts the workflow, so it has no input. */}
-      {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" style={isMerge ? { top: '36%' } : undefined} className={NEON_PORT_IN} />}
-      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '64%' }} className={NEON_PORT_IN} />}
-
-      <div className="relative flex h-full w-full flex-col justify-center gap-3 px-4 py-4">
-        {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute left-3 top-3 text-cyan-300"><Pin className="h-3 w-3" /></span>}
-        {deterministic && <span data-testid="node-deterministic-mark" title="Deterministic: this step returns its pinned answer without calling the model" className="absolute left-3 bottom-3 text-violet-300"><Zap className="h-3 w-3" /></span>}
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="flex flex-col gap-3 p-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
-            style={{ background: `${accent}14`, borderColor: `${accent}35` }}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+            style={{ background: accent, boxShadow: \`0 3px 8px \${accent}30\` }}
           >
             {logo
-              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 rounded-md bg-white object-contain p-0.5" />
-              : <NodeIcon name={iconName} className="h-5 w-5" style={{ color: accent }} />}
+              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-7 w-7 rounded-md bg-white object-contain p-1" />
+              : <NodeIcon name={iconName} className="h-5 w-5 text-white" style={{ color: '#fff' }} />}
           </div>
           <div className="min-w-0 flex-1">
-            <p title={label} className={cn('line-clamp-2 break-words text-[13px] font-semibold leading-tight', disabled ? 'text-slate-400 line-through' : 'text-slate-900')}>{label}</p>
-            {preview && <p title={preview} className="mt-1 line-clamp-2 break-words text-[10px] leading-snug text-slate-500">{preview}</p>}
+            <p title={label} className={cn('truncate text-[15px] font-bold leading-tight text-slate-900', disabled && 'line-through text-slate-400')}>{label}</p>
+            {preview && <p title={preview} className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600">{preview}</p>}
           </div>
-        </div>
-        {isAiNode && <div className="flex items-center border-t border-slate-100 pt-2"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
-        <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-          <span className="min-w-0 truncate text-[10px] font-medium text-slate-600">{getNodeConfigSummary(type, data)}</span>
-          <button
-            type="button"
-            className="nodrag nopan inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[9px] font-semibold text-slate-600 transition-colors hover:bg-white hover:text-slate-900"
-            aria-label={`Configure ${label}`}
-            title={`Configure ${label}`}
-            onClick={event => {
-              event.stopPropagation()
-              window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } }))
-            }}
+          <span
+            data-testid="node-status-dot"
+            data-state={disabled ? 'off' : executionStatus ?? 'ready'}
+            title={dot.label}
+            aria-label={dot.label}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-semibold"
+            style={{ color: dot.color, background: \`\${dot.color}18\` }}
           >
-            Configure <ChevronDown className="h-3 w-3" />
-          </button>
+            <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color }} />
+            {dot.label}
+          </span>
         </div>
+
+        <div className="h-px w-full bg-slate-100" />
+
+        {isAiNode ? (
+          <>
+            <button type="button" className={controlClass} aria-label={\`Configure \${label} model\`} title="Choose AI model and settings" onClick={openProperties}>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50">
+                <Brain className="h-4 w-4 text-slate-700" />
+              </span>
+              <span className="min-w-0 flex-1 truncate">{String(data.model || data.provider || 'Choose AI model')}</span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+            </button>
+            <button type="button" onClick={openProperties} className="nodrag nopan flex w-full items-center justify-center gap-2 rounded-xl border border-violet-100 bg-violet-50 px-3 py-2 text-[12px] font-semibold text-violet-800 transition-colors hover:bg-violet-100" aria-label="Configure AI agent tools">
+              <Sparkles className="h-4 w-4" />
+              With Tools
+              <span className="ml-1"><AiCostBadge nodeType={type} data={effectiveData} /></span>
+            </button>
+          </>
+        ) : (
+          <button type="button" className={controlClass} aria-label={\`Configure \${label}\`} title={\`Configure \${label}\`} onClick={openProperties}>
+            <span className="min-w-0 flex-1 truncate">{getNodeConfigSummary(type, data)}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+          </button>
+        )}
       </div>
 
       {branches.map(branch => (
         <Fragment key={branch.handle}>
-          <span className={cn('pointer-events-none absolute right-3 -translate-y-1/2 text-[8px] font-medium', branch.tone)} style={{ top: branch.top }}>{branch.label}</span>
-          <Handle type="source" position={Position.Right} id={branch.handle} style={{ top: branch.top }} className={NEON_PORT_OUT} />
+          <span className={cn('pointer-events-none absolute right-3 -translate-y-1/2 text-[9px] font-semibold', branch.tone)} style={{ top: branch.top }}>{branch.label}</span>
+          <Handle type="source" position={Position.Right} id={branch.handle} style={{ top: branch.top, background: accent, borderColor: '#fff', boxShadow: \`0 0 0 2px \${accent}30\` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
           <AddNextButton nodeId={id} handleId={branch.handle} top={branch.top} far neon />
         </Fragment>
       ))}
       {branches.length === 0 && (
         <>
-          <Handle type="source" position={Position.Right} id="source-1" className={NEON_PORT_OUT} />
+          <Handle type="source" position={Position.Right} id="source-1" style={{ background: accent, borderColor: '#fff', boxShadow: \`0 0 0 2px \${accent}30\` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
           <AddNextButton nodeId={id} handleId="source-1" neon />
         </>
       )}
       {withErrorPort && (
         <>
-          <span className="pointer-events-none absolute right-3.5 -translate-y-1/2 text-[8px] font-medium text-amber-300" style={{ top: '86%' }}>error</span>
-          <Handle type="source" position={Position.Right} id="error" style={{ top: '86%' }} className={cn(NEON_PORT_OUT, '!border-amber-300 !shadow-[0_0_10px_rgba(251,191,36,0.85)]')} />
+          <span className="pointer-events-none absolute right-3.5 -translate-y-1/2 text-[9px] font-semibold text-amber-700" style={{ top: '86%' }}>Error</span>
+          <Handle type="source" position={Position.Right} id="error" style={{ top: '86%', background: '#f59e0b', borderColor: '#fff', boxShadow: '0 0 0 2px rgba(245,158,11,0.25)' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
           <AddNextButton nodeId={id} handleId="error" top="86%" far neon />
         </>
       )}
@@ -595,10 +618,12 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
       <SubNodePorts nodeId={id} type={type} neon />
 
       {note && (
-        <div className={cn('absolute left-1/2 w-[150px] -translate-x-1/2 rounded-md border border-amber-400/25 bg-amber-400/10 px-1.5 py-1 text-center text-[9px] italic leading-snug text-amber-200', hasSubPorts ? 'top-[calc(100%+3.25rem)]' : 'top-[calc(100%+0.5rem)]')} data-testid="step-note">
+        <div className={cn('absolute left-1/2 w-[160px] -translate-x-1/2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-center text-[9px] italic leading-snug text-amber-800', hasSubPorts ? 'top-[calc(100%+3.25rem)]' : 'top-[calc(100%+0.5rem)]')} data-testid="step-note">
           <span className="line-clamp-2">{note}</span>
         </div>
       )}
+      {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute -top-2 -left-2 rounded-full bg-cyan-100 p-1 text-cyan-700"><Pin className="h-3 w-3" /></span>}
+      {deterministic && <span data-testid="node-deterministic-mark" title="Deterministic: this step returns its pinned answer without calling the model" className="absolute -bottom-2 -left-2 rounded-full bg-violet-100 p-1 text-violet-700"><Zap className="h-3 w-3" /></span>}
     </div>
   )
 }
