@@ -439,28 +439,15 @@ const NEON_RING_STYLE: React.CSSProperties = {
   mask: 'linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0)',
 }
 
-function getNodeConfigSummary(type: string, data: Record<string, unknown>): string {
-  if (type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query') {
-    return String(data.model || data.provider || 'Choose AI model')
-  }
-  if (type === 'schedule_trigger') return String(data.cron || 'Set schedule')
-  if (type === 'human_approval') return String(data.approvers || 'Choose approver')
-  if (type === 'router') return String(data.routes || 'Configure routes')
-  if (type === 'condition') return String(data.condition || 'Set condition')
-  if (type === 'delay' || type === 'wait') return data.seconds ? `Wait ${String(data.seconds)} seconds` : 'Set delay'
-  if (type === 'gmail_send') return String(data.credentialId ? 'Gmail connected' : 'Connect Gmail')
-  if (type === 'slack_message') return String(data.channel ? `#${String(data.channel)}` : 'Choose Slack channel')
-  if (type === 'integration_action') return String(data.integration || 'Choose app connection')
-  if (type === 'webhook_trigger') return String(data.method || 'Configure webhook')
-  return 'Edit node settings'
-}
-
 interface NeonCardProps {
   id: string
   type: string
   data: Record<string, unknown>
   selected?: boolean
   label: string
+  description: string
+  selectorValue: string
+  isTerminal: boolean
   preview: string
   logo: string | null | undefined
   iconName: string
@@ -476,7 +463,7 @@ interface NeonCardProps {
   effectiveData: Record<string, unknown>
 }
 
-function NeonCard({ id, type, data, selected, label, preview, logo, iconName, disabled, executionStatus, routerRoutes, isCondition, isRouter, isApproval, isMerge, withErrorPort, isAiNode, effectiveData }: NeonCardProps) {
+function NeonCard({ id, type, data, selected, label, description, selectorValue, isTerminal, logo, iconName, disabled, executionStatus, routerRoutes, isCondition, isRouter, isApproval, isMerge, withErrorPort, isAiNode, effectiveData }: NeonCardProps) {
   const accent = isTriggerNodeType(type)
     ? '#059669'
     : type === 'ai_agent'
@@ -493,7 +480,10 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
   const state = executionStatus ? NEON_STATE_DOT[executionStatus] : null
   const dot = disabled ? { color: '#64748b', label: 'Off', pulse: false }
     : state ? { color: state.color, label: state.label, pulse: Boolean(state.pulse) }
-    : { color: accent, label: 'Ready', pulse: false }
+    : isTerminal ? { color: '#1e293b', label: 'Complete', pulse: false }
+      : isApproval ? { color: '#f59e0b', label: 'Waiting', pulse: false }
+        : type === 'ai_agent' ? { color: '#7c3aed', label: 'Active', pulse: false }
+          : { color: accent, label: 'Ready', pulse: false }
   const note = readStepNote(data)
   const hasSubPorts = portsFor(type).length > 0
   const pinned = Boolean(data.pinned || data.pinnedOutput) && typeof (data.pinned ?? data.pinnedOutput) === 'object'
@@ -513,9 +503,10 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
 
   return (
     <div
-      data-testid="neon-node"
+      data-testid="workflow-node-card"
       data-disabled-step={disabled ? 'true' : undefined}
-      className={cn('group relative min-h-[150px] w-[252px] rounded-[18px] border-2 bg-white transition-all', disabled && 'opacity-60 grayscale')}
+      data-node-type={type}
+      className={cn('group relative min-h-[150px] w-[260px] rounded-[18px] border-2 bg-white transition-all', disabled && 'opacity-60 grayscale')}
       style={{
         borderColor: disabled ? '#cbd5e1' : accent,
         boxShadow: selected
@@ -554,7 +545,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
           </div>
           <div className="min-w-0 flex-1">
             <p title={label} className={cn('truncate text-[15px] font-bold leading-tight text-slate-900', disabled && 'line-through text-slate-400')}>{label}</p>
-            {preview && <p title={preview} className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600">{preview}</p>}
+            <p title={description} className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600">{description}</p>
           </div>
           <span
             data-testid="node-status-dot"
@@ -571,18 +562,20 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
 
         <div className="h-px w-full bg-slate-100" />
 
-        {isAiNode ? (
+        {isTerminal ? (
+          <p className="px-1 py-2 text-center text-[12px] font-medium text-slate-600">{description}</p>
+        ) : isAiNode ? (
           <>
             <button type="button" className={controlClass} aria-label={`Configure ${label} model`} title="Choose AI model and settings" onClick={openProperties}>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50">
                 <Brain className="h-4 w-4 text-slate-700" />
               </span>
-              <span className="min-w-0 flex-1 truncate">{String(data.model || data.provider || 'Choose AI model')}</span>
+              <span className="min-w-0 flex-1 truncate">{selectorValue}</span>
               <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
             </button>
             <button type="button" onClick={openProperties} className="nodrag nopan flex w-full items-center justify-center gap-2 rounded-xl border border-violet-100 bg-violet-50 px-3 py-2 text-[12px] font-semibold text-violet-800 transition-colors hover:bg-violet-100" aria-label="Configure AI agent tools">
-              <Sparkles className="h-4 w-4" />
-              With Tools
+              <Wrench className="h-4 w-4" />
+              Add Tool
               <span className="ml-1"><AiCostBadge nodeType={type} data={effectiveData} /></span>
             </button>
           </>
@@ -598,24 +591,24 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
         <Fragment key={branch.handle}>
           <span className={cn('pointer-events-none absolute right-3 -translate-y-1/2 text-[9px] font-semibold', branch.tone)} style={{ top: branch.top }}>{branch.label}</span>
           <Handle type="source" position={Position.Right} id={branch.handle} style={{ top: branch.top, background: accent, borderColor: '#fff', boxShadow: `0 0 0 2px ${accent}30` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
-          <AddNextButton nodeId={id} handleId={branch.handle} top={branch.top} far neon />
+          <AddNextButton nodeId={id} handleId={branch.handle} top={branch.top} far />
         </Fragment>
       ))}
       {branches.length === 0 && (
         <>
           <Handle type="source" position={Position.Right} id="source-1" style={{ background: accent, borderColor: '#fff', boxShadow: `0 0 0 2px ${accent}30` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
-          <AddNextButton nodeId={id} handleId="source-1" neon />
+          <AddNextButton nodeId={id} handleId="source-1" />
         </>
       )}
-      {withErrorPort && (
+      {!isTerminal && withErrorPort && (
         <>
           <span className="pointer-events-none absolute right-3.5 -translate-y-1/2 text-[9px] font-semibold text-amber-700" style={{ top: '86%' }}>Error</span>
           <Handle type="source" position={Position.Right} id="error" style={{ top: '86%', background: '#f59e0b', borderColor: '#fff', boxShadow: '0 0 0 2px rgba(245,158,11,0.25)' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
-          <AddNextButton nodeId={id} handleId="error" top="86%" far neon />
+          <AddNextButton nodeId={id} handleId="error" top="86%" far />
         </>
       )}
 
-      <SubNodePorts nodeId={id} type={type} neon />
+      {!isTerminal && <SubNodePorts nodeId={id} type={type} />}
 
       {note && (
         <div className={cn('absolute left-1/2 w-[160px] -translate-x-1/2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-center text-[9px] italic leading-snug text-amber-800', hasSubPorts ? 'top-[calc(100%+3.25rem)]' : 'top-[calc(100%+0.5rem)]')} data-testid="step-note">
@@ -675,75 +668,30 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     : type === 'action' ? String(data.integration || data.operation || preview || 'Choose an action')
     : type === 'http_request' ? String(data.method || 'GET')
     : preview || label
-  const previewLine = preview && preview !== selectorValue && !['schedule_trigger', 'ai_agent', 'human_approval', 'gmail_send', 'slack_message', 'whatsapp_message', 'delay', 'wait', 'router', 'condition', 'integration_action'].includes(type) ? preview : ''
   return (
-    <div
-      data-testid="workflow-node-card"
-      data-node-type={type}
-      data-disabled-step={disabled ? 'true' : undefined}
-      className={cn(
-        'group relative w-[260px] rounded-[20px] border bg-white shadow-[0_8px_22px_rgba(15,23,42,0.08)] transition-[box-shadow,transform,border-color] duration-150 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(15,23,42,0.12)]',
-        disabled && 'opacity-60',
-        selected && 'ring-2 ring-offset-2 shadow-[0_14px_32px_rgba(15,23,42,0.14)]'
-      )}
-      style={{ borderColor: selected ? color : `${color}99`, ...(selected ? { '--tw-ring-color': color } as React.CSSProperties : {}) }}
-    >
-      <ExecutionStatusBadge nodeId={id} />
-      {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-slate-900 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />}
-      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-slate-900 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />}
-      <div className="p-3.5">
-        <div className="mb-2.5 flex items-center gap-2.5">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${color}18`, color }}>
-            {logo ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 object-contain" /> : <NodeIcon name={iconName} className="h-5 w-5" style={{ color }} />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p title={label} className="canvas-node-copy truncate text-[15px] font-semibold leading-5 text-slate-900">{cardTitle}</p>
-            <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">{config?.description || type.replace(/_/g, ' ')}</p>
-          </div>
-          <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold capitalize', statusTone)}>
-            <span className="h-1.5 w-1.5 rounded-full bg-current" />{statusLabel}
-          </span>
-        </div>
-        {previewLine && <p className="mb-3 min-h-4 pl-[50px] text-[12px] leading-4 text-slate-600 line-clamp-2">{previewLine}</p>}
-        {isAiNode && <div className="mb-2 pl-[50px]"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
-        {readStepNote(data as Record<string, unknown>) && <p className="mb-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[10px] italic text-amber-800" data-testid="step-note">{readStepNote(data as Record<string, unknown>)}</p>}
-        <button type="button" className="nodrag flex min-h-10 w-full items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-left transition-colors hover:border-slate-300 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30" onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } })) }} aria-label={`Configure ${label}`}>
-          {logo ? <img src={logo} alt="" className="h-4 w-4 shrink-0 object-contain" /> : <NodeIcon name={iconName} className="h-4 w-4 shrink-0 text-slate-500" />}
-          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-slate-700">{selectorValue}</span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
-        </button>
-      </div>
-      <SubNodePorts nodeId={id} type={type} />
-      {!isCondition && !isRouter && !isApproval && !isTerminal && <Handle type="source" position={Position.Right} id="source-1" className={cn('!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]', '!bg-emerald-600')} />}
-      {!isCondition && !isRouter && !isApproval && !isTerminal && <AddNextButton nodeId={id} handleId="source-1" />}
-      {isRouter && routerRoutes.map((route, index) => (
-        <Fragment key={route}>
-          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-indigo-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
-          <div className="absolute -right-1 text-[10px] font-semibold text-indigo-700" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '7px' }}>{route}</div>
-        </Fragment>
-      ))}
-      {withErrorPort && <>
-        <div className="absolute -right-1 text-[10px] font-semibold text-rose-600" style={{ top: 'calc(78% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>error</div>
-        <Handle type="source" position={Position.Right} id="error" style={{ top: '78%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-rose-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
-        <AddNextButton nodeId={id} handleId="error" top="78%" far />
-      </>}
-      {isCondition && <>
-        <div className="absolute -right-1 text-[10px] font-semibold text-emerald-700" style={{ top: 'calc(42% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>true</div>
-        <Handle type="source" position={Position.Right} id="true" style={{ top: '42%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-emerald-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
-        <AddNextButton nodeId={id} handleId="true" top="42%" far />
-        <div className="absolute -right-1 text-[10px] font-semibold text-rose-600" style={{ top: 'calc(76% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>false</div>
-        <Handle type="source" position={Position.Right} id="false" style={{ top: '76%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-rose-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
-        <AddNextButton nodeId={id} handleId="false" top="76%" far />
-      </>}
-      {isApproval && <>
-        <div className="absolute -right-1 text-[10px] font-semibold text-emerald-700" style={{ top: 'calc(38% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>approved</div>
-        <Handle type="source" position={Position.Right} id="approved" style={{ top: '38%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-emerald-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
-        <AddNextButton nodeId={id} handleId="approved" top="38%" far />
-        <div className="absolute -right-1 text-[10px] font-semibold text-rose-600" style={{ top: 'calc(72% - 6px)', transform: 'translateX(100%)', paddingRight: '7px' }}>rejected</div>
-        <Handle type="source" position={Position.Right} id="rejected" style={{ top: '72%' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-white !bg-rose-600 !shadow-[0_0_0_1px_rgba(15,23,42,0.18)]" />
-        <AddNextButton nodeId={id} handleId="rejected" top="72%" far />
-      </>}
-    </div>
+    <NeonCard
+      id={id}
+      type={type}
+      data={data as Record<string, unknown>}
+      selected={selected}
+      label={cardTitle}
+      description={isTerminal ? 'Workflow completed' : config?.description || type.replace(/_/g, ' ')}
+      selectorValue={selectorValue}
+      isTerminal={isTerminal}
+      preview={preview}
+      logo={logo}
+      iconName={iconName}
+      disabled={disabled}
+      executionStatus={executionStatus}
+      routerRoutes={routerRoutes}
+      isCondition={isCondition}
+      isRouter={isRouter}
+      isApproval={isApproval}
+      isMerge={isMerge}
+      withErrorPort={withErrorPort}
+      isAiNode={isAiNode}
+      effectiveData={effectiveData}
+    />
   )
 }
 
