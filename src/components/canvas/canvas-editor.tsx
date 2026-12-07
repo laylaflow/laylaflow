@@ -1177,22 +1177,6 @@ function CanvasArea() {
 
   return (
     <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
-      <div className="absolute bottom-16 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 p-1 shadow-md backdrop-blur-sm">
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
-        <span className="mx-1 h-4 w-px bg-slate-200" />
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Copy selected nodes (Ctrl/Cmd+C)" onClick={copySelection}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
-        <span className="mx-1 h-4 w-px bg-slate-200" />
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Add a sticky note to the canvas" onClick={addNote}><StickyNote className="mr-1 h-3.5 w-3.5" />Note</Button>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Frame the selected steps in a group, or add an empty group" onClick={addGroup}><Group className="mr-1 h-3.5 w-3.5" />Group</Button>
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Save the selected steps as a shared snippet, or insert one" onClick={() => setSnippetsOpen(true)}><Library className="mr-1 h-3.5 w-3.5" />Snippets</Button>
-        <span className="mx-1 h-4 w-px bg-slate-200" />
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Command palette (Ctrl/Cmd+K)" onClick={() => setPaletteOpen(true)}><Search className="mr-1 h-3.5 w-3.5" />Search<kbd className="ml-1 hidden sm:inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1 text-[9px] font-medium text-slate-400">⌘K</kbd></Button>
-        <span className="mx-1 h-4 w-px bg-slate-200" />
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Simple workflow wizard — no canvas needed" onClick={() => setWizardOpen(true)}><WandSparkles className="mr-1 h-3.5 w-3.5" />Simple</Button>
-      </div>
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
       <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={onPickStep} />
@@ -1315,13 +1299,13 @@ function CanvasArea() {
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-white"
+        className="bg-[#fbfcff]"
       >
         <Background
           variant={BackgroundVariant.Dots}
-          gap={20}
+          gap={22}
           size={1}
-          color="#e2e8f0"
+          color="#e8edf4"
         />
         <AnnotationsLayer />
         <Controls
