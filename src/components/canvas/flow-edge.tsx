@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_CORNER_RADIUS, PLANE_PATH } from '@/lib/connector-style'
-import { connectorLaneOffset, longConnectorPath, wrapConnectorPath, type WrapEnds } from './flow-geometry'
+import { connectorLaneOffset, longConnectorPath, roundedPolyline, wrapConnectorPath, type WrapEnds } from './flow-geometry'
 import { findLoopBackEdges } from '@/lib/auto-layout'
 import type { WorkflowEdge } from '@/lib/types'
 import { isSubNodeType } from '@/lib/sub-nodes'
@@ -94,7 +94,20 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const doneColor = neon ? NEON.cyan : CONNECTOR_TO
   const lineStroke = failed ? failedColor : neon ? `url(#${gradientId})` : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
 
-  if (loopBack) return <LoopBackBadge id={id} target={target} targetLabel={targetLabel} x={sourceX} y={Math.max(sourceY, sourceBottom ?? sourceY)} branchLabel={branchLabel} neon={neon} selected={!!selected} />
+  if (loopBack) {
+    // A short line in the branch colour leaves the port, steps out and turns down into the badge under the card, so
+    // it is plain which port the "back to" belongs to.
+    const badgeY = Math.max(sourceY, sourceBottom ?? sourceY) + LOOP_BADGE_DROP
+    const stubX = sourceX + LOOP_STUB_OUT
+    const stub = roundedPolyline([[sourceX, sourceY], [stubX, sourceY], [stubX, badgeY], [sourceX + LOOP_BADGE_INSET, badgeY]], 8)
+    const stubColor = neon ? (neonBranch || NEON.rose) : (branchColor || CONNECTOR_REJECTED)
+    return (
+      <g data-testid="edge-loop-stub" data-edge-id={id}>
+        <BaseEdge id={id} path={stub} interactionWidth={16} style={{ stroke: stubColor, strokeWidth: selected ? 2 : 1.5, strokeLinecap: 'round' }} />
+        <LoopBackBadge id={id} target={target} targetLabel={targetLabel} x={sourceX + LOOP_BADGE_INSET} y={badgeY} branchLabel={branchLabel} neon={neon} selected={!!selected} />
+      </g>
+    )
+  }
 
   return (
     <g
@@ -258,7 +271,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
 }
 
 /**
- * A loop-back connection, shown as a badge hanging under the step it leaves from instead of a line back across the canvas:
+ * A loop-back connection, shown as a badge hanging under the step it leaves from (reached by a short line from its
+ * port) instead of a line back across the canvas:
  * "↺ back to <step>". Clicking it brings that step into view and selects it; the × removes the connection.
  */
 function LoopBackBadge({ id, target, targetLabel, x, y, branchLabel, neon, selected }: { id: string; target: string; targetLabel: string; x: number; y: number; branchLabel: string | null; neon: boolean; selected: boolean }) {
@@ -274,7 +288,7 @@ function LoopBackBadge({ id, target, targetLabel, x, y, branchLabel, neon, selec
         data-testid="edge-loop-badge"
         data-edge-id={id}
         className={`nodrag nopan absolute flex max-w-[190px] items-center gap-1 rounded-full border py-0.5 pl-2 pr-1 text-[10px] font-semibold shadow-sm ${neon ? 'border-rose-400/50 bg-slate-900/90 text-rose-300' : 'border-rose-200 bg-rose-50 text-rose-700'} ${selected ? 'ring-2 ring-rose-400/60' : ''}`}
-        style={{ transform: `translate(-100%, 0) translate(${x + 6}px, ${y + 8}px)`, pointerEvents: 'all' }}
+        style={{ transform: `translate(-100%, -50%) translate(${x}px, ${y}px)`, pointerEvents: 'all' }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
@@ -300,6 +314,12 @@ function LoopBackBadge({ id, target, targetLabel, x, y, branchLabel, neon, selec
     </EdgeLabelRenderer>
   )
 }
+
+/** A loop's short line: how far it steps out of the port, how far under the card the badge sits, and where the badge
+ * ends relative to the port (the line enters the badge's right-hand end). */
+const LOOP_STUB_OUT = 18
+const LOOP_BADGE_DROP = 20
+const LOOP_BADGE_INSET = 4
 
 /** The loop-closing connections of the canvas, worked out once per change to its steps or connections. */
 const loopCache = new WeakMap<object, { nodes: unknown; loops: Set<string> }>()
