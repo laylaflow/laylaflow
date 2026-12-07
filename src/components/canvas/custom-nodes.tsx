@@ -408,8 +408,8 @@ ToolNode.displayName = 'ToolNode'
 
 
 // ─── Neon card: the compact dark-glass look of the canvas ────────────
-const NEON_PORT_IN = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-cyan-300 !bg-[#0d111c] !shadow-[0_0_10px_rgba(56,189,248,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
-const NEON_PORT_OUT = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-purple-300 !bg-[#0d111c] !shadow-[0_0_10px_rgba(168,85,247,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
+const NEON_PORT_IN = 'laylaflow-port laylaflow-port !h-3.5 !w-3.5 !rounded-full !border-2 !border-cyan-500 !bg-white !shadow-[0_0_8px_rgba(6,182,212,0.35)] hover:!scale-125 hover:!bg-cyan-50 !cursor-crosshair transition-all'
+const NEON_PORT_OUT = 'laylaflow-port laylaflow-port !h-3.5 !w-3.5 !rounded-full !border-2 !border-violet-500 !bg-white !shadow-[0_0_8px_rgba(139,92,246,0.35)] hover:!scale-125 hover:!bg-violet-50 !cursor-crosshair transition-all'
 const NEON_STATE_DOT: Record<string, { color: string; label: string; pulse?: boolean }> = {
   success: { color: '#34d399', label: 'Success' },
   error: { color: '#fb7185', label: 'Error' },
@@ -470,12 +470,12 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
     <div
       data-testid="neon-node"
       data-disabled-step={disabled ? 'true' : undefined}
-      className={cn('group relative h-[130px] w-[130px] rounded-[22px] backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
+      className={cn('group relative min-h-[164px] w-[248px] rounded-[20px] border border-white/80 backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
       style={{
-        background: NEON.glass,
+        background: 'rgba(255,255,255,0.96)',
         boxShadow: selected
-          ? '0 0 0 2px rgba(56,189,248,0.55), 0 0 26px rgba(56,189,248,0.4), 0 0 44px rgba(168,85,247,0.25)'
-          : '0 0 18px rgba(168,85,247,0.22), 0 0 34px rgba(56,189,248,0.12), inset 0 1px 0 rgba(255,255,255,0.06)',
+          ? '0 0 0 2px rgba(59,130,246,0.32), 0 12px 30px rgba(59,130,246,0.16)'
+          : '0 8px 24px rgba(15,23,42,0.08), 0 2px 6px rgba(15,23,42,0.04), inset 0 1px 0 rgba(255,255,255,0.95)',
       }}
     >
       <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[22px]" style={{ ...NEON_RING_STYLE, ...(disabled ? { background: '#475569' } : {}) }} />
@@ -486,7 +486,7 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
         data-state={disabled ? 'off' : executionStatus ?? 'ready'}
         title={dot.label}
         aria-label={dot.label}
-        className="absolute -top-2.5 right-3 flex items-center rounded-full border border-slate-600/50 bg-slate-900/85 px-1.5 py-1 backdrop-blur-sm"
+        className="absolute -top-2.5 right-4 flex items-center rounded-full border border-slate-200 bg-white px-2 py-1 shadow-sm backdrop-blur-sm"
       >
         <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color, boxShadow: `0 0 6px ${dot.color}` }} />
       </div>
@@ -495,22 +495,24 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
       {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" style={isMerge ? { top: '36%' } : undefined} className={NEON_PORT_IN} />}
       {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '64%' }} className={NEON_PORT_IN} />}
 
-      <div className={cn('relative flex h-full w-full flex-col items-center justify-center gap-1.5 pl-3 text-center', branches.length > 0 ? 'pr-11' : 'pr-3', isAiNode && 'pb-4')}>
+      <div className="relative flex h-full w-full flex-col justify-center gap-3 px-4 py-4">
         {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute left-3 top-3 text-cyan-300"><Pin className="h-3 w-3" /></span>}
         {deterministic && <span data-testid="node-deterministic-mark" title="Deterministic: this step returns its pinned answer without calling the model" className="absolute left-3 bottom-3 text-violet-300"><Zap className="h-3 w-3" /></span>}
-        <div
-          className="flex h-11 w-11 items-center justify-center rounded-xl border"
-          style={{ background: `${accent}1f`, borderColor: `${accent}40`, boxShadow: `0 0 14px ${accent}33` }}
-        >
-          {logo
-            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 rounded-md bg-white/95 object-contain p-0.5" />
-            : <NodeIcon name={iconName} className="h-5 w-5" style={{ color: accent, filter: `drop-shadow(0 0 5px ${accent}aa)` }} />}
+        <div className="flex min-w-0 items-center gap-3">
+          <div
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border"
+            style={{ background: `${accent}14`, borderColor: `${accent}35` }}
+          >
+            {logo
+              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 rounded-md bg-white object-contain p-0.5" />
+              : <NodeIcon name={iconName} className="h-5 w-5" style={{ color: accent }} />}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p title={label} className={cn('line-clamp-2 break-words text-[13px] font-semibold leading-tight', disabled ? 'text-slate-400 line-through' : 'text-slate-900')}>{label}</p>
+            {preview && <p title={preview} className="mt-1 line-clamp-2 break-words text-[10px] leading-snug text-slate-500">{preview}</p>}
+          </div>
         </div>
-        <div className="min-w-0 max-w-full">
-          <p title={label} className={cn('line-clamp-2 break-words text-[11px] font-semibold leading-tight', disabled ? 'text-slate-400 line-through' : 'text-white')}>{label}</p>
-          {preview && <p title={preview} className="mt-0.5 line-clamp-1 break-all text-[9px] leading-tight text-slate-400">{preview}</p>}
-        </div>
-        {isAiNode && <div className="absolute bottom-2 left-1/2 -translate-x-1/2"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
+        {isAiNode && <div className="flex items-center border-t border-slate-100 pt-2"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
       </div>
 
       {branches.map(branch => (
