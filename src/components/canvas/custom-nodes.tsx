@@ -661,10 +661,9 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
   }, [definitionForCost, data, id])
 
-  const statusLabel = disabled ? 'Disabled' : executionStatus ? String(executionStatus).replace(/_/g, ' ') : type === 'trigger' || type.endsWith('_trigger') ? 'Ready' : 'Ready'
-  const statusTone = disabled ? 'bg-slate-100 text-slate-500' : executionStatus === 'running' ? 'bg-amber-100 text-amber-700' : executionStatus === 'error' || executionStatus === 'timeout' ? 'bg-rose-100 text-rose-700' : executionStatus === 'success' ? 'bg-emerald-100 text-emerald-700' : type === 'human_approval' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'
-  const iconTint = color
   const isTerminal = type === 'end' || type === 'end_node'
+  const statusLabel = disabled ? 'Disabled' : executionStatus ? String(executionStatus).replace(/_/g, ' ') : type === 'human_approval' ? 'Waiting' : type === 'ai_agent' ? 'Active' : isTerminal ? 'Complete' : 'Ready'
+  const statusTone = disabled ? 'bg-slate-100 text-slate-500' : executionStatus === 'running' ? 'bg-amber-100 text-amber-700' : executionStatus === 'error' || executionStatus === 'timeout' ? 'bg-rose-100 text-rose-700' : executionStatus === 'success' ? 'bg-emerald-100 text-emerald-700' : executionStatus === 'waiting' ? 'bg-amber-100 text-amber-700' : executionStatus === 'skipped' || executionStatus === 'pending' ? 'bg-slate-100 text-slate-600' : type === 'human_approval' ? 'bg-amber-100 text-amber-700' : type === 'ai_agent' ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700'
   return (
     <div
       data-testid="workflow-node-card"
