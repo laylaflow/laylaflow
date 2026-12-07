@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { isRaceEligible, planRaceGroups, raceFirstSuccess, readRaceGroup } from '@/services/execution-race'
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
@@ -79,7 +80,6 @@ describe('raceFirstSuccess', () => {
 })
 
 describe('engine wiring', () => {
-  const { readFileSync } = require('node:fs') as typeof import('node:fs')
   const engine = readFileSync('src/services/execution-engine.ts', 'utf8')
   test('races run inside the branch wave and losers are recorded as skipped, not failed', () => {
     expect(engine).toContain("from './execution-race'")
@@ -99,7 +99,6 @@ describe('engine wiring', () => {
 })
 
 describe('property panel', () => {
-  const { readFileSync } = require('node:fs') as typeof import('node:fs')
   const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
   test('eligible steps get a race group field and it clears when emptied', () => {
     expect(panel).toContain('isRaceEligible(selectedNode.type, selectedNode.data) && <RaceGroupField')
