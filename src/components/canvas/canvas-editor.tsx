@@ -515,6 +515,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             <DropdownMenuItem disabled={!selectedProjectId || !selectedWorkflowId} onSelect={() => setChatOpen(true)} data-testid="open-ai-chat"><Sparkles className="mr-2 h-4 w-4" />Open AI workflow chat</DropdownMenuItem>
             <DropdownMenuItem onSelect={handleShare}><Share2 className="mr-2 h-4 w-4" />Share workflow</DropdownMenuItem>
             <DropdownMenuItem disabled={!selectedWorkflowId} onSelect={() => setFailureSettingsOpen(true)}><Settings2 className="mr-2 h-4 w-4" />Failure handling</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => useAppStore.getState().toggleCanvasBottomPanel()}><Terminal className="mr-2 h-4 w-4" />Execution logs &amp; table</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-slate-400">Run settings</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => { void handleRun(true) }}>Test with cheaper AI models</DropdownMenuItem>
@@ -1413,7 +1414,6 @@ function CanvasEditorInner() {
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const [rightOpen, setRightOpen] = useState(false)
   const bottomOpen = useAppStore(s => s.canvasBottomPanelOpen)
-  const toggleBottom = useAppStore(s => s.toggleCanvasBottomPanel)
   const hasUnsavedChanges = useAppStore(s => s.isDirty)
 
   useEffect(() => {
@@ -1508,27 +1508,6 @@ function CanvasEditorInner() {
           )}
         </ResizablePanelGroup>
 
-        {/* Bottom panel toggle */}
-        <button
-          onClick={toggleBottom}
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-3 py-1 bg-white border border-slate-200 border-b-0 rounded-t-md text-[10px] text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
-          style={{ bottom: bottomOpen ? undefined : 0 }}
-        >
-          {bottomOpen ? (
-            <><ChevronDown className="w-3 h-3" /> Logs &amp; Table</>
-          ) : (
-            <><ChevronUp className="w-3 h-3" /> Logs &amp; Table</>
-          )}
-        </button>
-
-        {/* Right panel toggle (floating) */}
-        <button
-          onClick={() => setRightOpen(!rightOpen)}
-          className="fixed right-3 top-1/2 -translate-y-1/2 z-10 w-6 h-12 bg-white border border-slate-200 rounded-l-md flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors shadow-sm"
-          style={{ display: rightOpen ? 'none' : 'flex' }}
-        >
-          <PanelRightOpen className="w-3.5 h-3.5" />
-        </button>
       </div>
       )}
     </div>
