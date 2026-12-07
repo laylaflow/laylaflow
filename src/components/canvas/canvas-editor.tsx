@@ -416,7 +416,69 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   useEffect(() => {
     const open = () => { if (selectedProjectId && selectedWorkflowId) setChatOpen(true) }
     window.addEventListener(OPEN_AI_CHAT_EVENT, open)
-    return (
+    return () => window.removeEventListener(OPEN_AI_CHAT_EVENT, open)
+  }, [selectedProjectId, selectedWorkflowId])
+  const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
+  const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
+
+  const handleExplain = async () => {
+    if (!selectedProjectId || !selectedWorkflowId) return
+    setIsExplaining(true)
+    try {
+      const response = await api.post<{ explanation: string; validation: { isValid: boolean; warnings: string[] } }>(
+        '/api/v1/ai/workflows/explain',
+        { projectId: selectedProjectId, workflowId: selectedWorkflowId },
+      )
+      if (!response.success || !response.data) {
+        toast.error(!response.success ? response.error : 'AI explanation returned no result.')
+        return
+      }
+      setExplainResult({ explanation: response.data.explanation, warnings: response.data.validation.warnings || [] })
+    } catch {
+      toast.error('Could not explain this workflow', { description: 'Check that AI workflow explanation is configured and try again.' })
+    } finally {
+      setIsExplaining(false)
+    }
+  }
+
+  const handleGenerate = () => setPromptOpen(true)
+
+  const submitGenerate = async (description: string) => {
+    setIsGenerating(true)
+    try {
+      const response = await api.post<{ definition: WorkflowDefinition; reviewRequired: Array<{ label: string; type: string }>; configurationWarnings: string[]; saved: boolean; executed: boolean }>(
+        '/api/v1/ai/workflows/generate',
+        { projectId: selectedProjectId, workflowId: selectedWorkflowId, description },
+      )
+      if (!response.success || !response.data) {
+        toast.error(!response.success ? response.error : 'AI workflow generation returned no draft.')
+        return
+      }
+      pendingDraft.current = response.data.definition
+      setPromptOpen(false)
+      setDraftReview({
+        sideEffects: (response.data.reviewRequired || []).map(item => `${item.label} (${item.type})`),
+        configWarnings: response.data.configurationWarnings || [],
+      })
+    } catch {
+      toast.error('Could not generate a workflow draft', { description: 'Check that AI workflow generation is configured and try again.' })
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  const handleShare = async () => {
+    if (!selectedWorkflowId) return
+    const url = `${window.location.origin}/app?workflow=${encodeURIComponent(selectedWorkflowId)}`
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success('Workflow link copied')
+    } catch {
+      toast.message('Copy this workflow link', { description: url, duration: 15000 })
+    }
+  }
+
+  return (
     <header className="relative z-30 flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-5">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <Button variant="ghost" size="sm" className="h-9 w-9 shrink-0 p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label="Back to workflows" title="Back to workflows" onClick={() => navigate('dashboard')}>
