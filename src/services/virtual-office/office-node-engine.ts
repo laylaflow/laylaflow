@@ -14,6 +14,7 @@
 // resumeOfficeGraphRun. Without a graph, callers fall back to the fixed
 // pipeline in office-runs.
 
+import { withSpan } from '@/lib/otlp-exporter'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isIP } from 'node:net'
 import { randomBytes } from 'node:crypto'
@@ -1124,7 +1125,12 @@ async function walkGraph(
 
   let outcome: WalkOutcome
   try {
-    outcome = await executeNode(orgId, runId, userId, node, byCode, agentsById, ctx)
+    outcome = await withSpan(
+      `office ${node.type}`,
+      { 'laylaflow.node.type': node.type, 'laylaflow.node.id': node.id, 'laylaflow.execution.id': runId, 'laylaflow.org.id': orgId },
+      () => executeNode(orgId, runId, userId, node, byCode, agentsById, ctx),
+      (result) => ({ ok: result !== 'failed', errorCode: result === 'failed' ? 'STEP_FAILED' : undefined }),
+    )
   } finally {
     activeFailurePolicies.delete(runId)
   }

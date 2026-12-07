@@ -34,6 +34,16 @@ Database-sourced gauges come from `operational_metrics()` (migration 0236), cach
 
 Every API response carries `traceparent` and `x-request-id` (the trace id). An incoming valid W3C `traceparent` is continued; a malformed one is ignored and a new trace starts. Every log line written during the request includes `traceId`, so one id finds the request in logs and in the caller's system.
 
+### Span export (OpenTelemetry, optional)
+
+Off by default. Set `OTEL_EXPORTER_OTLP_ENDPOINT` (the collector base URL, `/v1/traces` is added) or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` on the web and worker services to turn it on. Optional: `OTEL_EXPORTER_OTLP_HEADERS` (`name=value,name2=value2`, for a vendor API key) and `OTEL_SERVICE_NAME` (default `laylaflow`).
+
+Every workflow step attempt (`step <node type>`, which covers integration steps) and every office desk step (`office <node type>`) becomes a span. Spans continue the request trace when there is one, and start a new trace in the worker, so a step's trace id matches the `traceId` in its log lines.
+
+Only these attributes are sent: node type, node id, execution id, organization id, error code. Step inputs, outputs, credentials and error messages are never exported.
+
+Delivery is best effort and never affects a run. Batches go out every 5 seconds or at 256 spans, the queue holds 2048 spans (oldest dropped when full). Watch `laylaflow_otlp_spans_total{result="sent"|"dropped"}`; a rising `dropped` means the collector is unreachable or rejecting.
+
 ## Alert rules (Prometheus)
 
 ```yaml

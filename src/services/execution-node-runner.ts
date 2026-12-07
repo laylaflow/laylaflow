@@ -1,6 +1,7 @@
 import { get as getNodeExecutor } from './node-executor-registry'
 import { runWithSafeRetries } from './safe-node-retry'
 import { resolveNodeRetryPolicy } from './node-retry-policy'
+import { withSpan } from '@/lib/otlp-exporter'
 
 export const DEFAULT_TIMEOUT_MS = 300000 // 5 minutes
 
@@ -46,7 +47,20 @@ export async function executeNodeWithSafeRetries(
   })
 }
 
+/** One step attempt, recorded as a span when OTLP export is configured (see src/lib/otlp-exporter.ts). */
 export async function executeNode(
+  ...args: Parameters<typeof executeNodeUntraced>
+): ReturnType<typeof executeNodeUntraced> {
+  const [node, , , , , executionId, , orgId] = args
+  return withSpan(
+    `step ${node.type}`,
+    { 'laylaflow.node.type': node.type, 'laylaflow.node.id': node.id, 'laylaflow.execution.id': executionId, 'laylaflow.org.id': orgId },
+    () => executeNodeUntraced(...args),
+    (result) => ({ ok: !result.error, errorCode: result.error?.code }),
+  )
+}
+
+async function executeNodeUntraced(
   node: { id: string; type: string; data: Record<string, unknown> },
   context: Record<string, unknown>,
   credentialVault?: Record<string, unknown>,
