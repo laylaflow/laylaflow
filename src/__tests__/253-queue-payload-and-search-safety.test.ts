@@ -40,3 +40,13 @@ describe('search call sites use the sanitiser', () => {
     expect(readFileSync('src/app/api/v1/contacts/route.ts', 'utf8')).toContain('sanitizeSearchTerm(')
   })
 })
+
+describe('SDK node package search is sanitised', () => {
+  test('route and service both clean the term before .or()', () => {
+    for (const f of ['src/app/api/v1/sdk-node-packages/route.ts', 'src/services/sdk-node-packages.ts']) {
+      const src = readFileSync(f, 'utf8')
+      expect(src).toContain('sanitizeSearchTerm(')
+      expect(src).not.toMatch(/\.or\(`[^`]*\$\{(params|pagination)\.search\}/)
+    }
+  })
+})

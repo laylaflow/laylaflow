@@ -1,4 +1,5 @@
 import { createHandlers, ok, badRequest, forbidden, serverError, requireOrgRole, parseValidatedPagination, paginatedResponse } from '@/lib/api-handler'
+import { sanitizeSearchTerm } from '@/lib/postgrest-search'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateSdkManifest, validateSdkTarball, submitSdkNodePackage, type SdkManifest } from '@/services/sdk-node-packages'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -38,7 +39,8 @@ const handlers = createHandlers({
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
 
-    if (pagination.search) query = query.or(`name.ilike.%${pagination.search}%,description.ilike.%${pagination.search}%`)
+    const search = sanitizeSearchTerm(pagination.search)
+    if (search) query = query.or(`name.ilike.%${search}%,description.ilike.%${search}%`)
 
     const { data, count, error } = await query
     if (error) return serverError('Failed to fetch SDK node packages')

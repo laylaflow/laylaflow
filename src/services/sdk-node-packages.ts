@@ -34,6 +34,7 @@
  *     tarball (no '../' traversal, no absolute paths).
  */
 
+import { sanitizeSearchTerm } from '@/lib/postgrest-search'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import crypto from 'node:crypto'
@@ -313,8 +314,9 @@ export async function browseSdkNodePackages(params: {
     .eq('status', 'published')
     .order('install_count', { ascending: false })
     .range((page - 1) * pageSize, page * pageSize - 1)
-  if (params.search) {
-    query = query.or(`name.ilike.%${params.search}%,description.ilike.%${params.search}%`)
+  const search = sanitizeSearchTerm(params.search)
+  if (search) {
+    query = query.or(`name.ilike.%${search}%,description.ilike.%${search}%`)
   }
   const { data, count, error } = await query
   if (error) {
