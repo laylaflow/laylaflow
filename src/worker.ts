@@ -1,5 +1,5 @@
 import { requireValidEnv, redisUrlProblem } from '@/lib/env'
-import { startExecutionWorker, stopExecutionWorker } from '@/services/execution-worker'
+import { startExecutionWorker, stopExecutionWorker, drainActiveExecutions } from '@/services/execution-worker'
 import { startStuckExecutionCleanup, stopStuckExecutionCleanup } from '@/services/stuck-execution-cleanup'
 import { startAgentMemorySweep, stopAgentMemorySweep } from '@/services/agent-memory-sweep'
 import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-sweep'
@@ -19,7 +19,7 @@ import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
 import { startEventReconciliationSweep, stopEventReconciliationSweep } from '@/services/event-reconciliation-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
 import { startOfficeRunWorker, startOfficeRunSweep, stopOfficeRunSweep } from '@/services/virtual-office/office-run-worker'
-import { closeQueueManager } from '@/services/queue-manager'
+import { closeQueueManager, pauseQueueIntake } from '@/services/queue-manager'
 import { reportError } from '@/lib/error-reporter'
 import logger from '@/lib/logger'
 
@@ -56,10 +56,10 @@ const shutdown = (): Promise<void> => {
     shutdownPromise = (async () => {
       // Force-exit timeout: if closeQueueManager hangs, the worker
       // would never exit and the pod would be killed by the
-      // orchestrator's grace period (usually 30s). We set a 10-second
+      // orchestrator's grace period (usually 30s). We set a 25-second
       // timeout so the worker exits cleanly even if the queue is
       // stuck, logging the forced exit for debugging.
-      const FORCE_EXIT_MS = parseInt(process.env.WORKER_SHUTDOWN_TIMEOUT_MS || '10000', 10)
+      const FORCE_EXIT_MS = parseInt(process.env.WORKER_SHUTDOWN_TIMEOUT_MS || '25000', 10)
       const forceExitTimer = setTimeout(() => {
         logger.error({ timeoutMs: FORCE_EXIT_MS }, 'Worker graceful shutdown timed out — forcing exit')
         process.exit(1)
@@ -68,6 +68,10 @@ const shutdown = (): Promise<void> => {
       if (forceExitTimer.unref) forceExitTimer.unref()
 
       stopExecutionWorker()
+      // Stop taking new jobs first, so the drain below only waits on work already started.
+      try { await pauseQueueIntake() } catch (error) { logger.warn({ error }, 'Could not pause queue intake before drain') }
+      const leftBehind = await drainActiveExecutions(Math.floor(FORCE_EXIT_MS * 0.6), Math.floor(FORCE_EXIT_MS * 0.85))
+      if (leftBehind.length > 0) logger.error({ executionIds: leftBehind }, 'Shutdown: executions still running; their leases will expire for recovery')
       stopStuckExecutionCleanup()
       stopAgentMemorySweep()
       stopAgentRunSweep()

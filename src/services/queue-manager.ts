@@ -16,6 +16,8 @@ interface QueueManager {
   setupCrashRecovery(): void
   isRedis(): boolean
   ready(): Promise<void>
+  /** Stop taking new jobs; jobs already running continue. Used at the start of shutdown. */
+  pauseIntake(): Promise<void>
   close(): Promise<void>
 }
 
@@ -162,6 +164,7 @@ function createMemoryManager(): QueueManager {
     },
     isRedis() { return false },
     async ready() {},
+    async pauseIntake() { /* in-memory queue is development only */ },
     async close() { /* no-op */ },
   }
 }
@@ -364,6 +367,10 @@ function createRedisManager(redisUrl: string): QueueManager {
       await redisConnection!.ping()
     },
 
+    async pauseIntake() {
+      await Promise.all([...bullWorkers.values()].map((worker) => worker.pause(true)))
+    },
+
     async close() {
       const closePromises: Promise<unknown>[] = []
       for (const [, worker] of bullWorkers) {
@@ -448,6 +455,11 @@ export function isRedisQueue(): boolean {
 
 export async function assertQueueReady(): Promise<void> {
   await getQueueManager().ready()
+}
+
+/** Stop taking new jobs while running ones finish. A no-op when no queue manager exists yet. */
+export async function pauseQueueIntake(): Promise<void> {
+  if (manager) await manager.pauseIntake()
 }
 
 export async function closeQueueManager() {

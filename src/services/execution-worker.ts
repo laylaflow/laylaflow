@@ -1,4 +1,5 @@
 import { runDueOfficeSchedules } from '@/services/virtual-office/office-schedules'
+import { drainActive } from './shutdown-drain'
 import { sweepExpiredFiles } from '@/services/workflow-files'
 import { sweepExpiredStoreRows } from '@/services/data-stores'
 import { runDueOfficeEventTriggers } from '@/services/virtual-office/office-event-triggers'
@@ -25,6 +26,11 @@ const DEFAULT_CONCURRENCY = Math.min(50, Math.max(1, Number.parseInt(process.env
 const SUBWORKFLOW_CONCURRENCY = Math.min(10, DEFAULT_CONCURRENCY)
 const STARTED = Symbol.for('laylaflow.execution-worker.started')
 const WORKER_ID = crypto.randomUUID()
+
+/** Executions this worker holds a lease on right now. Used to hand them back on shutdown. */
+const activeExecutionIds = new Set<string>()
+
+export function activeExecutionCount(): number { return activeExecutionIds.size }
 const HEARTBEAT_INTERVAL_MS = 10000
 const DEFAULT_EXECUTION_TIMEOUT_MS = 300000
 const AI_BUDGET_RECONCILIATION_INTERVAL_MS = Math.max(30_000, Number.parseInt(process.env.AI_BUDGET_RECONCILIATION_INTERVAL_MS || '60000', 10) || 60_000)
@@ -300,6 +306,7 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     throw new Error(message)
   }
 
+  activeExecutionIds.add(executionId)
   let heartbeatInFlight = false
   let heartbeatLost = false
   const heartbeat = setInterval(() => {
@@ -366,6 +373,7 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     throw error
   } finally {
     clearInterval(heartbeat)
+    activeExecutionIds.delete(executionId)
     const { error: releaseError } = await supabaseAdmin.rpc('release_execution_lease', {
       p_execution_id: executionId,
       p_worker_id: WORKER_ID,
@@ -936,6 +944,23 @@ export async function startExecutionWorker(): Promise<void> {
     if (globalState[STARTED] === startup) delete globalState[STARTED]
     throw error
   }
+}
+
+/**
+ * Called on shutdown. Lets running executions finish for `patientMs`, then asks the rest to stop at
+ * the next safe point so each one releases its lease through its own cleanup. A released lease is
+ * picked up by another worker at once instead of after the 90 second stale window. Work that already
+ * reached an outside app keeps its in-flight marker, so recovery still fails closed on it.
+ * Returns the ids still held when time ran out (their leases expire normally).
+ */
+export async function drainActiveExecutions(patientMs: number, totalMs: number): Promise<string[]> {
+  return drainActive(
+    activeExecutionIds,
+    requestExecutionAbort,
+    patientMs,
+    totalMs,
+    (count) => logger.warn({ count }, 'Shutdown: asking running executions to stop and release their leases'),
+  )
 }
 
 export async function stopExecutionWorker(): Promise<void> {

@@ -96,6 +96,8 @@ services:
     dockerContext: .
     dockerCommand: bun worker.js
     region: virginia
+    # Time for running executions to finish or hand back their leases after a deploy signal.
+    maxShutdownDelaySeconds: 45
     plan: standard
     autoDeployTrigger: checksPass
     envVars:
@@ -106,6 +108,8 @@ services:
           type: keyvalue
           name: laylaflow-redis
           property: connectionString
+      - key: WORKER_SHUTDOWN_TIMEOUT_MS
+        value: "40000"
       - key: EXECUTION_WORKER_CONCURRENCY
         value: "4"
       - key: NEXT_PUBLIC_SUPABASE_URL
