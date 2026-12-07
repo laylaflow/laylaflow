@@ -55,7 +55,7 @@ import {
 import { cn } from '@/lib/utils'
 import { stepLogo } from '@/lib/app-logos'
 import { AiCostBadge } from './ai-cost-badge'
-import { NEON, useCanvasStyle, nodeCategoryAccent } from '@/lib/canvas-style'
+import { NEON, useCanvasStyle } from '@/lib/canvas-style'
 import { ExecutionStatusBadge, spineAccentColor, useNodeExecutionStatus } from './execution-status-badge'
 
 type CustomNodeData = {
@@ -408,8 +408,8 @@ ToolNode.displayName = 'ToolNode'
 
 
 // ─── Neon card: the compact dark-glass look of the canvas ────────────
-const NEON_PORT_IN = 'laylaflow-port laylaflow-port !h-3.5 !w-3.5 !rounded-full !border-2 !border-cyan-400 !bg-white !shadow-[0_0_10px_rgba(56,189,248,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
-const NEON_PORT_OUT = 'laylaflow-port laylaflow-port !h-3.5 !w-3.5 !rounded-full !border-2 !border-purple-400 !bg-white !shadow-[0_0_10px_rgba(168,85,247,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
+const NEON_PORT_IN = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-cyan-300 !bg-[#0d111c] !shadow-[0_0_10px_rgba(56,189,248,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
+const NEON_PORT_OUT = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-purple-300 !bg-[#0d111c] !shadow-[0_0_10px_rgba(168,85,247,0.85)] hover:!scale-125 !cursor-crosshair transition-all'
 const NEON_STATE_DOT: Record<string, { color: string; label: string; pulse?: boolean }> = {
   success: { color: '#34d399', label: 'Success' },
   error: { color: '#fb7185', label: 'Error' },
@@ -450,7 +450,7 @@ interface NeonCardProps {
 }
 
 function NeonCard({ id, type, data, selected, label, preview, logo, iconName, disabled, executionStatus, routerRoutes, isCondition, isRouter, isApproval, isMerge, withErrorPort, isAiNode, effectiveData }: NeonCardProps) {
-  const accent = nodeCategoryAccent(type)
+  const accent = isTriggerNodeType(type) || type === 'ai_agent' || isApproval ? NEON.purple : NEON.cyan
   const state = executionStatus ? NEON_STATE_DOT[executionStatus] : null
   const dot = disabled ? { color: '#64748b', label: 'Off: this step is skipped when the workflow runs', pulse: false }
     : state ? { color: state.color, label: state.label, pulse: Boolean(state.pulse) }
@@ -466,102 +466,53 @@ function NeonCard({ id, type, data, selected, label, preview, logo, iconName, di
       : isRouter
         ? routerRoutes.map((route, index) => ({ handle: route, label: route, top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, tone: 'text-slate-300' }))
         : []
-
-  // Card width: wider for AI/Router nodes to fit sub-node ports + branch labels
-  const cardWidth = isAiNode || isRouter ? 240 : 200
-  // Node number from the id (e.g. "node-abc" → just a short hash for display)
-  const nodeNum = id.replace(/^(node-|ofn-|n-)/, '').slice(0, 4)
-
-  // Config footer: show key config as a compact pill
-  const configFooter = useMemo(() => {
-    if (type === 'http_request') return `${String(data.method || 'GET')} ${String(data.url || '').slice(0, 30)}`
-    if (type === 'webhook_trigger') return `POST /${String(data.path || '')}`
-    if (type === 'slack_message') return `#${String(data.channel || '')}`
-    if (type === 'gmail_send') return String(data.subject || '').slice(0, 30)
-    if (type === 'data_store') return `${String(data.operation || 'get')} · ${String(data.storeName || '')}`
-    if (type === 'ai_agent') return String(data.model || '')
-    if (type === 'condition') return String(data.condition || '').slice(0, 30)
-    return preview?.slice(0, 30) || ''
-  }, [type, data, preview])
-
   return (
     <div
       data-testid="neon-node"
       data-disabled-step={disabled ? 'true' : undefined}
-      className={cn('group relative rounded-[16px] backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
+      className={cn('group relative h-[130px] w-[130px] rounded-[22px] backdrop-blur-xl transition-all', disabled && 'opacity-60 grayscale')}
       style={{
-        width: cardWidth,
-        minHeight: 110,
         background: NEON.glass,
         boxShadow: selected
           ? '0 0 0 2px rgba(56,189,248,0.55), 0 0 26px rgba(56,189,248,0.4), 0 0 44px rgba(168,85,247,0.25)'
           : '0 0 18px rgba(168,85,247,0.22), 0 0 34px rgba(56,189,248,0.12), inset 0 1px 0 rgba(255,255,255,0.06)',
       }}
     >
-      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[16px]" style={{ ...NEON_RING_STYLE, ...(disabled ? { background: '#475569' } : {}) }} />
+      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[22px]" style={{ ...NEON_RING_STYLE, ...(disabled ? { background: '#475569' } : {}) }} />
 
-      {/* Top accent bar — 3px color-coded per category */}
-      <div
-        aria-hidden
-        className="absolute left-0 right-0 top-0 h-[3px] rounded-t-[16px]"
-        style={{ background: accent, boxShadow: `0 0 8px ${accent}66` }}
-      />
-
-      {/* Floating Node # label — subtle, above top-left corner */}
-      <span className="absolute -top-3.5 left-2 text-[8px] font-medium text-slate-500" aria-hidden>
-        #{nodeNum}
-      </span>
-
-      {/* Status dot pill, floating above the top-right corner */}
+      {/* Status dot pill, floating above the top-right corner. */}
       <div
         data-testid="node-status-dot"
         data-state={disabled ? 'off' : executionStatus ?? 'ready'}
         title={dot.label}
         aria-label={dot.label}
-        className="absolute -top-2.5 right-3 flex items-center gap-1 rounded-full border border-slate-600/50 bg-slate-900/85 px-1.5 py-1 backdrop-blur-sm"
+        className="absolute -top-2.5 right-3 flex items-center rounded-full border border-slate-600/50 bg-slate-900/85 px-1.5 py-1 backdrop-blur-sm"
       >
         <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color, boxShadow: `0 0 6px ${dot.color}` }} />
-        {executionStatus && <span className="text-[7px] text-slate-400">{dot.label}</span>}
       </div>
 
-      {/* Ports: input on the left, output on the right */}
+      {/* Ports: input on the left, output on the right. A trigger starts the workflow, so it has no input. */}
       {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" style={isMerge ? { top: '36%' } : undefined} className={NEON_PORT_IN} />}
       {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '64%' }} className={NEON_PORT_IN} />}
 
-      {/* Content: compact header row + config footer */}
-      <div className={cn('relative flex flex-col gap-1 px-3 pt-3.5 pb-2.5', branches.length > 0 ? 'pr-10' : 'pr-3', isAiNode && 'pb-4')}>
+      <div className={cn('relative flex h-full w-full flex-col items-center justify-center gap-1.5 pl-3 text-center', branches.length > 0 ? 'pr-11' : 'pr-3', isAiNode && 'pb-4')}>
         {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute left-3 top-3 text-cyan-300"><Pin className="h-3 w-3" /></span>}
         {deterministic && <span data-testid="node-deterministic-mark" title="Deterministic: this step returns its pinned answer without calling the model" className="absolute left-3 bottom-3 text-violet-300"><Zap className="h-3 w-3" /></span>}
-
-        {/* Header row: icon + title + subtitle */}
-        <div className="flex items-center gap-2">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border"
-            style={{ background: `${accent}1f`, borderColor: `${accent}40`, boxShadow: `0 0 12px ${accent}33` }}
-          >
-            {logo
-              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-5 w-5 rounded-md bg-white/95 object-contain p-0.5" />
-              : <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent, filter: `drop-shadow(0 0 4px ${accent}aa)` }} />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p title={label} className={cn('truncate text-[11px] font-semibold leading-tight', disabled ? 'text-slate-400 line-through' : 'text-white')}>{label}</p>
-            {preview && <p title={preview} className="truncate text-[9px] leading-tight text-slate-400">{preview}</p>}
-          </div>
+        <div
+          className="flex h-11 w-11 items-center justify-center rounded-xl border"
+          style={{ background: `${accent}1f`, borderColor: `${accent}40`, boxShadow: `0 0 14px ${accent}33` }}
+        >
+          {logo
+            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 rounded-md bg-white/95 object-contain p-0.5" />
+            : <NodeIcon name={iconName} className="h-5 w-5" style={{ color: accent, filter: `drop-shadow(0 0 5px ${accent}aa)` }} />}
         </div>
-
-        {/* Config footer pill — single-line monospace showing key config */}
-        {configFooter && (
-          <div className="mt-0.5 flex items-center gap-1">
-            <code className="truncate rounded bg-slate-800/60 px-1.5 py-0.5 font-mono text-[8px] text-slate-400" data-testid="node-config-footer">
-              {configFooter}
-            </code>
-          </div>
-        )}
-
-        {isAiNode && <div className="mt-1"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
+        <div className="min-w-0 max-w-full">
+          <p title={label} className={cn('line-clamp-2 break-words text-[11px] font-semibold leading-tight', disabled ? 'text-slate-400 line-through' : 'text-white')}>{label}</p>
+          {preview && <p title={preview} className="mt-0.5 line-clamp-1 break-all text-[9px] leading-tight text-slate-400">{preview}</p>}
+        </div>
+        {isAiNode && <div className="absolute bottom-2 left-1/2 -translate-x-1/2"><AiCostBadge nodeType={type} data={effectiveData} /></div>}
       </div>
 
-      {/* Branch ports (condition/approval/router) */}
       {branches.map(branch => (
         <Fragment key={branch.handle}>
           <span className={cn('pointer-events-none absolute right-3 -translate-y-1/2 text-[8px] font-medium', branch.tone)} style={{ top: branch.top }}>{branch.label}</span>
