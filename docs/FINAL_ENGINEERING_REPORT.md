@@ -50,7 +50,9 @@ TRUNCATE, TRIGGER and REFERENCES were open to `anon` and `authenticated` on five
 
 ## Tests executed
 
-New tests pass in the workspace. Many existing tests cannot load here because `next/server`, `zod` and `tslib` are not installed and installs are blocked, so they fail identically with and without these changes. No full type-check or full suite has run since the early security commit. `node scripts/verify-production.mjs` passes. Migration version check passes (219 files, unique prefixes).
+Run on 2026-12-07 on commit e1139e62 in a clean dependency install (the same steps as the CI file, run by hand because CI itself cannot start, see below): `bun run typecheck` clean, `bun run lint` 0 errors (152 warnings), `bun run verifyProduction` pass, the focused scripts (`test:ai-pricing`, `test:ai-invoices`, `test:ai-money`, `test:request-body`, `test:safe-retries`, `test:monitor-health`, `evals:gate`) pass, and the full `bun test` suite passes: 7,653 tests across 623 files, 0 failures. `bun run build` is proven by Render's own build of the same code. Not run: the browser end to end tests and the disposable database migration test, which need a browser and Docker.
+
+Running the full suite found and fixed three real problems that the per-file runs here had hidden: three of my test files leaked module mocks into later files (6 failures became 325), a test still expected one embedding request per chunk after batching, and a type error and two lint errors in a test from another session.
 
 ## Build and deployment
 
