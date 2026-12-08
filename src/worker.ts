@@ -23,6 +23,7 @@ import { startOfficeRunWorker, startOfficeRunSweep, stopOfficeRunSweep } from '@
 import { closeQueueManager, pauseQueueIntake } from '@/services/queue-manager'
 import { reportError } from '@/lib/error-reporter'
 import logger from '@/lib/logger'
+import { startWorkerHeartbeat } from '@/services/worker-heartbeat'
 
 requireValidEnv()
 // The worker is useless without its queue, so it refuses to start on a malformed REDIS_URL (the web server does not).
@@ -50,6 +51,7 @@ startEventDeliveryWorker()
 startEventReconciliationSweep()
 await startOfficeRunWorker()
 startOfficeRunSweep()
+const stopWorkerHeartbeat = await startWorkerHeartbeat()
 
 let shutdownPromise: Promise<void> | null = null
 
@@ -93,6 +95,7 @@ const shutdown = (): Promise<void> => {
       stopBackupSweep()
       stopEventReconciliationSweep()
       stopOfficeRunSweep()
+      try { await stopWorkerHeartbeat() } catch (error) { logger.warn({ err: error }, 'Worker heartbeat shutdown failed') }
 
       try {
         await closeQueueManager()

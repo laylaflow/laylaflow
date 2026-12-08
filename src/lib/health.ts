@@ -1,4 +1,5 @@
 import { validateEnv } from '@/lib/env'
+import { WORKER_HEARTBEAT_KEY, WORKER_HEARTBEAT_TTL_MS } from '@/lib/worker-heartbeat-contract'
 
 export type HealthCheck = { status: 'ok' | 'degraded' | 'down'; latencyMs?: number; error?: string }
 export type HealthPayload = {
@@ -38,34 +39,37 @@ async function collectHealth(): Promise<{ payload: HealthPayload; httpStatus: nu
     checks.database = { status: 'down', error: 'Database health check failed' }
   }
 
-  try {
-    if (process.env.REDIS_URL) {
-      const redisStart = Date.now()
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const IoRedis = require('ioredis')
-      const redis = new IoRedis(process.env.REDIS_URL, { maxRetriesPerRequest: 1, connectTimeout: 2000 })
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          redis.disconnect()
-          reject(new Error('timeout'))
-        }, 2000)
-        redis.once('ready', () => {
-          clearTimeout(timer)
-          redis.disconnect()
-          resolve()
-        })
-        redis.once('error', () => {
-          clearTimeout(timer)
-          redis.disconnect()
-          reject(new Error('connection failed'))
-        })
-      })
+  if (process.env.REDIS_URL) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const IoRedis = require('ioredis')
+    const redis = new IoRedis(process.env.REDIS_URL, {
+      maxRetriesPerRequest: 1,
+      connectTimeout: 2000,
+      lazyConnect: true,
+      enableOfflineQueue: false,
+    })
+    const redisStart = Date.now()
+    try {
+      await redis.connect()
+      await redis.ping()
       checks.redis = { status: 'ok', latencyMs: Date.now() - redisStart }
-    } else {
-      checks.redis = { status: 'degraded', error: 'REDIS_URL not configured' }
+
+      const workerStart = Date.now()
+      const now = Date.now()
+      await redis.zremrangebyscore(WORKER_HEARTBEAT_KEY, '-inf', now - WORKER_HEARTBEAT_TTL_MS)
+      const activeWorkers = Number(await redis.zcard(WORKER_HEARTBEAT_KEY))
+      checks.worker = activeWorkers > 0
+        ? { status: 'ok', latencyMs: Date.now() - workerStart }
+        : { status: 'down', error: 'No live execution worker heartbeat' }
+    } catch {
+      checks.redis = { status: 'down', error: 'Redis health check failed' }
+      checks.worker = { status: 'down', error: 'Worker heartbeat could not be checked' }
+    } finally {
+      redis.disconnect()
     }
-  } catch {
-    checks.redis = { status: 'down', error: 'Redis health check failed' }
+  } else {
+    checks.redis = { status: 'degraded', error: 'REDIS_URL not configured' }
+    checks.worker = { status: 'down', error: 'Worker heartbeat unavailable without Redis' }
   }
 
   const allOk = Object.values(checks).every((check) => check.status === 'ok')
