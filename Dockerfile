@@ -2,7 +2,7 @@
 # Next.js is built and served by Node; Bun remains available for installs and
 # the separately bundled worker entrypoint.
 ARG BUN_VERSION=1.3.4
-FROM node:22-slim AS bun-base
+FROM node:26-slim AS bun-base
 ARG BUN_VERSION
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH=/usr/local/bun/bin:$PATH
@@ -51,7 +51,7 @@ RUN bun run build
 # stops holding them, fail the build here, before an image that cannot read scans is shipped.
 RUN node scripts/check-standalone-ocr.mjs .next/standalone
 
-FROM node:22-slim AS runtime
+FROM node:26-slim AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
