@@ -122,6 +122,16 @@ describe('encryptJson + decryptJson', () => {
     expect(decryptJson(legacy)).toEqual({ legacy: 'value' })
   })
 
+  it('decrypts generic JSON envelopes encrypted with a previous DATA_ENCRYPTION_KEY', () => {
+    const keyA = 'e'.repeat(64)
+    const keyB = 'f'.repeat(64)
+    process.env.DATA_ENCRYPTION_KEY = keyA
+    const encrypted = encryptJson({ secret: 'generic-data-key-rotation' })
+    process.env.DATA_ENCRYPTION_KEY = keyB
+    process.env.DATA_ENCRYPTION_PREVIOUS_KEYS = keyA
+    expect(decryptJson(encrypted)).toEqual({ secret: 'generic-data-key-rotation' })
+  })
+
   it('supports key rotation: old payloads decrypt via CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS, new writes use the new key', () => {
     const keyA = 'b'.repeat(64)
     const keyB = 'c'.repeat(64)

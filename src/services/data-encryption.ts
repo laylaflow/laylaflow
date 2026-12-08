@@ -87,7 +87,7 @@ function previousKeyHexes(): string[] {
 
 /** Resolve a keyId from the versioned envelope to a key, or null when unknown (fail closed). */
 function keyForKeyId(keyId: string): Buffer | null {
-  for (const keyHex of [currentKeyHex(), ...previousKeyHexes()]) {
+  for (const keyHex of [currentKeyHex(), ...previousKeyHexes(), ...previousDataKeyHexes()]) {
     if (keyIdForKeyHex(keyHex) === keyId) return Buffer.from(keyHex, 'hex')
   }
   return null
