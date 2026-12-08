@@ -74,6 +74,8 @@ export async function ingestKnowledgeBaseDocument(params: {
   version?: number
   /** The document this one replaces, recorded for traceability. */
   replacesDocumentId?: string
+  apiKey: string
+  embeddingModel: string
 }): Promise<{ rows: Record<string, unknown>[]; usageTokens: number | null; usageReported: boolean; model: string; providerRequestIds: string[]; pricingRegion: string | null; pricingTier: string | null; pricingRateType: string | null }> {
   if (params.content.length > MAX_DOCUMENT_CHARS) {
     throw new Error(`Document exceeds the ${MAX_DOCUMENT_CHARS.toLocaleString()} character limit`)
@@ -82,12 +84,12 @@ export async function ingestKnowledgeBaseDocument(params: {
   const chunks = chunkDocument(params.content)
   if (chunks.length === 0) throw new Error('Document content is empty')
 
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) {
-    throw new Error('Knowledge-base embeddings require OPENAI_API_KEY to be configured')
+  if (typeof params.apiKey !== 'string' || params.apiKey.length > 5000) {
+    throw new Error('Knowledge-base embedding credential is invalid')
   }
 
-  const model = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
+  const apiKey = params.apiKey
+  const model = params.embeddingModel
   const embeddings: number[][] = []
   let usageTokens = 0
   let usageReported = true

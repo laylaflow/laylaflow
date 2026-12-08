@@ -33,15 +33,17 @@ export async function ingestWithBudget(params: {
   const { orgId, projectId, source, sourcePath, content, tags, version, replacesDocumentId, credentialId } = params
   const embeddingModel = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
   let aiConfig: ReturnType<typeof buildServerAiConfig>
+  let apiKey = ''
   try {
     const credential = await resolveProjectOpenAiCredential({ orgId, projectId, credentialId })
     if (!credential.ok) {
       if (credential.reason === 'ambiguous') return { ok: false, kind: 'bad_request', message: 'Select which OpenAI credential this project should use for embeddings.', status: 400 }
       if (credential.reason === 'invalid_credential') return { ok: false, kind: 'bad_request', message: 'The selected OpenAI credential is invalid or does not belong to this project.', status: 400 }
       if (credential.reason === 'project_not_found') return { ok: false, kind: 'bad_request', message: 'Project not found in your organization.', status: 404 }
-      return { ok: false, kind: 'not_configured', message: 'Add a valid OpenAI API-key credential to this project. Platform credentials are disabled unless explicitly enabled by the deployment.', status: 503 }
+      return { ok: false, kind: 'not_configured', message: 'Connect a valid OpenAI API-key credential to this project, configure a local AI endpoint, or explicitly enable platform credentials for a single-tenant deployment.', status: 503 }
     }
-    aiConfig = buildServerAiConfig(credential.apiKey, embeddingModel, { embeddingModel })
+    apiKey = credential.apiKey
+    aiConfig = buildServerAiConfig(apiKey, embeddingModel, { embeddingModel })
   } catch (error) {
     logger.error({ err: error, projectId }, 'Could not resolve project OpenAI credential for knowledge-base ingestion')
     return { ok: false, kind: 'not_configured', message: 'Could not resolve the project OpenAI credential. Try again later.', status: 503 }
@@ -69,7 +71,7 @@ export async function ingestWithBudget(params: {
       return { ok: false, kind: 'budget', message, status: 403 }
     }
     budgetReserved = true
-    const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content, tags, version, replacesDocumentId })
+    const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content, tags, version, replacesDocumentId, apiKey, embeddingModel })
     const chargedTokens = ingestion.usageReported && ingestion.usageTokens !== null ? ingestion.usageTokens : requestedBudgetTokens
     await finalizeAiRunBudget(orgId, budgetRunId, chargedTokens, 'completed', {
       inputTokens: ingestion.usageTokens,

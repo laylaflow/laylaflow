@@ -346,7 +346,7 @@ export default function KnowledgeBasePage() {
                   </Select>
                   <p className="text-xs text-slate-400">
                     {projectOpenAiCredentials.length === 0
-                      ? 'Connect a valid OpenAI API-key credential to this project. A platform key is used only when the deployment explicitly enables it.'
+                      ? 'Connect a valid OpenAI API-key credential to this project. A local AI endpoint or platform key can be used only when explicitly configured by the deployment.'
                       : 'The selected project credential is used for embeddings. Its secret is never sent to the browser.'}
                   </p>
                 </div>

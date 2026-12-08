@@ -10,7 +10,7 @@ type CredentialRow = {
 }
 
 export type ProjectOpenAiCredentialResult =
-  | { ok: true; apiKey: string; source: 'project' | 'platform' }
+  | { ok: true; apiKey: string; source: 'project' | 'platform' | 'local' }
   | { ok: false; reason: 'project_not_found' | 'ambiguous' | 'invalid_credential' | 'not_configured' }
 
 export class ProjectOpenAiCredentialUnavailableError extends Error {
@@ -49,6 +49,7 @@ export async function resolveProjectOpenAiCredential(input: {
     .maybeSingle()
   if (projectError) throw new ProjectOpenAiCredentialUnavailableError()
   if (!project) return { ok: false, reason: 'project_not_found' }
+  if (process.env.LAYLAFLOW_LOCAL_AI_BASE_URL?.trim()) return { ok: true, apiKey: '', source: 'local' }
 
   let rows: CredentialRow[]
   if (input.credentialId) {
