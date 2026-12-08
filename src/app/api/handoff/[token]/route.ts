@@ -22,7 +22,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 function validToken(token: string): boolean {
-  return /^apr-[0-9a-f-]{36}$/i.test(token)
+  return /^apr-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)
 }
 
 function tokenError(message: string, status: number, retryAfterSeconds?: number) {
@@ -140,11 +140,11 @@ export async function POST(request: Request, context: { params: Promise<{ token:
       .select('id,workflow_id,project_id,created_by,trigger_data')
       .eq('id', loaded.approval.execution_id).maybeSingle()
     if (executionError) throw executionError
-    if (!execution || !execution.created_by) return tokenError('Workflow owner could not be resolved for this hand-off', 409)
+    if (!execution) return tokenError('Workflow execution could not be resolved for this hand-off', 409)
     const { data: resolution, error: resolveError } = await supabaseAdmin.rpc('resolve_human_approval', {
       p_approval_id: loaded.approval.id,
       p_org_id: loaded.approval.org_id,
-      p_approver_id: String(execution.created_by),
+      p_approver_id: null,
       p_status: 'approved',
       p_response_data: { manual_handoff: true, caption },
     })
