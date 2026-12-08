@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { checkPublicHandoffIpRateLimit, checkPublicHandoffTokenRateLimit } from '@/services/rate-limiter'
 
 describe('public hand-off rate limiting and request bounds', () => {
@@ -9,7 +10,7 @@ describe('public hand-off rate limiting and request bounds', () => {
     process.env.PUBLIC_HANDOFF_IP_PER_MIN = '2'
     process.env.PUBLIC_HANDOFF_TOKEN_PER_MIN = '2'
     const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`
-    const token = `apr-${crypto.randomUUID()}`
+    const token = `apr-${randomUUID()}`
     try {
       expect((await checkPublicHandoffIpRateLimit(ip)).allowed).toBe(true)
       expect((await checkPublicHandoffIpRateLimit(ip)).allowed).toBe(true)

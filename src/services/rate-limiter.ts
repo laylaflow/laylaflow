@@ -224,6 +224,6 @@ export async function checkPublicHandoffIpRateLimit(ip: string): Promise<RateLim
 
 export async function checkPublicHandoffTokenRateLimit(token: string): Promise<RateLimitResult> {
   if (!token) throw new TypeError('Handoff token is required for rate limiting')
-  const tokenHash = createHash('sha256').update(token).digest('hex')
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
   return checkRateLimit(`rl:handoff:token:${tokenHash}`, configuredLimit('PUBLIC_HANDOFF_TOKEN_PER_MIN', 10), 60000)
 }
