@@ -8,6 +8,7 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import dynamic from 'next/dynamic'
 import { Sidebar } from './sidebar'
+import { WorkspaceErrorBoundary } from '@/components/ui/workspace-error-boundary'
 import { CanvasSidebar } from '@/components/canvas/canvas-sidebar'
 import { Header } from './header'
 import { cn } from '@/lib/utils'
@@ -50,6 +51,12 @@ const GitSyncPage = dynamic(() => import('@/components/settings/git-sync-page'),
 const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
 
 const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
+
+function workspaceNameForPage(page: AppPage): string {
+  if (page === 'office') return 'Virtual Office'
+  if (page === 'canvas') return 'Workflow Canvas'
+  return 'Workspace'
+}
 const CANVAS_WORKSPACE_PAGES: AppPage[] = [
   'canvas',
   'mcp-servers',
@@ -74,7 +81,7 @@ function PageRenderer() {
     case 'login': return <LoginPage />
     case 'register': return <RegisterPage />
     case 'forgot-password': return <ForgotPasswordPage />
-    case 'dashboard': return <DashboardPage />
+    case 'dashboard': return <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary>
     case 'office': return <OfficePage />
     case 'canvas': return <CanvasEditor />
     case 'execution-history': return <ExecutionHistoryPage />
@@ -104,7 +111,7 @@ function PageRenderer() {
     case 'variables': return <VariablesPage />
     case 'git-sync': return <GitSyncPage />
     case 'conversations': return <ConversationsPage />
-    default: return <DashboardPage />
+    default: return <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary>
   }
 }
 
@@ -322,7 +329,7 @@ export default function AppShell() {
             transition={{ duration: 0.2 }}
             className="min-h-screen"
           >
-            <PageRenderer />
+            <WorkspaceErrorBoundary workspaceName={workspaceNameForPage(currentPage)} resetKey={currentPage}><PageRenderer /></WorkspaceErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </div>
@@ -362,7 +369,7 @@ export default function AppShell() {
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.2 }}
             >
-              {isCanvasWorkspace ? <DashboardPage /> : <PageRenderer />}
+              {isCanvasWorkspace ? <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary> : <WorkspaceErrorBoundary workspaceName={workspaceNameForPage(currentPage)} resetKey={currentPage}><PageRenderer /></WorkspaceErrorBoundary>}
             </motion.div>
           </AnimatePresence>
         </main>
@@ -379,7 +386,7 @@ export default function AppShell() {
           <div className="h-full min-w-0 flex-1 overflow-hidden">
             <AnimatePresence mode="wait">
               <motion.div key={currentPage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="h-full w-full overflow-hidden">
-                <PageRenderer />
+                <WorkspaceErrorBoundary workspaceName={workspaceNameForPage(currentPage)} resetKey={currentPage}><PageRenderer /></WorkspaceErrorBoundary>
               </motion.div>
             </AnimatePresence>
           </div>

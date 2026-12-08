@@ -45,6 +45,7 @@ import { OPEN_NODE_PICKER_EVENT } from '@/lib/canvas-events'
 import { ConnectAppPrompt, type ConnectPromptTarget } from './connect-app-prompt'
 import { validCredentialsFor } from '@/lib/connect-return'
 import { PropertyPanel } from './property-panel'
+import { WorkspaceErrorBoundary } from '@/components/ui/workspace-error-boundary'
 import { WorkflowTestRunner } from './workflow-test-runner'
 import { TablePanel } from './table-panel'
 import { CommandPalette, type PaletteCommand } from './command-palette'
@@ -1451,7 +1452,7 @@ function CanvasEditorInner() {
           <Sheet open={!!selectedNodeId} onOpenChange={open => { if (!open) setSelectedNode(null) }}>
             <SheetContent side="bottom" className="h-[70vh] gap-0 rounded-t-2xl p-0">
               <SheetHeader className="sr-only"><SheetTitle>Node properties</SheetTitle></SheetHeader>
-              <PropertyPanel className="h-full" />
+              <WorkspaceErrorBoundary workspaceName="Node Inspector" resetKey={selectedNodeId}><PropertyPanel className="h-full" /></WorkspaceErrorBoundary>
             </SheetContent>
           </Sheet>
         </div>
@@ -1502,7 +1503,7 @@ function CanvasEditorInner() {
                 maxSize={30}
                 className="bg-white border-l border-slate-200"
               >
-                <PropertyPanel className="h-full" />
+                <WorkspaceErrorBoundary workspaceName="Node Inspector" resetKey={selectedNodeId}><PropertyPanel className="h-full" /></WorkspaceErrorBoundary>
               </ResizablePanel>
             </>
           )}
