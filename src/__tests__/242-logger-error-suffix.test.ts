@@ -19,3 +19,11 @@ describe('errorSuffix', () => {
     expect(out.length).toBeLessThan(330)
   })
 })
+
+
+test('error suffix redacts authorization headers and provider token strings', () => {
+  const out = errorSuffix({ err: new Error('Authorization: Bearer do-not-log-this-token sk-proj-abcdefghijklmnopqrstuvwxyz') })
+  expect(out).not.toContain('do-not-log-this-token')
+  expect(out).not.toContain('sk-proj-abcdefghijklmnopqrstuvwxyz')
+  expect(out).toContain('[REDACTED]')
+})

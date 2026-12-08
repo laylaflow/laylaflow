@@ -1,5 +1,6 @@
 import pino from 'pino'
 import { currentTraceId } from '@/lib/request-trace'
+import { redactSecrets } from '@/lib/redaction'
 
 /**
  * Production structured logger.
@@ -8,7 +9,7 @@ import { currentTraceId } from '@/lib/request-trace'
  * - Masks credential-like fields without destroying ordinary log context
  */
 
-const SENSITIVE_KEY_PATTERN = /password|secret|token|api[_-]?key|apikey|private[_-]?key|access[_-]?token|refresh[_-]?token|credential|authorization|cookie/i
+const SENSITIVE_KEY_PATTERN = /password|secret|token|api[_-]?key|apikey|private[_-]?key|access[_-]?token|refresh[_-]?token|credential|authorization|cookie|session|set-cookie/i
 
 // Log viewers that show only the message line hide the structured fields, so a failure logged as
 // ({ error }, 'X failed') reads as just "X failed". Put the error's own code and message in the line.
@@ -20,13 +21,14 @@ export function errorSuffix(first: unknown): string {
   const e = err as { message?: unknown; code?: unknown }
   const parts = [e.code, e.message].filter((v): v is string => typeof v === 'string' && v.length > 0)
   if (parts.length === 0) return ''
-  return ` (${redactUrlCredentials(parts.join(': ').replace(/\s+/g, ' ')).slice(0, 300)})`
+  return ` (${redactSecrets(redactUrlCredentials(parts.join(': ').replace(/\s+/g, ' '))).slice(0, 300)})`
 }
 
 export function maskSensitive(obj: unknown, depth = 0): unknown {
   if (depth > 10) return '[max depth reached]'
   if (obj === null || obj === undefined) return obj
-  if (obj instanceof Error) return obj
+  if (obj instanceof Error) return safeError(obj)
+  if (typeof obj === 'string') return redactSecrets(redactUrlCredentials(obj))
   if (typeof obj !== 'object') return obj
   if (Array.isArray(obj)) return obj.map(item => maskSensitive(item, depth + 1))
 
@@ -54,10 +56,7 @@ export function redactUrlCredentials(text: string): string {
 
 function safeError(error: unknown): unknown {
   const serialized = pino.stdSerializers.err(error as Error) as unknown as Record<string, unknown>
-  for (const key of ['message', 'stack'] as const) {
-    if (typeof serialized?.[key] === 'string') serialized[key] = redactUrlCredentials(serialized[key] as string)
-  }
-  return serialized
+  return maskSensitive(serialized)
 }
 
 const logger = pino({
@@ -87,7 +86,7 @@ const logger = pino({
       if (inputArgs.length >= 1 && typeof inputArgs[0] === 'object' && inputArgs[0] !== null) {
         const suffix = typeof inputArgs[1] === 'string' ? errorSuffix(inputArgs[0]) : ''
         if (suffix) (inputArgs as unknown[])[1] = `${inputArgs[1]}${suffix}`
-        if (typeof inputArgs[1] === 'string') (inputArgs as unknown[])[1] = redactUrlCredentials(inputArgs[1])
+        if (typeof inputArgs[1] === 'string') (inputArgs as unknown[])[1] = redactSecrets(redactUrlCredentials(inputArgs[1]))
         inputArgs[0] = maskSensitive(inputArgs[0])
       }
       return method.apply(this, inputArgs)

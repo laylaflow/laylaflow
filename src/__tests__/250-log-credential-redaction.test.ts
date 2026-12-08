@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { errorSuffix, redactUrlCredentials } from '@/lib/logger'
+import { errorSuffix, maskSensitive, redactUrlCredentials } from '@/lib/logger'
 
 describe('redactUrlCredentials', () => {
   test('hides the password in connection strings but keeps the user and host', () => {
@@ -19,5 +19,26 @@ describe('redactUrlCredentials', () => {
 
   test('error text added to a log line is scrubbed', () => {
     expect(errorSuffix({ error: { code: 'ECONNREFUSED', message: 'redis://default:topsecret@h:1 refused' } })).toBe(' (ECONNREFUSED: redis://default:***@h:1 refused)')
+  })
+})
+
+
+describe('exception and structured-field secret redaction', () => {
+  test('redacts bearer tokens, raw JWTs, provider keys and URL credentials in Error messages and stacks', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.signaturevalue123456'
+    const err = new Error(`Authorization: Bearer super-secret-token api_key=sk-test_abcdefghijklmnopqrstuvwxyz redis://default:passphrase@host:6379 ${jwt}`)
+    const safe = maskSensitive({ err }) as { err: { message: string; stack: string } }
+    const serialized = JSON.stringify(safe)
+    for (const secret of ['super-secret-token', 'sk-test_abcdefghijklmnopqrstuvwxyz', 'passphrase', jwt]) {
+      expect(serialized).not.toContain(secret)
+    }
+    expect(safe.err.message).toContain('[REDACTED]')
+  })
+
+  test('redacts sensitive JSON keys and token-shaped strings recursively', () => {
+    const safe = maskSensitive({ headers: { authorization: 'Bearer top-secret', cookie: 'session-secret' }, detail: 'access_token=refresh-me' }) as any
+    expect(safe.headers.authorization).toBe('[REDACTED]')
+    expect(safe.headers.cookie).toBe('[REDACTED]')
+    expect(safe.detail).not.toContain('refresh-me')
   })
 })
