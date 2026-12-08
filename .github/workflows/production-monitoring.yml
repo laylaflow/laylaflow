@@ -34,7 +34,7 @@ jobs:
           else
             echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.config.outputs.configured == 'true'
       - name: Restore health alert state
         if: steps.config.outputs.configured == 'true'
