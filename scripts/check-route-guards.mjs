@@ -73,8 +73,8 @@ const apiHandlerSource = readFileSync('src/lib/api-handler.ts', 'utf8')
 if (!apiHandlerSource.includes('readBoundedRequestBytes') || !apiHandlerSource.includes('config.maxBodyBytes')) {
   violations.push('(createHandlers is missing its shared streaming request-body limit)')
 }
-const unboundedBodyReader = /\\b(?:req|request)\\.(?:json|text|formData|arrayBuffer)\\s*\\(/
-const boundedBodyReader = /\\b(?:readBoundedRequestJson|readBoundedOptionalRequestJson|readRawBodyWithLimit|readBodyWithLimit|readBoundedBytes|readOAuthBody)\\s*\\(/
+const unboundedBodyReader = /\b(?:req|request)\.(?:json|text|formData|arrayBuffer)\s*\(/
+const boundedBodyReader = /\b(?:readBoundedRequestJson|readBoundedOptionalRequestJson|readRawBodyWithLimit|readBodyWithLimit|readBoundedBytes|readOAuthBody)\s*\(/
 
 for (const route of routes) {
   const rel = route.replace(/\\/g, '/')
@@ -84,6 +84,11 @@ for (const route of routes) {
   const reExport = /export\s*\{[^}]*\}\s*from\s*['"]\.\.\/route['"]/.test(src)
   if (!guarded && !reExport && !ALLOWLIST.has(rel.replace(/^src\/app\//, ''))) {
     violations.push(rel)
+  }
+  // Public routes do not receive the shared createHandlers body guard. Any
+  // direct body reader there must use a streaming byte-limited helper.
+  if (!guarded && unboundedBodyReader.test(src) && !boundedBodyReader.test(src)) {
+    violations.push(`${rel} (unbounded request-body reader)`)
   }
 }
 
