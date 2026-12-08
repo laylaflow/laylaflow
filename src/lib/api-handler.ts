@@ -15,12 +15,15 @@ import { UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 import { writeAuditLog } from '@/services/audit-log'
 import { isDomainAuditedRoute } from '@/services/audit-domain-events'
 import { PaginationSchema } from '@/lib/validations'
+import { readBoundedRequestBytes, RequestBodyTooLargeError, InvalidRequestBodyError } from '@/services/http-utils'
 
 // ─── Types ───────────────────────────────────────────────
 
 export type HandlerFn = (req: NextRequest, ctx: AuthContext, params: Record<string, string>) => Promise<NextResponse>
 
 export interface RouteConfig {
+  /** Maximum request-body bytes for this route (defaults to 4 MiB). */
+  maxBodyBytes?: number
   GET?: HandlerFn
   POST?: HandlerFn
   PUT?: HandlerFn
@@ -489,7 +492,7 @@ export function createHandlers(config: RouteConfig) {
   }
 
   async function handleRequestInner(req: NextRequest, method: string, routeCtx?: RouteContext): Promise<NextResponse> {
-    const handler = config[method as keyof RouteConfig]
+    const handler = config[method as 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE']
     if (!handler) {
       return NextResponse.json(
         { success: false, error: `Method ${method} not allowed` },
@@ -560,6 +563,33 @@ export function createHandlers(config: RouteConfig) {
     } catch (err) {
       logger.error({ err, userId: authCtx.userId, orgId: authCtx.orgId }, 'Distributed rate limiter unavailable')
       return serviceUnavailable('Rate limiting service unavailable')
+    }
+
+    // Bound every authenticated API body before the handler can call req.json()/req.text().
+    // Consume the stream once, then rebuild the NextRequest with the exact bounded bytes.
+    // Large payload routes must declare an explicit higher maxBodyBytes in RouteConfig.
+    if (method !== 'GET' && method !== 'HEAD') {
+      try {
+        const hadBody = req.body !== null
+        const bytes = await readBoundedRequestBytes(req, config.maxBodyBytes ?? 4 * 1024 * 1024)
+        if (hadBody) {
+          req = new NextRequest(req.url, {
+            method: req.method,
+            headers: req.headers,
+            body: bytes,
+            signal: req.signal,
+          })
+        }
+      } catch (bodyError) {
+        if (bodyError instanceof RequestBodyTooLargeError) {
+          return NextResponse.json({ success: false, error: 'Request body exceeds the route size limit' }, { status: 413, headers: { 'Cache-Control': 'no-store' } })
+        }
+        if (bodyError instanceof InvalidRequestBodyError) {
+          return NextResponse.json({ success: false, error: 'Invalid request body' }, { status: 400, headers: { 'Cache-Control': 'no-store' } })
+        }
+        logger.warn({ error: bodyError instanceof Error ? bodyError.message : 'unknown' }, 'Request body preflight failed')
+        return serviceUnavailable('Request body could not be read')
+      }
     }
 
     // Resolve params

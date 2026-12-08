@@ -25,6 +25,7 @@ import { requestLogger } from '@/lib/logger'
 const MAX_BODY_BYTES = 8 * 1024 * 1024 // 8 MB to allow a 5 MB tarball + base64 overhead + manifest
 
 const handlers = createHandlers({
+  maxBodyBytes: 8 * 1024 * 1024,
   async GET(req, ctx) {
     const paginationResult = parseValidatedPagination(req, ['install_count', 'created_at', 'updated_at', 'name'])
     if ('error' in paginationResult) return badRequest(paginationResult.error)

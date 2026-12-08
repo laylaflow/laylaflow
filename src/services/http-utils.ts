@@ -71,16 +71,21 @@ export class InvalidRequestBodyError extends Error {
   }
 }
 
-/** Read JSON with a streaming byte limit so oversized bodies are rejected before buffering. */
-export async function readBoundedRequestJson<T = Record<string, unknown>>(
+/** Read a request body into bounded bytes without first buffering an untrusted stream. */
+export async function readBoundedRequestBytes(
   request: Request,
-  maxBytes = DEFAULT_MAX_REQUEST_JSON_BYTES,
-): Promise<T> {
-  const contentLength = Number(request.headers.get('content-length') || '0')
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new RequestBodyTooLargeError()
+  maxBytes: number,
+): Promise<Uint8Array> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError('maxBytes must be a positive safe integer')
+  const contentLengthHeader = request.headers.get('content-length')
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader)
+    if (!/^\\d+$/.test(contentLengthHeader.trim()) || !Number.isSafeInteger(contentLength)) {
+      throw new InvalidRequestBodyError('Invalid Content-Length header')
+    }
+    if (contentLength > maxBytes) throw new RequestBodyTooLargeError()
   }
-  if (!request.body) throw new InvalidRequestBodyError('Request body is required')
+  if (!request.body) return new Uint8Array(0)
 
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
@@ -103,6 +108,15 @@ export async function readBoundedRequestJson<T = Record<string, unknown>>(
   const bytes = new Uint8Array(total)
   let offset = 0
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+  return bytes
+}
+
+/** Read JSON with a streaming byte limit so oversized bodies are rejected before parsing. */
+export async function readBoundedRequestJson<T = Record<string, unknown>>(
+  request: Request,
+  maxBytes = DEFAULT_MAX_REQUEST_JSON_BYTES,
+): Promise<T> {
+  const bytes = await readBoundedRequestBytes(request, maxBytes)
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
@@ -123,30 +137,10 @@ export async function readBoundedRequestJson<T = Record<string, unknown>>(
  * pre-check, streaming read with an enforced cap).
  */
 export async function readRawBodyWithLimit(request: Request, maxBytes: number): Promise<string> {
-  const contentLength = Number(request.headers.get('content-length') || '0')
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new Error('Request body exceeds configured size limit')
-  }
-  if (!request.body) return ''
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
+  const bytes = await readBoundedRequestBytes(request, maxBytes)
   try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel('Request body exceeds configured size limit').catch(() => undefined)
-        throw new Error('Request body exceeds configured size limit')
-      }
-      chunks.push(value)
-    }
-  } finally {
-    reader.releaseLock()
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw new InvalidRequestBodyError('Request body must be valid UTF-8')
   }
-  const bytes = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 }

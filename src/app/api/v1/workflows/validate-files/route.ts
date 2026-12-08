@@ -11,6 +11,7 @@ import { readBoundedRequestJson } from '@/services/http-utils'
  * this is what a pull request check calls.
  */
 const handlers = createHandlers({
+  maxBodyBytes: 8 * 1024 * 1024,
   async POST(req) {
     let body: Record<string, unknown>
     try {
