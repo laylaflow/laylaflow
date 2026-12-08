@@ -14,6 +14,7 @@ import type { WorkflowDefinition } from '@/lib/types'
 import crypto from 'node:crypto'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 import { MAPPING_GENERATION_INSTRUCTIONS } from '@/services/workflow-generation-prompt'
+import { resolveProjectOpenAiCredential } from '@/services/project-openai-credential'
 
 const MAX_DESCRIPTION_CHARS = 12_000
 const EXECUTABLE_NODE_TYPES = new Set([...listNodeExecutors().map(executor => executor.type).filter(type => type !== 'merge' && type !== 'transform' && type !== 'mcp_tool'), 'manual_trigger', 'human_approval', 'manual_handoff', 'sub_workflow'])
@@ -71,6 +72,8 @@ const handlers = createHandlers({
     const projectId = typeof body.projectId === 'string' ? body.projectId : ''
     const description = typeof body.description === 'string' ? body.description.trim() : ''
     const currentWorkflowId = typeof body.workflowId === 'string' ? body.workflowId : ''
+    const credentialId = body.credentialId === undefined ? undefined : typeof body.credentialId === 'string' ? body.credentialId : null
+    if (credentialId === null || (credentialId && credentialId.length > 200)) return badRequest('Invalid credentialId')
     if (!projectId || projectId.length > 200) return badRequest('projectId is required')
     if (!description) return badRequest('Describe the workflow you want to build')
     if (description.length > MAX_DESCRIPTION_CHARS) return badRequest(`description must be ${MAX_DESCRIPTION_CHARS} characters or fewer`)
@@ -85,10 +88,20 @@ const handlers = createHandlers({
       if (!currentWorkflow) return badRequest('Selected workflow does not belong to this project')
     }
 
-    const apiKey = process.env.OPENAI_API_KEY
-    if (!apiKey) return serviceUnavailable('AI workflow generation is not configured on this deployment')
+    let credential: Awaited<ReturnType<typeof resolveProjectOpenAiCredential>>
+    try {
+      credential = await resolveProjectOpenAiCredential({ orgId: ctx.orgId, projectId, credentialId })
+    } catch {
+      return serviceUnavailable('AI credential lookup is temporarily unavailable')
+    }
+    if (!credential.ok) {
+      if (credential.reason === 'ambiguous') return badRequest('Multiple OpenAI credentials are connected to this project. Select one before generating a workflow.')
+      if (credential.reason === 'invalid_credential') return badRequest('Select a valid OpenAI API-key credential belonging to this project.')
+      if (credential.reason === 'project_not_found') return forbidden('Project not found in your organization')
+      return serviceUnavailable('Connect an OpenAI credential to this project, configure a local AI endpoint, or explicitly enable platform credentials for a single-tenant deployment.')
+    }
 
-    const config = buildServerAiConfig(apiKey, process.env.LAYLAFLOW_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 4096 })
+    const config = buildServerAiConfig(credential.apiKey, process.env.LAYLAFLOW_WORKFLOW_GENERATION_MODEL || 'gpt-4o-mini', { temperature: 0.1, maxTokens: 4096 })
 
     let raw: unknown
     const budgetRunId = `workflow-generate:${crypto.randomUUID()}`

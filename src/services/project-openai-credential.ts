@@ -49,7 +49,6 @@ export async function resolveProjectOpenAiCredential(input: {
     .maybeSingle()
   if (projectError) throw new ProjectOpenAiCredentialUnavailableError()
   if (!project) return { ok: false, reason: 'project_not_found' }
-  if (process.env.LAYLAFLOW_LOCAL_AI_BASE_URL?.trim()) return { ok: true, apiKey: '', source: 'local' }
 
   let rows: CredentialRow[]
   if (input.credentialId) {
@@ -81,6 +80,7 @@ export async function resolveProjectOpenAiCredential(input: {
   if (selection.kind === 'ambiguous') return { ok: false, reason: 'ambiguous' }
   if (selection.kind === 'invalid') return { ok: false, reason: 'invalid_credential' }
   if (selection.kind === 'none') {
+    if (process.env.LAYLAFLOW_LOCAL_AI_BASE_URL?.trim()) return { ok: true, apiKey: '', source: 'local' }
     const platformKey = process.env.ALLOW_PLATFORM_ENV_CREDENTIALS === 'true'
       ? String(process.env.OPENAI_API_KEY || '').trim()
       : ''

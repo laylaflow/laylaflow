@@ -5,7 +5,7 @@
  * for asking questions about LaylaFlow.
  *
  * The docs chatbot works everywhere, including self-hosted installs (it
- * uses the server's OPENAI_API_KEY or falls back to static docs).
+ * uses a platform key only when ALLOW_PLATFORM_ENV_CREDENTIALS=true, or a configured local AI endpoint; otherwise it falls back to static docs).
  *
  * Strictly additive: a floating widget rendered in the app shell.
  */

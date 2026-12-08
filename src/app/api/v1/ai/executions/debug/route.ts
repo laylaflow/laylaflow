@@ -24,6 +24,8 @@ export const { POST } = createHandlers({
       return badRequest('Invalid or oversized JSON body')
     }
     const executionId = typeof body.executionId === 'string' ? body.executionId.trim() : ''
+    const credentialId = body.credentialId === undefined ? undefined : typeof body.credentialId === 'string' ? body.credentialId : null
+    if (credentialId === null || (credentialId && credentialId.length > 200)) return badRequest('Invalid credentialId')
     if (!executionId || executionId.length > 200) return badRequest('executionId is required')
 
     let execution: Record<string, unknown> | null
@@ -34,7 +36,7 @@ export const { POST } = createHandlers({
     }
     if (!execution) return forbidden('Execution not found in your organization')
 
-    const outcome = await diagnoseExecution({ orgId: ctx.orgId, actorId: ctx.userId, execution, source: 'manual' })
+    const outcome = await diagnoseExecution({ orgId: ctx.orgId, actorId: ctx.userId, execution, source: 'manual', credentialId })
     if (outcome.ok) return ok({ executionId: outcome.executionId, diagnosis: outcome.diagnosis, incident: outcome.incident, applied: false, executionChanged: false })
     switch (outcome.kind) {
       case 'bad_request': return badRequest(outcome.error)

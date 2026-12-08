@@ -103,9 +103,13 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  // The AI answer is for signed-in people with an AI key configured on this deployment.
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!session || !apiKey) return staticAnswer()
+  // Docs chat has no project credential context. A platform key is available only
+  // when explicitly enabled for a single-tenant deployment; a configured local
+  // AI endpoint is also an explicit server-side choice.
+  const localAiConfigured = Boolean(process.env.LAYLAFLOW_LOCAL_AI_BASE_URL?.trim())
+  const platformKey = process.env.ALLOW_PLATFORM_ENV_CREDENTIALS === 'true' ? process.env.OPENAI_API_KEY || '' : ''
+  const apiKey = localAiConfigured ? '' : platformKey
+  if (!session || (!localAiConfigured && !apiKey)) return staticAnswer()
 
   // Call the AI with the docs as context, inside the organization's budget and model policy.
   const config = buildServerAiConfig(apiKey, 'gpt-4o-mini', { temperature: 0.2, maxTokens: 300 })

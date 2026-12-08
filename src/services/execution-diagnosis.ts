@@ -8,6 +8,7 @@ import { decodeSensitiveField } from '@/services/data-encryption'
 import { WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import logger from '@/lib/logger'
+import { resolveProjectOpenAiCredential } from '@/services/project-openai-credential'
 
 /**
  * AI diagnosis of one failed execution: builds redacted evidence, passes the org model policy and token budget,
@@ -116,6 +117,7 @@ export interface DiagnoseExecutionInput {
   execution: Record<string, unknown>
   /** Who asked: a person pressing Diagnose, or the automatic sweep. Stored with the diagnosis so reviewers can tell. */
   source?: 'manual' | 'auto'
+  credentialId?: string
 }
 
 export async function diagnoseExecution(input: DiagnoseExecutionInput): Promise<DiagnosisOutcome> {
@@ -134,8 +136,19 @@ export async function diagnoseExecution(input: DiagnoseExecutionInput): Promise<
   if (workflowResult.error || nodeResult.error) return fail('server_error', 'Unable to load execution diagnostic context')
   if (!workflowResult.data) return fail('bad_request', 'Workflow definition is unavailable for this execution')
 
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) return fail('unavailable', 'AI debugging is not configured on this deployment')
+  let credential: Awaited<ReturnType<typeof resolveProjectOpenAiCredential>>
+  try {
+    credential = await resolveProjectOpenAiCredential({ orgId: ctx.orgId, projectId, credentialId: input.credentialId })
+  } catch (error) {
+    logger.error({ err: error, executionId, projectId }, 'AI diagnosis credential lookup failed')
+    return fail('unavailable', 'AI debugging credentials are temporarily unavailable')
+  }
+  if (!credential.ok) {
+    if (credential.reason === 'ambiguous') return fail('unavailable', 'Multiple OpenAI credentials are connected to this project; select one before running AI diagnosis')
+    if (credential.reason === 'invalid_credential') return fail('unavailable', 'The selected OpenAI credential is invalid or does not belong to this project')
+    return fail('unavailable', 'Connect a project OpenAI credential, configure a local AI endpoint, or explicitly enable platform credentials for a single-tenant deployment')
+  }
+  const apiKey = credential.apiKey
 
   const context = redactSensitive({
     execution: {
