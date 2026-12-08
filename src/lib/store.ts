@@ -132,7 +132,7 @@ interface AppState {
   knowledgeBaseItems: KnowledgeBaseItem[]
   fetchKnowledgeBase: (projectId?: string) => Promise<void>
   /** Resolves to true, or to the message to show when the upload was refused or failed. */
-  uploadDocument: (projectId: string, name: string, content: string, tags?: string[], fileBase64?: string) => Promise<true | string>
+  uploadDocument: (projectId: string, name: string, content: string, tags?: string[], fileBase64?: string, credentialId?: string) => Promise<true | string>
   removeDocument: (id: string) => Promise<boolean>
 
   // Sidebar
@@ -990,7 +990,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch { /* non-critical */ }
   },
-  uploadDocument: async (projectId, name, content, tags = [], fileBase64) => {
+  uploadDocument: async (projectId, name, content, tags = [], fileBase64, credentialId) => {
     try {
       const res = await api.post<Record<string, unknown>>('/api/v1/knowledge-base', {
         projectId,
@@ -998,6 +998,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         sourcePath: name,
         ...(fileBase64 !== undefined ? { fileBase64 } : { content }),
         tags,
+        ...(credentialId ? { credentialId } : {}),
       })
       if (res.success && res.data) {
         const rows = Array.isArray(res.data) ? res.data : [res.data]

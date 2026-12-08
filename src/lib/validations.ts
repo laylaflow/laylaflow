@@ -335,6 +335,7 @@ export const UpdateEnvironmentSchema = z.object({
 
 export const CreateKnowledgeBaseSchema = z.object({
   projectId: IdSchema,
+  credentialId: IdSchema.optional(),
   source: z.enum(['upload', 'url', 'text']),
   sourcePath: z.string().min(1, 'Source path is required').max(500),
   content: z.string().min(1, 'Content is required').max(200_000).optional(),

@@ -4,6 +4,7 @@ import { gateEmbeddingModel } from '@/services/ai-model-gate'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 import { ingestKnowledgeBaseDocument, DuplicateDocumentError } from '@/services/knowledge-base-ingestion'
 import logger from '@/lib/logger'
+import { resolveProjectOpenAiCredential } from '@/services/project-openai-credential'
 
 /**
  * Store one document in the knowledge base under the organization's AI rules: model policy first, then the daily
@@ -27,10 +28,24 @@ export async function ingestWithBudget(params: {
   tags?: string[]
   version?: number
   replacesDocumentId?: string
+  credentialId?: string
 }): Promise<IngestOutcome> {
-  const { orgId, projectId, source, sourcePath, content, tags, version, replacesDocumentId } = params
+  const { orgId, projectId, source, sourcePath, content, tags, version, replacesDocumentId, credentialId } = params
   const embeddingModel = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
-  const aiConfig = buildServerAiConfig(process.env.OPENAI_API_KEY || '', embeddingModel, { embeddingModel })
+  let aiConfig: ReturnType<typeof buildServerAiConfig>
+  try {
+    const credential = await resolveProjectOpenAiCredential({ orgId, projectId, credentialId })
+    if (!credential.ok) {
+      if (credential.reason === 'ambiguous') return { ok: false, kind: 'bad_request', message: 'Select which OpenAI credential this project should use for embeddings.', status: 400 }
+      if (credential.reason === 'invalid_credential') return { ok: false, kind: 'bad_request', message: 'The selected OpenAI credential is invalid or does not belong to this project.', status: 400 }
+      if (credential.reason === 'project_not_found') return { ok: false, kind: 'bad_request', message: 'Project not found in your organization.', status: 404 }
+      return { ok: false, kind: 'not_configured', message: 'Add a valid OpenAI API-key credential to this project. Platform credentials are disabled unless explicitly enabled by the deployment.', status: 503 }
+    }
+    aiConfig = buildServerAiConfig(credential.apiKey, embeddingModel, { embeddingModel })
+  } catch (error) {
+    logger.error({ err: error, projectId }, 'Could not resolve project OpenAI credential for knowledge-base ingestion')
+    return { ok: false, kind: 'not_configured', message: 'Could not resolve the project OpenAI credential. Try again later.', status: 503 }
+  }
   const budgetRunId = `knowledge-base-ingest:${crypto.randomUUID()}`
   // Reserve against the document size before any embedding request. The estimate includes a conservative
   // allowance for overlapping chunks.

@@ -140,9 +140,10 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 export default function KnowledgeBasePage() {
-  const { knowledgeBaseItems, projects, uploadDocument, removeDocument, fetchKnowledgeBase } = useAppStore()
+  const { knowledgeBaseItems, projects, credentials, fetchCredentials, uploadDocument, removeDocument, fetchKnowledgeBase } = useAppStore()
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState('')
+  const [selectedCredential, setSelectedCredential] = useState('')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [tagInput, setTagInput] = useState('')
   const [isUploading, setIsUploading] = useState(false)
@@ -150,6 +151,21 @@ export default function KnowledgeBasePage() {
   const [viewingDocId, setViewingDocId] = useState<string | null>(null)
 
   useEffect(() => { fetchKnowledgeBase() }, [fetchKnowledgeBase])
+
+  useEffect(() => {
+    setSelectedCredential('')
+    if (selectedProject) void fetchCredentials(selectedProject)
+  }, [selectedProject, fetchCredentials])
+
+  const projectOpenAiCredentials = useMemo(
+    () => credentials.filter((credential) => credential.projectId === selectedProject && credential.integrationId === 'openai' && credential.authType === 'api_key' && credential.isValid),
+    [credentials, selectedProject],
+  )
+
+  useEffect(() => {
+    if (projectOpenAiCredentials.length === 1) setSelectedCredential(projectOpenAiCredentials[0].id)
+    else if (!projectOpenAiCredentials.some((credential) => credential.id === selectedCredential)) setSelectedCredential('')
+  }, [projectOpenAiCredentials, selectedCredential])
 
   // Upload attempts that did not end in a stored document in the last week, so a failure is not lost with its toast.
   const [attempts, setAttempts] = useState<{ id: string; source_path: string; status: string; error: string | null; created_at: string }[]>([])
@@ -182,6 +198,10 @@ export default function KnowledgeBasePage() {
       toast.error('Please select a file and project')
       return
     }
+    if (projectOpenAiCredentials.length > 1 && !selectedCredential) {
+      toast.error('Select the OpenAI credential this project should use')
+      return
+    }
     setIsUploading(true)
     try {
       const tags = [...new Set(tagInput.split(',').map(tag => tag.trim().toLowerCase()).filter(Boolean))]
@@ -195,8 +215,8 @@ export default function KnowledgeBasePage() {
         return
       }
       const outcome = isOffice
-        ? await uploadDocument(selectedProject, selectedFile.name, '', tags, await fileToBase64(selectedFile))
-        : await uploadDocument(selectedProject, selectedFile.name, await selectedFile.text(), tags)
+        ? await uploadDocument(selectedProject, selectedFile.name, '', tags, await fileToBase64(selectedFile), selectedCredential || undefined)
+        : await uploadDocument(selectedProject, selectedFile.name, await selectedFile.text(), tags, undefined, selectedCredential || undefined)
       if (outcome !== true) {
         toast.error(outcome)
         return
@@ -204,6 +224,7 @@ export default function KnowledgeBasePage() {
       toast.success(`Uploaded ${selectedFile.name}`)
       setSelectedFile(null)
       setSelectedProject('')
+      setSelectedCredential('')
       setTagInput('')
       setUploadDialogOpen(false)
     } catch {
@@ -312,6 +333,24 @@ export default function KnowledgeBasePage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
+                  <Label htmlFor="kb-credential">OpenAI credential</Label>
+                  <Select value={selectedCredential} onValueChange={setSelectedCredential} disabled={!selectedProject || projectOpenAiCredentials.length === 0}>
+                    <SelectTrigger id="kb-credential">
+                      <SelectValue placeholder={projectOpenAiCredentials.length > 0 ? 'Select an OpenAI credential' : 'No project credential connected'} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {projectOpenAiCredentials.map((credential) => (
+                        <SelectItem key={credential.id} value={credential.id}>{credential.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-400">
+                    {projectOpenAiCredentials.length === 0
+                      ? 'Connect a valid OpenAI API-key credential to this project. A platform key is used only when the deployment explicitly enables it.'
+                      : 'The selected project credential is used for embeddings. Its secret is never sent to the browser.'}
+                  </p>
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="kb-tags">Tags (comma separated)</Label>
                   <Input id="kb-tags" value={tagInput} onChange={(e) => setTagInput(e.target.value)} placeholder="brand-voice" />
                   <p className="text-xs text-slate-400">Use brand-voice for your style guide and best-performing posts.</p>
@@ -324,7 +363,7 @@ export default function KnowledgeBasePage() {
                 <Button
                   className="bg-emerald-600 hover:bg-emerald-700"
                   onClick={handleUpload}
-                  disabled={!selectedFile || !selectedProject || isUploading}
+                  disabled={!selectedFile || !selectedProject || isUploading || (projectOpenAiCredentials.length > 1 && !selectedCredential)}
                 >
                   {isUploading ? 'Uploading...' : 'Upload'}
                 </Button>

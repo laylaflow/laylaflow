@@ -70,7 +70,7 @@ const handlers = createHandlers({
       return badRequest(result.error)
     }
 
-    const { projectId, source, sourcePath, tags, replaceDocumentId } = result.data
+    const { projectId, source, sourcePath, tags, replaceDocumentId, credentialId } = result.data
     const orgProjectIds = await getOrgProjectIds(ctx.orgId)
     if (!orgProjectIds.includes(projectId)) {
       log.warn({ projectId }, 'Project not found in organization')
@@ -113,7 +113,7 @@ const handlers = createHandlers({
       return response
     }
 
-    const outcome = await ingestWithBudget({ orgId: ctx.orgId, projectId, source, sourcePath, content, tags, version, replacesDocumentId: replaceDocumentId })
+    const outcome = await ingestWithBudget({ orgId: ctx.orgId, projectId, source, sourcePath, content, tags, version, replacesDocumentId: replaceDocumentId, credentialId })
     if (!outcome.ok) {
       switch (outcome.kind) {
         case 'model_policy': return refuse(outcome.message, NextResponse.json({ success: false, error: outcome.message, code: outcome.code }, { status: outcome.status }))

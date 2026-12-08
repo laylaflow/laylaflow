@@ -4,8 +4,7 @@ import { createHandlers, ok, badRequest, forbidden, serverError, getOrgProjectId
 import { buildServerAiConfig, runRAGPipeline } from '@/services/ai-orchestrator'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson } from '@/services/http-utils'
-import { supabaseAdmin, TABLES } from '@/lib/db'
-import { decryptCredentialAsync } from '@/services/credential-vault'
+import { resolveProjectOpenAiCredential } from '@/services/project-openai-credential'
 import crypto from 'node:crypto'
 import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 
@@ -39,28 +38,24 @@ const handlers = createHandlers({
       return forbidden('Project not found in your organization')
     }
 
-    let apiKey = process.env.OPENAI_API_KEY || ''
-    if (credentialId !== undefined) {
-      if (typeof credentialId !== 'string' || credentialId.length > 200) return badRequest('Invalid credentialId')
-      const { data: credential, error: credentialError } = await supabaseAdmin
-        .from(TABLES.credentials)
-        .select('id, project_id, integration_id, auth_type, encrypted_data')
-        .eq('id', credentialId)
-        .eq('project_id', String(projectId))
-        .maybeSingle()
-      if (credentialError) return serverError('Failed to load AI credential')
-      if (!credential || credential.integration_id !== 'openai' || credential.auth_type !== 'api_key') {
-        return badRequest('Select an OpenAI API-key credential belonging to this project')
-      }
-      try {
-        const decrypted = await decryptCredentialAsync(String(credential.encrypted_data || ''))
-        apiKey = String(decrypted.api_key || decrypted.apiKey || '')
-      } catch {
-        return serverError('Failed to decrypt AI credential')
-      }
-      if (!apiKey) return badRequest('The selected OpenAI credential does not contain an API key')
+    if (credentialId !== undefined && (typeof credentialId !== 'string' || credentialId.length > 200)) return badRequest('Invalid credentialId')
+    let credential: Awaited<ReturnType<typeof resolveProjectOpenAiCredential>>
+    try {
+      credential = await resolveProjectOpenAiCredential({
+        orgId: ctx.orgId,
+        projectId: String(projectId),
+        credentialId: typeof credentialId === 'string' ? credentialId : undefined,
+      })
+    } catch {
+      return serviceUnavailable('AI credential lookup temporarily unavailable')
     }
-    if (!apiKey) return serviceUnavailable('Configure OPENAI_API_KEY or select a project-scoped OpenAI credential')
+    if (!credential.ok) {
+      if (credential.reason === 'project_not_found') return forbidden('Project not found in your organization')
+      if (credential.reason === 'ambiguous') return badRequest('Select which OpenAI credential this project should use')
+      if (credential.reason === 'invalid_credential') return badRequest('Select a valid OpenAI API-key credential belonging to this project')
+      return serviceUnavailable('Add a project-scoped OpenAI credential or explicitly enable platform credentials for a single-tenant deployment')
+    }
+    const apiKey = credential.apiKey
     const topKValue = topK === undefined ? 5 : Number(topK)
     const minScoreValue = minScore === undefined ? 0.5 : Number(minScore)
     if (!Number.isInteger(topKValue) || topKValue < 1 || topKValue > 50) return badRequest('topK must be an integer between 1 and 50')
