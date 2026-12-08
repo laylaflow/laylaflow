@@ -5,6 +5,7 @@ import { validateInput, ResolveApprovalSchema } from '@/lib/validations'
 import logger from '@/lib/logger'
 import { decideReviewerRule, otherReviewerExists } from '@/services/mcp-reviewers'
 import { decodeSensitiveField } from '@/services/data-encryption'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const RUN_STARTER_MESSAGE = 'You started this run, so another owner or admin must approve it. You can still reject it.'
 
@@ -20,7 +21,7 @@ export const { PATCH } = createHandlers({
     if (denied) return denied
 
     let body: unknown
-    try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
+    try { body = await readBoundedRequestJson<Record<string, unknown>>(req, 16 * 1024) } catch { return badRequest('Invalid or oversized JSON body') }
     const parsed = validateInput(ResolveApprovalSchema, body)
     if ('error' in parsed) return badRequest(parsed.error)
     if (Buffer.byteLength(JSON.stringify(parsed.data.responseData), 'utf8') > 16 * 1024) {

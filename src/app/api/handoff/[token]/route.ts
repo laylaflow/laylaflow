@@ -4,6 +4,9 @@ import { requeue } from '@/services/queue-manager'
 import { decodeSensitiveField } from '@/services/data-encryption'
 import { buildPlatformDeepLink, normalizeSocialPlatform } from '@/services/manual-handoff'
 import logger from '@/lib/logger'
+import { getClientIp } from '@/lib/client-ip'
+import { readBoundedRequestJson } from '@/services/http-utils'
+import { checkPublicHandoffIpRateLimit, checkPublicHandoffTokenRateLimit } from '@/services/rate-limiter'
 
 type HandoffApproval = {
   id: string
@@ -22,8 +25,32 @@ function validToken(token: string): boolean {
   return /^apr-[0-9a-f-]{36}$/i.test(token)
 }
 
-function tokenError(message: string, status: number) {
-  return NextResponse.json({ error: message }, { status, headers: { 'Cache-Control': 'no-store, private' } })
+function tokenError(message: string, status: number, retryAfterSeconds?: number) {
+  const headers: Record<string, string> = { 'Cache-Control': 'no-store, private' }
+  if (retryAfterSeconds !== undefined) headers['Retry-After'] = String(Math.max(1, retryAfterSeconds))
+  return NextResponse.json({ error: message }, { status, headers })
+}
+
+async function enforceHandoffIpLimit(request: Request): Promise<NextResponse | null> {
+  try {
+    const result = await checkPublicHandoffIpRateLimit(getClientIp(request.headers))
+    if (!result.allowed) return tokenError('Too many requests. Please retry later.', 429, Math.ceil((result.resetAt - Date.now()) / 1000))
+    return null
+  } catch (error) {
+    logger.error({ err: error }, 'Public hand-off rate limiter unavailable')
+    return tokenError('Rate limiting service unavailable', 503)
+  }
+}
+
+async function enforceHandoffTokenLimit(token: string): Promise<NextResponse | null> {
+  try {
+    const result = await checkPublicHandoffTokenRateLimit(token)
+    if (!result.allowed) return tokenError('Too many requests for this hand-off. Please retry later.', 429, Math.ceil((result.resetAt - Date.now()) / 1000))
+    return null
+  } catch (error) {
+    logger.error({ err: error }, 'Public hand-off token limiter unavailable')
+    return tokenError('Rate limiting service unavailable', 503)
+  }
 }
 
 async function loadHandoff(token: string): Promise<{ approval: HandoffApproval; handoff: Record<string, unknown>; preview: Record<string, unknown> } | null> {
@@ -68,12 +95,16 @@ function unavailableStatus(approval: HandoffApproval): number {
   return 200
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ token: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ token: string }> }) {
+  const ipLimit = await enforceHandoffIpLimit(request)
+  if (ipLimit) return ipLimit
   const { token } = await context.params
   if (!validToken(token)) return tokenError('Hand-off link is invalid or unavailable', 404)
   try {
     const loaded = await loadHandoff(token)
     if (!loaded) return tokenError('Hand-off link is invalid or unavailable', 404)
+    const tokenLimit = await enforceHandoffTokenLimit(token)
+    if (tokenLimit) return tokenLimit
     if (unavailableStatus(loaded.approval) !== 200) return tokenError('Hand-off link has expired or has already been used', 410)
     return NextResponse.json({ handoff: handoffPayload(loaded) }, { headers: { 'Cache-Control': 'no-store, private' } })
   } catch (error) {
@@ -83,16 +114,20 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
 }
 
 export async function POST(request: Request, context: { params: Promise<{ token: string }> }) {
+  const ipLimit = await enforceHandoffIpLimit(request)
+  if (ipLimit) return ipLimit
   const { token } = await context.params
   if (!validToken(token)) return tokenError('Hand-off link is invalid or unavailable', 404)
   let body: unknown
-  try { body = await request.json() } catch { return tokenError('Invalid request body', 400) }
+  try { body = await readBoundedRequestJson<Record<string, unknown>>(request, 16 * 1024) } catch { return tokenError('Invalid or oversized request body', 400) }
   const bodyRecord = record(body)
   const caption = typeof bodyRecord.caption === 'string' ? bodyRecord.caption : ''
   if (Buffer.byteLength(JSON.stringify(bodyRecord), 'utf8') > 16 * 1024 || caption.length > 5000) return tokenError('Hand-off response is too large', 400)
   try {
     const loaded = await loadHandoff(token)
     if (!loaded) return tokenError('Hand-off link is invalid or unavailable', 404)
+    const tokenLimit = await enforceHandoffTokenLimit(token)
+    if (tokenLimit) return tokenLimit
     if (unavailableStatus(loaded.approval) !== 200) return tokenError('Hand-off link has expired or has already been used', 410)
     if (Object.keys(loaded.preview).length) {
       const constraints = record(loaded.preview.constraints)

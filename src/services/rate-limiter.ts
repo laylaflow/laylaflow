@@ -213,3 +213,17 @@ export async function checkOrgRateLimit(orgId: string): Promise<RateLimitResult>
 export async function checkAuthRateLimit(ip: string): Promise<RateLimitResult> {
   return checkRateLimit(`rl:auth:${ip}`, 10, 60000)
 }
+
+
+/** Public bearer-link controls. Token keys are hashed so raw approval links never enter Redis keys. */
+export async function checkPublicHandoffIpRateLimit(ip: string): Promise<RateLimitResult> {
+  const limit = configuredLimit('PUBLIC_HANDOFF_IP_PER_MIN', 60)
+  const key = ip === 'unknown' ? 'rl:handoff:ip:unresolved' : `rl:handoff:ip:${ip}`
+  return checkRateLimit(key, limit, 60000)
+}
+
+export async function checkPublicHandoffTokenRateLimit(token: string): Promise<RateLimitResult> {
+  if (!token) throw new TypeError('Handoff token is required for rate limiting')
+  const tokenHash = createHash('sha256').update(token).digest('hex')
+  return checkRateLimit(`rl:handoff:token:${tokenHash}`, configuredLimit('PUBLIC_HANDOFF_TOKEN_PER_MIN', 10), 60000)
+}
