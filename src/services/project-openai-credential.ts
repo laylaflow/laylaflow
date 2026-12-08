@@ -24,7 +24,7 @@ export class ProjectOpenAiCredentialUnavailableError extends Error {
 export function chooseProjectOpenAiCredential(
   rows: ProjectOpenAiCredentialRow[],
   credentialId?: string,
-): { kind: 'selected'; row: ProjectOpenAiCredentialRow } | { kind: 'ambiguous' | 'none' | 'invalid' } {
+): { kind: 'selected'; row: ProjectOpenAiCredentialRow } | { kind: 'ambiguous' } | { kind: 'none' } | { kind: 'invalid' } {
   const valid = rows.filter(row => row.integration_id === 'openai' && row.auth_type === 'api_key' && row.is_valid === true && typeof row.encrypted_data === 'string')
   if (credentialId) {
     const row = valid.find(candidate => candidate.id === credentialId)
