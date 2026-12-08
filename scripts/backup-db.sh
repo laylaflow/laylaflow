@@ -38,26 +38,33 @@ cleanup() {
   [[ -z "$OUTPUT_TMP_DIR" ]] || rm -rf -- "$OUTPUT_TMP_DIR"
   rm -rf -- "$TMP_DIR"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 export PGPASSFILE="$TMP_DIR/pgpass"
 SAFE_DATABASE_URL="$(
   node <<'NODE'
-const fs = require('node:fs')
-const raw = process.env.BACKUP_DATABASE_URL
-const pgpass = process.env.PGPASSFILE
-const url = new URL(raw)
-if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('BACKUP_DATABASE_URL must use postgres:// or postgresql://')
-const host = url.hostname
-const port = url.port || '5432'
-const database = decodeURIComponent(url.pathname.replace(/^\//, ''))
-const user = decodeURIComponent(url.username)
-const password = decodeURIComponent(url.password)
-if (!host || !database || !user || !password) throw new Error('BACKUP_DATABASE_URL must include host, database, user and password')
-const escape = value => value.replace(/\\/g, '\\\\').replace(/:/g, '\\:')
-fs.writeFileSync(pgpass, `${escape(host)}:${port}:${escape(database)}:${escape(user)}:${escape(password)}\n`, { mode: 0o600, flag: 'wx' })
-url.password = ''
-process.stdout.write(url.toString())
+try {
+  const fs = require('node:fs')
+  const raw = process.env.BACKUP_DATABASE_URL
+  const pgpass = process.env.PGPASSFILE
+  const url = new URL(raw)
+  if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error()
+  const host = url.hostname
+  const port = url.port || '5432'
+  const database = decodeURIComponent(url.pathname.replace(/^\//, ''))
+  const user = decodeURIComponent(url.username)
+  const password = decodeURIComponent(url.password)
+  if (!host || !database || !user || !password) throw new Error()
+  const escape = value => value.replace(/\\/g, '\\\\').replace(/:/g, '\\:')
+  fs.writeFileSync(pgpass, `${escape(host)}:${port}:${escape(database)}:${escape(user)}:${escape(password)}\n`, { mode: 0o600, flag: 'wx' })
+  url.password = ''
+  process.stdout.write(url.toString())
+} catch {
+  process.stderr.write('BACKUP_DATABASE_URL is invalid or missing required PostgreSQL connection fields.\\n')
+  process.exit(1)
+}
 NODE
 )"
 
