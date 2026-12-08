@@ -2,7 +2,7 @@
 set -euo pipefail
 
 DATABASE_URL="${DATABASE_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
-ORG_ID="${ORG_ID}-$(date +%s)-$$"
+ORG_ID="ai-monthly-concurrency-$(date +%s)-$"
 TMP_DIR="$(mktemp -d)"
 cleanup() {
   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -c "delete from public.organizations where id='${ORG_ID}'" >/dev/null 2>&1 || true
