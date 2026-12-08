@@ -81,7 +81,7 @@ export async function readBoundedRequestBytes(
   let declaredLength: number | null = null
   if (contentLengthHeader !== null) {
     const contentLength = Number(contentLengthHeader)
-    if (!/^\\d+$/.test(contentLengthHeader.trim()) || !Number.isSafeInteger(contentLength)) {
+    if (!/^\d+$/.test(contentLengthHeader.trim()) || !Number.isSafeInteger(contentLength)) {
       throw new InvalidRequestBodyError('Invalid Content-Length header')
     }
     if (contentLength > maxBytes) throw new RequestBodyTooLargeError()
