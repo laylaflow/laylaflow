@@ -78,14 +78,19 @@ export async function readBoundedRequestBytes(
 ): Promise<Uint8Array> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw new RangeError('maxBytes must be a positive safe integer')
   const contentLengthHeader = request.headers.get('content-length')
+  let declaredLength: number | null = null
   if (contentLengthHeader !== null) {
     const contentLength = Number(contentLengthHeader)
     if (!/^\\d+$/.test(contentLengthHeader.trim()) || !Number.isSafeInteger(contentLength)) {
       throw new InvalidRequestBodyError('Invalid Content-Length header')
     }
     if (contentLength > maxBytes) throw new RequestBodyTooLargeError()
+    declaredLength = contentLength
   }
-  if (!request.body) return new Uint8Array(0)
+  if (!request.body) {
+    if (declaredLength !== null && declaredLength !== 0) throw new InvalidRequestBodyError('Content-Length does not match the request body')
+    return new Uint8Array(0)
+  }
 
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
@@ -105,6 +110,9 @@ export async function readBoundedRequestBytes(
     reader.releaseLock()
   }
 
+  if (declaredLength !== null && declaredLength !== total) {
+    throw new InvalidRequestBodyError('Content-Length does not match the request body')
+  }
   const bytes = new Uint8Array(total)
   let offset = 0
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }

@@ -573,12 +573,17 @@ export function createHandlers(config: RouteConfig) {
         const hadBody = req.body !== null
         const bytes = await readBoundedRequestBytes(req, config.maxBodyBytes ?? 4 * 1024 * 1024)
         if (hadBody) {
-          req = new NextRequest(req.url, {
+          const requestInit = {
             method: req.method,
             headers: req.headers,
-            body: bytes,
             signal: req.signal,
-          })
+          }
+          req = bytes.byteLength > 0
+            ? new NextRequest(req.url, {
+                ...requestInit,
+                body: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+              })
+            : new NextRequest(req.url, requestInit)
         }
       } catch (bodyError) {
         if (bodyError instanceof RequestBodyTooLargeError) {
