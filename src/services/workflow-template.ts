@@ -1,0 +1,78 @@
+import { isBlockedPathSegment } from '@/lib/template-path'
+const MAX_TEMPLATE_DEPTH = 20
+const MAX_TEMPLATE_STRING_LENGTH = 200_000
+const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url|pinned|note)$/i
+
+export { isBlockedPathSegment }
+
+/**
+ * Split a template path into its parts. Plain paths split on dots exactly as before. A part that is not a
+ * simple word (a column called "Post date") can be written in quotes and brackets: a.b["Post date"].c
+ */
+export function splitTemplatePath(path: string): string[] | null {
+  const text = path.trim()
+  if (!text.includes('[')) return text.split('.').filter(Boolean)
+  const parts: string[] = []
+  const token = /\s*(?:\.?([^.\[\]"'\s]+)|\[\s*(?:(["'])((?:(?!\2).)*)\2|(\d+))\s*\])/y
+  let at = 0
+  while (at < text.length) {
+    token.lastIndex = at
+    const match = token.exec(text)
+    if (!match || match[0].length === 0) return null
+    // After the first part, a plain word needs its dot: a["b"]d is not a path.
+    if (match[1] !== undefined && parts.length > 0 && !match[0].trimStart().startsWith('.')) return null
+    parts.push(match[1] ?? match[3] ?? match[4])
+    at = token.lastIndex
+  }
+  return parts
+}
+
+function lookupPath(path: string, context: Record<string, unknown>): unknown {
+  const segments = splitTemplatePath(path)
+  if (!segments || segments.length === 0 || segments.length > 32 || segments.some(isBlockedPathSegment)) return undefined
+
+  let value: unknown = context
+  if (segments[0] === 'trigger') {
+    value = context.triggerData
+    segments.shift()
+  } else if (segments[0] === 'vars') {
+    // Organization variables: always the real ones, never a step that happens to be called "vars".
+    value = context.vars
+    segments.shift()
+  } else if (segments[0] === 'context') {
+    segments.shift()
+  }
+
+  for (const segment of segments) {
+    if (!value || typeof value !== 'object' || !Object.prototype.hasOwnProperty.call(value, segment)) return undefined
+    value = (value as Record<string, unknown>)[segment]
+  }
+  return value
+}
+
+function stringifyTemplateValue(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  try { return JSON.stringify(value) } catch { return '' }
+}
+
+/** Resolve {{path.to.value}} placeholders without eval or prototype-chain access. */
+export function resolveWorkflowTemplates<T>(value: T, context: Record<string, unknown>, depth = 0): T {
+  if (depth > MAX_TEMPLATE_DEPTH) return '' as T
+  if (typeof value === 'string') {
+    if (value.length > MAX_TEMPLATE_STRING_LENGTH) return '' as T
+    const exact = value.match(/^\{\{\s*([^{}]+?)\s*\}\}$/)
+    if (exact) return (lookupPath(exact[1], context) ?? '') as T
+    return value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_match, path: string) => stringifyTemplateValue(lookupPath(path, context))) as T
+  }
+  if (Array.isArray(value)) return value.map(item => resolveWorkflowTemplates(item, context, depth + 1)) as T
+  if (value && typeof value === 'object') {
+    const result: Record<string, unknown> = {}
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      result[key] = NEVER_INTERPOLATE_KEYS.test(key) ? item : resolveWorkflowTemplates(item, context, depth + 1)
+    }
+    return result as T
+  }
+  return value
+}

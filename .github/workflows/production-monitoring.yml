@@ -1,0 +1,55 @@
+name: Production monitoring
+
+# Scheduled probing is disabled: by owner instruction LaylaFlow runs on
+# local/disposable infrastructure only (no hosted deployment exists), and the
+# `*/5 * * * *` cron previously attempted 288 billable runs per day against a
+# deployment that is not allowed to exist, helping exhaust the account's free
+# Actions minutes. Re-add a `schedule:` block ONLY once a deployed environment
+# with APP_HEALTH_URL and ALERT_WEBHOOK_URL secrets actually exists.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laylaflow-production-monitoring
+  cancel-in-progress: true
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      APP_HEALTH_URL: ${{ secrets.APP_HEALTH_URL }}
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+    steps:
+      - name: Check monitoring configuration
+        id: config
+        shell: bash
+        run: |
+          if [[ -z "$APP_HEALTH_URL" || -z "$ALERT_WEBHOOK_URL" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Monitoring is not active. Configure APP_HEALTH_URL and ALERT_WEBHOOK_URL repository secrets."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.configured == 'true'
+      - name: Restore health alert state
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .laylaflow-monitor-state.json
+          key: laylaflow-health-monitor-${{ github.run_id }}
+          restore-keys: |
+            laylaflow-health-monitor-
+      - name: Probe health endpoint and alert on failure
+        if: steps.config.outputs.configured == 'true'
+        run: node scripts/monitor-health.mjs
+      - name: Persist health alert state for the next scheduled run
+        if: always() && steps.config.outputs.configured == 'true' && hashFiles('.laylaflow-monitor-state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .laylaflow-monitor-state.json
+          key: laylaflow-health-monitor-${{ github.run_id }}

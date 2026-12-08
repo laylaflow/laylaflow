@@ -1,0 +1,282 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    # Documentation-only pushes cannot change code behavior; skip the full
+    # matrix for them (the register still requires local gates per commit).
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      run_release_readiness:
+        description: Run the mandatory deployed release gate
+        type: boolean
+        required: false
+        default: false
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+
+# Rapid successive pushes to main previously queued one full 3-job matrix per
+# push; each superseded run burned billable minutes for results nobody read.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The `secrets` context is not available in a step-level `if:`, so the optional
+    # smoke-test secrets are exposed as job-level env and checked through `env`.
+    env:
+      E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_SECOND_EMAIL: ${{ secrets.E2E_SECOND_EMAIL }}
+      E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
+      E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+      E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - name: Generate ephemeral encryption keys for this CI run
+        run: |
+          echo "CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - name: Validate operational E2E and monitoring scripts
+        run: node --check scripts/e2e-smoke.mjs && node --check scripts/e2e-browser.cjs && node --check scripts/monitor-health.mjs
+      - run: bun run verifyProduction
+      - run: bun run lint
+      - run: bun run typecheck
+      - name: bun run test:ai-pricing
+        if: always()
+        run: bun run test:ai-pricing
+      - name: bun run test:ai-invoices
+        if: always()
+        run: bun run test:ai-invoices
+      - name: bun run test:ai-money
+        if: always()
+        run: bun run test:ai-money
+      - name: bun run test:request-body
+        if: always()
+        run: bun run test:request-body
+      - name: bun run test:safe-retries
+        if: always()
+        run: bun run test:safe-retries
+      - name: bun run test:monitor-health
+        if: always()
+        run: bun run test:monitor-health
+      - name: Agent safety eval gate (release blocker)
+        run: bun run evals:gate
+      - name: bun test
+        if: always()
+        run: bun test --max-concurrency 1
+      - name: bun run build
+        if: always()
+        run: bun run build
+      - name: Install Chromium for authenticated browser E2E
+        if: ${{ env.E2E_BASE_URL != '' && env.E2E_EMAIL != '' && env.E2E_PASSWORD != '' && env.E2E_SECOND_EMAIL != '' && env.E2E_SECOND_PASSWORD != '' && env.E2E_SUPABASE_URL != '' && env.E2E_SUPABASE_ANON_KEY != '' }}
+        run: npm install --global playwright@1.56.1 && playwright install --with-deps chromium
+      - name: Production smoke test
+        if: ${{ env.E2E_BASE_URL != '' && env.E2E_EMAIL != '' && env.E2E_PASSWORD != '' && env.E2E_SECOND_EMAIL != '' && env.E2E_SECOND_PASSWORD != '' && env.E2E_SUPABASE_URL != '' && env.E2E_SUPABASE_ANON_KEY != '' }}
+        run: bun run e2e
+      - name: Authenticated multi-user browser E2E
+        if: ${{ env.E2E_BASE_URL != '' && env.E2E_EMAIL != '' && env.E2E_PASSWORD != '' && env.E2E_SECOND_EMAIL != '' && env.E2E_SECOND_PASSWORD != '' && env.E2E_SUPABASE_URL != '' && env.E2E_SUPABASE_ANON_KEY != '' }}
+        run: NODE_PATH="$(npm root -g)" node scripts/e2e-browser.cjs
+
+  database-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          # Keep the GoTrue/JWKS-compatible CLI version pinned until a newer
+          # release has passed the authenticated runtime suite.
+          version: v2.122.1
+      - name: Generate ephemeral local Supabase JWT secret
+        run: echo "SUPABASE_LOCAL_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Install PostgreSQL client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply the complete migration chain and run every disposable SQL regression
+        run: node scripts/check-migration-versions.mjs && node scripts/test-disposable-db.mjs
+
+
+  runtime-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-
+      - uses: supabase/setup-cli@v1
+        with:
+          # Same pin as database-integration: see the comment there.
+          version: v2.122.1
+      - name: Generate ephemeral local Supabase JWT secret
+        run: echo "SUPABASE_LOCAL_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - name: Start disposable Supabase and reset all migrations
+        run: |
+          supabase start
+          supabase db reset --local
+          eval "$(supabase status -o env)"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            # The local API's legacy HS256 fallback uses the same ephemeral
+            # key supplied to Supabase config.toml for this disposable stack.
+            echo "SUPABASE_JWT_SECRET=$SUPABASE_LOCAL_JWT_SECRET"
+            # Diagnostics: which JWKS paths does this GoTrue expose, and does
+            # the introspection endpoint exist at all (401 = present but
+            # needs a Bearer token, 404 = absent)? A wrong path or signing
+            # mode shows up as opaque 401s in the E2E step.
+            echo "JWKS_JSON_STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/auth/v1/jwks.json")"
+            echo "JWKS_PATH_STATUS=$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/auth/v1/jwks")"
+            echo "USER_ENDPOINT_STATUS=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $ANON_KEY" "$API_URL/auth/v1/user")"
+            echo "E2E_SUPABASE_URL=$API_URL"
+            echo "E2E_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "E2E_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+            echo "DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+            # The E2E legitimately polls execution status far faster than a
+            # human would (the per-user limiter's 100/min default tripped a
+            # 429 mid-suite). Keep the limiter active but raise the ceiling
+            # for this suite only; production keeps the default.
+            echo "RATE_LIMIT_PER_MIN=100000"
+            echo "REDIS_URL=redis://127.0.0.1:6379"
+            echo "NEXT_PUBLIC_APP_URL=https://localhost"
+            echo "LOCAL_LLM_BASE_URL=http://127.0.0.1:4010/v1"
+            echo "LAYLAFLOW_LOCAL_AI_BASE_URL=http://127.0.0.1:4010/v1"
+            echo "OPENAI_API_KEY=$(openssl rand -hex 32)"
+            echo "E2E_BASE_URL=http://127.0.0.1:3000"
+            echo "E2E_EMAIL=owner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.test"
+            echo "E2E_PASSWORD=$(openssl rand -hex 24)"
+            echo "E2E_SECOND_EMAIL=member-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.test"
+            echo "E2E_SECOND_PASSWORD=$(openssl rand -hex 24)"
+            echo "E2E_LOCAL_BOOTSTRAP=1"
+          } >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - name: Build production application and worker
+        run: bun run build
+      - name: Verify local health monitoring and alert recovery
+        run: bun run test:monitor-health
+      - name: Start application and durable execution worker
+        run: |
+          NODE_ENV=production HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js > /tmp/laylaflow-web.log 2>&1 &
+          echo $! > /tmp/laylaflow-web.pid
+          bun run worker > /tmp/laylaflow-worker.log 2>&1 &
+          echo $! > /tmp/laylaflow-worker.pid
+      - name: Wait for healthy application, database and Redis
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --max-time 3 http://127.0.0.1:3000/api/v1/health | grep -q '"status":"healthy"'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/laylaflow-web.log
+          cat /tmp/laylaflow-worker.log
+          exit 1
+      - name: Run authenticated two-user workflow and collaboration E2E
+        run: bun run e2e
+      - name: Install Chromium for local authenticated browser E2E
+        run: npm install --global playwright@1.56.1 && playwright install --with-deps chromium
+      - name: Run authenticated browser collaboration and canvas E2E
+        run: NODE_PATH="$(npm root -g)" node scripts/e2e-browser.cjs
+      - name: Print runtime logs on failure
+        if: failure()
+        run: |
+          cat /tmp/laylaflow-web.log || true
+          cat /tmp/laylaflow-worker.log || true
+      - name: Stop local application, worker and Supabase
+        if: always()
+        run: |
+          if [ -f /tmp/laylaflow-web.pid ]; then kill "$(cat /tmp/laylaflow-web.pid)" || true; fi
+          if [ -f /tmp/laylaflow-worker.pid ]; then kill "$(cat /tmp/laylaflow-worker.pid)" || true; fi
+          supabase stop --no-backup || true
+
+  release-readiness:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_release_readiness) || startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: [quality, database-integration, runtime-integration]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.4
+      - run: bun install --frozen-lockfile
+      - run: bun run verifyProduction
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test:ai-pricing
+      - run: bun run test:ai-invoices
+      - run: bun run test:ai-money
+      - run: bun run test:request-body
+      - run: bun run test:safe-retries
+      - run: bun run test:monitor-health
+      - run: bun test
+      - run: bun run build
+      - name: Install Chromium for mandatory browser E2E
+        run: npm install --global playwright@1.56.1 && playwright install --with-deps chromium
+      - name: Mandatory deployed E2E gate
+        env:
+          E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_SECOND_EMAIL: ${{ secrets.E2E_SECOND_EMAIL }}
+          E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
+          E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+          E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+        run: |
+          test -n "$E2E_BASE_URL"
+          test -n "$E2E_EMAIL"
+          test -n "$E2E_PASSWORD"
+          test -n "$E2E_SECOND_EMAIL"
+          test -n "$E2E_SECOND_PASSWORD"
+          test -n "$E2E_SUPABASE_URL"
+          test -n "$E2E_SUPABASE_ANON_KEY"
+          bun run e2e
+      - name: Mandatory authenticated browser E2E
+        env:
+          E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          E2E_SECOND_EMAIL: ${{ secrets.E2E_SECOND_EMAIL }}
+          E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
+        run: NODE_PATH="$(npm root -g)" node scripts/e2e-browser.cjs

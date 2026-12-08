@@ -1,0 +1,185 @@
+# Render blueprint for LaylaFlow: web app, execution worker and the Redis-compatible queue store.
+# Same image and commands as WORKER.md: the web service runs `node server.js`, the worker runs `bun worker.js`.
+# Every `sync: false` value is entered once in the Render dashboard, so no secret is ever stored in this file.
+# CREDENTIAL_ENCRYPTION_KEY and DATA_ENCRYPTION_KEY MUST be the same values the live data was written with,
+# or stored connections and sealed run data cannot be read. Leave a key unset only if it was never set before.
+# NEXT_PUBLIC_* values are baked into the browser bundle at build time, so set them before the first deploy.
+# Deploys wait for CI to pass (autoDeployTrigger: checksPass), so a red build never reaches production.
+
+services:
+  - type: web
+    name: laylaflow-web
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: virginia
+    plan: standard
+    healthCheckPath: /api/v1/live
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: laylaflow-redis
+          property: connectionString
+      - key: HOSTNAME
+        value: 0.0.0.0
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: NEXT_PUBLIC_COMPANY_NAME
+        sync: false
+      - key: NEXT_PUBLIC_SUPPORT_EMAIL
+        sync: false
+      - key: NEXT_PUBLIC_UPGRADE_URL
+        sync: false
+      - key: NEXT_PUBLIC_BILLING_PERIOD_LABEL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS
+        sync: false
+      - key: METRICS_SCRAPE_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PLATFORM_OPERATOR_EMAILS
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: PAYSTACK_PRO_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_ENTERPRISE_PLAN_CODE
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: NOTIFICATION_FROM_EMAIL
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: ERROR_WEBHOOK_URL
+        sync: false
+      - key: BACKUP_ENABLED
+        sync: false
+      - key: BACKUP_DESTINATION
+        sync: false
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      - key: BACKUP_S3_PREFIX
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        sync: false
+
+  - type: worker
+    name: laylaflow-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: bun worker.js
+    region: virginia
+    # Time for running executions to finish or hand back their leases after a deploy signal.
+    maxShutdownDelaySeconds: 45
+    plan: standard
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: laylaflow-redis
+          property: connectionString
+      - key: WORKER_SHUTDOWN_TIMEOUT_MS
+        value: "40000"
+      - key: EXECUTION_WORKER_CONCURRENCY
+        value: "4"
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: NEXT_PUBLIC_COMPANY_NAME
+        sync: false
+      - key: NEXT_PUBLIC_SUPPORT_EMAIL
+        sync: false
+      - key: NEXT_PUBLIC_UPGRADE_URL
+        sync: false
+      - key: NEXT_PUBLIC_BILLING_PERIOD_LABEL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false
+      - key: CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS
+        sync: false
+      - key: METRICS_SCRAPE_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PLATFORM_OPERATOR_EMAILS
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: PAYSTACK_PRO_PLAN_CODE
+        sync: false
+      - key: PAYSTACK_ENTERPRISE_PLAN_CODE
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: NOTIFICATION_FROM_EMAIL
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: ERROR_WEBHOOK_URL
+        sync: false
+      - key: BACKUP_ENABLED
+        sync: false
+      - key: BACKUP_DESTINATION
+        sync: false
+      - key: BACKUP_S3_BUCKET
+        sync: false
+      - key: BACKUP_S3_PREFIX
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        sync: false
+
+  - type: keyvalue
+    name: laylaflow-redis
+    region: virginia
+    plan: starter
+    # BullMQ needs jobs to survive memory pressure: never evict keys.
+    maxmemoryPolicy: noeviction
+    # Private network only: no public access.
+    ipAllowList: []
