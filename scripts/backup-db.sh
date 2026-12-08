@@ -33,9 +33,9 @@ if ! flock -n 9; then
 fi
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/laylaflow-db-backup.XXXXXX")"
-TEMP_ENCRYPTED=""
+OUTPUT_TMP_DIR=""
 cleanup() {
-  [[ -z "$TEMP_ENCRYPTED" ]] || rm -f -- "$TEMP_ENCRYPTED"
+  [[ -z "$OUTPUT_TMP_DIR" ]] || rm -rf -- "$OUTPUT_TMP_DIR"
   rm -rf -- "$TMP_DIR"
 }
 trap cleanup EXIT INT TERM
@@ -64,7 +64,8 @@ NODE
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 BASENAME="laylaflow-db-${TIMESTAMP}.dump.age"
 OUTPUT_FILE="$BACKUP_DIR/$BASENAME"
-TEMP_ENCRYPTED="$(mktemp "$BACKUP_DIR/.${BASENAME}.XXXXXX")"
+OUTPUT_TMP_DIR="$(mktemp -d "$BACKUP_DIR/.laylaflow-db-backup.XXXXXX")"
+TEMP_ENCRYPTED="$OUTPUT_TMP_DIR/$BASENAME"
 
 PGPASSFILE="$PGPASSFILE" pg_dump \
   --dbname="$SAFE_DATABASE_URL" \
@@ -74,14 +75,17 @@ PGPASSFILE="$PGPASSFILE" pg_dump \
   | age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$TEMP_ENCRYPTED"
 
 chmod 600 "$TEMP_ENCRYPTED"
-mv -f -- "$TEMP_ENCRYPTED" "$OUTPUT_FILE"
-TEMP_ENCRYPTED=""
-
-CHECKSUM_TMP="$BACKUP_DIR/.${BASENAME}.sha256.tmp"
-sha256sum "$OUTPUT_FILE" > "$CHECKSUM_TMP"
-chmod 600 "$CHECKSUM_TMP"
-mv -f -- "$CHECKSUM_TMP" "$OUTPUT_FILE.sha256"
+if [[ -e "$OUTPUT_FILE" || -e "$OUTPUT_FILE.sha256" ]]; then
+  printf 'Backup target already exists; refusing to overwrite: %s\\n' "$OUTPUT_FILE" >&2
+  exit 1
+fi
+mv -- "$TEMP_ENCRYPTED" "$OUTPUT_FILE"
+sha256sum "$OUTPUT_FILE" > "$OUTPUT_TMP_DIR/$BASENAME.sha256"
+chmod 600 "$OUTPUT_TMP_DIR/$BASENAME.sha256"
+mv -- "$OUTPUT_TMP_DIR/$BASENAME.sha256" "$OUTPUT_FILE.sha256"
 sha256sum --check "$OUTPUT_FILE.sha256" >/dev/null
+rm -rf -- "$OUTPUT_TMP_DIR"
+OUTPUT_TMP_DIR=""
 
 if (( RETENTION_DAYS > 0 )); then
   while IFS= read -r -d '' expired; do
