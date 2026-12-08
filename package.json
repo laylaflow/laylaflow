@@ -24,6 +24,7 @@
     "matrix:check": "bun scripts/generate-connector-matrix.ts --check",
     "openapi:check": "node scripts/generate-openapi.mjs --check",
     "evals:gate": "bun test src/__tests__/196-eval-gate.test.ts",
+    "evals:live": "bun scripts/run-live-evals.ts",
     "test:ai-pricing": "node scripts/test-ai-pricing.cjs",
     "test:ai-invoices": "node scripts/test-ai-invoice-csv.cjs",
     "test:ai-invoice-reconciliation": "bun test src/__tests__/46-ai-invoice-reconciliation.test.ts",
