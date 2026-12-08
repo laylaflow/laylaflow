@@ -45,6 +45,7 @@ jobs:
       # Disposable deterministic key for credential-vault unit tests only.
       # Runtime integration generates its own random key; production uses a secret.
       CREDENTIAL_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      DATA_ENCRYPTION_KEY: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -173,6 +174,7 @@ jobs:
             echo "E2E_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "E2E_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
             echo "CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+            echo "DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)"
             # The E2E legitimately polls execution status far faster than a
             # human would (the per-user limiter's 100/min default tripped a
             # 429 mid-suite). Keep the limiter active but raise the ceiling
