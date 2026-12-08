@@ -64,7 +64,7 @@ describe('wiring', () => {
     expect(sql).toContain('pg_advisory_xact_lock(hashtextextended(p_store_id')
     expect(sql).toContain('UNIQUE_VIOLATION')
     const batch = read('supabase/migrations/20261209000100_data_store_batch_write.sql')
-    expect(batch).toContain('data_store_write(p_store_id')
+    expect(batch).toContain('public.data_store_write(')
     expect(batch).toContain('exception when others')
     expect(batch).toContain('revoke all on function public.data_store_write_batch')
     const route = read('src/app/api/v1/data-stores/[id]/rows/route.ts')

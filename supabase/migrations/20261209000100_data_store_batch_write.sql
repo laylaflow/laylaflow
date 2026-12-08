@@ -22,7 +22,7 @@ declare
   v_key text;
 begin
   if p_store_id is null or length(p_store_id) < 1
-     or jsonb_typeof(p_rows) <> 'array'
+     or jsonb_typeof(p_rows) is distinct from 'array'
      or jsonb_array_length(p_rows) < 1
      or jsonb_array_length(p_rows) > 100 then
     return jsonb_build_object('ok', false, 'code', 'INVALID_BATCH');
@@ -34,7 +34,7 @@ begin
     for v_entry in select value from jsonb_array_elements(p_rows)
     loop
       if jsonb_typeof(v_entry) <> 'object'
-         or jsonb_typeof(v_entry -> 'key') <> 'string'
+         or jsonb_typeof(v_entry -> 'key') is distinct from 'string'
          or not (v_entry ? 'value') then
         v_failure := jsonb_build_object('ok', false, 'code', 'INVALID_BATCH');
         raise exception 'invalid data store batch row';
