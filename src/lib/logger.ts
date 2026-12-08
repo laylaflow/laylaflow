@@ -27,7 +27,7 @@ export function errorSuffix(first: unknown): string {
 export function maskSensitive(obj: unknown, depth = 0): unknown {
   if (depth > 10) return '[max depth reached]'
   if (obj === null || obj === undefined) return obj
-  if (obj instanceof Error) return safeError(obj)
+  if (obj instanceof Error) return safeError(obj, depth + 1)
   if (typeof obj === 'string') return redactSecrets(redactUrlCredentials(obj))
   if (typeof obj !== 'object') return obj
   if (Array.isArray(obj)) return obj.map(item => maskSensitive(item, depth + 1))
@@ -54,9 +54,10 @@ export function redactUrlCredentials(text: string): string {
   return text.replace(/([a-z][a-z0-9+.-]*:\/\/[^\s:@/]*:)[^\s]*@/gi, '$1***@')
 }
 
-function safeError(error: unknown): unknown {
+function safeError(error: unknown, depth = 0): unknown {
+  if (depth > 10) return '[max depth reached]'
   const serialized = pino.stdSerializers.err(error as Error) as unknown as Record<string, unknown>
-  return maskSensitive(serialized)
+  return maskSensitive(serialized, depth + 1)
 }
 
 const logger = pino({
