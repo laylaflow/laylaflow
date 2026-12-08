@@ -38,7 +38,8 @@
     "test:safe-retries": "node scripts/test-safe-node-retry.cjs",
     "test:monitor-health": "node --test scripts/monitor-health.test.mjs",
     "test:ai-cost-accounting": "bun test src/__tests__/45-ai-cost-accounting.test.ts",
-    "backup:db": "bash scripts/backup-db.sh"
+    "backup:db": "bash scripts/backup-db.sh",
+    "security:audit": "bun audit && bash -n scripts/backup-db.sh"
   },
   "dependencies": {
     "@jitl/quickjs-singlefile-cjs-release-sync": "^0.32.0",

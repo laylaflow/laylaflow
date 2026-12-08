@@ -38,6 +38,11 @@ services:
         NEXT_PUBLIC_BILLING_PERIOD_LABEL: ${NEXT_PUBLIC_BILLING_PERIOD_LABEL:-}
     image: laylaflow:local
     command: ["node", "server.js"]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
       - "3000:3000"
     env_file: .env
@@ -60,6 +65,11 @@ services:
     # Same image as web — the build step above produced it. Reusing the
     # image keeps web + worker on the exact same code revision.
     command: ["bun", "worker.js"]
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     # The worker listens on no port; the image's HTTP health check would mark it unhealthy forever.
     healthcheck:
       disable: true
@@ -77,6 +87,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    security_opt:
+      - no-new-privileges:true
     # Persist Redis across restarts so queued executions survive a
     # docker compose down/up. Disable with `docker volume rm` if needed.
     volumes:
