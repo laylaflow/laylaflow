@@ -1,4 +1,4 @@
--- 0243_org_automation_pause.sql
+-- 0244_org_automation_pause.sql
 -- Organization-wide emergency stop. Owners and admins can pause all automation for their organization:
 -- claim_execution then refuses every claim (fresh or stale-lease recovery) for that organization, so no worker
 -- starts or resumes a run until it is resumed. Pending runs stay pending; the API can also cancel active runs.

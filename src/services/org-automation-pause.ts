@@ -4,7 +4,7 @@ import logger from '@/lib/logger'
 /**
  * Organization-wide emergency stop.
  *
- * Pausing sets organizations.automation_paused_at. The database function claim_execution (migration 0243)
+ * Pausing sets organizations.automation_paused_at. The database function claim_execution (migration 0244)
  * then refuses every claim for that organization, so no worker starts or resumes a run. Optionally the
  * runs that are active right now are cancelled too, which is what makes the stop immediate.
  */

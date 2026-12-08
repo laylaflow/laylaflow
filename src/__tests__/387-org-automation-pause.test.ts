@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { normalizePauseReason, PAUSE_REASON_MAX_LENGTH, AUTOMATION_PAUSED_CODE } from '@/services/org-automation-pause'
 
-const sql = readFileSync('supabase/migrations/0243_org_automation_pause.sql', 'utf8')
+const sql = readFileSync('supabase/migrations/0244_org_automation_pause.sql', 'utf8')
 const route = readFileSync('src/app/api/v1/organizations/[id]/automation-pause/route.ts', 'utf8')
 const agentRoute = readFileSync('src/app/api/v1/ai/agent/run/route.ts', 'utf8')
 const deskRunner = readFileSync('src/services/virtual-office/desk-agent-runner.ts', 'utf8')
