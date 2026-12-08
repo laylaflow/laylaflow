@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { supabaseAdmin } from '@/lib/db'
 import fs from 'node:fs'
-import { checkActiveWorkflowLimit, checkPlanLimitForProject } from '@/lib/plan-limits'
+import { checkActiveWorkflowLimit, checkPlanLimitForProject, QuotaVerificationError } from '@/lib/plan-limits'
 
 type Row = Record<string, any>
 const original = (supabaseAdmin as any).from
@@ -137,8 +137,8 @@ describe('run limits for triggers', () => {
       projects: [{ id: 'p1', org_id: 'o1' }],
       executions: Array.from({ length: 100 }, (_, i) => ({ id: `e${i}`, project_id: 'p1', created_at: new Date().toISOString() })),
     })
-    expect((await checkPlanLimitForProject('p1'))?.allowed).toBe(false)
-    expect(await checkPlanLimitForProject('missing')).toBeNull()
+    expect((await checkPlanLimitForProject('p1')).allowed).toBe(false)
+    await expect(checkPlanLimitForProject('missing')).rejects.toBeInstanceOf(QuotaVerificationError)
   })
   it('webhooks are checked before the delivery is reserved, and never dropped when the check itself fails', () => {
     const handler = fs.readFileSync('src/services/webhook-handler.ts', 'utf8')
@@ -146,7 +146,9 @@ describe('run limits for triggers', () => {
     expect(check).toBeGreaterThan(-1)
     expect(check).toBeLessThan(handler.indexOf("rpc('reserve_webhook_delivery'"))
     expect(handler).toContain("statusCode: 402")
-    expect(handler).toContain('accepting the webhook')
+    expect(handler).toContain('requesting webhook retry')
+    expect(handler).toContain('statusCode: 503')
+    expect(handler).not.toContain('accepting the webhook')
   })
   it('schedules are checked before the run starts, skip the occurrence and still move the schedule on', () => {
     const worker = fs.readFileSync('src/services/execution-worker.ts', 'utf8')
@@ -154,7 +156,8 @@ describe('run limits for triggers', () => {
     expect(check).toBeGreaterThan(-1)
     expect(check).toBeLessThan(worker.indexOf("triggeredBy: 'schedule'"))
     const skipped = worker.slice(check, worker.indexOf("triggeredBy: 'schedule'"))
-    expect(skipped).toContain('next_run_at: next.toISOString()')
+    expect(skipped).toContain('next_run_at: retryAt.toISOString()')
+    expect(skipped).toContain('quotaRetryAt')
     expect(skipped).toContain('continue')
   })
   it('API tokens are held to the monthly cap like everyone else', () => {

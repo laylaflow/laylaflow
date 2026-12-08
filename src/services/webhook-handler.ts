@@ -421,12 +421,13 @@ export async function handleIncomingWebhook(
     // A failed check never drops a webhook: billing trouble must not lose the customer's events.
     try {
       const planCheck = await checkPlanLimitForProject(projectId)
-      if (planCheck && !planCheck.allowed) {
+      if (!planCheck.allowed) {
         logger.warn({ webhookId: webhook.id, plan: planCheck.plan }, 'Webhook run refused: plan run limit reached')
         return { success: false, message: planCheck.reason ?? 'Plan run limit reached', statusCode: 402 }
       }
     } catch (planError) {
-      logger.error({ planError, webhookId: webhook.id }, 'Plan limit check failed; accepting the webhook')
+      logger.error({ planError, webhookId: webhook.id }, 'Plan limit verification failed; requesting webhook retry')
+      return { success: false, message: 'Plan limit verification is temporarily unavailable; retry this delivery', statusCode: 503 }
     }
 
     // Delivery identity must be derived from authenticated material. GitHub's

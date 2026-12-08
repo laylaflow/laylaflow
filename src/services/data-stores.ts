@@ -226,8 +226,9 @@ export async function deleteOldestStoreRow(storeId: string): Promise<boolean> {
 export async function createStoreIfMissing(orgId: string, name: string, description: string): Promise<{ id: string; name: string } | { error: string }> {
   const planCheck = await checkDataStoreLimit(orgId)
   if (!planCheck.allowed) return { error: planCheck.reason ?? 'Your plan does not allow another data store' }
-  const { count } = await supabaseAdmin.from(TABLES.data_stores).select('id', { count: 'exact', head: true }).eq('org_id', orgId)
-  if ((count ?? 0) >= DATA_STORE_MAX_STORES_HARD_CAP) return { error: `An organization can have at most ${DATA_STORE_MAX_STORES_HARD_CAP} data stores` }
+  const { count, error: countError } = await supabaseAdmin.from(TABLES.data_stores).select('id', { count: 'exact', head: true }).eq('org_id', orgId)
+  if (countError || count === null) return { error: 'Could not verify the organization Data Store limit' }
+  if (count >= DATA_STORE_MAX_STORES_HARD_CAP) return { error: `An organization can have at most ${DATA_STORE_MAX_STORES_HARD_CAP} data stores` }
   const { data, error } = await supabaseAdmin.from(TABLES.data_stores).insert({ org_id: orgId, name, description }).select('id, name').single()
   if (error) {
     if (error.code === '23505') {

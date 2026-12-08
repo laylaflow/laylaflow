@@ -25,6 +25,14 @@ export interface OrgBillingState {
   planCode: string | null
 }
 
+export class QuotaVerificationError extends Error {
+  readonly code = 'QUOTA_VERIFICATION_FAILED'
+  constructor(message = 'Organization quota could not be verified') {
+    super(message)
+    this.name = 'QuotaVerificationError'
+  }
+}
+
 export interface PlanLimitCheckResult {
   allowed: boolean
   reason?: string
@@ -47,13 +55,8 @@ export async function getOrgBillingState(orgId: string): Promise<OrgBillingState
     .maybeSingle()
 
   if (error || !data) {
-    return {
-      orgId,
-      plan: 'free',
-      subscriptionStatus: null,
-      currentPeriodEnd: null,
-      planCode: null,
-    }
+    logger.error({ orgId, error }, 'Organization billing state could not be verified')
+    throw new QuotaVerificationError()
   }
 
   const plan = (['free', 'pro', 'enterprise'] as const).includes(data.plan as PlanTier)
@@ -338,7 +341,11 @@ export async function countExecutionsThisMonth(orgId: string): Promise<number> {
     .from(TABLES.projects)
     .select('id')
     .eq('org_id', orgId)
-  if (projectError || !projects?.length) return 0
+  if (projectError) {
+    logger.error({ orgId, error: projectError }, 'Organization projects could not be loaded for execution quota verification')
+    throw new QuotaVerificationError()
+  }
+  if (!projects?.length) return 0
   const projectIds = projects.map(p => String((p as { id: unknown }).id))
 
   const now = new Date()
@@ -352,7 +359,10 @@ export async function countExecutionsThisMonth(orgId: string): Promise<number> {
     // failed-run replays (including continue-from-step) are not new credits.
     .is('parent_execution_id', null)
     .is('replay_of', null)
-  if (error || count === null) return 0
+  if (error || count === null) {
+    logger.error({ orgId, error }, 'Monthly execution usage could not be verified')
+    throw new QuotaVerificationError()
+  }
   return count
 }
 
@@ -395,11 +405,16 @@ export async function checkPlanLimit(orgId: string): Promise<PlanLimitCheckResul
   }
 }
 
-/** The same run check, for a trigger that only knows the project (a webhook). Null when the project cannot be found. */
-export async function checkPlanLimitForProject(projectId: string): Promise<PlanLimitCheckResult | null> {
+/** The same run check for a trigger that only knows its project. Missing projects fail closed. */
+export async function checkPlanLimitForProject(projectId: string): Promise<PlanLimitCheckResult> {
   const { data, error } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId).maybeSingle()
-  const orgId = !error && data ? (data as { org_id?: unknown }).org_id : null
-  return typeof orgId === 'string' && orgId ? checkPlanLimit(orgId) : null
+  if (error || !data) {
+    logger.error({ projectId, error }, 'Project could not be resolved for execution quota verification')
+    throw new QuotaVerificationError()
+  }
+  const orgId = (data as { org_id?: unknown }).org_id
+  if (typeof orgId !== 'string' || !orgId) throw new QuotaVerificationError()
+  return checkPlanLimit(orgId)
 }
 
 export interface ActiveWorkflowCheck { allowed: boolean; reason?: string; plan: PlanTier; active: number; max: number | null }
@@ -410,13 +425,20 @@ export async function checkActiveWorkflowLimit(orgId: string): Promise<ActiveWor
   const max = PLAN_LIMITS[plan].maxActiveWorkflows
   if (max === null) return { allowed: true, plan, active: 0, max }
   const { data: projects, error: projectError } = await supabaseAdmin.from(TABLES.projects).select('id').eq('org_id', orgId)
-  if (projectError || !projects?.length) return { allowed: true, plan, active: 0, max }
+  if (projectError) {
+    logger.error({ orgId, error: projectError }, 'Active workflow quota projects could not be loaded')
+    throw new QuotaVerificationError()
+  }
+  if (!projects?.length) return { allowed: true, plan, active: 0, max }
   const { count, error } = await supabaseAdmin
     .from(TABLES.workflows)
     .select('id', { count: 'exact', head: true })
     .in('project_id', projects.map(p => String((p as { id: unknown }).id)))
     .eq('is_active', true)
-  if (error || count === null) return { allowed: true, plan, active: 0, max }
+  if (error || count === null) {
+    logger.error({ orgId, error }, 'Active workflow usage could not be verified')
+    throw new QuotaVerificationError()
+  }
   if (count >= max) {
     return { allowed: false, plan, active: count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} active workflows. Turn one off, or upgrade to turn on more.` }
   }
@@ -433,7 +455,10 @@ export async function checkDataStoreLimit(orgId: string): Promise<DataStoreCheck
     .from(TABLES.data_stores)
     .select('id', { count: 'exact', head: true })
     .eq('org_id', orgId)
-  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (error || count === null) {
+    logger.error({ orgId, error }, 'Organization quota usage could not be verified')
+    throw new QuotaVerificationError()
+  }
   if (count >= max) {
     return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} data stores. Delete one, or upgrade to create more.` }
   }
@@ -455,7 +480,10 @@ export async function checkMemberLimit(orgId: string): Promise<MemberCheck> {
     .select('id', { count: 'exact', head: true })
     .eq('org_id', orgId)
     .in('status', ['active', 'invited'])
-  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (error || count === null) {
+    logger.error({ orgId, error }, 'Organization quota usage could not be verified')
+    throw new QuotaVerificationError()
+  }
   if (count >= max) {
     return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} members. Remove someone, or upgrade to invite more.` }
   }
@@ -478,7 +506,10 @@ export async function checkDataStoreWritable(orgId: string, storeId: string): Pr
     .eq('org_id', orgId)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
-  if (error || !data) return { allowed: true }
+  if (error || !data) {
+    logger.error({ orgId, storeId, error }, 'Data Store write entitlement could not be verified')
+    throw new QuotaVerificationError()
+  }
   const position = data.findIndex(s => String((s as { id: unknown }).id) === storeId)
   if (position >= max) {
     return { allowed: false, reason: `This data store is read only on the ${plan === 'free' ? 'Free' : plan} plan, which allows ${max} writable data stores. Upgrade to write to it again.` }
@@ -497,7 +528,10 @@ export async function checkSubscriptionCanResume(orgId: string, subscriptionId: 
     .eq('org_id', orgId)
     .eq('status', 'active')
     .neq('id', subscriptionId)
-  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (error || count === null) {
+    logger.error({ orgId, error }, 'Organization quota usage could not be verified')
+    throw new QuotaVerificationError()
+  }
   if (count >= max) {
     return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} active event subscriptions. Turn one off, or upgrade to turn on more.` }
   }
@@ -515,7 +549,10 @@ export async function checkWebhookSubscriptionLimit(orgId: string): Promise<Webh
     .from(TABLES.event_subscriptions)
     .select('id', { count: 'exact', head: true })
     .eq('org_id', orgId)
-  if (error || count === null) return { allowed: true, plan, count: 0, max }
+  if (error || count === null) {
+    logger.error({ orgId, error }, 'Organization quota usage could not be verified')
+    throw new QuotaVerificationError()
+  }
   if (count >= max) {
     return { allowed: false, plan, count, max, reason: `Your ${plan === 'free' ? 'Free' : plan} plan allows ${max} event subscriptions. Delete one, or upgrade to create more.` }
   }

@@ -97,9 +97,10 @@ export async function sendChatMessage(path: string, ip: string, body: unknown): 
 
   try {
     const plan = await checkPlanLimitForProject(loaded.projectId)
-    if (plan && !plan.allowed) return { ok: false, status: 503, message: 'This chat is not available right now' }
+    if (!plan.allowed) return { ok: false, status: 503, message: 'This chat is not available right now' }
   } catch (err) {
-    logger.error({ err, webhookId: loaded.webhookId }, 'Plan limit check failed; accepting the chat message')
+    logger.error({ err, webhookId: loaded.webhookId }, 'Plan limit verification failed; refusing chat message')
+    return { ok: false, status: 503, message: 'This chat is temporarily unavailable. Please try again.' }
   }
 
   try {

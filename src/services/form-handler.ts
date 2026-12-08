@@ -107,9 +107,10 @@ export async function submitForm(path: string, ip: string, body: unknown, upload
 
   try {
     const plan = await checkPlanLimitForProject(loaded.projectId)
-    if (plan && !plan.allowed) return { ok: false, status: 503, message: 'This form is not accepting responses right now' }
+    if (!plan.allowed) return { ok: false, status: 503, message: 'This form is not accepting responses right now' }
   } catch (err) {
-    logger.error({ err, webhookId: loaded.webhookId }, 'Plan limit check failed; accepting the form submission')
+    logger.error({ err, webhookId: loaded.webhookId }, 'Plan limit verification failed; refusing form submission')
+    return { ok: false, status: 503, message: 'This form is temporarily unavailable. Please try again.' }
   }
 
   const triggerData: Record<string, unknown> = { ...checked.values }

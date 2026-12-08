@@ -231,7 +231,9 @@ async function processClaimedTrigger(
     const planCheck = await checkPlanLimit(trigger.org_id)
     if (!planCheck.allowed) planReason = planCheck.reason ?? 'Plan run limit reached'
   } catch (planError) {
-    logger.error({ triggerId: trigger.id, error: planError }, 'Plan limit check failed; continuing the poll')
+    logger.error({ triggerId: trigger.id, error: planError }, 'Plan limit verification failed; deferring event poll')
+    await deferTrigger(trigger, 'Plan limit could not be verified; event polling will retry shortly.')
+    return
   }
   if (planReason) {
     await deferTrigger(trigger, `Paused: ${planReason}. Polling resumes when the limit clears.`)

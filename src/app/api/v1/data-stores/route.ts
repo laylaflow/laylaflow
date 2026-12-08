@@ -73,11 +73,15 @@ const handlers = createHandlers({
     // mis-billed org: no plan ever grants more than the hard cap).
     const planCheck = await checkDataStoreLimit(ctx.orgId)
     if (!planCheck.allowed) return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
-    const { count } = await supabaseAdmin
+    const { count, error: countError } = await supabaseAdmin
       .from(TABLES.data_stores)
       .select('id', { count: 'exact', head: true })
       .eq('org_id', ctx.orgId)
-    if ((count ?? 0) >= DATA_STORE_MAX_STORES_HARD_CAP) {
+    if (countError || count === null) {
+      log.error({ error: countError }, 'Could not verify the organization Data Store hard limit')
+      return serverError('Could not verify the Data Store limit')
+    }
+    if (count >= DATA_STORE_MAX_STORES_HARD_CAP) {
       return badRequest(`An organization can have at most ${DATA_STORE_MAX_STORES_HARD_CAP} data stores`)
     }
 

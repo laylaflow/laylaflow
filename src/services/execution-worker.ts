@@ -448,16 +448,21 @@ async function runDueSchedules(): Promise<void> {
       }
       // Plan run limit: over the monthly cap, this occurrence is skipped (not retried) and the schedule moves on.
       let overLimit: string | null = null
+      let quotaRetryAt: Date | null = null
       try {
         const planCheck = await checkPlanLimit(orgId)
         if (!planCheck.allowed) overLimit = planCheck.reason ?? 'Plan run limit reached'
       } catch (planError) {
-        logger.error({ planError, scheduleId }, 'Plan limit check failed; running the schedule')
+        logger.error({ planError, scheduleId }, 'Plan limit verification failed; deferring the schedule')
+        quotaRetryAt = new Date(Date.now() + 60_000)
       }
-      if (overLimit) {
-        logger.warn({ scheduleId, workflowId: schedule.workflow_id }, 'Scheduled run skipped: plan run limit reached')
+      if (overLimit || quotaRetryAt) {
+        const retryAt = quotaRetryAt ?? next
+        logger.warn({ scheduleId, workflowId: schedule.workflow_id, retryAt: retryAt.toISOString() }, quotaRetryAt
+          ? 'Scheduled run deferred because plan quota could not be verified'
+          : 'Scheduled run skipped because the plan run limit was reached')
         const { error: limitScheduleUpdateError } = await supabaseAdmin.from(TABLES.workflow_schedules).update({
-          next_run_at: next.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
+          next_run_at: retryAt.toISOString(), schedule_claimed_at: null, schedule_claimed_for: null,
           schedule_claim_token: null, updated_at: new Date().toISOString(),
         }).eq('id', scheduleId).eq('org_id', orgId).eq('schedule_claim_token', claimToken)
         if (limitScheduleUpdateError) throw limitScheduleUpdateError
