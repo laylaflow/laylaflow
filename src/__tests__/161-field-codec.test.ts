@@ -3,7 +3,8 @@
  *
  * Verifies the wiring contract for the SENSITIVE_COLUMNS registry:
  * - round-trip under a configured DATA_ENCRYPTION_KEY
- * - plaintext passthrough when no key is configured (dormant mode)
+ * - plaintext passthrough without a key only outside production
+ * - production writes fail closed without a valid DATA_ENCRYPTION_KEY
  * - null/undefined preservation
  * - AAD column binding: an envelope from another table/column fails loudly
  * - key rotation: envelopes sealed with the previous key still decrypt via the
@@ -25,11 +26,15 @@ const KEY_A = 'a'.repeat(64)
 const KEY_B = 'b'.repeat(64)
 const keyIdOf = (keyHex: string) => crypto.createHash('sha256').update(keyHex).digest('hex').slice(0, 8)
 
+const originalNodeEnv = process.env.NODE_ENV
+
 afterEach(() => {
   // bun runs all test files in one process: a leaked key would silently turn
   // on column encryption for every later test file.
   delete process.env.DATA_ENCRYPTION_KEY
   delete process.env.CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS
+  if (originalNodeEnv === undefined) delete process.env.NODE_ENV
+  else process.env.NODE_ENV = originalNodeEnv
 })
 
 describe('isColumnEncryptionEnabled', () => {
@@ -76,11 +81,22 @@ describe('encodeSensitiveField / decodeSensitiveField', () => {
     expect(decodeSensitiveField('executions', 'context', b)).toEqual({ n: 1 })
   })
 
-  it('passes plaintext through when no key is configured (dormant mode)', () => {
+  it('passes plaintext through without a key only outside production', () => {
+    process.env.NODE_ENV = 'test'
     delete process.env.DATA_ENCRYPTION_KEY
     const value = { endpoint: 'https://api.example.com/v1', body: { q: 'hi' } }
     expect(encodeSensitiveField('node_executions', 'output', value)).toBe(value)
     expect(decodeSensitiveField('node_executions', 'output', value)).toBe(value)
+  })
+
+  it('fails closed on production writes when the key is missing or malformed', () => {
+    process.env.NODE_ENV = 'production'
+    delete process.env.DATA_ENCRYPTION_KEY
+    const value = { email: 'customer@example.com' }
+    expect(() => encodeSensitiveField('executions', 'trigger_data', value)).toThrow(/DATA_ENCRYPTION_KEY/)
+    process.env.DATA_ENCRYPTION_KEY = 'z'.repeat(64)
+    expect(() => encodeSensitiveField('executions', 'trigger_data', value)).toThrow(/DATA_ENCRYPTION_KEY/)
+    expect(isColumnEncryptionEnabled()).toBe(false)
   })
 
   it('preserves null and undefined through encode and decode', () => {

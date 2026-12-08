@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { validateEnv, redisUrlProblem, _resetEnvValidationForTesting } from '@/lib/env'
 
-const KEYS = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CREDENTIAL_ENCRYPTION_KEY', 'REDIS_URL', 'NEXT_PUBLIC_APP_URL'] as const
+const KEYS = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CREDENTIAL_ENCRYPTION_KEY', 'DATA_ENCRYPTION_KEY', 'REDIS_URL', 'NEXT_PUBLIC_APP_URL'] as const
 const saved: Record<string, string | undefined> = {}
 
 beforeEach(() => {
@@ -12,6 +12,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'svc'
   process.env.CREDENTIAL_ENCRYPTION_KEY = 'ab'.repeat(32)
+  process.env.DATA_ENCRYPTION_KEY = 'cd'.repeat(32)
   process.env.NEXT_PUBLIC_APP_URL = 'https://app.example.com'
 })
 afterEach(() => {
@@ -45,5 +46,28 @@ describe('REDIS_URL check', () => {
   test('the worker, and only the worker, refuses to start on it', () => {
     expect(readFileSync('src/worker.ts', 'utf8')).toContain('redisUrlProblem()')
     expect(readFileSync('src/instrumentation.ts', 'utf8')).not.toContain('redisUrlProblem')
+  })
+})
+
+
+describe('production encryption configuration', () => {
+  test('requires a valid independent DATA_ENCRYPTION_KEY in production', () => {
+    const previousNodeEnv = process.env.NODE_ENV
+    try {
+      process.env.NODE_ENV = 'production'
+      delete process.env.DATA_ENCRYPTION_KEY
+      _resetEnvValidationForTesting()
+      expect(validateEnv().missing).toContain('DATA_ENCRYPTION_KEY')
+      process.env.DATA_ENCRYPTION_KEY = 'z'.repeat(64)
+      _resetEnvValidationForTesting()
+      expect(validateEnv().missing).toContain('DATA_ENCRYPTION_KEY(64 hex characters)')
+      process.env.DATA_ENCRYPTION_KEY = 'ef'.repeat(32)
+      _resetEnvValidationForTesting()
+      expect(validateEnv().valid).toBe(true)
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV
+      else process.env.NODE_ENV = previousNodeEnv
+      _resetEnvValidationForTesting()
+    }
   })
 })

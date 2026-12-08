@@ -25,11 +25,10 @@
  *   const decrypted = decryptJson(encrypted)
  *
  * Column-at-rest wiring: encodeSensitiveField/decodeSensitiveField wire the
- * SENSITIVE_COLUMNS registry into real data paths (execution engine, node
- * checkpoints, audit log). They activate on DATA_ENCRYPTION_KEY ONLY
- * (independent of the credential vault key); unset key = plaintext writes and
- * plaintext pass-through reads, so enabling the key later migrates gradually
- * row by row. See the "Column-at-rest field codec" section below.
+ * SENSITIVE_COLUMNS registry into execution, node checkpoint, audit and
+ * Virtual Office data paths. They activate on DATA_ENCRYPTION_KEY ONLY.
+ * Production requires that key and refuses plaintext writes when it is absent;
+ * non-production environments retain plaintext compatibility for local tests.
  */
 
 import crypto from 'node:crypto'
@@ -39,6 +38,17 @@ const IV_LENGTH = 12
 const AUTH_TAG_LENGTH = 16
 const ENVELOPE_VERSION = 'v1'
 const KEY_ID_LENGTH = 8
+
+export class EncryptionConfigurationError extends Error {
+  constructor(message = 'DATA_ENCRYPTION_KEY must be a valid 32-byte hexadecimal key in production') {
+    super(message)
+    this.name = 'EncryptionConfigurationError'
+  }
+}
+
+function isValidKeyHex(value: string | undefined): value is string {
+  return typeof value === 'string' && /^[0-9a-fA-F]{64}$/.test(value)
+}
 
 /**
  * AES-GCM additional authenticated data. When a `context` is supplied it MUST be
@@ -52,8 +62,8 @@ const DEFAULT_AAD = 'laylaflow:aes-256-gcm:v1'
 
 function currentKeyHex(): string {
   const keyHex = process.env.DATA_ENCRYPTION_KEY || process.env.CREDENTIAL_ENCRYPTION_KEY
-  if (!keyHex || keyHex.length !== 64) {
-    throw new Error('DATA_ENCRYPTION_KEY (or CREDENTIAL_ENCRYPTION_KEY) must be a 32-byte hex string (64 chars)')
+  if (!isValidKeyHex(keyHex)) {
+    throw new EncryptionConfigurationError('DATA_ENCRYPTION_KEY or CREDENTIAL_ENCRYPTION_KEY must be a valid 32-byte hexadecimal key')
   }
   return keyHex
 }
@@ -165,14 +175,13 @@ function fieldAad(table: string, column: string): string {
  * silently turn on column encryption.
  */
 export function isColumnEncryptionEnabled(): boolean {
-  const keyHex = process.env.DATA_ENCRYPTION_KEY
-  return typeof keyHex === 'string' && keyHex.length === 64 && /^[0-9a-fA-F]{64}$/.test(keyHex)
+  return isValidKeyHex(process.env.DATA_ENCRYPTION_KEY)
 }
 
 /**
  * Encode a sensitive column value for persistence (write sites).
  *
- * - No key configured: returns the value unchanged (plaintext mode).
+ * - No key configured: plaintext compatibility is permitted only outside production.
  * - null/undefined: returned unchanged (JSONB null semantics are preserved).
  * - Otherwise: JSON-seals the value into the versioned envelope with the
  *   current DATA_ENCRYPTION_KEY and `laylaflow:v1:<table>:<column>` AAD.
@@ -180,7 +189,10 @@ export function isColumnEncryptionEnabled(): boolean {
 export function encodeSensitiveField(table: string, column: string, value: unknown): unknown {
   if (value === null || value === undefined) return value
   const keyHex = process.env.DATA_ENCRYPTION_KEY
-  if (!keyHex || keyHex.length !== 64 || !/^[0-9a-fA-F]{64}$/.test(keyHex)) return value
+  if (!isValidKeyHex(keyHex)) {
+    if (process.env.NODE_ENV === 'production') throw new EncryptionConfigurationError()
+    return value
+  }
   return sealEnvelope(keyHex, value, fieldAad(table, column))
 }
 
@@ -307,6 +319,10 @@ export const SENSITIVE_COLUMNS: SensitiveColumn[] = [
   { table: 'node_executions', column: 'output', reason: 'Node output may contain API responses with user data', wired: true, currentlyEncrypted: false },
   { table: 'node_executions', column: 'error', reason: 'Node error details may contain sensitive data', wired: true, currentlyEncrypted: false },
   { table: 'audit_logs', column: 'metadata', reason: 'Audit metadata may contain user identifiers and action details', wired: true, currentlyEncrypted: false },
+  { table: 'virtual_office_runs', column: 'context', reason: 'Virtual Office run context can contain employee and customer data', wired: true, currentlyEncrypted: false },
+  { table: 'virtual_office_runs', column: 'job', reason: 'Virtual Office job payload can contain user-submitted data', wired: true, currentlyEncrypted: false },
+  { table: 'office_run_steps', column: 'input', reason: 'Virtual Office step input can contain sensitive workflow data', wired: true, currentlyEncrypted: false },
+  { table: 'office_run_steps', column: 'output', reason: 'Virtual Office step output can contain sensitive workflow data', wired: true, currentlyEncrypted: false },
   { table: 'credentials', column: 'data', reason: 'Credential data (OAuth tokens, API keys) — encrypted via credential-vault with CREDENTIAL_ENCRYPTION_KEY', wired: true, currentlyEncrypted: true },
 ]
 
