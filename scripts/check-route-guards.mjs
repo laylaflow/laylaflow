@@ -44,7 +44,7 @@ const ALLOWLIST = new Map([
   ['api/v1/live/route.ts', 'process liveness ping: fixed-shape payload, deliberately independent of Supabase/Redis, no tenant data'],
   ['api/v1/oauth-server/register/route.ts', 'RFC 7591 dynamic client registration: 20/min/IP; registration grants nothing until a person approves the app on the consent page'],
   ['api/v1/oauth-server/token/route.ts', 'OAuth 2.0 token endpoint: 60/min/IP; client authentication happens inside the grant itself'],
-  ['api/webhooks/email/resend/route.ts', 'inbound-email ingress: every delivery must carry a valid Svix signature before anything is read; deduplicated by message id'],
+  ['api/webhooks/email/resend/route.ts', 'inbound-email ingress: per-IP and unresolved-client limits, streaming 256KB cap, Svix signature verification and message-id dedupe'],
   ['api/webhooks/meta-leads/route.ts', 'Meta Lead Ads webhook: X-Hub-Signature-256 verification + per-IP limit + 256KB body cap'],
   ['api/webhooks/office/intake/route.ts', 'legacy shared office intake address: refused when more than one office holds it, so it can never guess an office'],
   ['api/webhooks/office/intake/[token]/route.ts', 'private office intake address: the secret code in the path identifies the office; optional constant-time secret header + one-run-per-event dedupe + body size cap'],
@@ -69,6 +69,12 @@ function walkRoutes(dir) {
 
 const violations = []
 const routes = walkRoutes(API_ROOT)
+const apiHandlerSource = readFileSync('src/lib/api-handler.ts', 'utf8')
+if (!apiHandlerSource.includes('readBoundedRequestBytes') || !apiHandlerSource.includes('config.maxBodyBytes')) {
+  violations.push('(createHandlers is missing its shared streaming request-body limit)')
+}
+const unboundedBodyReader = /\\b(?:req|request)\\.(?:json|text|formData|arrayBuffer)\\s*\\(/
+const boundedBodyReader = /\\b(?:readBoundedRequestJson|readBoundedOptionalRequestJson|readRawBodyWithLimit|readBodyWithLimit|readBoundedBytes|readOAuthBody)\\s*\\(/
 
 for (const route of routes) {
   const rel = route.replace(/\\/g, '/')
