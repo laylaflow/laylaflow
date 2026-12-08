@@ -262,7 +262,7 @@ describe('atomic monthly AI budget enforcement', () => {
   })
 
   test('the SQL reservation checks monthly usage under the organization budget row lock', () => {
-    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0248_atomic_monthly_ai_budget.sql'), 'utf8')
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261208224630_atomic_monthly_ai_budget.sql'), 'utf8')
     expect(migration).toContain('reserve_ai_run_budget(p_org_id, p_run_id, p_requested_tokens)')
     expect(migration).toContain('v_monthly_used > p_monthly_limit')
     expect(migration).toContain('delete from public.ai_budget_reservations')
