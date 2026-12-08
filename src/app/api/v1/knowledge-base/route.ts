@@ -4,12 +4,9 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, CreateKnowledgeBaseSchema } from '@/lib/validations'
 import { requestLogger } from '@/lib/logger'
 import { ExtractionError, readUploadedDocument } from '@/services/document-text-extraction'
-import { ingestKnowledgeBaseDocument, contentHashOf, findDuplicateDocument, findDocumentVersion, removeDocument, DuplicateDocumentError } from '@/services/knowledge-base-ingestion'
-import { buildServerAiConfig } from '@/services/ai-orchestrator'
+import { contentHashOf, findDuplicateDocument, findDocumentVersion, removeDocument } from '@/services/knowledge-base-ingestion'
+import { ingestWithBudget } from '@/services/knowledge-ingest-with-budget'
 import { serviceUnavailable } from '@/lib/api-handler'
-import crypto from 'node:crypto'
-import { gateEmbeddingModel } from '@/services/ai-model-gate'
-import { reserveAiRunBudget, finalizeAiRunBudget } from '@/services/ai-budget'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { startIngestionRecord, finishIngestionRecord } from '@/services/knowledge-ingestion-log'
 
@@ -116,64 +113,25 @@ const handlers = createHandlers({
       return response
     }
 
-    const embeddingModel = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'
-    const aiConfig = buildServerAiConfig(process.env.OPENAI_API_KEY || '', embeddingModel, { embeddingModel })
-    const budgetRunId = `knowledge-base-ingest:${crypto.randomUUID()}`
-    // Reserve against the maximum document size before any embedding request.
-    // The estimate includes a conservative allowance for overlapping chunks.
-    const requestedBudgetTokens = Math.min(327680, Math.max(1000, Math.ceil(content.length * 1.5) + 2048))
-    let budgetReserved = false
-    let budgetFinalized = false
-    // Org model policy for the embedding model, fail closed, before any budget is reserved.
-    const embeddingGate = await gateEmbeddingModel({ orgId: ctx.orgId, provider: aiConfig.provider, model: embeddingModel, estimatedTokens: Math.min(8_192, Math.ceil(Math.min(content.length, 4_000) * 1.5)), task: 'knowledge_base' })
-    if (!embeddingGate.ok) return refuse(embeddingGate.message, NextResponse.json({ success: false, error: embeddingGate.message, code: embeddingGate.code }, { status: embeddingGate.status }))
-    try {
-      const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, {
-        operation: 'knowledge_base_ingestion', provider: aiConfig.provider, model: aiConfig.model,
-      })
-      if (!reservation.allowed) {
-        const message = reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved or used). Ask an organization admin to adjust the limit.`
-        return refuse(message, forbidden(message))
+    const outcome = await ingestWithBudget({ orgId: ctx.orgId, projectId, source, sourcePath, content, tags, version, replacesDocumentId: replaceDocumentId })
+    if (!outcome.ok) {
+      switch (outcome.kind) {
+        case 'model_policy': return refuse(outcome.message, NextResponse.json({ success: false, error: outcome.message, code: outcome.code }, { status: outcome.status }))
+        case 'budget': return refuse(outcome.message, forbidden(outcome.message))
+        case 'not_configured': return refuse(outcome.message, serviceUnavailable(outcome.message))
+        case 'duplicate': return refuse(outcome.message, NextResponse.json({ success: false, code: 'DUPLICATE_DOCUMENT', error: outcome.message }, { status: 409 }))
+        case 'bad_request': return refuse(outcome.message, badRequest(outcome.message))
+        default: return refuse(outcome.message, serverError('Knowledge base ingestion failed'))
       }
-      budgetReserved = true
-      const ingestion = await ingestKnowledgeBaseDocument({ projectId, source, sourcePath, content, tags, version, replacesDocumentId: replaceDocumentId })
-      const chargedTokens = ingestion.usageReported && ingestion.usageTokens !== null ? ingestion.usageTokens : requestedBudgetTokens
-      await finalizeAiRunBudget(ctx.orgId, budgetRunId, chargedTokens, 'completed', {
-        inputTokens: ingestion.usageTokens,
-        outputTokens: 0,
-        usageReported: ingestion.usageReported,
-        providerRequestIds: ingestion.providerRequestIds,
-        pricingRegion: ingestion.pricingRegion,
-        pricingTier: ingestion.pricingTier,
-        pricingRateType: ingestion.pricingRateType,
-      })
-      budgetFinalized = true
-      // The old version goes only after the new one is safely stored, so a failure never leaves a gap.
-      if (replaceDocumentId && !(await removeDocument(projectId, replaceDocumentId))) {
-        log.error({ projectId, replaceDocumentId }, 'Replaced knowledge base document could not be removed; delete it manually')
-      }
-      log.info({ projectId, source, chunks: ingestion.rows.length, usageReported: ingestion.usageReported }, 'Knowledge base document ingested')
-      await finishIngestionRecord(recordId, { ok: true, documentId: String(ingestion.rows[0]?.document_id ?? ''), chunks: ingestion.rows.length })
-      return created(ingestion.rows)
-    } catch (err) {
-      if (budgetReserved && !budgetFinalized) {
-        try { await finalizeAiRunBudget(ctx.orgId, budgetRunId, requestedBudgetTokens, 'failed') }
-        catch (finalizeError) { log.error({ finalizeError, budgetRunId }, 'Failed to preserve knowledge-base ingestion budget reservation') }
-      }
-      log.error({ err, projectId, source }, 'Knowledge base ingestion failed')
-      if (err instanceof Error && err.message.includes('OPENAI_API_KEY')) {
-        return refuse('Knowledge-base ingestion is not configured', serviceUnavailable('Knowledge-base ingestion is not configured'))
-      }
-      if (err instanceof DuplicateDocumentError) {
-        const message = 'This content is already in the knowledge base.'
-        return refuse(message, NextResponse.json({ success: false, code: 'DUPLICATE_DOCUMENT', error: message }, { status: 409 }))
-      }
-      const message = err instanceof Error ? err.message : ''
-      if (message.startsWith('Document exceeds ') || message === 'Document content is empty') {
-        return refuse(message, badRequest(message))
-      }
-      return refuse('Knowledge base ingestion failed. Try again, and contact support if it keeps failing.', serverError('Knowledge base ingestion failed'))
     }
+    const { ingestion } = outcome
+    // The old version goes only after the new one is safely stored, so a failure never leaves a gap.
+    if (replaceDocumentId && !(await removeDocument(projectId, replaceDocumentId))) {
+      log.error({ projectId, replaceDocumentId }, 'Replaced knowledge base document could not be removed; delete it manually')
+    }
+    log.info({ projectId, source, chunks: ingestion.rows.length, usageReported: ingestion.usageReported }, 'Knowledge base document ingested')
+    await finishIngestionRecord(recordId, { ok: true, documentId: String(ingestion.rows[0]?.document_id ?? ''), chunks: ingestion.rows.length })
+    return created(ingestion.rows)
   },
 })
 
