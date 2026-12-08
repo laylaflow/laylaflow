@@ -115,7 +115,7 @@ describe('Canvas is an independent full-screen workspace', () => {
   })
 
   test('editor root remains width-safe inside the Canvas workspace', () => {
-    expect(canvasEditor).toContain('h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white')
+    expect(canvasEditor).toContain('h-screen w-full min-w-0 flex flex-col overflow-hidden bg-[#f7f8fc]')
     expect(canvasEditor).not.toContain('h-screen w-screen flex flex-col')
   })
 })

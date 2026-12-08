@@ -73,7 +73,7 @@ export function CostEstimateWidget() {
       data-testid="cost-estimate-widget"
       data-tone={tone}
       title={tooltip}
-      className={`absolute bottom-3 left-3 z-20 hidden md:flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs shadow-sm ${toneClasses}`}
+      className={`hidden h-11 md:flex items-center gap-1.5 rounded-xl border px-3 text-xs shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)] ${toneClasses}`}
     >
       {tone === 'emerald' && <DollarSign className="h-3.5 w-3.5" />}
       {tone === 'amber' && <AlertTriangle className="h-3.5 w-3.5" />}

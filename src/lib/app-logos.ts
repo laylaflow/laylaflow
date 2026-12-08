@@ -10,6 +10,7 @@ const FILES = new Set(APP_LOGO_FILES)
 
 /** App keys whose logo file has a different name from the key. */
 const ALIASES: Record<string, string> = {
+  twitter: 'x',
   http_request: 'http',
   openrouter: 'custom-api',
   stripe_billing: 'stripe',

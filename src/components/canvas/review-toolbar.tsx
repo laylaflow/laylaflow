@@ -3,9 +3,8 @@
 /**
  * Visual PR review toolbar.
  *
- * Strictly additive: a small floating toolbar rendered alongside the
- * existing canvas toolbar. It reads the existing workflowVersions store
- * (already exposed for the top-bar History dropdown) and the
+ * Opened from "Review changes" in the ⋮ menu of the canvas top bar, and kept
+ * open while a review is running. It reads the workflowVersions store and the
  * review-mode store. When the user picks a version, it starts a review
  * session that the ReviewOverlay renders. No existing UI is modified.
  *
@@ -14,7 +13,8 @@
  * reviewer understands the colors.
  */
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { TOGGLE_REVIEW_EVENT } from '@/lib/canvas-events'
 import { GitCompare, X, Plus, Minus, Pencil, Move3d } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import { useReviewModeStore } from '@/lib/review-mode-store'
@@ -32,6 +32,13 @@ export function ReviewToolbar() {
   const start = useReviewModeStore(s => s.start)
   const stop = useReviewModeStore(s => s.stop)
 
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    const toggle = () => setOpen(value => !value)
+    window.addEventListener(TOGGLE_REVIEW_EVENT, toggle)
+    return () => window.removeEventListener(TOGGLE_REVIEW_EVENT, toggle)
+  }, [])
+
   const versions = selectedWorkflowId ? workflowVersions[selectedWorkflowId] ?? [] : []
 
   // Live diff summary once review is active.
@@ -46,16 +53,18 @@ export function ReviewToolbar() {
     start(v.definition, `v${v.version} · ${v.createdAt ? formatDistanceToNow(new Date(v.createdAt), { addSuffix: true }) : 'unknown date'}`)
   }
 
+  if (!open && !active) return null
+
   return (
-    <div className="absolute top-12 right-3 z-20 hidden md:flex flex-col gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+    <div data-testid="review-panel" className="absolute top-4 right-4 z-20 hidden md:flex flex-col gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
       <div className="flex items-center gap-1 px-1">
         <GitCompare className="h-3.5 w-3.5 text-slate-500" />
         <span className="text-[10px] font-semibold text-slate-700">Review</span>
-        {active && (
+        {(active || open) && (
           <button
             type="button"
-            onClick={stop}
-            title="Exit review mode"
+            onClick={() => { if (active) stop(); setOpen(false) }}
+            title={active ? 'Exit review mode' : 'Close'}
             className="ml-auto text-slate-400 hover:text-slate-600"
           >
             <X className="h-3.5 w-3.5" />

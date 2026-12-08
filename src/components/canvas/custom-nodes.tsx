@@ -1,5 +1,15 @@
 'use client'
 
+/**
+ * Canvas step cards.
+ *
+ * One small white card per step: a coloured border that says what kind of step it is, an icon tile, a bold name, a
+ * status pill, a two-line summary and a box with the step's key setting (model, app, channel, wait...) that opens
+ * the settings panel. An AI Agent adds an Add Tool bar; an End step is the plain closing card.
+ * Ports sit on the card edges: input on the left, output(s) on the right (branch outputs are labelled), plug-in
+ * ports for an AI Agent along the bottom.
+ */
+
 import { isStepDisabled } from '@/lib/disabled-steps'
 import { readStepNote } from '@/lib/step-notes'
 import { Fragment, memo } from 'react'
@@ -8,9 +18,8 @@ import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
 import { exposesErrorPort } from '@/lib/error-edge'
-import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
+import { normalizeMemoryRecall, normalizeToolBinding, portsFor, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
-import { useMemo } from 'react'
 import {
   Zap,
   ArrowRight,
@@ -43,21 +52,26 @@ import {
   CalendarPlus,
   LifeBuoy,
   FileText,
-  Save,
-  Send,
-  Table,
-  Filter,
-  CheckCircle,
-  ChevronDown,
+  Terminal,
+  Smartphone,
+  UserCheck,
+  CheckCircle2,
   Plus,
   Pin,
-  type LucideIcon,
+  Ban,
+  ChevronDown,
+  CalendarDays,
+  Users,
+  Filter,
+  Hash,
+  Flag,
+  ShieldCheck,
+  Network,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { stepLogo } from '@/lib/app-logos'
-import { AiCostBadge } from './ai-cost-badge'
-import { NEON, useCanvasStyle } from '@/lib/canvas-style'
-import { ExecutionStatusBadge, spineAccentColor, useNodeExecutionStatus } from './execution-status-badge'
+import { appLogoFor, stepLogo } from '@/lib/app-logos'
+import { useNodeExecutionStatus } from './execution-status-badge'
+import { cardToneFor, isEndStep, restingStatus, routerRoutes, stepHeaderHeight, STEP_CARD_WIDTH, SUB_CARD_SIZE, TONES, type CardTone, type Pill } from '@/lib/card-design'
 
 type CustomNodeData = {
   label?: string
@@ -94,6 +108,14 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   GitPullRequest,
   CalendarPlus,
   LifeBuoy,
+  FileText,
+  Terminal,
+  Smartphone,
+  UserCheck,
+  CheckCircle2,
+  ShieldCheck,
+  Network,
+  Flag,
   Variable: Puzzle,
 }
 
@@ -111,7 +133,6 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'gmail_send': return 'Mail'
     case 'slack_message': return 'MessageSquare'
     case 'whatsapp_message': return 'MessageSquare'
-    case 'integration_action': return 'Puzzle'
     case 'openai_completion': return 'Brain'
     case 'rag_query': return 'Search'
     case 'format_social': return 'Sparkles'
@@ -126,12 +147,13 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'loop': return 'Repeat'
     case 'wait': return 'Timer'
     case 'merge': return 'Merge'
-    case 'router': return 'GitBranch'
+    case 'router': return 'Network'
     case 'iterator': return 'Repeat'
     case 'aggregator': return 'Merge'
     case 'formula': return 'Braces'
     case 'mapper': return 'Wand2'
-    case 'human_approval': return 'Hourglass'
+    case 'human_approval': return 'ShieldCheck'
+    case 'integration_action': return 'CheckCircle2'
     case 'manual_handoff': return 'Smartphone'
     case 'custom_connector': return 'Puzzle'
     case 'mcp_tool': return 'Plug'
@@ -145,7 +167,7 @@ function getNodeIconName(nodeType: string, iconHint?: string): string {
     case 'convert': return 'Wrench'
     case 'file': return 'FileText'
     case 'respond_to_webhook': return 'Reply'
-    case 'delay': return 'Hourglass'
+    case 'delay': return 'Clock'
     default: return iconHint || 'Puzzle'
   }
 }
@@ -266,22 +288,26 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
-/** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-indigo-600 hover:!scale-125 !cursor-crosshair transition-all'
-const PORT_IN = 'laylaflow-port laylaflow-port !h-3.5 !w-2.5 !rounded-[5px] !border-2 !border-teal-500 !bg-white hover:!bg-teal-50 hover:!scale-125 !cursor-crosshair transition-all'
+// ─── Ports ────────────────────────────────────────────────────────────
+
+/**
+ * A round port on the card edge: a filled dot in the step's colour with a white ring. The `laylaflow-port` class gets
+ * the live connection check colours (globals.css).
+ */
+const PORT = 'laylaflow-port !h-[14px] !w-[14px] !rounded-full !border-[3px] !border-white !cursor-crosshair !shadow-[0_0_0_1px_rgba(15,23,42,0.12)] transition-transform hover:!scale-150'
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'laylaflow:add-next'
 /** `at` is where a dragged connection was let go, so the new step lands there instead of beside the source. */
 export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
 
-/** Quick-add "+" on an output port that has nothing connected yet. */
-function AddNextButton({ nodeId, handleId, top, far, neon }: { nodeId: string; handleId: string; top?: string; far?: boolean; neon?: boolean }) {
+/** Quick-add "+" beside an output port that has nothing connected yet. Shown while the card is hovered. */
+function AddNextButton({ nodeId, handleId, top }: { nodeId: string; handleId: string; top: string }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
   return (
-    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
-      <span aria-hidden className={cn('h-0 w-4 border-t border-dashed', neon ? 'border-slate-600' : 'border-slate-300')} />
+    <div className="nodrag nopan absolute z-10 flex -translate-y-1/2 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100" style={{ top, left: 'calc(100% + 8px)' }}>
+      <span aria-hidden className="h-0 w-3 border-t border-dashed border-slate-300" />
       <button
         type="button"
         aria-label="Add the next step"
@@ -291,9 +317,7 @@ function AddNextButton({ nodeId, handleId, top, far, neon }: { nodeId: string; h
           event.stopPropagation()
           window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
         }}
-        className={cn('flex h-5 w-5 items-center justify-center rounded-full border shadow-sm transition-colors', neon
-          ? 'border-cyan-400/50 bg-slate-900/80 text-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.35)] hover:border-cyan-300 hover:bg-cyan-400 hover:text-slate-900'
-          : 'border-slate-300 bg-white text-slate-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white')}
+        className="flex h-[18px] w-[18px] items-center justify-center rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
       >
         <Plus className="h-3 w-3" />
       </button>
@@ -305,94 +329,138 @@ function AddNextButton({ nodeId, handleId, top, far, neon }: { nodeId: string; h
 export const ADD_SUBNODE_EVENT = 'laylaflow:add-subnode'
 export interface AddSubNodeDetail { nodeId: string; handle: string }
 
-/**
- * One plug-in port under a step: a diamond, its name, and a "+" while nothing is plugged in. A name ending in * means
- * the port is empty (the step then uses the model typed into the step itself).
- */
-function SubNodePort({ nodeId, port, left, neon }: { nodeId: string; port: AttachmentPort; left: string; neon?: boolean }) {
+/** Opens the step's settings panel (used by the AI Agent's Add Tool bar). */
+export const OPEN_NODE_PROPERTIES_EVENT = 'laylaflow:open-node-properties'
+
+const PLUG_COLOUR: Record<AttachmentPort['accepts'], string> = { chat_model: '#7c3aed', memory: '#3b82f6', tool: '#f59e0b' }
+
+/** One plug-in port on the bottom edge. Its name and a "+" (while empty) show when the card is hovered. */
+function PlugPort({ nodeId, port, left, label }: { nodeId: string; port: AttachmentPort; left: string; label: string }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'target', handleId: port.handle })
-  const plugged = connections.length >= port.max
-  const any = connections.length > 0
+  const used = connections.length > 0
+  const colour = PLUG_COLOUR[port.accepts]
   return (
     <>
       <Handle
         type="target"
         position={Position.Bottom}
         id={port.handle}
-        style={{ left }}
+        style={{ left, background: colour }}
         data-testid={`port-${port.handle}`}
-        className={cn('laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !cursor-crosshair transition-all', neon
-          ? '!border-purple-300 !bg-[#0d111c] !shadow-[0_0_8px_rgba(168,85,247,0.8)] hover:!border-cyan-300'
-          : '!border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50')}
+        title={`${port.label}${used ? ' connected' : ' not connected'}`}
+        className={PORT}
       />
-      <div
-        className={cn('pointer-events-none absolute whitespace-nowrap text-[8px] font-semibold tracking-tight', neon ? 'text-slate-300' : 'text-slate-600')}
-        style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }}
+      <span
+        className={cn('pointer-events-none absolute -translate-x-1/2 whitespace-nowrap rounded bg-white/90 px-1 text-[9px] font-semibold transition-opacity', used ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
+        style={{ left, top: 'calc(100% + 8px)', color: used ? colour : '#64748b' }}
         data-testid={`port-label-${port.handle}`}
-        data-connected={any ? 'true' : 'false'}
-        title={`${port.label}${any ? ' connected' : ' not connected'}`}
-        aria-label={`${port.label} port${any ? ', connected' : ', empty'}`}
+        data-connected={used ? 'true' : 'false'}
+        aria-label={`${port.label} port${used ? ', connected' : ', empty'}`}
       >
-        {port.accepts === 'tool' ? `T${port.handle.slice(-1)}` : port.label === 'Chat Model' ? 'Model' : 'Memory'}{any ? '' : ' *'}
-      </div>
-      {!plugged && (
-        <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
-          <button
-            type="button"
-            aria-label={`Add a ${port.label}`}
-            title={`Add a ${port.label}`}
-            data-testid="add-subnode"
-            data-port={port.handle}
-            onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
-            className={cn('flex h-5 w-5 items-center justify-center rounded-full border shadow-sm transition-colors', neon
-              ? 'border-purple-400/50 bg-slate-900/80 text-purple-300 shadow-[0_0_8px_rgba(168,85,247,0.35)] hover:border-purple-300 hover:bg-purple-400 hover:text-slate-900'
-              : 'border-violet-300 bg-white text-violet-400 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white')}
-          >
-            <Plus className="h-3 w-3" />
-          </button>
-        </div>
+        {label}
+      </span>
+      {!used && (
+        <button
+          type="button"
+          aria-label={`Add a ${port.label}`}
+          title={`Add a ${port.label}`}
+          data-testid="add-subnode"
+          data-port={port.handle}
+          onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
+          className="nodrag nopan absolute z-10 flex h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full border bg-white opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100"
+          style={{ left, top: 'calc(100% + 22px)', borderColor: colour, color: colour }}
+        >
+          <Plus className="h-2.5 w-2.5" />
+        </button>
       )}
     </>
   )
 }
 
-function SubNodePorts({ nodeId, type, neon }: { nodeId: string; type: string; neon?: boolean }) {
+/**
+ * The bottom ports of a step that takes plug-ins. Model and Memory are always there; Tool ports appear one at a
+ * time: every Tool port in use, plus one empty Tool port to add the next (until the limit).
+ */
+function PlugPorts({ nodeId, type }: { nodeId: string; type: string }) {
   const ports = portsFor(type)
-  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} neon={neon} left={`${ports.length > 2 ? 14 + index * (72 / (ports.length - 1)) : ((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
+  const toolPorts = ports.filter(port => port.accepts === 'tool')
+  const usedHandles = useNodeConnections({ id: nodeId, handleType: 'target' }).map(connection => connection.targetHandle)
+  const usedTools = toolPorts.filter(port => usedHandles.includes(port.handle))
+  const nextTool = toolPorts.find(port => !usedHandles.includes(port.handle))
+  // Only what is plugged in shows, plus one empty Tool port to plug the next tool into.
+  const visible = [
+    ...ports.filter(port => port.accepts !== 'tool' && usedHandles.includes(port.handle)),
+    ...usedTools,
+    ...(nextTool ? [nextTool] : []),
+  ]
+  return (
+    <>
+      {visible.map((port, index) => {
+        const left = `${((index + 1) / (visible.length + 1)) * 100}%`
+        const label = port.accepts === 'chat_model' ? 'Model' : port.accepts === 'memory' ? 'Memory' : usedHandles.includes(port.handle) ? `Tool ${usedTools.indexOf(port) + 1}` : 'Tool'
+        return <PlugPort key={port.handle} nodeId={nodeId} port={port} left={left} label={label} />
+      })}
+    </>
+  )
 }
 
-/** A sub-node: a small round node that hangs below the step it plugs into. */
+// ─── Shared card parts ───────────────────────────────────────────────
+
+function StatusPill({ pill, state }: { pill: Pill; state: string }) {
+  return (
+    <span
+      data-testid="node-status-dot"
+      data-state={state}
+      aria-label={pill.label}
+      title={pill.label}
+      className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-[1px] text-[10px] font-semibold leading-[16px]"
+      style={{ color: pill.ink, background: pill.fill }}
+    >
+      {pill.label}
+      <span className={cn('h-1.5 w-1.5 rounded-full', pill.pulse && 'animate-pulse')} style={{ background: pill.ink }} />
+    </span>
+  )
+}
+
+function cardShadow(border: string, selected?: boolean): string {
+  return selected
+    ? `0 0 0 3px ${border}40, 0 10px 24px -8px ${border}66`
+    : `0 8px 20px -10px ${border}55, 0 1px 2px rgba(15,23,42,0.05)`
+}
+
+// ─── Plug-in cards (hang under an AI Agent) ──────────────────────────
+
+function PlugCard({ testId, tone, icon: Icon, title, subtitle, selected, subtitleTestId }: { testId: string; tone: CardTone; icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; title: string; subtitle: string; selected?: boolean; subtitleTestId?: string }) {
+  const colours = TONES[tone]
+  return (
+    <div
+      data-testid={testId}
+      className="relative flex items-center gap-2 rounded-xl border-2 bg-white px-2.5 py-2"
+      style={{ width: SUB_CARD_SIZE.width, minHeight: SUB_CARD_SIZE.height, borderColor: colours.border, boxShadow: cardShadow(colours.border, selected) }}
+    >
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} style={{ background: colours.solid }} className={PORT} />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ background: colours.solid }}>
+        <Icon className="h-4 w-4 text-white" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12px] font-bold leading-tight text-slate-900">{title}</span>
+        <span className="block truncate text-[10px] leading-tight text-slate-500" data-testid={subtitleTestId}>{subtitle}</span>
+      </span>
+    </div>
+  )
+}
+
 const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   const provider = String(data.provider || 'openai')
   const model = String(data.model || '')
-  return (
-    <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
-      <div className={cn('relative flex h-14 w-[72px] items-center justify-center rounded-2xl border border-violet-200 bg-violet-50 shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
-        <Brain className="h-6 w-6 text-violet-500" />
-      <span className="absolute -bottom-2 rounded-full border border-violet-200 bg-white px-1.5 text-[8px] font-semibold uppercase tracking-wide text-violet-600">Model</span>
-      </div>
-      <span className="mt-3 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Chat Model')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-400">{provider}{model ? ` · ${model}` : ''}</span>
-    </div>
-  )
+  return <PlugCard testId="chat-model-node" tone="ai" icon={Brain} title={String(data.label || 'Chat Model')} subtitle={`${provider}${model ? ` · ${model}` : ''}`} selected={selected} />
 })
 ChatModelNode.displayName = 'ChatModelNode'
 
 const MEMORY_SCOPE_TEXT: Record<string, string> = { both: 'org + project notes', org: 'org notes', project: 'project notes' }
 const MemoryNode = memo(({ data, selected }: NodeProps) => {
   const settings = normalizeMemoryRecall(data)
-  return (
-    <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
-      <div className={cn('relative flex h-14 w-[72px] items-center justify-center rounded-2xl border border-sky-200 bg-sky-50 shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
-        <Database className="h-6 w-6 text-sky-500" />
-      <span className="absolute -bottom-2 rounded-full border border-sky-200 bg-white px-1.5 text-[8px] font-semibold uppercase tracking-wide text-sky-600">Memory</span>
-      </div>
-      <span className="mt-3 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Memory')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-400">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
-    </div>
-  )
+  return <PlugCard testId="memory-node" tone="flow" icon={Database} title={String(data.label || 'Memory')} subtitle={`${MEMORY_SCOPE_TEXT[settings.scopes]} · up to ${settings.limit}`} selected={selected} />
 })
 MemoryNode.displayName = 'MemoryNode'
 
@@ -400,413 +468,275 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
   const binding = normalizeToolBinding(data)
   const credentials = useAppStore(state => state.credentials)
   const credential = binding ? credentials.find(item => item.id === binding.credentialId) : undefined
-  return (
-    <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
-      <div className={cn('relative flex h-14 w-[72px] items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
-        <Wrench className="h-6 w-6 text-amber-500" />
-      <span className="absolute -bottom-2 rounded-full border border-amber-200 bg-white px-1.5 text-[8px] font-semibold uppercase tracking-wide text-amber-600">Tool</span>
-      </div>
-      <span className="mt-3 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-400" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
-    </div>
-  )
+  const summary = !binding
+    ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential')
+    : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`
+  return <PlugCard testId="tool-node" tone="data" icon={Wrench} title={String(data.label || 'Tool')} subtitle={summary} selected={selected} subtitleTestId="tool-node-summary" />
 })
 ToolNode.displayName = 'ToolNode'
 
+// ─── Step card ────────────────────────────────────────────────────────
 
-// ─── Neon card: the compact dark-glass look of the canvas ────────────
-const NEON_PORT_IN = 'laylaflow-port laylaflow-port !h-3.5 !w-3.5 !rounded-full !border-2 !border-cyan-500 !bg-white !shadow-[0_0_8px_rgba(6,182,212,0.35)] hover:!scale-125 hover:!bg-cyan-50 !cursor-crosshair transition-all'
-const NEON_PORT_OUT = 'laylaflow-port laylaflow-port !h-3.5 !w-3.5 !rounded-full !border-2 !border-violet-500 !bg-white !shadow-[0_0_8px_rgba(139,92,246,0.35)] hover:!scale-125 hover:!bg-violet-50 !cursor-crosshair transition-all'
-const NEON_STATE_DOT: Record<string, { color: string; label: string; pulse?: boolean }> = {
-  success: { color: '#34d399', label: 'Success' },
-  error: { color: '#fb7185', label: 'Error' },
-  running: { color: '#fbbf24', label: 'Running', pulse: true },
-  waiting: { color: '#c084fc', label: 'Waiting' },
-  skipped: { color: '#94a3b8', label: 'Skipped' },
-  pending: { color: '#cbd5e1', label: 'Pending' },
-  timeout: { color: '#fb923c', label: 'Timed out' },
-}
-/** Opens the selected node's real configuration panel from its card. */
-export const OPEN_NODE_PROPERTIES_EVENT = 'laylaflow:open-node-properties'
-
-/** The ring: a 1.5px purple-to-cyan border drawn with a mask so the glass fill stays dark and see-through. */
-const NEON_RING_STYLE: React.CSSProperties = {
-  padding: '1.5px',
-  background: `linear-gradient(135deg, ${NEON.purple}, ${NEON.cyan})`,
-  WebkitMask: 'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-  WebkitMaskComposite: 'xor',
-  mask: 'linear-gradient(#fff 0 0) content-box exclude, linear-gradient(#fff 0 0)',
+const RUN_STATUS: Record<string, Pill> = {
+  success: { label: 'Done', ink: '#15803d', fill: '#dcfce7' },
+  error: { label: 'Failed', ink: '#be123c', fill: '#ffe4e6' },
+  running: { label: 'Running', ink: '#ea580c', fill: '#ffedd5', pulse: true },
+  waiting: { label: 'Waiting', ink: '#ea580c', fill: '#ffedd5' },
+  skipped: { label: 'Skipped', ink: '#475569', fill: '#f1f5f9' },
+  pending: { label: 'Pending', ink: '#475569', fill: '#f1f5f9' },
+  timeout: { label: 'Timed out', ink: '#c2410c', fill: '#ffedd5' },
 }
 
-function getNodeConfigSummary(type: string, data: Record<string, unknown>): string {
-  if (type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query') {
-    return String(data.model || data.provider || 'Choose AI model')
+interface Output { handle: string; name: string; colour: string }
+
+// ─── Setting box ──────────────────────────────────────────────────────
+
+type IconComp = React.ComponentType<{ className?: string; style?: React.CSSProperties }>
+interface CardSetting { text: string; icon?: IconComp; logo?: string | null; lead?: string }
+
+/** App names whose plain title-case reads wrong. */
+const APP_NAMES: Record<string, string> = { twitter: 'X (Twitter)', x: 'X (Twitter)', linkedin: 'LinkedIn', github: 'GitHub', hubspot: 'HubSpot', openai: 'OpenAI', youtube: 'YouTube', whatsapp: 'WhatsApp', clickup: 'ClickUp', google_sheets: 'Google Sheets', google_calendar: 'Google Calendar', google_drive: 'Google Drive', microsoft_teams: 'Microsoft Teams' }
+
+function appName(key: unknown): string {
+  const clean = String(key ?? '').trim().toLowerCase().replace(/_extra$/, '')
+  if (!clean) return ''
+  return APP_NAMES[clean] ?? clean.split(/[_\s-]+/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+}
+
+function durationText(data: Record<string, unknown>): string {
+  const raw = data.duration ?? data.seconds
+  const value = Number(raw)
+  if (raw === undefined || raw === null || raw === '' || !Number.isFinite(value)) return 'Set how long'
+  const unit = String(data.unit || (data.seconds !== undefined ? 's' : 'ms'))
+  const seconds = unit === 'ms' ? value / 1000 : unit === 'm' || unit === 'min' || unit === 'minutes' ? value * 60 : unit === 'h' || unit === 'hours' ? value * 3600 : value
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+  if (seconds >= 3600 && seconds % 3600 === 0) return plural(seconds / 3600, 'hour')
+  if (seconds >= 60 && seconds % 60 === 0) return plural(seconds / 60, 'minute')
+  return plural(Math.round(seconds * 10) / 10, 'second')
+}
+
+/** The key setting a card shows in its box: the model, the app, the channel, the wait... Null for steps without one. */
+function cardSetting(type: string, data: Record<string, unknown>, preview: string): CardSetting | null {
+  if (isEndStep(type)) return null
+  switch (type) {
+    case 'schedule_trigger': return { text: 'Schedule Trigger', icon: CalendarDays }
+    case 'webhook_trigger': return { text: 'Webhook', icon: Webhook }
+    case 'manual_trigger': return { text: 'Manual start', icon: Play }
+    case 'trigger': return { text: preview || 'Trigger', icon: Zap }
+    case 'conversation_trigger': return { text: String(data.channel || 'Choose a channel'), icon: MessageSquare }
+    case 'event_trigger': return data.integration ? { text: appName(data.integration), logo: appLogoFor(data.integration) } : { text: 'Choose an app', icon: Plug }
+    case 'ai_agent':
+    case 'openai_completion': {
+      const model = String(data.model || '')
+      return { text: model || 'Choose a model', logo: /^(gpt|o\d|chatgpt)/i.test(model) || data.provider === 'openai' ? appLogoFor('openai') : null, icon: Brain }
+    }
+    case 'human_approval': return { text: String(data.approvers || 'Choose who approves'), icon: Users }
+    case 'manual_handoff': return { text: String(data.assignee || data.action || 'Choose who takes over'), icon: Users }
+    case 'integration_action': return data.integration ? { text: appName(data.integration), logo: appLogoFor(data.integration) } : { text: 'Choose an app', icon: Plug }
+    case 'gmail_send': return { text: 'Gmail', logo: appLogoFor('gmail') }
+    case 'slack_message': return { text: String(data.channel || 'channel').replace(/^#/, ''), icon: Hash }
+    case 'whatsapp_message': return { text: String(data.to || 'Choose a recipient'), icon: Smartphone }
+    case 'condition': return { text: String(data.condition || 'Set a condition'), icon: Filter, lead: 'If' }
+    case 'router': return { text: routerRoutes(data)[0] || 'Set the routes', icon: Filter, lead: 'If' }
+    case 'delay':
+    case 'wait': return { text: durationText(data) }
+    default: {
+      const logo = stepLogo(type, data)
+      if (logo && type !== 'http_request') return { text: preview || appName(type), logo }
+      return preview ? { text: preview, icon: ICON_MAP[getNodeIconName(type)] ?? Puzzle } : null
+    }
   }
-  if (type === 'schedule_trigger') return String(data.cron || 'Set schedule')
-  if (type === 'human_approval') return String(data.approvers || 'Choose approver')
-  if (type === 'router') return String(data.routes || 'Configure routes')
-  if (type === 'condition') return String(data.condition || 'Set condition')
-  if (type === 'delay' || type === 'wait') return data.seconds ? `Wait ${String(data.seconds)} seconds` : 'Set delay'
-  if (type === 'gmail_send') return String(data.credentialId ? 'Gmail connected' : 'Connect Gmail')
-  if (type === 'slack_message') return String(data.channel ? `#${String(data.channel)}` : 'Choose Slack channel')
-  if (type === 'integration_action') return String(data.integration || 'Choose app connection')
-  if (type === 'webhook_trigger') return String(data.method || 'Configure webhook')
-  return 'Edit node settings'
 }
 
-interface NeonCardProps {
-  id: string
-  type: string
-  data: Record<string, unknown>
-  selected?: boolean
-  label: string
-  description: string
-  selectorValue: string
-  isTerminal: boolean
-  preview: string
-  logo: string | null | undefined
-  iconName: string
-  disabled: boolean
-  executionStatus: string | null
-  routerRoutes: string[]
-  isCondition: boolean
-  isRouter: boolean
-  isApproval: boolean
-  isMerge: boolean
-  withErrorPort: boolean
-  isAiNode: boolean
-  effectiveData: Record<string, unknown>
+/** The white box under the title, as in a select: an icon or app logo, the setting and a chevron. Opens the settings. */
+function SettingBox({ nodeId, setting }: { nodeId: string; setting: CardSetting }) {
+  const Icon = setting.icon
+  return (
+    <button
+      type="button"
+      onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId } })) }}
+      title={`${setting.lead ? `${setting.lead} ` : ''}${setting.text} (open settings)`}
+      aria-label={`Settings: ${setting.lead ? `${setting.lead} ` : ''}${setting.text}`}
+      data-testid="step-setting"
+      className="nodrag nopan flex h-9 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 text-left shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300 hover:bg-slate-50"
+    >
+      {setting.logo
+        ? <img src={setting.logo} alt="" draggable={false} className="h-[18px] w-[18px] shrink-0 object-contain" />
+        : Icon ? <Icon className="h-[18px] w-[18px] shrink-0 text-slate-700" /> : null}
+      {setting.lead && <span className="shrink-0 text-[12.5px] font-medium text-slate-700">{setting.lead}</span>}
+      <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-slate-800">{setting.text}</span>
+      <ChevronDown className="h-4 w-4 shrink-0 text-slate-600" />
+    </button>
+  )
 }
 
-function NeonCard({ id, type, data, selected, label, description, selectorValue, isTerminal, logo, iconName, disabled, executionStatus, routerRoutes, isCondition, isRouter, isApproval, isMerge, withErrorPort, isAiNode, effectiveData }: NeonCardProps) {
-  const accent = isTriggerNodeType(type)
-    ? '#059669'
-    : type === 'ai_agent'
-      ? '#7c3aed'
-      : isApproval
-        ? '#0284c7'
-        : isRouter || isCondition
-          ? '#6d28d9'
-          : type === 'delay' || type === 'wait'
-            ? '#2563eb'
-            : type === 'gmail_send' || type === 'slack_message' || type === 'whatsapp_message' || type === 'integration_action' || type === 'action'
-              ? '#059669'
-              : '#2563eb'
-  const state = executionStatus ? NEON_STATE_DOT[executionStatus] : null
-  const dot = disabled ? { color: '#64748b', label: 'Off', pulse: false }
-    : state ? { color: state.color, label: state.label, pulse: Boolean(state.pulse) }
-    : isTerminal ? { color: '#1e293b', label: 'Complete', pulse: false }
-      : isApproval ? { color: '#f59e0b', label: 'Waiting', pulse: false }
-        : type === 'ai_agent' ? { color: '#7c3aed', label: 'Active', pulse: false }
-          : { color: accent, label: 'Ready', pulse: false }
+function StepCard({ data, selected, type, id }: NodeProps & { type: string }) {
+  const config = getNodeTypeConfig(type)
+  const record = data as Record<string, unknown>
+  const label = (data.label as string) || config?.label || 'Step'
+  const isEnd = isEndStep(type)
+  const preview = getNodePreview(type, data as CustomNodeData)
+  // The summary under the name says what the step is for; its key setting has its own box below.
+  const ownDescription = typeof data.description === 'string' ? data.description.trim() : ''
+  const subtitle = ownDescription || (isEnd ? 'Workflow completed' : config?.description || type.replace(/_/g, ' '))
+  const setting = cardSetting(type, record, preview)
+  // Every trigger shows the lightning tile; what starts it (schedule, webhook, app event) is in the box below.
+  const iconName = isEnd ? 'Flag' : isTriggerNodeType(type) ? 'Zap' : getNodeIconName(type, config?.icon)
+  // Chat steps show their app logo as the tile (the box shows the channel); other steps keep a coloured tile.
+  const tileLogo = type === 'slack_message' || type === 'whatsapp_message' ? stepLogo(type, record) : null
+  const tone = TONES[cardToneFor(type, record)]
+  const disabled = isStepDisabled({ type, data: record })
+  const executionStatus = useNodeExecutionStatus(id)
+  const pill: Pill = disabled ? { label: 'Off', ink: '#64748b', fill: '#f1f5f9' } : (executionStatus && RUN_STATUS[executionStatus]) || restingStatus(type, record)
   const note = readStepNote(data)
-  const hasSubPorts = portsFor(type).length > 0
   const pinned = Boolean(data.pinned || data.pinnedOutput) && typeof (data.pinned ?? data.pinnedOutput) === 'object'
   const deterministic = Boolean(data.deterministicOutput) && typeof data.deterministicOutput === 'object'
-  const branches: Array<{ handle: string; label: string; top: string; tone: string }> = isCondition
-    ? [{ handle: 'true', label: 'Yes', top: '36%', tone: 'text-emerald-700' }, { handle: 'false', label: 'No', top: '64%', tone: 'text-rose-700' }]
-    : isApproval
-      ? [{ handle: 'approved', label: 'Approved', top: '36%', tone: 'text-emerald-700' }, { handle: 'rejected', label: 'Rejected', top: '64%', tone: 'text-rose-700' }]
-      : isRouter
-        ? routerRoutes.map((route, index) => ({ handle: route, label: route, top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, tone: 'text-slate-600' }))
-        : []
-  const openProperties = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-    window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } }))
-  }
-  const controlClass = 'nodrag nopan flex min-w-0 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[12px] font-medium text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors hover:border-slate-300 hover:bg-slate-50'
+  const withErrorPort = !isEnd && exposesErrorPort(type, record)
+  const hasPlugs = portsFor(type).length > 0
+  const border = disabled ? '#cbd5e1' : tone.border
+  // Add Tool plugs a new Tool card into the next free Tool port; when every Tool port is used it opens the settings.
+  const pluggedHandles = useNodeConnections({ id, handleType: 'target' }).map(connection => connection.targetHandle)
+  const freeToolPort = portsFor(type).find(port => port.accepts === 'tool' && !pluggedHandles.includes(port.handle))
+
+  // Branch outputs are told apart by colour (green goes on, red goes back or stops); each port names itself on hover.
+  const outputs: Output[] = type === 'condition'
+    ? [{ handle: 'true', name: 'Yes', colour: '#16a34a' }, { handle: 'false', name: 'No', colour: '#dc2626' }]
+    : type === 'human_approval'
+      ? [{ handle: 'approved', name: 'Approved', colour: '#16a34a' }, { handle: 'rejected', name: 'Rejected', colour: '#dc2626' }]
+      : type === 'router'
+        ? routerRoutes(record).map(route => ({ handle: route, name: route, colour: tone.solid }))
+        : isEnd ? [] : [{ handle: 'source-1', name: 'Next', colour: tone.solid }]
+  if (withErrorPort) outputs.push({ handle: 'error', name: 'Error', colour: '#f59e0b' })
+  const headerHeight = stepHeaderHeight(Math.max(1, outputs.length))
+  // Ports sit beside the header (name and summary), spread evenly, in the order the branches read.
+  const topOf = (index: number) => `${((index + 1) / (outputs.length + 1)) * headerHeight}px`
 
   return (
     <div
       data-testid="workflow-node-card"
-      data-disabled-step={disabled ? 'true' : undefined}
       data-node-type={type}
-      className={cn('group relative min-h-[150px] w-[260px] rounded-[18px] border-2 bg-white transition-all', disabled && 'opacity-60 grayscale')}
-      style={{
-        borderColor: disabled ? '#cbd5e1' : accent,
-        boxShadow: selected
-          ? `0 0 0 3px ${accent}26, 0 12px 28px rgba(15,23,42,0.13)`
-          : '0 8px 22px rgba(15,23,42,0.08), 0 2px 5px rgba(15,23,42,0.04)',
-      }}
+      data-disabled-step={disabled ? 'true' : undefined}
+      className={cn('group relative rounded-[18px] border-2 transition-shadow', isEnd ? 'bg-slate-50' : 'bg-white', disabled && 'opacity-60')}
+      style={{ width: STEP_CARD_WIDTH, borderColor: border, boxShadow: cardShadow(border, selected) }}
     >
-      {!isTriggerNodeType(type) && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="target-1"
-          style={{ background: '#fff', borderColor: accent, boxShadow: `0 0 0 2px #fff, 0 0 0 4px ${accent}25` }}
-          className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid"
-        />
-      )}
-      {isMerge && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="target-2"
-          style={{ top: '68%', background: '#fff', borderColor: accent, boxShadow: `0 0 0 2px #fff, 0 0 0 4px ${accent}25` }}
-          className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid"
-        />
-      )}
+      {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" style={{ background: tone.solid, top: type === 'merge' ? headerHeight / 3 : headerHeight / 2 }} className={PORT} title="Input" />}
+      {type === 'merge' && <Handle type="target" position={Position.Left} id="target-2" style={{ background: tone.solid, top: (headerHeight * 2) / 3 }} className={PORT} title="Second input" />}
 
-      <div className="flex flex-col gap-3 p-3.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-            style={{ background: accent, boxShadow: `0 3px 8px ${accent}30` }}
-          >
-            {logo
-              ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-7 w-7 rounded-md bg-white object-contain p-1" />
-              : <NodeIcon name={iconName} className="h-5 w-5 text-white" style={{ color: '#fff' }} />}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p title={label} className={cn('truncate text-[15px] font-bold leading-tight text-slate-900', disabled && 'line-through text-slate-400')}>{label}</p>
-            <p title={description} className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600">{description}</p>
-          </div>
-          <span
-            data-testid="node-status-dot"
-            data-state={disabled ? 'off' : executionStatus ?? 'ready'}
-            title={dot.label}
-            aria-label={dot.label}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-semibold"
-            style={{ color: dot.color, background: `${dot.color}18` }}
-          >
-            <span className={cn('h-1.5 w-1.5 rounded-full', dot.pulse && 'animate-pulse')} style={{ backgroundColor: dot.color }} />
-            {dot.label}
+      <div className="flex items-start gap-3 px-3 pt-3 pb-2" style={{ minHeight: headerHeight }}>
+        <span
+          className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', tileLogo && 'border border-slate-200 bg-white')}
+          style={tileLogo ? undefined : { background: disabled ? '#94a3b8' : `linear-gradient(145deg, ${tone.solid}, ${tone.ink})`, boxShadow: `0 6px 14px -6px ${tone.solid}aa` }}
+        >
+          {tileLogo
+            ? <img src={tileLogo} alt="" data-testid="step-logo" draggable={false} className="h-7 w-7 object-contain" />
+            : <NodeIcon name={iconName} className="h-[22px] w-[22px] text-white" />}
+        </span>
+        <span className="min-w-0 flex-1 pt-0.5">
+          <span className="flex items-center gap-1.5">
+            <span title={label} className={cn('min-w-0 flex-1 truncate text-[15px] font-bold leading-5 tracking-[-0.01em] text-slate-900', disabled && 'text-slate-400 line-through')}>{label}</span>
+            <StatusPill pill={pill} state={disabled ? 'off' : executionStatus ?? 'ready'} />
           </span>
-        </div>
-
-        <div className="h-px w-full bg-slate-100" />
-
-        {isTerminal ? (
-          <p className="px-1 py-2 text-center text-[12px] font-medium text-slate-600">{description}</p>
-        ) : isAiNode ? (
-          <>
-            <button type="button" className={controlClass} aria-label={`Configure ${label} model`} title="Choose AI model and settings" onClick={openProperties}>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50">
-                <Brain className="h-4 w-4 text-slate-700" />
-              </span>
-              <span className="min-w-0 flex-1 truncate">{selectorValue}</span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
-            </button>
-            <button type="button" onClick={openProperties} className="nodrag nopan flex w-full items-center justify-center gap-2 rounded-xl border border-violet-100 bg-violet-50 px-3 py-2 text-[12px] font-semibold text-violet-800 transition-colors hover:bg-violet-100" aria-label="Configure AI agent tools">
-              <Wrench className="h-4 w-4" />
-              Add Tool
-              <span className="ml-1"><AiCostBadge nodeType={type} data={effectiveData} /></span>
-            </button>
-          </>
-        ) : (
-          <button type="button" className={controlClass} aria-label={`Configure ${label}`} title={`Configure ${label}`} onClick={openProperties}>
-            <span className="min-w-0 flex-1 truncate">{getNodeConfigSummary(type, data)}</span>
-            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
-          </button>
-        )}
+          <span title={subtitle} className="mt-1 line-clamp-2 break-words text-[12px] leading-[16px] text-slate-600">{subtitle}</span>
+        </span>
       </div>
 
-      {branches.map(branch => (
-        <Fragment key={branch.handle}>
-          <span className={cn('pointer-events-none absolute right-3 -translate-y-1/2 text-[9px] font-semibold', branch.tone)} style={{ top: branch.top }}>{branch.label}</span>
-          <Handle type="source" position={Position.Right} id={branch.handle} style={{ top: branch.top, background: accent, borderColor: '#fff', boxShadow: `0 0 0 2px ${accent}30` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
-          <AddNextButton nodeId={id} handleId={branch.handle} top={branch.top} far />
+      {setting && <div className="px-3 pb-2.5"><SettingBox nodeId={id} setting={setting} /></div>}
+
+      {type === 'ai_agent' && (
+        <div className="-mt-1 px-3 pb-3">
+          <button
+            type="button"
+            onClick={event => {
+              event.stopPropagation()
+              if (freeToolPort) window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId: id, handle: freeToolPort.handle } }))
+              else window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } }))
+            }}
+            title={freeToolPort ? 'Plug a tool (an app, an agent or a workflow) into this AI Agent' : 'Every tool port is in use: open the settings to manage tools'}
+            className="nodrag nopan flex h-[26px] w-full items-center justify-center gap-1.5 rounded-lg bg-violet-100 text-[12.5px] font-semibold text-violet-700 transition-colors hover:bg-violet-200"
+            aria-label="Add a tool to this AI Agent"
+            data-testid="ai-add-tool"
+          >
+            <Wrench className="h-3.5 w-3.5" /> Add Tool
+          </button>
+        </div>
+      )}
+
+      {outputs.map((output, index) => (
+        <Fragment key={output.handle}>
+          <Handle type="source" position={Position.Right} id={output.handle} style={{ top: topOf(index), background: output.colour }} className={PORT} title={output.name} aria-label={`${output.name} output`} data-testid={`output-port-${output.handle}`} />
+          <AddNextButton nodeId={id} handleId={output.handle} top={topOf(index)} />
         </Fragment>
       ))}
-      {branches.length === 0 && (
-        <>
-          <Handle type="source" position={Position.Right} id="source-1" style={{ background: accent, borderColor: '#fff', boxShadow: `0 0 0 2px ${accent}30` }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
-          <AddNextButton nodeId={id} handleId="source-1" />
-        </>
-      )}
-      {!isTerminal && withErrorPort && (
-        <>
-          <span className="pointer-events-none absolute right-3.5 -translate-y-1/2 text-[9px] font-semibold text-amber-700" style={{ top: '86%' }}>Error</span>
-          <Handle type="source" position={Position.Right} id="error" style={{ top: '86%', background: '#f59e0b', borderColor: '#fff', boxShadow: '0 0 0 2px rgba(245,158,11,0.25)' }} className="!h-3.5 !w-3.5 !rounded-full !border-[3px] !border-solid" />
-          <AddNextButton nodeId={id} handleId="error" top="86%" far />
-        </>
-      )}
 
-      {!isTerminal && <SubNodePorts nodeId={id} type={type} />}
+      {hasPlugs && !isEnd && <PlugPorts nodeId={id} type={type} />}
 
       {note && (
-        <div className={cn('absolute left-1/2 w-[160px] -translate-x-1/2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-center text-[9px] italic leading-snug text-amber-800', hasSubPorts ? 'top-[calc(100%+3.25rem)]' : 'top-[calc(100%+0.5rem)]')} data-testid="step-note">
+        <div className={cn('absolute left-1/2 w-[200px] -translate-x-1/2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-center text-[10px] italic leading-snug text-amber-800', hasPlugs ? 'top-[calc(100%+2.75rem)]' : 'top-[calc(100%+0.5rem)]')} data-testid="step-note">
           <span className="line-clamp-2">{note}</span>
         </div>
       )}
-      {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute -top-2 -left-2 rounded-full bg-cyan-100 p-1 text-cyan-700"><Pin className="h-3 w-3" /></span>}
-      {deterministic && <span data-testid="node-deterministic-mark" title="Deterministic: this step returns its pinned answer without calling the model" className="absolute -bottom-2 -left-2 rounded-full bg-violet-100 p-1 text-violet-700"><Zap className="h-3 w-3" /></span>}
+      {disabled && <span data-testid="node-disabled-mark" title="Disabled: skipped when the workflow runs" className="absolute -top-2 -left-2 rounded-full border border-slate-200 bg-white p-0.5 text-slate-500"><Ban className="h-3 w-3" /></span>}
+      {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="absolute -bottom-2 -left-2 rounded-full bg-cyan-100 p-1 text-cyan-700"><Pin className="h-2.5 w-2.5" /></span>}
+      {deterministic && <span data-testid="node-deterministic-mark" title="Deterministic: this step returns its pinned answer without calling the model" className="absolute -bottom-2 left-4 rounded-full bg-violet-100 p-1 text-violet-700"><Zap className="h-2.5 w-2.5" /></span>}
     </div>
   )
 }
+// ─── Registry ─────────────────────────────────────────────────────────
 
-function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
-  const config = getNodeTypeConfig(type)
-  const color = config?.color || '#6b7280'
-  const label = (data.label as string) || config?.label || 'Unknown Node'
-  const preview = getNodePreview(type, data as CustomNodeData)
-  const iconName = getNodeIconName(type, config?.icon)
-  const logo = stepLogo(type, data as Record<string, unknown>)
-
-  const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
-  // "Calm canvas, loud state": the left spine shows the step-type color while nothing runs, and
-  // switches to the run-state color (pulsing while in flight) for the selected execution.
-  const executionStatus = useNodeExecutionStatus(id)
-  const isCondition = type === 'condition'
-  const isRouter = type === 'router'
-  const isApproval = type === 'human_approval'
-  const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
-  const isMerge = type === 'merge'
-  // Steps that opted into "Continue on Error" expose a second output: the
-  // failure travels down this port instead of stopping the run.
-  const withErrorPort = exposesErrorPort(type, data as Record<string, unknown>)
-  // AI nodes surface a worst-case $/run cost chip on the canvas itself.
-  const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'
-  // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
-  const definitionForCost = useAppStore(state => (type === 'ai_agent' ? state.workflowDefinition : undefined))
-  const effectiveData = useMemo(() => {
-    if (!definitionForCost) return data as Record<string, unknown>
-    // Fold only this step's plugged-in sub-nodes, the same way a run does, so the chip prices what will really run.
-    const folded = foldAttachments({ nodes: definitionForCost.nodes.filter(node => node.id === id || readAttachments(definitionForCost).valid.some(item => item.sub.id === node.id && item.parent.id === id)), edges: definitionForCost.edges })
-    return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
-  }, [definitionForCost, data, id])
-
-  const isTerminal = type === 'end' || type === 'end_node'
-  const statusLabel = disabled ? 'Disabled' : executionStatus === 'success' ? 'Complete' : executionStatus === 'error' ? 'Failed' : executionStatus === 'timeout' ? 'Timed out' : executionStatus === 'running' ? 'Running' : executionStatus === 'waiting' ? 'Waiting' : executionStatus === 'skipped' ? 'Skipped' : executionStatus === 'pending' ? 'Pending' : type === 'human_approval' ? 'Waiting' : type === 'ai_agent' ? 'Active' : isTerminal ? 'Complete' : 'Ready'
-  const statusTone = disabled ? 'bg-slate-100 text-slate-500' : executionStatus === 'running' ? 'bg-amber-100 text-amber-700' : executionStatus === 'error' || executionStatus === 'timeout' ? 'bg-rose-100 text-rose-700' : executionStatus === 'success' ? 'bg-emerald-100 text-emerald-700' : executionStatus === 'waiting' ? 'bg-amber-100 text-amber-700' : executionStatus === 'skipped' || executionStatus === 'pending' ? 'bg-slate-100 text-slate-600' : type === 'human_approval' ? 'bg-amber-100 text-amber-700' : type === 'ai_agent' ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700'
-  const cardTitle = isTriggerNodeType(type) ? 'Trigger' : type === 'human_approval' ? 'Approval' : label
-  const selectorValue = type === 'schedule_trigger' ? 'Schedule Trigger'
-    : type === 'ai_agent' ? String(data.model || 'Choose model')
-    : type === 'human_approval' ? String(data.approvers || 'Choose approver')
-    : type === 'gmail_send' ? 'Gmail'
-    : type === 'slack_message' ? '# ' + String(data.channel || 'general')
-    : type === 'whatsapp_message' ? 'WhatsApp'
-    : type === 'delay' || type === 'wait' ? String(data.duration ?? data.seconds ?? 5) + ' ' + String(data.unit || 'minutes')
-    : type === 'router' || type === 'condition' ? String(data.condition || data.routes || 'Add a condition')
-    : type === 'integration_action' ? String(data.integration || 'Select app')
-    : type === 'action' ? String(data.integration || data.operation || preview || 'Choose an action')
-    : type === 'http_request' ? String(data.method || 'GET')
-    : preview || label
-  return (
-    <NeonCard
-      id={id}
-      type={type}
-      data={data as Record<string, unknown>}
-      selected={selected}
-      label={cardTitle}
-      description={isTerminal ? 'Workflow completed' : config?.description || type.replace(/_/g, ' ')}
-      selectorValue={selectorValue}
-      isTerminal={isTerminal}
-      preview={preview}
-      logo={logo}
-      iconName={iconName}
-      disabled={disabled}
-      executionStatus={executionStatus}
-      routerRoutes={routerRoutes}
-      isCondition={isCondition}
-      isRouter={isRouter}
-      isApproval={isApproval}
-      isMerge={isMerge}
-      withErrorPort={withErrorPort}
-      isAiNode={isAiNode}
-      effectiveData={effectiveData}
-    />
-  )
+/** One memoised card component per step type, so React Flow can look them up by type. */
+function cardFor(type: string): React.ComponentType<NodeProps> {
+  const Card = memo((props: NodeProps) => <StepCard {...props} type={type} />)
+  Card.displayName = `${type}Card`
+  return Card
 }
 
-const TriggerNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="trigger" />
-))
-TriggerNode.displayName = 'TriggerNode'
-
-const ActionNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="action" />
-))
-ActionNode.displayName = 'ActionNode'
-
-const ConditionNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="condition" />
-))
-ConditionNode.displayName = 'ConditionNode'
-
-const AIAgentNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="ai_agent" />
-))
-AIAgentNode.displayName = 'AIAgentNode'
-
-const TransformNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="transform" />
-))
-TransformNode.displayName = 'TransformNode'
-
-const CodeNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="code" />
-))
-CodeNode.displayName = 'CodeNode'
-
-const JavaScriptNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="javascript" />
-))
-JavaScriptNode.displayName = 'JavaScriptNode'
-
-const PythonNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="python" />
-))
-PythonNode.displayName = 'PythonNode'
-
-const LoopNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="loop" />
-))
-LoopNode.displayName = 'LoopNode'
-
-const WaitNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="wait" />
-))
-WaitNode.displayName = 'WaitNode'
-
-const MergeNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="merge" />
-))
-MergeNode.displayName = 'MergeNode'
-
-const DelayNode = memo((props: NodeProps) => (
-  <BaseCustomNode {...props} type="delay" />
-))
-DelayNode.displayName = 'DelayNode'
-const RouterNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="router" />)
-const IteratorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="iterator" />)
-const AggregatorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="aggregator" />)
-const FormulaNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="formula" />)
-const MapperNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mapper" />)
-const HumanApprovalNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="human_approval" />)
-const ManualHandoffNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_handoff" />)
-const CustomConnectorNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="custom_connector" />)
-const SpreadsheetNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="spreadsheet" />)
-const ZendeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="zendesk_ticket" />)
-const FreshdeskTicketNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="freshdesk_ticket" />)
-const HelpScoutConversationNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="helpscout_conversation" />)
-const DataStoreNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="data_store" />)
-const ConvertNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="convert" />)
-const FileNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="file" />)
-const RespondToWebhookNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="respond_to_webhook" />)
-const CalendarEventNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="calendar_event" />)
-const GithubNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="github" />)
-const McpToolNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="mcp_tool" />)
-const SubWorkflowNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="sub_workflow" />)
-const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="webhook_trigger" />)
-const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
-const ScheduleTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="schedule_trigger" />)
-const EventTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="event_trigger" />)
-const ConversationTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="conversation_trigger" />)
-const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
-const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
-const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
-const WhatsappMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="whatsapp_message" />)
-const IntegrationActionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="integration_action" />)
-const OpenAICompletionNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="openai_completion" />)
-const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rag_query" />)
-const FormatSocialNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="format_social" />)
-const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
-
-const GlassNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="glass_node" />)
-GlassNode.displayName = 'GlassNode'
+const TriggerNode = cardFor('trigger')
+const ActionNode = cardFor('action')
+const ConditionNode = cardFor('condition')
+const AIAgentNode = cardFor('ai_agent')
+const TransformNode = cardFor('transform')
+const SetVariableNode = cardFor('set_variable')
+const CodeNode = cardFor('code')
+const JavaScriptNode = cardFor('javascript')
+const PythonNode = cardFor('python')
+const LoopNode = cardFor('loop')
+const WaitNode = cardFor('wait')
+const MergeNode = cardFor('merge')
+const DelayNode = cardFor('delay')
+const HttpRequestNode = cardFor('http_request')
+const SubWorkflowNode = cardFor('sub_workflow')
+const WebhookTriggerNode = cardFor('webhook_trigger')
+const ManualTriggerNode = cardFor('manual_trigger')
+const ScheduleTriggerNode = cardFor('schedule_trigger')
+const EventTriggerNode = cardFor('event_trigger')
+const ConversationTriggerNode = cardFor('conversation_trigger')
+const SlackMessageNode = cardFor('slack_message')
+const WhatsappMessageNode = cardFor('whatsapp_message')
+const IntegrationActionNode = cardFor('integration_action')
+const OpenAICompletionNode = cardFor('openai_completion')
+const RagQueryNode = cardFor('rag_query')
+const FormatSocialNode = cardFor('format_social')
+const GmailSendNode = cardFor('gmail_send')
+const RouterNode = cardFor('router')
+const IteratorNode = cardFor('iterator')
+const AggregatorNode = cardFor('aggregator')
+const FormulaNode = cardFor('formula')
+const MapperNode = cardFor('mapper')
+const HumanApprovalNode = cardFor('human_approval')
+const ManualHandoffNode = cardFor('manual_handoff')
+const CustomConnectorNode = cardFor('custom_connector')
+const McpToolNode = cardFor('mcp_tool')
+const SpreadsheetNode = cardFor('spreadsheet')
+const GithubNode = cardFor('github')
+const CalendarEventNode = cardFor('calendar_event')
+const ZendeskTicketNode = cardFor('zendesk_ticket')
+const FreshdeskTicketNode = cardFor('freshdesk_ticket')
+const HelpScoutConversationNode = cardFor('helpscout_conversation')
+const DataStoreNode = cardFor('data_store')
+const ConvertNode = cardFor('convert')
+const FileNode = cardFor('file')
+const RespondToWebhookNode = cardFor('respond_to_webhook')
+const GlassNode = cardFor('glass_node')
 
 export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   trigger: TriggerNode,

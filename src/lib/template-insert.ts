@@ -4,6 +4,8 @@ import type { WorkflowTemplate } from '@/lib/template-helpers'
 import { instantiateCanvasClipboard } from '@/lib/canvas-editing'
 import { freeOffset } from '@/lib/snippets'
 import { autoLayoutWorkflow } from '@/lib/auto-layout'
+import { estimatedCardSize } from '@/lib/card-design'
+import { exposesErrorPort } from '@/lib/error-edge'
 
 /** One thing a template needs from the user before it can run, and the steps it applies to. */
 export interface TemplateSetupItem {
@@ -96,9 +98,7 @@ export function replaceWithTemplate(template: WorkflowTemplate): WorkflowDefinit
 }
 
 /** Usual on-canvas size of a step card and a plug-in sub-node card, used before the canvas has measured them. */
-const STEP_CARD = { width: 130, height: 130 }
-const SUB_CARD = { width: 110, height: 96 }
-const cardSizes = (definition: WorkflowDefinition) => Object.fromEntries(definition.nodes.map(node => [node.id, isSubNodeType(node.type) ? SUB_CARD : STEP_CARD]))
+const cardSizes = (definition: WorkflowDefinition) => Object.fromEntries(definition.nodes.map(node => [node.id, estimatedCardSize({ type: node.type, data: node.data as Record<string, unknown> }, exposesErrorPort(node.type, node.data as Record<string, unknown>))]))
 
 /**
  * Place the template's steps below the existing ones, with fresh ids, leaving every existing step,

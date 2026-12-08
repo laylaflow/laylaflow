@@ -96,7 +96,7 @@ export const LastRunStory = memo(function LastRunStory() {
       data-testid="last-run-story"
       onClick={show}
       title={`Last run ${latest.status}${duration ? ` · ${duration}` : ''} — click to show it on the canvas`}
-      className="absolute bottom-3 left-14 z-10 flex h-8 max-w-[60vw] items-center gap-1.5 rounded-lg border border-slate-200 bg-white/95 px-2.5 text-[11px] text-slate-600 shadow-sm transition-colors hover:border-emerald-300 hover:text-emerald-700"
+      className="flex h-11 max-w-[40vw] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[11px] text-slate-600 shadow-sm transition-colors hover:border-emerald-300 hover:text-emerald-700"
     >
       <span className={cn('h-2 w-2 shrink-0 rounded-full', DOT_CLASS[latest.status])} />
       {live ? (

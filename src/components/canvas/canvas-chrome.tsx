@@ -1,0 +1,86 @@
+'use client'
+
+/**
+ * The canvas furniture: the zoom bar in the bottom-left corner (zoom out, current zoom, zoom in, fit to screen, grid
+ * on/off) and the mini map in the bottom-right corner.
+ */
+import { memo, useEffect, useState } from 'react'
+import { MiniMap, Panel, useReactFlow, useViewport, type Node } from '@xyflow/react'
+import { Grid3x3, Scan, ZoomIn, ZoomOut } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { cardToneFor, TONES } from '@/lib/card-design'
+import { isSubNodeType } from '@/lib/sub-nodes'
+
+const GRID_KEY = 'laylaflow:canvas-grid'
+
+/** Whether the dotted grid is shown. Remembered per browser; falls back to on. */
+export function useCanvasGrid(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(true)
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after mount so server and client render the same first frame
+      if (window.localStorage.getItem(GRID_KEY) === 'off') setOn(false)
+    } catch { /* storage unavailable: keep the grid on */ }
+  }, [])
+  const set = (next: boolean) => {
+    setOn(next)
+    try { window.localStorage.setItem(GRID_KEY, next ? 'on' : 'off') } catch { /* not remembered, still applied */ }
+  }
+  return [on, set]
+}
+
+const BOX = 'flex h-11 items-center rounded-xl border border-slate-200 bg-white shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)]'
+const BAR_BUTTON = 'flex h-9 w-9 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40'
+
+/** Bottom-left: zoom out · current zoom · zoom in, then fit to screen, then grid on/off, each in its own white box. */
+export const ZoomBar = memo(function ZoomBar({ grid, onGridChange, minZoom, maxZoom }: { grid: boolean; onGridChange: (on: boolean) => void; minZoom: number; maxZoom: number }) {
+  const { zoomIn, zoomOut, zoomTo, fitView } = useReactFlow()
+  const { zoom } = useViewport()
+  return (
+    <Panel position="bottom-left" className="!m-4">
+      <div data-testid="canvas-zoom-bar" className="flex items-center gap-2">
+        <div className={cn(BOX, 'gap-0.5 px-1')}>
+          <button type="button" className={BAR_BUTTON} aria-label="Zoom out" title="Zoom out" disabled={zoom <= minZoom + 0.001} onClick={() => { void zoomOut({ duration: 150 }) }}><ZoomOut className="h-[18px] w-[18px]" /></button>
+          <button type="button" data-testid="canvas-zoom-level" className="h-9 min-w-[56px] rounded-lg px-1 text-[13px] font-semibold tabular-nums text-slate-800 hover:bg-slate-100" title="Reset to 100%" onClick={() => { void zoomTo(1, { duration: 150 }) }}>{Math.round(zoom * 100)}%</button>
+          <button type="button" className={BAR_BUTTON} aria-label="Zoom in" title="Zoom in" disabled={zoom >= maxZoom - 0.001} onClick={() => { void zoomIn({ duration: 150 }) }}><ZoomIn className="h-[18px] w-[18px]" /></button>
+        </div>
+        <div className={cn(BOX, 'px-1')}>
+          <button type="button" className={BAR_BUTTON} aria-label="Fit the workflow to the screen" title="Fit to screen" onClick={() => { void fitView({ padding: 0.18, maxZoom: 1, duration: 250 }) }}><Scan className="h-[18px] w-[18px]" /></button>
+        </div>
+        <div className={cn(BOX, 'px-1')}>
+          <button type="button" className={cn(BAR_BUTTON, grid && 'text-slate-900')} aria-label="Show the grid" aria-pressed={grid} title={grid ? 'Hide the grid' : 'Show the grid'} onClick={() => onGridChange(!grid)}><Grid3x3 className="h-[18px] w-[18px]" /></button>
+        </div>
+      </div>
+    </Panel>
+  )
+})
+
+function miniMapColour(node: Node): string {
+  if (isSubNodeType(node.type ?? '')) return '#e2e8f0'
+  return TONES[cardToneFor(node.type ?? 'action', node.data as Record<string, unknown>)].tint
+}
+function miniMapStroke(node: Node): string {
+  if (isSubNodeType(node.type ?? '')) return '#cbd5e1'
+  return TONES[cardToneFor(node.type ?? 'action', node.data as Record<string, unknown>)].border
+}
+
+export const CanvasMiniMap = memo(function CanvasMiniMap() {
+  return (
+    <MiniMap
+      position="bottom-right"
+      pannable
+      zoomable
+      nodeColor={miniMapColour}
+      nodeStrokeColor={miniMapStroke}
+      nodeStrokeWidth={2}
+      nodeBorderRadius={8}
+      bgColor="#ffffff"
+      maskColor="rgba(248,250,252,0.6)"
+      maskStrokeColor="#6366f1"
+      maskStrokeWidth={2}
+      className="!m-4 overflow-hidden !rounded-2xl !border !border-slate-200 !bg-white !shadow-[0_8px_24px_-10px_rgba(15,23,42,0.25)]"
+      style={{ width: 200, height: 120 }}
+      ariaLabel="Mini map"
+    />
+  )
+})

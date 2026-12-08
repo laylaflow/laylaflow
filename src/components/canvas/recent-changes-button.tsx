@@ -53,7 +53,7 @@ export function RecentChangesButton() {
         onClick={() => setOpen(open => !open)}
         disabled={!hasChanges}
         title={hasChanges ? 'Show what changed since your last save' : 'No changes since last save'}
-        className={`absolute bottom-3 right-32 z-20 hidden md:flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs shadow-sm transition-colors ${
+        className={`absolute bottom-[156px] right-4 z-20 hidden md:flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs shadow-sm transition-colors ${
           hasChanges
             ? 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100'
             : 'border-slate-200 bg-white/95 text-slate-400 cursor-default'
@@ -65,7 +65,7 @@ export function RecentChangesButton() {
 
       {open && hasChanges && (
         <div
-          className="fixed bottom-16 right-32 z-40 w-64 rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
+          className="fixed bottom-[200px] right-4 z-40 w-64 rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-slate-700">Changes since last save</span>

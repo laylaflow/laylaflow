@@ -3,15 +3,21 @@ import { WORKFLOW_TEMPLATES } from '@/lib/workflow-templates'
 import { addTemplateToCanvas, replaceWithTemplate } from '@/lib/template-insert'
 import { findLoopBackEdges } from '@/lib/auto-layout'
 import { isSubNodeType } from '@/lib/sub-nodes'
-import { DEFAULT_NODE_SIZE } from '@/lib/annotations'
+import { estimatedCardSize, stepAnchor } from '@/lib/card-design'
+import { exposesErrorPort } from '@/lib/error-edge'
 import type { WorkflowDefinition } from '@/lib/types'
 
 // Every built-in template opens laid out by Tidy: no two steps overlap, and every plain step-after-step connection
-// is a straight horizontal line.
+// is a straight horizontal line. Cards differ in height, so straight means the port rows (top + anchor) line up.
 
 function problems(d: WorkflowDefinition) {
   const steps = d.nodes.filter(node => !isSubNodeType(node.type))
-  const box = (id: string) => { const p = d.nodes.find(node => node.id === id)!.position; return { ...p, ...DEFAULT_NODE_SIZE } }
+  const box = (id: string) => {
+    const node = d.nodes.find(item => item.id === id)!
+    const data = node.data as Record<string, unknown>
+    const size = estimatedCardSize({ type: node.type, data }, exposesErrorPort(node.type, data))
+    return { ...node.position, ...size, port: node.position.y + stepAnchor(node.type, data, exposesErrorPort(node.type, data)) }
+  }
   const issues: string[] = []
   for (let i = 0; i < steps.length; i++) for (let j = i + 1; j < steps.length; j++) {
     const a = box(steps[i].id), b = box(steps[j].id)
@@ -21,7 +27,7 @@ function problems(d: WorkflowDefinition) {
   for (const edge of flow) {
     const outs = flow.filter(e => e.source === edge.source), ins = flow.filter(e => e.target === edge.target)
     const plain = !edge.sourceHandle || edge.sourceHandle === 'source-1' || edge.sourceHandle === 'output'
-    if (outs.length === 1 && ins.length === 1 && plain && box(edge.source).y !== box(edge.target).y && box(edge.source).x < box(edge.target).x) {
+    if (outs.length === 1 && ins.length === 1 && plain && box(edge.source).port !== box(edge.target).port && box(edge.source).x < box(edge.target).x) {
       // A wrapped plain chain moves to the next band on purpose.
       const wrapped = box(edge.target).x < box(edge.source).x
       if (!wrapped) issues.push(`bent chain ${edge.source}->${edge.target}`)

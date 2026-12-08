@@ -26,18 +26,20 @@
 
 import { isSubNodeType, portsFor, readAttachments } from './sub-nodes'
 import type { WorkflowAnnotation, WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
-import { annotationsOf, DEFAULT_NODE_SIZE, frameAround, membersOfFrame } from '@/lib/annotations'
+import { annotationsOf, frameAround, membersOfFrame } from '@/lib/annotations'
+import { estimatedCardSize, PLUG_PORT_STRIP, STEP_CARD_MIN_HEIGHT, STEP_CARD_WIDTH, stepAnchor, SUB_CARD_SIZE } from './card-design'
+import { exposesErrorPort } from './error-edge'
 
 const X0 = 80
 const Y0 = 80
 /** Smallest distance from one layer's left edge to the next. */
-const COLUMN = 280
+const COLUMN = 320
 /** Smallest clear space between the widest thing in a layer and the next layer. */
-const MIN_COLUMN_GAP = 80
+const MIN_COLUMN_GAP = 96
 /** Smallest distance between the centres of two steps stacked in one layer. */
-const ROW = 160
+const ROW = 112
 /** Smallest clear space between two steps stacked in one layer. */
-const ROW_GAP = 64
+const ROW_GAP = 44
 /** Clear space next to an invisible waypoint of a long connection. */
 const WAYPOINT_GAP = 36
 /** Room above and below a lane for its frame: padding plus title. */
@@ -46,18 +48,22 @@ const LANE_GAP = 140
 const SWEEPS = 7
 const ALIGN_PASSES = 8
 /** Clear gap between wrapped rows, where the connection carrying the flow on to the next row runs. */
-const WRAP_GAP = 150
+const WRAP_GAP = 120
 
 /** Where a sub-node row hangs under its step. Shared with the sub-node placement below. */
-const SUB_DROP = 90
+const SUB_DROP = 64
 /** Space between sub-nodes in a row, and how many sit in one row before wrapping. */
-const SUB_GAP = 24
+const SUB_GAP = 20
 const SUB_PER_ROW = 6
-const SUB_SIZE = { width: 110, height: 96 }
+const SUB_SIZE = SUB_CARD_SIZE
 /** Room under a step for its plug-in port labels and + buttons. */
-const PORT_ROW = 46
+const PORT_ROW = PLUG_PORT_STRIP + 8
 
-export type NodeSizes = Record<string, { width?: number; height?: number }>
+/**
+ * Card sizes by step id. `anchor` is how far below a card's top its ports sit (the middle of its header); steps line up
+ * on their anchors, so a plain connection between two steps is a straight line even when the cards differ in height.
+ */
+export type NodeSizes = Record<string, { width?: number; height?: number; anchor?: number }>
 
 /** Event the canvas listens for: tidy the whole workflow once its cards have been measured. */
 export const TIDY_REQUEST_EVENT = 'laylaflow:tidy-request'
@@ -71,15 +77,25 @@ export function requestCanvasTidy() {
 }
 
 const sizeOf = (sizes: NodeSizes, id: string) => ({
-  width: sizes[id]?.width || DEFAULT_NODE_SIZE.width,
-  height: sizes[id]?.height || DEFAULT_NODE_SIZE.height,
+  width: sizes[id]?.width || STEP_CARD_WIDTH,
+  height: sizes[id]?.height || STEP_CARD_MIN_HEIGHT,
 })
 
 /**
  * Lays out the steps and their connections, then hangs each sub-node (a Chat Model, Memory or Tool) in a row just
  * below the step it plugs into, so the plug-in connections never take part in the left-to-right flow.
  */
-export function autoLayoutWorkflow(definition: WorkflowDefinition, sizes: NodeSizes = {}): WorkflowDefinition {
+export function autoLayoutWorkflow(definition: WorkflowDefinition, given: NodeSizes = {}): WorkflowDefinition {
+  // Every step gets a size (measured, or estimated from what its card will show) and the height of its port row.
+  const sizes: NodeSizes = { ...given }
+  for (const node of definition.nodes) {
+    if (isSubNodeType(node.type)) continue
+    const data = (node.data ?? {}) as Record<string, unknown>
+    const errorPort = exposesErrorPort(node.type, data)
+    const estimate = estimatedCardSize({ type: node.type, data }, errorPort)
+    const height = given[node.id]?.height || estimate.height
+    sizes[node.id] = { width: given[node.id]?.width || estimate.width, height, anchor: given[node.id]?.anchor ?? Math.min(stepAnchor(node.type, data, errorPort), height / 2) }
+  }
   const subs = definition.nodes.filter(node => isSubNodeType(node.type))
   const subIds = new Set(subs.map(node => node.id))
   const attachments = subs.length ? readAttachments(definition).valid : []
@@ -341,16 +357,17 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   }
 
   // Sizes: the card itself, and the room it needs including a sub-node row under it.
-  const card = (id: string) => (items.get(id)!.real ? sizeOf(sizes, id) : { width: 0, height: 0 })
+  /** How far below its top a step's ports sit; steps line up on this line. */
+  const half = (id: string) => (items.get(id)!.real ? sizes[id]?.anchor ?? sizeOf(sizes, id).height / 2 : 0)
   const room = (id: string) => (items.get(id)!.real ? footprint.get(id) ?? sizeOf(sizes, id) : { width: 0, height: 0 })
   // Steps stacked in a layer sit on one even grid of rows, as tall as the tallest step needs, so parallel chains
   // stay on shared rows and never have to bend around a taller neighbour.
   const reals = [...items.values()].filter(item => item.real).map(item => item.id)
-  const rowPitch = Math.max(ROW, ...reals.map(id => room(id).height - card(id).height / 2 + Math.max(...reals.map(other => card(other).height / 2)) + ROW_GAP))
+  const rowPitch = Math.max(ROW, ...reals.map(id => room(id).height - half(id) + Math.max(...reals.map(other => half(other))) + ROW_GAP))
   /** Smallest distance between the card centres of `upper` and `lower` stacked in one layer. */
   const separation = (upper: string, lower: string) => {
-    const below = room(upper).height - card(upper).height / 2
-    const above = card(lower).height / 2
+    const below = room(upper).height - half(upper)
+    const above = half(lower)
     if (!items.get(upper)!.real || !items.get(lower)!.real) return below + above + WAYPOINT_GAP
     return rowPitch
   }
@@ -433,8 +450,8 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   const laneSpan = new Map<number, { top: number; bottom: number; mean: number }>()
   for (const lane of lanes) {
     const members = [...items.values()].filter(item => item.lane === lane)
-    const top = Math.min(...members.map(item => centre.get(item.id)! - card(item.id).height / 2))
-    const bottom = Math.max(...members.map(item => centre.get(item.id)! - card(item.id).height / 2 + room(item.id).height))
+    const top = Math.min(...members.map(item => centre.get(item.id)! - half(item.id)))
+    const bottom = Math.max(...members.map(item => centre.get(item.id)! - half(item.id) + room(item.id).height))
     const reals = members.filter(item => item.real)
     const mean = reals.length ? reals.reduce((sum, item) => sum + rowOf.get(item.id)!, 0) / reals.length : Infinity
     laneSpan.set(lane, { top, bottom, mean })
@@ -451,7 +468,7 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   const positions = new Map<string, { x: number; y: number }>()
   for (const id of ids) {
     const item = items.get(id)!
-    positions.set(id, { x: columnX[item.layer], y: Math.round(Math.round((centre.get(id)! + laneShift.get(item.lane)!) * 1000) / 1000 - card(id).height / 2) })
+    positions.set(id, { x: columnX[item.layer], y: Math.round(Math.round((centre.get(id)! + laneShift.get(item.lane)!) * 1000) / 1000 - half(id)) })
   }
   // 6. A long workflow wraps like lines of text so it fits a screen: its layers are cut into rows, stacked top to
   // bottom, with a clear gap between rows for the connection that carries the flow on to the next row.
