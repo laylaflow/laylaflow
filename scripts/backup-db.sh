@@ -62,7 +62,7 @@ try {
   url.password = ''
   process.stdout.write(url.toString())
 } catch {
-  process.stderr.write('BACKUP_DATABASE_URL is invalid or missing required PostgreSQL connection fields.\\n')
+  process.stderr.write('BACKUP_DATABASE_URL is invalid or missing required PostgreSQL connection fields.\n')
   process.exit(1)
 }
 NODE
@@ -83,7 +83,7 @@ PGPASSFILE="$PGPASSFILE" pg_dump \
 
 chmod 600 "$TEMP_ENCRYPTED"
 if [[ -e "$OUTPUT_FILE" || -e "$OUTPUT_FILE.sha256" ]]; then
-  printf 'Backup target already exists; refusing to overwrite: %s\\n' "$OUTPUT_FILE" >&2
+  printf 'Backup target already exists; refusing to overwrite: %s\n' "$OUTPUT_FILE" >&2
   exit 1
 fi
 mv -- "$TEMP_ENCRYPTED" "$OUTPUT_FILE"
