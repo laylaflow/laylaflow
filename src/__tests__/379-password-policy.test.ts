@@ -4,17 +4,21 @@ import { checkNewPassword } from '@/lib/password-policy'
 
 describe('checkNewPassword', () => {
   test('rejects short, common, repeated and too-simple passwords', () => {
-    expect(checkNewPassword('abc123')).toContain('at least 8')
+    expect(checkNewPassword('abc123')).toContain('at least 12')
     expect(checkNewPassword('Password123')).toContain('too common')
     expect(checkNewPassword('PASSWORD123')).toContain('too common')
     expect(checkNewPassword('aaaaaaaaaa')).toContain('repeated')
-    expect(checkNewPassword('abababab')).toContain('different characters')
+    expect(checkNewPassword('abababababab')).toContain('different characters')
     expect(checkNewPassword('1234567890')).not.toBeNull()
     expect(checkNewPassword('x'.repeat(129))).toContain('at most')
   })
   test('rejects a password that contains the email name', () => {
     expect(checkNewPassword('amaka-2026-ok', 'amaka@example.com')).toContain('email name')
     expect(checkNewPassword('river-lamp-47', 'amaka@example.com')).toBeNull()
+  })
+  test('requires at least 12 characters and accepts a strong passphrase', () => {
+    expect(checkNewPassword('river-lamp')).toContain('at least 12')
+    expect(checkNewPassword('river-lamp-47')).toBeNull()
   })
   test('accepts a reasonable password', () => {
     expect(checkNewPassword('correct horse battery')).toBeNull()
@@ -29,6 +33,7 @@ describe('where it is enforced', () => {
     expect(v).toContain('newPassword: NewPasswordSchema')
     const login = v.slice(v.indexOf('export const LoginSchema'), v.indexOf('const NewPasswordSchema'))
     expect(login).toContain("min(6")
+    expect(readFileSync('src/lib/password-policy.ts', 'utf8')).toContain('PASSWORD_MIN_LENGTH = 12')
     expect(login).not.toContain('checkNewPassword')
   })
   test('the three forms show the same message before the request', () => {

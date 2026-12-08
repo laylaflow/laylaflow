@@ -5,7 +5,7 @@
  * This is a local check against the most common passwords and obvious patterns. It is not the
  * HaveIBeenPwned leaked-password check, which Supabase offers only on paid plans.
  */
-export const PASSWORD_MIN_LENGTH = 8
+export const PASSWORD_MIN_LENGTH = 12
 export const PASSWORD_MAX_LENGTH = 128
 
 const COMMON = new Set([

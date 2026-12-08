@@ -19,7 +19,6 @@ const handlers = createHandlers({
 
     const { currentPassword, newPassword } = parsed.data
     if (currentPassword === newPassword) return badRequest('New password must differ from current password')
-    if (newPassword.length < 8) return badRequest('Password must be at least 8 characters')
 
     try {
       const profile = await getUserProfile(ctx.userId)

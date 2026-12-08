@@ -96,7 +96,9 @@ export async function POST(req: NextRequest) {
           const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
           if (error && !isDefinitivelyInvalidAuthSessionError(error)) {
             logger.error({ err: error }, 'Could not exchange the session token during logout')
-            return serviceUnavailable('Could not confirm logout. Please retry.')
+            const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
+            response.headers.set('Cache-Control', 'no-store, private')
+            return response
           }
           rotatedSession = (data.session as FreshSession | null) ?? null
           if (rotatedSession?.access_token) {
