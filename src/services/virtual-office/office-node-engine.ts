@@ -24,6 +24,7 @@ import { resolveWorkflowTemplates } from '@/services/workflow-template'
 import { safeEval } from '@/services/safe-evaluator'
 import { integrationActionExecutor } from '@/services/node-executors/integration-action'
 import logger from '@/lib/logger'
+import { readRawBodyWithLimit, RequestBodyTooLargeError } from '@/services/http-utils'
 import { runDeskAgentOnModel } from './desk-agent-runner'
 import { openRunContext, openStepData, sealRunContext, sealRunJob, sealStepData, stepAgentId } from './office-run-data'
 import { consultKnowledge, recallSharedMemory } from './desk-knowledge'
@@ -1623,11 +1624,17 @@ async function readIntakeBody(req: Request): Promise<{ payload: Row; rawBody: st
   // Refuse an oversized body before reading it.
   const declared = Number(req.headers.get('content-length') || 0)
   if (declared > INTAKE_MAX_BYTES) return Response.json({ success: false, error: 'The webhook payload is too large.' }, { status: 413 })
-  let rawBody = ''
+  let rawBody: string
+  try {
+    rawBody = await readRawBodyWithLimit(req, INTAKE_MAX_BYTES)
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return Response.json({ success: false, error: 'The webhook payload is too large.' }, { status: 413 })
+    }
+    return Response.json({ success: false, error: 'Invalid JSON body' }, { status: 400 })
+  }
   let payload: Row
   try {
-    rawBody = await req.text()
-    if (rawBody.length > INTAKE_MAX_BYTES) return Response.json({ success: false, error: 'The webhook payload is too large.' }, { status: 413 })
     payload = JSON.parse(rawBody) as Row
   } catch {
     return Response.json({ success: false, error: 'Invalid JSON body' }, { status: 400 })

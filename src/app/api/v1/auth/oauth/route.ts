@@ -6,6 +6,7 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { getClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 /**
  * POST /api/v1/auth/oauth
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
   }
 
   let body: unknown
-  try { body = await req.json() } catch {
+  try { body = await readBoundedRequestJson(req, 4 * 1024) } catch {
     return NextResponse.json({ success: false, error: 'Invalid JSON body' }, { status: 400 })
   }
 

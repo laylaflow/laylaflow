@@ -3,6 +3,7 @@ import { getClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 import { OAuthError } from '@/services/mcp-oauth-server'
 import { checkRateLimit } from '@/services/rate-limiter'
+import { readRawBodyWithLimit, RequestBodyTooLargeError } from '@/services/http-utils'
 
 const NO_STORE = { 'Cache-Control': 'no-store', Pragma: 'no-cache' }
 
@@ -31,8 +32,13 @@ export async function limitByIp(req: Request, bucket: string, perMinute: number)
 
 /** Reads a small JSON or form-encoded body into a flat string map. */
 export async function readOAuthBody(req: Request): Promise<Record<string, unknown>> {
-  const text = await req.text()
-  if (text.length > 16 * 1024) throw new OAuthError('invalid_request', 'Request body too large')
+  let text: string
+  try {
+    text = await readRawBodyWithLimit(req, 16 * 1024)
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) throw new OAuthError('invalid_request', 'Request body too large')
+    throw new OAuthError('invalid_request', 'Invalid request body')
+  }
   const type = req.headers.get('content-type') || ''
   if (type.includes('application/json')) {
     try {

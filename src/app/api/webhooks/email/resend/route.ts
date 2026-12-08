@@ -7,6 +7,9 @@ import { decryptCredentialAsync } from '@/services/credential-vault'
 import { deliverEmailToOffice } from '@/services/virtual-office/office-email'
 import { listReceivedAttachments, saveAttachmentsAsFiles } from '@/services/email-attachments'
 import { buildEmailPayload, parseReceivedNotice, parseRecipient, tagMatches, verifySvixSignature } from '@/services/inbound-email'
+import { readBoundedJson, readRawBodyWithLimit, RequestBodyTooLargeError } from '@/services/http-utils'
+import { checkIpRateLimit, checkRateLimit } from '@/services/rate-limiter'
+import { rateLimitSubject, UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 
 // POST /api/webhooks/email/resend — Resend's `email.received` notice for the inbound domain.
 // Public by design; every delivery is verified with the Svix signature before anything is read.
@@ -18,10 +21,28 @@ async function fetchReceivedEmail(emailId: string, apiKey: string): Promise<Reco
     signal: AbortSignal.timeout(15_000),
   })
   if (!response.ok) throw new Error(`Resend returned ${response.status}`)
-  return (await response.json()) as Record<string, unknown>
+  return await readBoundedJson<Record<string, unknown>>(response, 2 * 1024 * 1024)
 }
 
 export async function POST(req: NextRequest) {
+  let rate
+  try {
+    const subject = rateLimitSubject(req.headers, 'email/resend')
+    rate = await checkIpRateLimit(subject.key)
+    if (rate.allowed && subject.unresolved) {
+      rate = await checkRateLimit('rl:ip:unresolved-ceiling', UNRESOLVED_CLIENT_CEILING_PER_MIN * 4, 60_000)
+    }
+  } catch (error) {
+    logger.error({ error }, 'Inbound email rate limiter unavailable')
+    return NextResponse.json({ success: false, error: 'Inbound email service temporarily unavailable' }, { status: 503 })
+  }
+  if (!rate.allowed) {
+    return NextResponse.json({ success: false, error: 'Too many requests' }, {
+      status: 429,
+      headers: { 'Retry-After': String(Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000))) },
+    })
+  }
+
   const signingSecret = process.env.RESEND_INBOUND_WEBHOOK_SECRET
   const domain = process.env.EMAIL_INBOUND_DOMAIN
   const addressSecret = process.env.EMAIL_INBOUND_SECRET
@@ -29,10 +50,13 @@ export async function POST(req: NextRequest) {
   if (!signingSecret || !domain || !addressSecret || !apiKey) {
     return NextResponse.json({ success: false, error: 'Inbound email is not configured' }, { status: 503 })
   }
-  const declared = Number(req.headers.get('content-length') || 0)
-  if (declared > MAX_BODY_BYTES) return NextResponse.json({ success: false, error: 'Payload too large' }, { status: 413 })
-  const body = await req.text()
-  if (body.length > MAX_BODY_BYTES) return NextResponse.json({ success: false, error: 'Payload too large' }, { status: 413 })
+  let body: string
+  try {
+    body = await readRawBodyWithLimit(req, MAX_BODY_BYTES)
+  } catch (error) {
+    const tooLarge = error instanceof RequestBodyTooLargeError
+    return NextResponse.json({ success: false, error: tooLarge ? 'Payload too large' : 'Invalid request body' }, { status: tooLarge ? 413 : 400 })
+  }
 
   const valid = verifySvixSignature(signingSecret, {
     id: req.headers.get('svix-id'), timestamp: req.headers.get('svix-timestamp'), signature: req.headers.get('svix-signature'),
