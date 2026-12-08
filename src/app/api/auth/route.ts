@@ -184,7 +184,16 @@ export async function POST(req: NextRequest) {
         return badRequest('Password could not be updated. Please try again.')
       }
       const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(accessToken, 'global')
-      if (signOutError) logger.warn({ err: signOutError }, 'Could not sign out other sessions after a password reset')
+      if (signOutError) {
+        // The password has changed, but claiming success while old sessions may
+        // remain active would hide a security failure. Fail visibly and require
+        // the caller to contact support; never leave this browser's cookie set.
+        logger.error({ err: signOutError, userId: userData.user.id }, 'Password changed but global session revocation failed')
+        const response = serviceUnavailable('Your password was changed, but we could not revoke other sessions. Please contact support immediately.') as NextResponse
+        response.headers.set('Cache-Control', 'no-store, private')
+        clearRefreshCookie(response)
+        return response
+      }
       const response = ok({ reset: true }) as NextResponse
       response.headers.set('Cache-Control', 'no-store, private')
       clearRefreshCookie(response)
