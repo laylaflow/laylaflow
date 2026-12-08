@@ -71,15 +71,19 @@ beforeAll(async () => {
 })
 afterAll(() => { ;(supabaseAdmin as any).from = originalFrom })
 
-function execute(id: string, body: unknown = { triggerType: 'manual' }) {
+function executeRaw(id: string, body: string) {
   return POST(
     new NextRequest(`https://app.test/api/v1/workflows/${id}/execute`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
-      body: JSON.stringify(body),
+      body,
     }),
     { params: Promise.resolve({ id }) },
   )
+}
+
+function execute(id: string, body: unknown = { triggerType: 'manual' }) {
+  return executeRaw(id, JSON.stringify(body))
 }
 
 describe('POST /api/v1/workflows/:id/execute gate (API token)', () => {
@@ -112,6 +116,18 @@ describe('POST /api/v1/workflows/:id/execute gate (API token)', () => {
     const res = await execute('w-other-org')
     expect(res.status).toBe(404)
     expect(JSON.stringify(await res.json())).not.toContain('inactive')
+  })
+
+  test('malformed JSON is rejected instead of becoming a default manual run', async () => {
+    const res = await executeRaw('w-invalid', '{')
+    expect(res.status).toBe(400)
+    expect(tables.executions).toHaveLength(0)
+  })
+
+  test('oversized execution bodies are rejected before JSON buffering', async () => {
+    const res = await executeRaw('w-invalid', JSON.stringify({ triggerType: 'manual', triggerData: { large: 'x'.repeat(1024 * 1024) } }))
+    expect(res.status).toBe(413)
+    expect(tables.executions).toHaveLength(0)
   })
 
   test('a refused run never creates an execution', async () => {

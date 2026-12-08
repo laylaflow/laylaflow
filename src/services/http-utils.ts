@@ -55,6 +55,22 @@ export async function readBoundedData(
 
 const DEFAULT_MAX_REQUEST_JSON_BYTES = 2 * 1024 * 1024
 
+export class RequestBodyTooLargeError extends Error {
+  readonly code = 'REQUEST_BODY_TOO_LARGE'
+  constructor() {
+    super('Request body exceeds configured size limit')
+    this.name = 'RequestBodyTooLargeError'
+  }
+}
+
+export class InvalidRequestBodyError extends Error {
+  readonly code = 'INVALID_REQUEST_BODY'
+  constructor(message = 'Request body is invalid') {
+    super(message)
+    this.name = 'InvalidRequestBodyError'
+  }
+}
+
 /** Read JSON with a streaming byte limit so oversized bodies are rejected before buffering. */
 export async function readBoundedRequestJson<T = Record<string, unknown>>(
   request: Request,
@@ -62,9 +78,9 @@ export async function readBoundedRequestJson<T = Record<string, unknown>>(
 ): Promise<T> {
   const contentLength = Number(request.headers.get('content-length') || '0')
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new Error('Request body exceeds configured size limit')
+    throw new RequestBodyTooLargeError()
   }
-  if (!request.body) throw new Error('Request body is required')
+  if (!request.body) throw new InvalidRequestBodyError('Request body is required')
 
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
@@ -76,7 +92,7 @@ export async function readBoundedRequestJson<T = Record<string, unknown>>(
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel('Request body exceeds configured size limit').catch(() => undefined)
-        throw new Error('Request body exceeds configured size limit')
+        throw new RequestBodyTooLargeError()
       }
       chunks.push(value)
     }
@@ -87,9 +103,14 @@ export async function readBoundedRequestJson<T = Record<string, unknown>>(
   const bytes = new Uint8Array(total)
   let offset = 0
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
-  const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+  } catch {
+    throw new InvalidRequestBodyError('Request body must contain valid UTF-8 JSON')
+  }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Request body must be a JSON object')
+    throw new InvalidRequestBodyError('Request body must be a JSON object')
   }
   return parsed as T
 }

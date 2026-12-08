@@ -7,6 +7,7 @@ import { executionGate } from '@/lib/workflow-run-gate'
 import { checkPlanLimit } from '@/lib/plan-limits'
 import { TEST_MODELS_MARKER } from '@/lib/ai-tier-constants'
 import { DEBUG_RUN_MARKER } from '@/services/execution-breakpoints'
+import { readBoundedRequestJson, RequestBodyTooLargeError } from '@/services/http-utils'
 
 // Execution-specific rate limit: 20 executions per minute per user
 const EXEC_LIMIT = parseInt(process.env.EXEC_RATE_LIMIT_PER_MIN || '20', 10)
@@ -24,11 +25,14 @@ const handlers = createHandlers({
       return serviceUnavailable('Execution rate limiter unavailable')
     }
 
-    let body: unknown = {}
+    let body: Record<string, unknown>
     try {
-      body = await _req.json()
-    } catch {
-      body = {}
+      body = await readBoundedRequestJson(_req, 1024 * 1024)
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) {
+        return NextResponse.json({ success: false, error: 'Request body exceeds the 1 MiB limit' }, { status: 413 })
+      }
+      return badRequest('Invalid JSON request body')
     }
     const parsed = validateInput(ExecuteWorkflowSchema, body)
     if ('error' in parsed) return badRequest(parsed.error)
