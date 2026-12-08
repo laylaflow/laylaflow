@@ -1,33 +1,35 @@
-import { requireValidEnv } from './lib/env'
-import { credentialCache } from './services/credential-cache'
-import logger from './lib/logger'
-
 /**
- * Next.js instrumentation — runs once when the server starts. Fails fast if
- * required environment variables are missing. Registers graceful shutdown
- * handlers for deployment reliability. Starts background cleanup services.
- *
- * In development without REDIS_URL the execution worker runs inside this same
- * process on the in-memory queue, so a manual run reaches its first node
- * without a separate `bun run worker` process. Production still requires
- * REDIS_URL and the dedicated worker (startExecutionWorker refuses otherwise).
+ * Next.js instrumentation. Keep Node-only modules behind the runtime guard:
+ * Next compiles instrumentation for Edge as well as Node, and importing the
+ * logger/credential cache at module scope pulls node:async_hooks and node:crypto
+ * into the Edge bundle.
  */
 export async function register() {
-  requireValidEnv()
-  if (typeof process !== 'undefined' && typeof process.on === 'function') {
+  if (typeof process === 'undefined' || process.env.NEXT_RUNTIME !== 'nodejs') return
+
+  const [envModule, cacheModule, loggerModule] = await Promise.all([
+    import('./lib/env'),
+    import('./services/credential-cache'),
+    import('./lib/logger'),
+  ])
+  envModule.requireValidEnv()
+  const { credentialCache } = cacheModule
+  const logger = loggerModule.default
+
+  if (typeof process.on === 'function') {
     process.on('SIGTERM', () => credentialCache.shutdown())
     process.on('SIGINT', () => credentialCache.shutdown())
   }
 
-  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NODE_ENV !== 'production' && !process.env.REDIS_URL) {
-    void (async () => {
-      try {
-        const { startExecutionWorker } = await import('./services/execution-worker')
-        await startExecutionWorker()
-        logger.info('In-process execution worker started (development, in-memory queue)')
-      } catch (error) {
-        logger.warn({ error }, 'In-process execution worker could not start; runs will stay queued until a worker process runs')
-      }
-    })()
+  // In development without REDIS_URL the execution worker runs in this process.
+  // Production still requires REDIS_URL and a dedicated worker process.
+  if (process.env.NODE_ENV !== 'production' && !process.env.REDIS_URL) {
+    try {
+      const { startExecutionWorker } = await import('./services/execution-worker')
+      await startExecutionWorker()
+      logger.info('In-process execution worker started (development, in-memory queue)')
+    } catch (error) {
+      logger.warn({ error }, 'In-process execution worker could not start; runs will stay queued until a worker process runs')
+    }
   }
 }
