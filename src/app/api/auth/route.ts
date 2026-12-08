@@ -8,7 +8,8 @@ import { ok, badRequest, forbidden, serviceUnavailable } from '@/lib/api-handler
 import { LoginSchema, RegisterSchema, ChangePasswordSchema } from '@/lib/validations'
 import { checkAuthRateLimit } from '@/services/rate-limiter'
 import { tokenCameFromOneTimeLink } from '@/lib/auth-links'
-import { REFRESH_COOKIE, clearRefreshCookie, sessionPayload, setRefreshCookie } from '@/lib/auth-session'
+import { REFRESH_COOKIE, clearRefreshCookie, isDefinitivelyInvalidAuthSessionError, sessionPayload, setRefreshCookie } from '@/lib/auth-session'
+import { readBoundedRequestJson } from '@/services/http-utils'
 import { clearRecoveryCodes, consumeRecoveryCode, mustStepUp, removeAllFactors, verifiedFactorIds, verifyTotp } from '@/lib/mfa'
 import { issueMfaTicket, openMfaTicket } from '@/services/mfa-ticket'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -47,7 +48,12 @@ function signedIn(session: FreshSession, user: unknown): NextResponse {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json() as Record<string, unknown>
+    let body: Record<string, unknown>
+    try {
+      body = await readBoundedRequestJson<Record<string, unknown>>(req, 32 * 1024)
+    } catch {
+      return badRequest('Invalid or oversized JSON body')
+    }
     const action = String(body.action || 'login')
 
     // Refresh/logout use a server-held HttpOnly token and should not consume
@@ -84,18 +90,32 @@ export async function POST(req: NextRequest) {
 
     if (action === 'logout') {
       const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value
+      let rotatedSession: FreshSession | null = null
       if (refreshToken) {
         try {
-          // Exchange the server-held refresh token only long enough to identify
-          // the session owner, then revoke the current authenticated session. The
-          // browser cookie is cleared regardless of revocation outcome.
-          const { data } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
-          if (data.session?.access_token) {
-            const { error: revokeError } = await supabaseAdmin.auth.admin.signOut(data.session.access_token, 'local')
-            if (revokeError) logger.error({ err: revokeError }, 'Failed to revoke authenticated sessions during logout')
+          const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+          if (error && !isDefinitivelyInvalidAuthSessionError(error)) {
+            logger.error({ err: error }, 'Could not exchange the session token during logout')
+            return serviceUnavailable('Could not confirm logout. Please retry.')
+          }
+          rotatedSession = (data.session as FreshSession | null) ?? null
+          if (rotatedSession?.access_token) {
+            const { error: revokeError } = await supabaseAdmin.auth.admin.signOut(rotatedSession.access_token, 'local')
+            if (revokeError && !isDefinitivelyInvalidAuthSessionError(revokeError)) {
+              logger.error({ err: revokeError }, 'Server-side session revocation failed during logout')
+              const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
+              response.headers.set('Cache-Control', 'no-store, private')
+              // refreshSession may rotate the refresh token; preserve the new token so logout can be retried.
+              if (rotatedSession.refresh_token) setRefreshCookie(response, rotatedSession.refresh_token)
+              return response
+            }
           }
         } catch (err) {
-          logger.warn({ err }, 'Logout session revocation failed; clearing local session')
+          logger.error({ err }, 'Server-side logout could not be confirmed')
+          const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
+          response.headers.set('Cache-Control', 'no-store, private')
+          if (rotatedSession?.refresh_token) setRefreshCookie(response, rotatedSession.refresh_token)
+          return response
         }
       }
       const response = ok({ loggedOut: true }) as NextResponse

@@ -35,3 +35,11 @@ export function sessionPayload(session: { access_token?: string | null; expires_
     token_type: session.token_type ?? 'bearer',
   }
 }
+
+
+/** True only for provider responses that establish the presented session token is no longer valid. */
+export function isDefinitivelyInvalidAuthSessionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const status = (error as { status?: unknown }).status
+  return status === 400 || status === 401 || status === 403
+}

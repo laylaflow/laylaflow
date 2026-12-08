@@ -1,16 +1,17 @@
-import { createHandlers, ok, badRequest, forbidden, serverError } from '@/lib/api-handler'
+import { createHandlers, ok, badRequest, forbidden, serverError, serviceUnavailable } from '@/lib/api-handler'
 import { getUserProfile } from '@/lib/supabase-service'
 import { supabase, supabaseAdmin } from '@/lib/db'
 import { validateInput, ChangePasswordSchema } from '@/lib/validations'
 import logger from '@/lib/logger'
+import { readBoundedRequestJson } from '@/services/http-utils'
 
 const handlers = createHandlers({
   async PUT(req, ctx, _params) {
     let body: unknown
     try {
-      body = await req.json()
+      body = await readBoundedRequestJson<Record<string, unknown>>(req, 32 * 1024)
     } catch {
-      return badRequest('Invalid JSON body')
+      return badRequest('Invalid or oversized JSON body')
     }
 
     const parsed = validateInput(ChangePasswordSchema, body)
@@ -41,7 +42,10 @@ const handlers = createHandlers({
       const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
       if (token) {
         const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(token, 'others')
-        if (signOutError) logger.warn({ err: signOutError, userId: ctx.userId }, 'Could not sign out other sessions after a password change')
+        if (signOutError) {
+          logger.error({ err: signOutError, userId: ctx.userId }, 'Password changed but other-session revocation failed')
+          return serviceUnavailable('Your password was changed, but we could not revoke other sessions. Please sign out and contact support.')
+        }
       }
 
       logger.info({ userId: ctx.userId }, 'Password updated')

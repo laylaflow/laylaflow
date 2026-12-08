@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
 import { supabase, supabaseAdmin } from '@/lib/db'
 import { POST } from '@/app/api/auth/route'
+import { isDefinitivelyInvalidAuthSessionError } from '@/lib/auth-session'
 
 const jwt = (method: string) => `h.${Buffer.from(JSON.stringify({ amr: [{ method }] })).toString('base64url')}.s`
 let n = 0
@@ -62,5 +63,66 @@ describe('exchange-session', () => {
     expect(bad.status).toBeGreaterThanOrEqual(400)
     expect(bad.headers.get('set-cookie') || '').not.toContain('fp_refresh_token=nope')
     expect((await call({ action: 'exchange-session' })).status).toBeGreaterThanOrEqual(400)
+  })
+})
+
+
+describe('logout revocation', () => {
+  const logout = (cookie = 'fp_refresh_token=refresh-old') => POST(new NextRequest('http://localhost/api/auth', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': `203.0.113.${(++n % 250) + 1}`, cookie },
+    body: JSON.stringify({ action: 'logout' }),
+  }))
+
+  test('revokes the current server session before clearing the HttpOnly cookie', async () => {
+    auth.refreshSession = async () => ({ data: { session: { access_token: 'access-new', refresh_token: 'refresh-new' } }, error: null })
+    const res = await logout()
+    expect(res.status).toBe(200)
+    expect(signedOut).toEqual([['access-new', 'local']])
+    expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=;')
+  })
+
+  test('retains the rotated refresh cookie and returns 503 when server revocation fails', async () => {
+    auth.refreshSession = async () => ({ data: { session: { access_token: 'access-new', refresh_token: 'refresh-new' } }, error: null })
+    admin.signOut = async () => ({ error: { status: 500, message: 'provider unavailable' } })
+    const res = await logout()
+    expect(res.status).toBe(503)
+    expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=refresh-new')
+    expect(res.headers.get('set-cookie') || '').not.toContain('fp_refresh_token=;')
+  })
+
+  test('does not claim logout when refresh exchange fails transiently', async () => {
+    auth.refreshSession = async () => ({ data: { session: null }, error: { status: 503, message: 'provider unavailable' } })
+    const res = await logout()
+    expect(res.status).toBe(503)
+    expect(res.headers.get('set-cookie') || '').not.toContain('fp_refresh_token=;')
+  })
+
+  test('clears an already-invalid refresh session without pretending revocation succeeded', async () => {
+    auth.refreshSession = async () => ({ data: { session: null }, error: { status: 400, message: 'invalid refresh token' } })
+    const res = await logout()
+    expect(res.status).toBe(200)
+    expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=;')
+  })
+
+  test('rejects oversized authentication bodies before action processing', async () => {
+    const res = await POST(new NextRequest('http://localhost/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.250' },
+      body: JSON.stringify({ action: 'login', email: 'a@example.com', password: 'x'.repeat(40 * 1024) }),
+    }))
+    expect(res.status).toBe(400)
+    expect((await res.json()).message).toContain('oversized')
+  })
+})
+
+describe('auth session error classification', () => {
+  test('only terminal client auth statuses are considered already-invalid sessions', () => {
+    expect(isDefinitivelyInvalidAuthSessionError({ status: 400 })).toBe(true)
+    expect(isDefinitivelyInvalidAuthSessionError({ status: 401 })).toBe(true)
+    expect(isDefinitivelyInvalidAuthSessionError({ status: 403 })).toBe(true)
+    expect(isDefinitivelyInvalidAuthSessionError({ status: 500 })).toBe(false)
+    expect(isDefinitivelyInvalidAuthSessionError(new Error('network error'))).toBe(false)
+    expect(isDefinitivelyInvalidAuthSessionError(null)).toBe(false)
   })
 })
