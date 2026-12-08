@@ -163,8 +163,12 @@ export default function KnowledgeBasePage() {
   )
 
   useEffect(() => {
-    if (projectOpenAiCredentials.length === 1) setSelectedCredential(projectOpenAiCredentials[0].id)
-    else if (!projectOpenAiCredentials.some((credential) => credential.id === selectedCredential)) setSelectedCredential('')
+    if (projectOpenAiCredentials.length === 1) {
+      const onlyCredential = projectOpenAiCredentials[0]
+      if (onlyCredential) setSelectedCredential(onlyCredential.id)
+    } else if (!projectOpenAiCredentials.some((credential) => credential.id === selectedCredential)) {
+      setSelectedCredential('')
+    }
   }, [projectOpenAiCredentials, selectedCredential])
 
   // Upload attempts that did not end in a stored document in the last week, so a failure is not lost with its toast.
