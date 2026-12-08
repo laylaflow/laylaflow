@@ -27,6 +27,8 @@ tests
 coverage
 .nyc_output
 scripts
+# The image build runs this one to prove the scanned-PDF files were packaged (see Dockerfile).
+!scripts/check-standalone-ocr.mjs
 supabase/tests
 docs
 README.md

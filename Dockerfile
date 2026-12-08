@@ -47,6 +47,10 @@ ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
 # CommonJS wrapper path while retaining Bun for the worker bundle.
 RUN bun run build
 
+# Scanned-PDF reading loads its worker, WebAssembly and language data by path at runtime. If the traced output ever
+# stops holding them, fail the build here, before an image that cannot read scans is shipped.
+RUN node scripts/check-standalone-ocr.mjs .next/standalone
+
 FROM node:22-slim AS runtime
 WORKDIR /app
 

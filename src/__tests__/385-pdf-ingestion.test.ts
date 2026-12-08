@@ -33,8 +33,9 @@ describe('PDF text', () => {
     const text = await extractPdfText(makePdf(['First page text', 'Second page text']))
     expect(text).toBe('Page 1\nFirst page text\n\nPage 2\nSecond page text')
   })
-  test('a PDF with no text (scanned pictures) is refused with a clear reason', async () => {
-    await expect(extractPdfText(makePdf(['']))).rejects.toThrow('scanned')
+  test('a PDF with no text and no pictures to read is refused with a clear reason', async () => {
+    // Scanned pages are read by OCR now (test 388); an empty page with nothing on it has nothing to read.
+    await expect(extractPdfText(makePdf(['']))).rejects.toThrow('No readable text was found in this PDF')
   })
   test('something that is not a PDF is refused', async () => {
     await expect(extractPdfText(Buffer.from('hello world, definitely not a pdf'))).rejects.toThrow('not a valid PDF')

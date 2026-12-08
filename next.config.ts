@@ -20,7 +20,19 @@ const nextConfig: NextConfig = {
   // cannot re-parse as ESM chunks; require it at runtime from node_modules
   // (single-file variant, so no extra .wasm asset needs tracing).
   // unpdf carries a full pdf.js build that is only needed when a PDF is uploaded; it is loaded at runtime, not bundled.
-  serverExternalPackages: ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-cjs-release-sync', 'unpdf'],
+  serverExternalPackages: ['quickjs-emscripten-core', '@jitl/quickjs-singlefile-cjs-release-sync', 'unpdf', 'tesseract.js'],
+  // OCR for scanned PDFs: tesseract.js starts a worker script and loads WebAssembly and language data by path at
+  // runtime, which the build's dependency tracing cannot see. The production image copies only the traced files,
+  // so name them here. `node scripts/check-standalone-ocr.mjs` checks the built output holds them.
+  outputFileTracingIncludes: {
+    '/api/v1/knowledge-base': [
+      './node_modules/tesseract.js/**/*',
+      './node_modules/tesseract.js-core/**/*',
+      './node_modules/@tesseract.js-data/eng/package.json',
+      './node_modules/@tesseract.js-data/eng/4.0.0_best_int/**/*',
+      './node_modules/{bmp-js,idb-keyval,is-url,node-fetch,opencollective-postinstall,regenerator-runtime,wasm-feature-detect,zlibjs,whatwg-url,tr46,webidl-conversions}/**/*',
+    ],
+  },
   async headers() {
     return [{ source: '/(.*)', headers: securityHeaders }]
   },

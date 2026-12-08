@@ -8,6 +8,7 @@
  * Every failure is an ExtractionError with a message that is safe to show to the person uploading.
  */
 import { inflateRawSync } from 'node:zlib'
+import { MIN_OCR_CONFIDENCE, OcrError, recognizePages, type OcrEngineFactory, type RawImage } from './pdf-ocr'
 
 export class ExtractionError extends Error {}
 
@@ -208,13 +209,19 @@ export const PDF_TIMEOUT_MS = 20_000
 type PdfModule = {
   getDocumentProxy(data: Uint8Array, options?: Record<string, unknown>): Promise<{ numPages: number; destroy?: () => Promise<void> | void }>
   extractText(pdf: unknown, options: { mergePages: false }): Promise<{ totalPages: number; text: string[] }>
+  extractImages?(pdf: unknown, pageNumber: number): Promise<RawImage[]>
 }
 
 /**
- * Text of a PDF: one block per page, in reading order. Scanned PDFs (pictures of text) hold no text and are
- * refused with a clear message, because reading them needs OCR, which is not done here.
+ * Text of a PDF: one block per page, in reading order. Pages with no text layer (scanned pictures of text) are
+ * read with OCR (see pdf-ocr.ts), within its page, time and confidence limits. A page that cannot be read clearly
+ * makes the whole file refused, so a poor scan never puts guessed text into the knowledge base.
  */
-export async function extractPdfText(buf: Buffer, load: () => Promise<PdfModule> = () => import('unpdf') as unknown as Promise<PdfModule>): Promise<string> {
+export async function extractPdfText(
+  buf: Buffer,
+  load: () => Promise<PdfModule> = () => import('unpdf') as unknown as Promise<PdfModule>,
+  ocrEngine?: OcrEngineFactory,
+): Promise<string> {
   if (buf.length < 8 || buf.toString('latin1', 0, 1024).indexOf('%PDF-') < 0) throw new ExtractionError('This file is not a valid PDF')
   let mod: PdfModule
   try { mod = await load() } catch { throw new ExtractionError('PDF reading is not available right now. Try a Word or text file instead') }
@@ -234,11 +241,23 @@ export async function extractPdfText(buf: Buffer, load: () => Promise<PdfModule>
     })()
     work.catch(() => {}) // when the timeout wins, a late failure must not become an unhandled rejection
     const pages = await Promise.race([work, timeout])
-    const blocks = pages.map((page, i) => ({ n: i + 1, text: page.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() })).filter((b) => b.text)
-    if (blocks.length === 0) throw new ExtractionError('No readable text was found. This PDF looks like scanned pictures of pages, which cannot be read here. Use a PDF with selectable text')
-    return tidy(blocks.length === 1 ? blocks[0].text : blocks.map((b) => `Page ${b.n}\n${b.text}`).join('\n\n'))
+    if (timer) clearTimeout(timer)
+    const blocks = pages.map((page, i) => ({ n: i + 1, text: page.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() }))
+    const blank = blocks.filter((b) => !b.text).map((b) => b.n)
+    if (blank.length > 0 && opened.pdf && mod.extractImages) {
+      const pdf = opened.pdf
+      const extractImages = mod.extractImages.bind(mod)
+      const read = await recognizePages(blank, (n) => extractImages(pdf, n).catch(() => []), { engine: ocrEngine })
+      const unclear = read.filter((r) => r.text.length >= 10 && r.confidence < MIN_OCR_CONFIDENCE).map((r) => r.pageNumber)
+      if (unclear.length > 0) throw new ExtractionError(`${unclear.length === 1 ? `Page ${unclear[0]} of this scan` : `Pages ${unclear.join(', ')} of this scan`} could not be read clearly, so the file was not added. Scan it again at a higher quality (about 300 dpi, straight and well lit)`)
+      for (const r of read) { if (r.text) blocks[r.pageNumber - 1].text = r.text }
+    }
+    const filled = blocks.filter((b) => b.text)
+    if (filled.length === 0) throw new ExtractionError('No readable text was found in this PDF, even after trying to read it as a scan. It may be blank, or too unclear')
+    return tidy(filled.length === 1 ? filled[0].text : filled.map((b) => `Page ${b.n}\n${b.text}`).join('\n\n'))
   } catch (err) {
     if (err instanceof ExtractionError) throw err
+    if (err instanceof OcrError) throw new ExtractionError(err.message)
     const name = err instanceof Error ? err.name : ''
     if (name === 'PasswordException') throw new ExtractionError('Password protected files are not supported')
     throw new ExtractionError('This PDF could not be read. It may be damaged')
@@ -255,13 +274,13 @@ export function uploadKindFromName(fileName: string): SupportedUploadKind | null
 }
 
 /** Decode a base64 upload (.pdf, .docx or .xlsx) and return its text. Throws ExtractionError with a message safe to show. */
-export async function readUploadedDocument(fileName: string, fileBase64: string, load?: Parameters<typeof extractPdfText>[1]): Promise<string> {
+export async function readUploadedDocument(fileName: string, fileBase64: string, load?: Parameters<typeof extractPdfText>[1], ocrEngine?: OcrEngineFactory): Promise<string> {
   const kind = uploadKindFromName(fileName)
   if (!kind) throw new ExtractionError('Only .pdf, .docx and .xlsx files can be read here. Save older .doc or .xls files as .docx or .xlsx first')
   if (kind !== 'pdf') return extractUploadedText(fileName, fileBase64)
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(fileBase64) || fileBase64.length % 4 !== 0) throw new ExtractionError('The file data is not valid')
   if (Math.floor((fileBase64.length * 3) / 4) > MAX_FILE_BYTES) throw new ExtractionError('This file is too large. The limit is 2 MB')
-  const text = await extractPdfText(Buffer.from(fileBase64, 'base64'), load)
+  const text = await extractPdfText(Buffer.from(fileBase64, 'base64'), load, ocrEngine)
   if (!text) throw new ExtractionError('No readable text was found in this file')
   return text
 }
