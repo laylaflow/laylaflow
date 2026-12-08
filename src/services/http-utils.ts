@@ -111,12 +111,8 @@ export async function readBoundedRequestBytes(
   return bytes
 }
 
-/** Read JSON with a streaming byte limit so oversized bodies are rejected before parsing. */
-export async function readBoundedRequestJson<T = Record<string, unknown>>(
-  request: Request,
-  maxBytes = DEFAULT_MAX_REQUEST_JSON_BYTES,
-): Promise<T> {
-  const bytes = await readBoundedRequestBytes(request, maxBytes)
+function parseRequestJsonBytes<T>(bytes: Uint8Array, allowEmpty: boolean): T {
+  if (allowEmpty && bytes.byteLength === 0) return {} as T
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
@@ -127,6 +123,22 @@ export async function readBoundedRequestJson<T = Record<string, unknown>>(
     throw new InvalidRequestBodyError('Request body must be a JSON object')
   }
   return parsed as T
+}
+
+/** Read required JSON with a streaming byte limit so oversized bodies are rejected before parsing. */
+export async function readBoundedRequestJson<T = Record<string, unknown>>(
+  request: Request,
+  maxBytes = DEFAULT_MAX_REQUEST_JSON_BYTES,
+): Promise<T> {
+  return parseRequestJsonBytes<T>(await readBoundedRequestBytes(request, maxBytes), false)
+}
+
+/** Read optional JSON; an empty body is treated as an empty object. */
+export async function readBoundedOptionalRequestJson<T = Record<string, unknown>>(
+  request: Request,
+  maxBytes = DEFAULT_MAX_REQUEST_JSON_BYTES,
+): Promise<T> {
+  return parseRequestJsonBytes<T>(await readBoundedRequestBytes(request, maxBytes), true)
 }
 
 /**

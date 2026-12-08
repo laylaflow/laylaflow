@@ -2,10 +2,12 @@ import { createHandlers, ok, notFound, badRequest, forbidden, serverError, verif
 import { TABLES } from '@/lib/db'
 import { requestLogger } from '@/lib/logger'
 import { getAutomationPauseState, pauseOrgAutomation, resumeOrgAutomation } from '@/services/org-automation-pause'
+import { readBoundedOptionalRequestJson } from '@/services/http-utils'
 
 const MANAGERS = ['owner', 'admin']
 
 const handlers = createHandlers({
+  maxBodyBytes: 4 * 1024,
   async GET(_req, ctx, params) {
     if (!(await verifyOrgAccess(TABLES.organizations, params.id, ctx.orgId))) return notFound('Organization not found')
     try {
@@ -20,12 +22,11 @@ const handlers = createHandlers({
   async POST(req, ctx, params) {
     if (!(await verifyOrgAccess(TABLES.organizations, params.id, ctx.orgId))) return notFound('Organization not found')
     if (!MANAGERS.includes(ctx.role)) return forbidden('Only owners and admins can pause automation')
-    let body: Record<string, unknown> = {}
+    let body: Record<string, unknown>
     try {
-      const text = await req.text()
-      if (text.trim()) body = JSON.parse(text)
+      body = await readBoundedOptionalRequestJson(req, 4 * 1024)
     } catch {
-      return badRequest('Invalid JSON body')
+      return badRequest('Invalid or oversized JSON body')
     }
     if (typeof body !== 'object' || body === null || Array.isArray(body)) return badRequest('Body must be an object')
     if (body.cancelActive !== undefined && typeof body.cancelActive !== 'boolean') return badRequest('cancelActive must be true or false')
