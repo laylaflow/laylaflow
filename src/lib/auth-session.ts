@@ -41,5 +41,5 @@ export function sessionPayload(session: { access_token?: string | null; expires_
 export function isDefinitivelyInvalidAuthSessionError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const status = (error as { status?: unknown }).status
-  return status === 400 || status === 401
+  return status === 400 || status === 401 || status === 403
 }

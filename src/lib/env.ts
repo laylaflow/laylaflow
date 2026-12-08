@@ -48,6 +48,13 @@ export function validateEnv(): { valid: boolean; missing: string[] } {
     missing.push('DATA_ENCRYPTION_KEY(64 hex characters)')
   }
 
+  for (const keyName of ['CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS', 'DATA_ENCRYPTION_PREVIOUS_KEYS']) {
+    const values = (process.env[keyName] || '').split(/[,;]/).map(value => value.trim()).filter(Boolean)
+    if (values.some(value => !/^[0-9a-fA-F]{64}$/.test(value))) {
+      missing.push(`${keyName}(comma- or semicolon-separated 64-character hex keys)`)
+    }
+  }
+
   if (process.env.NODE_ENV === 'production' && !/^https:\/\/[^\s]+$/.test(process.env.NEXT_PUBLIC_APP_URL || '')) {
     missing.push('NEXT_PUBLIC_APP_URL(https URL)')
   }

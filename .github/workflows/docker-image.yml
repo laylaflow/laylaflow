@@ -40,6 +40,7 @@ jobs:
             echo "NEXT_PUBLIC_APP_URL=https://ci.laylaflow.example"
             echo "SUPABASE_SERVICE_ROLE_KEY=ci-placeholder-service-role-key"
             echo "CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+            echo "DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)"
             echo "REDIS_PASSWORD=$(openssl rand -hex 16)"
           } > .env
 

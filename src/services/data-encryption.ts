@@ -2,8 +2,9 @@
  * Data encryption service — generalized AES-256-GCM encryption for
  * sensitive JSONB fields at rest.
  *
- * The service uses the same CREDENTIAL_ENCRYPTION_KEY env var (or a
- * separate DATA_ENCRYPTION_KEY if set) — a 32-byte hex string.
+ * Generic JSON envelopes use DATA_ENCRYPTION_KEY when present, falling back
+ * to CREDENTIAL_ENCRYPTION_KEY for legacy compatibility. Sensitive database
+ * columns use DATA_ENCRYPTION_KEY exclusively and its own decrypt-only key ring.
  *
  * Envelope format (versioned, rotation-ready):
  *   v1:<keyId>:<iv>:<authTag>:<ciphertext>   (all hex)
@@ -13,10 +14,9 @@
  * by keyId) and the legacy `iv:authTag:ciphertext` format (current key, no
  * AAD), so values written before key rotation keep decrypting.
  *
- * Key rotation: set a NEW CREDENTIAL_ENCRYPTION_KEY and move the old key into
- * CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS (comma- or semicolon-separated hex keys,
- * decrypt-only). Re-encrypt stored values via the existing refresh flows, then
- * remove the old key. An unknown keyId fails closed.
+ * Generic JSON / credential key rotation uses CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS.
+ * Sensitive-column rotation uses DATA_ENCRYPTION_PREVIOUS_KEYS. Keep each old
+ * 32-byte key in its matching decrypt-only ring until its ciphertext is re-encrypted.
  *
  * Usage pattern (for new code that opts into encryption):
  *   const encrypted = encryptJson(data)
@@ -89,6 +89,22 @@ function previousKeyHexes(): string[] {
 function keyForKeyId(keyId: string): Buffer | null {
   for (const keyHex of [currentKeyHex(), ...previousKeyHexes()]) {
     if (keyIdForKeyHex(keyHex) === keyId) return Buffer.from(keyHex, 'hex')
+  }
+  return null
+}
+
+/** Previous DATA_ENCRYPTION_KEY values are independent of credential-vault keys. */
+function previousDataKeyHexes(): string[] {
+  return (process.env.DATA_ENCRYPTION_PREVIOUS_KEYS || '')
+    .split(/[,;]/)
+    .map(entry => entry.trim())
+    .filter(isValidKeyHex)
+}
+
+function dataKeyForKeyId(keyId: string): Buffer | null {
+  const current = process.env.DATA_ENCRYPTION_KEY
+  for (const keyHex of [current, ...previousDataKeyHexes()]) {
+    if (isValidKeyHex(keyHex) && keyIdForKeyHex(keyHex) === keyId) return Buffer.from(keyHex, 'hex')
   }
   return null
 }
@@ -218,9 +234,9 @@ export function decodeSensitiveField(table: string, column: string, value: unkno
     if (!keyHex || keyHex.length !== 64 || !/^[0-9a-fA-F]{64}$/.test(keyHex)) {
       throw new Error(`Cannot decrypt ${table}.${column}: DATA_ENCRYPTION_KEY is not configured but the stored value is encrypted`)
     }
-    const key = keyForKeyId(parts[1])
+    const key = dataKeyForKeyId(parts[1])
     if (!key) {
-      throw new Error(`Cannot decrypt ${table}.${column}: unknown encryption key id ${parts[1]} — add the previous key to CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS`)
+      throw new Error(`Cannot decrypt ${table}.${column}: unknown encryption key id ${parts[1]} — add the previous key to DATA_ENCRYPTION_PREVIOUS_KEYS`)
     }
     return JSON.parse(openEnvelope(key, parts[2], parts[3], parts[4], aad))
   }

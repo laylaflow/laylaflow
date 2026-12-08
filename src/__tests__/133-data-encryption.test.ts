@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
 import crypto from 'node:crypto'
-import { encryptJson, decryptJson, isEncrypted, getEncryptionStatus, SENSITIVE_COLUMNS } from '@/services/data-encryption'
+import { encryptJson, decryptJson, isEncrypted, getEncryptionStatus, SENSITIVE_COLUMNS, encodeSensitiveField, decodeSensitiveField } from '@/services/data-encryption'
 import { encryptCredential, decryptCredentialAsync } from '@/services/credential-vault'
 
 // Set the encryption key for tests.
@@ -24,6 +24,7 @@ beforeEach(() => {
 // for every test file executed after this one.
 afterEach(() => {
   delete process.env.CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS
+  delete process.env.DATA_ENCRYPTION_PREVIOUS_KEYS
   delete process.env.DATA_ENCRYPTION_KEY
 })
 
@@ -176,6 +177,34 @@ describe('encryptJson + decryptJson', () => {
     // The default context round-trips when neither side supplies one.
     const defaultEnvelope = encryptJson({ plain: true })
     expect(decryptJson(defaultEnvelope)).toEqual({ plain: true })
+  })
+})
+
+describe('sensitive column key rotation', () => {
+  it('decrypts old column ciphertext through DATA_ENCRYPTION_PREVIOUS_KEYS independently of credential keys', () => {
+    const keyA = '6'.repeat(64)
+    const keyB = '7'.repeat(64)
+    process.env.DATA_ENCRYPTION_KEY = keyA
+    delete process.env.DATA_ENCRYPTION_PREVIOUS_KEYS
+    delete process.env.CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS
+    const oldValue = encodeSensitiveField('executions', 'trigger_data', { secret: 'preserve-me' }) as string
+
+    process.env.DATA_ENCRYPTION_KEY = keyB
+    process.env.DATA_ENCRYPTION_PREVIOUS_KEYS = keyA
+    expect(decodeSensitiveField('executions', 'trigger_data', oldValue)).toEqual({ secret: 'preserve-me' })
+    const newValue = encodeSensitiveField('executions', 'trigger_data', { secret: 'new-key' }) as string
+    expect(newValue).toContain(`v1:${keyIdOf(keyB)}:`)
+  })
+
+  it('fails closed if the previous data key is absent from its own key ring', () => {
+    const keyA = '8'.repeat(64)
+    const keyB = '9'.repeat(64)
+    process.env.DATA_ENCRYPTION_KEY = keyA
+    delete process.env.DATA_ENCRYPTION_PREVIOUS_KEYS
+    const oldValue = encodeSensitiveField('executions', 'trigger_data', { secret: 'lost-key' }) as string
+    process.env.DATA_ENCRYPTION_KEY = keyB
+    delete process.env.DATA_ENCRYPTION_PREVIOUS_KEYS
+    expect(() => decodeSensitiveField('executions', 'trigger_data', oldValue)).toThrow(/DATA_ENCRYPTION_PREVIOUS_KEYS/)
   })
 })
 
