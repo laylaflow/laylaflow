@@ -60,7 +60,7 @@ async function loadHandoff(token: string): Promise<{ approval: HandoffApproval; 
   if (error) throw error
   if (!data) return null
   const approval = data as HandoffApproval
-  const requestData = record(approval.request_data)
+  const requestData = record(decodeSensitiveField('human_approvals', 'request_data', approval.request_data))
   const handoff = record(requestData.manual_handoff)
   if (handoff.type !== 'social') return null
   const preview = record(requestData.preview_metadata)

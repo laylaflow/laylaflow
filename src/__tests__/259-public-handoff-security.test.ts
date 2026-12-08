@@ -33,6 +33,7 @@ describe('public hand-off rate limiting and request bounds', () => {
     expect(handoff).not.toContain('request.json()')
     expect(handoff).toContain('checkPublicHandoffIpRateLimit')
     expect(handoff).toContain('checkPublicHandoffTokenRateLimit')
+    expect(handoff).toContain("decodeSensitiveField('human_approvals', 'request_data', approval.request_data)")
     expect(handoff).toContain('p_approver_id: null')
     expect(handoff).not.toContain('p_approver_id: String(execution.created_by)')
     expect(handoff).toContain('^apr-[0-9a-f]{8}-[0-9a-f]{4}-4')
