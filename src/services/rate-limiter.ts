@@ -174,13 +174,27 @@ export async function checkRateLimit(
   return memRateLimit(identifier, limit, windowMs)
 }
 
+function configuredLimit(name: string, fallback: number): number {
+  const raw = process.env[name]
+  if (!raw) return fallback
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value >= 1 && value <= 100_000 ? value : fallback
+}
+
 export async function checkUserRateLimit(userId: string): Promise<RateLimitResult> {
-  const limit = parseInt(process.env.RATE_LIMIT_PER_MIN || '100', 10)
-  return checkRateLimit(`rl:user:${userId}`, limit, 60000)
+  if (!userId.trim()) throw new TypeError('userId is required for rate limiting')
+  return checkRateLimit(`rl:user:${userId}`, configuredLimit('RATE_LIMIT_PER_MIN', 100), 60000)
 }
 
 export async function checkIpRateLimit(ip: string): Promise<RateLimitResult> {
-  return checkRateLimit(`rl:ip:${ip}`, 200, 60000)
+  if (!ip.trim() || ip === 'unknown') throw new TypeError('A resolved client IP is required for per-IP rate limiting')
+  return checkRateLimit(`rl:ip:${ip}`, configuredLimit('RATE_LIMIT_IP_PER_MIN', 200), 60000)
+}
+
+/** Shared organization ceiling: all members and API tokens consume the same distributed bucket. */
+export async function checkOrgRateLimit(orgId: string): Promise<RateLimitResult> {
+  if (!orgId.trim()) throw new TypeError('orgId is required for workspace rate limiting')
+  return checkRateLimit(`rl:org:${orgId}`, configuredLimit('RATE_LIMIT_ORG_PER_MIN', 600), 60000)
 }
 
 /**

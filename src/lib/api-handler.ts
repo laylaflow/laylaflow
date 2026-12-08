@@ -10,7 +10,8 @@ import { reportError } from '@/lib/error-reporter'
 import { incrementCounter, observeHistogram } from '@/lib/metrics'
 import { formatTraceparent, runWithTrace, traceContextFromHeaders } from '@/lib/request-trace'
 import { supabaseAdmin, TABLES, type TableName } from './db'
-import { checkUserRateLimit } from '@/services/rate-limiter'
+import { checkUserRateLimit, checkIpRateLimit, checkOrgRateLimit, checkRateLimit } from '@/services/rate-limiter'
+import { UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 import { writeAuditLog } from '@/services/audit-log'
 import { isDomainAuditedRoute } from '@/services/audit-domain-events'
 import { PaginationSchema } from '@/lib/validations'
@@ -538,14 +539,26 @@ export function createHandlers(config: RouteConfig) {
       }
     }
 
-    // Rate limit (async — may use Redis)
+    // Apply independent distributed ceilings. The workspace bucket prevents a multi-user tenant
+    // from multiplying its execution/LLM request rate; the IP bucket limits one source across
+    // accounts; the user bucket preserves the existing individual fairness limit.
     try {
-      const rateResult = await checkUserRateLimit(authCtx.userId)
-      if (!rateResult.allowed) {
-        return rateLimited(Math.ceil((rateResult.resetAt - Date.now()) / 1000))
+      const clientIp = getClientIp(req.headers)
+      const ipLimitPromise = clientIp === 'unknown'
+        ? checkRateLimit('rl:ip:unresolved-ceiling', UNRESOLVED_CLIENT_CEILING_PER_MIN, 60000)
+        : checkIpRateLimit(clientIp)
+      const [userLimit, ipLimit, orgLimit] = await Promise.all([
+        checkUserRateLimit(authCtx.userId),
+        ipLimitPromise,
+        checkOrgRateLimit(authCtx.orgId),
+      ])
+      const blocked = [userLimit, ipLimit, orgLimit].filter(result => !result.allowed)
+      if (blocked.length > 0) {
+        const resetAt = Math.max(...blocked.map(result => result.resetAt))
+        return rateLimited(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000)))
       }
     } catch (err) {
-      logger.error({ err, userId: authCtx.userId }, 'Rate limiter unavailable')
+      logger.error({ err, userId: authCtx.userId, orgId: authCtx.orgId }, 'Distributed rate limiter unavailable')
       return serviceUnavailable('Rate limiting service unavailable')
     }
 

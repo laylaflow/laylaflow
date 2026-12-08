@@ -8,7 +8,8 @@
  * In test environment (no REDIS_URL), it uses the in-memory path.
  */
 import { describe, it, expect } from 'bun:test'
-import { checkRateLimit } from '@/services/rate-limiter'
+import { checkRateLimit, checkOrgRateLimit } from '@/services/rate-limiter'
+import fs from 'node:fs'
 
 describe('Rate Limiter — 429 on Limit Exceeded', () => {
   it('allows requests under the limit', async () => {
@@ -67,5 +68,30 @@ describe('Rate Limiter — 429 on Limit Exceeded', () => {
 
     expect((await checkRateLimit(idA, 2, 60000)).allowed).toBe(false)
     expect((await checkRateLimit(idB, 2, 60000)).allowed).toBe(true)
+  })
+})
+
+
+describe('workspace execution rate limit', () => {
+  it('shares one ceiling across members of the same organization', async () => {
+    const previous = process.env.RATE_LIMIT_ORG_PER_MIN
+    process.env.RATE_LIMIT_ORG_PER_MIN = '2'
+    const orgId = `test-org-budget-${Date.now()}-${Math.random()}`
+    try {
+      expect((await checkOrgRateLimit(orgId)).allowed).toBe(true)
+      expect((await checkOrgRateLimit(orgId)).allowed).toBe(true)
+      expect((await checkOrgRateLimit(orgId)).allowed).toBe(false)
+    } finally {
+      if (previous === undefined) delete process.env.RATE_LIMIT_ORG_PER_MIN
+      else process.env.RATE_LIMIT_ORG_PER_MIN = previous
+    }
+  })
+
+  it('enforces user, IP and organization buckets in the shared authenticated route wrapper', () => {
+    const source = fs.readFileSync('src/lib/api-handler.ts', 'utf8')
+    expect(source).toContain('checkUserRateLimit(authCtx.userId)')
+    expect(source).toContain('checkIpRateLimit(clientIp)')
+    expect(source).toContain('checkOrgRateLimit(authCtx.orgId)')
+    expect(source).toContain('rl:ip:unresolved-ceiling')
   })
 })
