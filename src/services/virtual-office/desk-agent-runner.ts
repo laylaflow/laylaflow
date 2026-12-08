@@ -5,6 +5,7 @@
 // is made here, as the canvas engine does around its own AI nodes, and settled with
 // what the provider reported. Nothing is invented: any failure comes back as a message.
 
+import { isAutomationPaused, AUTOMATION_PAUSED_CODE, AUTOMATION_PAUSED_MESSAGE } from '../org-automation-pause'
 import logger from '@/lib/logger'
 import { supabaseAdmin } from '@/lib/db'
 import { aiAgentExecutor } from '@/services/node-executors/ai'
@@ -38,6 +39,7 @@ export type DeskAgentRunResult =
   | { ok: false; message: string; code: string }
 
 export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<DeskAgentRunResult> {
+  if (await isAutomationPaused(input.orgId)) return { ok: false, code: AUTOMATION_PAUSED_CODE, message: AUTOMATION_PAUSED_MESSAGE }
   // The owner's monthly limit for this employee: run, switch to the cheaper fallback model, or stop.
   let modelName = input.agentModel
   let fallbackUsed = false

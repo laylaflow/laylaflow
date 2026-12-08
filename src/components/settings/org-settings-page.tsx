@@ -18,6 +18,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
+import { AutomationPauseCard } from '@/components/settings/automation-pause-card'
 import { api, ApiClientError } from '@/lib/api-client'
 import type { OrgMember } from '@/lib/types'
 import type { AuditEventRow } from '@/services/audit-log-read'
@@ -813,6 +814,11 @@ export default function OrgSettingsPage() {
                 </div>
               </CardContent>
             </Card>
+            {org?.id && (
+              <div className="mt-6">
+                <AutomationPauseCard orgId={org.id} canManage={user?.role === 'owner' || user?.role === 'admin'} />
+              </div>
+            )}
           </TabsContent>
 
         </Tabs>

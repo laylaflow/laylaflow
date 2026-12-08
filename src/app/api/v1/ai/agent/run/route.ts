@@ -25,6 +25,7 @@ import { AGENT_RUN_DEADLINE_MS } from '@/services/agent-run-limits'
 import { checkAiModelTask } from '@/services/ai-model-catalog'
 import { AiModelPolicyRefusedError, assertModelStillAllowed } from '@/services/ai-model-gate'
 import { loadStoredProviderKeys, type StoredProviderKeys } from '@/services/ai-fallback-credentials'
+import { isAutomationPaused, AUTOMATION_PAUSED_MESSAGE } from '@/services/org-automation-pause'
 import { describeRouteRefusal, planModelRoute, runWithModelRoute, RouteExhaustedError, type RoutePlan } from '@/services/ai-routing'
 
 const handlers = createHandlers({
@@ -35,6 +36,7 @@ const handlers = createHandlers({
     } catch {
       return serviceUnavailable('AI service temporarily unavailable')
     }
+    if (await isAutomationPaused(ctx.orgId)) return forbidden(AUTOMATION_PAUSED_MESSAGE)
 
     let body: Record<string, unknown>
     try {
