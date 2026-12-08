@@ -524,15 +524,23 @@ export async function checkWebhookSubscriptionLimit(orgId: string): Promise<Webh
 
 export interface AiMonthlyUsage { plan: PlanTier; max: number | null; used: number; remaining: number | null }
 
-function startOfThisMonth(): string {
+export class AiMonthlyUsageUnavailableError extends Error {
+  readonly code = 'AI_MONTHLY_USAGE_UNAVAILABLE'
+  constructor() {
+    super('AI monthly usage could not be verified; the run was blocked')
+    this.name = 'AiMonthlyUsageUnavailableError'
+  }
+}
+
+export function getAiMonthStart(): string {
   const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString()
 }
 
 /** AI tokens used or reserved this month, whatever the plan. Null when it cannot be read. */
 export async function getAiTokensThisMonth(orgId: string): Promise<number | null> {
   try {
-    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: startOfThisMonth() })
+    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: getAiMonthStart() })
     const used = Number(data)
     return !error && Number.isFinite(used) ? used : null
   } catch {
@@ -541,25 +549,25 @@ export async function getAiTokensThisMonth(orgId: string): Promise<number | null
 }
 
 /**
- * AI tokens this organization has used or reserved this month, against its plan's monthly cap. When the usage
- * function is not available (the migration has not been applied) this reports no cap, so AI keeps working and
- * the daily budget still protects spend; the problem is logged.
+ * AI tokens this organization has used or reserved this month, against its plan's monthly cap.
+ * This is used by the reservation path, so an unreadable monthly ledger must fail closed.
  */
 export async function getAiMonthlyUsage(orgId: string): Promise<AiMonthlyUsage> {
   try {
     const { plan } = await getEffectivePlan(orgId)
     const max = PLAN_LIMITS[plan].maxAiTokensPerMonth
     if (max === null) return { plan, max, used: 0, remaining: null }
-    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: startOfThisMonth() })
+    const { data, error } = await supabaseAdmin.rpc('get_ai_month_usage', { p_org_id: orgId, p_since: getAiMonthStart() })
     const used = Number(data)
     if (error || !Number.isFinite(used)) {
-      logger.error({ orgId, error }, 'Monthly AI usage could not be read; the monthly cap is not being enforced')
-      return { plan, max: null, used: 0, remaining: null }
+      logger.error({ orgId, error }, 'Monthly AI usage could not be verified; blocking AI reservations')
+      throw new AiMonthlyUsageUnavailableError()
     }
     return { plan, max, used, remaining: Math.max(0, max - used) }
   } catch (error) {
-    logger.error({ orgId, error }, 'Monthly AI usage check failed; the monthly cap is not being enforced')
-    return { plan: 'free', max: null, used: 0, remaining: null }
+    if (error instanceof AiMonthlyUsageUnavailableError) throw error
+    logger.error({ orgId, error }, 'Monthly AI usage check failed; blocking AI reservations')
+    throw new AiMonthlyUsageUnavailableError()
   }
 }
 

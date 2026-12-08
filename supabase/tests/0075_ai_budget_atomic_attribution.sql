@@ -64,14 +64,17 @@ begin
   end if;
 
   if has_function_privilege('anon',
-    'public.reserve_ai_run_budget_with_attribution(text,text,integer,text,text,text)','EXECUTE')
+    'public.reserve_ai_run_budget_with_attribution(text,text,integer,text,bigint,timestamp with time zone,text,text)','EXECUTE')
     or has_function_privilege('authenticated',
-    'public.reserve_ai_run_budget_with_attribution(text,text,integer,text,text,text)','EXECUTE') then
+    'public.reserve_ai_run_budget_with_attribution(text,text,integer,text,bigint,timestamp with time zone,text,text)','EXECUTE') then
     raise exception 'browser roles must not execute the atomic AI budget RPC';
   end if;
   if not has_function_privilege('service_role',
-    'public.reserve_ai_run_budget_with_attribution(text,text,integer,text,text,text)','EXECUTE') then
-    raise exception 'service_role must execute the atomic AI budget RPC';
+    'public.reserve_ai_run_budget_with_attribution(text,text,integer,text,bigint,timestamp with time zone,text,text)','EXECUTE') then
+    raise exception 'service_role must execute the atomic monthly AI budget RPC';
+  end if;
+  if has_function_privilege('service_role', 'public.reserve_ai_run_budget(text,text,integer)', 'EXECUTE') then
+    raise exception 'service_role must not bypass the monthly AI budget wrapper';
   end if;
 end $$;
 rollback;

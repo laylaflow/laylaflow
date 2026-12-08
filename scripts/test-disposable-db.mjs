@@ -9,6 +9,7 @@ const sqlTests = [
   'supabase/tests/0063_ai_invoice_match_classification.sql',
   'supabase/tests/0064_ai_organization_pricing_profiles.sql',
   'supabase/tests/0075_ai_budget_atomic_attribution.sql',
+  'supabase/tests/0248_ai_monthly_budget_atomic.sql',
   'supabase/tests/0076_ai_budget_pending_settlement.sql',
   'supabase/tests/0077_execution_timeout_snapshot.sql',
   'supabase/tests/0087_workflow_snippets.sql',
@@ -169,6 +170,7 @@ try {
     await run('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-f', file])
   }
   await run('bash', ['scripts/test-execution-lease-concurrency.sh'])
+  await run('bash', ['scripts/test-ai-monthly-budget-concurrency.sh'])
   await run('bash', ['scripts/test-sql-ci.sh'])
   console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease concurrency.')
 } catch (error) {

@@ -248,3 +248,28 @@ describe('workflow AI budget recovery wiring', () => {
     expect(processWorker).toContain('stopExecutionWorker()')
   })
 })
+
+
+describe('atomic monthly AI budget enforcement', () => {
+  test('monthly usage failures block reservations and no application-side precheck can race', () => {
+    const limits = fs.readFileSync(path.join(root, 'src/lib/plan-limits.ts'), 'utf8')
+    const budget = fs.readFileSync(path.join(root, 'src/services/ai-budget.ts'), 'utf8')
+    expect(limits).toContain('AiMonthlyUsageUnavailableError')
+    expect(limits).toContain('blocking AI reservations')
+    expect(budget).toContain('p_monthly_limit: monthly.max')
+    expect(budget).toContain('p_monthly_since: getAiMonthStart()')
+    expect(budget).not.toContain('monthly.used + requestedTokens')
+  })
+
+  test('the SQL reservation checks monthly usage under the organization budget row lock', () => {
+    const migration = fs.readFileSync(path.join(root, 'supabase/migrations/0248_atomic_monthly_ai_budget.sql'), 'utf8')
+    expect(migration).toContain('reserve_ai_run_budget(p_org_id, p_run_id, p_requested_tokens)')
+    expect(migration).toContain('v_monthly_used > p_monthly_limit')
+    expect(migration).toContain('delete from public.ai_budget_reservations')
+    expect(migration).toContain("'monthly_plan'")
+    expect(migration).toContain('revoke all on function public.reserve_ai_run_budget(text,text,integer)')
+    const runner = fs.readFileSync(path.join(root, 'scripts/test-disposable-db.mjs'), 'utf8')
+    expect(runner).toContain('supabase/tests/0248_ai_monthly_budget_atomic.sql')
+    expect(runner).toContain('scripts/test-ai-monthly-budget-concurrency.sh')
+  })
+})
