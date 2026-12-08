@@ -20,7 +20,7 @@ Required to start:
 - [ ] `TRUSTED_PROXY_HOPS` set to the number of proxies in front of the app (1 with the bundled Caddy)
 
 Needed for features you will switch on:
-- [ ] AI: an AI key as a connection inside the app, or `OPENAI_API_KEY` for knowledge-base search. Platform fallbacks only work if `ALLOW_PLATFORM_ENV_CREDENTIALS=true`, and that must stay `false` for a multi-customer service.
+- [ ] AI: connect a project-scoped provider key in Settings -> Credentials. Server-managed `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` fallbacks are used only when `ALLOW_PLATFORM_ENV_CREDENTIALS=true`; keep it `false` for a multi-customer service. A configured local AI endpoint is an explicit self-hosted alternative.
 - [ ] Billing: see section 4.
 - [ ] Email digests: `RESEND_API_KEY` and `NOTIFICATION_FROM_EMAIL` (both, or nothing is sent).
 - [ ] Backups: `BACKUP_ENABLED=true` plus `BACKUP_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (or the GitHub destination).

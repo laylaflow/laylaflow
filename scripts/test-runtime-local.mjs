@@ -190,7 +190,7 @@ try {
     NEXT_PUBLIC_APP_URL: 'http://127.0.0.1:3000',
     LOCAL_LLM_BASE_URL: 'http://127.0.0.1:4010/v1',
     LAYLAFLOW_LOCAL_AI_BASE_URL: 'http://127.0.0.1:4010/v1',
-    OPENAI_API_KEY: 'phase1-local-instrumented-key',
+    OPENAI_API_KEY: randomBytes(32).toString('hex'),
     E2E_BASE_URL: 'http://127.0.0.1:3000',
     E2E_EMAIL: 'owner-' + runId + '@example.test',
     E2E_PASSWORD: password,

@@ -16,8 +16,7 @@ ACCEPT_SUPABASE_URL=... ACCEPT_SUPABASE_ANON_KEY=... \
 node scripts/acceptance-live.mjs all
 ```
 
-Accounts A and B must be owners of two different organizations, without multi-factor sign-in. The server needs an
-embedding key (`OPENAI_API_KEY`) for F. If a check cannot be performed it prints BLOCKED, which is never a pass.
+Accounts A and B must be owners of two different organizations, without multi-factor sign-in. The project needs a valid OpenAI API-key credential for F, or a server-managed key with `ALLOW_PLATFORM_ENV_CREDENTIALS=true` (or a configured local AI endpoint). If a check cannot be performed it prints BLOCKED, which is never a pass.
 
 | Scenario | Script covers | You do by hand |
 |---|---|---|
