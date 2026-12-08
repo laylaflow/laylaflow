@@ -34,8 +34,8 @@ describe('where requests to a model provider can originate', () => {
   const infrastructure = [/^src\/services\/index\.ts$/, /^src\/services\/agent-eval/]
   test('who calls the chat completion entry points', () => {
     expect(callers(/\bcompleteText\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual([
-      'src/app/api/v1/ai/executions/debug/route.ts', 'src/app/api/v1/ai/workflows/explain/route.ts', 'src/app/api/v1/ai/workflows/generate/route.ts',
-      'src/app/api/v1/docs/chat/route.ts',
+      'src/app/api/v1/ai/workflows/explain/route.ts', 'src/app/api/v1/ai/workflows/generate/route.ts',
+      'src/app/api/v1/docs/chat/route.ts', 'src/services/execution-diagnosis.ts',
     ])
     expect(callers(/\brunReActLoop\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/services/agent-delegation.ts', 'src/services/agent-service.ts'])
     expect(callers(/\brunRAGPipeline\b/, [...infrastructure, /^src\/services\/ai-orchestrator\.ts$/])).toEqual(['src/app/api/v1/ai/rag/query/route.ts', 'src/services/node-executors/ai.ts'])
@@ -54,7 +54,7 @@ describe('every caller applies the model policy and the budget', () => {
   const RESERVE = /\breserveAiRunBudget\b/
   const FINALIZE = /\bfinalizeAiRunBudget\b/
   const expectations: Array<[string, RegExp[]]> = [
-    ['src/app/api/v1/ai/executions/debug/route.ts', [GATE, RESERVE, FINALIZE]],
+    ['src/services/execution-diagnosis.ts', [GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/ai/workflows/explain/route.ts', [GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/ai/workflows/generate/route.ts', [GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/ai/rag/query/route.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],

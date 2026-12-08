@@ -71,7 +71,7 @@ const root = process.cwd()
       'src/app/api/v1/ai/rag/query/route.ts',
       'src/app/api/v1/ai/workflows/explain/route.ts',
       'src/app/api/v1/ai/workflows/generate/route.ts',
-      'src/app/api/v1/ai/executions/debug/route.ts',
+      'src/services/execution-diagnosis.ts',
       'src/services/execution-engine.ts',
     ]
     for (const file of files) {
@@ -110,7 +110,7 @@ test('all governed AI entry points persist cache lifetime counters and exact tot
     'src/app/api/v1/ai/rag/query/route.ts',
     'src/app/api/v1/ai/workflows/explain/route.ts',
     'src/app/api/v1/ai/workflows/generate/route.ts',
-    'src/app/api/v1/ai/executions/debug/route.ts',
+    'src/services/execution-diagnosis.ts',
   ]
   for (const file of routes) {
     const source = fs.readFileSync(path.join(root, file), 'utf8')

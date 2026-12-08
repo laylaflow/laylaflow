@@ -41,7 +41,7 @@ describe('AI governance token budget', () => {
       ['src/app/api/v1/ai/rag/query/route.ts', 'runRAGPipeline('],
       ['src/app/api/v1/ai/workflows/generate/route.ts', 'completeText('],
       ['src/app/api/v1/ai/workflows/explain/route.ts', 'completeText('],
-      ['src/app/api/v1/ai/executions/debug/route.ts', 'completeText('],
+      ['src/services/execution-diagnosis.ts', 'completeText('],
     ] as const
     for (const [relativePath, providerCall] of routes) {
       const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
@@ -57,7 +57,7 @@ describe('AI governance token budget', () => {
       'src/app/api/v1/ai/rag/query/route.ts',
       'src/app/api/v1/ai/workflows/generate/route.ts',
       'src/app/api/v1/ai/workflows/explain/route.ts',
-      'src/app/api/v1/ai/executions/debug/route.ts',
+      'src/services/execution-diagnosis.ts',
     ]
     for (const relativePath of routes) {
       const source = fs.readFileSync(path.join(root, relativePath), 'utf8')

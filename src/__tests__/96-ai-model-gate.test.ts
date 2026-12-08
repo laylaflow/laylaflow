@@ -128,7 +128,7 @@ describe('every single-model AI path consults the gate before reserving budget',
     ['src/app/api/v1/ai/rag/query/route.ts', 'await reserveAiRunBudget('],
     ['src/app/api/v1/ai/workflows/generate/route.ts', 'await reserveAiRunBudget('],
     ['src/app/api/v1/ai/workflows/explain/route.ts', 'await reserveAiRunBudget('],
-    ['src/app/api/v1/ai/executions/debug/route.ts', 'await reserveAiRunBudget('],
+    ['src/services/execution-diagnosis.ts', 'await reserveAiRunBudget('],
     ['src/services/integration-manager.ts', 'await reserveAiRunBudget('],
     ['src/services/node-executors/integrations.ts', 'await reserveAiRunBudget('],
   ]

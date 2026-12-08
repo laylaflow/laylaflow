@@ -6,7 +6,7 @@ const root = process.cwd()
 
 describe('production execution diagnosis contract', () => {
   test('diagnosis output is bounded and references only nodes in the saved workflow', () => {
-    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/executions/debug/route.ts'), 'utf8')
+    const route = fs.readFileSync(path.join(root, 'src/services/execution-diagnosis.ts'), 'utf8')
     expect(route).toContain('function boundedString(value: unknown, maxLength: number)')
     expect(route).toContain('knownNodeIds.has(candidate)')
     expect(route).toContain('value.findings.length > 12')
@@ -17,7 +17,10 @@ describe('production execution diagnosis contract', () => {
     expect(route).toContain('redactSensitive')
     expect(route).toContain('Execution diagnosis failed')
     expect(route).toContain('AI diagnosis budget finalization failed; reservation retained')
-    expect(route).toContain('verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)')
+    const debugRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/executions/debug/route.ts'), 'utf8')
+    expect(debugRoute).toContain('verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)')
+    expect(debugRoute).toContain('diagnoseExecution(')
+    expect(debugRoute).not.toContain('completeText')
   })
 
   test('execution UI exposes retry assessment as advisory and lets operators focus referenced nodes', () => {
@@ -28,7 +31,7 @@ describe('production execution diagnosis contract', () => {
     expect(ui).toContain('Human review required. No automatic workflow edits or retries are performed.')
   })
   test('diagnoses persist immutable incidents and only construct bounded read-only HTTP repair diffs', () => {
-    const route = fs.readFileSync(path.join(root, 'src/app/api/v1/ai/executions/debug/route.ts'), 'utf8')
+    const route = fs.readFileSync(path.join(root, 'src/services/execution-diagnosis.ts'), 'utf8')
     expect(route).toContain('create_execution_ai_incident')
     expect(route).toContain('p_proposal_diff: proposalDiff')
     expect(route).not.toContain('p_proposed_definition')

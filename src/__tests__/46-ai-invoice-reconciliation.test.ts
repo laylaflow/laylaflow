@@ -733,7 +733,7 @@ test('all governed AI routes pass provider pricing scope into durable budget set
     'src/app/api/v1/ai/rag/query/route.ts',
     'src/app/api/v1/ai/workflows/explain/route.ts',
     'src/app/api/v1/ai/workflows/generate/route.ts',
-    'src/app/api/v1/ai/executions/debug/route.ts',
+    'src/services/execution-diagnosis.ts',
   ]
   for (const file of files) {
     const source = fs.readFileSync(path.join(root,file),'utf8')

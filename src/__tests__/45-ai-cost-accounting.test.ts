@@ -256,7 +256,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     expect(rag).toContain('providerRequestIds: [...new Set(requestIds)]')
     const ingestion = fs.readFileSync(path.join(root, 'src/services/knowledge-base-ingestion.ts'), 'utf8')
     expect(ingestion).toContain('providerRequestIds: [...new Set(providerRequestIds)]')
-    for (const file of ['src/app/api/v1/ai/agent/run/route.ts','src/app/api/v1/ai/rag/query/route.ts','src/app/api/v1/ai/workflows/explain/route.ts','src/app/api/v1/ai/workflows/generate/route.ts','src/app/api/v1/ai/executions/debug/route.ts','src/app/api/v1/knowledge-base/route.ts']) {
+    for (const file of ['src/app/api/v1/ai/agent/run/route.ts','src/app/api/v1/ai/rag/query/route.ts','src/app/api/v1/ai/workflows/explain/route.ts','src/app/api/v1/ai/workflows/generate/route.ts','src/services/execution-diagnosis.ts','src/app/api/v1/knowledge-base/route.ts']) {
       expect(fs.readFileSync(path.join(root, file), 'utf8')).toContain('providerRequestIds:')
     }
   })
