@@ -198,3 +198,117 @@ export async function vectorSearch(
     throw err instanceof Error ? err : new Error('Knowledge-base vector search failed')
   }
 }
+
+// ── Hybrid retrieval ─────────────────────────────────────
+// Vector search finds passages with the same meaning but misses exact things (product codes, names, invoice
+// numbers). Keyword search is the reverse. Hybrid retrieval runs both and merges the two ranked lists.
+
+const KEYWORD_STOPWORDS = new Set([
+  'a', 'an', 'and', 'any', 'are', 'as', 'at', 'be', 'by', 'can', 'did', 'do', 'does', 'for', 'from', 'had', 'has', 'have',
+  'how', 'i', 'if', 'in', 'is', 'it', 'its', 'me', 'my', 'of', 'on', 'or', 'our', 'so', 'that', 'the', 'their', 'there',
+  'this', 'to', 'was', 'we', 'were', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'you', 'your',
+])
+const MAX_KEYWORD_TERMS = 32
+
+/** Single words worth searching for: lowercase, no common filler words, no duplicates, at most 32. */
+export function keywordTermsFrom(query: string): string[] {
+  const words = String(query ?? '').slice(0, 5_000).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_-]*/gu) ?? []
+  const terms: string[] = []
+  for (const word of words) {
+    const trimmed = word.replace(/[-_]+$/g, '')
+    const isCode = /\d/.test(trimmed) || trimmed.includes('-')
+    if (!isCode && (trimmed.length < 3 || KEYWORD_STOPWORDS.has(trimmed))) continue
+    if (!trimmed || terms.includes(trimmed)) continue
+    terms.push(trimmed)
+    if (terms.length >= MAX_KEYWORD_TERMS) break
+  }
+  return terms
+}
+
+export type HybridMatch = 'vector' | 'keyword' | 'both'
+export interface HybridResult { content: string; source: string; score: number; matchedBy: HybridMatch }
+
+const RRF_K = 60
+
+/**
+ * Reciprocal rank fusion: a passage's score is the sum of 1 / (60 + rank) over the lists it appears in, so one that
+ * both searches like rises to the top without comparing their incompatible score scales. The score returned is that
+ * sum divided by its largest possible value (appearing first in both lists), so it runs from 0 to 1.
+ */
+export function fuseRankedResults(
+  vectorHits: Array<{ content: string; source: string }>,
+  keywordHits: Array<{ content: string; source: string }>,
+  limit: number,
+): HybridResult[] {
+  const merged = new Map<string, { content: string; source: string; rrf: number; vector: boolean; keyword: boolean }>()
+  const add = (hits: Array<{ content: string; source: string }>, kind: 'vector' | 'keyword') => {
+    hits.forEach((hit, index) => {
+      const key = `${hit.source}\u0000${hit.content}`
+      const entry = merged.get(key) ?? { content: hit.content, source: hit.source, rrf: 0, vector: false, keyword: false }
+      entry.rrf += 1 / (RRF_K + index + 1)
+      entry[kind] = true
+      merged.set(key, entry)
+    })
+  }
+  add(vectorHits, 'vector')
+  add(keywordHits, 'keyword')
+  const best = 2 / (RRF_K + 1)
+  return [...merged.values()]
+    .sort((a, b) => b.rrf - a.rrf)
+    .slice(0, Math.max(1, limit))
+    .map(entry => ({
+      content: entry.content,
+      source: entry.source,
+      score: Number(Math.min(1, entry.rrf / best).toFixed(4)),
+      matchedBy: entry.vector && entry.keyword ? 'both' : entry.vector ? 'vector' : 'keyword',
+    }))
+}
+
+/** Keyword search over one project. Same trust rule as vectorSearch: the caller must have checked project ownership. */
+export async function keywordSearch(
+  projectId: string,
+  query: string,
+  topK = 10,
+  tags: string[] = [],
+): Promise<Array<{ content: string; source: string; score: number }>> {
+  const terms = keywordTermsFrom(query)
+  if (terms.length === 0) return []
+  const requiredTags = [...new Set(tags.map(tag => tag.trim().toLowerCase()).filter(tag => /^[a-z0-9][a-z0-9-]{0,63}$/.test(tag)))].slice(0, 20)
+  const { data, error } = await supabaseAdmin.rpc('keyword_search_knowledge_base', {
+    p_project_id: projectId,
+    p_terms: terms,
+    p_match_count: Math.max(1, Math.min(50, Math.floor(topK))),
+    p_required_tags: requiredTags,
+  })
+  if (error) throw new Error('Knowledge-base keyword search failed')
+  return ((data || []) as Record<string, unknown>[]).map(item => ({
+    content: String(item.content ?? ''),
+    source: String(item.source ?? ''),
+    score: Number(item.score || 0),
+  }))
+}
+
+/**
+ * Vector and keyword search together. The vector leg keeps its similarity floor (`minScore`), the keyword leg does not,
+ * so an exact code is found even when the question's wording is unlike the passage. If the keyword leg fails (for
+ * example the database update has not been applied yet) the answer falls back to vector results and the failure is
+ * logged, never hidden. If the vector leg fails the search fails, as before.
+ */
+export async function hybridSearch(
+  projectId: string,
+  queryText: string,
+  queryEmbedding: number[],
+  topK = 5,
+  minScore = 0.5,
+  tags: string[] = [],
+): Promise<HybridResult[]> {
+  const wanted = Math.max(1, Math.min(50, Math.floor(topK)))
+  const [vectorHits, keywordHits] = await Promise.all([
+    vectorSearch(projectId, queryEmbedding, wanted * 2, minScore, tags),
+    keywordSearch(projectId, queryText, wanted * 2, tags).catch((err) => {
+      logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'Keyword search failed; using vector results only')
+      return [] as Array<{ content: string; source: string; score: number }>
+    }),
+  ])
+  return fuseRankedResults(vectorHits, keywordHits, wanted)
+}

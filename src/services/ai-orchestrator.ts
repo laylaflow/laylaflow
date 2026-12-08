@@ -1,7 +1,7 @@
 import { safeFetch, type SafeFetchOptions } from '@/lib/safe-fetch'
 import { openAiSamplingParams } from '@/services/node-executors/shared'
 import { UnsafeUrlError, assertLoopbackHttpUrl, assertSafeOutboundUrl } from '@/lib/url-safety'
-import { embedTextWithUsage, vectorSearch } from './rag-service'
+import { embedTextWithUsage, hybridSearch } from './rag-service'
 import { normalizeAiModelId } from './ai-models'
 import { sanitizeErrorMessage } from '@/lib/redaction'
 import { LlmProviderError } from './llm-provider-error'
@@ -795,7 +795,7 @@ export async function runRAGPipeline(params: {
   const embeddingModel = config.embeddingModel || 'text-embedding-3-small'
   const embedding = await embedTextWithUsage(query, config)
   const queryEmbedding = embedding.embedding
-  const sources = await vectorSearch(projectId, queryEmbedding, topK, minScore, tags)
+  const sources = await hybridSearch(projectId, query, queryEmbedding, topK, minScore, tags)
   let remainingContextChars = 32_000
   const contextStr = sources.map((source) => {
     if (remainingContextChars <= 0) return ''
