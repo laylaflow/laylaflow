@@ -1,7 +1,7 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { decryptCredentialAsync } from '@/services/credential-vault'
 
-type CredentialRow = {
+export type ProjectOpenAiCredentialRow = {
   id: string
   encrypted_data: unknown
   integration_id: unknown
@@ -22,9 +22,9 @@ export class ProjectOpenAiCredentialUnavailableError extends Error {
 }
 
 export function chooseProjectOpenAiCredential(
-  rows: CredentialRow[],
+  rows: ProjectOpenAiCredentialRow[],
   credentialId?: string,
-): { kind: 'selected'; row: CredentialRow } | { kind: 'ambiguous' | 'none' | 'invalid' } {
+): { kind: 'selected'; row: ProjectOpenAiCredentialRow } | { kind: 'ambiguous' | 'none' | 'invalid' } {
   const valid = rows.filter(row => row.integration_id === 'openai' && row.auth_type === 'api_key' && row.is_valid === true && typeof row.encrypted_data === 'string')
   if (credentialId) {
     const row = valid.find(candidate => candidate.id === credentialId)
@@ -32,7 +32,8 @@ export function chooseProjectOpenAiCredential(
   }
   if (valid.length > 1) return { kind: 'ambiguous' }
   if (valid.length === 0) return { kind: 'none' }
-  return { kind: 'selected', row: valid[0] }
+  const only = valid[0]
+  return only ? { kind: 'selected', row: only } : { kind: 'none' }
 }
 
 /** Resolve only a credential attached to this project; platform fallback is an explicit deployment opt-in. */
@@ -50,7 +51,7 @@ export async function resolveProjectOpenAiCredential(input: {
   if (projectError) throw new ProjectOpenAiCredentialUnavailableError()
   if (!project) return { ok: false, reason: 'project_not_found' }
 
-  let rows: CredentialRow[]
+  let rows: ProjectOpenAiCredentialRow[]
   if (input.credentialId) {
     const { data, error } = await supabaseAdmin
       .from(TABLES.credentials)
@@ -62,7 +63,7 @@ export async function resolveProjectOpenAiCredential(input: {
       .eq('is_valid', true)
       .maybeSingle()
     if (error) throw new ProjectOpenAiCredentialUnavailableError()
-    rows = data ? [data as CredentialRow] : []
+    rows = data ? [data as ProjectOpenAiCredentialRow] : []
   } else {
     const { data, error } = await supabaseAdmin
       .from(TABLES.credentials)
@@ -73,7 +74,7 @@ export async function resolveProjectOpenAiCredential(input: {
       .eq('is_valid', true)
       .limit(2)
     if (error) throw new ProjectOpenAiCredentialUnavailableError()
-    rows = (data || []) as CredentialRow[]
+    rows = (data || []) as ProjectOpenAiCredentialRow[]
   }
 
   const selection = chooseProjectOpenAiCredential(rows, input.credentialId)
