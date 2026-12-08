@@ -10,7 +10,7 @@ const envSpecs: EnvSpec[] = [
   { key: 'SUPABASE_SERVICE_ROLE_KEY', required: true, description: 'Supabase service role key' },
   { key: 'CREDENTIAL_ENCRYPTION_KEY', required: true, description: '32-byte hex key for AES-256-GCM credential encryption' },
   { key: 'DATA_ENCRYPTION_KEY', required: process.env.NODE_ENV === 'production', description: 'Independent 32-byte hex key for AES-256-GCM sensitive-column encryption' },
-  { key: 'JWT_SECRET', required: false, description: 'Not currently used: tokens are verified only against the Supabase JWKS endpoint' },
+  { key: 'SUPABASE_JWT_SECRET', required: false, description: 'Local Supabase HS256 fallback only; hosted projects use JWKS' },
   { key: 'REDIS_URL', required: process.env.NODE_ENV === 'production', description: 'Redis URL for durable BullMQ queues and distributed rate limiting' },
   { key: 'NEXT_PUBLIC_APP_URL', required: process.env.NODE_ENV === 'production', description: 'Canonical public application URL' },
   { key: 'R2_ENDPOINT', required: false, description: 'S3-compatible Cloudflare R2 endpoint for 24-hour social media hosting' },

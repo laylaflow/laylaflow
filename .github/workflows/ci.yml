@@ -42,10 +42,6 @@ jobs:
       E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
       E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
       E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
-      # Disposable deterministic key for credential-vault unit tests only.
-      # Runtime integration generates its own random key; production uses a secret.
-      CREDENTIAL_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-      DATA_ENCRYPTION_KEY: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -57,6 +53,10 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: |
             bun-${{ runner.os }}-
+      - name: Generate ephemeral encryption keys for this CI run
+        run: |
+          echo "CREDENTIAL_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - name: Validate operational E2E and monitoring scripts
         run: node --check scripts/e2e-smoke.mjs && node --check scripts/e2e-browser.cjs && node --check scripts/monitor-health.mjs
@@ -85,8 +85,6 @@ jobs:
         run: bun run evals:gate
       - name: bun test
         if: always()
-        env:
-          CREDENTIAL_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
         run: bun test --max-concurrency 1
       - name: bun run build
         if: always()
@@ -111,6 +109,8 @@ jobs:
           # Keep the GoTrue/JWKS-compatible CLI version pinned until a newer
           # release has passed the authenticated runtime suite.
           version: v2.122.1
+      - name: Generate ephemeral local Supabase JWT secret
+        run: echo "SUPABASE_LOCAL_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Install PostgreSQL client tools
         run: |
           sudo apt-get update
@@ -147,6 +147,8 @@ jobs:
         with:
           # Same pin as database-integration: see the comment there.
           version: v2.122.1
+      - name: Generate ephemeral local Supabase JWT secret
+        run: echo "SUPABASE_LOCAL_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - name: Start disposable Supabase and reset all migrations
         run: |
           supabase start
@@ -156,13 +158,9 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
             echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
-            # Legacy HS256 attempt: status -o env no longer emits JWT_SECRET,
-            # so read the pinned value from the config the stack was started
-            # with. Current CLI stacks ignore it for signing (they issue
-            # ES256 tokens from generated signing keys and serve no JWKS
-            # endpoint), which is why the API also falls back to GoTrue token
-            # introspection (/auth/v1/user).
-            echo "SUPABASE_JWT_SECRET=$(sed -n 's/^jwt_secret = "\(.*\)"$/\1/p' supabase/config.toml)"
+            # The local API's legacy HS256 fallback uses the same ephemeral
+            # key supplied to Supabase config.toml for this disposable stack.
+            echo "SUPABASE_JWT_SECRET=$SUPABASE_LOCAL_JWT_SECRET"
             # Diagnostics: which JWKS paths does this GoTrue expose, and does
             # the introspection endpoint exist at all (401 = present but
             # needs a Bearer token, 404 = absent)? A wrong path or signing
@@ -184,7 +182,7 @@ jobs:
             echo "NEXT_PUBLIC_APP_URL=https://localhost"
             echo "LOCAL_LLM_BASE_URL=http://127.0.0.1:4010/v1"
             echo "LAYLAFLOW_LOCAL_AI_BASE_URL=http://127.0.0.1:4010/v1"
-            echo "OPENAI_API_KEY=phase1-local-instrumented-key"
+            echo "OPENAI_API_KEY=$(openssl rand -hex 32)"
             echo "E2E_BASE_URL=http://127.0.0.1:3000"
             echo "E2E_EMAIL=owner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.test"
             echo "E2E_PASSWORD=$(openssl rand -hex 24)"

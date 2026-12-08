@@ -40,12 +40,9 @@ site_url = "http://127.0.0.1:3000"
 additional_redirect_urls = ["http://localhost:3000", "http://127.0.0.1:3000"]
 jwt_expiry = 3600
 enable_signup = true
-# Explicit local stack secret. The API's verifyToken falls back to HS256
-# verification with this value when the local GoTrue serves no JWKS endpoint
-# (hosted projects publish one; `supabase status -o env` stopped emitting
-# JWT_SECRET in the v2.122.x line). Local-only: disposable stacks, well-known
-# default scope, never a hosted credential.
-jwt_secret = "laylaflow-local-stack-jwt-secret-0123456789abcdef"
+# Local-only signing key. Supply SUPABASE_LOCAL_JWT_SECRET through the shell
+# environment or a local .env file; never commit a real signing secret.
+jwt_secret = "env(SUPABASE_LOCAL_JWT_SECRET)"
 
 [auth.email]
 enable_signup = true
