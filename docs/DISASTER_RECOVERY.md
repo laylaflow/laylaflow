@@ -35,6 +35,32 @@ What can fail, what is lost, how to get back, and how to prove it works. Targets
 | Recovery time (database restored and app serving) | 4 hours | A rehearsed procedure |
 | Worker recovery | Interrupted runs resume within 10 minutes | Worker running on Render |
 
+## Encrypted PostgreSQL backup for a self-hosted VPS
+
+The repository includes `scripts/backup-db.sh` for a database-level backup independent of the workflow-export sweep. It streams `pg_dump` directly into `age`; plaintext database archives are never written to the backup directory.
+
+1. Install PostgreSQL client tools, `age`, `flock`, `sha256sum` and Node.js 22 on the VPS.
+2. Generate an age key pair with `age-keygen -o /etc/laylaflow/backup-identity.txt`. Store the private identity offline as well; set only the printed public recipient in `BACKUP_AGE_RECIPIENT`.
+3. Put `BACKUP_DATABASE_URL`, `BACKUP_AGE_RECIPIENT`, `DB_BACKUP_DIR` and `DB_BACKUP_RETENTION_DAYS` in a root-readable environment file outside the repository (for example `/etc/laylaflow/backup.env`, mode 0600).
+4. Run `bash scripts/backup-db.sh` once manually and verify the resulting `.dump.age.sha256` file with `sha256sum -c`.
+5. Add a cron entry (adjust the repository path and log path):
+
+```cron
+0 2 * * * set -a; . /etc/laylaflow/backup.env; set +a; cd /opt/laylaflow && bash scripts/backup-db.sh >> /var/log/laylaflow-db-backup.log 2>&1
+```
+
+The script uses a non-blocking file lock, writes encrypted archives atomically, verifies the checksum, and prunes only expired database-backup files after a successful new backup. It does not include PostgreSQL cluster-global roles; manage those separately on self-hosted installations.
+
+**Restore command (restore into a new database first):**
+
+```bash
+export PGPASSFILE=/etc/laylaflow/restore.pgpass   # chmod 0600; standard host:port:database:user:password format
+age --decrypt --identity /etc/laylaflow/backup-identity.txt /var/backups/laylaflow/laylaflow-db-YYYYMMDDTHHMMSSZ.dump.age \
+  | pg_restore --exit-on-error --clean --if-exists --dbname='postgresql://restore_user@db-host:5432/laylaflow?sslmode=require' -
+```
+
+Keep the private age identity separate from the backup host. A backup without its matching identity cannot be restored.
+
 ## Restore procedure (database)
 
 Never restore over production first. Restore into a new project, check it, then switch.
