@@ -113,7 +113,11 @@ export function notExpiredFilter(now: Date = new Date()): string {
 
 /** The typed columns saved on a store (empty when it is free-form). */
 export async function getStoreColumns(storeId: string): Promise<StoreColumn[]> {
-  const { data } = await supabaseAdmin.from(TABLES.data_stores).select('columns').eq('id', storeId).maybeSingle()
+  const { data, error } = await supabaseAdmin.from(TABLES.data_stores).select('columns').eq('id', storeId).maybeSingle()
+  if (error || !data) {
+    logger.error({ storeId, error }, 'Data Store column definitions could not be verified')
+    throw new Error('Failed to read Data Store column definitions')
+  }
   return readStoreColumns((data as { columns?: unknown } | null)?.columns)
 }
 
@@ -148,6 +152,76 @@ export async function upsertStoreRow(storeId: string, key: string, valueJson: st
     return { ok: false, error: { code: result.code || 'STORE_WRITE_FAILED', message: WRITE_ERRORS[result.code || ''] || 'Failed to write the data store row' } }
   }
   return { ok: true, row: result.row }
+}
+
+export interface DataStoreBatchUpsertResult {
+  ok: boolean
+  rows?: DataStoreRow[]
+  error?: { code: string; message: string }
+}
+
+/**
+ * Validate every row before entering one database transaction. The SQL function uses a
+ * per-store advisory lock and a subtransaction, so a constraint or storage failure rolls
+ * back the entire batch rather than leaving a partially applied request.
+ */
+export async function upsertStoreRows(
+  storeId: string,
+  entries: Array<{ key: unknown; value: unknown }>,
+): Promise<DataStoreBatchUpsertResult> {
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > 100) {
+    return { ok: false, error: { code: 'INVALID_BATCH', message: 'A batch must contain between 1 and 100 rows' } }
+  }
+
+  const columns = await getStoreColumns(storeId)
+  const seenKeys = new Set<string>()
+  const prepared: Array<{ key: string; value: unknown }> = []
+  for (const entry of entries) {
+    const keyCheck = validateRowKey(entry?.key)
+    if (!keyCheck.ok) return { ok: false, error: { code: 'INVALID_KEY', message: keyCheck.reason } }
+    if (seenKeys.has(keyCheck.key)) {
+      return { ok: false, error: { code: 'DUPLICATE_KEY', message: 'Each row key may appear only once in a batch' } }
+    }
+    seenKeys.add(keyCheck.key)
+
+    const valueCheck = validateRowValue(entry.value)
+    if (!valueCheck.ok) return { ok: false, error: { code: 'VALUE_INVALID', message: valueCheck.reason } }
+    let value: unknown = JSON.parse(valueCheck.json)
+    if (columns.length > 0) {
+      const typed = applyColumns(columns, value)
+      if (!typed.ok) return { ok: false, error: { code: 'COLUMN_TYPE_INVALID', message: typed.reason } }
+      value = typed.value
+      const typedSize = validateRowValue(value)
+      if (!typedSize.ok) return { ok: false, error: { code: 'VALUE_INVALID', message: typedSize.reason } }
+    }
+    prepared.push({ key: keyCheck.key, value })
+  }
+
+  const { data, error } = await supabaseAdmin.rpc('data_store_write_batch', {
+    p_store_id: storeId,
+    p_rows: prepared,
+    p_max_rows: DATA_STORE_MAX_ROWS,
+  })
+  if (error || !data) {
+    logger.error({ storeId, error, rowCount: prepared.length }, 'Data Store batch write failed')
+    return { ok: false, error: { code: 'STORE_WRITE_FAILED', message: 'Failed to write the data store rows' } }
+  }
+
+  const result = data as { ok: boolean; code?: string; column?: string; existingKey?: string; rows?: DataStoreRow[] }
+  if (!result.ok) {
+    if (result.code === 'UNIQUE_VIOLATION') {
+      return { ok: false, error: { code: 'UNIQUE_VIOLATION', message: `Another row (${result.existingKey}) already has that "${result.column}". It must be unique.` } }
+    }
+    const messages: Record<string, string> = {
+      ...WRITE_ERRORS,
+      INVALID_BATCH: 'The batch payload is invalid',
+      INVALID_KEY: 'A row key is invalid',
+      VALUE_INVALID: 'A row value is invalid',
+      STORE_WRITE_FAILED: 'Failed to write the data store rows',
+    }
+    return { ok: false, error: { code: result.code || 'STORE_WRITE_FAILED', message: messages[result.code || ''] || 'Failed to write the data store rows' } }
+  }
+  return { ok: true, rows: Array.isArray(result.rows) ? result.rows : [] }
 }
 
 /** Atomically add to a numeric row (a missing row starts at 0). */

@@ -46,6 +46,7 @@ describe('wiring', () => {
   test('writes and increments go through the locked database functions', () => {
     const service = read('src/services/data-stores.ts')
     expect(service).toContain("rpc('data_store_write'")
+    expect(service).toContain("rpc('data_store_write_batch'")
     expect(service).toContain("rpc('data_store_increment'")
     expect(read('src/services/data-store-node.ts')).toContain('incrementStoreRow')
   })
@@ -58,9 +59,16 @@ describe('wiring', () => {
     expect(read('src/app/api/v1/data-stores/[id]/import/route.ts')).toContain('problems')
     expect(read('src/app/api/v1/data-structures/route.ts')).toContain('ctx.orgId')
   })
-  test('the migration locks per store and checks unique columns', () => {
+  test('the single-row and batch migrations lock per store and enforce uniqueness', () => {
     const sql = read('supabase/migrations/0211_data_stores_v2.sql')
     expect(sql).toContain('pg_advisory_xact_lock(hashtextextended(p_store_id')
     expect(sql).toContain('UNIQUE_VIOLATION')
+    const batch = read('supabase/migrations/20261209000100_data_store_batch_write.sql')
+    expect(batch).toContain('data_store_write(p_store_id')
+    expect(batch).toContain('exception when others')
+    expect(batch).toContain('revoke all on function public.data_store_write_batch')
+    const route = read('src/app/api/v1/data-stores/[id]/rows/route.ts')
+    expect(route).toContain('upsertStoreRows')
+    expect(route).not.toContain('for (const entry of rawRows)')
   })
 })

@@ -3,7 +3,7 @@ import { createHandlers, ok, notFound, badRequest, forbidden, serverError, requi
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkDataStoreWritable } from '@/lib/plan-limits'
 import {
-  upsertStoreRow,
+  upsertStoreRows,
   deleteStoreRows,
   listStoreRows,
   validateRowKey,
@@ -63,30 +63,38 @@ const handlers = createHandlers({
       return badRequest('Invalid or oversized JSON body')
     }
 
-    // Accept either a single row ({ key, value }) or a batch ({ rows: [{key,value}, ...] }).
-    const rawRows: Array<Record<string, unknown>> = Array.isArray(body.rows)
-      ? (body.rows as Array<Record<string, unknown>>).filter((row) => row && typeof row === 'object' && !Array.isArray(row))
+    // Validate the entire request before a single row is written.
+    const rawRows: unknown[] = Array.isArray(body.rows)
+      ? body.rows
       : [{ key: body.key, value: body.value }]
     if (rawRows.length < 1) return badRequest('Nothing to write: provide { key, value } or { rows: [...] }')
     if (rawRows.length > 100) return badRequest('At most 100 rows can be written per request')
 
-    const written: Array<{ key: string }> = []
-    for (const entry of rawRows) {
+    const rows: Array<{ key: string; value: unknown }> = []
+    const seenKeys = new Set<string>()
+    for (const raw of rawRows) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return badRequest('Every row must be an object containing key and value')
+      const entry = raw as Record<string, unknown>
       const keyCheck = validateRowKey(entry.key)
       if (!keyCheck.ok) return badRequest(keyCheck.reason)
+      if (seenKeys.has(keyCheck.key)) return badRequest('Each row key may appear only once in a batch')
+      seenKeys.add(keyCheck.key)
       const valueCheck = validateRowValue(entry.value)
       if (!valueCheck.ok) return badRequest(`${keyCheck.key}: ${valueCheck.reason}`)
-      const result = await upsertStoreRow(String(store.id), keyCheck.key, valueCheck.json)
-      if (!result.ok) {
-        const message = result.error?.message || 'Failed to write the data store row'
-        const code = result.error?.code
-        const status = code === 'STORE_FULL' || code === 'UNIQUE_VIOLATION' ? 409 : code === 'COLUMN_TYPE_INVALID' || code === 'VALUE_INVALID' ? 400 : 500
-        log.error({ storeId: id, status }, 'Data store rows write failed')
-        return NextResponse.json({ success: false, error: message }, { status })
-      }
-      written.push({ key: keyCheck.key })
+      rows.push({ key: keyCheck.key, value: JSON.parse(valueCheck.json) })
     }
-    return ok({ written })
+
+    const result = await upsertStoreRows(String(store.id), rows)
+    if (!result.ok) {
+      const message = result.error?.message || 'Failed to write the data store rows'
+      const code = result.error?.code
+      const status = code === 'STORE_FULL' || code === 'UNIQUE_VIOLATION' ? 409
+        : code === 'COLUMN_TYPE_INVALID' || code === 'VALUE_INVALID' || code === 'INVALID_BATCH' || code === 'INVALID_KEY' || code === 'DUPLICATE_KEY' ? 400
+          : code === 'STORE_NOT_FOUND' ? 404 : 500
+      log.error({ storeId: id, status, rowCount: rows.length }, 'Data store batch write failed')
+      return NextResponse.json({ success: false, error: message }, { status })
+    }
+    return ok({ written: rows.map(row => ({ key: row.key })) })
   },
 
   async DELETE(req, ctx, params) {
