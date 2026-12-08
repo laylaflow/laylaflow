@@ -38,7 +38,7 @@ jobs:
         if: steps.config.outputs.configured == 'true'
       - name: Restore health alert state
         if: steps.config.outputs.configured == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .laylaflow-monitor-state.json
           key: laylaflow-health-monitor-${{ github.run_id }}
@@ -49,7 +49,7 @@ jobs:
         run: node scripts/monitor-health.mjs
       - name: Persist health alert state for the next scheduled run
         if: always() && steps.config.outputs.configured == 'true' && hashFiles('.laylaflow-monitor-state.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: .laylaflow-monitor-state.json
           key: laylaflow-health-monitor-${{ github.run_id }}
