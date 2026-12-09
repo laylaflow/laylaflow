@@ -159,12 +159,12 @@ function PlugPorts({ nodeId, type }: { nodeId: string; type: string }) {
         data-testid={`port-${port.handle}`} title={`${port.label}${connected ? ' connected' : ' not connected'}`}
         className={cn(PORT, !connected && '!opacity-0 group-hover:!opacity-100')} />
       <span className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap font-mono text-[7px] tracking-[.08em] opacity-0 group-hover:opacity-100"
-        style={{ left, top: 'calc(100% + 7px)', color }}>{label}</span>
+        style={{ left, top: 'calc(100% + 7px)', color: colour }}>{label}</span>
       {!connected && <button type="button" data-testid="add-subnode" data-port={port.handle}
         aria-label={`Add a ${port.label}`} title={`Add a ${port.label}`}
         onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
         className="nodrag nopan absolute z-10 grid h-4 w-4 -translate-x-1/2 place-items-center rounded-full border bg-[#0D1017] text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
-        style={{ left, top: 'calc(100% + 20px)', borderColor: colour, color }}>
+        style={{ left, top: 'calc(100% + 20px)', borderColor: colour, color: colour }}>
         <Plus className="h-2.5 w-2.5" />
       </button>}
     </Fragment>
@@ -184,7 +184,7 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
   const description = record.description || config?.description || 'Workflow operation'
   const disabled = isStepDisabled({ type, data: record })
   const execution = useNodeExecutionStatus(id)
-  const state = stateLabel(execution, disabled, record)
+  const state = stateLabel(execution ?? undefined, disabled, record)
   const outputs = outputPorts(type, record, tone.accent)
   if (exposesErrorPort(type, record) && !outputs.some(output => output.handle === 'error')) outputs.push({ handle: 'error', label: 'ERROR', colour: '#EF4444' })
   const hasInput = !isTriggerNodeType(type)
