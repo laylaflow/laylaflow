@@ -36,11 +36,14 @@ export const ZoomBar = memo(function ZoomBar({ grid, onGridChange, minZoom, maxZ
   const { zoomIn, zoomOut, zoomTo, fitView } = useReactFlow()
   const { zoom } = useViewport()
   return (
-    <Panel position="bottom-left" className="!m-4">
+    <Panel position="bottom-right" className="!m-4">
       <div data-testid="canvas-zoom-bar" className="flex items-center gap-2">
         <div className={cn(BOX, 'gap-0.5 px-1')}>
           <button type="button" className={BAR_BUTTON} aria-label="Zoom out" title="Zoom out" disabled={zoom <= minZoom + 0.001} onClick={() => { void zoomOut({ duration: 150 }) }}><ZoomOut className="h-[18px] w-[18px]" /></button>
-          <button type="button" data-testid="canvas-zoom-level" className="h-9 min-w-[56px] rounded-lg px-1 text-[13px] font-semibold tabular-nums text-slate-800 hover:bg-slate-100" title="Reset to 100%" onClick={() => { void zoomTo(1, { duration: 150 }) }}>{Math.round(zoom * 100)}%</button>
+          <button type="button" data-testid="canvas-zoom-level" className="h-9 min-w-[48px] rounded-lg px-1 text-[11px] font-mono font-semibold tabular-nums text-slate-800 hover:bg-slate-100" title="Reset to 100%" onClick={() => { void zoomTo(1, { duration: 150 }) }}>{Math.round(zoom * 100)}%</button>
+          <input type="range" aria-label="Canvas zoom" min={minZoom} max={maxZoom} step={0.01} value={zoom}
+            onChange={event => { void zoomTo(Number(event.target.value), { duration: 80 }) }}
+            className="h-1.5 w-[76px] cursor-pointer accent-cyan-500" />
           <button type="button" className={BAR_BUTTON} aria-label="Zoom in" title="Zoom in" disabled={zoom >= maxZoom - 0.001} onClick={() => { void zoomIn({ duration: 150 }) }}><ZoomIn className="h-[18px] w-[18px]" /></button>
         </div>
         <div className={cn(BOX, 'px-1')}>
