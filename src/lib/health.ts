@@ -13,6 +13,8 @@ let cached: { payload: HealthPayload; expiresAt: number; httpStatus: number } | 
 let inFlight: Promise<{ payload: HealthPayload; httpStatus: number }> | null = null
 
 const CACHE_MS = 5_000
+const DB_HEALTH_TIMEOUT_MS = 3_000
+const REDIS_HEALTH_TIMEOUT_MS = 2_000
 
 async function collectHealth(): Promise<{ payload: HealthPayload; httpStatus: number }> {
   const startTime = Date.now()
@@ -32,6 +34,7 @@ async function collectHealth(): Promise<{ payload: HealthPayload; httpStatus: nu
       .select('id')
       .limit(1)
       .maybeSingle()
+      .abortSignal(AbortSignal.timeout(DB_HEALTH_TIMEOUT_MS))
     checks.database = error
       ? { status: 'down', error: 'Database health check failed' }
       : { status: 'ok', latencyMs: Date.now() - dbStart }
@@ -44,7 +47,8 @@ async function collectHealth(): Promise<{ payload: HealthPayload; httpStatus: nu
     const IoRedis = require('ioredis')
     const redis = new IoRedis(process.env.REDIS_URL, {
       maxRetriesPerRequest: 1,
-      connectTimeout: 2000,
+      connectTimeout: REDIS_HEALTH_TIMEOUT_MS,
+      commandTimeout: REDIS_HEALTH_TIMEOUT_MS,
       lazyConnect: true,
       enableOfflineQueue: false,
     })
