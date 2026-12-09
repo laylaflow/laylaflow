@@ -1,0 +1,18 @@
+{
+  "name": "@laylaflow/cli",
+  "version": "0.1.0",
+  "description": "Command line for LaylaFlow: run, export, import and check workflows with an API token",
+  "type": "module",
+  "bin": {
+    "laylaflow": "./laylaflow.mjs"
+  },
+  "files": [
+    "laylaflow.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "SEE LICENSE IN ../LICENSE",
+  "private": true
+}
