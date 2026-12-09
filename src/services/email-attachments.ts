@@ -1,6 +1,6 @@
 import { safeFetch } from '@/lib/safe-fetch'
 import logger from '@/lib/logger'
-import { EMAIL_ATTACHMENT_LIMITS, parseAttachmentList } from './inbound-email'
+import { EMAIL_ATTACHMENT_LIMITS, parseAttachmentList, readEmailAttachmentBytes } from './inbound-email'
 import { putFile, type FileRef } from './workflow-files'
 
 export interface SavedAttachment { filename: string; contentType: string; size: number; file: FileRef }
@@ -26,8 +26,8 @@ export async function saveAttachmentsAsFiles(input: {
     try {
       const response = await safeFetch(item.downloadUrl, { method: 'GET', signal: AbortSignal.timeout(30_000) })
       if (!response.ok) continue
-      const bytes = new Uint8Array(await response.arrayBuffer())
-      if (bytes.byteLength === 0 || bytes.byteLength > EMAIL_ATTACHMENT_LIMITS.maxBytes) continue
+      const bytes = await readEmailAttachmentBytes(response)
+      if (bytes.byteLength === 0) continue
       const file = await putFile({ orgId: input.orgId, projectId: input.projectId, name: item.filename, mimeType: item.contentType, bytes })
       saved.push({ filename: item.filename, contentType: file.mimeType, size: file.size, file })
     } catch (error) {

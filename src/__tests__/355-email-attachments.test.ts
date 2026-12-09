@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { EMAIL_ATTACHMENT_LIMITS, parseAttachmentList } from '@/services/inbound-email'
+import { EMAIL_ATTACHMENT_LIMITS, EmailAttachmentTooLargeError, parseAttachmentList, readEmailAttachmentBytes } from '@/services/inbound-email'
 
 describe('inbound email attachments', () => {
   test('keeps a few reasonably sized https attachments and skips the rest', () => {
@@ -22,6 +22,28 @@ describe('inbound email attachments', () => {
     expect(parseAttachmentList(many).keep).toHaveLength(EMAIL_ATTACHMENT_LIMITS.maxFiles)
     expect(parseAttachmentList(null)).toEqual({ keep: [], skipped: 0 })
     expect(parseAttachmentList({ data: 'x' })).toEqual({ keep: [], skipped: 0 })
+  })
+  test('rejects an oversized declared attachment before reading its body', async () => {
+    const response = new Response(new Uint8Array([1]), {
+      headers: { 'content-length': String(EMAIL_ATTACHMENT_LIMITS.maxBytes + 1) },
+    })
+    await expect(readEmailAttachmentBytes(response)).rejects.toBeInstanceOf(EmailAttachmentTooLargeError)
+  })
+  test('cancels a streamed attachment as soon as it exceeds the byte limit', async () => {
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(EMAIL_ATTACHMENT_LIMITS.maxBytes))
+        controller.enqueue(new Uint8Array(1))
+      },
+      cancel() { cancelled = true },
+    })
+    await expect(readEmailAttachmentBytes(new Response(body))).rejects.toBeInstanceOf(EmailAttachmentTooLargeError)
+    expect(cancelled).toBe(true)
+  })
+  test('reads a valid attachment without changing its bytes', async () => {
+    const bytes = await readEmailAttachmentBytes(new Response(new Uint8Array([1, 2, 3])))
+    expect([...bytes]).toEqual([1, 2, 3])
   })
   test('the route saves files per workflow, signs exactly what it sends, and never fails the email over a file', () => {
     const route = readFileSync('src/app/api/webhooks/email/resend/route.ts', 'utf8')

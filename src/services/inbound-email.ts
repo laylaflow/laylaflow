@@ -137,6 +137,53 @@ export function parseAttachmentList(json: unknown): { keep: AttachmentCandidate[
   return { keep, skipped }
 }
 
+/** Reject oversized inbound attachments while streaming; never buffer an unbounded provider response. */
+export class EmailAttachmentTooLargeError extends Error {
+  readonly code = 'EMAIL_ATTACHMENT_TOO_LARGE'
+
+  constructor() {
+    super('The email attachment exceeds the 5 MiB limit.')
+    this.name = 'EmailAttachmentTooLargeError'
+  }
+}
+
+export async function readEmailAttachmentBytes(response: Response): Promise<Uint8Array> {
+  const contentLength = response.headers.get('content-length')
+  if (contentLength && /^\\d+$/.test(contentLength.trim())) {
+    const declaredBytes = Number(contentLength)
+    if (!Number.isSafeInteger(declaredBytes) || declaredBytes > EMAIL_ATTACHMENT_LIMITS.maxBytes) {
+      throw new EmailAttachmentTooLargeError()
+    }
+  }
+
+  if (!response.body) return new Uint8Array()
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value.byteLength > EMAIL_ATTACHMENT_LIMITS.maxBytes - total) {
+        await reader.cancel('email_attachment_too_large').catch(() => undefined)
+        throw new EmailAttachmentTooLargeError()
+      }
+      chunks.push(value)
+      total += value.byteLength
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes
+}
+
 /** Office intake triggers get their own address, office-<tag>@domain, tagged by the trigger node id. */
 export const officeNodeKey = (nodeId: string) => `office:${nodeId}`
 export function officeEmailAddress(nodeId: string, domain: string, serverSecret: string): string {
