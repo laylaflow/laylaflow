@@ -221,3 +221,36 @@
   fill: #A9B6C9 !important;
 }
 .react-flow__controls-button:hover { background: #182131 !important; }
+
+
+/* Tool dock and inspector surfaces mirror the reference hardware console. */
+.lf-tool-dock { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+.lf-category-rail { box-shadow: 0 14px 35px rgba(0,0,0,.38); }
+.lf-rail-button { min-height: 52px; }
+.lf-palette-tool { cursor: grab; }
+.lf-palette-tool:active { cursor: grabbing; }
+[data-testid="property-panel-column"] {
+  color: #DCE5F2 !important;
+  background: #0D1017 !important;
+  border-color: #1E2533 !important;
+}
+[data-testid="property-panel-column"] > div,
+[data-testid="property-panel-column"] [data-radix-scroll-area-viewport] { background: #0D1017 !important; }
+[data-testid="property-panel-column"] h1,
+[data-testid="property-panel-column"] h2,
+[data-testid="property-panel-column"] h3,
+[data-testid="property-panel-column"] label,
+[data-testid="property-panel-column"] p,
+[data-testid="property-panel-column"] span { color: #A9B6C9; }
+[data-testid="property-panel-column"] input,
+[data-testid="property-panel-column"] textarea,
+[data-testid="property-panel-column"] select,
+[data-testid="property-panel-column"] [role="combobox"] {
+  color: #DCE5F2 !important;
+  background: #090D14 !important;
+  border-color: #263144 !important;
+}
+[data-testid="property-panel-column"] button {
+  border-color: #263144;
+}
+[data-testid="property-panel-column"] [role="separator"] { background: #1E2533 !important; }
