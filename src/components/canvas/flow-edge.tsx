@@ -146,7 +146,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
         </linearGradient>
       </defs>
       {(active || flowing) && <path d={path} fill="none" stroke={stroke} strokeWidth={flowing ? 8 : 7} strokeOpacity={flowing ? 0.2 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke, strokeWidth: active || flowing || completed ? 2.75 : 2.25, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke, strokeWidth: active || flowing || completed ? 2.75 : 2.25, strokeLinecap: 'round', filter: `drop-shadow(0 0 3px ${colour})`, ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
       {jump && (
         <>
           <circle cx={jump.fx} cy={jump.fy} r={7} fill={fromColour} stroke="#fff" strokeWidth={3} data-testid="edge-jump-out" />
