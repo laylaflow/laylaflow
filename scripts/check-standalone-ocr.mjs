@@ -13,7 +13,7 @@ const need = [
   'node_modules/tesseract.js/package.json',
   'node_modules/tesseract.js/src/worker-script/node/index.js',
   'node_modules/tesseract.js-core/package.json',
-  'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  ...['eng', 'fra', 'spa', 'por', 'ara'].map((l) => `node_modules/@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`),
   'node_modules/unpdf/package.json',
 ]
 let bad = 0

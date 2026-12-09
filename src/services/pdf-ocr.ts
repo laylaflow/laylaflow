@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import zlib from 'node:zlib'
@@ -100,25 +102,68 @@ export function usableImages(images: RawImage[]): RawImage[] {
   return usable
 }
 
-// ── The default reader: tesseract.js with the English data shipped in node_modules ─────────────────
+// ── Languages ─────────────────────────────────────────────────────────────────────────────────
 
-function languageDataPath(): string {
+/** Languages the reader can read, by the code the person picks. Data for each ships in node_modules. */
+export const OCR_LANGUAGES = { eng: 'English', fra: 'French', spa: 'Spanish', por: 'Portuguese', ara: 'Arabic' } as const
+export type OcrLanguage = keyof typeof OCR_LANGUAGES
+export const MAX_OCR_LANGUAGES = 3
+
+/** The languages asked for, checked against the supported list, without repeats. Empty means English. */
+export function parseOcrLanguages(input: unknown): OcrLanguage[] {
+  if (input === undefined || input === null) return ['eng']
+  if (!Array.isArray(input)) throw new OcrError('Languages must be a list')
+  const out: OcrLanguage[] = []
+  for (const item of input) {
+    if (typeof item !== 'string' || !Object.prototype.hasOwnProperty.call(OCR_LANGUAGES, item)) {
+      throw new OcrError(`Unsupported language. Choose from: ${Object.keys(OCR_LANGUAGES).join(', ')}`)
+    }
+    if (!out.includes(item as OcrLanguage)) out.push(item as OcrLanguage)
+  }
+  if (out.length === 0) return ['eng']
+  if (out.length > MAX_OCR_LANGUAGES) throw new OcrError(`Choose at most ${MAX_OCR_LANGUAGES} languages for one file`)
+  return out
+}
+
+const DATA_VERSION_DIR = '4.0.0_best_int'
+
+/**
+ * The folder holding the language data the reader loads. One language is read straight from its package. Several
+ * are linked into one folder under the temp directory, because the reader takes a single folder.
+ */
+function languageDataPath(languages: OcrLanguage[]): string {
   if (process.env.OCR_LANG_PATH) return process.env.OCR_LANG_PATH
   const fromApp = createRequire(path.join(process.cwd(), 'package.json'))
-  return path.join(path.dirname(fromApp.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int')
+  const dirOf = (language: OcrLanguage) => path.join(path.dirname(fromApp.resolve(`@tesseract.js-data/${language}/package.json`)), DATA_VERSION_DIR)
+  if (languages.length === 1) return dirOf(languages[0])
+  const target = path.join(os.tmpdir(), 'laylaflow-ocr', [...languages].sort().join('+'))
+  fs.mkdirSync(target, { recursive: true })
+  for (const language of languages) {
+    const link = path.join(target, `${language}.traineddata.gz`)
+    if (!fs.existsSync(link)) {
+      try { fs.symlinkSync(path.join(dirOf(language), `${language}.traineddata.gz`), link) } catch (error) { if (!fs.existsSync(link)) throw error }
+    }
+  }
+  return target
 }
 
-export const tesseractEngine: OcrEngineFactory = async () => {
-  const { createWorker } = await import('tesseract.js')
-  const worker = await createWorker('eng', 1, { langPath: languageDataPath(), gzip: true, cacheMethod: 'none' })
-  return {
-    async recognize(png: Buffer) {
-      const { data } = await worker.recognize(png)
-      return { text: data.text ?? '', confidence: Number(data.confidence ?? 0) }
-    },
-    terminate: () => worker.terminate(),
+// ── The default reader: tesseract.js with the language data shipped in node_modules ─────────────
+
+export function tesseractEngineFor(languages: OcrLanguage[] = ['eng']): OcrEngineFactory {
+  return async () => {
+    const { createWorker } = await import('tesseract.js')
+    const worker = await createWorker(languages.length === 1 ? languages[0] : languages, 1, { langPath: languageDataPath(languages), gzip: true, cacheMethod: 'none' })
+    return {
+      async recognize(png: Buffer) {
+        const { data } = await worker.recognize(png)
+        return { text: data.text ?? '', confidence: Number(data.confidence ?? 0) }
+      },
+      terminate: () => worker.terminate(),
+    }
   }
 }
+
+export const tesseractEngine: OcrEngineFactory = tesseractEngineFor(['eng'])
 
 let running = 0
 
