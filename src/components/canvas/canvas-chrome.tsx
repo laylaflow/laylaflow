@@ -44,8 +44,8 @@ export function useCanvasGrid(): [boolean, (on: boolean) => void] {
   return [on, set]
 }
 
-const BOX = 'flex h-11 items-center rounded-xl border border-slate-200 bg-white shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)]'
-const BAR_BUTTON = 'flex h-9 w-9 items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40'
+const BOX = 'flex h-11 items-center rounded-lg border border-[#1E2533] bg-[#0D1017]/95 shadow-[0_8px_24px_-10px_rgba(0,0,0,0.7)] backdrop-blur'
+const BAR_BUTTON = 'flex h-9 w-9 items-center justify-center rounded-md text-[#8291A6] transition-colors hover:bg-[#172333] hover:text-[#E2E8F0] disabled:opacity-40'
 
 /** Bottom-left: zoom out · current zoom · zoom in, then fit to screen, then grid on/off, each in its own white box. */
 export const ZoomBar = memo(function ZoomBar({ grid, onGridChange, minZoom, maxZoom }: { grid: boolean; onGridChange: (on: boolean) => void; minZoom: number; maxZoom: number }) {
@@ -56,7 +56,7 @@ export const ZoomBar = memo(function ZoomBar({ grid, onGridChange, minZoom, maxZ
       <div data-testid="canvas-zoom-bar" className="flex items-center gap-2">
         <div className={cn(BOX, 'gap-0.5 px-1')}>
           <button type="button" className={BAR_BUTTON} aria-label="Zoom out" title="Zoom out" disabled={zoom <= minZoom + 0.001} onClick={() => { void zoomOut({ duration: 150 }) }}><ZoomOut className="h-[18px] w-[18px]" /></button>
-          <button type="button" data-testid="canvas-zoom-level" className="h-9 min-w-[48px] rounded-lg px-1 text-[11px] font-mono font-semibold tabular-nums text-slate-800 hover:bg-slate-100" title="Reset to 100%" onClick={() => { void zoomTo(1, { duration: 150 }) }}>{Math.round(zoom * 100)}%</button>
+          <button type="button" data-testid="canvas-zoom-level" className="h-9 min-w-[48px] rounded-md px-1 text-[11px] font-mono font-semibold tabular-nums text-[#DCE5F2] hover:bg-[#172333]" title="Reset to 100%" onClick={() => { void zoomTo(1, { duration: 150 }) }}>{Math.round(zoom * 100)}%</button>
           <input type="range" aria-label="Canvas zoom" min={minZoom} max={maxZoom} step={0.01} value={zoom}
             onChange={event => { void zoomTo(Number(event.target.value), { duration: 80 }) }}
             className="h-1.5 w-[76px] cursor-pointer accent-cyan-500" />
@@ -66,7 +66,7 @@ export const ZoomBar = memo(function ZoomBar({ grid, onGridChange, minZoom, maxZ
           <button type="button" className={BAR_BUTTON} aria-label="Fit the workflow to the screen" title="Fit to screen" onClick={() => { void fitView({ padding: 0.18, maxZoom: 1, duration: 250 }) }}><Scan className="h-[18px] w-[18px]" /></button>
         </div>
         <div className={cn(BOX, 'px-1')}>
-          <button type="button" className={cn(BAR_BUTTON, grid && 'text-slate-900')} aria-label="Show the grid" aria-pressed={grid} title={grid ? 'Hide the grid' : 'Show the grid'} onClick={() => onGridChange(!grid)}><Grid3x3 className="h-[18px] w-[18px]" /></button>
+          <button type="button" className={cn(BAR_BUTTON, grid && 'bg-[#172333] text-[#06B6D4]')} aria-label="Show the grid" aria-pressed={grid} title={grid ? 'Hide the grid' : 'Show the grid'} onClick={() => onGridChange(!grid)}><Grid3x3 className="h-[18px] w-[18px]" /></button>
         </div>
       </div>
     </Panel>
@@ -100,7 +100,7 @@ export const CanvasMiniMap = memo(function CanvasMiniMap() {
       maskColor="rgba(7,9,13,0.62)"
       maskStrokeColor="#06B6D4"
       maskStrokeWidth={2}
-      className="!m-4 overflow-hidden !rounded-2xl !border !border-slate-200 !bg-white !shadow-[0_8px_24px_-10px_rgba(15,23,42,0.25)]"
+      className="!m-4 overflow-hidden !rounded-lg !border !border-[#1E2533] !bg-[#0D1017] !shadow-[0_8px_24px_-10px_rgba(0,0,0,0.7)]"
       style={{ width: 200, height: 120 }}
       ariaLabel="Mini map"
     />
