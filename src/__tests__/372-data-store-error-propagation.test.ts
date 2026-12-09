@@ -5,6 +5,7 @@ describe('Data Store repository failure propagation', () => {
   it('uses typed service errors for read and delete failures instead of returning empty data', async () => {
     const source = await Bun.file('src/services/data-stores.ts').text()
     expect(source).toContain("throw new ServiceError('DATA_STORE_LOOKUP_FAILED'")
+    expect(source).toContain("throw new ServiceError('DATA_STORE_LOOKUP_FAILED'")
     expect(source).toContain("throw new ServiceError('DATA_STORE_ROWS_READ_FAILED'")
     expect(source).toContain("throw new ServiceError('DATA_STORE_EXPORT_READ_FAILED'")
     expect(source).toContain("throw new ServiceError('DATA_STORE_DELETE_FAILED'")
