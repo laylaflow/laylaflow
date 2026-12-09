@@ -152,6 +152,7 @@ import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
+import { createLeadGenerationApprovalWorkflow } from '@/lib/canvas-leadgen-template'
 
 // Convert store WorkflowNode to React Flow Node
 function toFlowNode(node: WorkflowNode): Node {
@@ -804,6 +805,20 @@ function CanvasArea() {
     return () => window.removeEventListener(OPEN_SIMPLE_WIZARD_EVENT, show)
   }, [])
   const selectedWorkflowIdForTools = useAppStore(s => s.selectedWorkflowId)
+  const workflowBaseVersion = useAppStore(s => s.workflowBaseVersion)
+  const seededWorkflowId = useRef<string | null>(null)
+
+  // The reference lead-generation graph is the starting canvas for a newly
+  // loaded, truly empty workflow. Wait for the server version to arrive first:
+  // this prevents an initial empty store frame from overwriting a saved graph.
+  useEffect(() => {
+    const workflowId = selectedWorkflowIdForTools
+    if (!workflowId || workflowBaseVersion === null || seededWorkflowId.current === workflowId) return
+    seededWorkflowId.current = workflowId
+    const current = useAppStore.getState().workflowDefinition
+    if (current.nodes.length !== 0 || current.edges.length !== 0) return
+    useAppStore.getState().applyWorkflowDraft(createLeadGenerationApprovalWorkflow())
+  }, [selectedWorkflowIdForTools, workflowBaseVersion, workflowDefinition.nodes.length, workflowDefinition.edges.length])
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
   // Keep the whole workflow in view when the canvas area changes size (a panel opens, the window resizes),
   // until the person pans or zooms themselves. Fit to view hands control back to auto-fit.
