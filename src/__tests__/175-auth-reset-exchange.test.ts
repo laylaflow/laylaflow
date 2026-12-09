@@ -93,10 +93,12 @@ describe('logout revocation', () => {
   })
 
   test('retains the rotated refresh cookie and returns 503 when server revocation fails', async () => {
-    auth.refreshSession = async () => ({ data: { session: { access_token: 'access-new', refresh_token: 'refresh-new' } }, error: null })
+    const token = sessionJwt('u1', 'session-fail')
+    auth.refreshSession = async () => ({ data: { session: { access_token: token, refresh_token: 'refresh-new' } }, error: null })
     admin.signOut = async () => ({ error: { status: 500, message: 'provider unavailable' } })
     const res = await logout()
     expect(res.status).toBe(503)
+    expect(revocationRows.some(row => row.revocation_key === 'session:session-fail')).toBe(true)
     expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=refresh-new')
     expect(res.headers.get('set-cookie') || '').not.toContain('fp_refresh_token=;')
   })
