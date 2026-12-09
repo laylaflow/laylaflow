@@ -1,6 +1,6 @@
 import { safeFetch } from '@/lib/safe-fetch'
 import logger from '@/lib/logger'
-import { EMAIL_ATTACHMENT_LIMITS, parseAttachmentList, readEmailAttachmentBytes } from './inbound-email'
+import { parseAttachmentList, readEmailAttachmentBytes } from './inbound-email'
 import { putFile, type FileRef } from './workflow-files'
 
 export interface SavedAttachment { filename: string; contentType: string; size: number; file: FileRef }

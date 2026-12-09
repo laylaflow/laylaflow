@@ -149,7 +149,7 @@ export class EmailAttachmentTooLargeError extends Error {
 
 export async function readEmailAttachmentBytes(response: Response): Promise<Uint8Array> {
   const contentLength = response.headers.get('content-length')
-  if (contentLength && /^\\d+$/.test(contentLength.trim())) {
+  if (contentLength && /^\d+$/.test(contentLength.trim())) {
     const declaredBytes = Number(contentLength)
     if (!Number.isSafeInteger(declaredBytes) || declaredBytes > EMAIL_ATTACHMENT_LIMITS.maxBytes) {
       throw new EmailAttachmentTooLargeError()
