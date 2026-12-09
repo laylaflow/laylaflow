@@ -788,7 +788,7 @@ const AI_BUTTON = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-l
 const BAR_BUTTON = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40'
 const TOOL = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35'
 
-function CanvasArea({ panEnabled, snapToGridEnabled }: { panEnabled: boolean; snapToGridEnabled: boolean }) {
+function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGridEnabled }: { panEnabled: boolean; setPanEnabled: (value: boolean | ((current: boolean) => boolean)) => void; snapToGridEnabled: boolean; setSnapToGridEnabled: (value: boolean | ((current: boolean) => boolean)) => void }) {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const removeNode = useAppStore(s => s.removeNode)
@@ -1922,7 +1922,7 @@ function CanvasEditorInner() {
 
       {isMobile ? (
         <div className="relative flex-1 overflow-hidden">
-          <CanvasArea panEnabled={panEnabled} snapToGridEnabled={snapToGridEnabled} />
+          <CanvasArea panEnabled={panEnabled} setPanEnabled={setPanEnabled} snapToGridEnabled={snapToGridEnabled} setSnapToGridEnabled={setSnapToGridEnabled} />
 
           {/* Properties: slide-up sheet that only exists while a node is selected. */}
           <Sheet open={!!selectedNodeId} onOpenChange={open => { if (!open) setSelectedNode(null) }}>
@@ -1941,7 +1941,7 @@ function CanvasEditorInner() {
             <ResizablePanelGroup direction="vertical">
               {/* Canvas */}
               <ResizablePanel defaultSize={bottomOpen ? 72 : 100} minSize={30}>
-                <CanvasArea panEnabled={panEnabled} snapToGridEnabled={snapToGridEnabled} />
+                <CanvasArea panEnabled={panEnabled} setPanEnabled={setPanEnabled} snapToGridEnabled={snapToGridEnabled} setSnapToGridEnabled={setSnapToGridEnabled} />
               </ResizablePanel>
 
               {/* Bottom panel */}
