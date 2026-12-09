@@ -119,10 +119,12 @@ export async function revokeAllAuthSessions(userId: string): Promise<void> {
 
 /** Mark the provider-side refresh-session revocation as successful. */
 export async function markUserRevocationProviderConfirmed(userId: string): Promise<void> {
-  const { error } = await supabaseAdmin.from(TABLE)
+  const { data, error } = await supabaseAdmin.from(TABLE)
     .update({ provider_revoked: true })
     .eq('revocation_key', `user:${userId}`)
-  if (error) {
+    .select('revocation_key')
+    .maybeSingle()
+  if (error || !data) {
     logger.error({ userId, error }, 'Could not confirm provider-side session revocation')
     throw new AuthSessionRevocationUnavailableError()
   }

@@ -22,7 +22,7 @@ beforeEach(() => {
   updated = []; signedOut = []; revocationRows = []
   ;(supabaseAdmin as any).from = (table: string) => table === 'auth_session_revocations' ? {
     upsert: async (row: Record<string, unknown>) => { revocationRows.push(row); return { error: null } },
-    update: (row: Record<string, unknown>) => ({ eq: async () => { const found = revocationRows.find(x => x.revocation_key === 'user:u1'); if (found) Object.assign(found, row); return { error: null } } }),
+    update: (row: Record<string, unknown>) => ({ eq: () => ({ select: () => ({ maybeSingle: async () => { const found = revocationRows.find(x => x.revocation_key === 'user:u1'); if (found) Object.assign(found, row); return { data: found ? { revocation_key: found.revocation_key } : null, error: null } } }) }) }),
     delete: () => ({ lt: async () => ({ error: null }), eq: async () => ({ error: null }) }),
   } : saved.from(table)
   auth.getUser = async () => ({ data: { user: { id: 'u1' } }, error: null })
