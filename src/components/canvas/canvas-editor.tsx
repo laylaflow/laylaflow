@@ -145,6 +145,8 @@ import {
   ShieldCheck,
   Plug,
   Send,
+  Hand,
+  Magnet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CanvasMiniMap, CanvasTelemetry, useCanvasGrid, ZoomBar } from './canvas-chrome'
@@ -784,6 +786,8 @@ function CanvasArea() {
   // Touch screens have no middle or right button, so one finger pans the canvas and two fingers pinch to zoom.
   const [touchDevice, setTouchDevice] = useState(false)
   const [grid, setGrid] = useCanvasGrid()
+  const [panEnabled, setPanEnabled] = useState(true)
+  const [snapToGridEnabled, setSnapToGridEnabled] = useState(true)
   useEffect(() => {
     const query = window.matchMedia('(pointer: coarse)')
     const update = () => setTouchDevice(query.matches)
@@ -1696,6 +1700,9 @@ function CanvasArea() {
       <div data-testid="canvas-toolbar" role="toolbar" aria-label="Canvas tools" className="absolute top-4 left-4 z-20 flex max-w-[calc(100%-2rem)] items-center gap-0.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)]">
         <button type="button" data-testid="library-rail" className="flex h-8 items-center gap-1 rounded-lg bg-violet-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-700" title="Add a step: every step type and app, searchable" aria-label="Add a step" onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}><Plus className="h-4 w-4" />Step</button>
         <span className="mx-1 h-5 w-px bg-slate-200" />
+        <button type="button" className={cn(TOOL, panEnabled && 'bg-[#172333] text-[#E5ECF5]')} title={panEnabled ? 'Pan mode enabled' : 'Pan mode disabled'} aria-pressed={panEnabled} onClick={() => setPanEnabled(value => !value)}><Hand className="h-4 w-4" /><span className="sr-only">Pan</span></button>
+        <button type="button" className={cn(TOOL, snapToGridEnabled && 'bg-[#172333] text-[#E5ECF5]')} title={snapToGridEnabled ? 'Snap-to-Grid enabled' : 'Snap-to-Grid disabled'} aria-pressed={snapToGridEnabled} onClick={() => setSnapToGridEnabled(value => !value)}><Magnet className="h-4 w-4" /><span className="sr-only">Snap-to-Grid</span></button>
+        <span className="mx-1 h-5 w-px bg-slate-200" />
         <button type="button" className={TOOL} title="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="h-4 w-4" /></button>
         <button type="button" className={TOOL} title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="h-4 w-4" /></button>
         <span className="mx-1 h-5 w-px bg-slate-200" />
@@ -1807,7 +1814,7 @@ function CanvasArea() {
         multiSelectionKeyCode={['Control', 'Meta']}
         selectionKeyCode="Shift"
         // Dragging the empty background with any mouse button moves the whole workflow; hold Shift and drag to box-select steps.
-        panOnDrag
+        panOnDrag={panEnabled}
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
@@ -1835,7 +1842,7 @@ function CanvasArea() {
         minZoom={0.05}
         onMoveStart={event => { if (event) viewMovedByUser.current = true }}
         maxZoom={2}
-        snapToGrid
+        snapToGrid={snapToGridEnabled}
         snapGrid={[12, 12]}
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
