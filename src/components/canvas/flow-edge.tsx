@@ -24,7 +24,7 @@ export interface InsertOnEdgeDetail { edgeId: string }
  * A connection that closes a loop is drawn as a short line into a "back to <step>" badge, and the connection that
  * carries a wrapped workflow on to its next row runs down the side and along the gap between rows.
  */
-export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandleId }: EdgeProps) {
+export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandleId, targetHandleId }: EdgeProps) {
   const [hovered, setHovered] = useState(false)
   const [inspecting, setInspecting] = useState(false)
   const runState = useAppStore(state => {
@@ -72,7 +72,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   // A connection that closes a loop (a rejection sent back for revision, a retry) is not drawn across the flow:
   // its step shows a "back to" badge instead.
   const loopBack = loopEdgesOf(canvasNodes, canvasEdges).has(id)
-  const wrap = !loopBack && targetX < sourceX - 10
+  const verticalLink = sourceHandleId === 'source-2' && targetHandleId === 'target-2'
+  const wrap = !loopBack && !verticalLink && targetX < sourceX - 10
     ? wrapConnectorPath({ id, sourceX, sourceY, targetX, targetY }, jumpsOf(canvasNodes, canvasEdges).jumps, canvasNodes, CONNECTOR_CORNER_RADIUS, jumpsOf(canvasNodes, canvasEdges).spans)
     : null
   // A connection that spans more than one gap runs along its own clear lane, so it never cuts across the steps in between.
@@ -80,7 +81,22 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const targetLabel = useStore(state => String((state.nodeLookup.get(target)?.data as { label?: unknown } | undefined)?.label || target))
   // Bottom edge of the step a loop leaves from: its badge hangs just under the card, clear of the next step.
   const sourceBottom = useStore(state => { const node = state.nodeLookup.get(source); return node ? node.internals.positionAbsolute.y + (node.measured.height ?? 0) : null })
-  const [path, labelX, labelY] = wrap ?? long
+  // A jump to the next row is one short S-curve: it leaves the bottom dot of the card, runs down through the gap between
+  // the rows and enters the top dot of the card that starts the next row.
+  const jump = useStore(state => {
+    if (!wrap) return null
+    const from = state.nodeLookup.get(source), to = state.nodeLookup.get(target)
+    if (!from || !to) return null
+    const fx = from.internals.positionAbsolute.x + (from.measured.width ?? 0) / 2
+    const fy = from.internals.positionAbsolute.y + (from.measured.height ?? 0)
+    const tx = to.internals.positionAbsolute.x + (to.measured.width ?? 0) / 2
+    const ty = to.internals.positionAbsolute.y
+    return ty > fy + 20 ? { fx, fy, tx, ty } : null
+  })
+  const jumpPath: [string, number, number] | null = jump
+    ? [`M${jump.fx},${jump.fy} C${jump.fx},${jump.fy + (jump.ty - jump.fy) * 0.95} ${jump.tx},${jump.ty - (jump.ty - jump.fy) * 0.95} ${jump.tx},${jump.ty}`, (jump.fx + jump.tx) / 2, (jump.fy + jump.ty) / 2]
+    : null
+  const [path, labelX, labelY] = jumpPath ?? wrap ?? long
     ?? getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.35 })
   const active = hovered || selected
 
@@ -120,6 +136,12 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       </defs>
       {(active || flowing) && <path d={path} fill="none" stroke={stroke} strokeWidth={flowing ? 8 : 7} strokeOpacity={flowing ? 0.2 : 0.14} strokeLinecap="round" />}
       <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke, strokeWidth: active || flowing || completed ? 2.75 : 2.25, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      {jump && (
+        <>
+          <circle cx={jump.fx} cy={jump.fy} r={7} fill={fromColour} stroke="#fff" strokeWidth={3} data-testid="edge-jump-out" />
+          <circle cx={jump.tx} cy={jump.ty} r={7} fill={toColour} stroke="#fff" strokeWidth={3} data-testid="edge-jump-in" />
+        </>
+      )}
       {flowing && (
         <g className="motion-reduce:hidden">
           <circle r={3} fill={colour} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>

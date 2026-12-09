@@ -348,7 +348,7 @@ function PlugPort({ nodeId, port, left, label }: { nodeId: string; port: Attachm
         style={{ left, background: colour }}
         data-testid={`port-${port.handle}`}
         title={`${port.label}${used ? ' connected' : ' not connected'}`}
-        className={PORT}
+        className={cn(PORT, !used && '!opacity-0 group-hover:!opacity-100')}
       />
       <span
         className={cn('pointer-events-none absolute -translate-x-1/2 whitespace-nowrap rounded bg-white/90 px-1 text-[9px] font-semibold transition-opacity', used ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}
@@ -387,9 +387,10 @@ function PlugPorts({ nodeId, type }: { nodeId: string; type: string }) {
   const usedHandles = useNodeConnections({ id: nodeId, handleType: 'target' }).map(connection => connection.targetHandle)
   const usedTools = toolPorts.filter(port => usedHandles.includes(port.handle))
   const nextTool = toolPorts.find(port => !usedHandles.includes(port.handle))
-  // Only what is plugged in shows, plus one empty Tool port to plug the next tool into.
+  // Plugged-in ports always show; the free Model, Memory and Tool ports appear when the pointer is over the card, so the
+  // card stays as clean as the reference while any app, agent or workflow can still be connected.
   const visible = [
-    ...ports.filter(port => port.accepts !== 'tool' && usedHandles.includes(port.handle)),
+    ...ports.filter(port => port.accepts !== 'tool'),
     ...usedTools,
     ...(nextTool ? [nextTool] : []),
   ]
@@ -596,6 +597,7 @@ function StepCard({ data, selected, type, id }: NodeProps & { type: string }) {
   const border = disabled ? '#cbd5e1' : tone.border
   // Add Tool plugs a new Tool card into the next free Tool port; when every Tool port is used it opens the settings.
   const pluggedHandles = useNodeConnections({ id, handleType: 'target' }).map(connection => connection.targetHandle)
+  const sourceHandlesUsed = useNodeConnections({ id, handleType: 'source' }).map(connection => connection.sourceHandle)
   const freeToolPort = portsFor(type).find(port => port.accepts === 'tool' && !pluggedHandles.includes(port.handle))
 
   // Branch outputs are told apart by colour (green goes on, red goes back or stops); each port names itself on hover.
@@ -667,6 +669,14 @@ function StepCard({ data, selected, type, id }: NodeProps & { type: string }) {
           <AddNextButton nodeId={id} handleId={output.handle} top={topOf(index)} />
         </Fragment>
       ))}
+
+      {/* Second way in and out, as in the reference design: a step can hand over from its bottom dot and receive at its top dot (a branch dropping to the next row). Drawn once connected, or on hover. */}
+      {!isTriggerNodeType(type) && type !== 'merge' && (
+        <Handle type="target" position={Position.Top} id="target-2" style={{ background: tone.solid, left: '50%' }} className={cn(PORT, !pluggedHandles.includes('target-2') && '!opacity-0 group-hover:!opacity-100')} title="Input from above" data-testid="input-port-top" />
+      )}
+      {type === 'ai_agent' && (
+        <Handle type="source" position={Position.Bottom} id="source-2" style={{ background: tone.solid, left: '50%' }} className={cn(PORT, !sourceHandlesUsed.includes('source-2') && '!opacity-0 group-hover:!opacity-100')} title="Result, from below" data-testid="output-port-source-2" />
+      )}
 
       {hasPlugs && !isEnd && <PlugPorts nodeId={id} type={type} />}
 

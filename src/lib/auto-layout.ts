@@ -49,6 +49,7 @@ const SWEEPS = 7
 const ALIGN_PASSES = 8
 /** Clear gap between wrapped rows, where the connection carrying the flow on to the next row runs. */
 const WRAP_GAP = 120
+const WRAP_INTO_ROWS = true
 
 /** Where a sub-node row hangs under its step. Shared with the sub-node placement below. */
 const SUB_DROP = 64
@@ -472,7 +473,7 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
   }
   // 6. A long workflow wraps like lines of text so it fits a screen: its layers are cut into rows, stacked top to
   // bottom, with a clear gap between rows for the connection that carries the flow on to the next row.
-  if (laneFrames.length === 0) wrapIntoRows(ids, positions, layer, depthCount, edges, room, reachLeft)
+    if (WRAP_INTO_ROWS && laneFrames.length === 0) wrapIntoRows(ids, positions, layer, depthCount, edges, room, reachLeft)
   const nodes = definition.nodes.map(node => ({ ...node, position: positions.get(node.id) || node.position }))
 
   // 7. Frames and notes.
