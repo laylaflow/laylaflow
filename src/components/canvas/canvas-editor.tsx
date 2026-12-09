@@ -5,6 +5,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   ViewportPortal,
+  useViewport,
   Background,
   useNodesState,
   useEdgesState,
@@ -284,7 +285,9 @@ function ExecutionLogPanel() {
   )
 }
 
-function TopBar({ isMobile = false }: { isMobile?: boolean }) {
+function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGridEnabled }: { isMobile?: boolean; panEnabled: boolean; setPanEnabled: (value: boolean) => void; snapToGridEnabled: boolean; setSnapToGridEnabled: (value: boolean) => void }) {
+  const { zoomTo } = useReactFlow()
+  const { zoom } = useViewport()
   const navigate = useAppStore(s => s.navigate)
   const isDirty = useAppStore(s => s.isDirty)
   const saveWorkflow = useAppStore(s => s.saveWorkflow)
@@ -564,7 +567,17 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         </nav>
       </div>
 
-      {/* Right: save state, Test Run, Publish, ⋮ — plus the Active switch, the AI menu and Save. */}
+      <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 xl:flex" data-testid="reference-canvas-controls">
+        <span className="rounded border border-[#145B48] bg-[#0D241F] px-2 py-1 font-mono text-[9px] font-semibold tracking-[.1em] text-[#34D399]">● SIMULATION: ACTIVE</span>
+        <button type="button" aria-pressed={panEnabled} onClick={() => setPanEnabled(!panEnabled)} className={cn("flex h-8 items-center gap-1.5 rounded border px-2.5 font-mono text-[10px]", panEnabled ? "border-[#334155] bg-[#172333] text-[#DCE5F2]" : "border-[#263144] text-[#8291A6"])}><Hand className="h-3.5 w-3.5" />Pan</button>
+        <button type="button" onClick={() => { void zoomTo(1, { duration: 150 }) }} className="h-8 rounded border border-[#263144] bg-[#0D1017] px-2.5 font-mono text-[10px] text-[#C5D0DF]" title="Reset zoom to 100%">⌕ Zoom {Math.round(zoom * 100)}%</button>
+        <button type="button" aria-pressed={snapToGridEnabled} onClick={() => setSnapToGridEnabled(!snapToGridEnabled)} className={cn("flex h-8 items-center gap-1.5 rounded border px-2.5 font-mono text-[10px]", snapToGridEnabled ? "border-[#334155] bg-[#172333] text-[#DCE5F2]" : "border-[#263144] text-[#8291A6"])}><Magnet className="h-3.5 w-3.5" />Snap-to-Grid</button>
+        <span className="mx-1 h-5 w-px bg-[#263144]" />
+        <button type="button" aria-label="Undo" title="Undo" onClick={() => window.dispatchEvent(new Event('laylaflow:canvas-undo'))} className="grid h-8 w-8 place-items-center rounded border border-[#263144] text-[#A9B6C9] hover:bg-[#172333]"><Undo2 className="h-4 w-4" /></button>
+        <button type="button" aria-label="Redo" title="Redo" onClick={() => window.dispatchEvent(new Event('laylaflow:canvas-redo'))} className="grid h-8 w-8 place-items-center rounded border border-[#263144] text-[#A9B6C9] hover:bg-[#172333]"><Redo2 className="h-4 w-4" /></button>
+      </div>
+
+      {/* Right: execute and publish actions. */}
       <div className="flex shrink-0 items-center gap-2 md:gap-2.5">
         {/* How this workflow runs: manual, or the schedule from its Schedule step. */}
         <ScheduleChip />
@@ -773,7 +786,7 @@ const AI_BUTTON = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-l
 const BAR_BUTTON = 'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-40'
 const TOOL = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-35'
 
-function CanvasArea() {
+function CanvasArea({ panEnabled, snapToGridEnabled }: { panEnabled: boolean; snapToGridEnabled: boolean }) {
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   const removeNode = useAppStore(s => s.removeNode)
@@ -786,8 +799,6 @@ function CanvasArea() {
   // Touch screens have no middle or right button, so one finger pans the canvas and two fingers pinch to zoom.
   const [touchDevice, setTouchDevice] = useState(false)
   const [grid, setGrid] = useCanvasGrid()
-  const [panEnabled, setPanEnabled] = useState(true)
-  const [snapToGridEnabled, setSnapToGridEnabled] = useState(true)
   useEffect(() => {
     const query = window.matchMedia('(pointer: coarse)')
     const update = () => setTouchDevice(query.matches)
@@ -1108,6 +1119,17 @@ function CanvasArea() {
     if (!next) return
     restoreDefinition(next)
   }, [restoreDefinition])
+
+  useEffect(() => {
+    const onUndo = () => undo()
+    const onRedo = () => redo()
+    window.addEventListener('laylaflow:canvas-undo', onUndo)
+    window.addEventListener('laylaflow:canvas-redo', onRedo)
+    return () => {
+      window.removeEventListener('laylaflow:canvas-undo', onUndo)
+      window.removeEventListener('laylaflow:canvas-redo', onRedo)
+    }
+  }, [undo, redo])
 
   const copyNodeIds = useCallback((selectedIds: string[]) => {
     if (!selectedIds.length) return
@@ -1869,6 +1891,8 @@ export default function CanvasEditor() {
 
 function CanvasEditorInner() {
   const isMobile = useIsMobile()
+  const [panEnabled, setPanEnabled] = useState(true)
+  const [snapToGridEnabled, setSnapToGridEnabled] = useState(true)
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const setSelectedNode = useAppStore(s => s.setSelectedNode)
   // The settings panel opens when a step is selected and closes when the selection is cleared, so the canvas has
@@ -1892,11 +1916,11 @@ function CanvasEditorInner() {
   return (
     <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-[#07090D] text-[#DCE5F2]">
       {/* Top bar */}
-      <TopBar isMobile={isMobile} />
+      <TopBar isMobile={isMobile} panEnabled={panEnabled} setPanEnabled={setPanEnabled} snapToGridEnabled={snapToGridEnabled} setSnapToGridEnabled={setSnapToGridEnabled} />
 
       {isMobile ? (
         <div className="relative flex-1 overflow-hidden">
-          <CanvasArea />
+          <CanvasArea panEnabled={panEnabled} snapToGridEnabled={snapToGridEnabled} />
 
           {/* Properties: slide-up sheet that only exists while a node is selected. */}
           <Sheet open={!!selectedNodeId} onOpenChange={open => { if (!open) setSelectedNode(null) }}>
