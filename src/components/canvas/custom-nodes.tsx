@@ -21,7 +21,7 @@ import {
   Clock3, Code2, Braces, Repeat2, Merge, Timer, ShieldCheck, Plug,
   Sparkles, Bot, Terminal, FileText, CalendarDays, Github, Table2,
   Workflow, WandSparkles, Search, Send, UserRoundCheck, Puzzle, Flag,
-  ChevronDown, Wrench, CircleDot, Ban, Pin,
+  ChevronDown, Wrench, Ban, Pin,
 } from 'lucide-react'
 
 type CardData = { label?: string; description?: string; [key: string]: unknown }
