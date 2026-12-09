@@ -820,21 +820,60 @@ function CanvasArea() {
     useAppStore.getState().applyWorkflowDraft(createLeadGenerationApprovalWorkflow())
   }, [selectedWorkflowIdForTools, workflowBaseVersion, workflowDefinition.nodes.length, workflowDefinition.edges.length])
 
-  // The card's inline controls stage a reviewer decision in the draft. A live
-  // production approval still resolves through the authenticated Approvals API.
+  // Inline approval controls resolve a real pending approval when the current
+  // execution is selected. Unbound demo nodes only stage a draft decision.
   useEffect(() => {
-    const onApprovalDecision = (event: Event) => {
+    const onApprovalDecision = async (event: Event) => {
       const detail = (event as CustomEvent<{ nodeId?: string; decision?: 'approved' | 'rejected' }>).detail
       if (!detail?.nodeId || !['approved', 'rejected'].includes(String(detail.decision))) return
-      const node = useAppStore.getState().workflowDefinition.nodes.find(item => item.id === detail.nodeId)
+      const state = useAppStore.getState()
+      const node = state.workflowDefinition.nodes.find(item => item.id === detail.nodeId)
       if (!node || node.type !== 'human_approval') return
-      useAppStore.getState().updateNodeData(node.id, {
-        approvalDecision: detail.decision,
-        status: detail.decision,
-      })
-      toast.info(detail.decision === 'approved' ? 'Approval decision staged' : 'Rejection decision staged', {
-        description: 'This updates the workflow draft. A live waiting execution must be resolved through the Approvals inbox.',
-      })
+      const decision = detail.decision as 'approved' | 'rejected'
+      try {
+        const response = await api.get<Array<{
+          id: string
+          node_id: string
+          execution?: { id: string; currentNodeId: string | null; workflowName: string }
+        }>>('/api/v1/approvals?status=pending')
+        if (!response.success) throw new Error(response.error)
+        const workflowName = state.workflows.find(item => item.id === state.selectedWorkflowId)?.name
+        const matches = (response.data ?? []).filter(item =>
+          item.node_id === node.id &&
+          item.execution?.currentNodeId === node.id &&
+          (state.selectedExecutionId
+            ? item.execution.id === state.selectedExecutionId
+            : item.execution.workflowName === workflowName)
+        )
+        if (matches.length > 1) {
+          toast.error('Select the exact execution before resolving this approval', {
+            description: 'Open Execution Logs and select the run waiting at this approval gate.',
+          })
+          return
+        }
+        if (matches.length === 1) {
+          const approval = matches[0]
+          const resolved = await api.patch(`/api/v1/approvals/${encodeURIComponent(approval.id)}`, {
+            status: decision,
+            responseData: {},
+          })
+          if (!resolved.success) throw new Error(resolved.error)
+          useAppStore.getState().updateNodeData(node.id, { approvalDecision: decision, status: decision })
+          toast.success(decision === 'approved' ? 'Approval recorded' : 'Approval rejected', {
+            description: 'The workflow execution is being resumed.',
+          })
+          void useAppStore.getState().fetchExecutionById(approval.execution!.id)
+          return
+        }
+        useAppStore.getState().updateNodeData(node.id, { approvalDecision: decision, status: decision })
+        toast.info('Decision staged in workflow draft', {
+          description: 'No pending live approval was found for this node and execution. This draft change does not execute the downstream action.',
+        })
+      } catch (error) {
+        toast.error('Could not resolve approval', {
+          description: error instanceof Error ? error.message : 'The approval request failed.',
+        })
+      }
     }
     window.addEventListener('laylaflow:approval-decision', onApprovalDecision)
     return () => window.removeEventListener('laylaflow:approval-decision', onApprovalDecision)
