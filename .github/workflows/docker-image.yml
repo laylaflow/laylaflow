@@ -47,6 +47,17 @@ jobs:
       - name: Build the image
         run: docker compose build
 
+      - name: Scan the built production image for HIGH and CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@0.31.0
+        with:
+          scan-type: image
+          image-ref: laylaflow:local
+          scanners: vuln,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
       - name: Public settings are baked into the browser bundle
         run: |
           if ! docker run --rm --entrypoint sh laylaflow:local -c 'grep -rlq "ci-placeholder.supabase.co" /app/.next'; then
