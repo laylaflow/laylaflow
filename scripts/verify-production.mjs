@@ -519,7 +519,7 @@ if (!forgotPasswordFinal.includes("fetchWithTimeout('/api/auth'")) throw new Err
 // AUDIT fix context: the anti-storm cache/in-flight dedupe moved from the
 // route into lib/health.ts (getHealth), so the guard reads that file now.
 const pythonSandboxFinal = fs.readFileSync(path.join(root, 'src/services/python-sandbox.ts'), 'utf8')
-if ((pythonSandboxFinal.match(/spawn\\(\\/\\*turbopackIgnore: true\\*\\//g) || []).length !== 2) throw new Error('Python sandbox spawn calls must opt out of dynamic filesystem tracing')
+if (pythonSandboxFinal.split('spawn(/*turbopackIgnore: true*/').length - 1 !== 2) throw new Error('Python sandbox spawn calls must opt out of dynamic filesystem tracing')
 const healthFinal = fs.readFileSync(path.join(root, 'src/lib/health.ts'), 'utf8')
 for (const required of ['CACHE_MS', 'inFlight', 'cached', 'abortSignal(AbortSignal.timeout(DB_HEALTH_TIMEOUT_MS))', 'commandTimeout: REDIS_HEALTH_TIMEOUT_MS']) {
   if (!healthFinal.includes(required)) throw new Error(`Health check anti-storm protection is missing: ${required}`)
