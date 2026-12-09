@@ -147,7 +147,7 @@ import {
   Send,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { CanvasMiniMap, useCanvasGrid, ZoomBar } from './canvas-chrome'
+import { CanvasMiniMap, CanvasTelemetry, useCanvasGrid, ZoomBar } from './canvas-chrome'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
@@ -1843,6 +1843,7 @@ function CanvasArea() {
         className="bg-[#07090D] text-[#DCE5F2]"
       >
         {grid && <Background variant={BackgroundVariant.Dots} gap={12} size={0.8} color="#161B26" />}
+        <CanvasTelemetry />
         <AnnotationsLayer />
         <AlignmentGuides guides={alignGuides} />
         <ZoomBar grid={grid} onGridChange={setGrid} minZoom={0.05} maxZoom={2} />
