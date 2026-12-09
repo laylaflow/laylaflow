@@ -16,7 +16,7 @@ const saved = { from: (supabaseAdmin as any).from, getUser: auth.getUser, refres
 let updated: Array<[string, unknown]>
 let signedOut: Array<[string, unknown]>
 let revocationRows: Array<Record<string, unknown>> = []
-const sessionJwt = (sub: string, session_id: string) => `h.${Buffer.from(JSON.stringify({ sub, session_id, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.s`
+const sessionJwt = (sub: string, session_id: string) => `${Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')}.${Buffer.from(JSON.stringify({ sub, session_id, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.${Buffer.from('test-signature').toString('base64url')}`
 
 beforeEach(() => {
   updated = []; signedOut = []; revocationRows = []
