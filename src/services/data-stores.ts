@@ -91,7 +91,11 @@ export async function resolveStore(orgId: string, ref: { id?: string; name?: str
       .eq('id', ref.id)
       .eq('org_id', orgId)
       .maybeSingle()
-    if (error || !data) return null
+    if (error) {
+      logger.error({ orgId, storeId: ref.id, error }, 'Data Store ownership lookup failed')
+      throw new ServiceError('DATA_STORE_LOOKUP_FAILED', 503, 'Data Store service temporarily unavailable', error)
+    }
+    if (!data) return null
     return { id: String(data.id), name: String(data.name) }
   }
   if (ref.name) {
@@ -101,7 +105,11 @@ export async function resolveStore(orgId: string, ref: { id?: string; name?: str
       .eq('org_id', orgId)
       .eq('name', ref.name)
       .maybeSingle()
-    if (error || !data) return null
+    if (error) {
+      logger.error({ orgId, storeName: ref.name, error }, 'Data Store ownership lookup failed')
+      throw new ServiceError('DATA_STORE_LOOKUP_FAILED', 503, 'Data Store service temporarily unavailable', error)
+    }
+    if (!data) return null
     return { id: String(data.id), name: String(data.name) }
   }
   return null
