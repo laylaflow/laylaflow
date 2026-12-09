@@ -1563,6 +1563,47 @@ function CanvasArea() {
 
   return (
     <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu} onDoubleClick={onCanvasDoubleClick}>
+      <aside className="lf-tool-dock absolute left-3 top-[72px] z-30 flex max-h-[calc(100%-96px)]" aria-label="Workflow tool palette">
+        <nav className="lf-category-rail flex w-[54px] shrink-0 flex-col items-center gap-1 rounded-l-lg border border-r-0 border-[#202A39] bg-[#0B0F16]/95 p-1.5">
+          {[
+            { label: 'Triggers', icon: Zap, colour: '#F59E0B', type: 'trigger' },
+            { label: 'AI Agents', icon: Bot, colour: '#8B5CF6', type: 'ai_agent' },
+            { label: 'Logic', icon: GitCompare, colour: '#06B6D4', type: 'condition' },
+            { label: 'Databases', icon: Database, colour: '#06B6D4', type: 'data_store' },
+            { label: 'Actions', icon: Play, colour: '#10B981', type: 'action' },
+            { label: 'Integrations', icon: Plug, colour: '#10B981', type: 'integration_action' },
+          ].map(item => {
+            const Icon = item.icon
+            return <button key={item.label} type="button" title={item.label} aria-label={item.label}
+              onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
+              className="lf-rail-button flex w-full flex-col items-center gap-1 rounded-md px-1 py-2 font-mono text-[7px] tracking-[.04em] text-[#8291A6] hover:bg-[#182232] hover:text-white">
+              <Icon className="h-[17px] w-[17px]" style={{ color: item.colour }} />
+              <span>{item.label}</span>
+            </button>
+          })}
+        </nav>
+        <div className="lf-palette-panel min-w-[112px] overflow-y-auto rounded-r-lg border border-[#202A39] bg-[#0D1017]/95 p-2 shadow-[0_14px_35px_rgba(0,0,0,.38)]">
+          <div className="mb-2 border-b border-[#202A39] pb-2 font-mono text-[8px] font-semibold tracking-[.16em] text-[#7F8DA2]">TOOL PALETTE</div>
+          {[
+            { label: 'SCRAPER', type: 'http_request', icon: Globe, colour: '#F59E0B' },
+            { label: 'WEBHOOK', type: 'webhook_trigger', icon: Webhook, colour: '#F59E0B' },
+            { label: 'AI SCORER', type: 'ai_agent', icon: Brain, colour: '#8B5CF6' },
+            { label: 'APPROVAL GATE', type: 'human_approval', icon: ShieldCheck, colour: '#F59E0B' },
+            { label: 'ROUTER', type: 'router', icon: GitCompare, colour: '#06B6D4' },
+            { label: 'CRM', type: 'data_store', icon: Database, colour: '#10B981' },
+            { label: 'NOTIFY', type: 'slack_message', icon: Send, colour: '#10B981' },
+          ].map(item => {
+            const Icon = item.icon
+            return <button key={item.label} type="button" draggable
+              onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}
+              onDragStart={event => { event.dataTransfer.setData('application/reactflow', JSON.stringify({ type: item.type })); event.dataTransfer.effectAllowed = 'move' }}
+              className="lf-palette-tool mb-1.5 flex min-h-[43px] w-full items-center gap-2 rounded-md border border-[#293548] bg-[#111925] px-2 text-left hover:border-[#536780] hover:bg-[#182232]">
+              <Icon className="h-4 w-4 shrink-0" style={{ color: item.colour }} />
+              <span className="font-mono text-[8px] font-semibold tracking-[.08em] text-[#C5D0DF]">{item.label}</span>
+            </button>
+          })}
+        </div>
+      </aside>
       {/* Bottom-left, beside the zoom boxes: what one run costs and the story of the most recent run. */}
       <div className="pointer-events-none absolute bottom-4 left-[276px] z-20 hidden items-center gap-2 md:flex [&>*]:pointer-events-auto">
           <CostEstimateWidget />
