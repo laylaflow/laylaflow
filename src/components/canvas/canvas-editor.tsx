@@ -819,6 +819,26 @@ function CanvasArea() {
     if (current.nodes.length !== 0 || current.edges.length !== 0) return
     useAppStore.getState().applyWorkflowDraft(createLeadGenerationApprovalWorkflow())
   }, [selectedWorkflowIdForTools, workflowBaseVersion, workflowDefinition.nodes.length, workflowDefinition.edges.length])
+
+  // The card's inline controls stage a reviewer decision in the draft. A live
+  // production approval still resolves through the authenticated Approvals API.
+  useEffect(() => {
+    const onApprovalDecision = (event: Event) => {
+      const detail = (event as CustomEvent<{ nodeId?: string; decision?: 'approved' | 'rejected' }>).detail
+      if (!detail?.nodeId || !['approved', 'rejected'].includes(String(detail.decision))) return
+      const node = useAppStore.getState().workflowDefinition.nodes.find(item => item.id === detail.nodeId)
+      if (!node || node.type !== 'human_approval') return
+      useAppStore.getState().updateNodeData(node.id, {
+        approvalDecision: detail.decision,
+        status: detail.decision,
+      })
+      toast.info(detail.decision === 'approved' ? 'Approval decision staged' : 'Rejection decision staged', {
+        description: 'This updates the workflow draft. A live waiting execution must be resolved through the Approvals inbox.',
+      })
+    }
+    window.addEventListener('laylaflow:approval-decision', onApprovalDecision)
+    return () => window.removeEventListener('laylaflow:approval-decision', onApprovalDecision)
+  }, [])
   // Set when the palette was opened from a "+" on an output port: the chosen node is then placed after it and connected.
   // Keep the whole workflow in view when the canvas area changes size (a panel opens, the window resizes),
   // until the person pans or zooms themselves. Fit to view hands control back to auto-fit.
