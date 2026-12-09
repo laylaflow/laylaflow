@@ -319,3 +319,38 @@
 [data-testid="canvas-top-bar"] [data-testid="test-run"]:hover {
   background: linear-gradient(135deg, #047857, #059669) !important;
 }
+
+/* The reference groups the minimap directly above the zoom strip at bottom-right. */
+.react-flow__minimap {
+  right: 16px !important;
+  bottom: 64px !important;
+}
+[data-testid="canvas-zoom-bar"] {
+  gap: 5px !important;
+}
+[data-testid="canvas-zoom-bar"] > div:first-child {
+  gap: 1px !important;
+}
+[data-testid="canvas-zoom-bar"] input[type="range"] {
+  accent-color: #06B6D4;
+}
+[data-testid="property-panel-column"] .bg-white,
+[data-testid="property-panel-column"] .bg-slate-50,
+[data-testid="property-panel-column"] .bg-slate-100 {
+  background-color: #0D1017 !important;
+}
+[data-testid="property-panel-column"] .text-slate-900,
+[data-testid="property-panel-column"] .text-slate-800,
+[data-testid="property-panel-column"] .text-slate-700,
+[data-testid="property-panel-column"] .text-slate-600 {
+  color: #C5D0DF !important;
+}
+[data-testid="property-panel-column"] .text-slate-500,
+[data-testid="property-panel-column"] .text-slate-400 {
+  color: #8291A6 !important;
+}
+[data-testid="property-panel-column"] .border-slate-100,
+[data-testid="property-panel-column"] .border-slate-200,
+[data-testid="property-panel-column"] .border-slate-300 {
+  border-color: #263144 !important;
+}
