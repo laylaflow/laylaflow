@@ -568,7 +568,7 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
         </nav>
       </div>
 
-      <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 lg:flex" data-testid="reference-canvas-controls">
+      <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 xl:flex" data-testid="reference-canvas-controls">
         <span className="rounded border border-[#145B48] bg-[#0D241F] px-2 py-1 font-mono text-[9px] font-semibold tracking-[.1em] text-[#34D399]">● SIMULATION: ACTIVE</span>
         <button type="button" aria-pressed={panEnabled} onClick={() => setPanEnabled(!panEnabled)} className={cn("flex h-8 items-center gap-1.5 rounded border px-2.5 font-mono text-[10px]", panEnabled ? "border-[#334155] bg-[#172333] text-[#DCE5F2]" : "border-[#263144] text-[#8291A6"])}><Hand className="h-3.5 w-3.5" />Pan</button>
         <button type="button" onClick={() => { void zoomTo(1, { duration: 150 }) }} className="h-8 rounded border border-[#263144] bg-[#0D1017] px-2.5 font-mono text-[10px] text-[#C5D0DF]" title="Reset zoom to 100%"><ZoomIn className="h-3.5 w-3.5" />Zoom {Math.round(zoom * 100)}%</button>
