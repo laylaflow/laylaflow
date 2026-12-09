@@ -550,7 +550,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           <ArrowLeft className="h-4 w-4" />
         </button>
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 pl-1 text-[15px]" data-testid="canvas-breadcrumb">
-          <button type="button" className="hidden shrink-0 text-slate-500 hover:text-slate-800 md:inline" onClick={() => navigate('project', selectedProjectId ? { projectId: selectedProjectId } : undefined)}>Workflows</button>
+          <button type="button" className="hidden shrink-0 text-slate-500 hover:text-slate-800 md:inline" onClick={() => navigate('project', selectedProjectId ? { projectId: selectedProjectId } : undefined)}>Production Automation</button>
           <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 md:block" />
           <Input
             value={editingName}
@@ -621,7 +621,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             data-testid="test-run"
             onClick={() => { void handleRun() }}
           >
-            <Play className="h-4 w-4 fill-slate-900" /> Test Run
+            <Play className="h-4 w-4 fill-current" /> EXECUTE FLOW
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
