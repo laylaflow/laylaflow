@@ -862,7 +862,6 @@ function CanvasArea() {
             responseData: {},
           })
           if (!resolved.success) throw new Error(resolved.error)
-          useAppStore.getState().updateNodeData(node.id, { approvalDecision: decision, status: decision })
           toast.success(decision === 'approved' ? 'Approval recorded' : 'Approval rejected', {
             description: 'The workflow execution is being resumed.',
           })
