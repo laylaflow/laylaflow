@@ -91,9 +91,9 @@ async function main(): Promise<void> {
     skippedConcurrentChanges: acc.skippedConcurrentChanges + item.skippedConcurrentChanges,
   }), { scanned: 0, candidates: 0, updated: 0, skippedConcurrentChanges: 0 })
 
-  process.stdout.write(JSON.stringify({ mode: APPLY ? 'apply' : 'dry-run', batchSize: BATCH_SIZE, totals, columns: summaries }, null, 2) + '\\n')
+  process.stdout.write(JSON.stringify({ mode: APPLY ? 'apply' : 'dry-run', batchSize: BATCH_SIZE, totals, columns: summaries }, null, 2) + '\n')
   if (!APPLY && totals.candidates > 0) {
-    process.stdout.write('Dry-run only. Re-run with --apply after reviewing the counts and confirming a recent encrypted backup.\\n')
+    process.stdout.write('Dry-run only. Re-run with --apply after reviewing the counts and confirming a recent encrypted backup.\n')
   }
 }
 
