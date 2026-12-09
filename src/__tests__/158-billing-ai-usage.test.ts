@@ -104,7 +104,7 @@ describe('the Billing page is reachable', () => {
   })
   it('the page shows the AI token bar and the used-up message', () => {
     const page = read('src/components/settings/billing-page.tsx')
-    for (const part of ['aiTokensThisMonth', 'data-testid="ai-usage"', 'data-testid="ai-usage-full"', 'Not available right now']) expect(page).toContain(part)
+    for (const part of ['aiTokensThisMonth', 'data-testid="ai-usage"', 'data-testid="ai-usage-full"', "t('billing.notAvailable')"]) expect(page).toContain(part)
   })
 })
 

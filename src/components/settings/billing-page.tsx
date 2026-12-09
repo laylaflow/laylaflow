@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CreditCard, Check, Loader2, Zap, Crown } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { toast } from 'sonner'
+import { useI18n } from '@/lib/i18n/provider'
 
 interface BillingUsage {
   plan: 'free' | 'pro' | 'enterprise'
@@ -39,6 +40,7 @@ interface BillingUsage {
 }
 
 export default function BillingPage() {
+  const { t, formatDate, formatNumber } = useI18n()
   const [billing, setBilling] = useState<BillingUsage | null>(null)
   const [loading, setLoading] = useState(true)
   const [upgrading, setUpgrading] = useState<string | null>(null)
@@ -77,7 +79,7 @@ export default function BillingPage() {
       // Redirect to Paystack's authorization URL.
       window.location.href = res.data.authorizationUrl
     } catch {
-      toast.error('Upgrade failed', { description: 'Please try again or contact support.' })
+      toast.error(t('billing.upgradeFailed'), { description: t('billing.tryAgain') })
     } finally {
       setUpgrading(null)
     }
@@ -106,16 +108,16 @@ export default function BillingPage() {
       {/* Header */}
       <div className="mb-6 flex items-center gap-2">
         <CreditCard className="h-5 w-5 text-violet-600" />
-        <h1 className="text-lg font-semibold text-slate-800">Billing</h1>
+        <h1 className="text-lg font-semibold text-slate-800">{t('billing.title')}</h1>
       </div>
 
       {billing.grace?.inGrace && (
         <div role="alert" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <p className="font-semibold">
-            Your {billing.plan} plan has ended. {billing.grace.daysLeft === 1 ? 'Last day' : `${billing.grace.daysLeft} days left`} of grace.
+            {t('billing.graceEnded', { plan: billing.plan })} {billing.grace.daysLeft === 1 ? t('billing.graceLastDay') : t('billing.graceDaysLeft', { count: billing.grace.daysLeft ?? 0 })}
           </p>
           <p className="mt-1 text-xs">
-            Everything keeps working until {billing.grace.graceEndsAt ? new Date(billing.grace.graceEndsAt).toLocaleDateString() : 'the grace period ends'}.
+            Everything keeps working until {billing.grace.graceEndsAt ? formatDate(billing.grace.graceEndsAt) : 'the grace period ends'}.
             After that the organisation moves to Free. Nothing is deleted: workflows above the Free limit are paused and come back when you upgrade.
           </p>
         </div>
@@ -129,18 +131,18 @@ export default function BillingPage() {
               <span className="text-sm font-semibold text-slate-800 capitalize">{billing.plan}</span>
               {billing.subscriptionStatus === 'active' && (
                 <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                  Active
+                  {t('billing.active')}
                 </span>
               )}
               {billing.subscriptionStatus === 'past_due' && (
                 <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                  Past due
+                  {t('billing.pastDue')}
                 </span>
               )}
             </div>
             {billing.currentPeriodEnd && (
               <p className="mt-1 text-xs text-slate-500">
-                Renews on {new Date(billing.currentPeriodEnd).toLocaleDateString()}
+                {t('billing.renewsOn', { date: formatDate(billing.currentPeriodEnd) })}
               </p>
             )}
           </div>
@@ -149,7 +151,7 @@ export default function BillingPage() {
         {/* Usage bar */}
         <div className="mt-4">
           <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
-            <span>Root workflow runs (1 credit each)</span>
+            <span>{t('billing.rootRuns')}</span>
             <span>
               {billing.usage.executionsThisMonth}
               {billing.usage.maxExecutionsPerMonth !== null && (
@@ -178,10 +180,10 @@ export default function BillingPage() {
         {/* AI tokens bar */}
         <div className="mt-4" data-testid="ai-usage">
           <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
-            <span>AI tokens this month</span>
+            <span>{t('billing.aiTokens')}</span>
             <span data-testid="ai-usage-figures">
-              {aiUsed === null ? 'Not available right now' : aiUsed.toLocaleString('en-US')}
-              {aiUsed !== null && aiMax !== null && <span className="text-slate-400"> / {aiMax.toLocaleString('en-US')}</span>}
+              {aiUsed === null ? t('billing.notAvailable') : formatNumber(aiUsed)}
+              {aiUsed !== null && aiMax !== null && <span className="text-slate-400"> / {formatNumber(aiMax)}</span>}
             </span>
           </div>
           {aiMax !== null && aiUsed !== null && (
@@ -234,11 +236,12 @@ export default function BillingPage() {
 }
 
 function LimitRow({ label, value }: { label: string; value: number | string | null }) {
+  const { formatNumber } = useI18n()
   return (
     <div className="flex items-center justify-between rounded-md bg-slate-50 px-2 py-1">
       <span className="text-slate-500">{label}</span>
       <span className="font-medium text-slate-700">
-        {value === null ? '∞' : typeof value === 'number' ? value.toLocaleString('en-US') : value}
+        {value === null ? '∞' : typeof value === 'number' ? formatNumber(value) : value}
       </span>
     </div>
   )
@@ -253,6 +256,7 @@ function PlanCard({ name, price, icon: Icon, features, onUpgrade, upgrading, cur
   upgrading: boolean
   current: boolean
 }) {
+  const { t } = useI18n()
   return (
     <div className={`flex flex-col rounded-xl border-2 p-4 ${current ? 'border-violet-300 bg-violet-50' : 'border-slate-200 bg-white'}`}>
       <div className="flex items-center gap-2 mb-2">
@@ -282,7 +286,7 @@ function PlanCard({ name, price, icon: Icon, features, onUpgrade, upgrading, cur
             : 'bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50'
         }`}
       >
-        {current ? 'Current plan' : upgrading ? 'Redirecting…' : `Upgrade to ${name}`}
+        {current ? t('billing.currentPlan') : upgrading ? t('billing.redirecting') : t('billing.upgradeTo', { plan: name })}
       </button>
     </div>
   )

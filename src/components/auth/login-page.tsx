@@ -8,6 +8,7 @@ import { Mail, Lock, Zap, ArrowRight } from 'lucide-react'
 
 import { ApiClientError } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
+import { useI18n } from '@/lib/i18n/provider'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -51,6 +52,7 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof LoginForm, string>>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const { t } = useI18n()
 
   const handleChange = (field: keyof LoginForm, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }))
@@ -86,10 +88,10 @@ export default function LoginPage() {
       if (typeof success === 'object') {
         setMfaTicket(success.mfaTicket)
       } else if (success) {
-        toast.success('Welcome back to LaylaFlow!')
+        toast.success(t('auth.welcomeBack'))
         navigate('dashboard')
       } else {
-        toast.error('Invalid email or password')
+        toast.error(t('auth.invalidCredentials'))
       }
     } catch (err) {
       setIsSubmitting(false)
@@ -103,7 +105,7 @@ export default function LoginPage() {
         <MfaStep
           ticket={mfaTicket}
           onCancel={() => setMfaTicket(null)}
-          onSuccess={async token => { await completeSignIn(token); toast.success('Welcome back to LaylaFlow!'); navigate('dashboard') }}
+          onSuccess={async token => { await completeSignIn(token); toast.success(t('auth.welcomeBack')); navigate('dashboard') }}
         />
       </div>
     )
@@ -149,10 +151,10 @@ export default function LoginPage() {
           <Card className="border-slate-200/80 bg-white/80 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
             <CardHeader className="pb-0">
               <h2 className="text-lg font-semibold text-slate-900">
-                Sign in to your account
+                {t('auth.signInTitle')}
               </h2>
               <p className="text-sm text-slate-500">
-                Enter your credentials to continue
+                {t('auth.signInSubtitle')}
               </p>
             </CardHeader>
 
@@ -165,7 +167,7 @@ export default function LoginPage() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="email" className="text-slate-700">
-                    Email
+                    {t('auth.email')}
                   </Label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -187,14 +189,14 @@ export default function LoginPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <Label htmlFor="password" className="text-slate-700">
-                      Password
+                      {t('auth.password')}
                     </Label>
                     <button
                       type="button"
                       className="text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors"
                       onClick={() => navigate('forgot-password')}
                     >
-                      Forgot password?
+                      {t('auth.forgotPassword')}
                     </button>
                   </div>
                   <div className="relative">
@@ -214,7 +216,7 @@ export default function LoginPage() {
                       onClick={() => setShowPassword(!showPassword)}
                       tabIndex={-1}
                     >
-                      {showPassword ? 'Hide' : 'Show'}
+                      {showPassword ? t('auth.hide') : t('auth.show')}
                     </button>
                   </div>
                   {errors.password && (
@@ -236,7 +238,7 @@ export default function LoginPage() {
                   ) : (
                     <ArrowRight className="size-4" />
                   )}
-                  {isSubmitting ? 'Signing in...' : 'Sign in'}
+                  {isSubmitting ? t('auth.signingIn') : t('auth.signIn')}
                 </Button>
               </form>
             </CardContent>
