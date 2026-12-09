@@ -11,7 +11,7 @@ import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
 import { exposesErrorPort } from '@/lib/error-edge'
-import { portsFor } from '@/lib/sub-nodes'
+import { portsFor, type AttachmentPort } from '@/lib/sub-nodes'
 import { isStepDisabled } from '@/lib/disabled-steps'
 import { readStepNote } from '@/lib/step-notes'
 import { useNodeExecutionStatus } from './execution-status-badge'
@@ -21,7 +21,7 @@ import {
   Clock3, Code2, Braces, Repeat2, Merge, Timer, ShieldCheck, Plug,
   Sparkles, Bot, Terminal, FileText, CalendarDays, Github, Table2,
   Workflow, WandSparkles, Search, Send, UserRoundCheck, Puzzle, Flag,
-  ChevronDown, Wrench, Ban, Pin,
+  ChevronDown, Wrench, Ban, Pin, Plus,
 } from 'lucide-react'
 
 type CardData = { label?: string; description?: string; [key: string]: unknown }
@@ -124,7 +124,7 @@ function Preview({ type, data }: { type: string; data: Record<string, unknown> }
 }
 
 function AddNext({ nodeId, handleId, top }: { nodeId: string; handleId: string; top: string }) {
-  return <button type="button" aria-label="Add next step" title="Add next step"
+  const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })\n  if (connections.length > 0) return null\n  return <button type="button" aria-label="Add next step" title="Add next step"
     onClick={event => {
       event.stopPropagation()
       window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
@@ -133,7 +133,39 @@ function AddNext({ nodeId, handleId, top }: { nodeId: string; handleId: string; 
     style={{ top, transform: 'translate(50%,-50%)' }}>+</button>
 }
 
-const PORT = '!h-[9px] !w-[9px] !border-2 !border-[#07090D] !shadow-[0_0_9px_currentColor]'
+const PORT = 'laylaflow-port !h-[10px] !w-[10px] !rounded-full !border-2 !border-[#07090D] !cursor-crosshair !shadow-[0_0_9px_currentColor] transition-transform hover:!scale-150'
+
+
+const PLUG_COLOUR: Record<AttachmentPort['accepts'], string> = { chat_model: '#8B5CF6', memory: '#06B6D4', tool: '#F59E0B' }
+
+function PlugPorts({ nodeId, type }: { nodeId: string; type: string }) {
+  const ports = portsFor(type)
+  const tools = ports.filter(port => port.accepts === 'tool')
+  const used = useNodeConnections({ id: nodeId, handleType: 'target' }).map(connection => connection.targetHandle)
+  const usedTools = tools.filter(port => used.includes(port.handle))
+  const nextTool = tools.find(port => !used.includes(port.handle))
+  const visible = [...ports.filter(port => port.accepts !== 'tool'), ...usedTools, ...(nextTool ? [nextTool] : [])]
+  return <>{visible.map((port, index) => {
+    const left = `${((index + 1) / (visible.length + 1)) * 100}%`
+    const connected = used.includes(port.handle)
+    const label = port.accepts === 'chat_model' ? 'MODEL' : port.accepts === 'memory' ? 'MEMORY' : connected ? `TOOL ${usedTools.indexOf(port) + 1}` : 'ADD TOOL'
+    const colour = PLUG_COLOUR[port.accepts]
+    return <Fragment key={port.handle}>
+      <Handle type="target" position={Position.Bottom} id={port.handle} style={{ left, background: colour, color: colour }}
+        data-testid={`port-${port.handle}`} title={`${port.label}${connected ? ' connected' : ' not connected'}`}
+        className={cn(PORT, !connected && '!opacity-0 group-hover:!opacity-100')} />
+      <span className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap font-mono text-[7px] tracking-[.08em] opacity-0 group-hover:opacity-100"
+        style={{ left, top: 'calc(100% + 7px)', color }}>{label}</span>
+      {!connected && <button type="button" data-testid="add-subnode" data-port={port.handle}
+        aria-label={`Add a ${port.label}`} title={`Add a ${port.label}`}
+        onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
+        className="nodrag nopan absolute z-10 grid h-4 w-4 -translate-x-1/2 place-items-center rounded-full border bg-[#0D1017] text-[10px] opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+        style={{ left, top: 'calc(100% + 20px)', borderColor: colour, color }}>
+        <Plus className="h-2.5 w-2.5" />
+      </button>}
+    </Fragment>
+  })}</>
+}
 
 function CircuitCard({ id, data, selected, type }: NodeProps & { type: string }) {
   const record = data as CardData
@@ -216,12 +248,7 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
           className={cn(PORT, !sources.includes('source-2') && '!opacity-0 group-hover:!opacity-100')}
           style={{ background: tone.accent, color: tone.accent }} title="Result from below" />
       )}
-      {portsFor(type).length > 0 && (
-        <button type="button" className="nodrag nopan mx-3 mb-2 flex h-6 w-[calc(100%-24px)] items-center justify-center gap-1 rounded border border-[#263247] bg-[#111925] font-mono text-[8px] tracking-[.1em] text-[#91A0B5] hover:border-violet-500/60 hover:text-violet-300"
-          onClick={event => { event.stopPropagation(); const port = portsFor(type).find(item => item.accepts === 'tool'); if (port) window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId: id, handle: port.handle } })); else window.dispatchEvent(new CustomEvent(OPEN_NODE_PROPERTIES_EVENT, { detail: { nodeId: id } })) }}>
-          <Wrench className="h-3 w-3" /> ADD TOOL
-        </button>
-      )}
+      {portsFor(type).length > 0 && !['memory','tool','chat_model'].includes(type) && <PlugPorts nodeId={id} type={type} />}
       {note && <div className="absolute left-1/2 top-[calc(100%+6px)] z-10 w-[190px] -translate-x-1/2 rounded border border-amber-500/30 bg-[#17130B] px-2 py-1 font-mono text-[9px] text-amber-200">{note}</div>}
       {disabled && <span className="absolute -left-2 -top-2 rounded-full border border-[#39465A] bg-[#111925] p-1 text-[#94A3B8]"><Ban className="h-3 w-3" /></span>}
       {Boolean(record.pinned || record.pinnedOutput) && <span className="absolute -bottom-2 -left-2 rounded-full border border-cyan-500/40 bg-[#0B2029] p-1 text-cyan-300"><Pin className="h-3 w-3" /></span>}
