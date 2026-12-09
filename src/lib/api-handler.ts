@@ -17,6 +17,7 @@ import { isDomainAuditedRoute } from '@/services/audit-domain-events'
 import { PaginationSchema } from '@/lib/validations'
 import { readBoundedRequestBytes, RequestBodyTooLargeError, InvalidRequestBodyError } from '@/services/http-utils'
 import { assertAuthSessionNotRevoked, AuthSessionRevocationUnavailableError } from '@/services/auth-session-revocations'
+import { ServiceError } from '@/lib/service-errors'
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -644,6 +645,10 @@ export function createHandlers(config: RouteConfig) {
       // context (route, org id) is sent — no request body, headers or
       // tokens leave the process.
       reportError(err, { service: `${method} ${routePath}`, orgId: authCtx.orgId })
+      if (err instanceof ServiceError) {
+        if (err.statusCode === 404) return notFound(err.message)
+        if (err.statusCode === 503) return serviceUnavailable('Data Store service temporarily unavailable')
+      }
       return serverError('An unexpected error occurred')
     }
   }

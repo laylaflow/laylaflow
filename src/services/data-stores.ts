@@ -21,6 +21,7 @@ import { checkDataStoreLimit } from '@/lib/plan-limits'
 import { validateColumnName, newRowKey } from '@/lib/table-grid'
 import { applyColumns, readStoreColumns, type StoreColumn } from '@/lib/data-store-typed-columns'
 import logger from '@/lib/logger'
+import { ServiceError } from '@/lib/service-errors'
 
 export const DATA_STORE_MAX_NAME_CHARS = 120
 export const DATA_STORE_MAX_KEY_CHARS = 200
@@ -114,10 +115,11 @@ export function notExpiredFilter(now: Date = new Date()): string {
 /** The typed columns saved on a store (empty when it is free-form). */
 export async function getStoreColumns(storeId: string): Promise<StoreColumn[]> {
   const { data, error } = await supabaseAdmin.from(TABLES.data_stores).select('columns').eq('id', storeId).maybeSingle()
-  if (error || !data) {
-    logger.error({ storeId, error }, 'Data Store column definitions could not be verified')
-    throw new Error('Failed to read Data Store column definitions')
+  if (error) {
+    logger.error({ storeId, error }, 'Data Store column definitions could not be read')
+    throw new ServiceError('DATA_STORE_COLUMNS_READ_FAILED', 503, 'Data Store service temporarily unavailable', error)
   }
+  if (!data) throw new ServiceError('DATA_STORE_NOT_FOUND', 404, 'Data Store not found')
   return readStoreColumns((data as { columns?: unknown } | null)?.columns)
 }
 
@@ -246,7 +248,10 @@ export async function sweepExpiredStoreRows(): Promise<number> {
     .delete()
     .lt('expires_at', new Date().toISOString())
     .select('id')
-  if (error) { logger.warn({ error }, 'Expired data store row sweep failed'); return 0 }
+  if (error) {
+    logger.error({ error }, 'Expired data store row sweep failed')
+    throw new ServiceError('DATA_STORE_EXPIRY_SWEEP_FAILED', 503, 'Data Store service temporarily unavailable', error)
+  }
   return data?.length ?? 0
 }
 
@@ -262,7 +267,10 @@ export async function listStoreRows(storeId: string, options?: { limit?: number;
     .limit(limit)
   if (options?.prefix) query = query.like('key', `${options.prefix}%`)
   const { data, error } = await query
-  if (error || !data) return []
+  if (error || !data) {
+    logger.error({ storeId, error }, 'Data Store rows could not be read')
+    throw new ServiceError('DATA_STORE_ROWS_READ_FAILED', 503, 'Data Store service temporarily unavailable', error)
+  }
   return data as unknown as DataStoreRow[]
 }
 
@@ -275,22 +283,33 @@ export async function getStoreRow(storeId: string, key: string): Promise<DataSto
     .eq('key', key)
     .or(notExpiredFilter())
     .maybeSingle()
-  if (error) throw new Error('Failed to read the data store')
+  if (error) {
+    logger.error({ storeId, key, error }, 'Data Store row lookup failed')
+    throw new ServiceError('DATA_STORE_ROW_READ_FAILED', 503, 'Data Store service temporarily unavailable', error)
+  }
   return (data as unknown as DataStoreRow | null) ?? null
 }
 
 /** Delete the longest-untouched row so a log-style store keeps working at its row limit. */
 export async function deleteOldestStoreRow(storeId: string): Promise<boolean> {
-  const { data } = await supabaseAdmin
+  const { data, error: lookupError } = await supabaseAdmin
     .from(TABLES.data_store_rows)
     .select('id')
     .eq('store_id', storeId)
     .order('updated_at', { ascending: true })
     .limit(1)
+  if (lookupError) {
+    logger.error({ storeId, error: lookupError }, 'Oldest Data Store row lookup failed')
+    throw new ServiceError('DATA_STORE_DELETE_LOOKUP_FAILED', 503, 'Data Store service temporarily unavailable', lookupError)
+  }
   const id = data?.[0]?.id
   if (!id) return false
-  const { error } = await supabaseAdmin.from(TABLES.data_store_rows).delete().eq('id', id)
-  return !error
+  const { error: deleteError } = await supabaseAdmin.from(TABLES.data_store_rows).delete().eq('id', id)
+  if (deleteError) {
+    logger.error({ storeId, rowId: id, error: deleteError }, 'Oldest Data Store row deletion failed')
+    throw new ServiceError('DATA_STORE_DELETE_FAILED', 503, 'Data Store service temporarily unavailable', deleteError)
+  }
+  return true
 }
 
 /**
@@ -323,7 +342,10 @@ export async function deleteStoreRows(storeId: string, keys: string[]): Promise<
     .eq('store_id', storeId)
     .in('key', keys)
     .select('id')
-  if (error || !data) return 0
+  if (error || !data) {
+    logger.error({ storeId, keyCount: keys.length, error }, 'Data Store row deletion failed')
+    throw new ServiceError('DATA_STORE_DELETE_FAILED', 503, 'Data Store service temporarily unavailable', error)
+  }
   return data.length
 }
 
@@ -341,7 +363,11 @@ export async function listAllStoreRows(storeId: string): Promise<DataStoreRow[]>
       .or(notExpiredFilter())
       .order('updated_at', { ascending: false })
       .range(out.length, out.length + pageSize - 1)
-    if (error || !data || data.length === 0) break
+    if (error) {
+      logger.error({ storeId, cursor: out.length, error }, 'Data Store export pagination failed')
+      throw new ServiceError('DATA_STORE_EXPORT_READ_FAILED', 503, 'Data Store service temporarily unavailable', error)
+    }
+    if (!data || data.length === 0) break
     out.push(...(data as unknown as DataStoreRow[]))
     if (data.length < pageSize) break
   }
