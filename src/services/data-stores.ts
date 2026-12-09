@@ -328,10 +328,14 @@ export async function createStoreIfMissing(orgId: string, name: string, descript
   const planCheck = await checkDataStoreLimit(orgId)
   if (!planCheck.allowed) return { error: planCheck.reason ?? 'Your plan does not allow another data store' }
   const { count, error: countError } = await supabaseAdmin.from(TABLES.data_stores).select('id', { count: 'exact', head: true }).eq('org_id', orgId)
-  if (countError || count === null) return { error: 'Could not verify the organization Data Store limit' }
+  if (countError || count === null) {
+    logger.error({ orgId, error: countError }, 'Could not verify organization Data Store count')
+    return { error: 'Could not verify the organization Data Store limit' }
+  }
   if (count >= DATA_STORE_MAX_STORES_HARD_CAP) return { error: `An organization can have at most ${DATA_STORE_MAX_STORES_HARD_CAP} data stores` }
   const { data, error } = await supabaseAdmin.from(TABLES.data_stores).insert({ org_id: orgId, name, description }).select('id, name').single()
   if (error) {
+    logger.error({ orgId, storeName: name, error }, 'Could not create Data Store')
     if (error.code === '23505') {
       const existing = await resolveStore(orgId, { name })
       if (existing) return existing
