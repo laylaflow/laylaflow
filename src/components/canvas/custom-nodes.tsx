@@ -102,6 +102,8 @@ function stateLabel(status: string | undefined, disabled: boolean, data: Record<
   if (status === 'waiting' || typeApproval(data)) return { label: 'AWAITING APPROVAL', colour: '#F59E0B' }
   if (status === 'pending') return { label: 'WAITING', colour: '#F59E0B' }
   const raw = String(data.status ?? '')
+  if (/approved/i.test(raw)) return { label: 'APPROVED', colour: '#10B981' }
+  if (/rejected/i.test(raw)) return { label: 'REJECTED', colour: '#EF4444' }
   if (/success|active|ready|pending|waiting/i.test(raw)) return { label: raw.toUpperCase(), colour: /success|ready|active/i.test(raw) ? '#10B981' : '#F59E0B' }
   return { label: isTriggerData(data) ? 'ACTIVE' : 'READY', colour: '#10B981' }
 }
