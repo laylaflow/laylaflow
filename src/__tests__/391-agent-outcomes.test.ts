@@ -211,7 +211,7 @@ describe('wiring', () => {
     expect(read('src/app/api/v1/virtual-office/agents/[agentId]/pause/route.ts').match(/requireOrgRole\(ctx, \['owner', 'admin'\]\)/g)).toHaveLength(2)
   })
   test('the migration is service-role only and documents its rollback', () => {
-    const sql = read('supabase/migrations/20261209060000_office_agent_feedback.sql')
+    const sql = read('supabase/migrations/20261209055707_office_agent_feedback.sql')
     expect(sql).toContain('revoke all on public.office_agent_feedback from public, anon, authenticated')
     expect(sql).toContain('Rollback')
     expect(sql).toContain("check (kind in ('approved', 'edited', 'rejected', 'thumb_up', 'thumb_down'))")

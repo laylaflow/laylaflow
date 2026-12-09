@@ -1,4 +1,4 @@
--- 20261209000100_data_store_batch_write.sql
+-- 20261209061625_data_store_batch_write.sql
 -- Atomic multi-row writes for the Data Stores API. The per-store advisory lock
 -- serializes batch writes with the existing single-row writer. The exception
 -- block creates a subtransaction: any failed row rolls back every prior row
@@ -12,7 +12,7 @@ create or replace function public.data_store_write_batch(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_entry jsonb;
