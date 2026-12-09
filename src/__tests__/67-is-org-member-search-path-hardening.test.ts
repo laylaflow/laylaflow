@@ -20,6 +20,7 @@ describe('organization membership RLS helper hardening', () => {
     expect(migration).toContain('CREATE SCHEMA IF NOT EXISTS private')
     expect(migration).toContain('CREATE OR REPLACE FUNCTION private.is_org_member')
     expect(migration).toContain('private.is_org_member(')
+    expect(migration).not.toContain("WHERE n.nspname = 'public'")
     expect(migration).toContain('DROP FUNCTION public.is_org_member(text)')
   })
 

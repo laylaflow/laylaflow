@@ -46,8 +46,7 @@ BEGIN
     FROM pg_policy AS p
     JOIN pg_class AS c ON c.oid = p.polrelid
     JOIN pg_namespace AS n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public'
-      AND (
+    WHERE (
         coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%is_org_member(%'
         OR coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') LIKE '%is_org_member(%'
       )

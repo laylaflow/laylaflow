@@ -28,6 +28,20 @@ BEGIN
     RAISE EXCEPTION 'public.is_org_member must not remain exposed';
   END IF;
 
+  IF EXISTS (
+    SELECT 1
+      FROM pg_policy AS p
+     WHERE (
+       coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%is_org_member(%'
+       AND coalesce(pg_get_expr(p.polqual, p.polrelid), '') NOT LIKE '%private.is_org_member(%'
+     ) OR (
+       coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') LIKE '%is_org_member(%'
+       AND coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '') NOT LIKE '%private.is_org_member(%'
+     )
+  ) THEN
+    RAISE EXCEPTION 'an RLS policy still references the public membership helper';
+  END IF;
+
   IF has_function_privilege('anon', v_oid, 'EXECUTE')
      OR NOT has_function_privilege('authenticated', v_oid, 'EXECUTE')
      OR NOT has_function_privilege('service_role', v_oid, 'EXECUTE') THEN

@@ -1831,6 +1831,8 @@ if (!orgMemberSecurityTestV67.includes('organization membership RLS helper harde
 const orgMemberPrivateMigrationV68 = read('supabase/migrations/20261209070000_move_org_membership_helper_private.sql')
 for (const marker of ['CREATE SCHEMA IF NOT EXISTS private', 'CREATE OR REPLACE FUNCTION private.is_org_member', 'private.is_org_member(', 'DROP FUNCTION public.is_org_member(text)']) {
   if (!orgMemberPrivateMigrationV68.includes(marker)) throw new Error(`Private organization membership migration is missing ${marker}`)
+if (orgMemberPrivateMigrationV68.includes("WHERE n.nspname = 'public'")) throw new Error('Private organization membership migration must rewrite policies in every schema')
+
 }
 
 console.log('Organization membership RLS helper search_path invariants passed')
