@@ -83,10 +83,11 @@ describe('logout revocation', () => {
   }))
 
   test('revokes the current server session before clearing the HttpOnly cookie', async () => {
-    auth.refreshSession = async () => ({ data: { session: { access_token: sessionJwt('u1', 'session-1'), refresh_token: 'refresh-new' } }, error: null })
+    const token = sessionJwt('u1', 'session-1')
+    auth.refreshSession = async () => ({ data: { session: { access_token: token, refresh_token: 'refresh-new' } }, error: null })
     const res = await logout()
     expect(res.status).toBe(200)
-    expect(signedOut).toEqual([[sessionJwt('u1', 'session-1'), 'local']])
+    expect(signedOut).toEqual([[token, 'local']])
     expect(revocationRows.some(row => row.revocation_key === 'session:session-1')).toBe(true)
     expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=;')
   })

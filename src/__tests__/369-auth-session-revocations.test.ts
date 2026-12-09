@@ -19,6 +19,8 @@ describe('server-side auth session revocation keys', () => {
   it('checks session and user revocations on every verified user-token path', async () => {
     const source = await Bun.file('src/lib/api-handler.ts').text()
     expect(source).toContain('assertAuthSessionNotRevoked(token, payload, userId)')
+    const revocations = await Bun.file('src/services/auth-session-revocations.ts').text()
+    expect(revocations).toContain('if (!userRevocation.provider_revoked) throw new AuthSessionRevokedError()')
     expect(source).toContain('AuthSessionRevocationUnavailableError')
     const migration = await Bun.file('supabase/migrations/20261209000200_auth_session_revocations.sql').text()
     expect(migration).toContain('enable row level security')
