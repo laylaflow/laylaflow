@@ -39,6 +39,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
+import { useI18n } from '@/lib/i18n/provider'
 
 // ===== Animation Variants =====
 const containerVariants = {
@@ -149,6 +150,7 @@ function StatCard({
 
 // ===== Main Dashboard =====
 export default function DashboardPage() {
+  const { t, formatNumber } = useI18n()
   const {
     stats,
     workflows,
@@ -166,7 +168,7 @@ export default function DashboardPage() {
   const recentExecutions = executions.slice(0, 5)
 
   const getProjectName = (projectId: string) =>
-    projects.find((p) => p.id === projectId)?.name ?? 'Unknown'
+    projects.find((p) => p.id === projectId)?.name ?? t('dashboard.unknown')
 
   const handleWorkflowClick = (id: string) => {
     selectWorkflow(id)
@@ -181,7 +183,7 @@ export default function DashboardPage() {
   const handleNewWorkflow = async () => {
     const projectId = selectedProjectId || projects[0]?.id
     if (!projectId) {
-      toast.error('Create a project before creating a workflow')
+      toast.error(t('dashboard.needProject'))
       navigate('project')
       return
     }
@@ -189,7 +191,7 @@ export default function DashboardPage() {
     if (!name) return
     const created = await createWorkflow(projectId, name)
     if (!created) {
-      toast.error('Could not create the workflow. Please try again.')
+      toast.error(t('dashboard.createFailed'))
       return
     }
     // createWorkflow persists the record and selects it before opening the
@@ -198,11 +200,11 @@ export default function DashboardPage() {
   }
 
   const onboardingSteps = [
-    { label: 'Create your first project', done: projects.length > 0, action: () => navigate('project'), actionLabel: 'Create project' },
-    { label: 'Create a workflow', done: workflows.length > 0, action: handleNewWorkflow, actionLabel: 'Build workflow' },
-    { label: 'Complete a successful execution', done: executions.some((execution) => execution.status === 'completed'), action: () => { if (workflows[0]) selectWorkflow(workflows[0].id); navigate(workflows.length ? 'canvas' : 'automation-hub') }, actionLabel: 'Run a test' },
+    { label: t('dashboard.step.project'), done: projects.length > 0, action: () => navigate('project'), actionLabel: t('dashboard.step.projectAction') },
+    { label: t('dashboard.step.workflow'), done: workflows.length > 0, action: handleNewWorkflow, actionLabel: t('dashboard.step.workflowAction') },
+    { label: t('dashboard.step.run'), done: executions.some((execution) => execution.status === 'completed'), action: () => { if (workflows[0]) selectWorkflow(workflows[0].id); navigate(workflows.length ? 'canvas' : 'automation-hub') }, actionLabel: t('dashboard.step.runAction') },
     // Connecting an outside account comes after the first win: a manual trigger and a small step run without one.
-    { label: 'Connect an app you use', done: credentials.some((credential) => credential.isValid), action: () => navigate('integrations'), actionLabel: 'Connect integration' },
+    { label: t('dashboard.step.connect'), done: credentials.some((credential) => credential.isValid), action: () => navigate('integrations'), actionLabel: t('dashboard.step.connectAction') },
   ]
   const onboardingComplete = onboardingSteps.every((step) => step.done)
 
@@ -216,13 +218,13 @@ export default function DashboardPage() {
         className="flex flex-wrap items-end justify-between gap-3"
       >
         <div>
-          <p className="text-sm font-medium text-emerald-700">Workspace overview</p>
+          <p className="text-sm font-medium text-emerald-700">{t('dashboard.overview')}</p>
           <p className="mt-1 text-sm text-slate-500">
-            Welcome back! Here&apos;s what is happening across your automations.
+            {t('dashboard.welcome')}
           </p>
         </div>
         <Button onClick={handleNewWorkflow} className="bg-emerald-600 text-white hover:bg-emerald-700">
-          <Plus className="mr-2 h-4 w-4" /> New workflow
+          <Plus className="mr-2 h-4 w-4" /> {t('dashboard.newWorkflow')}
         </Button>
       </motion.div>
 
@@ -232,10 +234,10 @@ export default function DashboardPage() {
             <CardHeader className="pb-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <CardTitle className="text-base">Get your first automation running</CardTitle>
-                  <p className="mt-1 text-sm text-slate-500">Follow these steps to connect LaylaFlow to a real workflow.</p>
+                  <CardTitle className="text-base">{t('dashboard.onboarding.title')}</CardTitle>
+                  <p className="mt-1 text-sm text-slate-500">{t('dashboard.onboarding.subtitle')}</p>
                 </div>
-                <Badge variant="outline">{onboardingSteps.filter((step) => step.done).length} of {onboardingSteps.length} complete</Badge>
+                <Badge variant="outline">{t('dashboard.onboarding.progress', { done: onboardingSteps.filter((step) => step.done).length, total: onboardingSteps.length })}</Badge>
               </div>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
                 <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(onboardingSteps.filter((step) => step.done).length / onboardingSteps.length) * 100}%` }} />
@@ -263,15 +265,15 @@ export default function DashboardPage() {
           <StatCard
             icon={Workflow}
             value={stats.totalWorkflows}
-            label="Total Workflows"
+            label={t('dashboard.stat.workflows')}
             iconBg="bg-emerald-100"
             iconColor="text-emerald-600"
             index={0}
           />
           <StatCard
             icon={Play}
-            value={stats.totalExecutions.toLocaleString()}
-            label="Total Executions"
+            value={formatNumber(stats.totalExecutions)}
+            label={t('dashboard.stat.executions')}
             iconBg="bg-teal-100"
             iconColor="text-teal-600"
             index={1}
@@ -279,7 +281,7 @@ export default function DashboardPage() {
           <StatCard
             icon={CheckCircle}
             value={`${stats.successRate}%`}
-            label="Success Rate"
+            label={t('dashboard.stat.successRate')}
             iconBg="bg-green-100"
             iconColor="text-green-600"
             index={2}
@@ -287,7 +289,7 @@ export default function DashboardPage() {
           <StatCard
             icon={AlertTriangle}
             value={stats.failuresToday}
-            label="Failures Today"
+            label={t('dashboard.stat.failuresToday')}
             iconBg="bg-rose-100"
             iconColor="text-rose-600"
             index={3}
@@ -298,12 +300,12 @@ export default function DashboardPage() {
           <Card className="rounded-xl shadow-sm border-emerald-100 bg-gradient-to-r from-emerald-50/70 to-white">
             <CardContent className="p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2"><Puzzle className="size-5 text-emerald-600" /><span className="font-semibold text-slate-900">Automation Platform</span></div>
-                <p className="text-sm text-slate-600 mt-1">Marketplace, workflow templates, custom API connectors, schedules, and conversations.</p>
+                <div className="flex items-center gap-2"><Puzzle className="size-5 text-emerald-600" /><span className="font-semibold text-slate-900">{t('dashboard.platform.title')}</span></div>
+                <p className="text-sm text-slate-600 mt-1">{t('dashboard.platform.body')}</p>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => navigate('automation-hub')}>Open Platform <ArrowUpRight className="ml-2 size-4" /></Button>
-                <Button variant="outline" onClick={() => navigate('conversations')}>Conversations <ArrowUpRight className="ml-2 size-4" /></Button>
+                <Button variant="outline" onClick={() => navigate('automation-hub')}>{t('dashboard.platform.open')} <ArrowUpRight className="ml-2 size-4" /></Button>
+                <Button variant="outline" onClick={() => navigate('conversations')}>{t('dashboard.conversations')} <ArrowUpRight className="ml-2 size-4" /></Button>
               </div>
             </CardContent>
           </Card>
@@ -323,7 +325,7 @@ export default function DashboardPage() {
               <Card className="rounded-xl shadow-sm">
                 <CardHeader>
                   <CardTitle className="text-slate-900 text-lg">
-                    Recent Workflows
+                    {t('dashboard.recentWorkflows')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
@@ -331,18 +333,18 @@ export default function DashboardPage() {
                     <Table>
                       <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                          <TableHead className="pl-6">Name</TableHead>
+                          <TableHead className="pl-6">{t('dashboard.col.name')}</TableHead>
                           <TableHead className="hidden md:table-cell">
-                            Project
+                            {t('dashboard.col.project')}
                           </TableHead>
                           <TableHead className="hidden sm:table-cell">
-                            Version
+                            {t('dashboard.col.version')}
                           </TableHead>
                           <TableHead className="hidden md:table-cell">
-                            Last Updated
+                            {t('dashboard.col.updated')}
                           </TableHead>
                           <TableHead className="pr-6 text-right">
-                            Status
+                            {t('dashboard.col.status')}
                           </TableHead>
                         </TableRow>
                       </TableHeader>
@@ -364,7 +366,7 @@ export default function DashboardPage() {
                                       : 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700'
                                   }`}
                                 >
-                                  {wf.isActive ? 'Active' : 'Inactive'}
+                                  {wf.isActive ? t('billing.active') : t('dashboard.inactive')}
                                 </Badge>
                               </div>
                             </TableCell>
@@ -388,7 +390,7 @@ export default function DashboardPage() {
                                     : 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800'
                                 }`}
                               >
-                                {wf.isValid ? 'Valid' : 'Invalid'}
+                                {wf.isValid ? t('dashboard.valid') : t('dashboard.invalid')}
                               </Badge>
                             </TableCell>
                           </TableRow>
@@ -410,7 +412,7 @@ export default function DashboardPage() {
               <Card className="rounded-xl shadow-sm">
                 <CardHeader>
                   <CardTitle className="text-slate-900 text-lg">
-                    Executions Over Time
+                    {t('dashboard.executionsOverTime')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -497,7 +499,7 @@ export default function DashboardPage() {
               <Card className="rounded-xl shadow-sm">
                 <CardHeader>
                   <CardTitle className="text-slate-900 text-lg">
-                    Recent Activity
+                    {t('dashboard.recentActivity')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
@@ -513,7 +515,7 @@ export default function DashboardPage() {
                           >
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-medium text-slate-800 truncate">
-                                {exec.workflow?.name ?? 'Unknown Workflow'}
+                                {exec.workflow?.name ?? t('dashboard.unknownWorkflow')}
                               </p>
                               <div className="flex items-center gap-2 mt-1">
                                 <Clock className="w-3 h-3 text-slate-400 shrink-0" />
@@ -533,7 +535,7 @@ export default function DashboardPage() {
                               variant="outline"
                               className={`text-[10px] px-1.5 py-0 shrink-0 ${statusInfo.className} ${statusInfo.pulse ? 'animate-pulse' : ''}`}
                             >
-                              {statusInfo.label}
+                              {t(`execution.status.${exec.status}`, undefined, statusInfo.label)}
                             </Badge>
                             <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 transition-colors shrink-0" />
                           </button>
@@ -555,7 +557,7 @@ export default function DashboardPage() {
               <Card className="rounded-xl shadow-sm">
                 <CardHeader>
                   <CardTitle className="text-slate-900 text-lg">
-                    Quick Actions
+                    {t('dashboard.quickActions')}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
@@ -564,7 +566,7 @@ export default function DashboardPage() {
                     onClick={handleNewWorkflow}
                   >
                     <Plus className="w-4 h-4" />
-                    New Workflow
+                    {t('dashboard.newWorkflow')}
                   </Button>
                   <Button
                     variant="outline"
@@ -572,7 +574,7 @@ export default function DashboardPage() {
                     onClick={() => navigate('integrations')}
                   >
                     <Puzzle className="w-4 h-4" />
-                    Browse Integrations
+                    {t('dashboard.browseIntegrations')}
                   </Button>
                   <Button
                     variant="outline"
@@ -580,7 +582,7 @@ export default function DashboardPage() {
                     onClick={() => navigate('ai-operations')}
                   >
                     <Activity className="w-4 h-4" />
-                    AI Operations
+                    {t('dashboard.aiOperations')}
                   </Button>
                   <Button
                     variant="outline"
@@ -588,7 +590,7 @@ export default function DashboardPage() {
                     onClick={() => navigate('knowledge-base')}
                   >
                     <Upload className="w-4 h-4" />
-                    Upload Document
+                    {t('dashboard.uploadDocument')}
                   </Button>
                 </CardContent>
               </Card>
