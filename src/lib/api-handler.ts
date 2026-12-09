@@ -16,6 +16,7 @@ import { writeAuditLog } from '@/services/audit-log'
 import { isDomainAuditedRoute } from '@/services/audit-domain-events'
 import { PaginationSchema } from '@/lib/validations'
 import { readBoundedRequestBytes, RequestBodyTooLargeError, InvalidRequestBodyError } from '@/services/http-utils'
+import { assertAuthSessionNotRevoked, AuthSessionRevocationUnavailableError } from '@/services/auth-session-revocations'
 
 // ─── Types ───────────────────────────────────────────────
 
@@ -155,6 +156,7 @@ async function verifyToken(token: string): Promise<AuthContext> {
 
   const userId = payload.sub as string
   if (!userId) throw new Error('Invalid token: missing sub')
+  await assertAuthSessionNotRevoked(token, payload, userId)
 
   // A person with two-factor turned on must have completed the second step. A password-only token is not enough.
   if (await mustStepUp(userId, token)) throw new MfaRequiredError()
