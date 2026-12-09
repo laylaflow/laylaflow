@@ -1712,13 +1712,13 @@ function CanvasArea() {
         onMoveStart={event => { if (event) viewMovedByUser.current = true }}
         maxZoom={2}
         snapToGrid
-        snapGrid={[16, 16]}
+        snapGrid={[12, 12]}
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-[#f7f8fc]"
+        className="bg-[#07090D] text-[#DCE5F2]"
       >
-        {grid && <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} color="#d3d8e6" />}
+        {grid && <Background variant={BackgroundVariant.Dots} gap={12} size={0.8} color="#161B26" />}
         <AnnotationsLayer />
         <AlignmentGuides guides={alignGuides} />
         <ZoomBar grid={grid} onGridChange={setGrid} minZoom={0.05} maxZoom={2} />
@@ -1759,7 +1759,7 @@ function CanvasEditorInner() {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-[#f7f8fc]">
+    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-[#07090D] text-[#DCE5F2]">
       {/* Top bar */}
       <TopBar isMobile={isMobile} />
 
@@ -1790,7 +1790,7 @@ function CanvasEditorInner() {
               {/* Bottom panel */}
               {bottomOpen && (
                 <>
-                  <ResizableHandle className="!bg-slate-200" />
+                  <ResizableHandle className="!bg-[#1E2533]" />
                   <ResizablePanel
                     defaultSize={28}
                     minSize={15}
@@ -1815,12 +1815,12 @@ function CanvasEditorInner() {
           {/* Right sidebar - Property Panel */}
           {rightOpen && (
             <>
-              <ResizableHandle withHandle />
+              <ResizableHandle withHandle className="!bg-[#1E2533]" />
               <ResizablePanel
                 defaultSize={26}
                 minSize={18}
                 maxSize={36}
-                className="bg-white border-l border-slate-200"
+                className="border-l border-[#1E2533] bg-[#0D1017]"
                 data-testid="property-panel-column"
               >
                 <WorkspaceErrorBoundary workspaceName="Node Inspector" resetKey={selectedNodeId}><PropertyPanel className="h-full" /></WorkspaceErrorBoundary>
