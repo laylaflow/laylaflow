@@ -4,7 +4,7 @@ import { getClientIp } from '@/lib/client-ip'
 import { createHash } from 'node:crypto'
 import { appBaseUrl, protectedResourceMetadataUrl } from '@/lib/app-base-url'
 import { MCP_ENDPOINT_PATH, requiredApiTokenScope, tokenHasScope } from '@/lib/api-token-scopes'
-import { createRemoteJWKSet, jwtVerify, type JWTPayload, type JWTVerifyResult } from 'jose'
+import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTPayload, type JWTVerifyResult } from 'jose'
 import logger from '@/lib/logger'
 import { reportError } from '@/lib/error-reporter'
 import { incrementCounter, observeHistogram } from '@/lib/metrics'
@@ -115,9 +115,11 @@ async function verifyViaGoTrue(token: string, primaryError: unknown): Promise<JW
   const user = (await response.json()) as { id?: string }
   const sub = user.id
   if (!sub) throw primaryError
-  // The subject is cryptographically authenticated by GoTrue; issuer and
-  // audience are properties of the issuing stack itself.
-  return { sub, iss: `${supabaseUrl.replace(/\/$/, '')}/auth/v1`, aud: 'authenticated' }
+  // GoTrue has verified this token. Preserve its signed session_id/iat claims
+  // so revocation checks behave identically on hosted and local Supabase stacks.
+  const claims = decodeJwt(token)
+  if (claims.sub !== sub) throw primaryError
+  return { ...claims, iss: `${supabaseUrl.replace(/\/$/, '')}/auth/v1`, aud: 'authenticated' }
 }
 
 async function verifyToken(token: string): Promise<AuthContext> {
