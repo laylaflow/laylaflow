@@ -136,6 +136,15 @@ import {
   Upload,
   GitCompare,
   Stethoscope,
+  Zap,
+  Bot,
+  Database,
+  Globe,
+  Webhook,
+  Brain,
+  ShieldCheck,
+  Plug,
+  Send,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CanvasMiniMap, useCanvasGrid, ZoomBar } from './canvas-chrome'
