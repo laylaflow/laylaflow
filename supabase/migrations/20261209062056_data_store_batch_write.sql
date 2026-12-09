@@ -1,4 +1,4 @@
--- 20261209061625_data_store_batch_write.sql
+-- 20261209062056_data_store_batch_write.sql
 -- Atomic multi-row writes for the Data Stores API. The per-store advisory lock
 -- serializes batch writes with the existing single-row writer. The exception
 -- block creates a subtransaction: any failed row rolls back every prior row

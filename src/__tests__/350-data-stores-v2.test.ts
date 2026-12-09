@@ -63,7 +63,7 @@ describe('wiring', () => {
     const sql = read('supabase/migrations/0211_data_stores_v2.sql')
     expect(sql).toContain('pg_advisory_xact_lock(hashtextextended(p_store_id')
     expect(sql).toContain('UNIQUE_VIOLATION')
-    const batch = read('supabase/migrations/20261209061625_data_store_batch_write.sql')
+    const batch = read('supabase/migrations/20261209062056_data_store_batch_write.sql')
     expect(batch).toContain('public.data_store_write(')
     expect(batch).toContain('exception when others')
     expect(batch).toContain('revoke all on function public.data_store_write_batch')

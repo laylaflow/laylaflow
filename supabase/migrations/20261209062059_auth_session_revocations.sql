@@ -1,4 +1,4 @@
--- 20261209061626_auth_session_revocations.sql
+-- 20261209062059_auth_session_revocations.sql
 -- Server-side denylist for Supabase access JWTs. Supabase signOut revokes
 -- refresh sessions; this table also rejects already-issued access tokens.
 create table if not exists public.auth_session_revocations (

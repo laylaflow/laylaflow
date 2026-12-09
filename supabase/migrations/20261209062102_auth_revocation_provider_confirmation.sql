@@ -1,4 +1,4 @@
--- 20261209061627_auth_revocation_provider_confirmation.sql
+-- 20261209062102_auth_revocation_provider_confirmation.sql
 -- Keep non-current sessions blocked if Supabase's refresh-session revocation
 -- has not yet been confirmed. This prevents a still-live refresh token from
 -- minting a new access JWT that would bypass the timestamp cutoff.
