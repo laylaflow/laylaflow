@@ -148,6 +148,7 @@ import {
   Send,
   Hand,
   Magnet,
+  ZoomIn,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CanvasMiniMap, CanvasTelemetry, useCanvasGrid, ZoomBar } from './canvas-chrome'
@@ -567,10 +568,10 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
         </nav>
       </div>
 
-      <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 xl:flex" data-testid="reference-canvas-controls">
+      <div className="hidden min-w-0 flex-1 items-center justify-center gap-2 lg:flex" data-testid="reference-canvas-controls">
         <span className="rounded border border-[#145B48] bg-[#0D241F] px-2 py-1 font-mono text-[9px] font-semibold tracking-[.1em] text-[#34D399]">● SIMULATION: ACTIVE</span>
         <button type="button" aria-pressed={panEnabled} onClick={() => setPanEnabled(!panEnabled)} className={cn("flex h-8 items-center gap-1.5 rounded border px-2.5 font-mono text-[10px]", panEnabled ? "border-[#334155] bg-[#172333] text-[#DCE5F2]" : "border-[#263144] text-[#8291A6"])}><Hand className="h-3.5 w-3.5" />Pan</button>
-        <button type="button" onClick={() => { void zoomTo(1, { duration: 150 }) }} className="h-8 rounded border border-[#263144] bg-[#0D1017] px-2.5 font-mono text-[10px] text-[#C5D0DF]" title="Reset zoom to 100%">⌕ Zoom {Math.round(zoom * 100)}%</button>
+        <button type="button" onClick={() => { void zoomTo(1, { duration: 150 }) }} className="h-8 rounded border border-[#263144] bg-[#0D1017] px-2.5 font-mono text-[10px] text-[#C5D0DF]" title="Reset zoom to 100%"><ZoomIn className="h-3.5 w-3.5" />Zoom {Math.round(zoom * 100)}%</button>
         <button type="button" aria-pressed={snapToGridEnabled} onClick={() => setSnapToGridEnabled(!snapToGridEnabled)} className={cn("flex h-8 items-center gap-1.5 rounded border px-2.5 font-mono text-[10px]", snapToGridEnabled ? "border-[#334155] bg-[#172333] text-[#DCE5F2]" : "border-[#263144] text-[#8291A6"])}><Magnet className="h-3.5 w-3.5" />Snap-to-Grid</button>
         <span className="mx-1 h-5 w-px bg-[#263144]" />
         <button type="button" aria-label="Undo" title="Undo" onClick={() => window.dispatchEvent(new Event('laylaflow:canvas-undo'))} className="grid h-8 w-8 place-items-center rounded border border-[#263144] text-[#A9B6C9] hover:bg-[#172333]"><Undo2 className="h-4 w-4" /></button>
@@ -580,8 +581,9 @@ function TopBar({ isMobile = false, panEnabled, setPanEnabled, snapToGridEnabled
       {/* Right: execute and publish actions. */}
       <div className="flex shrink-0 items-center gap-2 md:gap-2.5">
         {/* How this workflow runs: manual, or the schedule from its Schedule step. */}
-        <ScheduleChip />
+        <div data-testid="canvas-schedule-chip"><ScheduleChip /></div>
         <label
+          data-testid="canvas-active-toggle"
           className="hidden lg:flex items-center gap-1.5 text-xs text-slate-500"
           title="Active workflows respond to webhooks and schedules with their published version. You can still run an inactive workflow manually."
         >
@@ -1939,7 +1941,7 @@ function CanvasEditorInner() {
             <ResizablePanelGroup direction="vertical">
               {/* Canvas */}
               <ResizablePanel defaultSize={bottomOpen ? 72 : 100} minSize={30}>
-                <CanvasArea />
+                <CanvasArea panEnabled={panEnabled} snapToGridEnabled={snapToGridEnabled} />
               </ResizablePanel>
 
               {/* Bottom panel */}
