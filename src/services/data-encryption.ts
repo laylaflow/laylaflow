@@ -302,6 +302,17 @@ export function isEncrypted(value: unknown): boolean {
   return parts[0].length === 24 && parts[1].length === 32 && /^[0-9a-f]+$/.test(parts[0]) && /^[0-9a-f]+$/.test(parts[1])
 }
 
+/** True only for a field envelope sealed with the currently configured DATA key. */
+export function isEncryptedWithCurrentDataKey(value: unknown): boolean {
+  if (typeof value !== 'string') return false
+  const parts = value.split(':')
+  const currentKey = process.env.DATA_ENCRYPTION_KEY
+  return parts.length === 5
+    && parts[0] === ENVELOPE_VERSION
+    && isValidKeyHex(currentKey)
+    && parts[1] === keyIdForKeyHex(currentKey)
+}
+
 /**
  * Data classification — which tables and columns contain sensitive
  * data that should be encrypted at rest. Used by the encryption

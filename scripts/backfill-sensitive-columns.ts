@@ -7,7 +7,7 @@
  * overwritten by a stale backfill read. Re-running is safe.
  */
 import { supabaseAdmin } from '../src/lib/db'
-import { SENSITIVE_COLUMNS, decodeSensitiveField, encodeSensitiveField, isEncrypted } from '../src/services/data-encryption'
+import { SENSITIVE_COLUMNS, decodeSensitiveField, encodeSensitiveField, isEncrypted, isEncryptedWithCurrentDataKey } from '../src/services/data-encryption'
 
 const BATCH_SIZE = 100
 const APPLY = process.argv.includes('--apply')
@@ -23,7 +23,7 @@ function requireEncryptionKey(): void {
 
 async function backfillColumn(table: string, column: string) {
   let cursor: string | null = null
-  const summary = { table, column, scanned: 0, alreadyEncrypted: 0, candidates: 0, updated: 0, skippedConcurrentChanges: 0 }
+  const summary = { table, column, scanned: 0, alreadyCurrentKey: 0, previousKeyCandidates: 0, plaintextCandidates: 0, candidates: 0, updated: 0, skippedConcurrentChanges: 0 }
 
   while (true) {
     let query = supabaseAdmin.from(table)
@@ -43,15 +43,22 @@ async function backfillColumn(table: string, column: string) {
       summary.scanned += 1
       const value = row[column]
       if (value === null || value === undefined) continue
+      let plaintextValue = value
       if (isEncrypted(value)) {
-        // Do not silently skip malformed, unknown-key, or wrong-AAD envelopes.
-        decodeSensitiveField(table, column, value)
-        summary.alreadyEncrypted += 1
-        continue
+        // Verify the tag/AAD and decrypt with the current + previous-key ring.
+        // Old-key envelopes are candidates too: re-seal them with the current key.
+        plaintextValue = decodeSensitiveField(table, column, value)
+        if (isEncryptedWithCurrentDataKey(value)) {
+          summary.alreadyCurrentKey += 1
+          continue
+        }
+        summary.previousKeyCandidates += 1
+      } else {
+        summary.plaintextCandidates += 1
       }
-      const ciphertext = encodeSensitiveField(table, column, value)
-      if (typeof ciphertext !== 'string' || !isEncrypted(ciphertext)) {
-        throw new Error(`Encryption codec returned an invalid envelope for ${table}.${column}`)
+      const ciphertext = encodeSensitiveField(table, column, plaintextValue)
+      if (typeof ciphertext !== 'string' || !isEncryptedWithCurrentDataKey(ciphertext)) {
+        throw new Error(`Encryption codec returned an invalid current-key envelope for ${table}.${column}`)
       }
       pending.push({ id: String(row.id), expected: value, ciphertext })
     }
