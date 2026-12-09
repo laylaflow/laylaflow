@@ -97,9 +97,9 @@ function outputPorts(type: string, data: Record<string, unknown>, accent: string
 
 function stateLabel(status: string | undefined, disabled: boolean, data: Record<string, unknown>) {
   if (disabled) return { label: 'DISABLED', colour: '#64748B' }
-  if (status === 'completed') return { label: 'SUCCESS', colour: '#10B981' }
+  if (status === 'completed' || status === 'success') return { label: 'SUCCESS', colour: '#10B981' }
   if (status === 'running') return { label: 'RUNNING', colour: '#06B6D4' }
-  if (status === 'failed' || status === 'timeout') return { label: 'FAILED', colour: '#EF4444' }
+  if (status === 'failed' || status === 'error' || status === 'timeout') return { label: 'FAILED', colour: '#EF4444' }
   if (status === 'waiting' || typeApproval(data)) return { label: 'AWAITING APPROVAL', colour: '#F59E0B' }
   if (status === 'pending') return { label: 'WAITING', colour: '#F59E0B' }
   const raw = String(data.status ?? '')
