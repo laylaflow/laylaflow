@@ -56,6 +56,7 @@ async function persistRevocation(input: {
   revokedAt: string
   expiresAt: string
   allowedSessionKey?: string | null
+  providerRevoked?: boolean
 }): Promise<void> {
   const { error } = await supabaseAdmin.from(TABLE).upsert({
     revocation_key: input.revocationKey,
@@ -63,6 +64,7 @@ async function persistRevocation(input: {
     revoked_at: input.revokedAt,
     expires_at: input.expiresAt,
     allowed_session_key: input.allowedSessionKey ?? null,
+    provider_revoked: input.providerRevoked ?? false,
   }, { onConflict: 'revocation_key' })
   if (error) {
     logger.error({ userId: input.userId, error }, 'Could not persist authentication session revocation')
@@ -97,6 +99,7 @@ export async function revokeOtherAuthSessions(userId: string, currentToken: stri
     revokedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + USER_RETENTION_MS).toISOString(),
     allowedSessionKey: getSessionRevocationKey(currentToken, payload),
+    providerRevoked: false,
   })
 }
 
@@ -110,7 +113,28 @@ export async function revokeAllAuthSessions(userId: string): Promise<void> {
     revokedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + USER_RETENTION_MS).toISOString(),
     allowedSessionKey: null,
+    providerRevoked: false,
   })
+}
+
+/** Mark the provider-side refresh-session revocation as successful. */
+export async function markUserRevocationProviderConfirmed(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin.from(TABLE)
+    .update({ provider_revoked: true })
+    .eq('revocation_key', `user:${userId}`)
+  if (error) {
+    logger.error({ userId, error }, 'Could not confirm provider-side session revocation')
+    throw new AuthSessionRevocationUnavailableError()
+  }
+}
+
+/** Roll back a reset-password denylist entry only when the password update itself failed. */
+export async function cancelUserSessionRevocation(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin.from(TABLE).delete().eq('revocation_key', `user:${userId}`)
+  if (error) {
+    logger.error({ userId, error }, 'Could not roll back password-reset session revocation')
+    throw new AuthSessionRevocationUnavailableError()
+  }
 }
 
 /** Must run after JWT signature/issuer/expiry verification on every authenticated request. */
@@ -123,7 +147,7 @@ export async function assertAuthSessionNotRevoked(
   const userKey = `user:${userId}`
   const now = new Date().toISOString()
   const { data, error } = await supabaseAdmin.from(TABLE)
-    .select('revocation_key, revoked_at, allowed_session_key')
+    .select('revocation_key, revoked_at, allowed_session_key, provider_revoked')
     .in('revocation_key', [sessionKey, userKey])
     .gt('expires_at', now)
   if (error) {
@@ -131,7 +155,7 @@ export async function assertAuthSessionNotRevoked(
     throw new AuthSessionRevocationUnavailableError()
   }
 
-  const rows = (data || []) as Array<{ revocation_key: string; revoked_at: string; allowed_session_key: string | null }>
+  const rows = (data || []) as Array<{ revocation_key: string; revoked_at: string; allowed_session_key: string | null; provider_revoked: boolean }>
   if (rows.some(row => row.revocation_key === sessionKey)) throw new AuthSessionRevokedError()
 
   const userRevocation = rows.find(row => row.revocation_key === userKey)
