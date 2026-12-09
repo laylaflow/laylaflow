@@ -309,3 +309,13 @@
 [data-testid="canvas-zoom-level"] { color: #C5D0DF !important; }
 [data-testid="canvas-zoom-bar"] button:hover,
 [data-testid="canvas-zoom-level"]:hover { background: #182232 !important; }
+
+[data-testid="canvas-top-bar"] [data-testid="test-run"] {
+  color: #E8FFF6 !important;
+  background: linear-gradient(135deg, #059669, #10B981) !important;
+  border-color: #10B981 !important;
+  box-shadow: 0 0 18px rgba(16,185,129,.22) !important;
+}
+[data-testid="canvas-top-bar"] [data-testid="test-run"]:hover {
+  background: linear-gradient(135deg, #047857, #059669) !important;
+}
