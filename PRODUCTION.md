@@ -215,7 +215,7 @@ Migration `0150_webhook_reconciliation_invoker_security.sql` changes the endpoin
 
 ### Migration 0151 — organization membership RLS helper hardening
 
-Migration `0151_is_org_member_search_path_hardening.sql` hardened the membership predicate against temporary-table shadowing. Migration `20261209070000_move_org_membership_helper_private.sql` moves it to `private.is_org_member(text)`, rewrites all dependent RLS policies, and drops the public RPC. The helper remains `SECURITY DEFINER` with a pinned `search_path` and an explicitly qualified `public.organization_members` lookup. Only `authenticated` and `service_role` can execute it; the `private` schema is not part of PostgREST's exposed schemas. The SQL regression test verifies the helper cannot be invoked from the public schema or tricked by a caller-controlled temporary table.
+Migration `0151_is_org_member_search_path_hardening.sql` hardened the membership predicate against temporary-table shadowing. Migration `20261209061624_move_org_membership_helper_private.sql` moves it to `private.is_org_member(text)`, rewrites all dependent RLS policies, and drops the public RPC. The helper remains `SECURITY DEFINER` with a pinned `search_path` and an explicitly qualified `public.organization_members` lookup. Only `authenticated` and `service_role` can execute it; the `private` schema is not part of PostgREST's exposed schemas. The SQL regression test verifies the helper cannot be invoked from the public schema or tricked by a caller-controlled temporary table.
 
 
 ### Twilio inbound webhook compatibility

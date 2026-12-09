@@ -1,4 +1,4 @@
--- Migration 0151 and 20261209070000: the private SECURITY DEFINER RLS helper
+-- Migration 0151 and 20261209061624: the private SECURITY DEFINER RLS helper
 -- must not trust caller temp objects and must not be exposed as a PostgREST RPC.
 DO $$
 DECLARE

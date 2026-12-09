@@ -1,4 +1,4 @@
--- 20261209070000_move_org_membership_helper_private.sql
+-- 20261209061624_move_org_membership_helper_private.sql
 -- Keep the SECURITY DEFINER membership predicate available to RLS while
 -- removing it from PostgREST's exposed public schema.
 

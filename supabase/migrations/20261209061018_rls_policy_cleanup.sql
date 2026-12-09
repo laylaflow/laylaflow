@@ -1,4 +1,4 @@
--- 20261209062000_rls_policy_cleanup.sql
+-- 20261209061018_rls_policy_cleanup.sql
 -- Keep the profiles policy planner-friendly and make SDK package read/write
 -- policy intent explicit without changing publisher authorization.
 

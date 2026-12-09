@@ -16,7 +16,7 @@ describe('organization membership RLS helper hardening', () => {
   })
 
   test('private migration moves the helper outside the exposed public schema', () => {
-    const migration = read('supabase/migrations/20261209070000_move_org_membership_helper_private.sql')
+    const migration = read('supabase/migrations/20261209061624_move_org_membership_helper_private.sql')
     expect(migration).toContain('CREATE SCHEMA IF NOT EXISTS private')
     expect(migration).toContain('CREATE OR REPLACE FUNCTION private.is_org_member')
     expect(migration).toContain('private.is_org_member(')

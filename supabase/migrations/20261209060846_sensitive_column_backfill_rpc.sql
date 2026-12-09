@@ -1,4 +1,4 @@
--- 20261209060000_sensitive_column_backfill_rpc.sql
+-- 20261209060846_sensitive_column_backfill_rpc.sql
 -- Compare-and-set backfill for legacy plaintext JSONB values.
 -- Encryption is performed by the application using DATA_ENCRYPTION_KEY.
 -- This RPC only persists a validated envelope when the source value is unchanged.
