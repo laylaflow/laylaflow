@@ -33,8 +33,8 @@ async function collectHealth(): Promise<{ payload: HealthPayload; httpStatus: nu
       .from('organizations')
       .select('id')
       .limit(1)
-      .maybeSingle()
       .abortSignal(AbortSignal.timeout(DB_HEALTH_TIMEOUT_MS))
+      .maybeSingle()
     checks.database = error
       ? { status: 'down', error: 'Database health check failed' }
       : { status: 'ok', latencyMs: Date.now() - dbStart }
