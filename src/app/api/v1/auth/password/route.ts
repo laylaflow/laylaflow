@@ -39,7 +39,7 @@ const handlers = createHandlers({
       }
 
       // Block previously issued access JWTs, then revoke their refresh sessions.
-      const token = (req.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '').trim()
+      const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
       if (!token) return serviceUnavailable('Could not identify the current session for secure password rotation.')
 
       let revocationPersisted = false
