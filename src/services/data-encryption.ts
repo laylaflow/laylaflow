@@ -359,12 +359,17 @@ export function getEncryptionStatus(): {
   encryptedColumns: number
   plaintextColumns: number
   columnEncryptionEnabled: boolean
-  columns: Array<SensitiveColumn & { active: boolean }>
+  legacyPlaintextMayRemainColumns: number
+  coverage: 'write-path-only'
+  columns: Array<SensitiveColumn & { active: boolean; legacyPlaintextMayRemain: boolean }>
 } {
   const columnEncryptionEnabled = isColumnEncryptionEnabled()
   const withActivity = SENSITIVE_COLUMNS.map(c => ({
     ...c,
     active: c.currentlyEncrypted || (c.wired && columnEncryptionEnabled),
+    // Enabling encryption protects new writes; historical plaintext rows need
+    // the explicit compare-and-set backfill before coverage can be claimed.
+    legacyPlaintextMayRemain: c.wired && !c.currentlyEncrypted && columnEncryptionEnabled,
   }))
   const encrypted = withActivity.filter(c => c.active).length
   return {
@@ -372,6 +377,8 @@ export function getEncryptionStatus(): {
     encryptedColumns: encrypted,
     plaintextColumns: withActivity.filter(c => !c.active).length,
     columnEncryptionEnabled,
+    legacyPlaintextMayRemainColumns: withActivity.filter(c => c.legacyPlaintextMayRemain).length,
+    coverage: 'write-path-only',
     columns: withActivity,
   }
 }
