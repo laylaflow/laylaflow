@@ -125,7 +125,8 @@ function Preview({ type, data }: { type: string; data: Record<string, unknown> }
 }
 
 function AddNext({ nodeId, handleId, top }: { nodeId: string; handleId: string; top: string }) {
-  const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })\n  if (connections.length > 0) return null\n  return <button type="button" aria-label="Add next step" title="Add next step"
+  const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
+  if (connections.length > 0) return null\n  return <button type="button" aria-label="Add next step" title="Add next step"
     onClick={event => {
       event.stopPropagation()
       window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
