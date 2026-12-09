@@ -147,6 +147,23 @@
 
 
 /* ── LaylaFlow Tactile Telemetry / Circuit-Card canvas ─────────────────── */
+/* The React Flow wrapper must not draw the former generic node-card chrome.
+   CircuitCard is the sole visual surface for every registered workflow node. */
+.react-flow__node {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: inherit;
+}
+.react-flow__node.selected,
+.react-flow__node:focus,
+.react-flow__node:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 .lf-circuit-card {
   position: relative;
   color: #dce5f2;
