@@ -23,5 +23,8 @@ describe('server-side auth session revocation keys', () => {
     const migration = await Bun.file('supabase/migrations/20261209000200_auth_session_revocations.sql').text()
     expect(migration).toContain('enable row level security')
     expect(migration).toContain('to service_role')
+    const passwordRoute = await Bun.file('src/app/api/v1/auth/password/route.ts').text()
+    expect(passwordRoute).toContain('revokeOtherAuthSessions')
+    expect(passwordRoute).toContain('markUserRevocationProviderConfirmed')
   })
 })

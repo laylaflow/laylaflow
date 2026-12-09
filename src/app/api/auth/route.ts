@@ -13,6 +13,7 @@ import { readBoundedRequestJson } from '@/services/http-utils'
 import { clearRecoveryCodes, consumeRecoveryCode, mustStepUp, removeAllFactors, verifiedFactorIds, verifyTotp } from '@/lib/mfa'
 import { issueMfaTicket, openMfaTicket } from '@/services/mfa-ticket'
 import { checkRateLimit } from '@/services/rate-limiter'
+import { revokeAuthSession, revokeAllAuthSessions, markUserRevocationProviderConfirmed, cancelUserSessionRevocation } from '@/services/auth-session-revocations'
 
 // AUDIT-FOLLOWUP fix: this endpoint is unauthenticated by nature (it's how
 // a user gets a session in the first place), which meant it was the one
@@ -90,7 +91,11 @@ export async function POST(req: NextRequest) {
 
     if (action === 'logout') {
       const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value
+      const authorization = req.headers.get('authorization') || ''
+      const bearerToken = authorization.toLowerCase().startsWith('bearer ') ? authorization.slice(7).trim() : null
       let rotatedSession: FreshSession | null = null
+      let tokenToRevoke: string | null = null
+
       if (refreshToken) {
         try {
           const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
@@ -98,34 +103,59 @@ export async function POST(req: NextRequest) {
             logger.error({ err: error }, 'Could not exchange the session token during logout')
             const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
             response.headers.set('Cache-Control', 'no-store, private')
+            setRefreshCookie(response, refreshToken)
             return response
           }
           rotatedSession = (data.session as FreshSession | null) ?? null
-          if (rotatedSession?.access_token) {
-            const { error: revokeError } = await supabaseAdmin.auth.admin.signOut(rotatedSession.access_token, 'local')
-            if (revokeError && !isDefinitivelyInvalidAuthSessionError(revokeError)) {
-              logger.error({ err: revokeError }, 'Server-side session revocation failed during logout')
-              const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
-              response.headers.set('Cache-Control', 'no-store, private')
-              // refreshSession may rotate the refresh token; preserve the new token so logout can be retried.
-              if (rotatedSession.refresh_token) setRefreshCookie(response, rotatedSession.refresh_token)
-              return response
-            }
-          }
+          tokenToRevoke = rotatedSession?.access_token ?? null
         } catch (err) {
-          logger.error({ err }, 'Server-side logout could not be confirmed')
+          logger.error({ err }, 'Could not exchange the session token during logout')
           const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
           response.headers.set('Cache-Control', 'no-store, private')
-          if (rotatedSession?.refresh_token) setRefreshCookie(response, rotatedSession.refresh_token)
+          setRefreshCookie(response, refreshToken)
           return response
         }
       }
+
+      // If the HttpOnly refresh cookie is unavailable, revoke the authenticated
+      // bearer session rather than only clearing the browser's local token.
+      if (!tokenToRevoke && bearerToken) {
+        const { data, error } = await supabase.auth.getUser(bearerToken)
+        if (error && !isDefinitivelyInvalidAuthSessionError(error)) {
+          logger.error({ err: error }, 'Could not validate the bearer session during logout')
+          return serviceUnavailable('Could not confirm logout. Please retry.')
+        }
+        if (data.user) tokenToRevoke = bearerToken
+      }
+
+      if (tokenToRevoke) {
+        try {
+          await revokeAuthSession(tokenToRevoke)
+        } catch (err) {
+          logger.error({ err }, 'Could not persist server-side session revocation during logout')
+          const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
+          response.headers.set('Cache-Control', 'no-store, private')
+          if (rotatedSession?.refresh_token) setRefreshCookie(response, rotatedSession.refresh_token)
+          else if (refreshToken) setRefreshCookie(response, refreshToken)
+          return response
+        }
+
+        const { error: revokeError } = await supabaseAdmin.auth.admin.signOut(tokenToRevoke, 'local')
+        if (revokeError && !isDefinitivelyInvalidAuthSessionError(revokeError)) {
+          logger.error({ err: revokeError }, 'Identity-provider session revocation failed during logout')
+          const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
+          response.headers.set('Cache-Control', 'no-store, private')
+          if (rotatedSession?.refresh_token) setRefreshCookie(response, rotatedSession.refresh_token)
+          else if (refreshToken) setRefreshCookie(response, refreshToken)
+          return response
+        }
+      }
+
       const response = ok({ loggedOut: true }) as NextResponse
       response.headers.set('Cache-Control', 'no-store, private')
       clearRefreshCookie(response)
       return response
     }
-
     if (action === 'refresh') {
       const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value
       if (!refreshToken) return forbidden('Session expired. Please log in again.')
@@ -200,8 +230,19 @@ export async function POST(req: NextRequest) {
       if (!tokenCameFromOneTimeLink(accessToken)) return forbidden('This reset link is not valid. Please request a new one.')
       const { data: userData, error: userError } = await supabase.auth.getUser(accessToken)
       if (userError || !userData.user) return forbidden('This reset link has expired. Please request a new one.')
+      try {
+        await revokeAllAuthSessions(userData.user.id)
+      } catch (revocationError) {
+        logger.error({ err: revocationError, userId: userData.user.id }, 'Could not block existing sessions before password reset')
+        return serviceUnavailable('Authentication session revocation is temporarily unavailable. Please retry.')
+      }
+
       const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userData.user.id, { password: password.data })
       if (updateError) {
+        try { await cancelUserSessionRevocation(userData.user.id) } catch (cancelError) {
+          logger.error({ err: cancelError, userId: userData.user.id }, 'Could not roll back password-reset session revocation')
+          return serviceUnavailable('Password was not changed, but session recovery needs support.')
+        }
         logger.error({ err: updateError }, 'Password reset could not be saved')
         return badRequest('Password could not be updated. Please try again.')
       }
@@ -212,6 +253,15 @@ export async function POST(req: NextRequest) {
         // the caller to contact support; never leave this browser's cookie set.
         logger.error({ err: signOutError, userId: userData.user.id }, 'Password changed but global session revocation failed')
         const response = serviceUnavailable('Your password was changed, but we could not revoke other sessions. Please contact support immediately.') as NextResponse
+        response.headers.set('Cache-Control', 'no-store, private')
+        clearRefreshCookie(response)
+        return response
+      }
+      try {
+        await markUserRevocationProviderConfirmed(userData.user.id)
+      } catch (confirmationError) {
+        logger.error({ err: confirmationError, userId: userData.user.id }, 'Provider-wide session revocation could not be confirmed')
+        const response = serviceUnavailable('Your password changed, but session invalidation is still being confirmed. Please retry sign-in later.') as NextResponse
         response.headers.set('Cache-Control', 'no-store, private')
         clearRefreshCookie(response)
         return response

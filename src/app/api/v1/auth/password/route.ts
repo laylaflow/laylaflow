@@ -4,6 +4,7 @@ import { supabase, supabaseAdmin } from '@/lib/db'
 import { validateInput, ChangePasswordSchema } from '@/lib/validations'
 import logger from '@/lib/logger'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { revokeOtherAuthSessions, markUserRevocationProviderConfirmed } from '@/services/auth-session-revocations'
 
 const handlers = createHandlers({
   async PUT(req, ctx, _params) {
@@ -37,14 +38,39 @@ const handlers = createHandlers({
         return serverError('Failed to update password')
       }
 
-      // A changed password should end every other session (a thief's included). 'others' keeps this one.
-      const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
-      if (token) {
-        const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(token, 'others')
-        if (signOutError) {
-          logger.error({ err: signOutError, userId: ctx.userId }, 'Password changed but other-session revocation failed')
-          return serviceUnavailable('Your password was changed, but we could not revoke other sessions. Please sign out and contact support.')
+      // Block previously issued access JWTs, then revoke their refresh sessions.
+      const token = (req.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '').trim()
+      if (!token) return serviceUnavailable('Could not identify the current session for secure password rotation.')
+
+      let revocationPersisted = false
+      try {
+        await revokeOtherAuthSessions(ctx.userId, token)
+        revocationPersisted = true
+      } catch (revocationError) {
+        logger.error({ err: revocationError, userId: ctx.userId }, 'Could not persist old-session access-token revocation')
+      }
+
+      const { error: signOutError } = await supabaseAdmin.auth.admin.signOut(token, 'others')
+      if (signOutError) {
+        logger.error({ err: signOutError, userId: ctx.userId }, 'Password changed but other-session provider revocation failed')
+        return serviceUnavailable('Your password was changed, but other sessions could not be revoked. Please contact support.')
+      }
+
+      if (!revocationPersisted) {
+        try {
+          await revokeOtherAuthSessions(ctx.userId, token)
+          revocationPersisted = true
+        } catch (revocationError) {
+          logger.error({ err: revocationError, userId: ctx.userId }, 'Could not persist old-session revocation after provider sign-out')
         }
+      }
+      if (!revocationPersisted) return serviceUnavailable('Your password changed, but old access sessions could not be invalidated.')
+
+      try {
+        await markUserRevocationProviderConfirmed(ctx.userId)
+      } catch (confirmationError) {
+        logger.error({ err: confirmationError, userId: ctx.userId }, 'Could not confirm provider revocation after password change')
+        return serviceUnavailable('Your password changed, but session invalidation is still being confirmed.')
       }
 
       logger.info({ userId: ctx.userId }, 'Password updated')

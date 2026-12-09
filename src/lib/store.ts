@@ -312,14 +312,29 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   logout: async () => {
-    try {
-      await fetchWithTimeout('/api/auth', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ action: 'logout' }),
-      })
-    } catch { /* local session still cleared below */ }
+    const accessToken = (await import('./api-client')).getAccessToken()
+    let logoutResponse: Response | null = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        logoutResponse = await fetchWithTimeout('/api/auth', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          credentials: 'include',
+          body: JSON.stringify({ action: 'logout' }),
+        })
+        if (logoutResponse.ok) break
+      } catch {
+        // One bounded retry handles transient proxy or provider failures.
+      }
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 200))
+    }
+    if (!logoutResponse?.ok) {
+      toast.error('Secure sign-out could not be confirmed. Please try again.')
+      return
+    }
     clearTokens()
     set({
       isAuthenticated: false,

@@ -12,17 +12,24 @@ const call = (body: unknown) => POST(new NextRequest('http://localhost/api/auth'
 
 const auth = supabase.auth as unknown as Record<string, unknown>
 const admin = (supabaseAdmin.auth as unknown as { admin: Record<string, unknown> }).admin
-const saved = { getUser: auth.getUser, refreshSession: auth.refreshSession, update: admin.updateUserById, signOut: admin.signOut }
+const saved = { from: (supabaseAdmin as any).from, getUser: auth.getUser, refreshSession: auth.refreshSession, update: admin.updateUserById, signOut: admin.signOut }
 let updated: Array<[string, unknown]>
 let signedOut: Array<[string, unknown]>
+let revocationRows: Array<Record<string, unknown>> = []
+const sessionJwt = (sub: string, session_id: string) => `h.${Buffer.from(JSON.stringify({ sub, session_id, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.s`
 
 beforeEach(() => {
-  updated = []; signedOut = []
+  updated = []; signedOut = []; revocationRows = []
+  ;(supabaseAdmin as any).from = (table: string) => table === 'auth_session_revocations' ? {
+    upsert: async (row: Record<string, unknown>) => { revocationRows.push(row); return { error: null } },
+    update: (row: Record<string, unknown>) => ({ eq: async () => { const found = revocationRows.find(x => x.revocation_key === 'user:u1'); if (found) Object.assign(found, row); return { error: null } } }),
+    delete: () => ({ lt: async () => ({ error: null }), eq: async () => ({ error: null }) }),
+  } : saved.from(table)
   auth.getUser = async () => ({ data: { user: { id: 'u1' } }, error: null })
   admin.updateUserById = async (id: string, attrs: unknown) => { updated.push([id, attrs]); return { error: null } }
   admin.signOut = async (t: string, scope: unknown) => { signedOut.push([t, scope]); return { error: null } }
 })
-afterEach(() => { auth.getUser = saved.getUser; auth.refreshSession = saved.refreshSession; admin.updateUserById = saved.update; admin.signOut = saved.signOut })
+afterEach(() => { (supabaseAdmin as any).from = saved.from; auth.getUser = saved.getUser; auth.refreshSession = saved.refreshSession; admin.updateUserById = saved.update; admin.signOut = saved.signOut })
 
 describe('reset-password', () => {
   test('a recovery token sets the password, signs out everywhere, clears the cookie', async () => {
@@ -30,6 +37,7 @@ describe('reset-password', () => {
     expect(res.status).toBe(200)
     expect(updated).toEqual([['u1', { password: 'Str0ngPassw0rd!' }]])
     expect(signedOut[0][1]).toBe('global')
+    expect(revocationRows.some(row => row.revocation_key === 'user:u1' && row.provider_revoked === true)).toBe(true)
     expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=;')
   })
   test('an ordinary password-login token is refused and nothing changes', async () => {
@@ -68,17 +76,18 @@ describe('exchange-session', () => {
 
 
 describe('logout revocation', () => {
-  const logout = (cookie = 'fp_refresh_token=refresh-old') => POST(new NextRequest('http://localhost/api/auth', {
+  const logout = (cookie = 'fp_refresh_token=refresh-old', authorization?: string) => POST(new NextRequest('http://localhost/api/auth', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-forwarded-for': `203.0.113.${(++n % 250) + 1}`, cookie },
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': `203.0.113.${(++n % 250) + 1}`, cookie, ...(authorization ? { authorization } : {}) },
     body: JSON.stringify({ action: 'logout' }),
   }))
 
   test('revokes the current server session before clearing the HttpOnly cookie', async () => {
-    auth.refreshSession = async () => ({ data: { session: { access_token: 'access-new', refresh_token: 'refresh-new' } }, error: null })
+    auth.refreshSession = async () => ({ data: { session: { access_token: sessionJwt('u1', 'session-1'), refresh_token: 'refresh-new' } }, error: null })
     const res = await logout()
     expect(res.status).toBe(200)
-    expect(signedOut).toEqual([['access-new', 'local']])
+    expect(signedOut).toEqual([[sessionJwt('u1', 'session-1'), 'local']])
+    expect(revocationRows.some(row => row.revocation_key === 'session:session-1')).toBe(true)
     expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=;')
   })
 
@@ -89,6 +98,14 @@ describe('logout revocation', () => {
     expect(res.status).toBe(503)
     expect(res.headers.get('set-cookie') || '').toContain('fp_refresh_token=refresh-new')
     expect(res.headers.get('set-cookie') || '').not.toContain('fp_refresh_token=;')
+  })
+
+  test('revokes the authenticated bearer session when the refresh cookie is absent', async () => {
+    const token = sessionJwt('u1', 'session-bearer')
+    const res = await logout('', `Bearer ${token}`)
+    expect(res.status).toBe(200)
+    expect(signedOut).toEqual([[token, 'local']])
+    expect(revocationRows.some(row => row.revocation_key === 'session:session-bearer')).toBe(true)
   })
 
   test('does not claim logout when refresh exchange fails transiently', async () => {
