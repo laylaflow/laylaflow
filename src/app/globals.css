@@ -188,10 +188,6 @@
 .react-flow__pane {
   background: #07090D !important;
 }
-.react-flow__pane {
-  background-image: radial-gradient(circle, #161B26 1px, transparent 1.15px) !important;
-  background-size: 12px 12px !important;
-}
 .react-flow__edge-path {
   stroke-width: 2px;
   filter: drop-shadow(0 0 3px currentColor);
