@@ -120,7 +120,7 @@ function pythonBin(): string {
 export function pythonSandboxAvailability(): Promise<{ available: boolean; version: string; problem?: string }> {
   if (!availabilityPromise) {
     availabilityPromise = new Promise((resolve) => {
-      const child = spawn(pythonBin(), ['-I', '-S', '-c', 'import sys; print("%d.%d" % (sys.version_info[0], sys.version_info[1]))'], {
+      const child = spawn(/*turbopackIgnore: true*/pythonBin(), ['-I', '-S', '-c', 'import sys; print("%d.%d" % (sys.version_info[0], sys.version_info[1]))'], {
         stdio: ['ignore', 'pipe', 'ignore'],
       })
       let out = ''
@@ -359,7 +359,7 @@ export async function runPythonSandbox(params: {
     return await new Promise<PySandboxResult>((resolve) => {
       // Bun merges Node's spawn overloads; the intersection confuses tsc, so
       // pin the concrete pipe-backed shape the default stdio actually gives us.
-      const child = spawn(
+      const child = spawn(/*turbopackIgnore: true*/
         pythonBin(),
         ['-I', '-S', '-B', '-c', PY_WRAPPER, JSON.stringify({ memoryLimitBytes, timeoutMs })],
         {
