@@ -75,8 +75,8 @@ function iconFor(type: string, hint?: string) {
 
 function outputPorts(type: string, data: Record<string, unknown>, accent: string): Output[] {
   if (type === 'condition') return [
-    { handle: 'true', label: 'TRUE', colour: '#10B981' },
-    { handle: 'false', label: 'FALSE', colour: '#EF4444' },
+    { handle: 'true', label: String(data.trueLabel ?? 'TRUE').toUpperCase(), colour: '#10B981' },
+    { handle: 'false', label: String(data.falseLabel ?? 'FALSE').toUpperCase(), colour: '#EF4444' },
   ]
   if (type === 'human_approval') return [
     { handle: 'approved', label: 'APPROVED', colour: '#10B981' },
