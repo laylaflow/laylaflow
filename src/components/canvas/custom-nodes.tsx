@@ -8,6 +8,7 @@
 import { Fragment, memo, type ComponentType, type CSSProperties } from 'react'
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
+import { useAppStore } from '@/lib/store'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
 import { exposesErrorPort } from '@/lib/error-edge'
@@ -172,6 +173,10 @@ function PlugPorts({ nodeId, type }: { nodeId: string; type: string }) {
 
 function CircuitCard({ id, data, selected, type }: NodeProps & { type: string }) {
   const record = data as CardData
+  const updateNodeData = useAppStore(state => state.updateNodeData)
+  const terminalActionLabels = new Set(['HUBSPOT_CRM_UPSERT', 'OUTREACH_SEQUENCE', 'EXECUTE_OUTREACH_SEND', 'LOG_REJECTION_SLACK', 'SLACK_SALES_ALERT', 'CALENDLY_ROUTER', 'NURTURE_CAMPAIGN'])
+  const hasActionToggle = terminalActionLabels.has(String(record.label ?? id))
+  const actionEnabled = record.enabled !== false
   const config = getNodeTypeConfig(type)
   const tone = category(type, record)
   const Icon = iconFor(type, config?.icon)
@@ -193,7 +198,7 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
   return (
     <article data-testid="workflow-node-card" data-node-type={type} aria-labelledby={titleId}
       className={cn('lf-circuit-card group relative overflow-visible', selected && 'is-selected', disabled && 'opacity-55')}
-      style={{ '--node-accent': tone.accent, '--node-accent-soft': tone.soft, width: 222 } as CSSProperties}>
+      style={{ '--node-accent': tone.accent, '--node-accent-soft': tone.soft, width: 190 } as CSSProperties}>
       <span className="lf-card-spine" aria-hidden="true" />
       {hasInput && <Handle type="target" position={Position.Left} id="target-1" className={PORT}
         style={{ top: type === 'merge' ? '34%' : '50%', background: tone.accent, color: tone.accent }} title="Input" />}
@@ -216,8 +221,16 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
         </div>
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="font-mono text-[8px] uppercase tracking-[.14em]" style={{ color: tone.accent }}>{tone.label}</span>
-          <span className="rounded-sm border px-1.5 py-[2px] font-mono text-[8px] font-semibold tracking-[.08em]"
-            style={{ color: state.colour, borderColor: `${state.colour}55`, background: `${state.colour}12` }}>{state.label}</span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-sm border px-1.5 py-[2px] font-mono text-[8px] font-semibold tracking-[.08em]"
+              style={{ color: state.colour, borderColor: `${state.colour}55`, background: `${state.colour}12` }}>{state.label}</span>
+            {hasActionToggle && <button type="button" role="switch" aria-checked={actionEnabled}
+              aria-label={`${actionEnabled ? 'Disable' : 'Enable'} ${String(label)}`} data-testid="terminal-node-toggle"
+              onClick={event => { event.stopPropagation(); updateNodeData(id, { enabled: !actionEnabled }) }}
+              className={cn('nodrag nopan relative h-[13px] w-[25px] rounded-full border transition-colors', actionEnabled ? 'border-[#10B981] bg-[#10B981]' : 'border-[#475569] bg-[#263144]')}>
+              <span className={cn('absolute top-[1px] h-[9px] w-[9px] rounded-full bg-white transition-transform', actionEnabled ? 'translate-x-[12px]' : 'translate-x-[1px]')} />
+            </button>}
+          </div>
         </div>
         <p className="mt-2 line-clamp-2 min-h-[26px] text-[10px] leading-[13px] text-[#91A0B5]">{description}</p>
         <Preview type={type} data={record} />
