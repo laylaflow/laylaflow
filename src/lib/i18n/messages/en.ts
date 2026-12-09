@@ -111,6 +111,22 @@ export const en = {
   'execution.status.waiting': 'Waiting',
   'execution.status.cancelled': 'Cancelled',
   'dashboard.unknown': 'Unknown',
+  'executions.title': 'Execution History',
+  'executions.allStatuses': 'All Statuses',
+  'executions.filterStatus': 'Filter status',
+  'executions.countOne': '{count} execution',
+  'executions.countOther': '{count} executions',
+  'executions.noData': 'No data',
+  'executions.none': 'No executions found',
+  'executions.tryFilter': 'Try changing the status filter.',
+  'executions.runToSee': 'Run this workflow to see execution history here.',
+  'executions.col.status': 'Status',
+  'executions.col.triggeredBy': 'Triggered By',
+  'executions.col.started': 'Started',
+  'executions.col.duration': 'Duration',
+  'executions.col.actions': 'Actions',
+  'executions.view': 'View',
+  'executions.triggeredBy': 'Triggered by',
 } as const
 
 export type MessageKey = keyof typeof en

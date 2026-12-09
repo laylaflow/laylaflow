@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react'
 import { DEFAULT_LOCALE, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE_SECONDS, directionOf, isLocale, type Locale } from './config'
-import { formatDate, formatMoneyMinor, formatNumber } from './format'
+import { formatDate, formatMoneyMinor, formatNumber, formatRelative } from './format'
 import { translate } from './translate'
 
 interface I18nValue {
@@ -13,6 +13,7 @@ interface I18nValue {
   formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string
   formatMoneyMinor: (minor: number, currency: string) => string
   formatDate: (value: Date | string | number, options?: Intl.DateTimeFormatOptions) => string
+  formatRelative: (value: Date | string | number) => string
 }
 
 function build(locale: Locale): I18nValue {
@@ -23,6 +24,7 @@ function build(locale: Locale): I18nValue {
     formatNumber: (v, o) => formatNumber(locale, v, o),
     formatMoneyMinor: (m, c) => formatMoneyMinor(locale, m, c),
     formatDate: (v, o) => formatDate(locale, v, o),
+    formatRelative: v => formatRelative(locale, v),
   }
 }
 

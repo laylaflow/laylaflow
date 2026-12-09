@@ -1,7 +1,6 @@
 'use client'
 
 import { motion } from 'framer-motion'
-import { formatDistanceToNow } from 'date-fns'
 import {
   AreaChart,
   Area,
@@ -150,7 +149,7 @@ function StatCard({
 
 // ===== Main Dashboard =====
 export default function DashboardPage() {
-  const { t, formatNumber } = useI18n()
+  const { t, formatNumber, formatRelative } = useI18n()
   const {
     stats,
     workflows,
@@ -377,9 +376,7 @@ export default function DashboardPage() {
                               v{wf.version}
                             </TableCell>
                             <TableCell className="hidden md:table-cell text-slate-500">
-                              {formatDistanceToNow(new Date(wf.updatedAt), {
-                                addSuffix: true,
-                              })}
+                              {formatRelative(wf.updatedAt)}
                             </TableCell>
                             <TableCell className="pr-6 text-right">
                               <Badge
@@ -524,10 +521,7 @@ export default function DashboardPage() {
                                 </span>
                                 <span className="text-xs text-slate-300">·</span>
                                 <span className="text-xs text-slate-500">
-                                  {formatDistanceToNow(
-                                    new Date(exec.createdAt),
-                                    { addSuffix: true }
-                                  )}
+                                  {formatRelative(exec.createdAt)}
                                 </span>
                               </div>
                             </div>

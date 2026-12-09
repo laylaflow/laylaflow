@@ -29,3 +29,14 @@ export function formatDate(locale: Locale, value: Date | string | number, option
   if (Number.isNaN(date.getTime())) return ''
   try { return new Intl.DateTimeFormat(tag(locale), options).format(date) } catch { return date.toISOString() }
 }
+
+/** "3 minutes ago" / "in 2 days" in the language's own words, using the platform's relative-time rules. Never throws. */
+export function formatRelative(locale: Locale, value: Date | string | number, now: number = Date.now()): string {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const seconds = Math.round((date.getTime() - now) / 1000)
+  const abs = Math.abs(seconds)
+  const [unit, size]: [Intl.RelativeTimeFormatUnit, number] =
+    abs < 60 ? ['second', 1] : abs < 3600 ? ['minute', 60] : abs < 86400 ? ['hour', 3600] : abs < 2592000 ? ['day', 86400] : abs < 31536000 ? ['month', 2592000] : ['year', 31536000]
+  try { return new Intl.RelativeTimeFormat(tag(locale), { numeric: 'auto' }).format(Math.round(seconds / size), unit) } catch { return date.toISOString() }
+}

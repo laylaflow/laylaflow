@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Eye, Inbox, Filter } from 'lucide-react'
-import { formatDistanceToNow } from 'date-fns'
+import { useI18n } from '@/lib/i18n/provider'
 import { useAppStore } from '@/lib/store'
 import QueueOperationsPanel from '@/components/executions/queue-operations-panel'
 import type { ExecutionStatus } from '@/lib/types'
@@ -88,28 +88,21 @@ function formatDuration(ms: number | null): string {
 }
 
 function StatusDot({ status }: { status: ExecutionStatus }) {
+  const { t } = useI18n()
   const cfg = STATUS_CONFIG[status]
   return (
     <span className="flex items-center gap-2">
       <span
         className={`inline-block h-2.5 w-2.5 rounded-full ${cfg.dotClass} ${status === 'running' ? 'animate-pulse' : ''}`}
       />
-      <span className={cfg.textClass}>{cfg.label}</span>
+      <span className={cfg.textClass}>{t(`execution.status.${status}`, undefined, cfg.label)}</span>
     </span>
   )
 }
 
 // ---- Status Filter Options ----
 
-const STATUS_FILTER_OPTIONS: { value: string; label: string }[] = [
-  { value: 'all', label: 'All Statuses' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'running', label: 'Running' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'timeout', label: 'Timeout' },
-  { value: 'cancelled', label: 'Cancelled' },
-]
+const STATUS_FILTER_VALUES = ['all', 'pending', 'running', 'completed', 'failed', 'timeout', 'cancelled'] as const
 
 // ---- Row animation variant ----
 
@@ -134,6 +127,7 @@ const cardVariants = {
 // ---- Component ----
 
 export default function ExecutionHistoryPage() {
+  const { t, formatRelative } = useI18n()
   const {
     goBack,
     selectedWorkflowId,
@@ -161,14 +155,14 @@ export default function ExecutionHistoryPage() {
   }
 
   const formatDateRange = () => {
-    if (filteredExecutions.length === 0) return 'No data'
+    if (filteredExecutions.length === 0) return t('executions.noData')
     const sorted = [...filteredExecutions].sort(
       (a, b) =>
         new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     )
     const newest = new Date(sorted[0].createdAt)
     const oldest = new Date(sorted[sorted.length - 1].createdAt)
-    return `${formatDistanceToNow(oldest, { addSuffix: false })} ago — ${formatDistanceToNow(newest, { addSuffix: true })}`
+    return `${formatRelative(oldest)} — ${formatRelative(newest)}`
   }
 
   return (
@@ -186,7 +180,7 @@ export default function ExecutionHistoryPage() {
           </Button>
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-lg font-semibold text-slate-900">
-              Execution History
+              {t('executions.title')}
             </h1>
             {workflow && (
               <Badge
@@ -208,19 +202,19 @@ export default function ExecutionHistoryPage() {
             <Filter className="h-4 w-4 text-slate-400" />
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-[170px]">
-                <SelectValue placeholder="Filter status" />
+                <SelectValue placeholder={t('executions.filterStatus')} />
               </SelectTrigger>
               <SelectContent>
-                {STATUS_FILTER_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
+                {STATUS_FILTER_VALUES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {value === 'all' ? t('executions.allStatuses') : t(`execution.status.${value}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
           <span className="text-sm text-slate-500">
-            {filteredExecutions.length} execution{filteredExecutions.length !== 1 ? 's' : ''}
+            {t(filteredExecutions.length === 1 ? 'executions.countOne' : 'executions.countOther', { count: filteredExecutions.length })}
             {filteredExecutions.length > 0 && (
               <span className="ml-1 text-slate-400">
                 · {formatDateRange()}
@@ -241,12 +235,12 @@ export default function ExecutionHistoryPage() {
               <Inbox className="h-8 w-8 text-slate-400" />
             </div>
             <p className="text-sm font-medium text-slate-600">
-              No executions found
+              {t('executions.none')}
             </p>
             <p className="mt-1 text-sm text-slate-400">
               {statusFilter !== 'all'
-                ? 'Try changing the status filter.'
-                : 'Run this workflow to see execution history here.'}
+                ? t('executions.tryFilter')
+                : t('executions.runToSee')}
             </p>
           </motion.div>
         )}
@@ -259,12 +253,12 @@ export default function ExecutionHistoryPage() {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
-                    <TableHead className="w-[140px]">Status</TableHead>
-                    <TableHead>Triggered By</TableHead>
-                    <TableHead>Started</TableHead>
-                    <TableHead className="w-[100px]">Duration</TableHead>
+                    <TableHead className="w-[140px]">{t('executions.col.status')}</TableHead>
+                    <TableHead>{t('executions.col.triggeredBy')}</TableHead>
+                    <TableHead>{t('executions.col.started')}</TableHead>
+                    <TableHead className="w-[100px]">{t('executions.col.duration')}</TableHead>
                     <TableHead className="w-[80px] text-right">
-                      Actions
+                      {t('executions.col.actions')}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -293,9 +287,7 @@ export default function ExecutionHistoryPage() {
                           </TableCell>
                           <TableCell className="text-slate-500">
                             {exec.startedAt
-                              ? formatDistanceToNow(new Date(exec.startedAt), {
-                                  addSuffix: true,
-                                })
+                              ? formatRelative(exec.startedAt)
                               : '—'}
                           </TableCell>
                           <TableCell className="font-mono text-sm text-slate-600">
@@ -312,7 +304,7 @@ export default function ExecutionHistoryPage() {
                               }}
                             >
                               <Eye className="mr-1 h-3.5 w-3.5" />
-                              View
+                              {t('executions.view')}
                             </Button>
                           </TableCell>
                         </motion.tr>
@@ -351,7 +343,7 @@ export default function ExecutionHistoryPage() {
                               variant="outline"
                               className={`text-xs ${cfg.bgClass}`}
                             >
-                              {cfg.label}
+                              {t(`execution.status.${exec.status}`, undefined, cfg.label)}
                             </Badge>
                           </div>
                           <span className="shrink-0 font-mono text-xs text-slate-500">
@@ -360,7 +352,7 @@ export default function ExecutionHistoryPage() {
                         </div>
                         <div className="mt-3 flex items-center justify-between">
                           <span className="text-sm capitalize text-slate-600">
-                            <span className="text-slate-400">Triggered by</span>{' '}
+                            <span className="text-slate-400">{t('executions.triggeredBy')}</span>{' '}
                             <span className="font-medium text-slate-700">
                               {exec.triggeredBy}
                             </span>
@@ -375,14 +367,12 @@ export default function ExecutionHistoryPage() {
                             }}
                           >
                             <Eye className="mr-1 h-3 w-3" />
-                            View
+                            {t('executions.view')}
                           </Button>
                         </div>
                         <p className="mt-2 text-xs text-slate-400">
                           {exec.startedAt
-                            ? formatDistanceToNow(new Date(exec.startedAt), {
-                                addSuffix: true,
-                              })
+                            ? formatRelative(exec.startedAt)
                             : '—'}
                         </p>
                       </Card>
