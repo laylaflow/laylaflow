@@ -10,6 +10,22 @@ import { Grid3x3, Scan, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isSubNodeType } from '@/lib/sub-nodes'
 
+
+export function CanvasTelemetry() {
+  const { x, y, zoom } = useViewport()
+  return (
+    <Panel position="top-left" className="!ml-3 !mt-3">
+      <div className="lf-canvas-telemetry rounded border border-[#202A39] bg-[#0B0F16]/90 px-2.5 py-1.5 font-mono text-[8px] tracking-[.12em] text-[#91A0B5] shadow-lg">
+        <span className="text-[#64748B]">GRID:</span> 12px
+        <span className="mx-2 text-[#35445A]">|</span>
+        <span className="text-[#64748B]">ZOOM:</span> {Math.round(zoom * 100)}%
+        <span className="mx-2 text-[#35445A]">|</span>
+        <span className="text-[#64748B]">X:</span> {Math.round(x)} <span className="text-[#64748B]">Y:</span> {Math.round(y)}
+      </div>
+    </Panel>
+  )
+}
+
 const GRID_KEY = 'laylaflow:canvas-grid'
 
 /** Whether the dotted grid is shown. Remembered per browser; falls back to on. */
