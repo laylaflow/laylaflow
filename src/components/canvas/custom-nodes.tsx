@@ -83,11 +83,12 @@ function outputPorts(type: string, data: Record<string, unknown>, accent: string
     { handle: 'rejected', label: 'REJECTED', colour: '#EF4444' },
   ]
   if (type === 'router') {
-    const routes = Array.isArray(data.routes) ? data.routes : []
-    if (routes.length) return routes.slice(0, 6).map((route, index) => {
-      const label = typeof route === 'string' ? route : String((route as { label?: unknown })?.label ?? 'ROUTE')
-      return { handle: label.toLowerCase().replace(/[^a-z0-9_-]/g, '_'), label: label.toUpperCase(), colour: index === 0 ? '#10B981' : accent }
-    })
+    const routes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 6)
+    if (routes.length) return routes.map((label, index) => ({
+      handle: label.toLowerCase().replace(/[^a-z0-9_-]/g, '_'),
+      label: label.toUpperCase(),
+      colour: index === 0 ? '#10B981' : accent,
+    }))
   }
   if (['file','respond_to_webhook'].includes(type) && data.isTerminal === true) return []
   if (type === 'end') return []
