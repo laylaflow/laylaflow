@@ -526,6 +526,9 @@ export function createHandlers(config: RouteConfig) {
           { status: 401 },
         )
       }
+      if (authError instanceof AuthSessionRevocationUnavailableError) {
+        return serviceUnavailable('Authentication temporarily unavailable')
+      }
       // MCP clients use this header to find the sign-in page (RFC 9728).
       const unauthorizedHeaders: Record<string, string> = {}
       if (new URL(req.url).pathname === MCP_ENDPOINT_PATH) {
