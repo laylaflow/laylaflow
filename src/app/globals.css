@@ -350,3 +350,70 @@
 [data-testid="property-panel-column"] .border-slate-300 {
   border-color: #263144 !important;
 }
+
+/* Reference console header: keep the canvas controls, execution and publish actions only. */
+[data-testid="canvas-toolbar"],
+[data-testid="canvas-schedule-chip"],
+[data-testid="canvas-active-toggle"],
+[data-testid="save-status-wrap"],
+[data-testid="save-workflow"],
+[data-testid="canvas-ai-menu"],
+[data-testid="canvas-actions"],
+[data-testid="canvas-top-bar"] [aria-label="More ways to run"] {
+  display: none !important;
+}
+[data-testid="canvas-top-bar"] {
+  min-height: 54px !important;
+  height: 54px !important;
+  gap: 12px !important;
+  padding-inline: 12px !important;
+  background: #090C12 !important;
+  border-bottom: 1px solid #1E2533 !important;
+}
+[data-testid="canvas-top-bar"] [data-testid="canvas-back"] {
+  border: 1px solid #263144 !important;
+  border-radius: 6px !important;
+  color: #A9B6C9 !important;
+  background: #111925 !important;
+}
+[data-testid="canvas-top-bar"] [data-testid="canvas-breadcrumb"] {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px !important;
+}
+[data-testid="canvas-top-bar"] [data-testid="canvas-breadcrumb"] input {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+[data-testid="reference-canvas-controls"] {
+  flex-wrap: nowrap !important;
+}
+[data-testid="canvas-top-bar"] [data-testid="test-run"] {
+  height: 34px !important;
+  border-radius: 5px !important;
+  padding-inline: 14px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 10px !important;
+  letter-spacing: .06em !important;
+  color: #E8FFF6 !important;
+  background: linear-gradient(135deg, #059669, #10B981) !important;
+  border: 1px solid #10B981 !important;
+  box-shadow: 0 0 18px rgba(16,185,129,.2) !important;
+}
+[data-testid="canvas-top-bar"] [data-testid="publish-workflow"] {
+  height: 34px !important;
+  border-radius: 5px !important;
+  padding-inline: 13px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 10px !important;
+  letter-spacing: .06em !important;
+  background: #111925 !important;
+  color: #C5D0DF !important;
+  border: 1px solid #263144 !important;
+  box-shadow: none !important;
+}
+[data-testid="canvas-top-bar"] [data-testid="publish-workflow"]:disabled {
+  opacity: .65 !important;
+  background: #111925 !important;
+  color: #8291A6 !important;
+}
