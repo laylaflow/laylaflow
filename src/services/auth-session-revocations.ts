@@ -160,6 +160,7 @@ export async function assertAuthSessionNotRevoked(
 
   const userRevocation = rows.find(row => row.revocation_key === userKey)
   if (!userRevocation || userRevocation.allowed_session_key === sessionKey) return
+  if (!userRevocation.provider_revoked) throw new AuthSessionRevokedError()
 
   const issuedAt = typeof payload.iat === 'number' ? payload.iat * 1000 : 0
   const revokedAt = Date.parse(userRevocation.revoked_at)
