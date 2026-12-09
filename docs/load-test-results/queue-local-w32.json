@@ -1,0 +1,115 @@
+{
+  "ranAt": "2026-12-09T00:00:51.554Z",
+  "database": "127.0.0.1",
+  "postgres": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "machine": {
+    "cpus": 2,
+    "memoryGb": 8.4,
+    "bun": "1.4.4"
+  },
+  "settings": {
+    "orgs": 10,
+    "perOrg": 200,
+    "workers": 32,
+    "ceiling": 5,
+    "workMs": 30,
+    "control": false
+  },
+  "note": "Queue database layer only. See docs/LOAD_TESTING.md for what this does not cover.",
+  "phases": [
+    {
+      "name": "claim-race",
+      "ok": true,
+      "details": {
+        "executions": 2000,
+        "orgs": 10,
+        "workers": 32,
+        "ceilingPerOrg": 5,
+        "simulatedWorkMs": 30,
+        "claimCalls": 64000,
+        "seconds": 7.29,
+        "claimsPerSecond": 274.5,
+        "callsPerSecond": 8784.2,
+        "claimLatencyMs": {
+          "count": 64000,
+          "p50": 2.13,
+          "p95": 5.62,
+          "p99": 8.65,
+          "max": 89.82
+        },
+        "completeLatencyMs": {
+          "count": 2000,
+          "p50": 2.7,
+          "p95": 6.4,
+          "p99": 8.6,
+          "max": 21.4
+        },
+        "duplicateClaims": 0,
+        "unclaimed": 0,
+        "maxRunningPerOrgObserved": 5,
+        "leftRunning": 0,
+        "completed": 2000
+      }
+    },
+    {
+      "name": "stale-recovery-race",
+      "ok": true,
+      "details": {
+        "abandoned": 1000,
+        "workers": 32,
+        "recovered": 1000,
+        "duplicateRecoveries": 0,
+        "seconds": 2.56,
+        "callsPerSecond": 12517.6,
+        "claimLatencyMs": {
+          "count": 32000,
+          "p50": 2.28,
+          "p95": 4.92,
+          "p99": 6.74,
+          "max": 34.86
+        }
+      }
+    },
+    {
+      "name": "heartbeat",
+      "ok": true,
+      "details": {
+        "leasesHeld": 32,
+        "calls": 38903,
+        "failedHeartbeats": 0,
+        "heartbeatsPerSecond": 7778.5,
+        "latencyMs": {
+          "count": 38903,
+          "p50": 3.79,
+          "p95": 7.44,
+          "p99": 10.42,
+          "max": 28.73
+        }
+      }
+    },
+    {
+      "name": "queue-fed",
+      "ok": true,
+      "details": {
+        "executions": 2000,
+        "workers": 32,
+        "ceilingPerOrg": 5,
+        "simulatedWorkMs": 30,
+        "seconds": 2.23,
+        "completedPerSecond": 895.2,
+        "declinedAtCeiling": 481,
+        "claimLatencyMs": {
+          "count": 2481,
+          "p50": 1.45,
+          "p95": 5.61,
+          "p99": 12.32,
+          "max": 22.75
+        },
+        "duplicateClaims": 0,
+        "maxRunningPerOrgObserved": 5,
+        "notCompleted": 0,
+        "theoreticalMaxPerSecond": 1067
+      }
+    }
+  ]
+}
