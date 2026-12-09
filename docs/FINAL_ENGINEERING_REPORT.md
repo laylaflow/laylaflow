@@ -86,3 +86,7 @@ Between 01:12 and 01:38 UTC the `main` branch was force-pushed over four times w
 6. Set an alert target (`ERROR_WEBHOOK_URL`) and enable leaked-password protection.
 7. Commit the missing `0239_workflow_circuit_breaker` migration file.
 8. Nigerian lawyer review of the legal pages, and the domain and `NEXT_PUBLIC_*` settings.
+
+## Agent outcome feedback loop (Virtual Office AI Employees)
+
+Each AI Employee has a scorecard built from facts: steps finished or failed, runs a reviewer approved, edited or rejected, and optional thumbs up or down on a result, with a four-week trend. A warning appears only with enough evidence (at least 5 decisions, 8 runs or 5 thumbs) and names the numbers; an owner or admin can then pause the agent with one click, and a paused agent's desk steps stop with a clear message until resumed. Nothing is paused automatically. Limits: only Virtual Office agents (not workflow AI nodes yet); fixed-pipeline runs without step records give no signal; thresholds (40% rejected, 25% failed, 50% thumbs down) are starting values that have not been tuned on real traffic; migration applied in production, not exercised with live reviews.

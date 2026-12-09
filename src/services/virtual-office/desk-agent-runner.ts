@@ -18,6 +18,8 @@ import { TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
 import { prepareDeskTools } from './desk-tools'
 import { AGENT_BUDGET_REACHED_CODE, decideAgentBudget } from './agent-limit-rules'
 import { readAgentLimits, readAgentMonthSpend, recordAgentSpend } from './agent-limits'
+import { readAgentPause } from './agent-outcomes'
+import { AGENT_PAUSED_CODE, pausedMessage } from './agent-outcome-rules'
 import { UNSUPPORTED_DESK_MODEL_CODE, unsupportedDeskModelMessage } from './desk-model-options'
 import { resolveDeskModel, buildDeskSystemPrompt, buildDeskUserMessage, type DeskPromptInput } from './desk-agent-model'
 
@@ -44,6 +46,15 @@ export async function runDeskAgentOnModel(input: DeskAgentRunInput): Promise<Des
   let modelName = input.agentModel
   let fallbackUsed = false
   if (input.agentId) {
+    // An owner can pause an employee whose results are not good enough. A pause that cannot be read stops the desk,
+    // because running when someone chose to stop is worse than a retry.
+    try {
+      const pause = await readAgentPause(input.orgId, input.agentId)
+      if (pause) return { ok: false, code: AGENT_PAUSED_CODE, message: pausedMessage(input.agentName, pause.reason) }
+    } catch (error) {
+      logger.error({ orgId: input.orgId, agentId: input.agentId, error }, 'Agent pause could not be checked; stopping the desk')
+      return { ok: false, code: 'AGENT_PAUSE_UNREADABLE', message: `${input.agentName} could not be checked right now, so this desk did not run. Try again.` }
+    }
     try {
       const limits = await readAgentLimits(input.orgId, input.agentId)
       if (limits.monthlyBudgetMicrousd !== null) {

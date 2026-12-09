@@ -4,6 +4,7 @@ import { resumeOfficeGraphRun, runHasSteps } from '@/services/virtual-office/off
 import { readApprovalSettings } from '@/services/virtual-office/office-approval-alerts'
 import { parseLesson } from '@/services/virtual-office/office-learning-rules'
 import { saveReviewerLesson } from '@/services/virtual-office/office-learning'
+import { recordRunDecision } from '@/services/virtual-office/agent-outcomes'
 
 const DECISIONS = new Set(['approve', 'edit_approve', 'reject'])
 
@@ -49,6 +50,7 @@ export const { POST } = createHandlers({
       // runs dispatch directly from DESK-04.
       if (await runHasSteps(ctx.orgId, runId)) {
         const run = await resumeOfficeGraphRun(ctx.orgId, ctx.userId, runId, decisionTyped, editedSummary)
+        await recordRunDecision({ orgId: ctx.orgId, userId: ctx.userId, runId, decision: decisionTyped, awaitingSecondApproval: run.awaitingSecondApproval === true, reason: lesson })
         return ok({ run, awaitingSecondApproval: run.awaitingSecondApproval === true, lesson: await saveReviewerLesson({ orgId: ctx.orgId, userId: ctx.userId, runId, decision, lesson }) })
       }
       // A fixed-pipeline run cannot collect two approvals, so with the rule on it is not approved at all.
