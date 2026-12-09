@@ -1824,10 +1824,15 @@ const orgMemberSecurityTestV67 = read('src/__tests__/67-is-org-member-search-pat
 for (const marker of ['SECURITY DEFINER', 'SET search_path = pg_catalog, public, pg_temp', 'FROM public.organization_members AS m', 'auth.uid()', 'TO authenticated, service_role']) {
   if (!orgMemberSecurityMigrationV67.includes(marker)) throw new Error(`Organization membership security migration is missing ${marker}`)
 }
-for (const marker of ['CREATE TEMP TABLE organization_members', 'SET LOCAL ROLE authenticated', 'public.is_org_member(current_setting', 'caller-controlled temporary membership table']) {
+for (const marker of ['CREATE TEMP TABLE organization_members', 'SET LOCAL ROLE authenticated', 'private.is_org_member(current_setting', 'caller-controlled temporary membership table']) {
   if (!orgMemberSecuritySqlTestV67.includes(marker)) throw new Error(`Organization membership SQL regression test is missing ${marker}`)
 }
 if (!orgMemberSecurityTestV67.includes('organization membership RLS helper hardening')) throw new Error('Organization membership security regression test is missing')
+const orgMemberPrivateMigrationV68 = read('supabase/migrations/20261209070000_move_org_membership_helper_private.sql')
+for (const marker of ['CREATE SCHEMA IF NOT EXISTS private', 'CREATE OR REPLACE FUNCTION private.is_org_member', 'private.is_org_member(', 'DROP FUNCTION public.is_org_member(text)']) {
+  if (!orgMemberPrivateMigrationV68.includes(marker)) throw new Error(`Private organization membership migration is missing ${marker}`)
+}
+
 console.log('Organization membership RLS helper search_path invariants passed')
 
 

@@ -57,7 +57,7 @@ BEGIN
       ', ' ORDER BY role_oid
     )
     INTO v_roles
-    FROM unnest(v_policy.polroles) AS role_oid;
+    FROM unnest(v_policy.polroles) AS roles(role_oid);
 
     v_using := CASE
       WHEN v_policy.using_expression IS NULL THEN NULL

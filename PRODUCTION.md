@@ -56,7 +56,7 @@ Set `OPENAI_API_KEY` to enable server-side AI workflow draft generation and the 
 
 ## Security model
 
-API authorization uses the live `organization_members` row tied to the user's `profiles.org_id`. JWT `app_metadata` is not trusted for authorization decisions. Supabase RLS remains enabled as defense in depth. Direct PostgREST table privileges for anon/authenticated clients are revoked for application tables; application routes perform explicit tenant/resource and role checks before service-role operations, and sensitive SECURITY DEFINER RPCs are restricted to service_role.
+API authorization uses the live `organization_members` row tied to the user's `profiles.org_id`. JWT `app_metadata` is not trusted for authorization decisions. Supabase RLS remains enabled as defense in depth. Direct PostgREST table privileges for anon/authenticated clients are revoked for application tables; application routes perform explicit tenant/resource and role checks before service-role operations. The RLS membership predicate is `private.is_org_member(text)`, not exposed through PostgREST, and its SECURITY DEFINER execution is limited to authenticated and service_role.
 
 ## Shopify-managed webhook subscriptions
 
@@ -215,7 +215,7 @@ Migration `0150_webhook_reconciliation_invoker_security.sql` changes the endpoin
 
 ### Migration 0151 — organization membership RLS helper hardening
 
-Migration `0151_is_org_member_search_path_hardening.sql` keeps `public.is_org_member(text)` as `SECURITY DEFINER` because RLS policies call it to avoid recursive membership-table policy evaluation. It pins `search_path` to `pg_catalog, public, pg_temp` and explicitly reads `public.organization_members`, preventing an authenticated caller's temporary table from shadowing the membership source. Execute remains limited to `authenticated` and `service_role`; `anon` is denied. The SQL regression test creates a forged temporary membership row under the authenticated role and verifies it cannot grant membership.
+Migration `0151_is_org_member_search_path_hardening.sql` hardened the membership predicate against temporary-table shadowing. Migration `20261209070000_move_org_membership_helper_private.sql` moves it to `private.is_org_member(text)`, rewrites all dependent RLS policies, and drops the public RPC. The helper remains `SECURITY DEFINER` with a pinned `search_path` and an explicitly qualified `public.organization_members` lookup. Only `authenticated` and `service_role` can execute it; the `private` schema is not part of PostgREST's exposed schemas. The SQL regression test verifies the helper cannot be invoked from the public schema or tricked by a caller-controlled temporary table.
 
 
 ### Twilio inbound webhook compatibility

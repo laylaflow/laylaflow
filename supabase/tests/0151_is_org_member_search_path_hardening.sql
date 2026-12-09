@@ -1,7 +1,8 @@
--- Migration 0151: the SECURITY DEFINER RLS helper must not trust caller temp objects.
+-- Migration 0151 and 20261209070000: the private SECURITY DEFINER RLS helper
+-- must not trust caller temp objects and must not be exposed as a PostgREST RPC.
 DO $$
 DECLARE
-  v_oid oid := 'public.is_org_member(text)'::regprocedure;
+  v_oid oid := 'private.is_org_member(text)'::regprocedure;
   v_is_definer boolean;
   v_settings text[];
   v_definition text;
@@ -12,21 +13,25 @@ BEGIN
    WHERE oid = v_oid;
 
   IF NOT v_is_definer THEN
-    RAISE EXCEPTION 'is_org_member must remain SECURITY DEFINER for RLS policy evaluation';
+    RAISE EXCEPTION 'private.is_org_member must remain SECURITY DEFINER for RLS evaluation';
   END IF;
 
   IF NOT ('search_path=pg_catalog, public, pg_temp' = ANY(COALESCE(v_settings, ARRAY[]::text[]))) THEN
-    RAISE EXCEPTION 'is_org_member search_path is not pinned: %', v_settings;
+    RAISE EXCEPTION 'private.is_org_member search_path is not pinned: %', v_settings;
   END IF;
 
   IF position('public.organization_members' in v_definition) = 0 THEN
-    RAISE EXCEPTION 'is_org_member must schema-qualify organization_members';
+    RAISE EXCEPTION 'private.is_org_member must schema-qualify organization_members';
+  END IF;
+
+  IF to_regprocedure('public.is_org_member(text)') IS NOT NULL THEN
+    RAISE EXCEPTION 'public.is_org_member must not remain exposed';
   END IF;
 
   IF has_function_privilege('anon', v_oid, 'EXECUTE')
      OR NOT has_function_privilege('authenticated', v_oid, 'EXECUTE')
      OR NOT has_function_privilege('service_role', v_oid, 'EXECUTE') THEN
-    RAISE EXCEPTION 'is_org_member grants must remain authenticated/service_role only';
+    RAISE EXCEPTION 'private.is_org_member grants must remain authenticated/service_role only';
   END IF;
 END $$;
 
@@ -60,8 +65,8 @@ END $$;
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
-  IF public.is_org_member(current_setting('app.test_org', true)) THEN
-    RAISE EXCEPTION 'is_org_member trusted a caller-controlled temporary membership table';
+  IF private.is_org_member(current_setting('app.test_org', true)) THEN
+    RAISE EXCEPTION 'private.is_org_member trusted a caller-controlled temporary membership table';
   END IF;
 END $$;
 RESET ROLE;
