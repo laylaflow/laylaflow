@@ -2580,6 +2580,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
   const selectedNodeId = useAppStore(s => s.selectedNodeId)
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const removeNode = useAppStore(s => s.removeNode)
+  const updateNodeData = useAppStore(s => s.updateNodeData)
   // The text box the person last clicked in this step: "Insert data" writes into it.
   const lastField = useRef<TextField | null>(null)
   const getLastField = useCallback(() => lastField.current, [])
@@ -2659,6 +2660,36 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4" onFocusCapture={event => { if (isInsertTarget(event.target)) lastField.current = event.target }}>
           <NodeLastRun nodeId={selectedNode.id} />
+          <section className="space-y-3 rounded-lg border border-slate-200 p-3" data-testid="circuit-node-inspector-fields">
+            <div>
+              <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Name</Label>
+              <Input value={String(selectedNode.data.label ?? config.label)} onChange={event => updateNodeData(selectedNode.id, { label: event.target.value })} className="mt-1 h-8 text-xs font-mono" aria-label="Node name" />
+            </div>
+            {selectedNode.type === 'ai_agent' && <>
+              <div>
+                <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Model</Label>
+                <Input value={String(selectedNode.data.model ?? '')} onChange={event => updateNodeData(selectedNode.id, { model: event.target.value })} className="mt-1 h-8 text-xs font-mono" aria-label="AI model" placeholder="Provider model ID" />
+              </div>
+              <div>
+                <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Temperature</Label>
+                <Input type="number" min={0} max={2} step={0.1} value={Number(selectedNode.data.temperature ?? 0.7)} onChange={event => updateNodeData(selectedNode.id, { temperature: Math.max(0, Math.min(2, Number(event.target.value))) })} className="mt-1 h-8 text-xs font-mono" aria-label="AI temperature" />
+              </div>
+              <div>
+                <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Evaluation Criteria</Label>
+                <Textarea value={String(selectedNode.data.evaluationCriteria ?? '')} onChange={event => updateNodeData(selectedNode.id, { evaluationCriteria: event.target.value })} className="mt-1 min-h-[64px] text-xs" aria-label="Evaluation criteria" placeholder="Define the scoring criteria" />
+              </div>
+            </>}
+            {selectedNode.type === 'human_approval' && <>
+              <div>
+                <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Approval Criteria</Label>
+                <Textarea value={String(selectedNode.data.approvalCriteria ?? '')} onChange={event => updateNodeData(selectedNode.id, { approvalCriteria: event.target.value })} className="mt-1 min-h-[72px] text-xs" aria-label="Approval criteria" placeholder="What must the reviewer verify?" />
+              </div>
+              <div>
+                <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Payload · JSON</Label>
+                <pre className="mt-1 max-h-48 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-2 font-mono text-[10px] leading-4 text-slate-700">{JSON.stringify(selectedNode.data.payload ?? {}, null, 2)}</pre>
+              </div>
+            </>}
+          </section>
           {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' || selectedNode.type === 'conversation_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           {isRaceEligible(selectedNode.type, selectedNode.data) && <RaceGroupField nodeId={selectedNode.id} data={selectedNode.data} />}
