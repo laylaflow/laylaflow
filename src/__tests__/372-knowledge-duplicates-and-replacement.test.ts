@@ -4,6 +4,8 @@ import { contentHashOf } from '@/services/knowledge-base-rules'
 
 const route = readFileSync('src/app/api/v1/knowledge-base/route.ts', 'utf8')
 const ingestion = readFileSync('src/services/knowledge-base-ingestion.ts', 'utf8')
+// Model policy, budget and embedding live in one shared function that the route and the background reader both call.
+const budgeted = readFileSync('src/services/knowledge-ingest-with-budget.ts', 'utf8')
 const validations = readFileSync('src/lib/validations.ts', 'utf8')
 const sql = readFileSync('supabase/migrations/0240_knowledge_base_content_hash_unique.sql', 'utf8')
 
@@ -19,8 +21,9 @@ describe('duplicate and replacement rules', () => {
   it('settles duplicates and replacements before any budget is reserved or embedding is bought', () => {
     const dup = route.indexOf('findDuplicateDocument(')
     expect(dup).toBeGreaterThan(0)
-    expect(dup).toBeLessThan(route.indexOf('gateEmbeddingModel('))
-    expect(dup).toBeLessThan(route.indexOf('reserveAiRunBudget('))
+    expect(dup).toBeLessThan(route.indexOf('ingestWithBudget('))
+    expect(budgeted.indexOf('gateEmbeddingModel(')).toBeLessThan(budgeted.indexOf('reserveAiRunBudget('))
+    expect(budgeted.indexOf('reserveAiRunBudget(')).toBeLessThan(budgeted.indexOf('await ingestKnowledgeBaseDocument('))
     expect(route).toContain("status: 409")
     expect(route).toContain("code: 'DUPLICATE_DOCUMENT'")
   })
@@ -30,14 +33,15 @@ describe('duplicate and replacement rules', () => {
     expect(ingestion).toMatch(/\.eq\('project_id', projectId\)\s*\.eq\('document_id', documentId\)/)
   })
   it('removes the old version only after the new one is stored', () => {
-    expect(route.indexOf('await ingestKnowledgeBaseDocument(')).toBeLessThan(route.lastIndexOf('removeDocument(projectId, replaceDocumentId)'))
+    expect(route.indexOf('await ingestWithBudget(')).toBeLessThan(route.lastIndexOf('removeDocument(projectId, replaceDocumentId)'))
   })
   it('stores hash, version and lineage on every chunk and maps a lost race to the same refusal', () => {
     expect(ingestion).toContain('contentHash: contentHashOf(params.content)')
     expect(ingestion).toContain('version: params.version ?? 1')
     expect(ingestion).toContain('replacesDocumentId')
     expect(ingestion).toContain("error?.code === '23505'")
-    expect(route).toContain('err instanceof DuplicateDocumentError')
+    expect(budgeted).toContain('err instanceof DuplicateDocumentError')
+    expect(route).toContain("case 'duplicate'")
   })
   it('accepts only a well formed document id to replace', () => {
     expect(validations).toContain("replaceDocumentId: z.string().regex(/^doc-[0-9a-f-]{36}$/")

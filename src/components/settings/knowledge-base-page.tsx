@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
+import { Progress } from '@/components/ui/progress'
 import {
   Dialog,
   DialogContent,
@@ -132,6 +133,48 @@ const item = {
   show: { opacity: 1, y: 0 },
 }
 
+const LARGE_PDF_MAX_BYTES = 100 * 1024 * 1024
+const OCR_LANGUAGE_CHOICES: { code: string; label: string }[] = [
+  { code: 'eng', label: 'English' }, { code: 'fra', label: 'French' }, { code: 'spa', label: 'Spanish' },
+  { code: 'por', label: 'Portuguese' }, { code: 'ara', label: 'Arabic' },
+]
+const ACTIVE_STATES = ['uploading', 'queued', 'reading', 'embedding']
+
+interface UploadAttempt {
+  id: string; source_path: string; status: string; error: string | null; created_at: string
+  pages_total?: number | null; pages_done?: number | null; parts_total?: number | null; parts_done?: number | null; warning?: string | null
+}
+
+/** One sentence and a percentage for a background upload, shown in the uploads card. */
+function progressOf(row: UploadAttempt): { text: string; percent: number | null } {
+  const pagesTotal = row.pages_total ?? 0, pagesDone = row.pages_done ?? 0
+  switch (row.status) {
+    case 'uploading': return { text: 'Waiting for the file to arrive', percent: null }
+    case 'queued': return { text: 'Waiting to be read', percent: null }
+    case 'reading': return { text: pagesTotal ? `Reading page ${Math.min(pagesDone + 1, pagesTotal)} of ${pagesTotal}` : 'Opening the file', percent: pagesTotal ? Math.round((pagesDone / pagesTotal) * 90) : null }
+    case 'embedding': return { text: `Saving the text (part ${Math.min((row.parts_done ?? 0) + 1, row.parts_total ?? 1)} of ${row.parts_total ?? 1})`, percent: 90 + Math.round(((row.parts_done ?? 0) / Math.max(1, row.parts_total ?? 1)) * 10) }
+    case 'processing': return { text: 'Still processing', percent: null }
+    default: return { text: row.error ?? 'Failed', percent: null }
+  }
+}
+
+/** Upload the file to the private link with progress. fetch cannot report upload progress, XHR can. */
+function putWithProgress(url: string, file: File, onProgress: (percent: number) => void, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const body = new FormData()
+    body.append('cacheControl', '3600')
+    body.append('', file)
+    xhr.open('PUT', url)
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100)) }
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('The file could not be uploaded. Check your connection and try again')))
+    xhr.onerror = () => reject(new Error('The file could not be uploaded. Check your connection and try again'))
+    xhr.onabort = () => reject(new Error('Upload cancelled'))
+    signal.addEventListener('abort', () => xhr.abort(), { once: true })
+    xhr.send(body)
+  })
+}
+
 async function fileToBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   let binary = ''
@@ -147,6 +190,9 @@ export default function KnowledgeBasePage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [tagInput, setTagInput] = useState('')
   const [isUploading, setIsUploading] = useState(false)
+  const [languages, setLanguages] = useState<string[]>(['eng'])
+  const [sendPercent, setSendPercent] = useState<number | null>(null)
+  const [sendAbort, setSendAbort] = useState<AbortController | null>(null)
   const [chunkDialogOpen, setChunkDialogOpen] = useState(false)
   const [viewingDocId, setViewingDocId] = useState<string | null>(null)
 
@@ -172,20 +218,44 @@ export default function KnowledgeBasePage() {
   }, [projectOpenAiCredentials, selectedCredential])
 
   // Upload attempts that did not end in a stored document in the last week, so a failure is not lost with its toast.
-  const [attempts, setAttempts] = useState<{ id: string; source_path: string; status: string; error: string | null; created_at: string }[]>([])
+  const [attempts, setAttempts] = useState<UploadAttempt[]>([])
   const [attemptsTick, setAttemptsTick] = useState(0)
+  const hasActive = attempts.some((row) => ACTIVE_STATES.includes(row.status))
   useEffect(() => {
     let cancelled = false
     void (async () => {
       try {
-        const res = await api.get<{ id: string; source_path: string; status: string; error: string | null; created_at: string }[]>('/api/v1/knowledge-base/ingestions?limit=20')
+        const res = await api.get<UploadAttempt[]>('/api/v1/knowledge-base/ingestions?limit=20')
         if (cancelled || !res.success || !Array.isArray(res.data)) return
         const weekAgo = Date.now() - 7 * 86_400_000
-        setAttempts(res.data.filter((row) => row.status !== 'ready' && new Date(row.created_at).getTime() > weekAgo).slice(0, 5))
+        const rows = res.data.filter((row) => (row.status !== 'ready' || row.warning) && new Date(row.created_at).getTime() > weekAgo).slice(0, 6)
+        const latest = res.data
+        setAttempts((before) => {
+          // A background upload that just finished: its documents now exist, so refresh the list.
+          const finished = before.some((b) => ACTIVE_STATES.includes(b.status) && latest.some((r) => r.id === b.id && r.status === 'ready'))
+          if (finished) void fetchKnowledgeBase()
+          return rows
+        })
       } catch { /* the history is a convenience; the page works without it */ }
     })()
     return () => { cancelled = true }
-  }, [attemptsTick])
+  }, [attemptsTick, fetchKnowledgeBase])
+  // While something is being read in the background, keep its progress fresh.
+  useEffect(() => {
+    if (!hasActive) return
+    const timer = setInterval(() => setAttemptsTick((n) => n + 1), 4000)
+    return () => clearInterval(timer)
+  }, [hasActive])
+
+  const cancelBackground = async (id: string) => {
+    try {
+      await api.post(`/api/v1/knowledge-base/uploads/${id}/cancel`)
+      toast.success('Upload cancelled')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not cancel the upload')
+    }
+    setAttemptsTick((n) => n + 1)
+  }
 
   const items = useMemo(() => {
     // Deduplicate by id
@@ -213,7 +283,32 @@ export default function KnowledgeBasePage() {
         toast.error('Tags must be lowercase letters, numbers, and hyphens')
         return
       }
-      const isOffice = /\.(pdf|docx|xlsx)$/i.test(selectedFile.name)
+      if (/\.pdf$/i.test(selectedFile.name)) {
+        // Every PDF is read in the background, page by page, so size and scans are not a problem.
+        if (selectedFile.size > LARGE_PDF_MAX_BYTES) {
+          toast.error('This file is too large. The limit is 100 MB. Split it into smaller files')
+          return
+        }
+        const started = await api.post<{ id: string; uploadUrl: string }>('/api/v1/knowledge-base/uploads', {
+          projectId: selectedProject, fileName: selectedFile.name, fileSize: selectedFile.size, languages, tags,
+        })
+        if (!started.success || !started.data) { toast.error('Could not start the upload'); return }
+        const started_ = started.data
+        const abort = new AbortController()
+        setSendAbort(abort); setSendPercent(0)
+        try {
+          await putWithProgress(started_.uploadUrl, selectedFile, setSendPercent, abort.signal)
+          await api.post(`/api/v1/knowledge-base/uploads/${started_.id}/complete`)
+        } catch (error) {
+          void api.post(`/api/v1/knowledge-base/uploads/${started_.id}/cancel`).catch(() => undefined)
+          toast.error(error instanceof Error ? error.message : 'The upload failed')
+          return
+        } finally { setSendAbort(null); setSendPercent(null) }
+        toast.success(`${selectedFile.name} is uploaded. It is being read in the background; progress is shown below`)
+        setSelectedFile(null); setSelectedProject(''); setTagInput(''); setLanguages(['eng']); setUploadDialogOpen(false)
+        return
+      }
+      const isOffice = /\.(docx|xlsx)$/i.test(selectedFile.name)
       if (isOffice && selectedFile.size > 2 * 1024 * 1024) {
         toast.error('This file is too large. The limit is 2 MB')
         return
@@ -231,8 +326,8 @@ export default function KnowledgeBasePage() {
       setSelectedCredential('')
       setTagInput('')
       setUploadDialogOpen(false)
-    } catch {
-      toast.error('Failed to upload document')
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'Failed to upload document')
     } finally {
       setIsUploading(false)
       setAttemptsTick((n) => n + 1)
@@ -318,9 +413,27 @@ export default function KnowledgeBasePage() {
                     }}
                   />
                   <p className="text-xs text-slate-400">
-                    Supported: .txt, .md, .csv, .json, .pdf, .docx, .xlsx (up to 2 MB). PDFs need selectable text; scans are not read. Save older .doc or .xls files as .docx or .xlsx first.
+                    Supported: .txt, .md, .csv, .json, .docx, .xlsx (up to 2 MB) and .pdf (up to 100 MB and 1,000 pages, including scans). Save older .doc or .xls files as .docx or .xlsx first.
                   </p>
                 </div>
+                {selectedFile && /\.pdf$/i.test(selectedFile.name) && (
+                  <div className="space-y-2">
+                    <Label>Languages in the PDF (up to 3)</Label>
+                    <div className="flex flex-wrap gap-2">
+                      {OCR_LANGUAGE_CHOICES.map((l) => {
+                        const on = languages.includes(l.code)
+                        return (
+                          <Button key={l.code} type="button" size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on}
+                            disabled={!on && languages.length >= 3}
+                            onClick={() => setLanguages((cur) => on ? (cur.length > 1 ? cur.filter((c) => c !== l.code) : cur) : [...cur, l.code])}>
+                            {l.label}
+                          </Button>
+                        )
+                      })}
+                    </div>
+                    <p className="text-xs text-slate-400">Only used for pages that are pictures of text. Pages with real text are read as they are.</p>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="kb-project">Project</Label>
                   <Select value={selectedProject} onValueChange={setSelectedProject}>
@@ -360,8 +473,14 @@ export default function KnowledgeBasePage() {
                   <p className="text-xs text-slate-400">Use brand-voice for your style guide and best-performing posts.</p>
                 </div>
               </div>
+              {sendPercent !== null && (
+                <div className="space-y-1">
+                  <Progress value={sendPercent} />
+                  <p className="text-xs text-slate-500">Sending the file: {sendPercent}%</p>
+                </div>
+              )}
               <DialogFooter>
-                <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>
+                <Button variant="outline" onClick={() => { sendAbort?.abort(); setUploadDialogOpen(false) }}>
                   Cancel
                 </Button>
                 <Button
@@ -379,19 +498,30 @@ export default function KnowledgeBasePage() {
         {attempts.length > 0 && (
           <Card className="border-amber-200">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Uploads that did not finish</CardTitle>
-              <CardDescription>From the last 7 days. Fix the reason and upload the file again.</CardDescription>
+              <CardTitle className="text-base">Recent uploads</CardTitle>
+              <CardDescription>Large PDFs are read in the background. Uploads that did not finish stay here for 7 days. Fix the reason and upload the file again.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2 pt-0">
-              {attempts.map((row) => (
-                <div key={row.id} className="flex items-start justify-between gap-3 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-700">{row.source_path}</p>
-                    <p className="text-slate-500">{row.status === 'processing' ? 'Still processing' : row.error ?? 'Failed'}</p>
+            <CardContent className="space-y-3 pt-0">
+              {attempts.map((row) => {
+                const active = ACTIVE_STATES.includes(row.status)
+                const progress = progressOf(row)
+                return (
+                  <div key={row.id} className="space-y-1 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-slate-700">{row.source_path}</p>
+                        <p className="text-slate-500">{row.status === 'ready' ? 'Saved' : progress.text}</p>
+                        {row.warning && <p className="text-amber-700">{row.warning}</p>}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {active && <Button size="sm" variant="outline" onClick={() => void cancelBackground(row.id)}>Cancel</Button>}
+                        <Badge variant="outline">{new Date(row.created_at).toLocaleString()}</Badge>
+                      </div>
+                    </div>
+                    {active && progress.percent !== null && <Progress value={progress.percent} />}
                   </div>
-                  <Badge variant="outline" className="shrink-0">{new Date(row.created_at).toLocaleString()}</Badge>
-                </div>
-              ))}
+                )
+              })}
             </CardContent>
           </Card>
         )}

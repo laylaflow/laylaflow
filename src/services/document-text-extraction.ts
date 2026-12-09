@@ -206,7 +206,7 @@ export const MAX_PDF_PAGES = 200
 /** Longest a PDF may take to read before it is given up on. */
 export const PDF_TIMEOUT_MS = 20_000
 
-type PdfModule = {
+export type PdfModule = {
   getDocumentProxy(data: Uint8Array, options?: Record<string, unknown>): Promise<{ numPages: number; destroy?: () => Promise<void> | void }>
   extractText(pdf: unknown, options: { mergePages: false }): Promise<{ totalPages: number; text: string[] }>
   extractImages?(pdf: unknown, pageNumber: number): Promise<RawImage[]>

@@ -17,12 +17,18 @@ export interface IngestionRecord {
   id: string
   project_id: string
   source_path: string
-  status: 'processing' | 'ready' | 'failed'
+  status: 'processing' | 'uploading' | 'queued' | 'reading' | 'embedding' | 'ready' | 'failed'
   document_id: string | null
   chunks: number | null
   error: string | null
   created_at: string
   finished_at: string | null
+  /** Large uploads only (null/0 for a small upload read inside the request). */
+  pages_total: number | null
+  pages_done: number | null
+  parts_total: number | null
+  parts_done: number | null
+  warning: string | null
 }
 
 export async function startIngestionRecord(params: { orgId: string; projectId: string; sourcePath: string; userId?: string | null }): Promise<string | null> {
@@ -64,7 +70,7 @@ export async function listIngestionRecords(orgId: string, limit = 20): Promise<I
     logger.warn({ error }, 'Knowledge ingestion log housekeeping failed')
   }
   const { data, error } = await supabaseAdmin.from(TABLE)
-    .select('id, project_id, source_path, status, document_id, chunks, error, created_at, finished_at')
+    .select('id, project_id, source_path, status, document_id, chunks, error, created_at, finished_at, pages_total, pages_done, parts_total, parts_done, warning')
     .eq('org_id', orgId).order('created_at', { ascending: false }).limit(bounded)
   if (error) throw new Error('Failed to read upload history')
   return (data ?? []) as IngestionRecord[]

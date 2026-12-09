@@ -17,7 +17,7 @@ Two kinds of verification are kept apart. **Source** means code read, unit tests
 | 3 | Integration runtime | PARTIAL | Source audit. No connector has been run against its real provider, so none may be labelled operational. |
 | 4 | Security and tenant isolation | PARTIAL | Table privileges revoked and verified on the production database (Deployed). Policies and API guards checked in source and by `scripts/check-route-guards.mjs`. No live two-organization attack test. Leaked-password protection is an owner action. |
 | 5 | Approval governance | PARTIAL | Hash-bound proposals, single-claim execution, different executor, expiry, revocation, and now approver-still-authorized (0239). Verified in source and by tests. Live approve, modify, replay not run. |
-| 6 | Knowledge and retrieval | PARTIAL | Duplicate refusal by content hash, replace with versioning, Word, Excel and PDF ingestion, embeddings sent in batches of 50, exact-word plus meaning search merged by rank fusion (migration 0243, live on production, service role only), scanned PDFs read by OCR on the server (English, up to 15 scanned pages, 45 s, unclear scans refused; verified on a real scanned fixture and in a production build, not on the deployed site), and a history of every upload attempt with its failure reason (migration 0242, live on production). No live upload, search and delete run, and PDF reading has not been exercised on the deployed site. |
+| 6 | Knowledge and retrieval | PARTIAL | Duplicate refusal by content hash, replace with versioning, Word, Excel and PDF ingestion, embeddings sent in batches of 50, exact-word plus meaning search merged by rank fusion (migration 0243, live on production, service role only), PDFs up to 100 MB and 1,000 pages, scans included, read in the background by the worker page by page (English, French, Spanish, Portuguese and Arabic, up to three per file; resumable, cancellable, progress shown, unclear pages left out and listed; migration 0247; small PDFs sent through the old request path keep its 2 MB limit; verified with a real scanned fixture and unit tests, not yet with a real large scan on the deployed site or worker), and a history of every upload attempt with its failure reason (migration 0242, live on production). No live upload, search and delete run, and PDF reading has not been exercised on the deployed site. |
 | 7 | Infrastructure and recovery | BLOCKED | Disaster recovery plan written. Blueprint exists in `render.yaml` but is not applied, so the live service has no CI gate. Backups and PITR status unknown. No restore drill. |
 | 8 | Observability | PARTIAL | Gauges for queue, stuck runs, AI cost, steps, integrations, credentials. Alert rules documented. Optional OTLP span export added. No alert target configured (`ERROR_WEBHOOK_URL` unset), no collector connected. |
 
@@ -68,7 +68,7 @@ Neither has been run.
 
 ## Remaining limitations
 
-- Scanned PDFs (pictures of text) cannot be read; that needs OCR.
+- Large scans are read at roughly a few seconds per page, so a 1,000 page scan takes hours; the worker needs about 1 GB of memory for the biggest files. Only PDFs use the background path; Word and Excel stay at 2 MB.
 - Uploads are still processed inside the web request (now two provider calls at most for a maximum size document) rather than by a background queue. Each attempt is recorded, but a request killed mid-way is only marked failed the next time the history is read.
 - One database in one region.
 

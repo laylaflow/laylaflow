@@ -31,7 +31,7 @@ describe('route wiring', () => {
     const extract = route.indexOf('readUploadedDocument(')
     expect(extract).toBeGreaterThan(0)
     expect(extract).toBeLessThan(route.indexOf('findDuplicateDocument('))
-    expect(extract).toBeLessThan(route.indexOf('reserveAiRunBudget('))
+    expect(extract).toBeLessThan(route.indexOf('ingestWithBudget('))
   })
   it('keeps a streaming byte limit on the body', () => {
     expect(route).toContain('readBoundedRequestJson(req, 3_000_000)')

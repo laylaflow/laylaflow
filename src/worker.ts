@@ -19,6 +19,7 @@ import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webh
 import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
 import { startEventReconciliationSweep, stopEventReconciliationSweep } from '@/services/event-reconciliation-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
+import { startKnowledgeUploadWorker, stopKnowledgeUploadWorker } from '@/services/knowledge-upload-jobs'
 import { startOfficeRunWorker, startOfficeRunSweep, stopOfficeRunSweep } from '@/services/virtual-office/office-run-worker'
 import { closeQueueManager, pauseQueueIntake } from '@/services/queue-manager'
 import { reportError } from '@/lib/error-reporter'
@@ -47,6 +48,7 @@ startErrorWorkflowSweep()
 startAiDecisionSweep()
 startWebhookHealthSweep()
 startBackupSweep()
+startKnowledgeUploadWorker()
 startEventDeliveryWorker()
 startEventReconciliationSweep()
 await startOfficeRunWorker()
@@ -93,6 +95,7 @@ const shutdown = (): Promise<void> => {
       stopAiDecisionSweep()
       stopWebhookHealthSweep()
       stopBackupSweep()
+      await stopKnowledgeUploadWorker()
       stopEventReconciliationSweep()
       stopOfficeRunSweep()
       try { await stopWorkerHeartbeat() } catch (error) { logger.warn({ err: error }, 'Worker heartbeat shutdown failed') }
