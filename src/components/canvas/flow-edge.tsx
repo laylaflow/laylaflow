@@ -11,7 +11,16 @@ import { longConnectorPath, roundedPolyline, wrapConnectorPath, type WrapEnds } 
 import { findLoopBackEdges } from '@/lib/auto-layout'
 import type { WorkflowEdge } from '@/lib/types'
 import { isSubNodeType } from '@/lib/sub-nodes'
-import { cardToneFor, TONES } from '@/lib/card-design'
+import { isTriggerNodeType } from '@/lib/canvas-graph'
+
+function circuitEdgeColour(type: string, integration: unknown, route: unknown): string {
+  if (type === 'human_approval' || isTriggerNodeType(type)) return '#F59E0B'
+  if (['ai_agent', 'openai_completion', 'rag_query', 'format_social', 'chat_model', 'memory', 'tool'].includes(type)) return '#8B5CF6'
+  if (['condition', 'router', 'merge', 'iterator', 'aggregator', 'formula', 'mapper', 'transform', 'set_variable'].includes(type)) return '#06B6D4'
+  if (String(route ?? '').toLowerCase().includes('reject')) return '#EF4444'
+  if (integration) return '#10B981'
+  return '#10B981'
+}
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
@@ -45,8 +54,10 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const completed = runState === 'done'
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const sourceIntegration = useStore(state => (state.nodeLookup.get(source)?.data as { integration?: unknown } | undefined)?.integration)
+  const sourceRoute = useStore(state => (state.nodeLookup.get(source)?.data as { route?: unknown } | undefined)?.route)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const targetIntegration = useStore(state => (state.nodeLookup.get(target)?.data as { integration?: unknown } | undefined)?.integration)
+  const targetRoute = useStore(state => (state.nodeLookup.get(target)?.data as { route?: unknown } | undefined)?.route)
   const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE
     : sourceHandleId === 'false' ? CONNECTOR_FALSE
     : sourceHandleId === 'approved' ? CONNECTOR_APPROVED
@@ -62,8 +73,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
     : null
   // A plain connection blends from the colour of the card it leaves to the colour of the card it enters; a branch
   // keeps its branch colour (green goes on, red goes back or stops).
-  const fromColour = failed ? CONNECTOR_FAILED : branchColor ?? TONES[cardToneFor(sourceType ?? 'action', { integration: sourceIntegration })].solid
-  const toColour = failed ? CONNECTOR_FAILED : branchColor ?? TONES[cardToneFor(targetType ?? 'action', { integration: targetIntegration })].solid
+  const fromColour = failed ? CONNECTOR_FAILED : branchColor ?? circuitEdgeColour(sourceType ?? 'action', sourceIntegration, sourceRoute)
+  const toColour = failed ? CONNECTOR_FAILED : branchColor ?? circuitEdgeColour(targetType ?? 'action', targetIntegration, targetRoute)
   const colour = fromColour
   const gradientId = `flow-edge-${id}`
   const stroke = fromColour === toColour ? fromColour : `url(#${gradientId})`
