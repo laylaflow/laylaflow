@@ -176,7 +176,7 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
   const updateNodeData = useAppStore(state => state.updateNodeData)
   const terminalActionLabels = new Set(['HUBSPOT_CRM_UPSERT', 'OUTREACH_SEQUENCE', 'EXECUTE_OUTREACH_SEND', 'LOG_REJECTION_SLACK', 'SLACK_SALES_ALERT', 'CALENDLY_ROUTER', 'NURTURE_CAMPAIGN'])
   const hasActionToggle = terminalActionLabels.has(String(record.label ?? id))
-  const actionEnabled = record.enabled !== false
+  const actionEnabled = record.disabled !== true
   const config = getNodeTypeConfig(type)
   const tone = category(type, record)
   const Icon = iconFor(type, config?.icon)
@@ -226,7 +226,7 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
               style={{ color: state.colour, borderColor: `${state.colour}55`, background: `${state.colour}12` }}>{state.label}</span>
             {hasActionToggle && <button type="button" role="switch" aria-checked={actionEnabled}
               aria-label={`${actionEnabled ? 'Disable' : 'Enable'} ${String(label)}`} data-testid="terminal-node-toggle"
-              onClick={event => { event.stopPropagation(); updateNodeData(id, { enabled: !actionEnabled }) }}
+              onClick={event => { event.stopPropagation(); updateNodeData(id, { disabled: actionEnabled }) }}
               className={cn('nodrag nopan relative h-[13px] w-[25px] rounded-full border transition-colors', actionEnabled ? 'border-[#10B981] bg-[#10B981]' : 'border-[#475569] bg-[#263144]')}>
               <span className={cn('absolute top-[1px] h-[9px] w-[9px] rounded-full bg-white transition-transform', actionEnabled ? 'translate-x-[12px]' : 'translate-x-[1px]')} />
             </button>}
