@@ -8,7 +8,6 @@ import { memo, useEffect, useState } from 'react'
 import { MiniMap, Panel, useReactFlow, useViewport, type Node } from '@xyflow/react'
 import { Grid3x3, Scan, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { cardToneFor, TONES } from '@/lib/card-design'
 import { isSubNodeType } from '@/lib/sub-nodes'
 
 const GRID_KEY = 'laylaflow:canvas-grid'
@@ -56,12 +55,16 @@ export const ZoomBar = memo(function ZoomBar({ grid, onGridChange, minZoom, maxZ
 })
 
 function miniMapColour(node: Node): string {
-  if (isSubNodeType(node.type ?? '')) return '#e2e8f0'
-  return TONES[cardToneFor(node.type ?? 'action', node.data as Record<string, unknown>)].tint
+  if (isSubNodeType(node.type ?? '')) return '#263144'
+  const type = node.type ?? ''
+  if (type === 'human_approval' || type.endsWith('_trigger') || type === 'trigger') return '#F59E0B'
+  if (['ai_agent','openai_completion','rag_query','chat_model','memory','tool','format_social'].includes(type)) return '#8B5CF6'
+  if (['condition','router','merge','iterator','aggregator','formula','mapper','transform','set_variable'].includes(type)) return '#06B6D4'
+  if (type === 'slack_message' && String((node.data as Record<string, unknown>)?.route ?? '').includes('reject')) return '#EF4444'
+  return '#10B981'
 }
 function miniMapStroke(node: Node): string {
-  if (isSubNodeType(node.type ?? '')) return '#cbd5e1'
-  return TONES[cardToneFor(node.type ?? 'action', node.data as Record<string, unknown>)].border
+  return miniMapColour(node)
 }
 
 export const CanvasMiniMap = memo(function CanvasMiniMap() {
@@ -74,9 +77,9 @@ export const CanvasMiniMap = memo(function CanvasMiniMap() {
       nodeStrokeColor={miniMapStroke}
       nodeStrokeWidth={2}
       nodeBorderRadius={8}
-      bgColor="#ffffff"
-      maskColor="rgba(248,250,252,0.6)"
-      maskStrokeColor="#6366f1"
+      bgColor="#0D1017"
+      maskColor="rgba(7,9,13,0.62)"
+      maskStrokeColor="#06B6D4"
       maskStrokeWidth={2}
       className="!m-4 overflow-hidden !rounded-2xl !border !border-slate-200 !bg-white !shadow-[0_8px_24px_-10px_rgba(15,23,42,0.25)]"
       style={{ width: 200, height: 120 }}
