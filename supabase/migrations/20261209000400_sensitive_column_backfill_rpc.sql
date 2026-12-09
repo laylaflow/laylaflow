@@ -19,6 +19,10 @@ declare
   v_expected jsonb;
   v_row_count integer;
 begin
+  if p_table is null or p_column is null then
+    raise exception 'sensitive table and column are required';
+  end if;
+
   if not (
     (p_table = 'executions' and p_column in ('trigger_data', 'context', 'error'))
     or (p_table = 'node_executions' and p_column in ('input', 'output', 'error'))
