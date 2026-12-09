@@ -111,7 +111,7 @@ function typeApproval(data: Record<string, unknown>) { return String(data.status
 function isTriggerData(data: Record<string, unknown>) { return data.trigger === true }
 
 function Preview({ type, data }: { type: string; data: Record<string, unknown> }) {
-  const fields = ['model','app','operation','method','url','channel','table','schedule','prompt','description']
+  const fields = ['model','app','operation','method','url','channel','table','schedule','event','condition','score','evaluationCriteria','approvalCriteria','message','prompt','status']
   const key = fields.find(field => typeof data[field] === 'string' && String(data[field]).trim())
   const value = key ? String(data[key]) : (getNodeTypeConfig(type)?.description || type.replace(/_/g, ' '))
   return (
