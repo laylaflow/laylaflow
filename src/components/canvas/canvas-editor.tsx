@@ -40,7 +40,9 @@ import { findFreeNodePosition, offersNextStepOnDrop, preserveFlowNodeState, prop
 import { needsSaveBeforeRun, runBlocker } from '@/lib/workflow-run-gate'
 import { autoLayoutWorkflow, createCanvasClipboard, createCanvasHistory, instantiateCanvasClipboard, parseCanvasClipboard, pasteWarnings, recordCanvasHistory, takeCanvasRedo, takeCanvasUndo, type CanvasClipboard } from '@/lib/canvas-editing'
 import { toast } from 'sonner'
-import { nodeTypes } from './custom-nodes'
+// Official LaylaFlow canvas node cards (reference design). The previous renderer is
+// untouched — revert this one line to `./custom-nodes` to restore it instantly.
+import { nodeTypes } from './official-node-card'
 import { AnnotationsLayer, useAnnotationActions } from './annotations-layer'
 import { hiddenNodeIds } from '@/lib/annotations'
 import { ScheduleChip } from './schedule-chip'
