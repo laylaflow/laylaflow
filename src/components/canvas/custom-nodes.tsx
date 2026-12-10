@@ -198,51 +198,43 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
   return (
     <article data-testid="workflow-node-card" data-node-type={type} aria-labelledby={titleId}
       className={cn('lf-circuit-card group relative overflow-visible', selected && 'is-selected', disabled && 'opacity-55')}
-      style={{ '--node-accent': tone.accent, '--node-accent-soft': tone.soft, width: 190 } as CSSProperties}>
+      style={{ '--node-accent': tone.accent, '--node-accent-soft': tone.soft, width: 250 } as CSSProperties}>
       <span className="lf-card-spine" aria-hidden="true" />
       {hasInput && <Handle type="target" position={Position.Left} id="target-1" className={PORT}
         style={{ top: type === 'merge' ? '34%' : '50%', background: tone.accent, color: tone.accent }} title="Input" />}
       {type === 'merge' && <Handle type="target" position={Position.Left} id="target-2" className={PORT}
         style={{ top: '68%', background: tone.accent, color: tone.accent }} title="Second input" />}
 
-      <div className="px-3 pt-3 pb-2">
-        <div className="flex items-start gap-2.5">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border"
-            style={{ color: tone.accent, background: tone.soft, borderColor: `${tone.accent}44` }}>
-            <Icon className="h-[17px] w-[17px]" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <h3 id={titleId} title={label} className="min-w-0 flex-1 truncate font-sans text-[11px] font-semibold tracking-[.015em] text-[#E5ECF5]">{label}</h3>
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: state.colour, boxShadow: `0 0 8px ${state.colour}` }} />
-            </div>
-            <div className="mt-1 truncate font-mono text-[8px] tracking-[.08em] text-[#627188]">// {id.slice(0, 18).toUpperCase()}</div>
-          </div>
+      <div className="flex min-h-[58px] items-center gap-3 px-3 py-2">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md"
+          style={{ color: tone.accent, background: tone.soft }}>
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 id={titleId} title={label}
+            className="truncate font-sans text-[13px] font-medium leading-5 tracking-[.005em] text-[#E8EDF5]">
+            {label}
+          </h3>
+          <span className="sr-only">Execution status: {state.label}</span>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="font-mono text-[8px] uppercase tracking-[.14em]" style={{ color: tone.accent }}>{tone.label}</span>
-          <div className="flex items-center gap-2">
-            <span className="rounded-sm border px-1.5 py-[2px] font-mono text-[8px] font-semibold tracking-[.08em]"
-              style={{ color: state.colour, borderColor: `${state.colour}55`, background: `${state.colour}12` }}>{state.label}</span>
-            {hasActionToggle && <button type="button" role="switch" aria-checked={actionEnabled}
-              aria-label={`${actionEnabled ? 'Disable' : 'Enable'} ${String(label)}`} data-testid="terminal-node-toggle"
-              onClick={event => { event.stopPropagation(); updateNodeData(id, { disabled: actionEnabled }) }}
-              className={cn('nodrag nopan relative h-[13px] w-[25px] rounded-full border transition-colors', actionEnabled ? 'border-[#10B981] bg-[#10B981]' : 'border-[#475569] bg-[#263144]')}>
-              <span className={cn('absolute top-[1px] h-[9px] w-[9px] rounded-full bg-white transition-transform', actionEnabled ? 'translate-x-[12px]' : 'translate-x-[1px]')} />
-            </button>}
-          </div>
-        </div>
-        <p className="mt-2 line-clamp-2 min-h-[26px] text-[10px] leading-[13px] text-[#91A0B5]">{description}</p>
-        <Preview type={type} data={record} />
-        {isApproval && (
-          <div className="mt-3 grid grid-cols-2 gap-1.5">
-            <button type="button" className="nodrag nopan rounded border border-[#10B981]/50 bg-[#10B981]/10 px-2 py-1.5 font-mono text-[8px] font-bold tracking-[.12em] text-[#34D399] hover:bg-[#10B981]/20"
-              onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent('laylaflow:approval-decision', { detail: { nodeId: id, decision: 'approved' } })) }}>APPROVE</button>
-            <button type="button" className="nodrag nopan rounded border border-[#EF4444]/50 bg-[#EF4444]/10 px-2 py-1.5 font-mono text-[8px] font-bold tracking-[.12em] text-[#F87171] hover:bg-[#EF4444]/20"
-              onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent('laylaflow:approval-decision', { detail: { nodeId: id, decision: 'rejected' } })) }}>REJECT</button>
-          </div>
-        )}
+        <span aria-label={`Execution status: ${state.label}`} title={state.label}
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ background: state.colour, boxShadow: `0 0 8px ${state.colour}` }} />
+        {hasActionToggle && <button type="button" role="switch" aria-checked={actionEnabled}
+          aria-label={`${actionEnabled ? 'Disable' : 'Enable'} ${String(label)}`} data-testid="terminal-node-toggle"
+          onClick={event => { event.stopPropagation(); updateNodeData(id, { disabled: actionEnabled }) }}
+          className={cn('nodrag nopan relative h-[14px] w-[26px] shrink-0 rounded-full border transition-colors', actionEnabled ? 'border-[#10B981] bg-[#10B981]' : 'border-[#475569] bg-[#263144]')}>
+          <span className={cn('absolute top-[1px] h-[10px] w-[10px] rounded-full bg-white transition-transform', actionEnabled ? 'translate-x-[13px]' : 'translate-x-[1px]')} />
+        </button>}
       </div>
+      {isApproval && (
+        <div className="grid grid-cols-2 gap-1.5 px-3 pb-2">
+          <button type="button" className="nodrag nopan rounded-md border border-[#10B981]/50 bg-[#10B981]/10 px-2 py-1.5 font-mono text-[9px] font-bold tracking-[.08em] text-[#34D399] hover:bg-[#10B981]/20"
+            onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent('laylaflow:approval-decision', { detail: { nodeId: id, decision: 'approved' } })) }}>APPROVE</button>
+          <button type="button" className="nodrag nopan rounded-md border border-[#EF4444]/50 bg-[#EF4444]/10 px-2 py-1.5 font-mono text-[9px] font-bold tracking-[.08em] text-[#F87171] hover:bg-[#EF4444]/20"
+            onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent('laylaflow:approval-decision', { detail: { nodeId: id, decision: 'rejected' } })) }}>REJECT</button>
+        </div>
+      )}
 
       {outputs.map((output, index) => (
         <Fragment key={output.handle}>
