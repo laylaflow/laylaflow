@@ -325,11 +325,11 @@ const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-[#334155] bg-[#1A1F2B] shadow-[0_8px_24px_rgba(0,0,0,.38)] transition-shadow hover:border-[#475569] hover:shadow-[0_0_18px_rgba(124,92,255,.18)]', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Brain className="h-6 w-6 text-violet-500" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Chat Model')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-400">{provider}{model ? ` · ${model}` : ''}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-[#DCE5F2]">{String(data.label || 'Chat Model')}</span>
+      <span className="max-w-full truncate text-[9px] text-[#94A3B8]">{provider}{model ? ` · ${model}` : ''}</span>
     </div>
   )
 })
@@ -341,11 +341,11 @@ const MemoryNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-[#334155] bg-[#1A1F2B] shadow-[0_8px_24px_rgba(0,0,0,.38)] transition-shadow hover:border-[#475569] hover:shadow-[0_0_18px_rgba(124,92,255,.18)]', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Database className="h-6 w-6 text-sky-500" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Memory')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-400">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-[#DCE5F2]">{String(data.label || 'Memory')}</span>
+      <span className="max-w-full truncate text-[9px] text-[#94A3B8]">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
     </div>
   )
 })
@@ -358,11 +358,11 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-[#334155] bg-[#1A1F2B] shadow-[0_8px_24px_rgba(0,0,0,.38)] transition-shadow hover:border-[#475569] hover:shadow-[0_0_18px_rgba(124,92,255,.18)]', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Wrench className="h-6 w-6 text-amber-500" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-400" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-[#DCE5F2]">{String(data.label || 'Tool')}</span>
+      <span className="max-w-full truncate text-[9px] text-[#94A3B8]" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
     </div>
   )
 })
@@ -477,7 +477,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
           <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
-          <div className="absolute -right-0.5 text-[9px] text-slate-400 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
+          <div className="absolute -right-0.5 text-[9px] text-[#94A3B8] font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
         </Fragment>
       ))}
       {isCondition && (
