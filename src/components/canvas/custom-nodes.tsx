@@ -164,84 +164,56 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
   const hasActionToggle = terminalActionLabels.has(String(record.label ?? id))
   const actionEnabled = record.disabled !== true
   const config = getNodeTypeConfig(type)
-  const tone = category(type, record)
-  const Icon = iconFor(type, config?.icon)
   const label = record.label || config?.label || type.replace(/_/g, ' ')
-  const description = String(record.description || (isTriggerNodeType(type) ? config?.description || '' : ''))
   const disabled = isStepDisabled({ type, data: record })
   const execution = useNodeExecutionStatus(id)
   const state = stateLabel(execution ?? undefined, disabled, record)
-  const outputs = outputPorts(type, record, tone.accent)
+  const outputs = outputPorts(type, record, '#94A3B8')
   if (exposesErrorPort(type, record) && !outputs.some(output => output.handle === 'error')) outputs.push({ handle: 'error', label: 'ERROR', colour: '#EF4444' })
   const hasInput = !isTriggerNodeType(type)
   const targets = useNodeConnections({ id, handleType: 'target' }).map(connection => connection.targetHandle)
   const sources = useNodeConnections({ id, handleType: 'source' }).map(connection => connection.sourceHandle)
   const note = readStepNote(data)
-  const isApproval = type === 'human_approval'
-  const titleId = `node-title-${id.replace(/[^a-zA-Z0-9_-]/g, '')}`
   const outputTop = (index: number) => `${((index + 1) / (outputs.length + 1)) * 100}%`
 
   return (
-    <article data-testid="workflow-node-card" data-node-type={type} data-execution-state={state.label.toLowerCase().replace(/\s+/g, '-')} aria-labelledby={titleId}
-      className={cn('lf-circuit-card group relative overflow-visible', isApproval && 'lf-approval-card', selected && 'is-selected', disabled && 'opacity-55')}
-      style={{ '--node-accent': tone.accent, '--node-accent-soft': tone.soft, width: isApproval ? 190 : 260, height: isApproval ? 190 : undefined, minHeight: isApproval ? 190 : 72 } as CSSProperties}>
-      {!isApproval && <span className="lf-card-spine" aria-hidden="true" />}
-      {hasInput && <Handle type="target" position={Position.Left} id="target-1" className={PORT}
-        style={{ top: '50%', background: tone.accent, color: tone.accent }} title="Input" />}
-      {type === 'merge' && <Handle type="target" position={Position.Left} id="target-2" className={PORT}
-        style={{ top: '68%', background: tone.accent, color: tone.accent }} title="Second input" />}
-
-      <div className={cn('relative z-[1] flex min-h-[72px] items-center gap-3 px-4 py-3', isApproval && 'h-full min-h-0 flex-col justify-center gap-2 px-8 py-8 text-center')}>
-        <span className={cn('grid shrink-0 place-items-center', isApproval ? 'h-9 w-9' : 'h-8 w-8')}
-          style={{ color: tone.accent }}>
-          <Icon className={isApproval ? 'h-8 w-8' : 'h-[22px] w-[22px]'} />
-        </span>
-        <div className={cn('min-w-0 flex-1', isApproval && 'w-full flex-none')}>
-          <h3 id={titleId} title={label}
-            className={cn('font-sans text-[14px] font-medium leading-[1.35] tracking-[.005em] text-[#E8EDF5]', isApproval ? 'whitespace-normal text-center' : 'truncate')}>
-            {label}
-          </h3>
-          {description && <p className={cn('mt-0.5 font-sans text-[11px] leading-4 text-[#9AA8BA]', isApproval && 'text-center')}>{description}</p>}
-          <span className="sr-only">Execution status: {state.label}</span>
-        </div>
-        {hasActionToggle && <button type="button" role="switch" aria-checked={actionEnabled}
-          aria-label={`${actionEnabled ? 'Disable' : 'Enable'} ${String(label)}`} data-testid="terminal-node-toggle"
-          onClick={event => { event.stopPropagation(); updateNodeData(id, { disabled: actionEnabled }) }}
-          className={cn('nodrag nopan relative h-[14px] w-[26px] shrink-0 rounded-full border transition-colors', actionEnabled ? 'border-[#10B981] bg-[#10B981]' : 'border-[#475569] bg-[#263144]')}>
-          <span className={cn('absolute top-[1px] h-[10px] w-[10px] rounded-full bg-white transition-transform', actionEnabled ? 'translate-x-[13px]' : 'translate-x-[1px]')} />
-        </button>}
-      </div>
-
+    <div data-testid="workflow-node-card" data-node-type={type} data-execution-state={state.label.toLowerCase().replace(/\\s+/g, '-')}
+      aria-label={`${label}. Execution status: ${state.label}`}
+      className="group relative overflow-visible"
+      style={{ width: 260, minHeight: 72 }}>
+      {hasInput && <Handle type="target" position={Position.Left} id="target-1" className={PORT} title="Input" />}
+      {type === 'merge' && <Handle type="target" position={Position.Left} id="target-2" className={PORT} title="Second input" />}
+      <span className="sr-only">{label}. Execution status: {state.label}</span>
+      {hasActionToggle && <button type="button" role="switch" aria-checked={actionEnabled}
+        aria-label={`${actionEnabled ? 'Disable' : 'Enable'} ${String(label)}`} data-testid="terminal-node-toggle"
+        onClick={event => { event.stopPropagation(); updateNodeData(id, { disabled: actionEnabled }) }}>
+        {actionEnabled ? 'Enabled' : 'Disabled'}
+      </button>}
       {outputs.map((output, index) => (
         <Fragment key={output.handle}>
-          {isApproval && <span className="pointer-events-none absolute z-[2] -translate-x-1/2 font-mono text-[8px] font-bold tracking-[.08em]"
-            style={{ left: index === 0 ? '25%' : '75%', bottom: '17%', color: output.colour }}>{index === 0 ? 'APPROVE' : 'REJECT'}</span>}
-          {!isApproval && <span className="pointer-events-none absolute right-3 z-[2] -translate-y-1/2 font-mono text-[7px] font-semibold tracking-[.1em]"
-            style={{ top: outputTop(index), color: output.colour }}>{output.label}</span>}
-          <Handle type="source" position={isApproval ? Position.Bottom : Position.Right} id={output.handle}
-            className={cn(PORT, isApproval && '!h-[12px] !w-[12px] !rounded-full')}
-            style={isApproval
-              ? { left: index === 0 ? '25%' : '75%', background: output.colour, color: output.colour }
-              : { top: outputTop(index), background: output.colour, color: output.colour }}
-            title={output.label} aria-label={`${output.label} output`} data-testid={`output-port-${output.handle}`} />
-          <AddNext nodeId={id} handleId={output.handle} top={isApproval ? '100%' : outputTop(index)} />
+          <span className="pointer-events-none absolute right-3 z-[2] -translate-y-1/2 text-[10px] text-slate-400"
+            style={{ top: outputTop(index) }}>{output.label}</span>
+          <Handle type="source" position={Position.Right} id={output.handle} className={PORT}
+            style={{ top: outputTop(index) }} title={output.label}
+            aria-label={`${output.label} output`} data-testid={`output-port-${output.handle}`} />
+          <AddNext nodeId={id} handleId={output.handle} top={outputTop(index)} />
         </Fragment>
       ))}
-      {!isTriggerNodeType(type) && type !== 'merge' && !isApproval && (
+      {!isTriggerNodeType(type) && type !== 'merge' && (
         <Handle type="target" position={Position.Top} id="target-2"
           className={cn(PORT, !targets.includes('target-2') && '!opacity-0 group-hover:!opacity-100')}
-          style={{ background: tone.accent, color: tone.accent }} title="Input from above" />
+          title="Input from above" />
       )}
       {type === 'ai_agent' && (
         <Handle type="source" position={Position.Bottom} id="source-2"
           className={cn(PORT, !sources.includes('source-2') && '!opacity-0 group-hover:!opacity-100')}
-          style={{ background: tone.accent, color: tone.accent }} title="Result from below" />
+          title="Result from below" />
       )}
       {portsFor(type).length > 0 && !['memory','tool','chat_model'].includes(type) && <PlugPorts nodeId={id} type={type} />}
-      {note && <div className="absolute left-1/2 top-[calc(100%+6px)] z-10 w-[190px] -translate-x-1/2 rounded border border-amber-500/30 bg-[#17130B] px-2 py-1 font-mono text-[9px] text-amber-200">{note}</div>}
-      {disabled && <span className="absolute -left-2 -top-2 z-10 rounded-full border border-[#39465A] bg-[#111925] p-1 text-[#94A3B8]"><Ban className="h-3 w-3" /></span>}
-      {Boolean(record.pinned || record.pinnedOutput) && <span className="absolute -bottom-2 -left-2 z-10 rounded-full border border-cyan-500/40 bg-[#0B2029] p-1 text-cyan-300"><Pin className="h-3 w-3" /></span>}
-    </article>
+      {note && <span className="absolute left-1/2 top-[calc(100%+6px)] z-10 -translate-x-1/2 text-xs text-amber-300">{note}</span>}
+      {disabled && <span className="absolute -left-2 -top-2 text-xs text-slate-400" aria-label="Disabled">Disabled</span>}
+      {Boolean(record.pinned || record.pinnedOutput) && <span className="absolute -bottom-2 -left-2 text-xs text-cyan-300" aria-label="Pinned">Pinned</span>}
+    </div>
   )
 }
 
