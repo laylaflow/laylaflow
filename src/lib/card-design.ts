@@ -1,21 +1,16 @@
-/**
- * The canvas card design in one place: card sizes (used by the cards and by the auto-layout, so tidy spacing
- * matches what is drawn), the colour family of each kind of step and the status a step shows at rest.
- */
+/** Shared canvas node geometry and execution-category metadata. */
 import { isTriggerNodeType } from './canvas-graph'
 
 /** Width of a step card, shared by rendering and auto-layout. */
 export const STEP_CARD_WIDTH = 260
-/** Height of the compact reference card's horizontal header. */
+/** Minimum node footprint used by canvas auto-layout. */
 export const STEP_CARD_MIN_HEIGHT = 72
 /** Extra height of an AI Agent card for its Add Tool bar. */
 export const ADD_TOOL_BAR = 34
 /** Vertical room each output port needs on the right edge when a step has several. */
 export const OUTPUT_PORT_PITCH = 20
-/** The reference card renders settings in the existing inspector, not inside the card. */
+/** Settings are rendered in the existing inspector. */
 export const SETTING_BOX = 0
-/** Inline approve/reject controls remain below human-approval cards. */
-export const APPROVAL_CARD_SIZE = { width: 190, height: 190 } as const
 /** A plug-in card (Chat Model, Memory, Tool) that hangs under an AI Agent. */
 export const SUB_CARD_SIZE = { width: 168, height: 52 } as const
 /** Room under an AI Agent for its plug-in ports. */
@@ -28,7 +23,6 @@ export function stepHeaderHeight(outputCount: number): number {
 }
 
 export function stepCardHeight(outputCount: number, withAddTool = false, withSetting = true, withApprovalActions = false): number {
-  if (withApprovalActions) return APPROVAL_CARD_SIZE.height
   return stepHeaderHeight(outputCount) + (withSetting ? SETTING_BOX : 0) + (withAddTool ? ADD_TOOL_BAR : 0)
 }
 
@@ -117,10 +111,10 @@ export function restingStatus(type: string, data?: Record<string, unknown>): Pil
 /** How far below a card's top its input and output ports sit: the middle of its header. */
 export function stepAnchor(type: string, data: Record<string, unknown> | undefined, withErrorPort = false): number {
   if (type === 'chat_model' || type === 'memory' || type === 'tool') return SUB_CARD_SIZE.height / 2
-  return type === 'human_approval' ? APPROVAL_CARD_SIZE.height / 2 : stepHeaderHeight(isEndStep(type) ? 1 : outputCountFor(type, data, withErrorPort)) / 2
+  return stepHeaderHeight(isEndStep(type) ? 1 : outputCountFor(type, data, withErrorPort)) / 2
 }
 
 export function estimatedCardSize(node: { type: string; data?: Record<string, unknown> }, withErrorPort = false): { width: number; height: number } {
   if (node.type === 'chat_model' || node.type === 'memory' || node.type === 'tool') return { width: SUB_CARD_SIZE.width, height: SUB_CARD_SIZE.height }
-  return { width: node.type === 'human_approval' ? APPROVAL_CARD_SIZE.width : STEP_CARD_WIDTH, height: stepCardHeight(isEndStep(node.type) ? 1 : outputCountFor(node.type, node.data, withErrorPort), node.type === 'ai_agent', !isEndStep(node.type), node.type === 'human_approval') }
+  return { width: STEP_CARD_WIDTH, height: stepCardHeight(isEndStep(node.type) ? 1 : outputCountFor(node.type, node.data, withErrorPort), node.type === 'ai_agent', !isEndStep(node.type)) }
 }
