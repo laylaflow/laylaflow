@@ -1,15 +1,32 @@
-/** LaylaFlow Flight Path connector identity. */
-export const CONNECTOR_FROM = '#4f46e5'
-export const CONNECTOR_TO = '#14b8a6'
-export const CONNECTOR_FAILED = '#e11d48'
-export const CONNECTOR_TRUE = '#0d9488'
-export const CONNECTOR_FALSE = '#e11d48'
-export const CONNECTOR_APPROVED = '#059669'  // emerald-600 — the "approved" branch of a Human Approval node
-export const CONNECTOR_REJECTED = '#e11d48'  // rose-600 — the "rejected" branch of a Human Approval node
-export const CONNECTOR_ERROR = '#f59e0b'    // amber-500 — the onError branch of a node with Continue on Error
-export const CONNECTOR_CORNER_RADIUS = 14
-/** Small paper-plane head, centred at its origin. */
-export const PLANE_PATH = 'M7 0 L-6 -5.5 L-3 0 L-6 5.5 Z'
+/** LaylaFlow Flight Path connector identity — dark production mode. */
 
-/** Violet identity reserved for AI, tool, memory and other attachment links. */
+// Category accent colors (left vertical stripe on each card)
+export const ACCENT_TRIGGER = '#00D4AA'    // Cyan-Teal — Triggers
+export const ACCENT_AI = '#7C5CFF'         // Electric Violet — AI Agents
+export const ACCENT_ACTION = '#7C5CFF'     // Electric Violet — Actions
+export const ACCENT_LOGIC = '#FFB020'      // Amber — Logic / Conditions
+export const ACCENT_APPROVAL = '#FF5C7C'  // Coral Rose — Approvals
+export const ACCENT_AI_GRADIENT_FROM = '#00D4AA'
+export const ACCENT_AI_GRADIENT_TO = '#7C5CFF'
+
+// Edge colors
+export const CONNECTOR_FROM = '#00D4AA'
+export const CONNECTOR_TO = '#7C5CFF'
+export const CONNECTOR_FAILED = '#EF4444'
+export const CONNECTOR_TRUE = '#22C55E'
+export const CONNECTOR_FALSE = '#EF4444'
+export const CONNECTOR_APPROVED = '#22C55E'
+export const CONNECTOR_REJECTED = '#EF4444'
+export const CONNECTOR_ERROR = '#FFB020'
+export const CONNECTOR_CORNER_RADIUS = 14
+export const PLANE_PATH = 'M7 0 L-6 -5.5 L-3 0 L-6 5.5 Z'
 export const CONNECTOR_ATTACHMENT = '#8b5cf6'
+
+/** Map a node type to its category accent color for the left stripe. */
+export function nodeAccentColor(type: string): string {
+  if (type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger' || type === 'trigger') return ACCENT_TRIGGER
+  if (type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social' || type === 'chat_model' || type === 'memory') return ACCENT_AI
+  if (type === 'human_approval' || type === 'manual_handoff') return ACCENT_APPROVAL
+  if (type === 'condition' || type === 'router' || type === 'code' || type === 'javascript' || type === 'formula' || type === 'mapper' || type === 'loop' || type === 'iterator' || type === 'aggregator' || type === 'merge' || type === 'set_variable' || type === 'delay' || type === 'sub_workflow' || type === 'mcp_tool') return ACCENT_LOGIC
+  return ACCENT_ACTION
+}

@@ -6,6 +6,7 @@ import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/re
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
+import { nodeAccentColor } from '@/lib/connector-style'
 import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
 import { useMemo } from 'react'
@@ -236,8 +237,8 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
 }
 
 /** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-indigo-600 hover:!scale-125 !cursor-crosshair transition-all'
-const PORT_IN = 'laylaflow-port laylaflow-port !h-3.5 !w-2.5 !rounded-[5px] !border-2 !border-teal-500 !bg-white hover:!bg-teal-50 hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_OUT = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-[4px] !border-0 !bg-[#7C5CFF] hover:!scale-125 !cursor-crosshair transition-all !shadow-[0_0_8px_rgba(124,92,255,0.6)]'
+const PORT_IN = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-[4px] !border-2 !border-[#00D4AA] !bg-[#1A1F2B] hover:!scale-125 !cursor-crosshair transition-all !shadow-[0_0_8px_rgba(0,212,170,0.6)]'
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'laylaflow:add-next'
@@ -250,7 +251,7 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
   if (connections.length > 0) return null
   return (
     <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
-      <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />
+      <span aria-hidden className="h-0 w-4 border-t border-dashed border-white/15" />
       <button
         type="button"
         aria-label="Add the next step"
@@ -260,7 +261,7 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
           event.stopPropagation()
           window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
         }}
-        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+        className="flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
       >
         <Plus className="h-3 w-3" />
       </button>
@@ -290,7 +291,7 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         data-testid={`port-${port.handle}`}
         className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
       />
-      <div className="pointer-events-none absolute text-[9px] font-medium text-slate-500" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
+      <div className="pointer-events-none absolute text-[9px] font-medium text-slate-400" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
         {port.label}{any ? '' : ' *'}
       </div>
       {!plugged && (
@@ -324,7 +325,7 @@ const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Brain className="h-6 w-6 text-violet-500" />
       </div>
       <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Chat Model')}</span>
@@ -340,7 +341,7 @@ const MemoryNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Database className="h-6 w-6 text-sky-500" />
       </div>
       <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Memory')}</span>
@@ -357,7 +358,7 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-300 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-white/15 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
         <Wrench className="h-6 w-6 text-amber-500" />
       </div>
       <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-700">{String(data.label || 'Tool')}</span>
@@ -370,6 +371,7 @@ ToolNode.displayName = 'ToolNode'
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
   const color = config?.color || '#6b7280'
+  const accent = nodeAccentColor(type)
   const label = (data.label as string) || config?.label || 'Unknown Node'
   const preview = getNodePreview(type, data as CustomNodeData)
   const iconName = getNodeIconName(type, config?.icon)
@@ -395,20 +397,24 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       className={cn(
-        'relative min-w-[180px] max-w-[220px] rounded-lg border border-slate-200 bg-white shadow-sm transition-shadow',
-        'hover:shadow-md',
-        disabled && 'border-dashed border-slate-300 bg-slate-50 opacity-60',
-        selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg'
+        'relative min-w-[180px] max-w-[220px] rounded-xl border border-white/[0.12] bg-[#1A1F2B]/90 backdrop-blur-[12px] transition-all',
+        'shadow-[0_4px_20px_rgba(0,0,0,0.4)]',
+        'hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)]',
+        disabled && 'opacity-50 grayscale',
+        selected && 'ring-2 ring-[#00D4AA]/60 shadow-[0_0_20px_rgba(0,212,170,0.3)]'
       )}
+      style={{ boxShadow: selected ? '0 0 20px rgba(0,212,170,0.3)' : undefined }}
     >
-      {/* Per-node execution status overlay. Renders only when an execution is
-          selected in the log panel; reads the store's nodeExecutions map. */}
+      {/* Per-node execution status overlay. */}
       <ExecutionStatusBadge nodeId={id} />
 
-      {/* Colored left border */}
+      {/* Category accent left stripe (4px) */}
       <div
-        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg"
-        style={{ backgroundColor: color }}
+        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl"
+        style={{
+          backgroundColor: accent,
+          boxShadow: `0 0 12px ${accent}40`,
+        }}
       />
 
       {/* Input handles. A trigger starts the workflow, so it has no input port. */}
@@ -434,14 +440,14 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         <div className="flex items-center gap-2 mb-1">
           <div
             className="flex items-center justify-center w-6 h-6 rounded-md shrink-0"
-            style={{ backgroundColor: `${color}15` }}
+            style={{ backgroundColor: `${accent}20` }}
           >
-            <NodeIcon name={iconName} className="w-3.5 h-3.5" style={{ color }} />
+            <NodeIcon name={iconName} className="w-3.5 h-3.5" style={{ color: accent }} />
           </div>
-          <span className={cn('text-xs font-semibold text-slate-800 truncate flex-1', disabled && 'line-through')}>
+          <span className={cn('text-xs font-semibold text-white truncate flex-1', disabled && 'line-through opacity-60')}>
             {label}
           </span>
-          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-200 px-1 text-[9px] font-medium text-slate-600">Off</span>}
+          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-white/10 px-1 text-[9px] font-medium text-slate-400">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
           )}
@@ -452,7 +458,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
 
         {/* Preview body */}
         {preview && (
-          <div className="text-[10px] text-slate-500 truncate mt-0.5 pl-8">
+          <div className="text-[10px] text-slate-400 truncate mt-0.5 pl-8">
             {preview}
           </div>
         )}
@@ -472,7 +478,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
           <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
-          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
+          <div className="absolute -right-0.5 text-[9px] text-slate-400 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
         </Fragment>
       ))}
       {isCondition && (

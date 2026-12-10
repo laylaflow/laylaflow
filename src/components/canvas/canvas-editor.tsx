@@ -185,7 +185,7 @@ function ExecutionLogPanel() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-slate-50/50">
+    <div className="flex flex-col h-full bg-[#0E1117]">
       <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-white">
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5 text-slate-500" />
@@ -476,7 +476,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   }
 
   return (
-    <header className="h-12 flex items-center justify-between px-3 border-b border-slate-200 bg-white shrink-0 z-10">
+    <header className="h-12 flex items-center justify-between px-3 border-b border-white/10 bg-[#1A1F2B] shrink-0 z-10">
       {/* Left section */}
       <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
         <Button
@@ -1507,38 +1507,38 @@ function CanvasArea() {
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-white"
+        className="bg-[#0E1117]"
       >
         <Background
           variant={BackgroundVariant.Dots}
-          gap={20}
+          gap={24}
           size={1}
-          color="#e2e8f0"
+          color="#161B26"
         />
         <AnnotationsLayer />
         <Controls
           showInteractive={false}
-          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-600 [&>button:hover]:!bg-slate-50 [&>button]:!border-slate-300"
+          className="!bg-[#1A1F2B] !border-white/10 !rounded-lg !shadow-lg [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-[#1A1F2B] [&>button]:!border-white/10 [&>button]:!rounded [&>button]:!text-slate-400 [&>button:hover]:!bg-white/5 [&>button]:!border-white/20"
         />
         {!touchDevice && <MiniMap
           nodeStrokeWidth={2}
           nodeColor={(node) => {
             switch (node.type) {
-              case 'trigger': return '#10b981'
-              case 'action': return '#3b82f6'
-              case 'condition': return '#f59e0b'
-              case 'ai_agent': return '#8b5cf6'
+              case 'trigger': return '#00D4AA'
+              case 'action': return '#7C5CFF'
+              case 'condition': return '#FFB020'
+              case 'ai_agent': return '#7C5CFF'
               case 'transform':
               case 'code':
               case 'delay': return '#ec4899'
               case 'loop':
               case 'wait':
-              case 'merge': return '#f59e0b'
-              default: return '#94a3b8'
+              case 'merge': return '#FFB020'
+              default: return '#7C5CFF'
             }
           }}
-          className="!bg-white !border-slate-200 !rounded-lg !shadow-sm"
-          maskColor="rgba(255,255,255,0.7)"
+          className="!bg-[#1A1F2B] !border-white/10 !rounded-lg !shadow-lg"
+          maskColor="rgba(14,17,23,0.8)"
         />}
       </ReactFlow>
     </div>
