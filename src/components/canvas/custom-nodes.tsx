@@ -183,7 +183,7 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
   return (
     <article data-testid="workflow-node-card" data-node-type={type} aria-labelledby={titleId}
       className={cn('lf-circuit-card group relative overflow-visible', selected && 'is-selected', disabled && 'opacity-55')}
-      style={{ '--node-accent': tone.accent, '--node-accent-soft': tone.soft, width: 250 } as CSSProperties}>
+      style={{ '--node-accent': tone.accent, '--node-accent-soft': tone.soft, width: 240 } as CSSProperties}>
       <span className="lf-card-spine" aria-hidden="true" />
       {hasInput && <Handle type="target" position={Position.Left} id="target-1" className={PORT}
         style={{ top: type === 'merge' ? '34%' : '50%', background: tone.accent, color: tone.accent }} title="Input" />}
