@@ -22,7 +22,7 @@ import {
   Clock3, Code2, Braces, Repeat2, Merge, Timer, ShieldCheck, Plug,
   Sparkles, Bot, Terminal, FileText, CalendarDays, Github, Table2,
   Workflow, WandSparkles, Search, Send, UserRoundCheck, Puzzle, Flag,
-  ChevronDown, Wrench, Ban, Pin, Plus,
+  Wrench, Ban, Pin, Plus,
 } from 'lucide-react'
 
 type CardData = { label?: string; description?: string; [key: string]: unknown }
@@ -111,19 +111,6 @@ function stateLabel(status: string | undefined, disabled: boolean, data: Record<
 function typeApproval(data: Record<string, unknown>) { return String(data.status ?? '').toLowerCase().includes('approval') }
 function isTriggerData(data: Record<string, unknown>) { return data.trigger === true }
 
-function Preview({ type, data }: { type: string; data: Record<string, unknown> }) {
-  const fields = ['model','app','operation','method','url','channel','table','schedule','event','condition','score','evaluationCriteria','approvalCriteria','message','prompt','status']
-  const key = fields.find(field => typeof data[field] === 'string' && String(data[field]).trim())
-  const value = key ? String(data[key]) : (getNodeTypeConfig(type)?.description || type.replace(/_/g, ' '))
-  return (
-    <div className="mt-3 flex min-h-8 items-center gap-2 rounded-md border border-[#202A39] bg-[#090D14] px-2.5 py-1.5">
-      <span className="shrink-0 font-mono text-[9px] uppercase tracking-[.13em] text-[#64748B]">{key || 'DETAIL'}</span>
-      <span className="min-w-0 truncate text-[10px] text-[#A9B6C9]">{value}</span>
-      <ChevronDown className="ml-auto h-3 w-3 shrink-0 text-[#64748B]" />
-    </div>
-  )
-}
-
 function AddNext({ nodeId, handleId, top }: { nodeId: string; handleId: string; top: string }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
@@ -180,7 +167,6 @@ function CircuitCard({ id, data, selected, type }: NodeProps & { type: string })
   const tone = category(type, record)
   const Icon = iconFor(type, config?.icon)
   const label = record.label || config?.label || type.replace(/_/g, ' ')
-  const description = record.description || config?.description || 'Workflow operation'
   const disabled = isStepDisabled({ type, data: record })
   const execution = useNodeExecutionStatus(id)
   const state = stateLabel(execution ?? undefined, disabled, record)
