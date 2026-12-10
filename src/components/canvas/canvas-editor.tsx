@@ -1510,7 +1510,7 @@ function CanvasArea() {
         className="bg-[#0E1117]"
       >
         <Background
-          variant={BackgroundVariant.Dots}
+          variant={BackgroundVariant.Lines}
           gap={24}
           size={1}
           color="#161B26"
