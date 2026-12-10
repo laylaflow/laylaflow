@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { ADD_TOOL_BAR, estimatedCardSize, isEndStep, SETTING_BOX, stepAnchor, stepHeaderHeight, STEP_CARD_MIN_HEIGHT, STEP_CARD_WIDTH } from '@/lib/card-design'
+import { ADD_TOOL_BAR, APPROVAL_ACTION_BAR, estimatedCardSize, isEndStep, SETTING_BOX, stepAnchor, stepHeaderHeight, STEP_CARD_MIN_HEIGHT, STEP_CARD_WIDTH } from '@/lib/card-design'
 
-// The canvas card: a header (icon, name, status, two-line summary) where the ports sit, a box with the step's key
-// setting, an Add Tool bar on an AI Agent, and a plain End card that finishes the workflow.
+// The reference card is a compact horizontal node. Settings remain in the existing inspector;
+// AI plug ports and human approval actions keep their reserved space in auto-layout.
 
 describe('card sizes', () => {
-  it('up to three outputs share the standard header; more make it taller', () => {
+  it('uses the reference card width and compact header height', () => {
+    expect(STEP_CARD_WIDTH).toBe(240)
+    expect(STEP_CARD_MIN_HEIGHT).toBe(58)
+    expect(estimatedCardSize({ type: 'delay', data: {} })).toEqual({ width: 240, height: 58 })
+    expect(SETTING_BOX).toBe(0)
+  })
+  it('reserves room for AI plug controls and approval decisions', () => {
+    expect(estimatedCardSize({ type: 'ai_agent', data: {} }).height).toBe(STEP_CARD_MIN_HEIGHT + ADD_TOOL_BAR)
+    expect(estimatedCardSize({ type: 'human_approval', data: {} }).height).toBe(STEP_CARD_MIN_HEIGHT + APPROVAL_ACTION_BAR)
+  })
+  it('grows only when the output ports need additional vertical space', () => {
     expect(stepHeaderHeight(1)).toBe(STEP_CARD_MIN_HEIGHT)
     expect(stepHeaderHeight(3)).toBe(STEP_CARD_MIN_HEIGHT)
     expect(stepHeaderHeight(5)).toBeGreaterThan(STEP_CARD_MIN_HEIGHT)
-  })
-  it('a step card is its header plus the setting box; an AI Agent adds the Add Tool bar', () => {
-    expect(estimatedCardSize({ type: 'delay', data: {} })).toEqual({ width: STEP_CARD_WIDTH, height: STEP_CARD_MIN_HEIGHT + SETTING_BOX })
-    expect(estimatedCardSize({ type: 'ai_agent', data: {} }).height).toBe(STEP_CARD_MIN_HEIGHT + SETTING_BOX + ADD_TOOL_BAR)
   })
   it('the End card has no setting box and no outputs', () => {
     expect(isEndStep('respond_to_webhook')).toBe(true)
@@ -27,15 +33,25 @@ describe('card sizes', () => {
 
 describe('card source', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
-  it('every step shows its key setting in a box that opens the settings', () => {
-    expect(nodes).toContain('data-testid="step-setting"')
+  const css = readFileSync('src/app/globals.css', 'utf8')
+  it('renders the compact reference card without replacing the inspector', () => {
+    expect(nodes).toContain('data-testid="workflow-node-card"')
+    expect(nodes).toContain('min-h-[58px]')
+    expect(nodes).toContain('width: 240')
     expect(nodes).toContain('OPEN_NODE_PROPERTIES_EVENT')
+    expect(css).toContain('background: #252c37')
+    expect(css).toContain('.lf-card-spine')
   })
-  it('the AI Agent has an Add Tool bar', () => {
-    expect(nodes).toContain('data-testid="ai-add-tool"')
+  it('keeps the AI Agent plug controls', () => {
+    expect(nodes).toContain('data-testid="add-subnode"')
   })
-  it('each output port names itself and keeps the id the engine relies on', () => {
+  it('keeps approve and reject actions wired to the existing event contract', () => {
+    expect(nodes).toContain("decision: 'approved'")
+    expect(nodes).toContain("decision: 'rejected'")
+  })
+  it('each output port keeps its existing handle id', () => {
     expect(nodes).toContain('data-testid={`output-port-${output.handle}`}')
-    expect(nodes).toContain('title={output.name}')
+    expect(nodes).toContain('id={output.handle}')
+    expect(nodes).toContain('title={output.label}')
   })
 })
