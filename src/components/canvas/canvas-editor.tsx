@@ -498,7 +498,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           className="h-8 w-full min-w-0 md:w-56 border border-transparent bg-transparent text-sm font-semibold text-white hover:border-white/10 focus-visible:border-[#00D4AA] focus-visible:ring-[#00D4AA]/20"
         />
         <span className="hidden lg:inline-flex shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-slate-400">
-          {workflowVersions[selectedWorkflowId]?.[0]?.version ? `v${workflowVersions[selectedWorkflowId][0].version}` : 'Draft'}
+          {selectedWorkflowId && workflowVersions[selectedWorkflowId]?.[0]?.version ? `v${workflowVersions[selectedWorkflowId][0].version}` : 'Draft'}
         </span>
       </div>
 
