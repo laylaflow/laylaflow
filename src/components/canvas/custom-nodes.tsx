@@ -1,10 +1,6 @@
 'use client'
 
-/**
- * LaylaFlow Circuit-Card node system.
- * Keeps the React Flow node contract and existing canvas events while replacing
- * the former light cards with the dark tactile telemetry cards from the approved reference.
- */
+/** React Flow node renderers and canvas interaction controls. */
 import { Fragment, memo, type ComponentType, type CSSProperties } from 'react'
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
@@ -22,7 +18,7 @@ import {
   Clock3, Code2, Braces, Repeat2, Merge, Timer, ShieldCheck, Plug,
   Sparkles, Bot, Terminal, FileText, CalendarDays, Github, Table2,
   Workflow, WandSparkles, Search, Send, UserRoundCheck, Puzzle, Flag,
-  Wrench, Ban, Pin, Plus,
+  Wrench, Plus,
 } from 'lucide-react'
 
 type CardData = { label?: string; description?: string; [key: string]: unknown }
@@ -157,7 +153,7 @@ function PlugPorts({ nodeId, type }: { nodeId: string; type: string }) {
   })}</>
 }
 
-function CircuitCard({ id, data, selected, type }: NodeProps & { type: string }) {
+function CircuitCard({ id, data, type }: NodeProps & { type: string }) {
   const record = data as CardData
   const updateNodeData = useAppStore(state => state.updateNodeData)
   const terminalActionLabels = new Set(['HUBSPOT_CRM_UPSERT', 'OUTREACH_SEQUENCE', 'EXECUTE_OUTREACH_SEND', 'LOG_REJECTION_SLACK', 'SLACK_SALES_ALERT', 'CALENDLY_ROUTER', 'NURTURE_CAMPAIGN'])
