@@ -476,13 +476,13 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   }
 
   return (
-    <header className="h-12 flex items-center justify-between px-3 border-b border-white/10 bg-[#1A1F2B] shrink-0 z-10">
+    <header className="h-14 flex items-center justify-between px-4 border-b border-white/10 bg-[#1A1F2B] shrink-0 z-10 shadow-[0_8px_24px_rgba(0,0,0,0.24)]">
       {/* Left section */}
       <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 w-8 p-0 text-slate-500 hover:text-slate-700"
+          className="h-8 w-8 p-0 text-slate-400 hover:bg-white/5 hover:text-white"
           aria-label="Add a step"
           title="Add a step"
           data-testid="add-step"
@@ -490,19 +490,22 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         >
           <Plus className="w-4 h-4" />
         </Button>
-        <div className="w-px h-5 bg-slate-200" />
+        <div className="w-px h-5 bg-white/10" />
         <Input
           value={editingName}
           onChange={e => setEditingName(e.target.value)}
           onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
-          className="h-7 w-full min-w-0 md:w-56 text-sm font-medium border-transparent hover:border-slate-200 focus-visible:border-emerald-300 focus-visible:ring-emerald-500/20 bg-transparent"
+          className="h-8 w-full min-w-0 md:w-56 border border-transparent bg-transparent text-sm font-semibold text-white hover:border-white/10 focus-visible:border-[#00D4AA] focus-visible:ring-[#00D4AA]/20"
         />
+        <span className="hidden lg:inline-flex shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-slate-400">
+          {workflowVersions[selectedWorkflowId]?.[0]?.version ? `v${workflowVersions[selectedWorkflowId][0].version}` : 'Draft'}
+        </span>
       </div>
 
       {/* Right section */}
       <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
         <label
-          className="hidden md:flex items-center gap-1.5 mr-1 text-[10px] text-slate-500"
+          className={cn("hidden md:flex items-center gap-2 mr-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold", isActive ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300" : "border-white/10 bg-white/5 text-slate-400")}
           title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
         >
           <Switch
@@ -511,7 +514,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             disabled={!selectedWorkflowId || isTogglingActive}
             aria-label="Workflow active"
           />
-          {isActive ? 'Active' : 'Inactive'}
+          {`Status: ${isActive ? 'Active' : 'Draft'}`}
         </label>
 
         {/* Auto-save indicator */}
@@ -519,7 +522,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           <div
             className={cn(
               'w-2 h-2 rounded-full transition-colors',
-              isDirty ? 'bg-amber-400' : 'bg-emerald-500'
+              isDirty ? 'bg-amber-400' : 'bg-emerald-400'
             )}
           />
           <span className="hidden md:inline text-[10px] text-slate-400">
@@ -576,14 +579,14 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         <div className="inline-flex">
           <Button
             size="sm"
-            className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-r-none"
+            className="h-8 text-xs gap-1.5 border border-[#00D4AA]/40 bg-[#00D4AA] text-[#071510] hover:bg-[#22E6BD] rounded-r-none font-semibold"
             onClick={() => { void handleRun() }}
           >
-            <Play className="w-3.5 h-3.5" /> Run
+            <Play className="w-3.5 h-3.5" /> Run Once
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" aria-label="More ways to run" className="h-8 w-7 p-0 rounded-l-none border-l border-emerald-500 bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button size="sm" aria-label="More ways to run" className="h-8 w-7 p-0 rounded-l-none border-l border-[#0E1117]/20 bg-[#00D4AA] hover:bg-[#22E6BD] text-[#071510]">
                 <ChevronDown className="w-3.5 h-3.5" />
               </Button>
             </DropdownMenuTrigger>
@@ -603,6 +606,15 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        <Button
+          size="sm"
+          className="hidden md:inline-flex h-8 gap-1.5 border border-[#7C5CFF]/50 bg-[#7C5CFF] px-3 text-xs font-semibold text-white hover:bg-[#8D73FF]"
+          disabled={!selectedWorkflowId || isTogglingActive || isActive}
+          onClick={() => { void handleActiveChange(true) }}
+        >
+          <Share2 className="h-3.5 w-3.5" /> {isActive ? 'Published' : 'Publish'}
+        </Button>
 
         <Button
           variant="outline"
