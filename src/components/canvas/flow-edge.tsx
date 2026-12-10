@@ -57,7 +57,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const to = branchColor || CONNECTOR_TO
   const canvasNodes = useStore(state => state.nodes)
   const laneOffset = connectorLaneOffset(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target])
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: CONNECTOR_CORNER_RADIUS, offset: laneOffset })
+  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: Math.min(0.42, 0.22 + Math.abs(laneOffset) / 500) })
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
   const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
