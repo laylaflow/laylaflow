@@ -43,12 +43,11 @@ const COLOURS = {
 } as const
 
 function category(type: string, data: Record<string, unknown>) {
-  if (type === 'human_approval' || isTriggerNodeType(type)) return COLOURS.amber
-  if (['ai_agent','openai_completion','rag_query','chat_model','memory','tool','format_social'].includes(type)) return COLOURS.violet
-  if (['condition','router','merge','iterator','aggregator','formula','mapper','set_variable','transform'].includes(type)) return COLOURS.cyan
-  if (type === 'slack_message' && String(data.route ?? '').toLowerCase().includes('reject')) return COLOURS.red
-  if (['action','http_request','gmail_send','integration_action','webhook_trigger','respond_to_webhook','data_store','spreadsheet','github','calendar_event','zendesk_ticket','freshdesk_ticket','helpscout_conversation'].includes(type)) return COLOURS.emerald
-  return COLOURS.cyan
+  if (type === 'human_approval' || (type === 'slack_message' && String(data.route ?? '').toLowerCase().includes('reject'))) return COLOURS.red
+  if (isTriggerNodeType(type)) return COLOURS.cyan
+  if (['condition','router','merge','iterator','aggregator','formula','mapper','set_variable','transform'].includes(type)) return COLOURS.amber
+  if (['notify','notification','sales_notification','send_notification'].includes(type)) return COLOURS.emerald
+  return COLOURS.violet
 }
 
 const ICONS: Record<string, ComponentType<{ className?: string; style?: CSSProperties }>> = {
@@ -137,7 +136,7 @@ function AddNext({ nodeId, handleId, top }: { nodeId: string; handleId: string; 
     style={{ top, transform: 'translate(50%,-50%)' }}>+</button>
 }
 
-const PORT = 'laylaflow-port !h-[10px] !w-[10px] !rounded-full !border-2 !border-[#07090D] !cursor-crosshair !shadow-[0_0_9px_currentColor] transition-transform hover:!scale-150'
+const PORT = 'laylaflow-port !h-[10px] !w-[10px] !rounded-[3px] !border-2 !border-[#101722] !cursor-crosshair !shadow-[0_0_8px_currentColor] transition-transform hover:!scale-125'
 
 
 const PLUG_COLOUR: Record<AttachmentPort['accepts'], string> = { chat_model: '#8B5CF6', memory: '#06B6D4', tool: '#F59E0B' }
