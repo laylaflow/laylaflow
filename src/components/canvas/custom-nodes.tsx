@@ -397,25 +397,25 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       className={cn(
-        'relative min-w-[180px] max-w-[220px] rounded-xl border border-white/[0.12] bg-[#1A1F2B]/90 backdrop-blur-[12px] transition-all',
-        'shadow-[0_4px_20px_rgba(0,0,0,0.4)]',
-        'hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)]',
+        'relative min-w-[190px] max-w-[230px] rounded-xl border border-white/[0.12] bg-[rgba(26,31,43,0.92)] backdrop-blur-[12px] transition-all',
+        'shadow-[0_8px_24px_rgba(0,0,0,0.42)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.52)]',
+        isApproval && 'lf-approval-diamond !h-[176px] !w-[176px] !min-w-[176px] !max-w-[176px] !rounded-none !border-0 !bg-transparent !shadow-none',
         disabled && 'opacity-50 grayscale',
-        selected && 'ring-2 ring-[#00D4AA]/60 shadow-[0_0_20px_rgba(0,212,170,0.3)]'
+        selected && (isApproval ? 'lf-approval-diamond-selected' : 'ring-2 ring-[#00D4AA]/60 shadow-[0_0_20px_rgba(0,212,170,0.3)]')
       )}
-      style={{ boxShadow: selected ? '0 0 20px rgba(0,212,170,0.3)' : undefined }}
+      style={{ boxShadow: selected && !isApproval ? '0 0 20px rgba(0,212,170,0.3)' : undefined }}
     >
       {/* Per-node execution status overlay. */}
       <ExecutionStatusBadge nodeId={id} />
 
       {/* Category accent left stripe (4px) */}
-      <div
+      {!isApproval && <div
         className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl"
         style={{
-          backgroundColor: accent,
-          boxShadow: `0 0 12px ${accent}40`,
+          background: isAiNode ? 'linear-gradient(180deg, #00D4AA 0%, #7C5CFF 100%)' : accent,
+          boxShadow: `0 0 12px ${accent}55`,
         }}
-      />
+      />}
 
       {/* Input handles. A trigger starts the workflow, so it has no input port. */}
       {!isTriggerNodeType(type) && <Handle
@@ -435,30 +435,29 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className="pl-4 pr-3 py-2.5">
+      <div className={cn('relative z-[1] pl-4 pr-3 py-2.5', isApproval && 'flex h-full flex-col items-center justify-center px-5 py-4 text-center')}>
         {/* Header */}
-        <div className="flex items-center gap-2 mb-1">
+        <div className={cn('mb-1 flex items-center gap-2', isApproval && 'flex-col justify-center gap-2')}>
           <div
-            className="flex items-center justify-center w-6 h-6 rounded-md shrink-0"
+            className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-md', isApproval && 'h-10 w-10 rounded-xl')}
             style={{ backgroundColor: `${accent}20` }}
           >
-            <NodeIcon name={iconName} className="w-3.5 h-3.5" style={{ color: accent }} />
+            <NodeIcon name={iconName} className={cn('h-3.5 w-3.5', isApproval && 'h-6 w-6')} style={{ color: accent }} />
           </div>
-          <span className={cn('text-xs font-semibold text-white truncate flex-1', disabled && 'line-through opacity-60')}>
+          <span className={cn('flex-1 truncate text-xs font-semibold text-white', isApproval && 'max-w-[118px] whitespace-normal text-center text-[13px] leading-5', disabled && 'line-through opacity-60')}>
             {label}
           </span>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-white/10 px-1 text-[9px] font-medium text-slate-400">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
           )}
-          {isAiNode && (
-            <AiCostBadge nodeType={type} data={effectiveData} />
-          )}
+          {isAiNode && <span className="shrink-0 rounded-full border border-[#00D4AA]/25 bg-[#00D4AA]/10 px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-[#55E6C5]">AI Agent · Active</span>}
+          {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
         </div>
 
         {/* Preview body */}
         {preview && (
-          <div className="text-[10px] text-slate-400 truncate mt-0.5 pl-8">
+          <div className={cn('mt-0.5 truncate pl-8 text-[10px] text-slate-400', isApproval && 'max-w-[125px] whitespace-normal p-0 text-center text-[10px] leading-4')}>
             {preview}
           </div>
         )}
