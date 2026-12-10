@@ -632,6 +632,12 @@ const OpenAICompletionNode = memo((props: NodeProps) => <BaseCustomNode {...prop
 const RagQueryNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rag_query" />)
 const FormatSocialNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="format_social" />)
 const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
+const PythonNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="python" />)
+const ConversationTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="conversation_trigger" />)
+const RespondToWebhookNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="respond_to_webhook" />)
+const FileNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="file" />)
+const ConvertNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="convert" />)
+const GlassNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="glass_node" />)
 
 export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   trigger: TriggerNode,
@@ -678,4 +684,10 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   freshdesk_ticket: FreshdeskTicketNode,
   helpscout_conversation: HelpScoutConversationNode,
   data_store: DataStoreNode,
+  python: PythonNode,
+  conversation_trigger: ConversationTriggerNode,
+  respond_to_webhook: RespondToWebhookNode,
+  file: FileNode,
+  convert: ConvertNode,
+  glass_node: GlassNode,
 }
