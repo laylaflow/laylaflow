@@ -272,6 +272,7 @@ function OfficialApprovalDiamond({ id, data, selected }: NodeProps) {
   const targets = useNodeConnections({ id, handleType: 'target' }).map(connection => connection.targetHandle)
   const sources = useNodeConnections({ id, handleType: 'source' }).map(connection => connection.sourceHandle)
   const Icon = APPROVAL_ICON
+  const note = readStepNote(data)
 
   return (
     <div data-testid="workflow-node-card" data-node-type="human_approval" data-execution-state={state.label.toLowerCase().replace(/\s+/g, '-')}
