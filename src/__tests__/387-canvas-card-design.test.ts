@@ -16,8 +16,9 @@ describe('official LaylaFlow card geometry', () => {
   })
   it('grows only when output ports need additional vertical space', () => {
     expect(stepHeaderHeight(1)).toBe(STEP_CARD_MIN_HEIGHT)
-    expect(stepHeaderHeight(3)).toBe(STEP_CARD_MIN_HEIGHT)
-    expect(stepHeaderHeight(5)).toBeGreaterThan(STEP_CARD_MIN_HEIGHT)
+    expect(stepHeaderHeight(2)).toBe(STEP_CARD_MIN_HEIGHT)
+    expect(stepHeaderHeight(3)).toBeGreaterThan(STEP_CARD_MIN_HEIGHT)
+    expect(stepHeaderHeight(5)).toBeGreaterThan(stepHeaderHeight(3))
   })
   it('keeps terminal cards compact', () => {
     expect(isEndStep('respond_to_webhook')).toBe(true)
