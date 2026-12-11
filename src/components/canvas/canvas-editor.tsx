@@ -1483,7 +1483,7 @@ function CanvasArea() {
             type="button"
             data-testid="load-demo-pipeline"
             onClick={() => {
-              applyWorkflowDraft(createLeadGenerationApprovalWorkflow())
+              useAppStore.getState().applyWorkflowDraft(createLeadGenerationApprovalWorkflow())
               toast.success('Demo pipeline loaded. Delete any step you do not need.')
             }}
             className="pointer-events-auto rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
