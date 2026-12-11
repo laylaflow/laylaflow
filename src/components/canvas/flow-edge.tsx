@@ -6,7 +6,7 @@ import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR } from '@/lib/connector-style'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, PLANE_PATH } from '@/lib/connector-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
@@ -82,12 +82,6 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       </defs>
       {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
       <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2.25 : 2, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
-      {!skipped && !failed && (
-        <>
-          <circle r={2.6} fill={to} data-testid="edge-bead"><animateMotion dur="2.6s" repeatCount="indefinite" path={path} /></circle>
-          <circle r={2.2} fill={to} opacity={0.6}><animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite" path={path} /></circle>
-        </>
-      )}
       <circle cx={targetX} cy={targetY} r={3.5} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
       {flowing && (
         <>

@@ -1,8 +1,7 @@
 'use client'
 
 import { isStepDisabled } from '@/lib/disabled-steps'
-import { stepLogo } from '@/lib/app-logos'
-import { Fragment, memo, useState } from 'react'
+import { Fragment, memo } from 'react'
 import { Handle, Position, useNodeConnections, type NodeProps } from '@xyflow/react'
 import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
@@ -239,7 +238,6 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
 
 /** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
 const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
-const PORT_DECISION = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-[3px] !border-2 !border-white !bg-white hover:!scale-125 !cursor-crosshair transition-all'
 const PORT_IN = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
 
 /** Event the editor listens for: add a node after this output port. */
@@ -248,18 +246,12 @@ export const ADD_NEXT_EVENT = 'laylaflow:add-next'
 export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
 
 /** Quick-add "+" on an output port that has nothing connected yet. */
-function AddNextButton({ nodeId, handleId, top, far, placement = 'right', offsetX }: { nodeId: string; handleId: string; top?: string; far?: boolean; placement?: 'right' | 'top' | 'bottom'; offsetX?: string }) {
+function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleId: string; top?: string; far?: boolean }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
-  const vertical = placement !== 'right'
-  const position = placement === 'bottom'
-    ? { className: 'left-1/2 -translate-x-1/2', style: { top: 'calc(100% + 2.5rem)' } }
-    : placement === 'top'
-      ? { className: 'left-1/2 -translate-x-1/2', style: { top: '-2.5rem' } }
-      : { className: cn('-translate-y-1/2', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]'), style: { top: top ?? '50%', ...(offsetX ? { left: offsetX } : {}) } }
   return (
-    <div className={cn('nodrag nopan absolute z-10 flex items-center', position.className)} style={position.style}>
-      {!vertical && <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />}
+    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
+      <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />
       <button
         type="button"
         aria-label="Add the next step"
@@ -269,7 +261,7 @@ function AddNextButton({ nodeId, handleId, top, far, placement = 'right', offset
           event.stopPropagation()
           window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
         }}
-        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
       >
         <Plus className="h-3 w-3" />
       </button>
@@ -376,24 +368,6 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
 })
 ToolNode.displayName = 'ToolNode'
 
-/** The step's leading tile: its app logo when it has one (falls back to the icon if the file fails), else the coloured icon. */
-function StepTile({ logo, accent, iconName, large }: { logo: string | null; accent: string; iconName: string; large?: boolean }) {
-  const [broken, setBroken] = useState(false)
-  const size = large ? 'h-9 w-9' : 'h-7 w-7'
-  if (logo && !broken) {
-    return (
-      <div className={cn('flex shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white p-1', size)}>
-        <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-full w-full object-contain" onError={() => setBroken(true)} />
-      </div>
-    )
-  }
-  return (
-    <div className={cn('flex shrink-0 items-center justify-center rounded-lg', size)} style={{ backgroundColor: `${accent}1F` }}>
-      <NodeIcon name={iconName} className={large ? 'h-5 w-5' : 'h-3.5 w-3.5'} style={{ color: accent }} />
-    </div>
-  )
-}
-
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
   const color = config?.color || '#6b7280'
@@ -401,7 +375,6 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const label = (data.label as string) || config?.label || 'Unknown Node'
   const preview = getNodePreview(type, data as CustomNodeData)
   const iconName = getNodeIconName(type, config?.icon)
-  const logo = stepLogo(type, data as Record<string, unknown>)
 
   const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
   const isCondition = type === 'condition'
@@ -425,9 +398,8 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       data-disabled-step={disabled ? 'true' : undefined}
       className={cn(
         'group relative rounded-xl border bg-white transition-all',
-        isAiNode && 'lf-ai-card',
         'shadow-[0_1px_3px_rgba(15,23,42,0.06)] hover:shadow-[0_4px_12px_-4px_rgba(15,23,42,0.14)]',
-        isApproval ? 'lf-approval-diamond h-[168px] w-[168px] !border-0 !bg-transparent !shadow-none' : 'w-[172px] border-slate-200',
+        isApproval ? 'w-[250px] border-[1.5px] border-amber-400' : 'w-[220px] border-slate-200',
         disabled && 'opacity-50 grayscale'
       )}
       style={selected ? { borderColor: accent, boxShadow: `0 0 0 1.5px ${accent}, 0 0 16px ${accent}40` } : undefined}
@@ -455,12 +427,17 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className={cn('relative z-[1] rounded-t-xl px-2.5 py-2', isApproval && 'flex h-full flex-col items-center justify-center px-5 text-center')}>
+      <div className={cn('relative z-[1] rounded-t-xl px-3 py-2.5', isApproval && 'bg-[#FFFBEB]')}>
         {/* Header: 32px icon tile, two-line title and subtitle */}
-        <div className={cn('flex items-center gap-2', isApproval && 'flex-col gap-2 text-center')}>
-          <StepTile logo={logo} accent={accent} iconName={iconName} large={isApproval} />
+        <div className={cn('flex items-center gap-2.5')}>
+          <div
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+            style={{ backgroundColor: `${accent}1F` }}
+          >
+            <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent }} />
+          </div>
           <div className="min-w-0 flex-1">
-            <span className={cn('block line-clamp-2 text-[12px] font-semibold leading-4 text-slate-900', isApproval && 'text-[13px]', disabled && 'line-through opacity-60')}>
+            <span className={cn('block truncate text-[13px] font-semibold leading-5 text-slate-900', disabled && 'line-through opacity-60')}>
               {label}
             </span>
             {preview && <span className="block truncate text-[11px] leading-4 text-slate-500">{preview}</span>}
@@ -470,10 +447,11 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
           )}
           {isAiNode && <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-amber-700">AI Agent · Active</span>}
+          {isApproval && <span className="shrink-0 rounded-full border border-amber-300 bg-white px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-amber-700">Human-in-the-loop</span>}
           {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
         </div>
       </div>
-      {!isApproval && typeof data.tag === 'string' && data.tag.trim() && (
+      {typeof data.tag === 'string' && data.tag.trim() && (
         <div className="border-t border-slate-100 px-3 py-1.5 text-[10px] text-slate-500">{data.tag}</div>
       )}
 
@@ -528,16 +506,28 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
       {isApproval && (
         <>
-          {/* Decision points of the diamond: APPROVE leaves the bottom point, REJECT the right point, review the top. */}
-          <Handle type="source" position={Position.Bottom} id="approved" style={{ '--port-core': '#22C55E' } as React.CSSProperties} className={PORT_DECISION} />
-          <div className="pointer-events-none absolute left-1/2 top-[calc(100%+6px)] -translate-x-1/2 rounded-md border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-emerald-700" data-testid="approval-pill-approved">APPROVE</div>
-          <AddNextButton nodeId={id} handleId="approved" placement="bottom" />
-          <Handle type="source" position={Position.Right} id="rejected" style={{ '--port-core': '#EF4444' } as React.CSSProperties} className={PORT_DECISION} />
-          <div className="pointer-events-none absolute left-[calc(100%+6px)] top-1/2 -translate-y-1/2 rounded-md border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-rose-600" data-testid="approval-pill-rejected">REJECT</div>
-          <AddNextButton nodeId={id} handleId="rejected" offsetX="calc(100% + 4.75rem)" />
-          <Handle type="source" position={Position.Top} id="needs_review" style={{ '--port-core': '#F59E0B' } as React.CSSProperties} className={PORT_DECISION} />
-          <div className="pointer-events-none absolute left-1/2 bottom-[calc(100%+6px)] -translate-x-1/2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-amber-700">REVIEW</div>
-          <AddNextButton nodeId={id} handleId="needs_review" placement="top" />
+          {[
+            { id: 'approved', top: '30%', label: 'Approved', dot: '!bg-emerald-500', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+            { id: 'needs_review', top: '52%', label: 'Needs Review', dot: '!bg-amber-400', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
+            { id: 'rejected', top: '74%', label: 'Rejected', dot: '!bg-rose-500', pill: 'border-rose-200 bg-rose-50 text-rose-700' },
+          ].map(out => (
+            <Fragment key={out.id}>
+              <Handle
+                type="source"
+                position={Position.Right}
+                id={out.id}
+                style={{ top: out.top }}
+                className={cn('laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-2 !border-white hover:!scale-125 !cursor-crosshair transition-all', out.dot)}
+              />
+              <AddNextButton nodeId={id} handleId={out.id} top={out.top} far />
+              <div
+                className={cn('absolute -right-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-medium', out.pill)}
+                style={{ top: out.top, transform: 'translate(100%, -50%)', paddingRight: '6px' }}
+              >
+                {out.label}
+              </div>
+            </Fragment>
+          ))}
         </>
       )}
     </div>
