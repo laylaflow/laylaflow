@@ -1,3 +1,4 @@
+const writableEnv = process.env as Record<string, string | undefined>
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { validateEnv, redisUrlProblem, _resetEnvValidationForTesting } from '@/lib/env'
@@ -52,12 +53,12 @@ describe('REDIS_URL check', () => {
 
 describe('production encryption configuration', () => {
   test('requires a valid independent DATA_ENCRYPTION_KEY in production', () => {
-    const previousNodeEnv = process.env.NODE_ENV
+    const previousNodeEnv = writableEnv.NODE_ENV
     try {
-      process.env.NODE_ENV = 'production'
+      writableEnv.NODE_ENV = 'production'
       delete process.env.DATA_ENCRYPTION_KEY
       _resetEnvValidationForTesting()
-      expect(validateEnv().missing).toContain('DATA_ENCRYPTION_KEY')
+      expect(validateEnv().missing).toContain('DATA_ENCRYPTION_KEY(64 hex characters)')
       process.env.DATA_ENCRYPTION_KEY = 'z'.repeat(64)
       _resetEnvValidationForTesting()
       expect(validateEnv().missing).toContain('DATA_ENCRYPTION_KEY(64 hex characters)')
@@ -65,8 +66,8 @@ describe('production encryption configuration', () => {
       _resetEnvValidationForTesting()
       expect(validateEnv().valid).toBe(true)
     } finally {
-      if (previousNodeEnv === undefined) delete process.env.NODE_ENV
-      else process.env.NODE_ENV = previousNodeEnv
+      if (previousNodeEnv === undefined) delete writableEnv.NODE_ENV
+      else writableEnv.NODE_ENV = previousNodeEnv
       _resetEnvValidationForTesting()
     }
   })

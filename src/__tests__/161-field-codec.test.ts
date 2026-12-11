@@ -1,3 +1,4 @@
+const writableEnv = process.env as Record<string, string | undefined>
 /**
  * Column-at-rest field codec tests (encodeSensitiveField / decodeSensitiveField).
  *
@@ -26,15 +27,16 @@ const KEY_A = 'a'.repeat(64)
 const KEY_B = 'b'.repeat(64)
 const keyIdOf = (keyHex: string) => crypto.createHash('sha256').update(keyHex).digest('hex').slice(0, 8)
 
-const originalNodeEnv = process.env.NODE_ENV
+const originalNodeEnv = writableEnv.NODE_ENV
 
 afterEach(() => {
   // bun runs all test files in one process: a leaked key would silently turn
   // on column encryption for every later test file.
   delete process.env.DATA_ENCRYPTION_KEY
   delete process.env.CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS
-  if (originalNodeEnv === undefined) delete process.env.NODE_ENV
-  else process.env.NODE_ENV = originalNodeEnv
+  delete process.env.DATA_ENCRYPTION_PREVIOUS_KEYS
+  if (originalNodeEnv === undefined) delete writableEnv.NODE_ENV
+  else writableEnv.NODE_ENV = originalNodeEnv
 })
 
 describe('isColumnEncryptionEnabled', () => {
@@ -82,7 +84,7 @@ describe('encodeSensitiveField / decodeSensitiveField', () => {
   })
 
   it('passes plaintext through without a key only outside production', () => {
-    process.env.NODE_ENV = 'test'
+    writableEnv.NODE_ENV = 'test'
     delete process.env.DATA_ENCRYPTION_KEY
     const value = { endpoint: 'https://api.example.com/v1', body: { q: 'hi' } }
     expect(encodeSensitiveField('node_executions', 'output', value)).toBe(value)
@@ -90,7 +92,7 @@ describe('encodeSensitiveField / decodeSensitiveField', () => {
   })
 
   it('fails closed on production writes when the key is missing or malformed', () => {
-    process.env.NODE_ENV = 'production'
+    writableEnv.NODE_ENV = 'production'
     delete process.env.DATA_ENCRYPTION_KEY
     const value = { email: 'customer@example.com' }
     expect(() => encodeSensitiveField('executions', 'trigger_data', value)).toThrow(/DATA_ENCRYPTION_KEY/)
@@ -129,7 +131,7 @@ describe('encodeSensitiveField / decodeSensitiveField', () => {
     const sealed = encodeSensitiveField('audit_logs', 'metadata', { ip: '10.0.0.9' }) as string
     // Rotate: current key becomes KEY_B, KEY_A moves into the decrypt-only ring.
     process.env.DATA_ENCRYPTION_KEY = KEY_B
-    process.env.CREDENTIAL_ENCRYPTION_PREVIOUS_KEYS = KEY_A
+    process.env.DATA_ENCRYPTION_PREVIOUS_KEYS = KEY_A
     expect(decodeSensitiveField('audit_logs', 'metadata', sealed)).toEqual({ ip: '10.0.0.9' })
   })
 

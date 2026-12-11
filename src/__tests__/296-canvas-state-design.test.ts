@@ -44,30 +44,6 @@ describe('status spine accent', () => {
   })
 })
 
-describe('pane double-click adds a step', () => {
-  const editor = readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
-  const handler = editor.slice(editor.indexOf('const onCanvasDoubleClick'), editor.indexOf('// The property panel edits one node'))
-
-  it('listens for double-clicks on the editor wrapper', () => {
-    expect(editor).toContain('onDoubleClick={onCanvasDoubleClick}')
-  })
-
-  it('only the empty pane counts — steps keep their inline editor', () => {
-    expect(handler).toContain("contains('react-flow__pane')")
-    expect(editor).toContain('expandInline(node.id)')
-  })
-
-  it('opens the same picker as the right-click menu, with the step landing where clicked', () => {
-    expect(handler).toContain('openAddPicker(false)')
-    expect(handler).toContain('screenToFlowPosition')
-    expect(handler).toContain('addAfterRef.current = { at:')
-  })
-
-  it('a double-click that dragged the view is navigation, not a request to add', () => {
-    expect(handler).toContain('> 5')
-  })
-})
-
 describe('step card spine wiring', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
 

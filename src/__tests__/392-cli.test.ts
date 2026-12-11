@@ -49,7 +49,7 @@ beforeAll(() => {
 afterAll(() => server.stop(true))
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lfcli-'))
-const env = (extra: Record<string, string> = {}) => ({ LAYLAFLOW_URL: base, LAYLAFLOW_TOKEN: TOKEN, LAYLAFLOW_CONFIG: path.join(tmp, 'config.json'), ...extra }) as NodeJS.ProcessEnv
+const env = (extra: Record<string, string> = {}) => ({ LAYLAFLOW_URL: base, LAYLAFLOW_TOKEN: TOKEN, LAYLAFLOW_CONFIG: path.join(tmp, 'config.json'), ...extra }) as unknown as NodeJS.ProcessEnv
 async function exec(argv: string[], e = env()) {
   const lines: string[] = []
   const code = await cli.run(argv, { env: e, out: (s: string) => lines.push(s), sleep: async () => {} })

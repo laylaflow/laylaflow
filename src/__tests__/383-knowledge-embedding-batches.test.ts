@@ -33,7 +33,7 @@ afterAll(() => {
 beforeEach(() => { calls = []; reply = { tokensPerText: 10 } })
 
 const doc = (chars: number) => 'word '.repeat(Math.ceil(chars / 5)).slice(0, chars)
-const run = (content: string) => ingestKnowledgeBaseDocument({ projectId: 'p', source: 'upload', sourcePath: 'a.txt', content })
+const run = (content: string) => ingestKnowledgeBaseDocument({ projectId: 'p', source: 'upload', sourcePath: 'a.txt', content, apiKey: 'sk-test', embeddingModel: 'text-embedding-3-small' })
 
 describe('embedding batches', () => {
   test('a short document is one provider request, not one per chunk', async () => {

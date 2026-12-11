@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'bun:test'
+import { describe, it, expect, test } from 'bun:test'
 import { errorSuffix } from '@/lib/logger'
 
 describe('errorSuffix', () => {

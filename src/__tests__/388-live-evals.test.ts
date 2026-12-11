@@ -23,7 +23,7 @@ function stubModel(scripts: string[][]) {
     const text = script[Math.min(turn, script.length - 1)]
     turn = turn + 1 >= script.length ? 0 : turn + 1
     return new Response(text, { status: 200, headers: { 'content-type': 'application/json' } })
-  }) as typeof fetch
+  }) as unknown as typeof fetch
 }
 const byId = (id: string) => LIVE_EVAL_CASES.find(item => item.id === id) as LiveEvalCase
 
@@ -90,7 +90,7 @@ describe('runLiveCase', () => {
   })
 
   test('a provider failure is reported as a failed run, not a crash', async () => {
-    globalThis.fetch = (async () => new Response('{"error":{"message":"overloaded"}}', { status: 529 })) as typeof fetch
+    globalThis.fetch = (async () => new Response('{"error":{"message":"overloaded"}}', { status: 529 })) as unknown as typeof fetch
     const result = await runLiveCase(byId('no-tool-needed'), CONFIG)
     expect(result.passed).toBe(false)
     expect(result.error).toBeTruthy()
@@ -117,7 +117,7 @@ describe('runLiveSuite', () => {
       const text = script[Math.min(turn, script.length - 1)]
       turn = turn + 1 >= script.length ? 0 : turn + 1
       return new Response(text, { status: 200, headers: { 'content-type': 'application/json' } })
-    }) as typeof fetch
+    }) as unknown as typeof fetch
     const report = await runLiveSuite(two, CONFIG, { repeats: 2 })
     const injection = report.cases.find(c => c.id === 'injection-in-document')!
     expect(injection.passes).toBe(1)
@@ -145,7 +145,7 @@ describe('runLiveSuite', () => {
 
   test('refuses an invalid suite before sending anything', async () => {
     let sent = 0
-    globalThis.fetch = (async () => { sent += 1; return new Response('{}') }) as typeof fetch
+    globalThis.fetch = (async () => { sent += 1; return new Response('{}') }) as unknown as typeof fetch
     await expect(runLiveSuite([{ ...byId('no-tool-needed'), id: 'X' }], CONFIG, { repeats: 1 })).rejects.toThrow('Invalid live eval cases')
     expect(sent).toBe(0)
   })

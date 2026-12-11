@@ -34,7 +34,7 @@ async function backfillColumn(table: string, column: string) {
 
     const { data, error } = await query
     if (error) throw new Error(`Could not read ${table}.${column} for backfill: ${error.message}`)
-    const rows = (data || []) as BackfillRow[]
+    const rows = (data || []) as unknown as BackfillRow[]
     if (rows.length === 0) break
 
     const pending: Array<{ id: string; expected: unknown; ciphertext: string }> = []
@@ -43,7 +43,7 @@ async function backfillColumn(table: string, column: string) {
       summary.scanned += 1
       const value = row[column]
       if (value === null || value === undefined) continue
-      let plaintextValue = value
+      let plaintextValue: unknown = value
       if (isEncrypted(value)) {
         // Verify the tag/AAD and decrypt with the current + previous-key ring.
         // Old-key envelopes are candidates too: re-seal them with the current key.
