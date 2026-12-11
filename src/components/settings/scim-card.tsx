@@ -29,7 +29,8 @@ export function ScimCard({ orgId, canManage }: { orgId: string; canManage: boole
     setBusy(true)
     try {
       const response = await api.post<ScimCreated>(path, {})
-      if (!response.success || !response.data) throw new Error(response.error)
+      if (!response.success) throw new Error(response.error)
+      if (!response.data) throw new Error('The server did not return a token')
       setFresh(response.data)
       await load()
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not create the token') } finally { setBusy(false) }
