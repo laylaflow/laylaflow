@@ -121,6 +121,7 @@ import {
 import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
+import { CanvasLiveStats } from './canvas-live-stats'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
 
@@ -516,6 +517,8 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           />
           {`Status: ${isActive ? 'Active' : 'Draft'}`}
         </label>
+
+        <CanvasLiveStats />
 
         {/* Auto-save indicator */}
         <div className="flex items-center gap-1.5 mr-1">
