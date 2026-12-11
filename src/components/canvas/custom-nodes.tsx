@@ -238,8 +238,8 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
-/** Connection ports: 12px circles, easy to grab, coloured by the live connection check (see globals.css). */
-const PORT_BASE = 'laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-white !shadow-[0_0_0_1.5px_#94a3b8] hover:!scale-125 !cursor-crosshair transition-all'
+/** Connection ports: 10px circles, easy to grab, coloured by the live connection check (see globals.css). */
+const PORT_BASE = 'laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-2 !border-white !shadow-[0_0_0_1.5px_#94a3b8] hover:!scale-125 !cursor-crosshair transition-all'
 const PORT_IN = `${PORT_BASE} !bg-slate-100`
 const PORT_OUT = `${PORT_BASE} !bg-slate-400`
 
@@ -437,11 +437,11 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       data-step-type={type}
       className={cn(
         'group relative overflow-visible rounded-xl border bg-white transition-shadow',
-        plugPorts > 2 ? 'w-[300px]' : 'w-[220px]',
+        plugPorts > 2 ? 'w-[284px]' : 'w-[188px]',
         'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.18)]',
         isApproval ? 'border-amber-300' : 'border-slate-200',
-        branching && 'min-h-[92px]',
-        isApproval && 'min-h-[132px]',
+        branching && 'min-h-[78px]',
+        isApproval && 'min-h-[112px]',
         plugPorts > 0 && 'pb-3',
         disabled && 'opacity-50 grayscale',
       )}
@@ -457,30 +457,30 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" className={PORT_IN} />}
       {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className={PORT_IN} />}
 
-      <div className="flex items-start gap-3 py-3 pl-4 pr-3">
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: `${accent}1A` }}>
+      <div className="flex items-start gap-2.5 py-2.5 pl-3.5 pr-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: `${accent}1A` }}>
           {logo
-            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-5 w-5 object-contain" />
-            : <NodeIcon name={iconName} className="h-[18px] w-[18px]" style={{ color: accent }} />}
+            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-[18px] w-[18px] object-contain" />
+            : <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent }} />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className={cn('truncate text-[14px] font-semibold leading-5 text-slate-900', disabled && 'line-through opacity-60')}>{label}</p>
-          <p className="truncate text-[11px] font-medium uppercase leading-4 tracking-wide text-slate-400">{config?.label ?? type}</p>
-          {preview && <p className="mt-0.5 truncate text-[12px] leading-4 text-slate-500">{preview}</p>}
+          <p className={cn('truncate text-[13px] font-semibold leading-[18px] text-slate-900', disabled && 'line-through opacity-60')}>{label}</p>
+          <p className="truncate text-[10px] font-medium uppercase leading-4 tracking-wide text-slate-400">{config?.label ?? type}</p>
+          {preview && <p className="truncate text-[11px] leading-4 text-slate-500">{preview}</p>}
         </div>
       </div>
 
       {hasChips && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 py-1.5 pl-4 pr-3">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 py-1 pl-3.5 pr-2.5">
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">Off</span>}
-          {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"><Pin className="h-3 w-3" />Pinned</span>}
+          {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"><Pin className="h-2.5 w-2.5" />Pinned</span>}
           {isApproval && <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Human-in-the-loop</span>}
           {isAiNode && <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">AI</span>}
           {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
         </div>
       )}
       {(tag || note) && (
-        <div className="space-y-0.5 border-t border-slate-100 py-1.5 pl-4 pr-3">
+        <div className="space-y-0.5 border-t border-slate-100 py-1 pl-3.5 pr-2.5">
           {tag && <p className="truncate text-[11px] text-slate-500">{tag}</p>}
           {note && <p data-testid="step-note" title={note} className="line-clamp-2 text-[11px] italic leading-4 text-slate-500">{note}</p>}
         </div>
