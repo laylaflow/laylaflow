@@ -320,7 +320,7 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
       />
       <div className="pointer-events-none absolute text-[9px] font-medium text-slate-400" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
-        {port.label}{any ? '' : ' *'}
+        {port.label.replace('Chat Model', 'Model')}{any ? '' : ' *'}
       </div>
       {!plugged && (
         <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
@@ -400,7 +400,9 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const config = getNodeTypeConfig(type)
   const accent = nodeAccentColor(type)
   const label = (data.label as string) || config?.label || 'Unknown Node'
-  const preview = getNodePreview(type, data as CustomNodeData)
+  const rawPreview = getNodePreview(type, data as CustomNodeData)
+  // Never repeat the step type underneath itself (an approval step previews as "Human approval").
+  const preview = rawPreview && rawPreview.toLowerCase() !== (config?.label ?? '').toLowerCase() ? rawPreview : ''
   const iconName = getNodeIconName(type, config?.icon)
   const logo = stepLogo(type, data as Record<string, unknown>)
   const note = readStepNote(data as Record<string, unknown>)
@@ -425,6 +427,8 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   }, [definitionForCost, data, id])
   const executionStatus = useNodeExecutionStatus(id)
   const spine = spineAccentColor(executionStatus, isApproval ? '#f59e0b' : accent)
+  // Steps with plug-in ports (AI steps) are wider so the seven port names do not run into each other.
+  const plugPorts = portsFor(type).length
   const hasChips = disabled || pinned || isAiNode || isApproval
 
   return (
@@ -432,10 +436,13 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       data-disabled-step={disabled ? 'true' : undefined}
       data-step-type={type}
       className={cn(
-        'group relative w-[220px] overflow-visible rounded-xl border bg-white transition-shadow',
+        'group relative overflow-visible rounded-xl border bg-white transition-shadow',
+        plugPorts > 2 ? 'w-[300px]' : 'w-[220px]',
         'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.18)]',
         isApproval ? 'border-amber-300' : 'border-slate-200',
         branching && 'min-h-[92px]',
+        isApproval && 'min-h-[132px]',
+        plugPorts > 0 && 'pb-3',
         disabled && 'opacity-50 grayscale',
       )}
       style={selected ? { borderColor: accent, boxShadow: `0 0 0 2px ${accent}55, 0 6px 16px -6px ${accent}66` } : undefined}
