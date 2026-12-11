@@ -437,11 +437,11 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       data-step-type={type}
       className={cn(
         'group relative overflow-visible rounded-xl border bg-white transition-shadow',
-        plugPorts > 2 ? 'w-[284px]' : 'w-[188px]',
+        plugPorts > 2 ? 'w-[270px]' : isApproval ? 'w-[184px]' : 'w-[160px]',
         'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.18)]',
         isApproval ? 'border-amber-300' : 'border-slate-200',
-        branching && 'min-h-[78px]',
-        isApproval && 'min-h-[112px]',
+        branching && 'min-h-[68px]',
+        isApproval && 'min-h-[96px]',
         plugPorts > 0 && 'pb-3',
         disabled && 'opacity-50 grayscale',
       )}
@@ -457,32 +457,32 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" className={PORT_IN} />}
       {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className={PORT_IN} />}
 
-      <div className="flex items-start gap-2.5 py-2.5 pl-3.5 pr-2.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: `${accent}1A` }}>
+      <div className="flex items-center gap-2 py-2 pl-3 pr-2">
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md" style={{ backgroundColor: `${accent}1A` }}>
           {logo
-            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-[18px] w-[18px] object-contain" />
-            : <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent }} />}
+            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-4 w-4 object-contain" />
+            : <NodeIcon name={iconName} className="h-3.5 w-3.5" style={{ color: accent }} />}
         </div>
         <div className="min-w-0 flex-1">
-          <p className={cn('truncate text-[13px] font-semibold leading-[18px] text-slate-900', disabled && 'line-through opacity-60')}>{label}</p>
-          <p className="truncate text-[10px] font-medium uppercase leading-4 tracking-wide text-slate-400">{config?.label ?? type}</p>
-          {preview && <p className="truncate text-[11px] leading-4 text-slate-500">{preview}</p>}
+          <p className={cn('truncate text-[12px] font-semibold leading-4 text-slate-900', disabled && 'line-through opacity-60')}>{label}</p>
+          {/* One quiet line: the step's setting when it has one, otherwise what kind of step it is. */}
+          <p className={cn('truncate text-[10px] leading-3.5', preview ? 'text-slate-500' : 'font-medium uppercase tracking-wide text-slate-400')}>{preview || (config?.label ?? type)}</p>
         </div>
       </div>
 
       {hasChips && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 py-1 pl-3.5 pr-2.5">
-          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">Off</span>}
-          {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"><Pin className="h-2.5 w-2.5" />Pinned</span>}
-          {isApproval && <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Human-in-the-loop</span>}
-          {isAiNode && <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">AI</span>}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 py-1 pl-3 pr-2">
+          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="rounded bg-slate-100 px-1 py-px text-[9px] font-medium text-slate-500">Off</span>}
+          {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="inline-flex items-center gap-1 rounded bg-amber-50 px-1 py-px text-[9px] font-medium text-amber-700"><Pin className="h-2.5 w-2.5" />Pinned</span>}
+          {isApproval && <span className="rounded-full border border-amber-300 bg-amber-50 px-1.5 py-px text-[9px] font-semibold text-amber-700">Human-in-the-loop</span>}
+          {isAiNode && <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 py-px text-[9px] font-semibold text-violet-700">AI</span>}
           {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
         </div>
       )}
       {(tag || note) && (
-        <div className="space-y-0.5 border-t border-slate-100 py-1 pl-3.5 pr-2.5">
-          {tag && <p className="truncate text-[11px] text-slate-500">{tag}</p>}
-          {note && <p data-testid="step-note" title={note} className="line-clamp-2 text-[11px] italic leading-4 text-slate-500">{note}</p>}
+        <div className="space-y-0.5 border-t border-slate-100 py-1 pl-3 pr-2">
+          {tag && <p className="truncate text-[10px] text-slate-500">{tag}</p>}
+          {note && <p data-testid="step-note" title={note} className="line-clamp-2 text-[10px] italic leading-[14px] text-slate-500">{note}</p>}
         </div>
       )}
 
@@ -504,7 +504,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             <AddNextButton nodeId={id} handleId={output.handle} top={output.top} far={Boolean(output.label)} />
             {output.label && tone && (
               <span
-                className={cn('pointer-events-none absolute right-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium', tone.pill)}
+                className={cn('pointer-events-none absolute right-0 rounded-full border px-1.5 py-px text-[9px] font-medium', tone.pill)}
                 style={{ top: output.top, transform: 'translate(calc(100% + 6px), -50%)' }}
               >
                 {output.label}
