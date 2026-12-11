@@ -10,6 +10,7 @@ import {
   applyEdgeChanges,
 } from '@xyflow/react';
 import type { UniversalNodeData } from '../types/workflow-node';
+import { createNodeFromTemplate, type NodeCatalogItem } from '../utils/nodeCatalog';
 
 export type LaylaNode = Node<UniversalNodeData, 'universal'>;
 
@@ -209,6 +210,12 @@ const nextEdgeId = (): string => {
   return `e_${Date.now().toString(36)}_${edgeSequence}`;
 };
 
+let nodeSequence = 0;
+const nextNodeId = (): string => {
+  nodeSequence += 1;
+  return `node_${Date.now().toString(36)}_${nodeSequence}`;
+};
+
 const HISTORY_LIMIT = 50;
 
 export interface HistorySnapshot {
@@ -249,6 +256,7 @@ interface WorkflowState {
   edges: Edge[];
   past: HistorySnapshot[];
   future: HistorySnapshot[];
+  pendingInsertEdgeId: string | null;
 
   // Toolbar actions
   setWorkflowName: (name: string) => void;
@@ -264,6 +272,11 @@ interface WorkflowState {
   onConnect: (connection: Connection) => void;
   deleteNode: (id: string) => void;
   resolveApproval: (id: string, approved: boolean) => void;
+
+  // Node insertion
+  setPendingInsertEdgeId: (edgeId: string | null) => void;
+  addNodeAtPosition: (item: NodeCatalogItem, position: { x: number; y: number }) => void;
+  insertNodeOnEdge: (edgeId: string, item: NodeCatalogItem) => void;
 }
 
 export const useWorkflowStore = create<WorkflowState>()(
@@ -277,6 +290,7 @@ export const useWorkflowStore = create<WorkflowState>()(
     edges: INITIAL_EDGES,
     past: [],
     future: [],
+    pendingInsertEdgeId: null,
 
     setWorkflowName: (name) =>
       set((state) => {
@@ -404,5 +418,84 @@ export const useWorkflowStore = create<WorkflowState>()(
           node.data.badgeText = approved ? 'Approved' : 'Rejected';
         }
       }),
+
+    setPendingInsertEdgeId: (edgeId) =>
+      set((state) => {
+        state.pendingInsertEdgeId = edgeId;
+      }),
+
+    addNodeAtPosition: (item, position) => {
+      const { nodes, edges } = get();
+      const id = nextNodeId();
+      set((state) => {
+        recordPast(state, { nodes, edges });
+        state.nodes.push({
+          id,
+          type: 'universal',
+          position,
+          data: createNodeFromTemplate(item, id),
+        });
+      });
+    },
+
+    insertNodeOnEdge: (edgeId, item) => {
+      const { nodes, edges } = get();
+      const targetEdge = edges.find((e) => e.id === edgeId);
+      if (!targetEdge) return;
+      const sourceNode = nodes.find((n) => n.id === targetEdge.source);
+      const targetNode = nodes.find((n) => n.id === targetEdge.target);
+      if (!sourceNode || !targetNode) return;
+
+      const newId = nextNodeId();
+      const newNodeData = createNodeFromTemplate(item, newId);
+      const inHandle = newNodeData.inputs[0]?.id ?? 'in';
+      const outHandle = newNodeData.outputs[0]?.id ?? 'out';
+
+      // Place the new node at the midpoint, and move nodes at or right of it 180px right.
+      const midX = Math.round((sourceNode.position.x + targetNode.position.x) / 2);
+      const midY = Math.round((sourceNode.position.y + targetNode.position.y) / 2);
+
+      set((state) => {
+        recordPast(state, { nodes, edges });
+
+        state.nodes.forEach((n) => {
+          if (n.position.x >= midX && n.id !== sourceNode.id) {
+            n.position.x += 180;
+          }
+        });
+
+        state.nodes.push({
+          id: newId,
+          type: 'universal',
+          position: { x: midX, y: midY },
+          data: newNodeData,
+        });
+
+        // Replace the original wire with two segments that meet at the new node.
+        state.edges = state.edges.filter((e) => e.id !== edgeId);
+        state.edges.push(
+          {
+            id: nextEdgeId(),
+            source: targetEdge.source,
+            sourceHandle: targetEdge.sourceHandle,
+            target: newId,
+            targetHandle: inHandle,
+            type: 'laylaStep',
+            data: { showInsertButton: true },
+          },
+          {
+            id: nextEdgeId(),
+            source: newId,
+            sourceHandle: outHandle,
+            target: targetEdge.target,
+            targetHandle: targetEdge.targetHandle,
+            type: 'laylaStep',
+            data: { ...(targetEdge.data ?? {}), showInsertButton: true },
+          }
+        );
+
+        state.pendingInsertEdgeId = null;
+      });
+    },
   }))
 );
