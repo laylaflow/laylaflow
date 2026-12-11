@@ -14,6 +14,7 @@ import { useWorkflowStore } from '../store/useWorkflowStore';
 import { LaylaFlowNodeAdapter } from './LaylaFlowNodeAdapter';
 import { LaylaStepEdge } from './LaylaStepEdge';
 import { LaylaNodePalette } from './LaylaNodePalette';
+import { LaylaToolbar } from './LaylaToolbar';
 import { NodeCatalogItem } from '../utils/nodeCatalog';
 
 const DRAG_MIME = 'application/laylaflow-node';
@@ -77,6 +78,7 @@ function LaylaCanvasInner() {
         onlyRenderVisibleElements
         fitView
       >
+        <LaylaToolbar />
         <LaylaNodePalette />
         <Background variant={BackgroundVariant.Dots} color="#CBD5E1" gap={20} size={1.2} />
         <Controls className="!bg-white !border !border-zinc-900 !rounded-lg !shadow-none" />

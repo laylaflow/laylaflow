@@ -257,10 +257,12 @@ interface WorkflowState {
   past: HistorySnapshot[];
   future: HistorySnapshot[];
   pendingInsertEdgeId: string | null;
+  selectedNodeId: string | null;
 
   // Toolbar actions
   setWorkflowName: (name: string) => void;
   setSearchQuery: (query: string) => void;
+  setSelectedNodeId: (id: string | null) => void;
   undo: () => void;
   redo: () => void;
   runWorkflowTest: () => Promise<void>;
@@ -291,6 +293,7 @@ export const useWorkflowStore = create<WorkflowState>()(
     past: [],
     future: [],
     pendingInsertEdgeId: null,
+    selectedNodeId: null,
 
     setWorkflowName: (name) =>
       set((state) => {
@@ -300,6 +303,11 @@ export const useWorkflowStore = create<WorkflowState>()(
     setSearchQuery: (query) =>
       set((state) => {
         state.searchQuery = query;
+      }),
+
+    setSelectedNodeId: (id) =>
+      set((state) => {
+        state.selectedNodeId = id;
       }),
 
     undo: () => {
