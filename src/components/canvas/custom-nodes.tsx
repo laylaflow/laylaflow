@@ -237,8 +237,8 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
 }
 
 /** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
-const PORT_IN = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_IN = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'laylaflow:add-next'
@@ -399,8 +399,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       className={cn(
         'group relative rounded-xl border bg-white transition-all',
         'shadow-[0_1px_3px_rgba(15,23,42,0.06)] hover:shadow-[0_4px_12px_-4px_rgba(15,23,42,0.14)]',
-        'w-[220px] min-h-[64px] border-slate-200',
-        isApproval && 'border-t-2 border-t-[#D97706]',
+        isApproval ? 'w-[250px] border-[1.5px] border-amber-400' : 'w-[220px] border-slate-200',
         disabled && 'opacity-50 grayscale'
       )}
       style={selected ? { borderColor: accent, boxShadow: `0 0 0 1.5px ${accent}, 0 0 16px ${accent}40` } : undefined}
@@ -428,7 +427,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className={cn('relative z-[1] rounded-t-xl px-3 py-3')}>
+      <div className={cn('relative z-[1] rounded-t-xl px-3 py-2.5', isApproval && 'bg-[#FFFBEB]')}>
         {/* Header: 32px icon tile, two-line title and subtitle */}
         <div className={cn('flex items-center gap-2.5')}>
           <div
@@ -438,10 +437,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
             <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent }} />
           </div>
           <div className="min-w-0 flex-1">
-            <span className={cn('block text-[14px] font-semibold leading-[18px] text-slate-900', disabled && 'line-through opacity-60')}>
+            <span className={cn('block truncate text-[13px] font-semibold leading-5 text-slate-900', disabled && 'line-through opacity-60')}>
               {label}
             </span>
-            {preview && <span className="block truncate text-[12px] leading-[16px] text-slate-500">{preview}</span>}
+            {preview && <span className="block truncate text-[11px] leading-4 text-slate-500">{preview}</span>}
           </div>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-100 px-1 text-[9px] font-medium text-slate-500">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
@@ -508,9 +507,9 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {isApproval && (
         <>
           {[
-            { id: 'approved', top: '25%', label: 'Approved', dot: '!bg-[#16A34A]', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-            { id: 'needs_review', top: '50%', label: 'Needs Review', dot: '!bg-[#D97706]', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
-            { id: 'rejected', top: '75%', label: 'Rejected', dot: '!bg-[#DC2626]', pill: 'border-rose-200 bg-rose-50 text-rose-700' },
+            { id: 'approved', top: '30%', label: 'Approved', dot: '!bg-emerald-500', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+            { id: 'needs_review', top: '52%', label: 'Needs Review', dot: '!bg-amber-400', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
+            { id: 'rejected', top: '74%', label: 'Rejected', dot: '!bg-rose-500', pill: 'border-rose-200 bg-rose-50 text-rose-700' },
           ].map(out => (
             <Fragment key={out.id}>
               <Handle

@@ -1,21 +1,11 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, useStore, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { isTriggerNodeType } from '@/lib/canvas-graph'
-
-/** Edge colour follows the step it leaves: trigger purple, AI teal, logic amber, every other step blue. */
-function edgeCategoryColor(sourceType: string | undefined): string {
-  if (!sourceType) return '#2563EB'
-  if (isTriggerNodeType(sourceType)) return '#7C5CFF'
-  if (['ai_agent', 'openai_completion', 'rag_query', 'format_social'].includes(sourceType)) return '#0D9488'
-  if (['condition', 'router', 'merge', 'loop', 'iterator', 'aggregator', 'delay', 'wait', 'transform', 'code', 'javascript', 'formula', 'mapper', 'set_variable'].includes(sourceType)) return '#D97706'
-  return '#2563EB'
-}
 import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, PLANE_PATH } from '@/lib/connector-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
@@ -52,9 +42,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const from = CONNECTOR_FROM
   const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE
     : sourceHandleId === 'false' ? CONNECTOR_FALSE
-    : sourceHandleId === 'approved' ? '#16A34A'
-    : sourceHandleId === 'needs_review' ? '#D97706'
-    : sourceHandleId === 'rejected' ? '#DC2626'
+    : sourceHandleId === 'approved' ? CONNECTOR_APPROVED
+    : sourceHandleId === 'rejected' ? CONNECTOR_REJECTED
     : sourceHandleId === 'error' ? CONNECTOR_ERROR
     : null
   // Branch identity is visible even when the workflow author has not supplied a custom edge label.
@@ -65,12 +54,11 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
     : sourceHandleId === 'error' ? 'Error'
     : null
   const to = branchColor || CONNECTOR_TO
-  // Smooth curves, as in the reference canvas.
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.35 })
-  // Triggers and merge/router steps send purple lines, every other step blue.
-  const solid = edgeCategoryColor(sourceType)
+  // Orthogonal routing with rounded corners: the official LaylaFlow connector style.
+  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 12 })
+  const gradientId = `flow-edge-${id}`
   const active = hovered || selected
-  const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || solid
+  const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
 
   return (
     <g
@@ -86,9 +74,15 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
+      <defs>
+        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={sourceX} y1={sourceY} x2={targetX} y2={targetY}>
+          <stop offset="0%" stopColor={from} />
+          <stop offset="100%" stopColor={to} />
+        </linearGradient>
+      </defs>
       {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
-      <path d="M0 0 L-8 -4 L-8 4 Z" transform={`translate(${targetX} ${targetY})`} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2.25 : 2, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      <circle cx={targetX} cy={targetY} r={3.5} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
       {flowing && (
         <>
           <circle r={4} fill={to} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>
