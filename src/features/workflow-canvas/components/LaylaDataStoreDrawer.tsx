@@ -11,7 +11,12 @@ function valueToText(value: unknown): string {
 }
 
 function storeToken(namespace: string, key: string): string {
-  return `{{store[${JSON.stringify(namespace)}][${JSON.stringify(key)}]}}`
+  // Prefer the readable documented form; retain quoted bracket paths for names
+  // containing spaces or dots so the template parser resolves them unambiguously.
+  const simpleSegment = /^[\\p{L}\\p{N}_-]+$/u
+  const namespacePath = simpleSegment.test(namespace) ? namespace : `[${JSON.stringify(namespace)}]`
+  const keyPath = simpleSegment.test(key) ? key : `[${JSON.stringify(key)}]`
+  return `{{store.${namespacePath}.${keyPath}}}`
 }
 
 export function LaylaDataStoreDrawer() {
