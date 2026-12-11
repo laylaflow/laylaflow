@@ -68,7 +68,7 @@ export function rejectedPortBlockReason(nodeType: string): string | null {
 }
 
 export interface ApprovalDecisionPayload {
-  decision: 'approved' | 'rejected'
+  decision: 'approved' | 'rejected' | 'needs_review'
   feedback: string
   iteration: number
 }
@@ -81,13 +81,13 @@ export interface ApprovalDecisionPayload {
  */
 export function approvalBranchFromOutput(
   output: Record<string, unknown> | null | undefined,
-): 'approved' | 'rejected' | null {
+): 'approved' | 'rejected' | 'needs_review' | null {
   if (!output || typeof output !== 'object') return null
   const status = String(output.status ?? '')
-  if (status === 'approved' || status === 'rejected') return status
+  if (status === 'approved' || status === 'rejected' || status === 'needs_review') return status
   const response = output.response
   const decision = response && typeof response === 'object' ? String((response as Record<string, unknown>).decision ?? '') : ''
-  if (decision === 'approved' || decision === 'rejected') return decision
+  if (decision === 'approved' || decision === 'rejected' || decision === 'needs_review') return decision
   return null
 }
 

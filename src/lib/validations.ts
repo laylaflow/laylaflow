@@ -457,7 +457,7 @@ export const CreateScheduleSchema = z.object({
 export const UpdateScheduleSchema = CreateScheduleSchema.pick({ cron: true, timezone: true, enabled: true, missedRunPolicy: true, overlapPolicy: true })
 
 export const ResolveApprovalSchema = z.object({
-  status: z.enum(['approved','rejected']),
+  status: z.enum(['approved','rejected','needs_review']),
   responseData: z.record(z.string(), z.unknown()).default({}),
 })
 

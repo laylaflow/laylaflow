@@ -17,7 +17,7 @@ import { toast } from 'sonner'
 import { usePendingMcpRequests } from '@/lib/use-pending-mcp-requests'
 import { McpRunRequestsCard } from '@/components/approvals/mcp-run-requests-card'
 
-type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired' | 'cancelled'
+type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'needs_review' | 'expired' | 'cancelled'
 type ApprovalActionPreview = { nodeId: string; type: string; label: string; operation?: string; method?: string; argumentsPreview?: string; argumentsTruncated?: boolean }
 type ApprovalSocialPreview = { approval_id: string; run_id: string; node_id: string; platform: string; account_handle: string; editable_fields: { caption: string; media_url?: string }; constraints: { max_chars: number; aspect_ratio_valid: boolean } }
 type ManualHandoffRequest = { type: 'social'; platform: string; action: string; recipient?: string; instructions?: string; account_handle?: string; caption?: string; media_url?: string; deep_link?: string; approval_url?: string }
@@ -48,10 +48,10 @@ type Approval = {
   }
 }
 
-type Decision = 'approved' | 'rejected'
+type Decision = 'approved' | 'rejected' | 'needs_review'
 
 const STATUS_LABELS: Record<ApprovalStatus, string> = {
-  pending: 'Awaiting review', approved: 'Approved', rejected: 'Rejected', expired: 'Expired', cancelled: 'Cancelled',
+  pending: 'Awaiting review', approved: 'Approved', rejected: 'Rejected', needs_review: 'Needs review', expired: 'Expired', cancelled: 'Cancelled',
 }
 
 function relativeTime(value: string | null | undefined): string {
@@ -90,7 +90,7 @@ export default function ApprovalInboxPage() {
         if (!response.success) throw new Error(response.error)
         setApprovals(response.data || [])
       } else {
-        const settled = await Promise.all(['approved', 'rejected', 'expired', 'cancelled'].map(async value => {
+        const settled = await Promise.all(['approved', 'rejected', 'needs_review', 'expired', 'cancelled'].map(async value => {
           const response = await api.get<Approval[]>(`/api/v1/approvals?status=${value}`)
           if (!response.success) throw new Error(response.error)
           return response.data || []
@@ -150,6 +150,8 @@ export default function ApprovalInboxPage() {
       if (!response.success) throw new Error(response.error)
       if (decision === 'rejected') {
         toast.success('Approval rejected. The workflow has been stopped safely.')
+      } else if (decision === 'needs_review') {
+        toast.success('Sent for review. Workflow resuming on the review branch.')
       } else if (selected.request_data?.manual_handoff?.type === 'social') {
         toast.success('Marked as posted. Workflow resuming.')
       } else if (response.data?.resumePendingRecovery) {
@@ -253,8 +255,8 @@ export default function ApprovalInboxPage() {
           <div className="space-y-2"><label htmlFor="approval-comment" className="text-sm font-medium">{decision === 'rejected' && selectedRejectionLoop ? 'Feedback for the drafting steps' : 'Decision note (optional)'}</label><Textarea id="approval-comment" value={comment} onChange={event => setComment(event.target.value)} maxLength={selectedPreview ? 500 : 4000} placeholder={decision === 'rejected' && selectedRejectionLoop ? 'Describe what should change — the drafting steps receive this note.' : 'Add context for the audit trail…'} /></div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSelected(null)} disabled={submitting}>Cancel</Button>
-            <Button variant={decision === 'rejected' ? 'destructive' : 'default'} onClick={() => void resolve()} disabled={submitting}>
-              {submitting && <Loader2 className="size-4 animate-spin" />}{decision === 'approved' ? (selectedManualHandoff ? 'Mark as Posted & resume' : 'Approve & resume') : (selectedManualHandoff ? 'Cancel hand-off' : selectedRejectionLoop ? 'Reject & send back' : 'Reject & stop')}
+            <Button variant={decision === 'rejected' ? 'destructive' : decision === 'needs_review' ? 'outline' : 'default'} onClick={() => void resolve()} disabled={submitting}>
+              {submitting && <Loader2 className="size-4 animate-spin" />}{decision === 'approved' ? (selectedManualHandoff ? 'Mark as Posted & resume' : 'Approve & resume') : decision === 'needs_review' ? 'Send for review & resume' : (selectedManualHandoff ? 'Cancel hand-off' : selectedRejectionLoop ? 'Reject & send back' : 'Reject & stop')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -335,7 +337,7 @@ function ApprovalCard({ approval, onDecision }: { approval: Approval; onDecision
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>Requested {relativeTime(approval.created_at)}</span><span>Expires {relativeTime(approval.expires_at)}</span><span>Triggered by {approval.execution.triggeredBy}</span></div>
         {pending && approval.requestedByYou && <p className={approval.soleReviewer ? 'text-xs text-amber-700' : 'text-xs text-slate-600'}>{approval.soleReviewer ? 'You started this run and you are the only owner or admin, so you can approve it. This will be recorded as a self-approval.' : 'You started this run, so another owner or admin must approve it. You can still reject it.'}</p>}
         {!pending && approval.self_approved && <p className="text-xs text-amber-700">Approved by the person who started the run (the only owner or admin).</p>}
-        {pending && !expired && onDecision && <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => onDecision(approval, 'rejected')}><XCircle className="mr-2 size-4" />Reject</Button><Button onClick={() => onDecision(approval, 'approved')} disabled={Boolean(approval.requestedByYou && !approval.soleReviewer)} title={approval.requestedByYou && !approval.soleReviewer ? 'Another owner or admin must approve a run you started' : undefined}><CheckCircle2 className="mr-2 size-4" />{isManualHandoff ? 'Mark as Posted' : 'Approve'}</Button></div>}
+        {pending && !expired && onDecision && <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => onDecision(approval, 'rejected')}><XCircle className="mr-2 size-4" />Reject</Button><Button variant="outline" onClick={() => onDecision(approval, 'needs_review')}>Needs Review</Button><Button onClick={() => onDecision(approval, 'approved')} disabled={Boolean(approval.requestedByYou && !approval.soleReviewer)} title={approval.requestedByYou && !approval.soleReviewer ? 'Another owner or admin must approve a run you started' : undefined}><CheckCircle2 className="mr-2 size-4" />{isManualHandoff ? 'Mark as Posted' : 'Approve'}</Button></div>}
       </CardContent>
     </Card>
   )
