@@ -103,7 +103,7 @@
     "react-hook-form": "^7.60.0",
     "react-resizable-panels": "^3.0.3",
     "recharts": "^2.15.4",
-    "sonner": "^2.0.6",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^3.3.1",
     "tesseract.js": "^6.0.1",
     "unpdf": "^2.2.3",
