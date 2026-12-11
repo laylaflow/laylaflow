@@ -77,12 +77,14 @@ export function LaylaDataStoreDrawer() {
         description: 'Created from the workflow Canvas',
         columns: [],
       })
-      if (!response.success || !response.data?.dataStore) {
-        throw new Error(response.error || 'Could not create the Data Store')
+      if (!response.success) {
+        throw new Error(response.error)
       }
+      const createdStore = response.data?.dataStore
+      if (!createdStore) throw new Error('The Data Store response was empty')
       setStoreName('')
       await loadStores()
-      await loadRecords(response.data.dataStore.id)
+      await loadRecords(createdStore.id)
     } catch (createError) {
       setError(createError instanceof Error ? createError.message : 'Could not create the Data Store')
     } finally {

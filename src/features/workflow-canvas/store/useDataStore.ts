@@ -88,8 +88,11 @@ export const useDataStore = create<DataStoreState>()(
         const response = await api.get<{ dataStores?: DataStoreSummary[] }>(
           '/api/v1/data-stores?limit=100&sortBy=name&sort=asc',
         )
-        if (!response.success || !response.data) {
-          throw new DataStoreClientError('REQUEST_FAILED', response.error || 'Could not load Data Stores')
+        if (!response.success) {
+          throw new DataStoreClientError('REQUEST_FAILED', response.error)
+        }
+        if (!response.data) {
+          throw new DataStoreClientError('INVALID_RESPONSE', 'The Data Stores response was empty')
         }
         const stores = Array.isArray(response.data.dataStores) ? response.data.dataStores : []
         if (requestId !== storesRequestSequence) return
@@ -121,8 +124,11 @@ export const useDataStore = create<DataStoreState>()(
         const response = await api.get<{ rows?: ApiStoreRow[] }>(
           `/api/v1/data-stores/${encodeURIComponent(storeId)}/rows?limit=200`,
         )
-        if (!response.success || !response.data) {
-          throw new DataStoreClientError('REQUEST_FAILED', response.error || 'Could not load Data Store rows')
+        if (!response.success) {
+          throw new DataStoreClientError('REQUEST_FAILED', response.error)
+        }
+        if (!response.data) {
+          throw new DataStoreClientError('INVALID_RESPONSE', 'The Data Store rows response was empty')
         }
         if (requestId !== recordsRequestSequence) return
         const rows = Array.isArray(response.data.rows) ? response.data.rows : []
