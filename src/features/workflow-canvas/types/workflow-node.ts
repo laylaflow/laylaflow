@@ -17,7 +17,9 @@ export interface NodePort {
   connected?: boolean;
 }
 
-export interface UniversalNodeData<TConfig = Record<string, unknown>> {
+// Extends Record<string, unknown> so React Flow accepts it as node data.
+export interface UniversalNodeData<TConfig = Record<string, unknown>>
+  extends Record<string, unknown> {
   id: string;
   variant: LaylaNodeVariant;
   title: string;
