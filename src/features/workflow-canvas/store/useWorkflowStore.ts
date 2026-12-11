@@ -209,9 +209,56 @@ const nextEdgeId = (): string => {
   return `e_${Date.now().toString(36)}_${edgeSequence}`;
 };
 
-interface WorkflowState {
+const HISTORY_LIMIT = 50;
+
+export interface HistorySnapshot {
   nodes: LaylaNode[];
   edges: Edge[];
+}
+
+// One user gesture can fire onEdgesChange and onNodesChange in the same tick.
+// React Flow's deleteElements does this. Only the first call in a tick records
+// history, so one gesture is one undo step.
+let historyTickOpen = false;
+const claimHistoryTick = (): boolean => {
+  if (historyTickOpen) return false;
+  historyTickOpen = true;
+  queueMicrotask(() => {
+    historyTickOpen = false;
+  });
+  return true;
+};
+
+// Immer never mutates existing state, so a snapshot can hold the current arrays as-is.
+const recordPast = (
+  state: { past: HistorySnapshot[]; future: HistorySnapshot[] },
+  snapshot: HistorySnapshot
+) => {
+  state.past.push(snapshot);
+  if (state.past.length > HISTORY_LIMIT) state.past.shift();
+  state.future = [];
+};
+
+interface WorkflowState {
+  workflowName: string;
+  version: string;
+  isLive: boolean;
+  isRunningTest: boolean;
+  searchQuery: string;
+  nodes: LaylaNode[];
+  edges: Edge[];
+  past: HistorySnapshot[];
+  future: HistorySnapshot[];
+
+  // Toolbar actions
+  setWorkflowName: (name: string) => void;
+  setSearchQuery: (query: string) => void;
+  undo: () => void;
+  redo: () => void;
+  runWorkflowTest: () => Promise<void>;
+  deployWorkflow: () => void;
+
+  // Canvas mutations
   onNodesChange: OnNodesChange<LaylaNode>;
   onEdgesChange: OnEdgesChange;
   onConnect: (connection: Connection) => void;
@@ -220,39 +267,134 @@ interface WorkflowState {
 }
 
 export const useWorkflowStore = create<WorkflowState>()(
-  immer((set) => ({
+  immer((set, get) => ({
+    workflowName: 'Refund & Escalation Router',
+    version: 'v2.4.1',
+    isLive: true,
+    isRunningTest: false,
+    searchQuery: '',
     nodes: INITIAL_NODES,
     edges: INITIAL_EDGES,
+    past: [],
+    future: [],
 
-    onNodesChange: (changes) =>
+    setWorkflowName: (name) =>
       set((state) => {
-        state.nodes = applyNodeChanges(changes, state.nodes);
+        state.workflowName = name;
       }),
 
-    onEdgesChange: (changes) =>
+    setSearchQuery: (query) =>
       set((state) => {
-        state.edges = applyEdgeChanges(changes, state.edges);
+        state.searchQuery = query;
       }),
 
-    onConnect: (connection) =>
+    undo: () => {
+      const { past, nodes, edges } = get();
+      const previous = past[past.length - 1];
+      if (!previous) return;
       set((state) => {
-        // A connection without both endpoints cannot become an edge.
-        if (!connection.source || !connection.target) return;
-        state.edges.push({
-          id: nextEdgeId(),
-          source: connection.source,
-          target: connection.target,
-          sourceHandle: connection.sourceHandle,
-          targetHandle: connection.targetHandle,
-          type: 'laylaStep',
+        state.past.pop();
+        state.future.push({ nodes, edges });
+        state.nodes = previous.nodes;
+        state.edges = previous.edges;
+      });
+    },
+
+    redo: () => {
+      const { future, nodes, edges } = get();
+      const next = future[future.length - 1];
+      if (!next) return;
+      set((state) => {
+        state.future.pop();
+        state.past.push({ nodes, edges });
+        state.nodes = next.nodes;
+        state.edges = next.edges;
+      });
+    },
+
+    runWorkflowTest: async () => {
+      if (get().isRunningTest) return;
+      set((state) => {
+        state.isRunningTest = true;
+      });
+      try {
+        // Seed-graph order. Stops at the approval step, which waits for a reviewer.
+        const executionOrder = ['trigger-1', 'ai-hub-1', 'router-1', 'human-1'];
+        for (const nodeId of executionOrder) {
+          set((state) => {
+            const n = state.nodes.find((item) => item.id === nodeId);
+            if (n) n.data.status = 'running';
+          });
+          await new Promise((r) => setTimeout(r, 450));
+          set((state) => {
+            const n = state.nodes.find((item) => item.id === nodeId);
+            if (n) n.data.status = nodeId === 'human-1' ? 'awaiting_approval' : 'success';
+          });
+        }
+      } finally {
+        set((state) => {
+          state.isRunningTest = false;
         });
+      }
+    },
+
+    deployWorkflow: () =>
+      set((state) => {
+        const [major = 0, minor = 0, patch = 0] = state.version
+          .replace(/^v/, '')
+          .split('.')
+          .map(Number);
+        state.version = `v${major}.${minor}.${patch + 1}`;
+        state.isLive = true;
       }),
 
-    deleteNode: (id) =>
+    onNodesChange: (changes) => {
+      const structural = changes.some((c) => c.type === 'remove' || c.type === 'add');
+      const shouldRecord = structural && claimHistoryTick();
+      const { nodes, edges } = get();
       set((state) => {
+        if (shouldRecord) recordPast(state, { nodes, edges });
+        state.nodes = applyNodeChanges(changes, state.nodes);
+      });
+    },
+
+    onEdgesChange: (changes) => {
+      const structural = changes.some((c) => c.type === 'remove' || c.type === 'add');
+      const shouldRecord = structural && claimHistoryTick();
+      const { nodes, edges } = get();
+      set((state) => {
+        if (shouldRecord) recordPast(state, { nodes, edges });
+        state.edges = applyEdgeChanges(changes, state.edges);
+      });
+    },
+
+    onConnect: (connection) => {
+      // A connection without both endpoints cannot become an edge.
+      if (!connection.source || !connection.target) return;
+      const edge: Edge = {
+        id: nextEdgeId(),
+        source: connection.source,
+        target: connection.target,
+        sourceHandle: connection.sourceHandle,
+        targetHandle: connection.targetHandle,
+        type: 'laylaStep',
+      };
+      const { nodes, edges } = get();
+      set((state) => {
+        recordPast(state, { nodes, edges });
+        state.edges.push(edge);
+      });
+    },
+
+    deleteNode: (id) => {
+      const { nodes, edges } = get();
+      if (!nodes.some((n) => n.id === id)) return;
+      set((state) => {
+        recordPast(state, { nodes, edges });
         state.nodes = state.nodes.filter((n) => n.id !== id);
         state.edges = state.edges.filter((e) => e.source !== id && e.target !== id);
-      }),
+      });
+    },
 
     resolveApproval: (id, approved) =>
       set((state) => {
