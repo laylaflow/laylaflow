@@ -1,0 +1,266 @@
+import { create } from 'zustand';
+import { immer } from 'zustand/middleware/immer';
+import {
+  type Node,
+  type Edge,
+  type OnNodesChange,
+  type OnEdgesChange,
+  type Connection,
+  applyNodeChanges,
+  applyEdgeChanges,
+} from '@xyflow/react';
+import type { UniversalNodeData } from '../types/workflow-node';
+
+export type LaylaNode = Node<UniversalNodeData, 'universal'>;
+
+const INITIAL_NODES: LaylaNode[] = [
+  {
+    id: 'trigger-1',
+    type: 'universal',
+    position: { x: 40, y: 180 },
+    data: {
+      id: 'trigger-1',
+      variant: 'trigger',
+      title: 'Webhook Trigger',
+      subtitle: 'POST /v1/refunds',
+      iconKey: 'webhook',
+      status: 'success',
+      badgeText: '200 OK',
+      accentColor: 'emerald',
+      inputs: [],
+      outputs: [{ id: 'out', dataType: 'json' }],
+      config: {},
+    },
+  },
+  {
+    id: 'ai-hub-1',
+    type: 'universal',
+    position: { x: 240, y: 165 },
+    data: {
+      id: 'ai-hub-1',
+      variant: 'ai_hub',
+      title: 'AI Orchestrator Hub',
+      subtitle: 'Claude 3.7 Sonnet',
+      iconKey: 'ai',
+      status: 'success',
+      badgeText: '98% Confidence',
+      inputs: [{ id: 'in', dataType: 'json' }],
+      outputs: [{ id: 'out', dataType: 'json' }],
+      subPorts: [
+        { id: 'sp-model', label: 'Model', dataType: 'subnode' },
+        { id: 'sp-memory', label: 'Memory', dataType: 'subnode' },
+        { id: 'sp-tools', label: 'Tools', dataType: 'subnode' },
+      ],
+      config: {},
+    },
+  },
+  {
+    id: 'sat-model',
+    type: 'universal',
+    position: { x: 235, y: 340 },
+    data: {
+      id: 'sat-model',
+      variant: 'satellite',
+      title: 'LLM Model',
+      iconKey: 'model',
+      status: 'idle',
+      inputs: [{ id: 'in', dataType: 'subnode' }],
+      outputs: [],
+      config: {},
+    },
+  },
+  {
+    id: 'sat-memory',
+    type: 'universal',
+    position: { x: 330, y: 340 },
+    data: {
+      id: 'sat-memory',
+      variant: 'satellite',
+      title: 'Vector Memory',
+      iconKey: 'memory',
+      status: 'idle',
+      inputs: [{ id: 'in', dataType: 'subnode' }],
+      outputs: [],
+      config: {},
+    },
+  },
+  {
+    id: 'sat-tool',
+    type: 'universal',
+    position: { x: 425, y: 340 },
+    data: {
+      id: 'sat-tool',
+      variant: 'satellite',
+      title: 'CRM Tool',
+      iconKey: 'tool',
+      status: 'idle',
+      inputs: [{ id: 'in', dataType: 'subnode' }],
+      outputs: [],
+      config: {},
+    },
+  },
+  {
+    id: 'router-1',
+    type: 'universal',
+    position: { x: 580, y: 180 },
+    data: {
+      id: 'router-1',
+      variant: 'router',
+      title: 'Confidence Router',
+      subtitle: 'Threshold Evaluation',
+      iconKey: 'router',
+      status: 'idle',
+      inputs: [{ id: 'in', dataType: 'json' }],
+      outputs: [
+        { id: 'auto', dataType: 'json' },
+        { id: 'review', dataType: 'json' },
+      ],
+      config: { expression: 'IF confidence >= 0.90' },
+    },
+  },
+  {
+    id: 'crm-1',
+    type: 'universal',
+    position: { x: 820, y: 90 },
+    data: {
+      id: 'crm-1',
+      variant: 'action',
+      title: 'Update CRM',
+      subtitle: 'Sync Customer Ticket',
+      iconKey: 'crm',
+      status: 'idle',
+      inputs: [{ id: 'in', dataType: 'json' }],
+      outputs: [{ id: 'out', dataType: 'json' }],
+      config: {},
+    },
+  },
+  {
+    id: 'human-1',
+    type: 'universal',
+    position: { x: 800, y: 310 },
+    data: {
+      id: 'human-1',
+      variant: 'human_approval',
+      title: 'Human-in-the-Loop',
+      subtitle: 'Escalation Review',
+      iconKey: 'human',
+      status: 'awaiting_approval',
+      badgeText: 'SLA: 08:42',
+      inputs: [{ id: 'in', dataType: 'json' }],
+      outputs: [
+        { id: 'approved', dataType: 'json' },
+        { id: 'rejected', dataType: 'json' },
+      ],
+      config: { reviewer: 'Sarah Jenkins (Ops)' },
+    },
+  },
+  {
+    id: 'stripe-1',
+    type: 'universal',
+    position: { x: 1120, y: 90 },
+    data: {
+      id: 'stripe-1',
+      variant: 'action',
+      title: 'Stripe Refund',
+      subtitle: 'Execute Payout',
+      iconKey: 'stripe',
+      status: 'idle',
+      inputs: [{ id: 'in', dataType: 'json' }],
+      outputs: [],
+      config: {},
+    },
+  },
+  {
+    id: 'slack-1',
+    type: 'universal',
+    position: { x: 1120, y: 310 },
+    data: {
+      id: 'slack-1',
+      variant: 'action',
+      title: 'Slack Escalation',
+      subtitle: 'Alert #refunds',
+      iconKey: 'slack',
+      status: 'idle',
+      inputs: [{ id: 'in', dataType: 'json' }],
+      outputs: [],
+      config: {},
+    },
+  },
+];
+
+const INITIAL_EDGES: Edge[] = [
+  { id: 'e1', source: 'trigger-1', sourceHandle: 'out', target: 'ai-hub-1', targetHandle: 'in', type: 'laylaStep', data: { showInsertButton: true } },
+  { id: 'e2', source: 'ai-hub-1', sourceHandle: 'out', target: 'router-1', targetHandle: 'in', type: 'laylaStep', data: { showInsertButton: true } },
+  { id: 'e-sub1', source: 'ai-hub-1', sourceHandle: 'sp-model', target: 'sat-model', targetHandle: 'in', type: 'laylaStep', data: { dashed: true } },
+  { id: 'e-sub2', source: 'ai-hub-1', sourceHandle: 'sp-memory', target: 'sat-memory', targetHandle: 'in', type: 'laylaStep', data: { dashed: true } },
+  { id: 'e-sub3', source: 'ai-hub-1', sourceHandle: 'sp-tools', target: 'sat-tool', targetHandle: 'in', type: 'laylaStep', data: { dashed: true } },
+  { id: 'e3', source: 'router-1', sourceHandle: 'auto', target: 'crm-1', targetHandle: 'in', type: 'laylaStep', data: { label: 'AUTO >= 0.9', tone: 'info' } },
+  { id: 'e4', source: 'router-1', sourceHandle: 'review', target: 'human-1', targetHandle: 'in', type: 'laylaStep', data: { label: 'REVIEW < 0.9', tone: 'warning' } },
+  { id: 'e5', source: 'crm-1', sourceHandle: 'out', target: 'stripe-1', targetHandle: 'in', type: 'laylaStep' },
+  { id: 'e6', source: 'human-1', sourceHandle: 'approved', target: 'stripe-1', targetHandle: 'in', type: 'laylaStep', data: { label: 'APPROVED', tone: 'success' } },
+  { id: 'e7', source: 'human-1', sourceHandle: 'rejected', target: 'slack-1', targetHandle: 'in', type: 'laylaStep', data: { label: 'REJECTED', tone: 'danger' } },
+];
+
+// Collision-proof edge ids: a counter combined with a timestamp, so two
+// connections made in the same millisecond still get distinct ids.
+let edgeSequence = 0;
+const nextEdgeId = (): string => {
+  edgeSequence += 1;
+  return `e_${Date.now().toString(36)}_${edgeSequence}`;
+};
+
+interface WorkflowState {
+  nodes: LaylaNode[];
+  edges: Edge[];
+  onNodesChange: OnNodesChange<LaylaNode>;
+  onEdgesChange: OnEdgesChange;
+  onConnect: (connection: Connection) => void;
+  deleteNode: (id: string) => void;
+  resolveApproval: (id: string, approved: boolean) => void;
+}
+
+export const useWorkflowStore = create<WorkflowState>()(
+  immer((set) => ({
+    nodes: INITIAL_NODES,
+    edges: INITIAL_EDGES,
+
+    onNodesChange: (changes) =>
+      set((state) => {
+        state.nodes = applyNodeChanges(changes, state.nodes);
+      }),
+
+    onEdgesChange: (changes) =>
+      set((state) => {
+        state.edges = applyEdgeChanges(changes, state.edges);
+      }),
+
+    onConnect: (connection) =>
+      set((state) => {
+        // A connection without both endpoints cannot become an edge.
+        if (!connection.source || !connection.target) return;
+        state.edges.push({
+          id: nextEdgeId(),
+          source: connection.source,
+          target: connection.target,
+          sourceHandle: connection.sourceHandle,
+          targetHandle: connection.targetHandle,
+          type: 'laylaStep',
+        });
+      }),
+
+    deleteNode: (id) =>
+      set((state) => {
+        state.nodes = state.nodes.filter((n) => n.id !== id);
+        state.edges = state.edges.filter((e) => e.source !== id && e.target !== id);
+      }),
+
+    resolveApproval: (id, approved) =>
+      set((state) => {
+        const node = state.nodes.find((n) => n.id === id);
+        if (node) {
+          node.data.status = approved ? 'success' : 'error';
+          node.data.badgeText = approved ? 'Approved' : 'Rejected';
+        }
+      }),
+  }))
+);
