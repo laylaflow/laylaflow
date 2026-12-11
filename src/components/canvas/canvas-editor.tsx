@@ -1458,13 +1458,13 @@ function CanvasArea() {
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-[#F8FAFC]"
+        className="bg-[#F7F8FA]"
       >
         <Background
           variant={BackgroundVariant.Dots}
-          gap={20}
+          gap={24}
           size={1}
-          color="#CBD5E1"
+          color="#D9DEE7"
         />
         <AnnotationsLayer />
         <Controls
