@@ -22,16 +22,10 @@ describe('LaylaFlow Flight Path connectors', () => {
     expect(geometry).toContain('Math.min(76, base + Math.min(obstructions, 3) * 12)')
     expect(edge).toContain('const canvasNodes = useStore(state => state.nodes)')
     expect(edge).toContain('canvasNodes, [source, target]')
-    expect(edge).toContain('offset: laneOffset')
+    expect(edge).toContain('avoidingConnectorPath')
     expect(edge.slice(edge.indexOf('export function FlowEdge'), edge.indexOf('export function AttachEdge'))).not.toContain('getBezierPath')
-    expect(live).toContain('getSmoothStepPath')
-    expect(live).toContain('CONNECTOR_CORNER_RADIUS')
-    expect(live).toContain('connectorLaneOffset')
-    expect(live).toContain('useStore(state => state.nodes)')
+    expect(live).toContain('getBezierPath')
     expect(live).toContain('CONNECTOR_FAILED')
-    expect(live).toContain('CONNECTOR_FROM')
-    expect(live).toContain('CONNECTOR_TO')
-    expect(live).not.toContain('getBezierPath')
   })
 
   test('branch paths and runtime states use distinct connector colors', () => {

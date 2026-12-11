@@ -1,12 +1,13 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { avoidingConnectorPath } from './flow-geometry'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_REVIEW, PLANE_PATH } from '@/lib/connector-style'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_REVIEW } from '@/lib/connector-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
@@ -59,7 +60,12 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
     : routerRoute
   const to = branchColor || CONNECTOR_TO
   // Orthogonal routing with rounded corners: the official LaylaFlow connector style.
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 12 })
+  // A connection never runs across a card: when one is in the way the line is routed around it.
+  const canvasNodes = useStore(state => state.nodes)
+  const [path, labelX, labelY] = useMemo(() => {
+    const around = avoidingConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], 12)
+    return around ?? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 12 })
+  }, [sourceX, sourceY, targetX, targetY, canvasNodes, source, target, sourcePosition, targetPosition])
   const gradientId = `flow-edge-${id}`
   const active = hovered || selected
   const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`

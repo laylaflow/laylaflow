@@ -212,3 +212,150 @@ export function wrapConnectorPath(
   const points = [[sourceX, sourceY], [outX, sourceY], [outX, laneY], [inX, laneY], [inX, targetY], [targetX, targetY]]
   return [roundedPolyline(points, corner), (outX + inX) / 2, laneY]
 }
+
+/** Space kept between a connection and any card it passes. */
+const ROUTE_MARGIN = 14
+/** How far a connection runs straight out of its source and straight into its target before it may turn. */
+const ROUTE_STUB = 14
+/** Extra cost of each turn, so routes stay straight and tidy instead of staircasing. */
+const TURN_COST = 36
+
+type Box = { left: number; right: number; top: number; bottom: number }
+
+function segmentHitsBox(ax: number, ay: number, bx: number, by: number, box: Box): boolean {
+  // Axis-aligned segments only. Touching a box edge is allowed; passing through its inside is not.
+  if (ay === by) return ay > box.top && ay < box.bottom && Math.max(ax, bx) > box.left && Math.min(ax, bx) < box.right
+  return ax > box.left && ax < box.right && Math.max(ay, by) > box.top && Math.min(ay, by) < box.bottom
+}
+
+/** The default left-to-right shape of a connection, as straight segments: out, across at the midpoint, in. */
+function defaultRoute(sx: number, sy: number, tx: number, ty: number): number[][] {
+  const midX = (sx + tx) / 2
+  return [[sx, sy], [midX, sy], [midX, ty], [tx, ty]]
+}
+
+/**
+ * Path for a connection that never crosses a card. When the ordinary route is clear this returns null and the
+ * connection keeps its usual curve. When a card is in the way it finds the shortest tidy route out of the source,
+ * around the cards, and into the target, using only horizontal and vertical lines with rounded corners.
+ * The source's and target's own cards (`endpointIds`) are ignored. Returns null when no route is needed or none exists.
+ * Result: [svg path, label x, label y].
+ */
+export function avoidingConnectorPath(
+  sourceX: number,
+  sourceY: number,
+  targetX: number,
+  targetY: number,
+  obstacles: readonly TypedObstacle[] = [],
+  endpointIds: readonly string[] = [],
+  corner = 12,
+): [string, number, number] | null {
+  const skip = new Set(endpointIds)
+  const all = obstacleBoxes(obstacles.filter(node => !skip.has(node.id)))
+  if (all.length === 0) return null
+
+  const direct = defaultRoute(sourceX, sourceY, targetX, targetY)
+  const blocked = (route: number[][], margin: number) => route.some((point, index) => {
+    if (index === 0) return false
+    const [ax, ay] = route[index - 1]
+    return all.some(box => segmentHitsBox(ax, ay, point[0], point[1], { left: box.left - margin, right: box.right + margin, top: box.top - margin, bottom: box.bottom + margin }))
+  })
+  if (targetX > sourceX + 2 * ROUTE_STUB && !blocked(direct, 4)) return null
+
+  const startX = sourceX + ROUTE_STUB, endX = targetX - ROUTE_STUB
+  // Only cards near the connection matter, which keeps this cheap on large workflows.
+  const reach = 320
+  const minX = Math.min(startX, endX) - reach, maxX = Math.max(startX, endX) + reach
+  const minY = Math.min(sourceY, targetY) - reach, maxY = Math.max(sourceY, targetY) + reach
+  const boxes: Box[] = all
+    .filter(box => box.right > minX && box.left < maxX && box.bottom > minY && box.top < maxY)
+    .map(box => ({ left: box.left - ROUTE_MARGIN, right: box.right + ROUTE_MARGIN, top: box.top - ROUTE_MARGIN, bottom: box.bottom + ROUTE_MARGIN }))
+  const inside = (x: number, y: number) => boxes.some(box => x > box.left && x < box.right && y > box.top && y < box.bottom)
+  if (inside(startX, sourceY) || inside(endX, targetY)) return null
+
+  const uniq = (values: number[]) => [...new Set(values)].sort((a, b) => a - b)
+  const xs = uniq([startX, endX, Math.min(startX, endX) - 40, Math.max(startX, endX) + 40, ...boxes.flatMap(box => [box.left, box.right])])
+  const ys = uniq([sourceY, targetY, Math.min(sourceY, targetY) - 40, Math.max(sourceY, targetY) + 40, ...boxes.flatMap(box => [box.top, box.bottom])])
+  const cols = xs.length, rows = ys.length
+  const free = (ix: number, iy: number) => !inside(xs[ix], ys[iy])
+  const stepClear = (ix: number, iy: number, jx: number, jy: number) => {
+    const mx = (xs[ix] + xs[jx]) / 2, my = (ys[iy] + ys[jy]) / 2
+    return !inside(mx, my)
+  }
+  const startIx = xs.indexOf(startX), startIy = ys.indexOf(sourceY)
+  const endIx = xs.indexOf(endX), endIy = ys.indexOf(targetY)
+
+  // Dijkstra over (cell, direction); a turn costs extra so the route stays straight.
+  const DIRS: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+  const key = (ix: number, iy: number, dir: number) => (iy * cols + ix) * 4 + dir
+  const dist = new Map<number, number>()
+  const prev = new Map<number, number>()
+  const heap: Array<[number, number]> = []
+  const push = (cost: number, state: number) => {
+    heap.push([cost, state]); let i = heap.length - 1
+    while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p }
+  }
+  const pop = (): [number, number] | undefined => {
+    const top = heap[0]; const last = heap.pop()
+    if (heap.length > 0 && last) {
+      heap[0] = last; let i = 0
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r
+        if (m === i) break
+        ;[heap[m], heap[i]] = [heap[i], heap[m]]; i = m
+      }
+    }
+    return top
+  }
+  // The route leaves the source heading right, so that is the starting direction.
+  const first = key(startIx, startIy, 0)
+  dist.set(first, 0); push(0, first)
+  let goal = -1
+  while (heap.length > 0) {
+    const [cost, state] = pop()!
+    if (cost > (dist.get(state) ?? Infinity)) continue
+    const dir = state % 4, cell = (state - dir) / 4, ix = cell % cols, iy = (cell - ix) / cols
+    if (ix === endIx && iy === endIy) { goal = state; break }
+    for (let d = 0; d < 4; d++) {
+      const jx = ix + DIRS[d][0], jy = iy + DIRS[d][1]
+      if (jx < 0 || jy < 0 || jx >= cols || jy >= rows || !free(jx, jy) || !stepClear(ix, iy, jx, jy)) continue
+      const length = Math.abs(xs[jx] - xs[ix]) + Math.abs(ys[jy] - ys[iy])
+      const next = cost + length + (d === dir ? 0 : TURN_COST)
+      const nextKey = key(jx, jy, d)
+      if (next < (dist.get(nextKey) ?? Infinity)) { dist.set(nextKey, next); prev.set(nextKey, state); push(next, nextKey) }
+    }
+  }
+  if (goal < 0) return null
+
+  const cells: number[][] = []
+  for (let state: number | undefined = goal; state !== undefined; state = prev.get(state)) {
+    const dir = state % 4, cell = (state - dir) / 4, ix = cell % cols, iy = (cell - ix) / cols
+    cells.push([xs[ix], ys[iy]])
+  }
+  cells.reverse()
+  const points = [[sourceX, sourceY], ...cells, [targetX, targetY]]
+  // Label at the point halfway along the route.
+  let total = 0
+  for (let i = 1; i < points.length; i++) total += Math.abs(points[i][0] - points[i - 1][0]) + Math.abs(points[i][1] - points[i - 1][1])
+  let walked = 0, labelX = points[0][0], labelY = points[0][1]
+  for (let i = 1; i < points.length; i++) {
+    const length = Math.abs(points[i][0] - points[i - 1][0]) + Math.abs(points[i][1] - points[i - 1][1])
+    if (walked + length >= total / 2) {
+      const t = length === 0 ? 0 : (total / 2 - walked) / length
+      labelX = points[i - 1][0] + (points[i][0] - points[i - 1][0]) * t
+      labelY = points[i - 1][1] + (points[i][1] - points[i - 1][1]) * t
+      break
+    }
+    walked += length
+  }
+  return [roundedPolyline(points, corner), labelX, labelY]
+}
+
+/** Exposed for tests: does an axis-aligned route pass through any card (with a little breathing room)? */
+export function routeCrossesCards(route: number[][], obstacles: readonly TypedObstacle[], endpointIds: readonly string[] = [], margin = 0): boolean {
+  const skip = new Set(endpointIds)
+  const boxes = obstacleBoxes(obstacles.filter(node => !skip.has(node.id)))
+  return route.some((point, index) => index > 0 && boxes.some(box => segmentHitsBox(route[index - 1][0], route[index - 1][1], point[0], point[1], { left: box.left - margin, right: box.right + margin, top: box.top - margin, bottom: box.bottom + margin })))
+}
