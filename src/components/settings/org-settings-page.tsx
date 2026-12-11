@@ -20,6 +20,7 @@ import {
 import { useAppStore } from '@/lib/store'
 import { AutomationPauseCard } from '@/components/settings/automation-pause-card'
 import { AutoDiagnosisCard } from '@/components/settings/auto-diagnosis-card'
+import { ScimCard } from '@/components/settings/scim-card'
 import { api, ApiClientError } from '@/lib/api-client'
 import type { OrgMember } from '@/lib/types'
 import type { AuditEventRow } from '@/services/audit-log-read'
@@ -823,6 +824,11 @@ export default function OrgSettingsPage() {
             {org?.id && (
               <div className="mt-6">
                 <AutoDiagnosisCard orgId={org.id} canManage={user?.role === 'owner' || user?.role === 'admin'} />
+              </div>
+            )}
+            {org?.id && (
+              <div className="mt-6">
+                <ScimCard orgId={org.id} canManage={user?.role === 'owner' || user?.role === 'admin'} />
               </div>
             )}
           </TabsContent>

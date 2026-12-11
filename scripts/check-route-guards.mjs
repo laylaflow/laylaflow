@@ -50,6 +50,7 @@ const ALLOWLIST = new Map([
   ['api/webhooks/office/intake/[token]/route.ts', 'private office intake address: the secret code in the path identifies the office; optional constant-time secret header + one-run-per-event dedupe + body size cap'],
   ['api/office-forms/[code]/route.ts', 'public office contact form: unguessable 144-bit link code (404 for anything else) + per-client, per-office and per-sender rate limits (fail-closed) + hidden trap field + 16KB body cap + fixed fields fenced as untrusted text'],
   ['api/webhooks/office/whatsapp/[code]/route.ts', 'private office WhatsApp address: unguessable code in the path + Meta X-Hub-Signature-256 checked with the office own sealed app secret + per-client, per-office and per-sender rate limits + 256KB body cap + one-run-per-message dedupe; only the office own phone number is accepted'],
+  ['api/scim/v2/[...path]/route.ts', 'SCIM 2.0 provisioning: org-scoped hashed bearer token (lf_scim_), the issuing owner/admin is re-checked on every call, 300/min per token fail-closed, 64KB streaming body cap, only plain members can be changed'],
   ['api/intake/builders/route.ts', 'public builder-program intake on /builders: honeypot + 5/min/IP fail-closed rate limit + bounded body; service-role-only insert into builder_waitlist'],
   ['api/intake/invest/route.ts', 'public partner/investor intake on /invest: honeypot + 5/min/IP fail-closed rate limit + bounded body; service-role-only insert into investor_pipeline'],
 ])
