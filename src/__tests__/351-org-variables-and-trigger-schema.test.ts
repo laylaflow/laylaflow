@@ -29,6 +29,33 @@ describe('variables', () => {
     expect(merged.other).toBe(1)
     expect(mergeWorkflowNodeOutput(context, 'vars', { x: 1 }).vars).toEqual({ A: '1' })
   })
+  test('explicit node and Data Store namespaces resolve structured values', () => {
+    let context: Record<string, unknown> = { triggerData: {}, vars: { ACCOUNT: 'acme' } }
+    context = mergeWorkflowNodeOutput(context, 'lookup-customer', { customer: { id: 42, name: 'Ada' } })
+    expect(resolveWorkflowTemplates('{{nodes.lookup-customer.customer.name}}', context)).toBe('Ada')
+    expect(resolveWorkflowTemplates('{{lookup-customer.customer.id}}', context)).toBe(42)
+
+    context = mergeWorkflowNodeOutput(context, 'read-customer', {
+      store: 'Customer Records',
+      key: 'customer-42',
+      value: { name: 'Ada', active: true },
+    })
+    expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"].name}}', context)).toBe('Ada')
+    expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"]}}', context)).toEqual({ name: 'Ada', active: true })
+
+    // Runtime indexes are deliberately non-enumerable; they must be recoverable
+    // after ordinary context copies and from the durable node-output checkpoint.
+    const copied = { ...context }
+    expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"].active}}', copied)).toBe(true)
+    const next = mergeWorkflowNodeOutput(copied, 'next-step', { ok: true })
+    expect(resolveWorkflowTemplates('{{nodes.lookup-customer.customer.name}}', next)).toBe('Ada')
+    expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"].name}}', next)).toBe('Ada')
+  })
+
+  test('secret material is never exposed through template interpolation', () => {
+    const context = { triggerData: {}, secrets: { API_TOKEN: 'do-not-render' } }
+    expect(resolveWorkflowTemplates('{{secrets.API_TOKEN}}', context)).toBe('')
+  })
   test('the engine loads them per run and the API is admin-only for writes', () => {
     expect(readFileSync('src/services/execution-engine.ts', 'utf8')).toContain('vars: await loadOrgVariables(executionOrgId, runEnvironment)')
     const route = readFileSync('src/app/api/v1/variables/route.ts', 'utf8')
