@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useVariableStore } from '../store/useVariableStore';
 import type { VariableType } from '../types/variable';
+import { LaylaDataStoreDrawer } from './LaylaDataStoreDrawer';
 
 export function LaylaVariableDrawer() {
   const variables = useVariableStore((state) => state.variables);
@@ -80,6 +81,7 @@ export function LaylaVariableDrawer() {
 
   if (!isOpen) {
     return (
+      <>
       <button
         type="button"
         onClick={() => setIsOpen(true)}
@@ -89,10 +91,13 @@ export function LaylaVariableDrawer() {
         <Variable className="h-3.5 w-3.5" />
         <span>Variables ({variables.length})</span>
       </button>
+      <LaylaDataStoreDrawer />
+      </>
     );
   }
 
   return (
+    <>
     <aside
       aria-label="Workflow variables"
       className="fixed bottom-6 left-4 top-20 z-40 flex w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border-[1.5px] border-zinc-900 bg-white font-sans shadow-xl"
@@ -246,5 +251,7 @@ export function LaylaVariableDrawer() {
         {copyError && <p role="status" className="mt-1 text-[10px] text-rose-600">{copyError}</p>}
       </div>
     </aside>
+    <LaylaDataStoreDrawer />
+    </>
   );
 }

@@ -40,6 +40,29 @@ function lookupPath(path: string, context: Record<string, unknown>): unknown {
     // Organization variables: always the real ones, never a step that happens to be called "vars".
     value = context.vars
     segments.shift()
+  } else if (segments[0] === 'store') {
+    // Runtime indexes are non-enumerable and disappear from JSON checkpoint copies.
+    // Rebuild them from durable node outputs before resolving a store reference.
+    value = deriveWorkflowStoreContext(context)
+    segments.shift()
+  } else if (segments[0] === 'nodes') {
+    const existing = context.nodes
+    if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
+      value = existing
+    } else {
+      const nodes: Record<string, unknown> = Object.create(null) as Record<string, unknown>
+      const ids = Array.isArray(context.__laylaflow_node_ids)
+        ? context.__laylaflow_node_ids.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 200)
+        : []
+      for (const id of ids) {
+        const output = context[id]
+        if (output && typeof output === 'object' && !Array.isArray(output)) {
+          Object.defineProperty(nodes, id, { configurable: true, enumerable: true, writable: true, value: output })
+        }
+      }
+      value = nodes
+    }
+    segments.shift()
   } else if (segments[0] === 'context') {
     segments.shift()
   }
