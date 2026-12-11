@@ -7,6 +7,8 @@ import { type NodeType } from '@/lib/types'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { isTriggerNodeType } from '@/lib/canvas-graph'
 import { nodeAccentColor } from '@/lib/connector-style'
+import { stepLogo } from '@/lib/app-logos'
+import { readStepNote } from '@/lib/step-notes'
 import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
 import { useMemo } from 'react'
@@ -44,7 +46,7 @@ import {
 import { cn } from '@/lib/utils'
 import { Plus, Pin } from 'lucide-react'
 import { AiCostBadge } from './ai-cost-badge'
-import { ExecutionStatusBadge } from './execution-status-badge'
+import { ExecutionStatusBadge, spineAccentColor, useNodeExecutionStatus } from './execution-status-badge'
 
 type CustomNodeData = {
   label?: string
@@ -236,9 +238,35 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
-/** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
-const PORT_IN = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
+/** Connection ports: 12px circles, easy to grab, coloured by the live connection check (see globals.css). */
+const PORT_BASE = 'laylaflow-port !h-3 !w-3 !rounded-full !border-2 !border-white !shadow-[0_0_0_1.5px_#94a3b8] hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_IN = `${PORT_BASE} !bg-slate-100`
+const PORT_OUT = `${PORT_BASE} !bg-slate-400`
+
+/** One output on a card: its handle id (kept stable, edges and the engine rely on it), where it sits and how it is labelled. */
+interface CardOutput { handle: string; top: string; label?: string; tone?: 'ok' | 'warn' | 'bad' | 'neutral' }
+
+const OUTPUT_TONE: Record<NonNullable<CardOutput['tone']>, { dot: string; pill: string }> = {
+  ok: { dot: '!bg-emerald-500', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+  warn: { dot: '!bg-amber-400', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
+  bad: { dot: '!bg-rose-500', pill: 'border-rose-200 bg-rose-50 text-rose-700' },
+  neutral: { dot: '!bg-slate-400', pill: 'border-slate-200 bg-slate-50 text-slate-600' },
+}
+
+/** Where each step sends its result. Most steps have one unlabelled output. */
+function cardOutputs(type: string, routes: string[]): CardOutput[] {
+  if (type === 'condition') return [
+    { handle: 'true', top: '38%', label: 'true', tone: 'ok' },
+    { handle: 'false', top: '68%', label: 'false', tone: 'bad' },
+  ]
+  if (type === 'human_approval') return [
+    { handle: 'approved', top: '28%', label: 'Approved', tone: 'ok' },
+    { handle: 'needs_review', top: '52%', label: 'Needs Review', tone: 'warn' },
+    { handle: 'rejected', top: '76%', label: 'Rejected', tone: 'bad' },
+  ]
+  if (type === 'router') return routes.map((route, index) => ({ handle: route, top: `${((index + 1) / (routes.length + 1)) * 100}%`, label: route, tone: 'neutral' as const }))
+  return [{ handle: 'source-1', top: '50%' }]
+}
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'laylaflow:add-next'
@@ -370,18 +398,21 @@ ToolNode.displayName = 'ToolNode'
 
 function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string }) {
   const config = getNodeTypeConfig(type)
-  const color = config?.color || '#6b7280'
   const accent = nodeAccentColor(type)
   const label = (data.label as string) || config?.label || 'Unknown Node'
   const preview = getNodePreview(type, data as CustomNodeData)
   const iconName = getNodeIconName(type, config?.icon)
+  const logo = stepLogo(type, data as Record<string, unknown>)
+  const note = readStepNote(data as Record<string, unknown>)
+  const tag = typeof data.tag === 'string' ? data.tag.trim() : ''
 
   const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
-  const isCondition = type === 'condition'
-  const isRouter = type === 'router'
   const isApproval = type === 'human_approval'
-  const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const isMerge = type === 'merge'
+  const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
+  const outputs = cardOutputs(type, routerRoutes)
+  const branching = outputs.length > 1 || outputs.some(output => output.label)
+  const pinned = Boolean(data.pinned) && typeof data.pinned === 'object'
   // AI nodes surface a worst-case $/run cost chip on the canvas itself.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'
   // The cost chip must price the model the step really uses, which is the plugged-in Chat Model when there is one.
@@ -392,144 +423,89 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     const folded = foldAttachments({ nodes: definitionForCost.nodes.filter(node => node.id === id || readAttachments(definitionForCost).valid.some(item => item.sub.id === node.id && item.parent.id === id)), edges: definitionForCost.edges })
     return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
   }, [definitionForCost, data, id])
+  const executionStatus = useNodeExecutionStatus(id)
+  const spine = spineAccentColor(executionStatus, isApproval ? '#f59e0b' : accent)
+  const hasChips = disabled || pinned || isAiNode || isApproval
 
   return (
     <div
       data-disabled-step={disabled ? 'true' : undefined}
+      data-step-type={type}
       className={cn(
-        'group relative rounded-xl border bg-white transition-all',
-        'shadow-[0_1px_3px_rgba(15,23,42,0.06)] hover:shadow-[0_4px_12px_-4px_rgba(15,23,42,0.14)]',
-        isApproval ? 'w-[250px] border-[1.5px] border-amber-400' : 'w-[220px] border-slate-200',
-        disabled && 'opacity-50 grayscale'
+        'group relative w-[220px] overflow-visible rounded-xl border bg-white transition-shadow',
+        'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.18)]',
+        isApproval ? 'border-amber-300' : 'border-slate-200',
+        branching && 'min-h-[92px]',
+        disabled && 'opacity-50 grayscale',
       )}
-      style={selected ? { borderColor: accent, boxShadow: `0 0 0 1.5px ${accent}, 0 0 16px ${accent}40` } : undefined}
+      style={selected ? { borderColor: accent, boxShadow: `0 0 0 2px ${accent}55, 0 6px 16px -6px ${accent}66` } : undefined}
     >
       {/* Per-node execution status overlay. */}
       <ExecutionStatusBadge nodeId={id} />
 
-      {/* Category accent left stripe (4px) */}
+      {/* Colour rail: the step's category at a glance; it takes the run's status colour and pulses while the step runs. */}
+      <span aria-hidden data-testid="step-spine" className={cn('absolute inset-y-0 left-0 w-1 rounded-l-xl', spine.pulse && 'animate-pulse')} style={{ backgroundColor: spine.color }} />
 
-      {/* Input handles. A trigger starts the workflow, so it has no input port. */}
-      {!isTriggerNodeType(type) && <Handle
-        type="target"
-        position={Position.Left}
-        id="target-1"
-        className={PORT_IN}
-      />}
-      {isMerge && (
-        <Handle
-          type="target"
-          position={Position.Left}
-          id="target-2"
-          style={{ top: '75%' }}
-          className={PORT_IN}
-        />
-      )}
+      {/* Input ports. A trigger starts the workflow, so it has none. */}
+      {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" className={PORT_IN} />}
+      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className={PORT_IN} />}
 
-      {/* Node content */}
-      <div className={cn('relative z-[1] rounded-t-xl px-3 py-2.5', isApproval && 'bg-[#FFFBEB]')}>
-        {/* Header: 32px icon tile, two-line title and subtitle */}
-        <div className={cn('flex items-center gap-2.5')}>
-          <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: `${accent}1F` }}
-          >
-            <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent }} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <span className={cn('block truncate text-[13px] font-semibold leading-5 text-slate-900', disabled && 'line-through opacity-60')}>
-              {label}
-            </span>
-            {preview && <span className="block truncate text-[11px] leading-4 text-slate-500">{preview}</span>}
-          </div>
-          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-100 px-1 text-[9px] font-medium text-slate-500">Off</span>}
-          {Boolean(data.pinned) && typeof data.pinned === 'object' && (
-            <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
-          )}
-          {isAiNode && <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-amber-700">AI Agent · Active</span>}
-          {isApproval && <span className="shrink-0 rounded-full border border-amber-300 bg-white px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-amber-700">Human-in-the-loop</span>}
-          {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
+      <div className="flex items-start gap-3 py-3 pl-4 pr-3">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: `${accent}1A` }}>
+          {logo
+            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-5 w-5 object-contain" />
+            : <NodeIcon name={iconName} className="h-[18px] w-[18px]" style={{ color: accent }} />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className={cn('truncate text-[14px] font-semibold leading-5 text-slate-900', disabled && 'line-through opacity-60')}>{label}</p>
+          <p className="truncate text-[11px] font-medium uppercase leading-4 tracking-wide text-slate-400">{config?.label ?? type}</p>
+          {preview && <p className="mt-0.5 truncate text-[12px] leading-4 text-slate-500">{preview}</p>}
         </div>
       </div>
-      {typeof data.tag === 'string' && data.tag.trim() && (
-        <div className="border-t border-slate-100 px-3 py-1.5 text-[10px] text-slate-500">{data.tag}</div>
+
+      {hasChips && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 py-1.5 pl-4 pr-3">
+          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">Off</span>}
+          {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"><Pin className="h-3 w-3" />Pinned</span>}
+          {isApproval && <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Human-in-the-loop</span>}
+          {isAiNode && <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">AI</span>}
+          {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
+        </div>
+      )}
+      {(tag || note) && (
+        <div className="space-y-0.5 border-t border-slate-100 py-1.5 pl-4 pr-3">
+          {tag && <p className="truncate text-[11px] text-slate-500">{tag}</p>}
+          {note && <p data-testid="step-note" title={note} className="line-clamp-2 text-[11px] italic leading-4 text-slate-500">{note}</p>}
+        </div>
       )}
 
       {/* Plug-in ports (sub-nodes) hang below the step. */}
       <SubNodePorts nodeId={id} type={type} />
 
-      {/* Output handles */}
-      {!isCondition && !isRouter && !isApproval && <Handle
-        type="source"
-        position={Position.Right}
-        id="source-1"
-        className={PORT_OUT}
-      />}
-      {!isCondition && !isRouter && !isApproval && <AddNextButton nodeId={id} handleId="source-1" />}
-      {isRouter && routerRoutes.map((route, index) => (
-        <Fragment key={route}>
-          <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
-          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
-        </Fragment>
-      ))}
-      {isCondition && (
-        <>
-          <div
-            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(50% - 12px)', transform: 'translateX(100%)', paddingRight: '6px' }}
-          >
-            true
-          </div>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="true"
-            style={{ top: '50%' }}
-            className={PORT_OUT}
-          />
-          <AddNextButton nodeId={id} handleId="true" top="50%" far />
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="false"
-            style={{ top: '75%' }}
-            className={PORT_OUT}
-          />
-          <AddNextButton nodeId={id} handleId="false" top="75%" far />
-          <div
-            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(75% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
-          >
-            false
-          </div>
-        </>
-      )}
-      {isApproval && (
-        <>
-          {[
-            { id: 'approved', top: '30%', label: 'Approved', dot: '!bg-emerald-500', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-            { id: 'needs_review', top: '52%', label: 'Needs Review', dot: '!bg-amber-400', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
-            { id: 'rejected', top: '74%', label: 'Rejected', dot: '!bg-rose-500', pill: 'border-rose-200 bg-rose-50 text-rose-700' },
-          ].map(out => (
-            <Fragment key={out.id}>
-              <Handle
-                type="source"
-                position={Position.Right}
-                id={out.id}
-                style={{ top: out.top }}
-                className={cn('laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-2 !border-white hover:!scale-125 !cursor-crosshair transition-all', out.dot)}
-              />
-              <AddNextButton nodeId={id} handleId={out.id} top={out.top} far />
-              <div
-                className={cn('absolute -right-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-medium', out.pill)}
-                style={{ top: out.top, transform: 'translate(100%, -50%)', paddingRight: '6px' }}
+      {/* Output ports. Branching steps label each one; a plain step has a single port with a quick-add button. */}
+      {outputs.map(output => {
+        const tone = output.tone ? OUTPUT_TONE[output.tone] : null
+        return (
+          <Fragment key={output.handle}>
+            <Handle
+              type="source"
+              position={Position.Right}
+              id={output.handle}
+              style={{ top: output.top }}
+              className={cn(PORT_OUT, tone && tone.dot)}
+            />
+            <AddNextButton nodeId={id} handleId={output.handle} top={output.top} far={Boolean(output.label)} />
+            {output.label && tone && (
+              <span
+                className={cn('pointer-events-none absolute right-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium', tone.pill)}
+                style={{ top: output.top, transform: 'translate(calc(100% + 6px), -50%)' }}
               >
-                {out.label}
-              </div>
-            </Fragment>
-          ))}
-        </>
-      )}
+                {output.label}
+              </span>
+            )}
+          </Fragment>
+        )
+      })}
     </div>
   )
 }

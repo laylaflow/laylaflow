@@ -70,11 +70,10 @@ describe('LaylaFlow Flight Path connectors', () => {
   test('flow ports are visually distinct from input ports and attachment ports', () => {
     const nodes = read('src/components/canvas/custom-nodes.tsx')
     expect(nodes).toContain('const PORT_OUT')
-    expect(nodes).toContain('!bg-indigo-600')
     expect(nodes).toContain('const PORT_IN')
-    expect(nodes).toContain('!border-teal-500')
-    expect(nodes).toContain('!rounded-[5px]')
-    expect(nodes).toContain('!border-violet-400')
+    expect(nodes).toContain('!bg-slate-100')
+    expect(nodes).toContain('!bg-slate-400')
+    expect(nodes).toContain('!rounded-full')
   })
 
   test('drag-validation states share Flight Path palette', () => {

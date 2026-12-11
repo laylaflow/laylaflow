@@ -23,7 +23,7 @@ describe('shrinking the card does not shrink the state', () => {
   const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
 
   it('the ports keep their shapes — edges still land on the card edges', () => {
-    expect(nodes).toContain("const PORT = 'laylaflow-port !h-[14px] !w-[14px] !rounded-full")
+    expect(nodes).toContain("const PORT_BASE = 'laylaflow-port !h-3 !w-3 !rounded-full")
     expect(nodes).toContain('<Handle type="target" position={Position.Left} id="target-1"')
   })
 })

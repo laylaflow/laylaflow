@@ -37,7 +37,7 @@ describe('canvas style setting', () => {
 
 describe('neon design in the canvas source', () => {
   test('every branch and route port keeps the id the edges and the engine rely on', () => {
-    for (const id of ["handle: 'true'", "handle: 'false'", "handle: 'approved'", "handle: 'rejected'", "handle: 'error'", 'id="target-2"']) expect(nodes).toContain(id)
+    for (const id of ["handle: 'true'", "handle: 'false'", "handle: 'approved'", "handle: 'needs_review'", "handle: 'rejected'", 'id="target-2"']) expect(nodes).toContain(id)
   })
 
 })
