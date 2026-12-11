@@ -13,8 +13,8 @@ export function CanvasLiveStats() {
     let cancelled = false
     const load = async () => {
       try {
-        const next = await api.get<LiveStats>('/api/v1/canvas/live-stats')
-        if (!cancelled) setStats(next)
+        const res = await api.get<LiveStats>('/api/v1/canvas/live-stats')
+        if (!cancelled) setStats(res.success && res.data ? res.data : null)
       } catch {
         if (!cancelled) setStats(null)
       }
