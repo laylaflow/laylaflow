@@ -1,51 +1,39 @@
 import type { WorkflowDefinition, WorkflowNode, WorkflowEdge } from '@/lib/types'
 
 /**
- * Reference Lead Generation workflow. It is inserted only into a genuinely
- * empty workflow draft; existing saved workflows are never overwritten.
+ * Starter workflow for the LaylaFlow AI approval canvas: two triggers feed a
+ * Merge node (target-1 and target-2), then enrichment, a compliance check and
+ * a human approval gate with Approved and Rejected outcomes.
+ *
+ * Used only to seed a genuinely empty workflow draft; existing workflows are
+ * never overwritten.
  */
 export function createLeadGenerationApprovalWorkflow(): WorkflowDefinition {
   const nodes: WorkflowNode[] = [
-    { id: 'LINKEDIN_SCRAPER', type: 'event_trigger', position: { x: 0, y: 128 }, data: { label: 'LINKEDIN_SCRAPER', description: 'Event listener · new LinkedIn lead detected', integration: 'linkedin', event: 'new_lead', credentialId: '', config: {}, pollIntervalSeconds: 300, enabled: true, status: 'active', trigger: true } },
-    { id: 'FORM_WEBHOOK', type: 'webhook_trigger', position: { x: 0, y: 332 }, data: { label: 'FORM_WEBHOOK', description: 'Inbound form webhook · submissions', method: 'POST', path: 'lead-gen/form', responseMode: 'immediately', responseTimeoutSeconds: 20, status: 'active' } },
-    { id: 'LEAD_INGEST_MERGE', type: 'merge', position: { x: 208, y: 230 }, data: { label: 'LEAD_INGEST_MERGE', description: 'Unifies inbound lead streams', mode: 'append' } },
-    { id: 'ICP_LEAD_SCORER', type: 'ai_agent', position: { x: 424, y: 102 }, data: { label: 'ICP_LEAD_SCORER', description: 'Evaluates lead properties against the ideal customer profile', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Score the lead against our ideal customer profile. Return a numeric score from 0 to 100 and a concise rationale.', userMessage: 'Evaluate this inbound lead: {{lead}}', maxTokens: 2048, credentialId: '', temperature: 0.2, score: 84.2, classification: 'High ICP', evaluationCriteria: 'Company fit, role seniority, buying intent' } },
-    { id: 'APOLLO_ENRICH', type: 'ai_agent', position: { x: 424, y: 332 }, data: { label: 'APOLLO_ENRICH', description: 'Data enrichment · company size, funding, contact email', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Normalize the lead enrichment data. Do not invent facts; mark unavailable fields as unknown.', userMessage: 'Enrich this lead with available company size, funding and contact email data: {{lead}}', maxTokens: 2048, credentialId: '', temperature: 0.1, enrichmentProvider: 'apollo', operation: 'enrich_contact' } },
-    { id: 'SCORE_GATE_80', type: 'condition', position: { x: 640, y: 102 }, data: { label: 'SCORE_GATE_80+', description: 'Conditional branching · ICP score threshold', condition: 'score >= 80', trueLabel: 'TRUE', falseLabel: 'FALSE' } },
-    { id: 'EMAIL_PERSONALIZER', type: 'ai_agent', position: { x: 640, y: 459 }, data: { label: 'EMAIL_PERSONALIZER', description: 'LLM agent · generates custom outreach copy', provider: 'openai', model: 'gpt-4o', systemPrompt: 'Write concise, specific, professional B2B outreach. Do not claim facts that are not in the lead context.', userMessage: 'Personalize an email for this enriched lead: {{lead}}', maxTokens: 2048, credentialId: '', temperature: 0.65, prompt: 'Write concise, relevant outreach using enriched lead context.' } },
-    { id: 'AI_ACTION_APPROVAL', type: 'human_approval', position: { x: 864, y: 298 }, data: { label: 'AI_ACTION_APPROVAL', description: 'Human-in-the-loop · review generated outreach and lead score', status: 'awaiting_approval', message: 'Review generated outreach copy and lead scoring metrics before sending.', approvalCriteria: 'Review generated outreach copy and lead scoring metrics', expiresInMinutes: 1440, payload: { lead_id: '10_340088', company: 'Synthetic AI', title: 'VP of Technology', log_score: 84.2, action: 'ROUTE_TO_HIGH_TIER' } } },
-    { id: 'DEDUPE_CHECK', type: 'condition', position: { x: 1096, y: 136 }, data: { label: 'DEDUPE_CHECK', description: 'Checks existing HubSpot IDs', condition: '!hubspot_contact_id', trueLabel: 'NEW LEAD', falseLabel: 'EXISTING' } },
-    { id: 'INTENT_CLASSIFIER', type: 'router', position: { x: 864, y: 595 }, data: { label: 'INTENT_CLASSIFIER', description: 'Routes lead interest · High / Medium / Low', expression: 'intent', defaultRoute: 'medium', routes: 'high,medium,low' } },
-    { id: 'EXECUTE_OUTREACH_SEND', type: 'gmail_send', position: { x: 1096, y: 357 }, data: { label: 'EXECUTE_OUTREACH_SEND', description: 'Send approved outreach message', status: 'ready', to: '{{lead.email}}', subject: '{{email.subject}}', body: '{{email.body}}', credentialId: '', enabled: true } },
-    { id: 'LOG_REJECTION_SLACK', type: 'slack_message', position: { x: 1096, y: 527 }, data: { label: 'LOG_REJECTION_SLACK', description: 'Record rejection reason and reviewer feedback', status: 'pending', channel: '#sales-approvals', text: 'Outreach rejected for {{lead.email}}. Reviewer feedback: {{approval.response}}', credentialId: '', route: 'reject' } },
-    { id: 'HUBSPOT_CRM_UPSERT', type: 'integration_action', position: { x: 1328, y: 51 }, data: { label: 'HUBSPOT_CRM_UPSERT', description: 'Create or update the HubSpot contact record', status: 'success', integration: 'hubspot', operation: 'create_contact', credentialId: '', input: { email: '{{lead.email}}', company: '{{lead.company}}' }, enabled: true } },
-    { id: 'OUTREACH_SEQUENCE', type: 'gmail_send', position: { x: 1328, y: 187 }, data: { label: 'OUTREACH_SEQUENCE', description: 'Enroll new lead in the outreach sequence', status: 'active', to: '{{lead.email}}', subject: '{{email.subject}}', body: '{{email.body}}', credentialId: '', enabled: true } },
-    { id: 'SLACK_SALES_ALERT', type: 'slack_message', position: { x: 1328, y: 332 }, data: { label: 'SLACK_SALES_ALERT', description: 'Post existing lead alert to sales channel', status: 'active', channel: '#sales', text: 'Existing lead detected: {{lead.email}}', credentialId: '', enabled: true } },
-    { id: 'CALENDLY_ROUTER', type: 'router', position: { x: 1328, y: 468 }, data: { label: 'CALENDLY_ROUTER', description: 'Route existing high-intent leads to booking', expression: "'book_meeting'", defaultRoute: 'book_meeting', routes: 'book_meeting', enabled: true } },
-    { id: 'NURTURE_CAMPAIGN', type: 'gmail_send', position: { x: 1096, y: 697 }, data: { label: 'NURTURE_CAMPAIGN', description: 'Add low-intent lead to nurture campaign', to: '{{lead.email}}', subject: 'Helpful resources for your team', body: 'Sharing a few resources that may help: {{nurture.resources}}', credentialId: '', enabled: true } },
+    { id: 'HUBSPOT_LEAD_CREATED', type: 'event_trigger', position: { x: 0, y: 120 }, data: { label: 'HubSpot Lead Created', description: 'Sales · new lead in HubSpot', integration: 'hubspot', event: 'new_lead', credentialId: '', config: {}, pollIntervalSeconds: 300, enabled: true, status: 'active', trigger: true } },
+    { id: 'STRIPE_INVOICE_GENERATED', type: 'event_trigger', position: { x: 0, y: 320 }, data: { label: 'Stripe Invoice Generated', description: 'Finance · new invoice in Stripe', integration: 'stripe', event: 'invoice_created', credentialId: '', config: {}, pollIntervalSeconds: 300, enabled: true, status: 'active', trigger: true } },
+    { id: 'EVENT_BUS_MERGE', type: 'merge', position: { x: 240, y: 220 }, data: { label: 'Event Bus / Intake Router', description: 'Merges both triggers into one stream', mode: 'append' } },
+    { id: 'CLEARBIT_ENRICHMENT', type: 'integration_action', position: { x: 480, y: 220 }, data: { label: 'API: Clearbit Enrichment', description: 'Identity and company enrichment', status: 'ready', integration: 'clearbit', operation: 'enrich_company', credentialId: '', input: { email: '{{lead.email}}', domain: '{{lead.company_domain}}' }, enabled: true } },
+    { id: 'COMPLIANCE_CHECK', type: 'condition', position: { x: 720, y: 220 }, data: { label: 'Compliance & Risk Check', description: 'PII and fraud check', condition: 'compliance.passed == true', trueLabel: 'PASS', falseLabel: 'FLAG' } },
+    { id: 'AI_APPROVAL_GATE', type: 'human_approval', position: { x: 960, y: 200 }, data: { label: 'LaylaFlow AI: Approval Gate', description: 'Human-in-the-loop Engine · ask before act', status: 'awaiting_approval', message: 'Review the enriched lead and the compliance result before any action is taken.', approvalCriteria: 'Approve or reject the proposed actions for this lead', expiresInMinutes: 1440, payload: { prompt: 'Policy & Budget Check' } } },
+    { id: 'SLACK_APPROVED_ALERT', type: 'slack_message', position: { x: 1240, y: 120 }, data: { label: 'Send Slack Alert', description: 'Post approved lead to the team channel', status: 'ready', channel: '#ops-approvals', text: 'Approved: {{lead.email}}', credentialId: '', enabled: true } },
+    { id: 'SALESFORCE_SYNC', type: 'integration_action', position: { x: 1480, y: 120 }, data: { label: 'Sync: Salesforce CRM', description: 'Create or update the opportunity', status: 'ready', integration: 'salesforce', operation: 'upsert_opportunity', credentialId: '', input: { email: '{{lead.email}}', company: '{{lead.company}}' }, enabled: true } },
+    { id: 'SLACK_REJECTION_LOG', type: 'slack_message', position: { x: 1240, y: 320 }, data: { label: 'Rejection Log', description: 'Record the rejection and reviewer feedback', status: 'pending', channel: '#sales-approvals', text: 'Rejected: {{lead.email}}. Reviewer feedback: {{approval.response}}', credentialId: '', enabled: true, route: 'reject' } },
+    { id: 'SLACK_COMPLIANCE_FLAG', type: 'slack_message', position: { x: 960, y: 440 }, data: { label: 'Compliance Flag', description: 'Flag the lead for compliance review', status: 'ready', channel: '#compliance', text: 'Compliance flag for {{lead.email}}', credentialId: '', enabled: true } },
   ]
   const edge = (source: string, target: string, sourceHandle = 'source-1', targetHandle = 'target-1', label?: string): WorkflowEdge => ({
     id: `edge-${source}-${sourceHandle}-${target}-${targetHandle}`, source, target, sourceHandle, targetHandle, ...(label ? { label } : {}),
   })
   const edges: WorkflowEdge[] = [
-    edge('LINKEDIN_SCRAPER', 'LEAD_INGEST_MERGE', 'source-1', 'target-1'),
-    edge('FORM_WEBHOOK', 'LEAD_INGEST_MERGE', 'source-1', 'target-2'),
-    edge('LEAD_INGEST_MERGE', 'ICP_LEAD_SCORER'),
-    edge('LEAD_INGEST_MERGE', 'APOLLO_ENRICH'),
-    edge('ICP_LEAD_SCORER', 'SCORE_GATE_80'),
-    edge('APOLLO_ENRICH', 'SCORE_GATE_80'),
-    edge('APOLLO_ENRICH', 'EMAIL_PERSONALIZER'),
-    edge('EMAIL_PERSONALIZER', 'AI_ACTION_APPROVAL'),
-    edge('SCORE_GATE_80', 'DEDUPE_CHECK', 'true', 'target-1', 'TRUE'),
-    edge('SCORE_GATE_80', 'AI_ACTION_APPROVAL', 'true', 'target-1', 'TRUE'),
-    edge('SCORE_GATE_80', 'INTENT_CLASSIFIER', 'false', 'target-1', 'FALSE'),
-    edge('AI_ACTION_APPROVAL', 'EXECUTE_OUTREACH_SEND', 'approved', 'target-1', 'APPROVED'),
-    edge('AI_ACTION_APPROVAL', 'LOG_REJECTION_SLACK', 'rejected', 'target-1', 'REJECTED'),
-    edge('DEDUPE_CHECK', 'HUBSPOT_CRM_UPSERT', 'true', 'target-1', 'NEW LEAD'),
-    edge('DEDUPE_CHECK', 'OUTREACH_SEQUENCE', 'true', 'target-1', 'NEW LEAD'),
-    edge('DEDUPE_CHECK', 'SLACK_SALES_ALERT', 'false', 'target-1', 'EXISTING'),
-    edge('DEDUPE_CHECK', 'CALENDLY_ROUTER', 'false', 'target-1', 'EXISTING'),
-    edge('INTENT_CLASSIFIER', 'NURTURE_CAMPAIGN', 'low', 'target-1', 'LOW'),
+    edge('HUBSPOT_LEAD_CREATED', 'EVENT_BUS_MERGE', 'source-1', 'target-1'),
+    edge('STRIPE_INVOICE_GENERATED', 'EVENT_BUS_MERGE', 'source-1', 'target-2'),
+    edge('EVENT_BUS_MERGE', 'CLEARBIT_ENRICHMENT'),
+    edge('CLEARBIT_ENRICHMENT', 'COMPLIANCE_CHECK'),
+    edge('COMPLIANCE_CHECK', 'AI_APPROVAL_GATE', 'true', 'target-1', 'PASS'),
+    edge('COMPLIANCE_CHECK', 'SLACK_COMPLIANCE_FLAG', 'false', 'target-1', 'FLAG'),
+    edge('AI_APPROVAL_GATE', 'SLACK_APPROVED_ALERT', 'approved', 'target-1', 'APPROVED'),
+    edge('SLACK_APPROVED_ALERT', 'SALESFORCE_SYNC'),
+    edge('AI_APPROVAL_GATE', 'SLACK_REJECTION_LOG', 'rejected', 'target-1', 'REJECTED'),
   ]
   return { nodes, edges, variables: [] }
 }
