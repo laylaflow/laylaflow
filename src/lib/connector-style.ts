@@ -18,6 +18,7 @@ export const CONNECTOR_FALSE = '#DC2626'
 export const CONNECTOR_APPROVED = '#16A34A'
 export const CONNECTOR_REJECTED = '#DC2626'
 export const CONNECTOR_ERROR = '#D97706'
+export const CONNECTOR_REVIEW = '#F59E0B'
 export const CONNECTOR_CORNER_RADIUS = 14
 export const PLANE_PATH = 'M7 0 L-6 -5.5 L-3 0 L-6 5.5 Z'
 export const CONNECTOR_ATTACHMENT = '#8b5cf6'

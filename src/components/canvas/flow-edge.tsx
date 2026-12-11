@@ -6,7 +6,7 @@ import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, PLANE_PATH } from '@/lib/connector-style'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_REVIEW, PLANE_PATH } from '@/lib/connector-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
@@ -45,14 +45,18 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
     : sourceHandleId === 'approved' ? CONNECTOR_APPROVED
     : sourceHandleId === 'rejected' ? CONNECTOR_REJECTED
     : sourceHandleId === 'error' ? CONNECTOR_ERROR
+    : sourceHandleId === 'needs_review' ? CONNECTOR_REVIEW
     : null
+  // A router's outputs are named after their routes, so the line says which route it is.
+  const routerRoute = sourceType === 'router' && sourceHandleId && sourceHandleId !== 'source-1' ? sourceHandleId : null
   // Branch identity is visible even when the workflow author has not supplied a custom edge label.
   const branchLabel = sourceHandleId === 'true' ? 'True'
     : sourceHandleId === 'false' ? 'False'
     : sourceHandleId === 'approved' ? 'Approved'
     : sourceHandleId === 'rejected' ? 'Rejected'
     : sourceHandleId === 'error' ? 'Error'
-    : null
+    : sourceHandleId === 'needs_review' ? 'Needs Review'
+    : routerRoute
   const to = branchColor || CONNECTOR_TO
   // Orthogonal routing with rounded corners: the official LaylaFlow connector style.
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 12 })
@@ -160,7 +164,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <div
             data-testid={branchLabel ? 'edge-branch-label' : 'edge-label'}
             aria-label={branchLabel ? `${branchLabel} branch` : String(label)}
-            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' || branchLabel === 'Approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : branchLabel === 'False' || branchLabel === 'Rejected' ? 'border-rose-200 bg-rose-50 text-rose-700' : branchLabel === 'Error' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-700'}`}
+            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' || branchLabel === 'Approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : branchLabel === 'False' || branchLabel === 'Rejected' ? 'border-rose-200 bg-rose-50 text-rose-700' : branchLabel === 'Error' || branchLabel === 'Needs Review' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-700'}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {branchLabel || String(label)}
