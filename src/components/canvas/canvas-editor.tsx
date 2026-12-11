@@ -93,6 +93,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
@@ -100,6 +103,7 @@ import {
   Play,
   Share2,
   History,
+  MoreHorizontal,
   Settings2,
   Plus,
   PanelRightOpen,
@@ -534,82 +538,44 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           </span>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-indigo-700 border-indigo-200 hover:border-indigo-300"
-          disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty}
-          title={isDirty ? 'Save changes before asking AI to explain this workflow' : 'Explain the saved workflow'}
-          onClick={handleExplain}
-        >
-          <Sparkles className="w-3.5 h-3.5" /> {isExplaining ? 'Explaining…' : 'Explain'}
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
-          disabled={isGenerating || !selectedProjectId || !selectedWorkflowId}
-          onClick={handleGenerate}
-        >
-          <Sparkles className="w-3.5 h-3.5" /> {isGenerating ? 'Generating…' : 'AI Draft'}
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 text-xs gap-1.5 text-violet-700 border-violet-200 hover:border-violet-300"
-          title="Describe a workflow in chat and refine it before it reaches the canvas"
-          disabled={!selectedProjectId || !selectedWorkflowId}
-          onClick={() => setChatOpen(true)}
-          data-testid="open-ai-chat"
-        >
-          <Sparkles className="w-3.5 h-3.5" /> AI Chat
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 text-xs gap-1.5 text-slate-600 border-slate-200 hover:border-slate-300"
-          onClick={handleSave}
-        >
-          {justSaved ? (
-            <><Check className="w-3.5 h-3.5 text-emerald-500" /> <span className="hidden sm:inline">Saved</span></>
-          ) : (
-            <><Save className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Save</span></>
-          )}
-        </Button>
-
-        <div className="inline-flex">
-          <Button
-            size="sm"
-            className="h-9 text-sm gap-1.5 border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 rounded-r-none font-semibold"
-            onClick={() => { void handleRun() }}
-          >
-            <Play className="w-3.5 h-3.5" /> Run Once
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" aria-label="More ways to run" className="h-9 w-7 p-0 rounded-l-none border-l border-slate-300 bg-white hover:bg-slate-50 text-slate-800">
-                <ChevronDown className="w-3.5 h-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              <DropdownMenuItem onClick={() => { void handleRun() }}>
-                <div><p className="text-sm">Run</p><p className="text-xs text-slate-500">Uses the models set on each step.</p></div>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { void handleRun(true) }}>
-                <div><p className="text-sm">Test with cheaper models</p><p className="text-xs text-slate-500">AI steps use each provider's Fast model. Results may be weaker than a real run.</p></div>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs text-slate-500">AI steps without their own model tier</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={defaultModelTier ?? 'step'} onValueChange={value => setDefaultModelTier(value === 'step' ? undefined : value as AiTier)}>
-                <DropdownMenuRadioItem value="step" className="text-xs">Use the model set on each step</DropdownMenuRadioItem>
-                {AI_TIERS.map(tier => <DropdownMenuRadioItem key={tier} value={tier} className="text-xs">{AI_TIER_LABELS[tier].label}</DropdownMenuRadioItem>)}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" aria-label="More canvas actions" className="h-8 gap-1.5 border-slate-200 text-xs text-slate-600 hover:border-slate-300">
+              <MoreHorizontal className="h-3.5 w-3.5" /> More
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuItem onSelect={() => { void handleRun() }}><Play className="mr-2 h-3.5 w-3.5" />Run once</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { void handleRun(true) }}>Run with cheaper models</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => { void handleSave() }}><Save className="mr-2 h-3.5 w-3.5" />{justSaved ? 'Saved' : 'Save'}</DropdownMenuItem>
+            <DropdownMenuItem disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty} onSelect={() => { void handleExplain() }}><Sparkles className="mr-2 h-3.5 w-3.5" />{isExplaining ? 'Explaining…' : 'Explain this workflow'}</DropdownMenuItem>
+            <DropdownMenuItem disabled={isGenerating || !selectedProjectId || !selectedWorkflowId} onSelect={() => { void handleGenerate() }}><Sparkles className="mr-2 h-3.5 w-3.5" />{isGenerating ? 'Generating…' : 'AI Draft'}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!selectedProjectId || !selectedWorkflowId} onSelect={() => setChatOpen(true)}><Sparkles className="mr-2 h-3.5 w-3.5" />AI Chat</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { void handleShare() }}><Share2 className="mr-2 h-3.5 w-3.5" />Share</DropdownMenuItem>
+            <DropdownMenuItem disabled={!selectedWorkflowId} onSelect={() => setFailureSettingsOpen(true)}><Settings2 className="mr-2 h-3.5 w-3.5" />Failure handling</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger><History className="mr-2 h-3.5 w-3.5" />Version history</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-64">
+                {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
+                  <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
+                ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
+                  <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
+                    <span className="flex-1">Version {version.version}</span>
+                    <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-slate-500">AI steps without their own model tier</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={defaultModelTier ?? 'step'} onValueChange={value => setDefaultModelTier(value === 'step' ? undefined : value as AiTier)}>
+              <DropdownMenuRadioItem value="step" className="text-xs">Use the model set on each step</DropdownMenuRadioItem>
+              {AI_TIERS.map(tier => <DropdownMenuRadioItem key={tier} value={tier} className="text-xs">{AI_TIER_LABELS[tier].label}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <Button
           size="sm"
@@ -618,15 +584,6 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           onClick={() => { void handleActiveChange(true) }}
         >
           <Share2 className="h-3.5 w-3.5" /> {isActive ? 'Published' : 'Deploy Changes'}
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
-          onClick={handleShare}
-        >
-          <Share2 className="w-3.5 h-3.5" />
         </Button>
 
         {isMobile && (
@@ -644,38 +601,6 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           />
         )}
 
-        <Button
-          variant="outline"
-          size="sm"
-          className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
-          onClick={() => setFailureSettingsOpen(true)}
-          disabled={!selectedWorkflowId}
-          title="Failure handling — what runs when this workflow fails"
-        >
-          <Settings2 className="w-3.5 h-3.5" />
-        </Button>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="hidden md:inline-flex h-8 w-8 p-0 text-slate-500 border-slate-200 hover:border-slate-300"
-            >
-              <History className="w-3.5 h-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
-              <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
-            ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
-              <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
-                <span className="flex-1">Version {version.version}</span>
-                <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
 
       <ExplainDialog result={explainResult} onClose={() => setExplainResult(null)} />
@@ -1381,7 +1306,7 @@ function CanvasArea() {
 
   return (
     <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
-      <div className="absolute top-3 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+      <div className="absolute bottom-16 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
