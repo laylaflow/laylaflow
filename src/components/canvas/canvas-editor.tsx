@@ -126,7 +126,6 @@ import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
 import { CanvasLiveStats } from './canvas-live-stats'
-import { createLeadGenerationApprovalWorkflow } from '@/lib/canvas-leadgen-template'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
 
@@ -1403,17 +1402,6 @@ function CanvasArea() {
             <span className="flex h-12 w-12 items-center justify-center rounded-full border border-current"><Plus className="h-6 w-6" /></span>
             <span className="text-sm font-semibold">Add your first step</span>
             <span className="text-xs text-slate-400">Pick what starts this workflow</span>
-          </button>
-          <button
-            type="button"
-            data-testid="load-demo-pipeline"
-            onClick={() => {
-              useAppStore.getState().applyWorkflowDraft(createLeadGenerationApprovalWorkflow())
-              toast.success('Demo pipeline loaded. Delete any step you do not need.')
-            }}
-            className="pointer-events-auto rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition-colors hover:border-slate-300 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-          >
-            Load demo pipeline
           </button>
         </div>
       )}
