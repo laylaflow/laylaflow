@@ -52,5 +52,6 @@ export function stepLogo(type: string, data: Record<string, unknown> | undefined
   const fixed = FIXED_APP_STEPS[type]
   if (fixed) return FILES.has(fixed) ? `/integrations/${fixed}.svg` : null
   if (type === 'integration_action' || type === 'event_trigger') return appLogoFor(data?.integration)
+  if (type === 'ai_agent') return appLogoFor(data?.provider)
   return null
 }

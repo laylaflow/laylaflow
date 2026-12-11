@@ -403,51 +403,55 @@
 /* Reference canvas: crisp architectural grid, glass cards, pulse-bead sockets. */
 .react-flow__background pattern line,
 .react-flow__background pattern path { stroke: #D9DEE7 !important; }
+/* Pulse-bead ports: a small socket with a core that pulses. The core colour comes from --port-core. */
 .react-flow__node .laylaflow-port {
+  --port-core: #7C5CFF;
   width: 12px !important;
   height: 12px !important;
   min-width: 12px !important;
   min-height: 12px !important;
-  border: 1px solid rgba(255,255,255,.32) !important;
-  border-radius: 4px !important;
-  background: #FFFFFF !important;
-  box-shadow: 0 0 0 1px rgba(246,247,249,.8), 0 0 10px rgba(0,212,170,.42) !important;
+  border-radius: 3px !important;
+  box-shadow: 0 0 0 1px rgba(15,23,42,.05), 0 1px 3px rgba(15,23,42,.14) !important;
 }
+.react-flow__node .react-flow__handle-left.laylaflow-port { --port-core: #00D4AA; }
 .react-flow__node .laylaflow-port::after {
   content: "";
   position: absolute;
   inset: 2px;
-  border-radius: 2px;
-  background: #3B82F6;
-  box-shadow: 0 0 7px currentColor;
-}
-.react-flow__node .laylaflow-port.connectingfrom::after,
-.react-flow__node .laylaflow-port.connectingto.valid::after {
-  animation: lf-pulse-bead 1.1s ease-in-out infinite;
+  border-radius: 1px;
+  background: var(--port-core);
+  box-shadow: 0 0 6px var(--port-core);
+  animation: lf-pulse-bead 1.6s ease-in-out infinite;
 }
 @keyframes lf-pulse-bead {
   0%, 100% { transform: scale(.72); opacity: .72; }
   50% { transform: scale(1); opacity: 1; }
 }
+/* Human approval: a diamond with APPROVE on its bottom point and REJECT on its right point. */
 .lf-approval-diamond::before {
   content: "";
   position: absolute;
   z-index: 0;
-  width: 142px;
-  height: 142px;
+  width: 124px;
+  height: 124px;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%) rotate(45deg);
-  border: 1px solid rgba(255,255,255,.16);
-  border-radius: 18px;
-  background: linear-gradient(145deg, rgba(34,39,54,.98), rgba(20,25,36,.98));
-  box-shadow: 0 0 0 1px rgba(255,92,124,.1), 0 0 28px rgba(255,92,124,.16), 0 16px 40px rgba(0,0,0,.5);
+  border: 1.5px solid #FBBF24;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #FFFFFF, #FFFBEB);
+  box-shadow: 0 6px 18px rgba(15,23,42,.10);
 }
 .lf-approval-diamond-selected::before {
-  border-color: rgba(255,92,124,.72);
-  box-shadow: 0 0 0 1px rgba(255,92,124,.24), 0 0 34px rgba(255,92,124,.32), 0 16px 40px rgba(0,0,0,.5);
+  border-color: #F59E0B;
+  box-shadow: 0 0 0 3px rgba(251,191,36,.25), 0 6px 18px rgba(15,23,42,.12);
 }
-.lf-approval-diamond .react-flow__handle::after { background: #FF5C7C; }
+/* AI agents: a violet-to-teal gradient border with a soft outer glow. */
+.lf-ai-card {
+  border: 1.5px solid transparent !important;
+  background: linear-gradient(#FFFFFF, #FFFFFF) padding-box, linear-gradient(135deg, #00D4AA, #7C5CFF) border-box !important;
+  box-shadow: 0 0 0 1px rgba(124,92,255,.08), 0 0 18px rgba(124,92,255,.26) !important;
+}
 .react-flow__edge-path {
   stroke-linecap: round !important;
   filter: drop-shadow(0 0 4px currentColor);
