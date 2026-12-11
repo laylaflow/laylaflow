@@ -515,7 +515,7 @@ function layoutSteps(definition: WorkflowDefinition, sizes: NodeSizes, footprint
 /** Canvas area of a typical laptop screen: a wrapped workflow is shaped so the whole of it shows here as large as possible. */
 const SCREEN = { width: 1500, height: 950 }
 /** Longest a workflow gets before it wraps at all, in layers. */
-const WRAP_FROM_LAYERS = 6
+const WRAP_FROM_LAYERS = 8
 
 /**
  * Cuts the layers into rows that each fit about one screen across and stacks the rows, keeping every step's place
