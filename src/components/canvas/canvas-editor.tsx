@@ -613,7 +613,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           disabled={!selectedWorkflowId || isTogglingActive || isActive}
           onClick={() => { void handleActiveChange(true) }}
         >
-          <Share2 className="h-3.5 w-3.5" /> {isActive ? 'Published' : 'Publish'}
+          <Share2 className="h-3.5 w-3.5" /> {isActive ? 'Published' : 'Deploy Changes'}
         </Button>
 
         <Button
@@ -1384,7 +1384,7 @@ function CanvasArea() {
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Copy selected nodes (Ctrl/Cmd+C)" onClick={copySelection}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Paste copied nodes (Ctrl/Cmd+V)" disabled={!historyAvailability.canPaste} onClick={pasteSelection}><ClipboardPaste className="mr-1 h-3.5 w-3.5" />Paste</Button>
         <span className="mx-1 h-4 w-px bg-slate-200" />
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-layout</Button>
+        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Automatically arrange workflow nodes" onClick={layout}><WandSparkles className="mr-1 h-3.5 w-3.5" />Auto-Align Grid</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Add a sticky note to the canvas" onClick={addNote}><StickyNote className="mr-1 h-3.5 w-3.5" />Note</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Frame the selected steps in a group, or add an empty group" onClick={addGroup}><Group className="mr-1 h-3.5 w-3.5" />Group</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Save the selected steps as a shared snippet, or insert one" onClick={() => setSnippetsOpen(true)}><Library className="mr-1 h-3.5 w-3.5" />Snippets</Button>
@@ -1514,17 +1514,17 @@ function CanvasArea() {
         minZoom={0.15}
         maxZoom={2}
         snapToGrid
-        snapGrid={[16, 16]}
+        snapGrid={[20, 20]}
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-[#F6F7F9]"
+        className="bg-[#F8FAFC]"
       >
         <Background
-          variant={BackgroundVariant.Lines}
-          gap={24}
+          variant={BackgroundVariant.Dots}
+          gap={20}
           size={1}
-          color="#D9DEE7"
+          color="#CBD5E1"
         />
         <AnnotationsLayer />
         <Controls

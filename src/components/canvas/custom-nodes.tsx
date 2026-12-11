@@ -397,18 +397,17 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       className={cn(
-        'relative min-w-[210px] max-w-[250px] rounded-xl border bg-white transition-all',
-        'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_6px_16px_-6px_rgba(15,23,42,0.12)] hover:shadow-[0_10px_24px_-8px_rgba(15,23,42,0.18)]',
-        isApproval ? 'w-[240px] border-amber-300 bg-amber-50' : 'border-slate-200',
-        disabled && 'opacity-50 grayscale',
-        selected && 'ring-2 ring-blue-400/60'
+        'relative rounded-xl border bg-white transition-all',
+        'shadow-[0_1px_3px_rgba(15,23,42,0.06)] hover:shadow-[0_4px_12px_-4px_rgba(15,23,42,0.14)]',
+        isApproval ? 'w-[250px] border-[1.5px] border-amber-400' : 'w-[220px] border-slate-200',
+        disabled && 'opacity-50 grayscale'
       )}
+      style={selected ? { borderColor: accent, boxShadow: `0 0 0 1.5px ${accent}, 0 0 16px ${accent}40` } : undefined}
     >
       {/* Per-node execution status overlay. */}
       <ExecutionStatusBadge nodeId={id} />
 
       {/* Category accent left stripe (4px) */}
-      {!isApproval && <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl" style={{ background: accent }} />}
 
       {/* Input handles. A trigger starts the workflow, so it has no input port. */}
       {!isTriggerNodeType(type) && <Handle
@@ -428,18 +427,21 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className={cn('relative z-[1] pl-4 pr-3 py-2.5', isApproval && 'py-3 pr-4')}>
-        {/* Header */}
-        <div className={cn('mb-1 flex items-center gap-2')}>
+      <div className={cn('relative z-[1] rounded-t-xl px-3 py-2.5', isApproval && 'bg-[#FFFBEB]')}>
+        {/* Header: 32px icon tile, two-line title and subtitle */}
+        <div className={cn('flex items-center gap-2.5')}>
           <div
-            className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', isApproval && 'h-8 w-8')}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
             style={{ backgroundColor: `${accent}1F` }}
           >
             <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent }} />
           </div>
-          <span className={cn('flex-1 truncate text-xs font-semibold text-slate-900', isApproval && 'max-w-[150px] whitespace-normal text-left text-[13px] leading-5', disabled && 'line-through opacity-60')}>
-            {label}
-          </span>
+          <div className="min-w-0 flex-1">
+            <span className={cn('block truncate text-[13px] font-semibold leading-5 text-slate-900', disabled && 'line-through opacity-60')}>
+              {label}
+            </span>
+            {preview && <span className="block truncate text-[11px] leading-4 text-slate-500">{preview}</span>}
+          </div>
           {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-100 px-1 text-[9px] font-medium text-slate-500">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
@@ -448,14 +450,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
           {isApproval && <span className="shrink-0 rounded-full border border-amber-300 bg-white px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-amber-700">Human-in-the-loop</span>}
           {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
         </div>
-
-        {/* Preview body */}
-        {preview && (
-          <div className={cn('mt-0.5 truncate pl-8 text-[10px] text-slate-500', isApproval && 'max-w-[190px] whitespace-normal p-0 pl-0 text-left text-[10px] leading-4')}>
-            {preview}
-          </div>
-        )}
       </div>
+      {typeof data.tag === 'string' && data.tag.trim() && (
+        <div className="border-t border-slate-100 px-3 py-1.5 text-[10px] text-slate-500">{data.tag}</div>
+      )}
 
       {/* Plug-in ports (sub-nodes) hang below the step. */}
       <SubNodePorts nodeId={id} type={type} />
