@@ -83,18 +83,18 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
         </linearGradient>
       </defs>
       {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : completed ? 2 : 1.5, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
-      <path d={PLANE_PATH} transform={`translate(${targetX - 9} ${targetY})`} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
+      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2.25 : 2, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
+      <circle cx={targetX} cy={targetY} r={3.5} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
       {flowing && (
         <>
-          <path d={PLANE_PATH} fill={to} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} rotate="auto" /></path>
-          <path d={PLANE_PATH} fill={from}><animateMotion dur="1.1s" begin="0.37s" repeatCount="indefinite" path={path} rotate="auto" /></path>
-          <path d={PLANE_PATH} fill={to}><animateMotion dur="1.1s" begin="0.74s" repeatCount="indefinite" path={path} rotate="auto" /></path>
+          <circle r={4} fill={to} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>
+          <circle r={4} fill={from}><animateMotion dur="1.1s" begin="0.37s" repeatCount="indefinite" path={path} /></circle>
+          <circle r={4} fill={to}><animateMotion dur="1.1s" begin="0.74s" repeatCount="indefinite" path={path} /></circle>
         </>
       )}
       {active && !flowing && (
         <>
-          <path d={PLANE_PATH} transform="scale(0.7)" fill={to}><animateMotion dur="1.8s" repeatCount="indefinite" path={path} rotate="auto" /></path>
+          <circle r={3} fill={to}><animateMotion dur="1.8s" repeatCount="indefinite" path={path} /></circle>
         </>
       )}
       <EdgeLabelRenderer>
@@ -111,47 +111,47 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
         {inspecting && !payload && (
           <div
             data-testid="edge-connection-inspector"
-            className="nodrag nopan nowheel absolute z-30 w-64 max-w-[80vw] rounded-lg border border-[#263144] bg-[#0D1017] p-3 text-[11px] text-[#DCE5F2] shadow-[0_14px_35px_rgba(0,0,0,.48)]"
+            className="nodrag nopan nowheel absolute z-30 w-64 max-w-[80vw] rounded-lg border border-slate-200 bg-white p-3 text-[11px] text-slate-800 shadow-lg"
             style={{ transform: `translate(-50%, 0) translate(${labelX}px, ${labelY + 14}px)`, pointerEvents: 'all' }}
             onClick={event => event.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#DCE5F2]">Connection details</span>
-              <button type="button" aria-label="Close connection details" className="text-slate-400 hover:text-[#DCE5F2]" onClick={() => setInspecting(false)}><X className="h-3 w-3" /></button>
+              <span className="font-semibold text-slate-800">Connection details</span>
+              <button type="button" aria-label="Close connection details" className="text-slate-400 hover:text-slate-800" onClick={() => setInspecting(false)}><X className="h-3 w-3" /></button>
             </div>
-            <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1 text-[#94A3B8]">
-              <dt>From</dt><dd className="truncate font-medium text-[#DCE5F2]">{source} <span className="font-normal text-slate-400">({sourceType || 'step'})</span></dd>
-              <dt>To</dt><dd className="truncate font-medium text-[#DCE5F2]">{target} <span className="font-normal text-slate-400">({targetType || 'step'})</span></dd>
-              <dt>Route</dt><dd className="font-medium text-[#DCE5F2]">{branchLabel || (label ? String(label) : 'Default')}</dd>
-              <dt>Execution</dt><dd className="font-medium capitalize text-[#DCE5F2]">{runState}</dd>
+            <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1 text-slate-500">
+              <dt>From</dt><dd className="truncate font-medium text-slate-800">{source} <span className="font-normal text-slate-400">({sourceType || 'step'})</span></dd>
+              <dt>To</dt><dd className="truncate font-medium text-slate-800">{target} <span className="font-normal text-slate-400">({targetType || 'step'})</span></dd>
+              <dt>Route</dt><dd className="font-medium text-slate-800">{branchLabel || (label ? String(label) : 'Default')}</dd>
+              <dt>Execution</dt><dd className="font-medium capitalize text-slate-800">{runState}</dd>
             </dl>
           </div>
         )}
         {inspecting && payload && (
           <div
             data-testid="edge-payload"
-            className="nodrag nopan nowheel absolute z-30 w-72 max-w-[80vw] rounded-lg border border-[#263144] bg-[#0D1017] p-2 text-[11px] text-[#DCE5F2] shadow-[0_14px_35px_rgba(0,0,0,.48)]"
+            className="nodrag nopan nowheel absolute z-30 w-72 max-w-[80vw] rounded-lg border border-slate-200 bg-white p-2 text-[11px] text-slate-800 shadow-lg"
             style={{ transform: `translate(-50%, 0) translate(${labelX}px, ${labelY + 14}px)`, pointerEvents: 'all' }}
             onClick={event => event.stopPropagation()}
           >
             <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="font-medium text-[#DCE5F2]">
+              <span className="font-medium text-slate-800">
                 Data on this connection
                 <span className="ml-1 font-normal text-slate-400">{payload.sourceStatus}{payload.sourceDurationMs != null ? ` · ${payload.sourceDurationMs} ms` : ''}</span>
               </span>
               <span className="flex items-center gap-1">
-                <button type="button" aria-label="Copy payload" className="text-slate-400 hover:text-[#DCE5F2]"
+                <button type="button" aria-label="Copy payload" className="text-slate-400 hover:text-slate-800"
                   onClick={() => { void navigator.clipboard?.writeText(previewJson(payload.output, 1_000_000).text).then(() => toast.success('Payload copied'), () => toast.error('Could not copy')) }}
                 ><Copy className="h-3 w-3" /></button>
-                <button type="button" aria-label="Close" className="text-slate-400 hover:text-[#DCE5F2]" onClick={() => setInspecting(false)}><X className="h-3 w-3" /></button>
+                <button type="button" aria-label="Close" className="text-slate-400 hover:text-slate-800" onClick={() => setInspecting(false)}><X className="h-3 w-3" /></button>
               </span>
             </div>
-            {payload.error && <p className="mb-1 rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300">{payload.error}</p>}
+            {payload.error && <p className="mb-1 rounded border border-rose-200 bg-rose-50 p-1 text-rose-600">{payload.error}</p>}
             {(() => {
               const preview = previewJson(payload.output)
               return (
                 <>
-                  <pre className="max-h-48 overflow-auto rounded border border-[#263144] bg-[#090D14] p-1.5 font-mono text-[10px] text-[#DCE5F2]">{preview.text}</pre>
+                  <pre className="max-h-48 overflow-auto rounded border border-slate-200 bg-slate-50 p-1.5 font-mono text-[10px] text-slate-800">{preview.text}</pre>
                   {preview.truncated && <p className="mt-1 text-slate-400">Truncated. Use Copy for the full payload.</p>}
                 </>
               )
@@ -162,7 +162,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <div
             data-testid={branchLabel ? 'edge-branch-label' : 'edge-label'}
             aria-label={branchLabel ? `${branchLabel} branch` : String(label)}
-            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' ? 'border-teal-500/30 bg-teal-500/10 text-teal-300' : branchLabel === 'False' ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : 'border-[#334155] bg-[#151C28] font-medium text-[#CBD5E1]'}`}
+            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' || branchLabel === 'Approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : branchLabel === 'False' || branchLabel === 'Rejected' ? 'border-rose-200 bg-rose-50 text-rose-700' : branchLabel === 'Error' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-700'}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {branchLabel || String(label)}
@@ -171,19 +171,19 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
         )}
         {active && (
           <div
-            className="nodrag nopan absolute flex items-center gap-1 rounded-full border border-[#334155] bg-[#0D1017] p-0.5 shadow-[0_8px_24px_rgba(0,0,0,.42)]"
+            className="nodrag nopan absolute flex items-center gap-1 rounded-full border border-slate-200 bg-white p-0.5 shadow-lg"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
           >
-            {(branchLabel || label) && <span className="px-1.5 text-[10px] font-semibold text-[#DCE5F2]">{branchLabel || String(label)}{branchLabel && label ? ` · ${String(label)}` : ''}</span>}
+            {(branchLabel || label) && <span className="px-1.5 text-[10px] font-semibold text-slate-800">{branchLabel || String(label)}{branchLabel && label ? ` · ${String(label)}` : ''}</span>}
             <button
               type="button"
               data-testid="edge-insert"
               aria-label="Insert a step here"
               title="Insert a step here"
               onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<InsertOnEdgeDetail>(INSERT_ON_EDGE_EVENT, { detail: { edgeId: id } })) }}
-              className="flex h-5 w-5 items-center justify-center rounded-full text-[#94A3B8] transition-colors hover:bg-emerald-500 hover:text-white"
+              className="flex h-5 w-5 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-emerald-500 hover:text-white"
             ><Plus className="h-3 w-3" /></button>
             <button
               type="button"
@@ -191,7 +191,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
               aria-label="Remove this connection"
               title="Remove this connection"
               onClick={event => { event.stopPropagation(); useAppStore.getState().removeEdge(id) }}
-              className="flex h-5 w-5 items-center justify-center rounded-full text-[#94A3B8] transition-colors hover:bg-rose-500 hover:text-white"
+              className="flex h-5 w-5 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-rose-500 hover:text-white"
             ><X className="h-3 w-3" /></button>
           </div>
         )}

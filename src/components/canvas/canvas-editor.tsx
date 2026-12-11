@@ -185,7 +185,7 @@ function ExecutionLogPanel() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#0E1117]">
+    <div className="flex flex-col h-full bg-[#F6F7F9]">
       <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200 bg-white">
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5 text-slate-500" />
@@ -476,13 +476,13 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   }
 
   return (
-    <header className="h-14 flex items-center justify-between px-4 border-b border-white/10 bg-[#1A1F2B] shrink-0 z-10 shadow-[0_8px_24px_rgba(0,0,0,0.24)]">
+    <header className="h-14 flex items-center justify-between px-4 border-b border-slate-200 bg-white shrink-0 z-10 shadow-[0_8px_24px_rgba(0,0,0,0.24)]">
       {/* Left section */}
       <div className="flex min-w-0 flex-1 items-center gap-2 md:flex-none">
         <Button
           variant="ghost"
           size="sm"
-          className="h-8 w-8 p-0 text-slate-400 hover:bg-white/5 hover:text-white"
+          className="h-8 w-8 p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
           aria-label="Add a step"
           title="Add a step"
           data-testid="add-step"
@@ -495,9 +495,9 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           value={editingName}
           onChange={e => setEditingName(e.target.value)}
           onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
-          className="h-8 w-full min-w-0 md:w-56 border border-transparent bg-transparent text-sm font-semibold text-white hover:border-white/10 focus-visible:border-[#00D4AA] focus-visible:ring-[#00D4AA]/20"
+          className="h-8 w-full min-w-0 md:w-56 border border-transparent bg-transparent text-sm font-semibold text-slate-900 hover:border-slate-200 focus-visible:border-[#00D4AA] focus-visible:ring-[#00D4AA]/20"
         />
-        <span className="hidden lg:inline-flex shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-slate-400">
+        <span className="hidden lg:inline-flex shrink-0 rounded-md border border-slate-200 bg-white/5 px-2 py-1 font-mono text-[10px] text-slate-400">
           {selectedWorkflowId && workflowVersions[selectedWorkflowId]?.[0]?.version ? `v${workflowVersions[selectedWorkflowId][0].version}` : 'Draft'}
         </span>
       </div>
@@ -505,7 +505,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
       {/* Right section */}
       <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
         <label
-          className={cn("hidden md:flex items-center gap-2 mr-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold", isActive ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300" : "border-white/10 bg-white/5 text-slate-400")}
+          className={cn("hidden md:flex items-center gap-2 mr-2 rounded-full border px-2.5 py-1 text-[10px] font-semibold", isActive ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300" : "border-slate-200 bg-white/5 text-slate-400")}
           title="Active workflows respond to webhooks and schedules. You can still run an inactive workflow manually."
         >
           <Switch
@@ -579,14 +579,14 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         <div className="inline-flex">
           <Button
             size="sm"
-            className="h-8 text-xs gap-1.5 border border-[#00D4AA]/40 bg-[#00D4AA] text-[#071510] hover:bg-[#22E6BD] rounded-r-none font-semibold"
+            className="h-9 text-sm gap-1.5 border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 rounded-r-none font-semibold"
             onClick={() => { void handleRun() }}
           >
             <Play className="w-3.5 h-3.5" /> Run Once
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" aria-label="More ways to run" className="h-8 w-7 p-0 rounded-l-none border-l border-[#0E1117]/20 bg-[#00D4AA] hover:bg-[#22E6BD] text-[#071510]">
+              <Button size="sm" aria-label="More ways to run" className="h-9 w-7 p-0 rounded-l-none border-l border-slate-300 bg-white hover:bg-slate-50 text-slate-800">
                 <ChevronDown className="w-3.5 h-3.5" />
               </Button>
             </DropdownMenuTrigger>
@@ -609,7 +609,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
 
         <Button
           size="sm"
-          className="hidden md:inline-flex h-8 gap-1.5 border border-[#7C5CFF]/50 bg-[#7C5CFF] px-3 text-xs font-semibold text-white hover:bg-[#8D73FF]"
+          className="hidden md:inline-flex h-9 gap-1.5 border border-slate-900 bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800"
           disabled={!selectedWorkflowId || isTogglingActive || isActive}
           onClick={() => { void handleActiveChange(true) }}
         >
@@ -1518,24 +1518,24 @@ function CanvasArea() {
         edgeTypes={flowEdgeTypes}
         defaultEdgeOptions={{ type: 'flow' }}
         proOptions={{ hideAttribution: true }}
-        className="bg-[#0E1117]"
+        className="bg-[#F6F7F9]"
       >
         <Background
           variant={BackgroundVariant.Lines}
           gap={24}
           size={1}
-          color="#161B26"
+          color="#D9DEE7"
         />
         <AnnotationsLayer />
         <Controls
           showInteractive={false}
-          className="!bg-[#1A1F2B] !border-white/10 !rounded-lg !shadow-lg [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-[#1A1F2B] [&>button]:!border-white/10 [&>button]:!rounded [&>button]:!text-slate-400 [&>button:hover]:!bg-white/5 [&>button]:!border-white/20"
+          className="!bg-white !border-slate-200 !rounded-lg !shadow-lg [&>button]:!w-7 [&>button]:!h-7 [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!rounded [&>button]:!text-slate-400 [&>button:hover]:!bg-white/5 [&>button]:!border-white/20"
         />
         {!touchDevice && <MiniMap
           nodeStrokeWidth={2}
           nodeColor={(node) => {
             switch (node.type) {
-              case 'trigger': return '#00D4AA'
+              case 'trigger': return '#8B5CF6'
               case 'action': return '#7C5CFF'
               case 'condition': return '#FFB020'
               case 'ai_agent': return '#7C5CFF'
@@ -1548,8 +1548,8 @@ function CanvasArea() {
               default: return '#7C5CFF'
             }
           }}
-          className="!bg-[#1A1F2B] !border-white/10 !rounded-lg !shadow-lg"
-          maskColor="rgba(14,17,23,0.8)"
+          className="!bg-white !border-slate-200 !rounded-lg !shadow-lg"
+          maskColor="rgba(246,247,249,0.8)"
         />}
       </ReactFlow>
     </div>

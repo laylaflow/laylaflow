@@ -237,8 +237,8 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
 }
 
 /** Connection port: large enough to grab, clear on hover, and coloured by the live connection check (see globals.css). */
-const PORT_OUT = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-[4px] !border-0 !bg-[#7C5CFF] hover:!scale-125 !cursor-crosshair transition-all !shadow-[0_0_8px_rgba(124,92,255,0.6)]'
-const PORT_IN = 'laylaflow-port laylaflow-port !h-3 !w-3 !rounded-[4px] !border-2 !border-[#00D4AA] !bg-[#1A1F2B] hover:!scale-125 !cursor-crosshair transition-all !shadow-[0_0_8px_rgba(0,212,170,0.6)]'
+const PORT_OUT = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
+const PORT_IN = 'laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-[3px] !border-2 !border-slate-400 !bg-white hover:!scale-125 !cursor-crosshair transition-all'
 
 /** Event the editor listens for: add a node after this output port. */
 export const ADD_NEXT_EVENT = 'laylaflow:add-next'
@@ -261,7 +261,7 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
           event.stopPropagation()
           window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
         }}
-        className="flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-white text-slate-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
       >
         <Plus className="h-3 w-3" />
       </button>
@@ -325,11 +325,11 @@ const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-[#334155] bg-[#1A1F2B] shadow-[0_8px_24px_rgba(0,0,0,.38)] transition-shadow hover:border-[#475569] hover:shadow-[0_0_18px_rgba(124,92,255,.18)]', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
-        <Brain className="h-6 w-6 text-violet-500" />
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-blue-400 shadow-md')}>
+        <Brain className="h-6 w-6 text-violet-600" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-[#DCE5F2]">{String(data.label || 'Chat Model')}</span>
-      <span className="max-w-full truncate text-[9px] text-[#94A3B8]">{provider}{model ? ` · ${model}` : ''}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-800">{String(data.label || 'Chat Model')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-500">{provider}{model ? ` · ${model}` : ''}</span>
     </div>
   )
 })
@@ -341,11 +341,11 @@ const MemoryNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-[#334155] bg-[#1A1F2B] shadow-[0_8px_24px_rgba(0,0,0,.38)] transition-shadow hover:border-[#475569] hover:shadow-[0_0_18px_rgba(124,92,255,.18)]', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-blue-400 shadow-md')}>
         <Database className="h-6 w-6 text-sky-500" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-[#DCE5F2]">{String(data.label || 'Memory')}</span>
-      <span className="max-w-full truncate text-[9px] text-[#94A3B8]">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-800">{String(data.label || 'Memory')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-500">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
     </div>
   )
 })
@@ -358,11 +358,11 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-[#334155] bg-[#1A1F2B] shadow-[0_8px_24px_rgba(0,0,0,.38)] transition-shadow hover:border-[#475569] hover:shadow-[0_0_18px_rgba(124,92,255,.18)]', selected && 'ring-2 ring-emerald-500 shadow-emerald-500/20 shadow-lg')}>
+      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-blue-400 shadow-md')}>
         <Wrench className="h-6 w-6 text-amber-500" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-[#DCE5F2]">{String(data.label || 'Tool')}</span>
-      <span className="max-w-full truncate text-[9px] text-[#94A3B8]" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-800">{String(data.label || 'Tool')}</span>
+      <span className="max-w-full truncate text-[9px] text-slate-500" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
     </div>
   )
 })
@@ -397,25 +397,18 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       className={cn(
-        'relative min-w-[190px] max-w-[230px] rounded-xl border border-white/[0.12] bg-[rgba(26,31,43,0.92)] backdrop-blur-[12px] transition-all',
-        'shadow-[0_8px_24px_rgba(0,0,0,0.42)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.52)]',
-        isApproval && 'lf-approval-diamond !h-[176px] !w-[176px] !min-w-[176px] !max-w-[176px] !rounded-none !border-0 !bg-transparent !shadow-none',
+        'relative min-w-[210px] max-w-[250px] rounded-xl border bg-white transition-all',
+        'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_6px_16px_-6px_rgba(15,23,42,0.12)] hover:shadow-[0_10px_24px_-8px_rgba(15,23,42,0.18)]',
+        isApproval ? 'w-[240px] border-amber-300 bg-amber-50' : 'border-slate-200',
         disabled && 'opacity-50 grayscale',
-        selected && (isApproval ? 'lf-approval-diamond-selected' : 'ring-2 ring-[#00D4AA]/60 shadow-[0_0_20px_rgba(0,212,170,0.3)]')
+        selected && 'ring-2 ring-blue-400/60'
       )}
-      style={{ boxShadow: selected && !isApproval ? '0 0 20px rgba(0,212,170,0.3)' : undefined }}
     >
       {/* Per-node execution status overlay. */}
       <ExecutionStatusBadge nodeId={id} />
 
       {/* Category accent left stripe (4px) */}
-      {!isApproval && <div
-        className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl"
-        style={{
-          background: isAiNode ? 'linear-gradient(180deg, #00D4AA 0%, #7C5CFF 100%)' : accent,
-          boxShadow: `0 0 12px ${accent}55`,
-        }}
-      />}
+      {!isApproval && <div className="absolute left-0 top-0 bottom-0 w-1 rounded-l-xl" style={{ background: accent }} />}
 
       {/* Input handles. A trigger starts the workflow, so it has no input port. */}
       {!isTriggerNodeType(type) && <Handle
@@ -435,29 +428,30 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
 
       {/* Node content */}
-      <div className={cn('relative z-[1] pl-4 pr-3 py-2.5', isApproval && 'flex h-full flex-col items-center justify-center px-5 py-4 text-center')}>
+      <div className={cn('relative z-[1] pl-4 pr-3 py-2.5', isApproval && 'py-3 pr-4')}>
         {/* Header */}
-        <div className={cn('mb-1 flex items-center gap-2', isApproval && 'flex-col justify-center gap-2')}>
+        <div className={cn('mb-1 flex items-center gap-2')}>
           <div
-            className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-md', isApproval && 'h-10 w-10 rounded-xl')}
-            style={{ backgroundColor: `${accent}20` }}
+            className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', isApproval && 'h-8 w-8')}
+            style={{ backgroundColor: `${accent}1F` }}
           >
-            <NodeIcon name={iconName} className={cn('h-3.5 w-3.5', isApproval && 'h-6 w-6')} style={{ color: accent }} />
+            <NodeIcon name={iconName} className="h-4 w-4" style={{ color: accent }} />
           </div>
-          <span className={cn('flex-1 truncate text-xs font-semibold text-white', isApproval && 'max-w-[118px] whitespace-normal text-center text-[13px] leading-5', disabled && 'line-through opacity-60')}>
+          <span className={cn('flex-1 truncate text-xs font-semibold text-slate-900', isApproval && 'max-w-[150px] whitespace-normal text-left text-[13px] leading-5', disabled && 'line-through opacity-60')}>
             {label}
           </span>
-          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-white/10 px-1 text-[9px] font-medium text-slate-400">Off</span>}
+          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="shrink-0 rounded bg-slate-100 px-1 text-[9px] font-medium text-slate-500">Off</span>}
           {Boolean(data.pinned) && typeof data.pinned === 'object' && (
             <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="shrink-0 text-amber-600"><Pin className="w-3 h-3" /></span>
           )}
-          {isAiNode && <span className="shrink-0 rounded-full border border-[#00D4AA]/25 bg-[#00D4AA]/10 px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-[#55E6C5]">AI Agent · Active</span>}
+          {isAiNode && <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-amber-700">AI Agent · Active</span>}
+          {isApproval && <span className="shrink-0 rounded-full border border-amber-300 bg-white px-1.5 py-0.5 text-[8px] font-semibold tracking-wide text-amber-700">Human-in-the-loop</span>}
           {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
         </div>
 
         {/* Preview body */}
         {preview && (
-          <div className={cn('mt-0.5 truncate pl-8 text-[10px] text-slate-400', isApproval && 'max-w-[125px] whitespace-normal p-0 text-center text-[10px] leading-4')}>
+          <div className={cn('mt-0.5 truncate pl-8 text-[10px] text-slate-500', isApproval && 'max-w-[190px] whitespace-normal p-0 pl-0 text-left text-[10px] leading-4')}>
             {preview}
           </div>
         )}
@@ -477,7 +471,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {isRouter && routerRoutes.map((route, index) => (
         <Fragment key={route}>
           <Handle type="source" position={Position.Right} id={route} style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%` }} className={PORT_OUT} />
-          <div className="absolute -right-0.5 text-[9px] text-[#94A3B8] font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
+          <div className="absolute -right-0.5 text-[9px] text-slate-500 font-medium" style={{ top: `${((index + 1) / (routerRoutes.length + 1)) * 100}%`, transform: 'translate(100%, -50%)', paddingRight: '6px' }}>{route}</div>
         </Fragment>
       ))}
       {isCondition && (
