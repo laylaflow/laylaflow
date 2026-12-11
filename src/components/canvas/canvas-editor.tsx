@@ -127,6 +127,7 @@ import { cn } from '@/lib/utils'
 import { formatDistanceToNow } from 'date-fns'
 import { api } from '@/lib/api-client'
 import { CanvasLiveStats } from './canvas-live-stats'
+import { LaylaVariableDrawer } from '@/features/workflow-canvas/components/LaylaVariableDrawer'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
 
@@ -1515,6 +1516,7 @@ function CanvasEditorInner() {
 
   return (
     <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white">
+      <LaylaVariableDrawer />
       {/* Top bar */}
       <TopBar isMobile={isMobile} />
 
