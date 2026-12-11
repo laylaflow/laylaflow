@@ -250,8 +250,8 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
   return (
-    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
-      <span aria-hidden className="h-0 w-4 border-t border-dashed border-white/15" />
+    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
+      <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />
       <button
         type="button"
         aria-label="Add the next step"
@@ -397,7 +397,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       className={cn(
-        'relative rounded-xl border bg-white transition-all',
+        'group relative rounded-xl border bg-white transition-all',
         'shadow-[0_1px_3px_rgba(15,23,42,0.06)] hover:shadow-[0_4px_12px_-4px_rgba(15,23,42,0.14)]',
         isApproval ? 'w-[250px] border-[1.5px] border-amber-400' : 'w-[220px] border-slate-200',
         disabled && 'opacity-50 grayscale'
