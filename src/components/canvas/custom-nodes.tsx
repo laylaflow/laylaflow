@@ -506,34 +506,28 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       )}
       {isApproval && (
         <>
-          <div
-            className="absolute -right-0.5 text-[9px] text-emerald-600 font-medium"
-            style={{ top: 'calc(40% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
-          >
-            approved
-          </div>
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="approved"
-            style={{ top: '40%' }}
-            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-emerald-600 hover:!scale-125 !cursor-crosshair transition-all"
-          />
-          <AddNextButton nodeId={id} handleId="approved" top="40%" far />
-          <Handle
-            type="source"
-            position={Position.Right}
-            id="rejected"
-            style={{ top: '70%' }}
-            className="laylaflow-port laylaflow-port !h-2.5 !w-4 !rounded-full !border-0 !bg-rose-600 hover:!scale-125 !cursor-crosshair transition-all"
-          />
-          <AddNextButton nodeId={id} handleId="rejected" top="70%" far />
-          <div
-            className="absolute -right-0.5 text-[9px] text-rose-500 font-medium"
-            style={{ top: 'calc(70% - 6px)', transform: 'translateX(100%)', paddingRight: '6px' }}
-          >
-            rejected
-          </div>
+          {[
+            { id: 'approved', top: '30%', label: 'Approved', dot: '!bg-emerald-500', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+            { id: 'needs_review', top: '52%', label: 'Needs Review', dot: '!bg-amber-400', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
+            { id: 'rejected', top: '74%', label: 'Rejected', dot: '!bg-rose-500', pill: 'border-rose-200 bg-rose-50 text-rose-700' },
+          ].map(out => (
+            <Fragment key={out.id}>
+              <Handle
+                type="source"
+                position={Position.Right}
+                id={out.id}
+                style={{ top: out.top }}
+                className={cn('laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-2 !border-white hover:!scale-125 !cursor-crosshair transition-all', out.dot)}
+              />
+              <AddNextButton nodeId={id} handleId={out.id} top={out.top} far />
+              <div
+                className={cn('absolute -right-0.5 rounded-full border px-1.5 py-0.5 text-[9px] font-medium', out.pill)}
+                style={{ top: out.top, transform: 'translate(100%, -50%)', paddingRight: '6px' }}
+              >
+                {out.label}
+              </div>
+            </Fragment>
+          ))}
         </>
       )}
     </div>
