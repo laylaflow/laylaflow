@@ -319,11 +319,11 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         data-testid={`port-${port.handle}`}
         className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
       />
-      <div className="pointer-events-none absolute text-[9px] font-medium text-slate-400" style={{ left, top: 'calc(100% + 8px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
-        {port.label.replace('Chat Model', 'Model')}{any ? '' : ' *'}
+      <div className="pointer-events-none absolute text-[8px] font-medium text-slate-400" style={{ left, top: 'calc(100% + 7px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
+        {port.label.replace('Chat Model', 'Model').replace('Memory', 'Mem').replace('Tool ', 'T')}
       </div>
       {!plugged && (
-        <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 24px)' }}>
+        <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 19px)' }}>
           <button
             type="button"
             aria-label={`Add a ${port.label}`}
@@ -331,9 +331,9 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
             data-testid="add-subnode"
             data-port={port.handle}
             onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
-            className="flex h-5 w-5 items-center justify-center rounded-full border border-violet-300 bg-white text-violet-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+            className="flex h-4 w-4 items-center justify-center rounded-full border border-violet-300 bg-white text-violet-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
           >
-            <Plus className="h-3 w-3" />
+            <Plus className="h-2.5 w-2.5" />
           </button>
         </div>
       )}
@@ -437,7 +437,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       data-step-type={type}
       className={cn(
         'group relative overflow-visible rounded-xl border bg-white transition-shadow',
-        plugPorts > 2 ? 'w-[270px]' : isApproval ? 'w-[184px]' : 'w-[160px]',
+        plugPorts > 2 ? 'w-[196px]' : isApproval ? 'w-[184px]' : 'w-[160px]',
         'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.18)]',
         isApproval ? 'border-amber-300' : 'border-slate-200',
         branching && 'min-h-[68px]',
