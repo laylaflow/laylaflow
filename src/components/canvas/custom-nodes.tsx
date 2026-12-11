@@ -238,26 +238,26 @@ function getNodePreview(nodeType: string, data: CustomNodeData): string {
   }
 }
 
-/** Connection ports: 10px circles, easy to grab, coloured by the live connection check (see globals.css). */
-const PORT_BASE = 'laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-2 !border-white !shadow-[0_0_0_1.5px_#94a3b8] hover:!scale-125 !cursor-crosshair transition-all'
-const PORT_IN = `${PORT_BASE} !bg-slate-100`
-const PORT_OUT = `${PORT_BASE} !bg-slate-400`
+/** Connection ports: the approved LaylaFlow style, a white 12px circle with a dark ring (colour comes from the live connection check, see globals.css). */
+const PORT_BASE = 'laylaflow-port !h-3 !w-3 !rounded-full !border-[1.5px] !border-zinc-900 !bg-white hover:!scale-125 !cursor-crosshair transition-transform'
+const PORT_IN = PORT_BASE
+const PORT_OUT = PORT_BASE
 
 /** One output on a card: its handle id (kept stable, edges and the engine rely on it), where it sits and how it is labelled. */
 interface CardOutput { handle: string; top: string; label?: string; tone?: 'ok' | 'warn' | 'bad' | 'neutral' }
 
 const OUTPUT_TONE: Record<NonNullable<CardOutput['tone']>, { dot: string; pill: string }> = {
-  ok: { dot: '!bg-emerald-500', pill: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
-  warn: { dot: '!bg-amber-400', pill: 'border-amber-200 bg-amber-50 text-amber-700' },
-  bad: { dot: '!bg-rose-500', pill: 'border-rose-200 bg-rose-50 text-rose-700' },
-  neutral: { dot: '!bg-slate-400', pill: 'border-slate-200 bg-slate-50 text-slate-600' },
+  ok: { dot: '!bg-emerald-500', pill: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
+  warn: { dot: '!bg-amber-400', pill: 'border-amber-300 bg-amber-50 text-amber-800' },
+  bad: { dot: '!bg-rose-500', pill: 'border-rose-300 bg-rose-50 text-rose-800' },
+  neutral: { dot: '!bg-slate-400', pill: 'border-zinc-400 bg-white text-zinc-700' },
 }
 
 /** Where each step sends its result. Most steps have one unlabelled output. */
 function cardOutputs(type: string, routes: string[]): CardOutput[] {
   if (type === 'condition') return [
-    { handle: 'true', top: '38%', label: 'true', tone: 'ok' },
-    { handle: 'false', top: '68%', label: 'false', tone: 'bad' },
+    { handle: 'true', top: '34%', label: 'true', tone: 'ok' },
+    { handle: 'false', top: '66%', label: 'false', tone: 'bad' },
   ]
   if (type === 'human_approval') return [
     { handle: 'approved', top: '28%', label: 'Approved', tone: 'ok' },
@@ -273,13 +273,13 @@ export const ADD_NEXT_EVENT = 'laylaflow:add-next'
 /** `at` is where a dragged connection was let go, so the new step lands there instead of beside the source. */
 export interface AddNextDetail { nodeId: string; handleId: string; at?: { x: number; y: number } }
 
-/** Quick-add "+" on an output port that has nothing connected yet. */
-function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleId: string; top?: string; far?: boolean }) {
+/** Quick-add "+" on an output port that has nothing connected yet. A branch output also shows its name until it is connected. */
+function AddNextButton({ nodeId, handleId, top, label, tone }: { nodeId: string; handleId: string; top?: string; label?: string; tone?: CardOutput['tone'] }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'source', handleId })
   if (connections.length > 0) return null
   return (
-    <div className={cn('nodrag nopan absolute z-10 flex -translate-y-1/2 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100', far ? 'left-[calc(100%+1.25rem)]' : 'left-[calc(100%+0.5rem)]')} style={{ top: top ?? '50%' }}>
-      <span aria-hidden className="h-0 w-4 border-t border-dashed border-slate-300" />
+    <div className="nodrag nopan absolute left-[calc(100%+0.5rem)] z-10 flex -translate-y-1/2 items-center gap-1.5" style={{ top: top ?? '50%' }}>
+      {label && <span className={cn('pointer-events-none whitespace-nowrap rounded border px-1.5 py-px font-mono text-[10px] font-semibold', OUTPUT_TONE[tone ?? 'neutral'].pill)}>{label}</span>}
       <button
         type="button"
         aria-label="Add the next step"
@@ -289,9 +289,9 @@ function AddNextButton({ nodeId, handleId, top, far }: { nodeId: string; handleI
           event.stopPropagation()
           window.dispatchEvent(new CustomEvent<AddNextDetail>(ADD_NEXT_EVENT, { detail: { nodeId, handleId } }))
         }}
-        className="flex h-5 w-5 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-500 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+        className="flex h-5 w-5 items-center justify-center rounded-full border-[1.5px] border-zinc-900 bg-white text-zinc-900 opacity-0 transition-colors hover:bg-zinc-900 hover:text-white focus-visible:opacity-100 group-hover:opacity-100"
       >
-        <Plus className="h-3 w-3" />
+        <Plus className="h-3 w-3 stroke-[2.5]" />
       </button>
     </div>
   )
@@ -302,13 +302,12 @@ export const ADD_SUBNODE_EVENT = 'laylaflow:add-subnode'
 export interface AddSubNodeDetail { nodeId: string; handle: string }
 
 /**
- * One plug-in port under a step: a diamond, its name, and a "+" while nothing is plugged in. A name ending in * means
- * the port is empty (the step then uses the model typed into the step itself).
+ * One plug-in port on the bottom edge of an AI step: a round port, its name inside the card, and a "+" under it
+ * while nothing is plugged in. A step with several ports spreads them across the card.
  */
 function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentPort; left: string }) {
   const connections = useNodeConnections({ id: nodeId, handleType: 'target', handleId: port.handle })
   const plugged = connections.length >= port.max
-  const any = connections.length > 0
   return (
     <>
       <Handle
@@ -317,13 +316,13 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
         id={port.handle}
         style={{ left }}
         data-testid={`port-${port.handle}`}
-        className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white hover:!border-emerald-500 hover:!bg-emerald-50 !cursor-crosshair transition-all"
+        className="laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-[1.5px] !border-zinc-900 !bg-white hover:!scale-125 !cursor-crosshair transition-transform"
       />
-      <div className="pointer-events-none absolute text-[8px] font-medium text-slate-400" style={{ left, top: 'calc(100% + 7px)', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
+      <div className="pointer-events-none absolute text-[10px] font-semibold text-zinc-700" style={{ left, bottom: '5px', transform: 'translateX(-50%)' }} data-testid={`port-label-${port.handle}`}>
         {port.label.replace('Chat Model', 'Model').replace('Memory', 'Mem').replace('Tool ', 'T')}
       </div>
       {!plugged && (
-        <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 19px)' }}>
+        <div className="nodrag nopan absolute z-10 -translate-x-1/2" style={{ left, top: 'calc(100% + 8px)' }}>
           <button
             type="button"
             aria-label={`Add a ${port.label}`}
@@ -331,9 +330,9 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
             data-testid="add-subnode"
             data-port={port.handle}
             onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent<AddSubNodeDetail>(ADD_SUBNODE_EVENT, { detail: { nodeId, handle: port.handle } })) }}
-            className="flex h-4 w-4 items-center justify-center rounded-full border border-violet-300 bg-white text-violet-400 shadow-sm transition-colors hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
+            className="flex h-4 w-4 items-center justify-center rounded-full border-[1.5px] border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-900 hover:text-white"
           >
-            <Plus className="h-2.5 w-2.5" />
+            <Plus className="h-2.5 w-2.5 stroke-[2.5]" />
           </button>
         </div>
       )}
@@ -343,21 +342,23 @@ function SubNodePort({ nodeId, port, left }: { nodeId: string; port: AttachmentP
 
 function SubNodePorts({ nodeId, type }: { nodeId: string; type: string }) {
   const ports = portsFor(type)
-  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} left={`${ports.length > 2 ? 14 + index * (72 / (ports.length - 1)) : ((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
+  return <>{ports.map((port, index) => <SubNodePort key={port.handle} nodeId={nodeId} port={port} left={`${ports.length > 2 ? 12 + index * (76 / (ports.length - 1)) : ((index + 1) / (ports.length + 1)) * 100}%`} />)}</>
 }
 
 /** A sub-node: a small round node that hangs below the step it plugs into. */
+const SATELLITE_RING = 'flex h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-zinc-900 bg-white'
+const SATELLITE_PORT = 'laylaflow-port !h-2.5 !w-2.5 !rounded-full !border-[1.5px] !border-zinc-900 !bg-white !cursor-crosshair'
 const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   const provider = String(data.provider || 'openai')
   const model = String(data.model || '')
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-violet-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-blue-400 shadow-md')}>
-        <Brain className="h-6 w-6 text-violet-600" />
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className={SATELLITE_PORT} />
+      <div className={cn(SATELLITE_RING, selected && 'ring-2 ring-zinc-900 ring-offset-2 ring-offset-[#F4F5F7]')}>
+        <Brain className="h-5 w-5 text-zinc-800" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-800">{String(data.label || 'Chat Model')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-500">{provider}{model ? ` · ${model}` : ''}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-semibold text-zinc-800">{String(data.label || 'Chat Model')}</span>
+      <span className="max-w-full truncate text-[9px] text-zinc-500">{provider}{model ? ` · ${model}` : ''}</span>
     </div>
   )
 })
@@ -368,12 +369,12 @@ const MemoryNode = memo(({ data, selected }: NodeProps) => {
   const settings = normalizeMemoryRecall(data)
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-sky-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-blue-400 shadow-md')}>
-        <Database className="h-6 w-6 text-sky-500" />
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className={SATELLITE_PORT} />
+      <div className={cn(SATELLITE_RING, selected && 'ring-2 ring-zinc-900 ring-offset-2 ring-offset-[#F4F5F7]')}>
+        <Database className="h-5 w-5 text-zinc-800" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-800">{String(data.label || 'Memory')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-500">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-semibold text-zinc-800">{String(data.label || 'Memory')}</span>
+      <span className="max-w-full truncate text-[9px] text-zinc-500">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
     </div>
   )
 })
@@ -385,12 +386,12 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
   const credential = binding ? credentials.find(item => item.id === binding.credentialId) : undefined
   return (
     <div className="relative flex w-[110px] flex-col items-center" data-testid="tool-node">
-      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className="laylaflow-port laylaflow-port !h-2.5 !w-2.5 !rotate-45 !rounded-[2px] !border-2 !border-amber-400 !bg-white !cursor-crosshair" />
-      <div className={cn('flex h-14 w-14 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md', selected && 'ring-2 ring-blue-400 shadow-md')}>
-        <Wrench className="h-6 w-6 text-amber-500" />
+      <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className={SATELLITE_PORT} />
+      <div className={cn(SATELLITE_RING, selected && 'ring-2 ring-zinc-900 ring-offset-2 ring-offset-[#F4F5F7]')}>
+        <Wrench className="h-5 w-5 text-zinc-800" />
       </div>
-      <span className="mt-1.5 max-w-full truncate text-[11px] font-medium text-slate-800">{String(data.label || 'Tool')}</span>
-      <span className="max-w-full truncate text-[9px] text-slate-500" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
+      <span className="mt-1.5 max-w-full truncate text-[11px] font-semibold text-zinc-800">{String(data.label || 'Tool')}</span>
+      <span className="max-w-full truncate text-[9px] text-zinc-500" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
     </div>
   )
 })
@@ -411,9 +412,10 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const disabled = isStepDisabled({ type, data: data as Record<string, unknown> })
   const isApproval = type === 'human_approval'
   const isMerge = type === 'merge'
+  const isTrigger = isTriggerNodeType(type)
+  const isBranching = type === 'router' || type === 'condition'
   const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
   const outputs = cardOutputs(type, routerRoutes)
-  const branching = outputs.length > 1 || outputs.some(output => output.label)
   const pinned = Boolean(data.pinned) && typeof data.pinned === 'object'
   // AI nodes surface a worst-case $/run cost chip on the canvas itself.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'
@@ -426,93 +428,117 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
     return (folded.nodes.find(node => node.id === id)?.data ?? data) as Record<string, unknown>
   }, [definitionForCost, data, id])
   const executionStatus = useNodeExecutionStatus(id)
-  const spine = spineAccentColor(executionStatus, isApproval ? '#f59e0b' : accent)
-  // Steps with plug-in ports (AI steps) are wider so the seven port names do not run into each other.
+  const spine = spineAccentColor(executionStatus, isApproval ? '#f97316' : isTrigger ? '#10b981' : accent)
   const plugPorts = portsFor(type).length
-  const hasChips = disabled || pinned || isAiNode || isApproval
+  const isHub = plugPorts > 0
+  const ring = selected ? 'ring-2 ring-zinc-900 ring-offset-2 ring-offset-[#F4F5F7]' : ''
+  const iconTile = logo
+    ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-6 w-6 object-contain" />
+    : <NodeIcon name={iconName} className="h-6 w-6 text-zinc-900" />
+  const chips = (
+    <>
+      {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="rounded border border-zinc-300 bg-zinc-100 px-1 py-px text-[9px] font-medium text-zinc-600">Off</span>}
+      {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1 py-px text-[9px] font-medium text-amber-800"><Pin className="h-2.5 w-2.5" />Pinned</span>}
+      {isApproval && <span className="rounded border border-orange-300 bg-orange-50 px-1.5 py-px text-[9px] font-semibold text-orange-800">Human-in-the-loop</span>}
+      {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
+    </>
+  )
+  const hasChips = disabled || pinned || isApproval || isAiNode
+
+  // Ports and the quick-add "+" live in one box the size of the card body, so a port's top is a share of the card height.
+  const ports = (
+    <>
+      {!isTrigger && <Handle type="target" position={Position.Left} id="target-1" className={PORT_IN} />}
+      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className={PORT_IN} />}
+      {outputs.map(output => (
+        <Fragment key={output.handle}>
+          <Handle type="source" position={Position.Right} id={output.handle} style={{ top: output.top }} className={PORT_OUT} />
+          <AddNextButton nodeId={id} handleId={output.handle} top={output.top} label={output.label} tone={output.tone} />
+        </Fragment>
+      ))}
+    </>
+  )
+
+  const caption = (
+    <div className={cn('text-center', isHub || isApproval ? 'mt-2' : 'mt-2 max-w-[140px]')}>
+      <p className={cn('text-xs font-bold leading-tight text-zinc-900', disabled && 'line-through opacity-60')}>{label}</p>
+      <p className="mt-0.5 truncate text-[11px] text-zinc-500">{(isBranching ? '' : preview) || (config?.label ?? type)}</p>
+      {hasChips && !isHub && !isApproval && <div className="mt-1 flex flex-wrap items-center justify-center gap-1">{chips}</div>}
+      {(tag || note) && (
+        <div className="mt-0.5 space-y-0.5">
+          {tag && <p className="truncate text-[10px] text-zinc-500">{tag}</p>}
+          {note && <p data-testid="step-note" title={note} className="line-clamp-2 text-[10px] italic leading-[14px] text-zinc-500">{note}</p>}
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <div
       data-disabled-step={disabled ? 'true' : undefined}
       data-step-type={type}
-      className={cn(
-        'group relative overflow-visible rounded-xl border bg-white transition-shadow',
-        plugPorts > 2 ? 'w-[196px]' : isApproval ? 'w-[184px]' : 'w-[160px]',
-        'shadow-[0_1px_2px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_6px_16px_-6px_rgba(15,23,42,0.18)]',
-        isApproval ? 'border-amber-300' : 'border-slate-200',
-        branching && 'min-h-[68px]',
-        isApproval && 'min-h-[96px]',
-        plugPorts > 0 && 'pb-3',
-        disabled && 'opacity-50 grayscale',
-      )}
-      style={selected ? { borderColor: accent, boxShadow: `0 0 0 2px ${accent}55, 0 6px 16px -6px ${accent}66` } : undefined}
+      className={cn('group relative flex select-none flex-col items-center overflow-visible', disabled && 'opacity-50 grayscale')}
     >
-      {/* Per-node execution status overlay. */}
-      <ExecutionStatusBadge nodeId={id} />
-
-      {/* Colour rail: the step's category at a glance; it takes the run's status colour and pulses while the step runs. */}
-      <span aria-hidden data-testid="step-spine" className={cn('absolute inset-y-0 left-0 w-1 rounded-l-xl', spine.pulse && 'animate-pulse')} style={{ backgroundColor: spine.color }} />
-
-      {/* Input ports. A trigger starts the workflow, so it has none. */}
-      {!isTriggerNodeType(type) && <Handle type="target" position={Position.Left} id="target-1" className={PORT_IN} />}
-      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className={PORT_IN} />}
-
-      <div className="flex items-center gap-2 py-2 pl-3 pr-2">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md" style={{ backgroundColor: `${accent}1A` }}>
-          {logo
-            ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-4 w-4 object-contain" />
-            : <NodeIcon name={iconName} className="h-3.5 w-3.5" style={{ color: accent }} />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className={cn('truncate text-[12px] font-semibold leading-4 text-slate-900', disabled && 'line-through opacity-60')}>{label}</p>
-          {/* One quiet line: the step's setting when it has one, otherwise what kind of step it is. */}
-          <p className={cn('truncate text-[10px] leading-3.5', preview ? 'text-slate-500' : 'font-medium uppercase tracking-wide text-slate-400')}>{preview || (config?.label ?? type)}</p>
-        </div>
-      </div>
-
-      {hasChips && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 py-1 pl-3 pr-2">
-          {disabled && <span data-testid="node-disabled-mark" title="Disabled: this step is skipped when the workflow runs" className="rounded bg-slate-100 px-1 py-px text-[9px] font-medium text-slate-500">Off</span>}
-          {pinned && <span data-testid="node-pin-mark" title="Output pinned: later steps are tested against it" className="inline-flex items-center gap-1 rounded bg-amber-50 px-1 py-px text-[9px] font-medium text-amber-700"><Pin className="h-2.5 w-2.5" />Pinned</span>}
-          {isApproval && <span className="rounded-full border border-amber-300 bg-amber-50 px-1.5 py-px text-[9px] font-semibold text-amber-700">Human-in-the-loop</span>}
-          {isAiNode && <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 py-px text-[9px] font-semibold text-violet-700">AI</span>}
-          {isAiNode && <AiCostBadge nodeType={type} data={effectiveData} />}
-        </div>
-      )}
-      {(tag || note) && (
-        <div className="space-y-0.5 border-t border-slate-100 py-1 pl-3 pr-2">
-          {tag && <p className="truncate text-[10px] text-slate-500">{tag}</p>}
-          {note && <p data-testid="step-note" title={note} className="line-clamp-2 text-[10px] italic leading-[14px] text-slate-500">{note}</p>}
+      {/* AI step: tinted header, plug-in ports along the bottom edge. */}
+      {isHub && (
+        <div className={cn('relative w-[248px] rounded-xl border-[1.5px] border-zinc-900 bg-white', ring)}>
+          <ExecutionStatusBadge nodeId={id} />
+          {executionStatus && <span aria-hidden data-testid="step-spine" className={cn('absolute inset-x-0 top-0 h-1 rounded-t-[10px]', spine.pulse && 'animate-pulse')} style={{ backgroundColor: spine.color }} />}
+          <div className="flex items-start gap-2.5 rounded-t-[10px] border-b border-zinc-900 bg-indigo-50/80 px-3.5 pb-2.5 pt-3">
+            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-900 bg-white">
+              {logo ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-5 w-5 object-contain" /> : <NodeIcon name={iconName} className="h-5 w-5 text-indigo-600" />}
+            </div>
+            <div className="min-w-0">
+              <h3 className={cn('truncate text-xs font-bold text-zinc-900', disabled && 'line-through opacity-60')}>{label}</h3>
+              <p className="truncate text-[11px] text-zinc-600">{preview || (config?.label ?? type)}</p>
+              {hasChips && <div className="mt-1.5 flex flex-wrap items-center gap-1">{chips}</div>}
+            </div>
+          </div>
+          <div className="h-7" />
+          {ports}
+          <SubNodePorts nodeId={id} type={type} />
         </div>
       )}
 
-      {/* Plug-in ports (sub-nodes) hang below the step. */}
-      <SubNodePorts nodeId={id} type={type} />
+      {/* Human approval: wider card with an orange tab and who reviews it. */}
+      {isApproval && (
+        <>
+          <div className={cn('relative min-h-[88px] w-[224px] rounded-xl border-[1.5px] border-zinc-900 bg-white', ring)}>
+            <ExecutionStatusBadge nodeId={id} />
+            <span aria-hidden data-testid="step-spine" className={cn('absolute inset-y-0 left-0 w-1.5 rounded-l-[10px] border-r border-zinc-900', spine.pulse && 'animate-pulse')} style={{ backgroundColor: spine.color }} />
+            <div className="py-3 pl-4 pr-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-zinc-900 bg-orange-100">
+                  {logo ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-4 w-4 object-contain" /> : <NodeIcon name={iconName} className="h-4 w-4 text-orange-600" />}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-[11px] font-bold text-zinc-900">{String(data.approvers || 'Human approval')}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-1">{chips}</div>
+                </div>
+              </div>
+            </div>
+            {ports}
+          </div>
+          {caption}
+        </>
+      )}
 
-      {/* Output ports. Branching steps label each one; a plain step has a single port with a quick-add button. */}
-      {outputs.map(output => {
-        const tone = output.tone ? OUTPUT_TONE[output.tone] : null
-        return (
-          <Fragment key={output.handle}>
-            <Handle
-              type="source"
-              position={Position.Right}
-              id={output.handle}
-              style={{ top: output.top }}
-              className={cn(PORT_OUT, tone && tone.dot)}
-            />
-            <AddNextButton nodeId={id} handleId={output.handle} top={output.top} far={Boolean(output.label)} />
-            {output.label && tone && (
-              <span
-                className={cn('pointer-events-none absolute right-0 rounded-full border px-1.5 py-px text-[9px] font-medium', tone.pill)}
-                style={{ top: output.top, transform: 'translate(calc(100% + 6px), -50%)' }}
-              >
-                {output.label}
-              </span>
-            )}
-          </Fragment>
-        )
-      })}
+      {/* Everything else: the square tile with the title underneath. */}
+      {!isHub && !isApproval && (
+        <>
+          <div className={cn('relative h-[96px] w-[104px] rounded-xl border-[1.5px] border-zinc-900 bg-white', isTrigger && 'rounded-l-2xl', ring)}>
+            <ExecutionStatusBadge nodeId={id} />
+            <div className="absolute inset-0 flex flex-col items-center justify-center overflow-hidden rounded-[inherit] px-2 text-center">
+              {isTrigger && <span aria-hidden data-testid="step-spine" className={cn('absolute inset-y-0 left-0 w-1.5 border-r border-zinc-900', spine.pulse && 'animate-pulse')} style={{ backgroundColor: spine.color }} />}
+              {iconTile}
+              {isBranching && preview && <span className="mt-1 line-clamp-2 font-mono text-[9px] leading-tight text-zinc-600">{preview}</span>}
+            </div>
+            {isBranching && <div aria-hidden className="absolute -top-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border border-zinc-900 bg-amber-400" />}
+            {ports}
+          </div>
+          {caption}
+        </>
+      )}
     </div>
   )
 }

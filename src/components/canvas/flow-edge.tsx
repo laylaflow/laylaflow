@@ -2,12 +2,12 @@
 
 import { useMemo, useState } from 'react'
 import { avoidingConnectorPath } from './flow-geometry'
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
 import { useAppStore } from '@/lib/store'
-import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_ATTACHMENT, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_REVIEW } from '@/lib/connector-style'
+import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECTOR_FALSE, CONNECTOR_APPROVED, CONNECTOR_REJECTED, CONNECTOR_ERROR, CONNECTOR_REVIEW } from '@/lib/connector-style'
 
 /** Event the editor listens for: insert a new node in the middle of this connection. */
 export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
@@ -19,7 +19,7 @@ export interface InsertOnEdgeDetail { edgeId: string }
  * chevron into the target port and, on hover or selection, flowing dots plus
  * "insert a step" and "remove" buttons at its midpoint.
  */
-export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandleId }: EdgeProps) {
+export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandleId, markerEnd }: EdgeProps) {
   const [hovered, setHovered] = useState(false)
   const [inspecting, setInspecting] = useState(false)
   const runState = useAppStore(state => {
@@ -37,7 +37,6 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const flowing = runState === 'flowing'
   const failed = runState === 'failed'
   const skipped = runState === 'skipped'
-  const completed = runState === 'done'
   const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
   const targetType = useStore(state => state.nodeLookup.get(target)?.type)
   const from = CONNECTOR_FROM
@@ -63,12 +62,11 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   // A connection never runs across a card: when one is in the way the line is routed around it.
   const canvasNodes = useStore(state => state.nodes)
   const [path, labelX, labelY] = useMemo(() => {
-    const around = avoidingConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], 12)
-    return around ?? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 12 })
+    const around = avoidingConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], 8)
+    return around ?? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 8 })
   }, [sourceX, sourceY, targetX, targetY, canvasNodes, source, target, sourcePosition, targetPosition])
-  const gradientId = `flow-edge-${id}`
   const active = hovered || selected
-  const lineStroke = failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : branchColor || `url(#${gradientId})`
+  const lineStroke = failed ? CONNECTOR_FAILED : '#18181b'
 
   return (
     <g
@@ -84,15 +82,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      <defs>
-        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1={sourceX} y1={sourceY} x2={targetX} y2={targetY}>
-          <stop offset="0%" stopColor={from} />
-          <stop offset="100%" stopColor={to} />
-        </linearGradient>
-      </defs>
-      {(active || flowing || completed) && <path d={path} fill="none" stroke={lineStroke} strokeWidth={flowing ? 7 : completed ? 4 : 5} strokeOpacity={flowing ? 0.22 : completed ? 0.12 : 0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2.25 : 2, strokeLinecap: 'round', ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
-      <circle cx={targetX} cy={targetY} r={3.5} fill={failed ? CONNECTOR_FAILED : completed ? CONNECTOR_TO : to} data-testid="edge-plane" />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={24} style={{ stroke: lineStroke, strokeWidth: active || flowing ? 2 : 1.5, ...(skipped ? { opacity: 0.35, strokeDasharray: '4 4' } : {}) }} />
       {flowing && (
         <>
           <circle r={4} fill={to} data-testid="edge-flow-dot"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>
@@ -170,7 +160,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
           <div
             data-testid={branchLabel ? 'edge-branch-label' : 'edge-label'}
             aria-label={branchLabel ? `${branchLabel} branch` : String(label)}
-            className={`nodrag nopan pointer-events-none absolute rounded-full border px-2 py-0.5 text-[10px] font-semibold shadow-sm ${branchLabel === 'True' || branchLabel === 'Approved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : branchLabel === 'False' || branchLabel === 'Rejected' ? 'border-rose-200 bg-rose-50 text-rose-700' : branchLabel === 'Error' || branchLabel === 'Needs Review' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-slate-200 bg-white text-slate-700'}`}
+            className={`nodrag nopan pointer-events-none absolute rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${branchLabel === 'True' || branchLabel === 'Approved' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : branchLabel === 'False' || branchLabel === 'Rejected' ? 'border-rose-300 bg-rose-50 text-rose-800' : branchLabel === 'Error' || branchLabel === 'Needs Review' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-zinc-400 bg-white text-zinc-700'}`}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {branchLabel || String(label)}
@@ -212,17 +202,12 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
  * A plug-in connection between a sub-node and the step it belongs to: dashed, with no insert button, because it is
  * not part of the step flow and nothing can be inserted into it.
  */
-export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected }: EdgeProps) {
-  // Attachment links are intentionally curved and violet: they describe AI/tool resources,
-  // not the ordered execution path represented by Flight Path connectors.
-  const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, curvature: 0.3 })
-  const color = selected ? CONNECTOR_TO : CONNECTOR_ATTACHMENT
+export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, markerEnd }: EdgeProps) {
+  // Plug-in links (model, memory, tools) are dashed: they feed an AI step, they are not part of the step order.
+  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 8 })
   return (
     <g data-testid="attach-edge" data-selected={selected ? 'true' : 'false'}>
-      {selected && <path d={path} fill="none" stroke={color} strokeWidth={6} strokeOpacity={0.14} strokeLinecap="round" />}
-      <BaseEdge id={id} path={path} interactionWidth={22} style={{ stroke: color, strokeWidth: selected ? 2.25 : 1.6, strokeDasharray: '5 4', strokeLinecap: 'round' }} />
-      <circle cx={sourceX} cy={sourceY} r={selected ? 3.5 : 2.75} fill={color} stroke="white" strokeWidth={1.25} />
-      <circle cx={targetX} cy={targetY} r={selected ? 4 : 3.25} fill="white" stroke={color} strokeWidth={1.5} />
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={22} style={{ stroke: '#18181b', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '4 4' }} />
     </g>
   )
 }

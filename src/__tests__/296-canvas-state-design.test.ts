@@ -49,7 +49,7 @@ describe('step card spine wiring', () => {
 
   it('the left spine uses the shared status accent and pulses while running', () => {
     expect(nodes).toContain('useNodeExecutionStatus(id)')
-    expect(nodes).toContain("spineAccentColor(executionStatus, isApproval ? '#f59e0b' : accent)")
+    expect(nodes).toContain("spineAccentColor(executionStatus, isApproval ? '#f97316' : isTrigger ? '#10b981' : accent)")
     expect(nodes).toContain('spine.pulse')
   })
 

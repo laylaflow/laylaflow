@@ -114,7 +114,7 @@ describe('quick-add connecting', () => {
     expect(editor).toContain('connectionLineComponent={CanvasConnectionLine}')
     expect(editor).toContain('addEdge,\n    removeEdge,\n    addNode,')
     const nodes = fs.readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
-    expect(nodes).toContain('!isTriggerNodeType(type) && <Handle')
+    expect(nodes).toContain('!isTrigger && <Handle')
     expect(nodes).toContain('useNodeConnections({ id: nodeId, handleType')
   })
   it('connections use the LaylaFlow gradient edge with hover insert and remove', () => {
@@ -123,14 +123,14 @@ describe('quick-add connecting', () => {
     expect(editor).toContain('edgeTypes={flowEdgeTypes}')
     expect(editor).toContain('INSERT_ON_EDGE_EVENT')
     const edge = fs.readFileSync('src/components/canvas/flow-edge.tsx', 'utf8')
-    expect(edge).toContain('linearGradient')
+    expect(editor).toContain('MarkerType.ArrowClosed')
     expect(edge).toContain('data-testid="edge-insert"')
     expect(edge).toContain('data-testid="edge-remove"')
     expect(edge).toContain('useAppStore.getState().removeEdge(id)')
   })
   it('lines stay thin, fit-to-view never zooms past 100%, and touch screens pan with one finger', () => {
     const edge = fs.readFileSync('src/components/canvas/flow-edge.tsx', 'utf8')
-    expect(edge).toContain("strokeWidth: isErrorEdge ? 2 : active || flowing ? 2 : completed ? 2 : 1.5")
+    expect(edge).toContain("strokeWidth: active || flowing ? 2 : 1.5")
     const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
     expect(editor).toContain('maxZoom: 1')
     // Dragging the empty background moves the whole workflow; Shift+drag box-selects.

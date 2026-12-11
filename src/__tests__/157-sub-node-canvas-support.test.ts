@@ -80,7 +80,7 @@ describe('where a Chat Model can be added', () => {
   })
   test('the canvas draws plug-in connections dashed and offers a "+" under an empty port', () => {
     const edges = readFileSync('src/components/canvas/flow-edge.tsx', 'utf8')
-    expect(edges).toContain("strokeDasharray: '5 4'")
+    expect(edges).toContain("strokeDasharray: '4 4'")
     expect(edges).toContain('attach: AttachEdge')
     const nodes = readFileSync('src/components/canvas/custom-nodes.tsx', 'utf8')
     expect(nodes).toContain('data-testid="add-subnode"')

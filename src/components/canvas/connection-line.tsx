@@ -11,7 +11,7 @@ import { CONNECTOR_FAILED, CONNECTOR_APPROVED } from '@/lib/connector-style'
 export function CanvasConnectionLine({ fromX, fromY, toX, toY, fromPosition, toPosition, connectionStatus }: ConnectionLineComponentProps) {
   const [path] = getBezierPath({ sourceX: fromX, sourceY: fromY, sourcePosition: fromPosition, targetX: toX, targetY: toY, targetPosition: toPosition, curvature: 0.35 })
   const refused = connectionStatus === 'invalid'
-  const color = refused ? CONNECTOR_FAILED : connectionStatus === 'valid' ? CONNECTOR_APPROVED : '#64748b'
+  const color = refused ? CONNECTOR_FAILED : connectionStatus === 'valid' ? CONNECTOR_APPROVED : '#18181b'
   return (
     <g data-testid="connection-line" data-status={connectionStatus ?? 'searching'}>
       <path d={path} fill="none" stroke={color} strokeWidth={6} strokeOpacity={0.14} strokeLinecap="round" />

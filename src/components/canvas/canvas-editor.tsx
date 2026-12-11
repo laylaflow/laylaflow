@@ -18,6 +18,7 @@ import {
   type OnNodeDrag,
   BackgroundVariant,
   SelectionMode,
+  MarkerType,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useAppStore } from '@/lib/store'
@@ -1444,7 +1445,7 @@ function CanvasArea() {
         snapToGrid
         snapGrid={[20, 20]}
         edgeTypes={flowEdgeTypes}
-        defaultEdgeOptions={{ type: 'flow' }}
+        defaultEdgeOptions={{ type: 'flow', markerEnd: { type: MarkerType.ArrowClosed, color: '#18181b', width: 16, height: 16 } }}
         proOptions={{ hideAttribution: true }}
         className="bg-[#F8FAFC]"
       >
