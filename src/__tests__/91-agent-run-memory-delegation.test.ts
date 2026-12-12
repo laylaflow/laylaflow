@@ -23,6 +23,7 @@ const fake = createFakeDb(tables, {
     rpcLog.push({ name, args })
     if (name === 'reserve_ai_run_budget_with_attribution') tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
     if (name === 'reserve_ai_run_budget_with_attribution') return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     // The run records its settlement evidence before it finalizes (migration 0076).
     if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
@@ -65,7 +66,7 @@ afterAll(() => { auth.stop(); (supabaseAdmin as any).from = original.from; (supa
 let counter = 0
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], projects: [{ id: 'proj-a', org_id: 'org-a' }], audit_logs: [], api_tokens: [], ai_model_policies: [], agent_runs: [], ai_budget_reservations: [], agent_memories: [], ai_agent_settings: [], agent_delegation_runs: [] })
+  Object.assign(tables, { profiles: [], organization_members: [], projects: [{ id: 'proj-a', org_id: 'org-a' }], audit_logs: [], api_tokens: [], ai_model_policies: [], agent_runs: [], ai_budget_reservations: [], agent_memories: [], ai_agent_settings: [], agent_delegation_runs: [], organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }] })
   memoryFake.queries.length = 0; rpcLog.length = 0; providerBodies = []; script = [{ text: 'done' }]; failMemory = false; failTable = null
 })
 

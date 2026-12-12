@@ -88,6 +88,10 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
         eqFilters.push([`__is__${field}`, value])
         return builder
       },
+      gte(field: string, value: unknown) {
+        eqFilters.push([`__gte__${field}`, value])
+        return builder
+      },
       not(field: string, op: string, value: unknown) {
         eqFilters.push([`__not__${op}__${field}`, value])
         return builder
@@ -115,6 +119,11 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
               }
               if (op === 'neq') return actual !== value
               return false
+            }
+            if (field.startsWith('__gte__')) {
+              const realField = field.slice('__gte__'.length)
+              const actual = getPath(row, realField)
+              return typeof actual === 'string' && typeof value === 'string' ? actual >= value : false
             }
             if (field.startsWith('__in__')) {
               const realField = field.replace('__in__', '')

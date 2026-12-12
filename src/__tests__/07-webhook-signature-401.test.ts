@@ -48,6 +48,8 @@ function resetFixtures() {
     id: 'wf-1', project_id: 'proj-1', is_active: true, is_valid: true, version: 1,
     definition: { nodes: [{ id: 't1', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { path: '/my-hook' } }], edges: [], variables: [] },
   }]
+  rowsByTable[TABLES.projects] = [{ id: 'proj-1', org_id: 'org-1' }]
+  rowsByTable[TABLES.organizations] = [{ id: 'org-1', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }]
   rowsByTable[TABLES.executions] = []
   ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rowsByTable)
   // The handler reserves and attaches deliveries through RPCs; stub them as accepted.

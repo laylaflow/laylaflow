@@ -57,6 +57,8 @@ describe('handleIncomingWebhook replay protection', () => {
       id: 'wf-r', project_id: 'proj-r', is_active: true, is_valid: true, version: 1,
       definition: { nodes: [{ id: 't1', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { path: 'replay-hook' } }], edges: [], variables: [] },
     }]
+    rows[TABLES.projects] = [{ id: 'proj-r', org_id: 'org-r' }]
+    rows[TABLES.organizations] = [{ id: 'org-r', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }]
     rows[TABLES.executions] = []
     reserved.clear(); reserveKeys = []; attaches = 0
     failFinish = false; finishAttempts = 0; reconciliationAttempts = 0; releases = 0
