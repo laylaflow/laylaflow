@@ -339,13 +339,19 @@ function redactDebugValue(value: unknown, depth: number, seen: WeakSet<object>):
     return value
   }
   if (seen.has(value)) return '[Circular]'
+  // Track only the current recursion path. Shared references are valid data and
+  // should be rendered twice; only an actual ancestor cycle is circular.
   seen.add(value)
-  if (Array.isArray(value)) return value.slice(0, 100).map(item => redactDebugValue(item, depth - 1, seen))
-  const result: Record<string, unknown> = {}
-  for (const [key, child] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
-    result[key] = DEBUG_SECRET_KEY.test(key) ? '[REDACTED]' : redactDebugValue(child, depth - 1, seen)
+  try {
+    if (Array.isArray(value)) return value.slice(0, 100).map(item => redactDebugValue(item, depth - 1, seen))
+    const result: Record<string, unknown> = {}
+    for (const [key, child] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
+      result[key] = DEBUG_SECRET_KEY.test(key) ? '[REDACTED]' : redactDebugValue(child, depth - 1, seen)
+    }
+    return result
+  } finally {
+    seen.delete(value)
   }
-  return result
 }
 
 export const debugExecutor: NodeExecutor = {
