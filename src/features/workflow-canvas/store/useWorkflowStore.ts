@@ -211,6 +211,8 @@ const nextEdgeId = (): string => {
   return `e_${Date.now().toString(36)}_${edgeSequence}`;
 };
 
+let outputPortSequence = 0;
+
 let nodeSequence = 0;
 const nextNodeId = (): string => {
   nodeSequence += 1;
@@ -270,6 +272,9 @@ interface WorkflowState {
   updateRouterBranch: (id: string, portId: string, label: string) => void;
   addRouterBranch: (id: string) => void;
   removeRouterBranch: (id: string, portId: string) => void;
+  addNodeOutputPort: (nodeId: string, label?: string) => void;
+  renameNodeOutputPort: (nodeId: string, portId: string, label: string) => void;
+  removeNodeOutputPort: (nodeId: string, portId: string) => void;
   undo: () => void;
   redo: () => void;
   runWorkflowTest: () => Promise<void>;
@@ -362,6 +367,69 @@ export const useWorkflowStore = create<WorkflowState>()(
         if (!fallback) target.data.outputs.push({ id: 'fallback', label: 'Fallback', dataType: 'json' });
       });
     },
+
+    addNodeOutputPort: (nodeId, label) =>
+      set((state) => {
+        const node = state.nodes.find((item) => item.id === nodeId);
+        if (!node || node.data.outputs.length >= 10) return;
+
+        recordPast(state, { nodes: state.nodes, edges: state.edges });
+
+        const usedIds = new Set(node.data.outputs.map((port) => port.id));
+        let portId: string;
+        do {
+          outputPortSequence += 1;
+          portId = `branch_${Date.now().toString(36)}_${outputPortSequence.toString(36)}`;
+        } while (usedIds.has(portId));
+
+        const nextIndex = node.data.outputs.length + 1;
+        const newPort = {
+          id: portId,
+          label: label?.trim() || `Case ${nextIndex}`,
+          dataType: 'json' as const,
+        };
+        const fallbackIndex = node.data.outputs.findIndex(
+          (port) => port.id === 'fallback' || port.id === 'other'
+        );
+        if (fallbackIndex >= 0) node.data.outputs.splice(fallbackIndex, 0, newPort);
+        else node.data.outputs.push(newPort);
+      }),
+
+    renameNodeOutputPort: (nodeId, portId, label) =>
+      set((state) => {
+        const node = state.nodes.find((item) => item.id === nodeId);
+        const port = node?.data.outputs.find((item) => item.id === portId);
+        if (!port) return;
+
+        const normalizedLabel = label.trim().slice(0, 80);
+        if (port.label === normalizedLabel) return;
+        recordPast(state, { nodes: state.nodes, edges: state.edges });
+        port.label = normalizedLabel;
+
+        state.edges.forEach((edge) => {
+          if (edge.source === nodeId && edge.sourceHandle === portId && edge.data) {
+            (edge.data as Record<string, unknown>).label = normalizedLabel;
+          }
+        });
+      }),
+
+    removeNodeOutputPort: (nodeId, portId) =>
+      set((state) => {
+        const node = state.nodes.find((item) => item.id === nodeId);
+        if (
+          !node ||
+          node.data.outputs.length <= 1 ||
+          portId === 'fallback' ||
+          portId === 'other' ||
+          !node.data.outputs.some((port) => port.id === portId)
+        ) return;
+
+        recordPast(state, { nodes: state.nodes, edges: state.edges });
+        node.data.outputs = node.data.outputs.filter((port) => port.id !== portId);
+        state.edges = state.edges.filter(
+          (edge) => !(edge.source === nodeId && edge.sourceHandle === portId)
+        );
+      }),
 
     removeRouterBranch: (id, portId) => {
       if (portId === 'fallback') return;
