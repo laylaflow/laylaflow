@@ -1,154 +1,91 @@
 import React from 'react';
-import { Plus, Settings2, Trash2, X } from 'lucide-react';
-import { useWorkflowStore } from '../store/useWorkflowStore';
+import { Plus, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useAppStore } from '@/lib/store';
+import { parseRouterRoutes } from '@/lib/router-branches';
 
-export function LaylaNodeInspector() {
-  const selectedNodeId = useWorkflowStore((state) => state.selectedNodeId);
-  const node = useWorkflowStore((state) =>
-    state.nodes.find((item) => item.id === selectedNodeId)
-  );
-  const setSelectedNodeId = useWorkflowStore((state) => state.setSelectedNodeId);
-  const updateNodeConfig = useWorkflowStore((state) => state.updateNodeConfig);
-  const updateRouterBranch = useWorkflowStore((state) => state.updateRouterBranch);
-  const addRouterBranch = useWorkflowStore((state) => state.addRouterBranch);
-  const removeRouterBranch = useWorkflowStore((state) => state.removeRouterBranch);
+interface RouterBranchBuilderProps {
+  nodeId: string;
+  data: Record<string, unknown>;
+}
 
-  if (!node) return null;
-
-  const isRouter = node.data.variant === 'router';
-  const branches = node.data.outputs.map((port, index) => ({
-    ...port,
-    displayLabel:
-      port.label ??
-      (port.id === 'fallback' ? 'Fallback' : 'Case ' + (index + 1)),
-  }));
+export function RouterBranchBuilder({ nodeId, data }: RouterBranchBuilderProps) {
+  const addRouterRoute = useAppStore((state) => state.addRouterRoute);
+  const removeRouterRoute = useAppStore((state) => state.removeRouterRoute);
+  const setRouterDefaultRoute = useAppStore((state) => state.setRouterDefaultRoute);
+  const routes = parseRouterRoutes(data.routes);
+  const storedFallback = String(data.defaultRoute || routes[0]);
+  const fallbackRoute = routes.includes(storedFallback) ? storedFallback : routes[0];
+  const caseRoutes = routes.filter((route) => route !== fallbackRoute);
 
   return (
-    <aside
-      aria-label="Node inspector"
-      className="pointer-events-auto fixed right-4 top-20 bottom-6 z-30 flex w-[300px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border-[1.5px] border-zinc-900 bg-white font-sans shadow-lg"
-    >
-      <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-3.5 py-3">
-        <div className="flex items-center gap-2">
-          <Settings2 className="h-4 w-4 text-zinc-700" />
-          <div>
-            <h2 className="text-xs font-extrabold text-zinc-900">Node Inspector</h2>
-            <p className="text-[10px] text-zinc-500">{node.data.variant.replace('_', ' ')}</p>
-          </div>
+    <section className="space-y-2 rounded-md border border-slate-200 p-3" data-testid="router-branch-builder">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <Label className="text-xs text-slate-700">Branch outputs</Label>
+          <p className="mt-0.5 text-[10px] text-slate-500">Add as many routes as this workflow needs.</p>
         </div>
-        <button
+        <Button
           type="button"
-          onClick={() => setSelectedNodeId(null)}
-          aria-label="Close node inspector"
-          className="rounded-md p-1 text-zinc-600 hover:bg-zinc-200"
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1 px-2 text-[10px]"
+          onClick={() => addRouterRoute(nodeId)}
+          data-testid="router-add-branch"
         >
-          <X className="h-4 w-4" />
-        </button>
+          <Plus className="h-3 w-3" />
+          Add case
+        </Button>
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-3.5">
-        <section className="space-y-1.5">
-          <label className="block text-[10px] font-bold uppercase tracking-wide text-zinc-500">
-            Node
-          </label>
-          <p className="text-sm font-bold text-zinc-900">{node.data.title}</p>
-          {node.data.subtitle && (
-            <p className="text-xs text-zinc-500">{node.data.subtitle}</p>
-          )}
-        </section>
-
-        <section className="space-y-1.5">
-          <label htmlFor="node-icon-url" className="block text-[10px] font-bold uppercase tracking-wide text-zinc-500">
-            Integration icon path
-          </label>
-          <input
-            id="node-icon-url"
-            value={String(node.data.config.iconUrl ?? '')}
-            onChange={(event) =>
-              updateNodeConfig(node.id, { iconUrl: event.target.value })
-            }
-            placeholder="/integrations/stripe.svg"
-            className="h-8 w-full rounded-md border border-zinc-300 px-2 text-xs font-mono text-zinc-800 outline-none focus:border-zinc-900"
-          />
-          <p className="text-[10px] text-zinc-500">
-            Use an asset under /integrations, for example /integrations/slack.svg.
-          </p>
-        </section>
-
-        {isRouter && (
-          <>
-            <section className="space-y-1.5">
-              <label htmlFor="router-expression" className="block text-[10px] font-bold uppercase tracking-wide text-zinc-500">
-                Routing expression
-              </label>
-              <textarea
-                id="router-expression"
-                rows={3}
-                value={String(node.data.config.expression ?? '')}
-                onChange={(event) =>
-                  updateNodeConfig(node.id, { expression: event.target.value })
-                }
-                placeholder="payload.intent === 'refund'"
-                className="w-full resize-y rounded-md border border-zinc-300 p-2 text-xs font-mono text-zinc-800 outline-none focus:border-zinc-900"
-              />
-            </section>
-
-            <section className="space-y-2" aria-label="Branch outputs">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-xs font-bold text-zinc-900">Branch outputs</h3>
-                  <p className="text-[10px] text-zinc-500">Each branch has its own connection port.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => addRouterBranch(node.id)}
-                  className="inline-flex items-center gap-1 rounded-md border border-zinc-900 bg-zinc-900 px-2 py-1 text-[10px] font-bold text-white hover:bg-zinc-700"
-                >
-                  <Plus className="h-3 w-3" />
-                  Add case
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                {branches.map((branch) => (
-                  <div
-                    key={branch.id}
-                    className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white p-1.5"
-                  >
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
-                    <input
-                      aria-label={'Branch label ' + branch.id}
-                      value={branch.displayLabel}
-                      onChange={(event) =>
-                        updateRouterBranch(node.id, branch.id, event.target.value)
-                      }
-                      className="h-7 min-w-0 flex-1 bg-transparent px-1 text-xs text-zinc-800 outline-none"
-                    />
-                    <span className="max-w-16 truncate text-[9px] font-mono text-zinc-400">
-                      {branch.id}
-                    </span>
-                    {branch.id !== 'fallback' && (
-                      <button
-                        type="button"
-                        onClick={() => removeRouterBranch(node.id, branch.id)}
-                        aria-label={'Remove branch ' + branch.displayLabel}
-                        className="rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-              {!branches.some((branch) => branch.id === 'fallback') && (
-                <p className="text-[10px] text-amber-700">
-                  A Fallback output is added automatically when you add a case.
-                </p>
-              )}
-            </section>
-          </>
-        )}
+      <div className="space-y-1.5">
+        {caseRoutes.map((route, index) => (
+          <div key={route} className="flex items-center gap-2 rounded-md border border-slate-200 px-2 py-1.5">
+            <span className="min-w-14 text-[10px] font-semibold text-slate-700">Case {index + 1}</span>
+            <code className="min-w-0 flex-1 truncate text-[10px] text-slate-500">{route}</code>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-6 w-6 shrink-0 text-slate-400 hover:text-rose-600"
+              aria-label={'Remove branch ' + route}
+              title="Remove this branch and its outgoing connections"
+              onClick={() => removeRouterRoute(nodeId, route)}
+              data-testid={'router-remove-' + route}
+            >
+              <Trash2 className="h-3 w-3" />
+            </Button>
+          </div>
+        ))}
+        <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50/60 px-2 py-1.5">
+          <span className="min-w-14 text-[10px] font-semibold text-amber-800">Fallback</span>
+          <Select value={fallbackRoute} onValueChange={(route) => setRouterDefaultRoute(nodeId, route)}>
+            <SelectTrigger className="h-7 flex-1 text-[10px]" data-testid="router-fallback-select">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {routes.map((route) => (
+                <SelectItem key={route} value={route}>{route}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
-    </aside>
+      <p className="text-[10px] leading-relaxed text-slate-500">
+        Each case creates a separate output port. Fallback is the route used when the expression does not match a configured case.
+      </p>
+    </section>
   );
+}
+
+export function LaylaNodeInspector(props: RouterBranchBuilderProps) {
+  return <RouterBranchBuilder {...props} />;
 }

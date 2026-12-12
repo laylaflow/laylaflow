@@ -1,3 +1,5 @@
+import { parseRouterRoutes } from './router-branches';
+
 /** Neutral canvas node geometry shared by the renderer and auto-layout. The visual design is intentionally absent. */
 
 /** Width of a step card, shared by rendering and auto-layout. */
@@ -35,7 +37,7 @@ export function outputCountFor(type: string, data: Record<string, unknown> | und
 }
 
 export function routerRoutes(data: Record<string, unknown> | undefined): string[] {
-  return String(data?.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
+  return parseRouterRoutes(data?.routes)
 }
 
 const END_TYPES = new Set(['end', 'end_node', 'respond_to_webhook'])

@@ -12,6 +12,7 @@ import { readStepNote } from '@/lib/step-notes'
 import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
 import { useMemo } from 'react'
+import { routerRoutes } from '@/lib/card-design'
 import {
   Zap,
   ArrowRight,
@@ -254,7 +255,7 @@ const OUTPUT_TONE: Record<NonNullable<CardOutput['tone']>, { dot: string; pill: 
 }
 
 /** Where each step sends its result. Most steps have one unlabelled output. */
-function cardOutputs(type: string, routes: string[]): CardOutput[] {
+function cardOutputs(type: string, routes: string[], defaultRoute = ''): CardOutput[] {
   if (type === 'condition') return [
     { handle: 'true', top: '34%', label: 'true', tone: 'ok' },
     { handle: 'false', top: '66%', label: 'false', tone: 'bad' },
@@ -264,7 +265,19 @@ function cardOutputs(type: string, routes: string[]): CardOutput[] {
     { handle: 'needs_review', top: '52%', label: 'Needs Review', tone: 'warn' },
     { handle: 'rejected', top: '76%', label: 'Rejected', tone: 'bad' },
   ]
-  if (type === 'router') return routes.map((route, index) => ({ handle: route, top: `${((index + 1) / (routes.length + 1)) * 100}%`, label: route, tone: 'neutral' as const }))
+  if (type === 'router') {
+    const fallback = routes.includes(defaultRoute) ? defaultRoute : '';
+    const orderedRoutes = [
+      ...routes.filter((route) => route !== fallback),
+      ...(fallback ? [fallback] : []),
+    ];
+    return orderedRoutes.map((route, index) => ({
+      handle: route,
+      top: `${((index + 1) / (orderedRoutes.length + 1)) * 100}%`,
+      label: route === fallback ? 'Fallback' : `Case ${index + 1}`,
+      tone: route === fallback ? 'warn' as const : 'neutral' as const,
+    }));
+  }
   return [{ handle: 'source-1', top: '50%' }]
 }
 
@@ -414,8 +427,8 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const isMerge = type === 'merge'
   const isTrigger = isTriggerNodeType(type)
   const isBranching = type === 'router' || type === 'condition'
-  const routerRoutes = String(data.routes || 'primary,secondary').split(',').map(route => route.trim()).filter(Boolean).slice(0, 8)
-  const outputs = cardOutputs(type, routerRoutes)
+  const configuredRouterRoutes = routerRoutes(data as Record<string, unknown>)
+  const outputs = cardOutputs(type, configuredRouterRoutes, String(data.defaultRoute || 'primary'))
   const pinned = Boolean(data.pinned) && typeof data.pinned === 'object'
   // AI nodes surface a worst-case $/run cost chip on the canvas itself.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'

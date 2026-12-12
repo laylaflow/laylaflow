@@ -3,6 +3,7 @@ import { AppPage, WorkflowDefinition, Execution, WorkflowSummary, ProjectSummary
 import { NodeExecution } from './types'
 import { api, ApiClientError, fetchWithTimeout, setTokens, clearTokens } from './api-client'
 import { isPortHandle } from './sub-nodes'
+import { addRouterRoute, nextRouterCaseRoute, parseRouterRoutes, removeRouterRoute } from './router-branches'
 import { toast } from 'sonner'
 
 /** Server-provided message from a failed API call, or a fallback. */
@@ -86,6 +87,9 @@ interface AppState {
   setSelectedNode: (id: string | null) => void
   setSelectedEdge: (id: string | null) => void
   updateNodeData: (nodeId: string, data: Record<string, unknown>) => void
+  addRouterRoute: (nodeId: string) => void
+  removeRouterRoute: (nodeId: string, route: string) => void
+  setRouterDefaultRoute: (nodeId: string, route: string) => void
   addNode: (node: WorkflowDefinition['nodes'][0]) => void
   removeNode: (nodeId: string) => void
   addEdge: (edge: WorkflowDefinition['edges'][0]) => void
@@ -625,6 +629,58 @@ export const useAppStore = create<AppState>((set, get) => ({
       n.id === nodeId ? { ...n, data: { ...n.data, ...data } } : n
     )
     set({ workflowDefinition: { ...workflowDefinition, nodes }, isDirty: true })
+  },
+  addRouterRoute: (nodeId) => {
+    const { workflowDefinition } = get()
+    const node = workflowDefinition.nodes.find((item) => item.id === nodeId && item.type === 'router')
+    if (!node) return
+    const routes = parseRouterRoutes(node.data.routes)
+    const storedFallback = String(node.data.defaultRoute || routes[0])
+    const fallbackRoute = routes.includes(storedFallback) ? storedFallback : routes[0]
+    const newRoute = nextRouterCaseRoute(routes, fallbackRoute)
+    const nextRoutes = addRouterRoute(routes, newRoute, fallbackRoute)
+    const nodes = workflowDefinition.nodes.map((item) =>
+      item.id === nodeId
+        ? { ...item, data: { ...item.data, routes: nextRoutes.join(','), defaultRoute: fallbackRoute } }
+        : item
+    )
+    set({ workflowDefinition: { ...workflowDefinition, nodes }, isDirty: true })
+  },
+  removeRouterRoute: (nodeId, route) => {
+    const { workflowDefinition, selectedEdgeId } = get()
+    const node = workflowDefinition.nodes.find((item) => item.id === nodeId && item.type === 'router')
+    if (!node) return
+    const routes = parseRouterRoutes(node.data.routes)
+    const storedFallback = String(node.data.defaultRoute || routes[0])
+    const fallbackRoute = routes.includes(storedFallback) ? storedFallback : routes[0]
+    const nextRoutes = removeRouterRoute(routes, route, fallbackRoute)
+    if (nextRoutes.length === routes.length) return
+    const removedEdges = workflowDefinition.edges.filter(
+      (edge) => edge.source === nodeId && edge.sourceHandle === route
+    )
+    const removedEdgeIds = new Set(removedEdges.map((edge) => edge.id))
+    const nodes = workflowDefinition.nodes.map((item) =>
+      item.id === nodeId
+        ? { ...item, data: { ...item.data, routes: nextRoutes.join(','), defaultRoute: fallbackRoute } }
+        : item
+    )
+    set({
+      workflowDefinition: {
+        ...workflowDefinition,
+        nodes,
+        edges: workflowDefinition.edges.filter((edge) => !removedEdgeIds.has(edge.id)),
+      },
+      isDirty: true,
+      selectedEdgeId: selectedEdgeId && removedEdgeIds.has(selectedEdgeId) ? null : selectedEdgeId,
+    })
+  },
+  setRouterDefaultRoute: (nodeId, route) => {
+    const { workflowDefinition } = get()
+    const node = workflowDefinition.nodes.find((item) => item.id === nodeId && item.type === 'router')
+    if (!node) return
+    const routes = parseRouterRoutes(node.data.routes)
+    if (!routes.includes(route)) return
+    get().updateNodeData(nodeId, { defaultRoute: route })
   },
   addNode: (node) => {
     const { workflowDefinition } = get()

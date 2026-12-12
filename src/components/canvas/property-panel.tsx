@@ -14,6 +14,7 @@ import { getNodeTypeConfig } from '@/lib/node-config'
 import { stepLogo } from '@/lib/app-logos'
 import { type NodeType } from '@/lib/types'
 import { validateWebhookNodePath } from '@/lib/canvas-graph'
+import { RouterBranchBuilder } from '@/features/workflow-canvas/components/LaylaNodeInspector'
 import { discoverMapperFields } from '@/lib/mapper-field-discovery'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Input } from '@/components/ui/input'
@@ -2208,6 +2209,9 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
     return () => { active = false }
   }, [data.__nodeType, mcpServerId])
   const selectedMcpGrant = mcpGrants.find(grant => grant.tool_name === String(data.operation || ''))
+  const nestedIconConfig = data.config && typeof data.config === 'object' && !Array.isArray(data.config)
+    ? data.config as Record<string, unknown>
+    : {}
 
   const publishedConnectors = customConnectors.filter(connector => connector.status === 'published')
   const selectedConnector = publishedConnectors.find(connector => connector.id === String(data.connectorId || ''))
@@ -2215,8 +2219,8 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
   return <>
     <FieldWrapper><Label className="text-xs text-slate-500">Label</Label><Input value={String(data.label||'')} onChange={e=>update({label:e.target.value})} className="h-8 text-xs"/></FieldWrapper>
     {['router','formula'].includes(String(data.__nodeType)) && <FieldWrapper><Label className="text-xs text-slate-500">Expression</Label><Textarea value={String(data.expression||'')} onChange={e=>update({expression:e.target.value})} className="text-xs font-mono min-h-[90px]" placeholder="triggerData.body.value >= 10"/></FieldWrapper>}
-    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Paths this step can take (separate with commas)</Label><Input value={String(data.routes||'primary,secondary')} onChange={e=>update({routes:e.target.value})} className="h-8 text-xs" placeholder="primary,secondary"/></FieldWrapper>}
-    {data.__nodeType==='router' && <FieldWrapper><Label className="text-xs text-slate-500">Path to take when nothing matches</Label><Input value={String(data.defaultRoute||'primary')} onChange={e=>update({defaultRoute:e.target.value})} className="h-8 text-xs"/>{!String(data.routes||'primary,secondary').split(',').map(r=>r.trim()).filter(Boolean).includes(String(data.defaultRoute||'primary')) && <p className="mt-1 text-[11px] text-amber-600">This must be one of the paths listed above.</p>}</FieldWrapper>}
+    {['integration_action','event_trigger'].includes(String(data.__nodeType)) && <FieldWrapper><Label className="text-xs text-slate-500">Custom integration icon (optional)</Label><Input value={String(nestedIconConfig.iconUrl || '')} onChange={e=>update({config:{...nestedIconConfig,iconUrl:e.target.value}})} className="h-8 text-xs font-mono" placeholder="/integrations/stripe.svg"/><p className="text-[10px] text-slate-500">Use an existing local asset under /integrations. The card will use the app's registered logo if this is empty.</p></FieldWrapper>}
+    {data.__nodeType==='router' && <RouterBranchBuilder nodeId={nodeId} data={data} />}
     {data.__nodeType==='iterator' && <FieldWrapper><Label className="text-xs text-slate-500">List to go through, one item at a time</Label><Input value={String(data.items||'')} onChange={e=>update({items:e.target.value})} className="h-8 text-xs font-mono" placeholder="{{ fetch.body.orders }}"/>{!String(data.items||'').trim() && <p className="mt-1 text-[11px] text-amber-600">Required. Point this at the list from an earlier step, for example {'{{ fetch.body.orders }}'}.</p>}</FieldWrapper>}
     {data.__nodeType==='aggregator' && <><FieldWrapper><Label className="text-xs text-slate-500">Where the items come from</Label><Input value={String(data.source||'')} onChange={e=>update({source:e.target.value})} className="h-8 text-xs font-mono"/></FieldWrapper><FieldWrapper><Label className="text-xs text-slate-500">Group by field</Label><Input value={String(data.groupBy||'')} onChange={e=>update({groupBy:e.target.value})} className="h-8 text-xs"/></FieldWrapper></>}
     {data.__nodeType==='mapper' && <MapperFields nodeId={nodeId} data={data} />}

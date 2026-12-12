@@ -49,6 +49,18 @@ export function appLogoFor(key: unknown): string | null {
 
 /** The logo a step card should show, or null for a step that has none. */
 export function stepLogo(type: string, data: Record<string, unknown> | undefined): string | null {
+  const nestedConfig =
+    data?.config && typeof data.config === 'object' && !Array.isArray(data.config)
+      ? data.config as Record<string, unknown>
+      : undefined;
+  const configuredIcon = nestedConfig?.iconUrl;
+  const customMatch =
+    typeof configuredIcon === 'string'
+      ? /^\/integrations\/([a-z0-9-]+)\.svg$/i.exec(configuredIcon)
+      : null;
+  const customStem = customMatch?.[1]?.toLowerCase();
+  if (customStem && FILES.has(customStem)) return `/integrations/${customStem}.svg`;
+
   const fixed = FIXED_APP_STEPS[type]
   if (fixed) return FILES.has(fixed) ? `/integrations/${fixed}.svg` : null
   if (type === 'integration_action' || type === 'event_trigger') return appLogoFor(data?.integration)

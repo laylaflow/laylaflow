@@ -3,7 +3,7 @@ export { LaylaToolbar } from './components/LaylaToolbar';
 export { LaylaNodePalette } from './components/LaylaNodePalette';
 export { UniversalWorkflowCard } from './components/UniversalWorkflowCard';
 export { LaylaFlowNodeAdapter } from './components/LaylaFlowNodeAdapter';
-export { LaylaNodeInspector } from './components/LaylaNodeInspector';
+export { LaylaNodeInspector, RouterBranchBuilder } from './components/LaylaNodeInspector';
 export { LaylaStepEdge } from './components/LaylaStepEdge';
 export { LaylaVariableDrawer } from './components/LaylaVariableDrawer';
 export { LaylaDataStoreDrawer } from './components/LaylaDataStoreDrawer';
