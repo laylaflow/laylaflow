@@ -20,7 +20,7 @@ export function LaylaNodeInspector() {
     ...port,
     displayLabel:
       port.label ??
-      (port.id === 'fallback' ? 'Fallback' : \`Case \${index + 1}\`),
+      (port.id === 'fallback' ? 'Fallback' : 'Case ' + (index + 1)),
   }));
 
   return (
@@ -117,7 +117,7 @@ export function LaylaNodeInspector() {
                   >
                     <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
                     <input
-                      aria-label={\`Branch label \${branch.id}\`}
+                      aria-label={'Branch label ' + branch.id}
                       value={branch.displayLabel}
                       onChange={(event) =>
                         updateRouterBranch(node.id, branch.id, event.target.value)
@@ -131,7 +131,7 @@ export function LaylaNodeInspector() {
                       <button
                         type="button"
                         onClick={() => removeRouterBranch(node.id, branch.id)}
-                        aria-label={\`Remove branch \${branch.displayLabel}\`}
+                        aria-label={'Remove branch ' + branch.displayLabel}
                         className="rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600"
                       >
                         <Trash2 className="h-3 w-3" />
