@@ -655,6 +655,8 @@ const FileNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="fil
 const ConvertNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="convert" />)
 const GlassNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="glass_node" />)
 const DataCompareNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="data_compare" />)
+const NoopNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="noop" />)
+const DebugNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="debug" />)
 
 export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   trigger: TriggerNode,
@@ -708,4 +710,6 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   convert: ConvertNode,
   glass_node: GlassNode,
   data_compare: DataCompareNode,
+  noop: NoopNode,
+  debug: DebugNode,
 }
