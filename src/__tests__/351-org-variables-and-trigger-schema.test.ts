@@ -33,7 +33,7 @@ describe('variables', () => {
     let context: Record<string, unknown> = { triggerData: {}, vars: { ACCOUNT: 'acme' } }
     context = mergeWorkflowNodeOutput(context, 'lookup-customer', { customer: { id: 42, name: 'Ada' } })
     expect(resolveWorkflowTemplates('{{nodes.lookup-customer.customer.name}}', context)).toBe('Ada')
-    expect(resolveWorkflowTemplates('{{lookup-customer.customer.id}}', context)).toBe(42)
+    expect(resolveWorkflowTemplates<unknown>('{{lookup-customer.customer.id}}', context)).toBe(42)
 
     context = mergeWorkflowNodeOutput(context, 'read-customer', {
       store: 'Customer Records',
@@ -41,12 +41,12 @@ describe('variables', () => {
       value: { name: 'Ada', active: true },
     })
     expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"].name}}', context)).toBe('Ada')
-    expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"]}}', context)).toEqual({ name: 'Ada', active: true })
+    expect(resolveWorkflowTemplates<unknown>('{{store["Customer Records"]["customer-42"]}}', context)).toEqual({ name: 'Ada', active: true })
 
     // Runtime indexes are deliberately non-enumerable; they must be recoverable
     // after ordinary context copies and from the durable node-output checkpoint.
     const copied = { ...context }
-    expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"].active}}', copied)).toBe(true)
+    expect(resolveWorkflowTemplates<unknown>('{{store["Customer Records"]["customer-42"].active}}', copied)).toBe(true)
     const next = mergeWorkflowNodeOutput(copied, 'next-step', { ok: true })
     expect(resolveWorkflowTemplates('{{nodes.lookup-customer.customer.name}}', next)).toBe('Ada')
     expect(resolveWorkflowTemplates('{{store["Customer Records"]["customer-42"].name}}', next)).toBe('Ada')
