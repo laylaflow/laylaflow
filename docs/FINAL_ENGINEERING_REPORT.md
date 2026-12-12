@@ -84,7 +84,7 @@ Between 01:12 and 01:38 UTC the `main` branch was force-pushed over four times w
 4. Run scenarios A to H on a deployed environment with test accounts and record results here.
 5. Test each advertised connector against its real provider, or mark it unavailable.
 6. Set an alert target (`ERROR_WEBHOOK_URL`) and enable leaked-password protection.
-7. Commit the missing `0239_workflow_circuit_breaker` migration file.
+7. Commit the missing `0239_workflow_circuit_breaker` migration file. Done 2026-12-12: `supabase/migrations/0248_workflow_circuit_breaker.sql`, verified against a rebuilt schema (see DISASTER_RECOVERY.md, Drill log).
 8. Nigerian lawyer review of the legal pages, and the domain and `NEXT_PUBLIC_*` settings.
 
 ## Agent outcome feedback loop (Virtual Office AI Employees)
