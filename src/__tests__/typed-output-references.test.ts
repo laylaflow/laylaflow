@@ -148,3 +148,51 @@ describe('AI and format-social outputs', () => {
     expect(pinned).toEqual([])
   })
 })
+
+describe('runtime keys, fallback keys and the app-write steps', () => {
+  const refErr = (steps: Array<ReturnType<typeof step>>) => outputErrors(validateWorkflowDAG(flow(steps)))
+
+  it('a closed step accepts the failure keys the engine adds when it continues on error', () => {
+    const ok = refErr([
+      step('start', 'manual_trigger'),
+      step('agent', 'ai_agent', { prompt: 'p' }),
+      step('reply', 'slack_message', { channel: '#ops', text: '{{agent.failed}} {{agent.error.message}} {{agent.externalWrite.alreadySent}}' }),
+    ])
+    expect(ok).toEqual([])
+  })
+
+  it('a step set to use a default value accepts the fallback fields the user declared', () => {
+    const ok = refErr([
+      step('start', 'manual_trigger'),
+      step('ai', 'openai_completion', { prompt: 'p', onError: 'default', onErrorDefault: '{"fallbackText":"none"}' }),
+      step('reply', 'slack_message', { channel: '#ops', text: '{{ai.fallbackText}}' }),
+    ])
+    expect(ok).toEqual([])
+  })
+
+  it('spreadsheet: keys from both operations pass, an undeclared key is blocked', () => {
+    const ok = refErr([step('start', 'manual_trigger'), step('sheet', 'spreadsheet', { operation: 'read_rows' }), step('reply', 'slack_message', { channel: '#ops', text: '{{sheet.records}} {{sheet.count}} {{sheet.updatedRows}}' })])
+    expect(ok).toEqual([])
+    const bad = refErr([step('start', 'manual_trigger'), step('sheet', 'spreadsheet', { operation: 'read_rows' }), step('reply', 'slack_message', { channel: '#ops', text: '{{sheet.values}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{sheet.values}}', but 'sheet' has no output named 'values'."])
+  })
+
+  it('github: comment and file keys pass, an undeclared key is blocked', () => {
+    const ok = refErr([step('start', 'manual_trigger'), step('pr', 'github', { operation: 'comment_pr' }), step('reply', 'slack_message', { channel: '#ops', text: '{{pr.commentId}} {{pr.url}} {{pr.filenames}}' })])
+    expect(ok).toEqual([])
+    const bad = refErr([step('start', 'manual_trigger'), step('pr', 'github', { operation: 'comment_pr' }), step('reply', 'slack_message', { channel: '#ops', text: '{{pr.body}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{pr.body}}', but 'pr' has no output named 'body'."])
+  })
+
+  it('calendar_event: event keys pass, an undeclared key is blocked', () => {
+    const ok = refErr([step('start', 'manual_trigger'), step('cal', 'calendar_event', {}), step('reply', 'slack_message', { channel: '#ops', text: '{{cal.meetLink}} {{cal.eventId}}' })])
+    expect(ok).toEqual([])
+    const bad = refErr([step('start', 'manual_trigger'), step('cal', 'calendar_event', {}), step('reply', 'slack_message', { channel: '#ops', text: '{{cal.attendees}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{cal.attendees}}', but 'cal' has no output named 'attendees'."])
+  })
+
+  it('zendesk_ticket stays unchecked, because it returns the provider response as is', () => {
+    const any = refErr([step('start', 'manual_trigger'), step('ticket', 'zendesk_ticket', { operation: 'read_ticket' }), step('reply', 'slack_message', { channel: '#ops', text: '{{ticket.anything_at_all}}' })])
+    expect(any).toEqual([])
+  })
+})

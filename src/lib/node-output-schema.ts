@@ -9,6 +9,8 @@
  */
 export type PortType = 'text' | 'number' | 'boolean' | 'list' | 'object' | 'any' | 'trigger'
 
+import { readStepFallback } from './continue-on-error'
+
 type Keys = Record<string, PortType>
 
 const TRIGGER: Keys = { trigger: 'trigger' }
@@ -59,6 +61,11 @@ export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
     characterCounts: 'object', hashtagCounts: 'object', warnings: 'list', usage: 'object', provider: 'text', model: 'text', structuredOutput: 'boolean',
   },
   data_compare: { onlyA: 'list', same: 'list', onlyB: 'list', countA: 'number', countB: 'number', matchedCount: 'number', onlyACount: 'number', onlyBCount: 'number', sameCount: 'number' },
+  // Spreadsheet: append_row returns the first three keys, read_rows returns the rest.
+  spreadsheet: { updatedRange: 'text', updatedRows: 'number', rows: 'list', headers: 'list', records: 'list', count: 'number', range: 'text', truncated: 'boolean' },
+  // GitHub: comment_pr returns commentId and url; read_pr_files returns the rest.
+  github: { commentId: 'any', url: 'text', files: 'list', count: 'number', filenames: 'list', diff: 'text', truncated: 'boolean', repository: 'text', number: 'number' },
+  calendar_event: { eventId: 'text', url: 'text', meetLink: 'text', start: 'text', end: 'text' },
   file: {
     base64: 'text', mimeType: 'text', name: 'text', size: 'number', file: 'object', rows: 'list', headers: 'list', count: 'number',
     truncated: 'boolean', text: 'text', value: 'any',
@@ -72,9 +79,18 @@ export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
  * plus `deterministic: true`, so its key set depends on its data and is not checked.
  * This mirrors the executors' pinned branch exactly.
  */
+/**
+ * Keys the engine adds to any step output at run time: the failure details of a step that
+ * continued on error, and the replay marker of a write that was already sent in this run.
+ */
+const RUNTIME_OUTPUT_KEYS: Keys = { failed: 'boolean', error: 'object', externalWrite: 'object' }
+
 export function closedOutputKeysForNode(node: { type: string; data: Record<string, unknown> }): ReadonlySet<string> | null {
   const pinned = node.data.deterministicOutput
   if (pinned && typeof pinned === 'object' && !Array.isArray(pinned)) return null
   const schema = CLOSED_OUTPUT_SCHEMAS[node.type]
-  return schema ? new Set(Object.keys(schema)) : null
+  if (!schema) return null
+  // A step set to "use a default value" merges the user's fallback fields into its output.
+  const fallbackKeys = Object.keys(readStepFallback(node.data))
+  return new Set([...Object.keys(schema), ...Object.keys(RUNTIME_OUTPUT_KEYS), ...fallbackKeys])
 }
