@@ -80,6 +80,50 @@ export async function getFeatureFlags(orgId: string): Promise<Record<string, boo
  * Check a single feature flag. Returns true when the flag is enabled
  * for this org, false otherwise. Uses the 60-second cache.
  */
+/** A strict execution-time read; outages must never imply "enabled". */
+export class FeatureFlagReadError extends Error {
+  readonly code = 'FEATURE_FLAG_READ_UNAVAILABLE'
+  constructor() {
+    super('Organization execution policy could not be verified')
+    this.name = 'FeatureFlagReadError'
+  }
+}
+
+/**
+ * Read a flag for an execution decision. A fresh cache is authoritative; on a
+ * database outage, the last successfully read value remains authoritative.
+ * If no verified value exists, fail closed rather than silently using defaults.
+ */
+export async function isFeatureEnabledStrict(orgId: string, flagName: FeatureFlagName): Promise<boolean> {
+  const cached = cache.get(orgId)
+  if (cached && cached.expiresAt > Date.now()) return cached.flags[flagName] ?? DEFAULT_FLAGS[flagName]
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from(TABLES.organizations)
+      .select('settings')
+      .eq('id', orgId)
+      .maybeSingle()
+    if (error || !data) throw new FeatureFlagReadError()
+
+    const settings = (data.settings ?? {}) as Record<string, unknown>
+    const overrides = settings.feature_flags && typeof settings.feature_flags === 'object' && !Array.isArray(settings.feature_flags)
+      ? settings.feature_flags as Record<string, boolean>
+      : {}
+    const flags = { ...DEFAULT_FLAGS, ...overrides }
+    cache.set(orgId, { flags, expiresAt: Date.now() + CACHE_TTL_MS })
+    return flags[flagName] ?? DEFAULT_FLAGS[flagName]
+  } catch (error) {
+    if (cached) {
+      logger.warn({ orgId, flagName, error }, 'Using last verified execution policy after flag-store failure')
+      return cached.flags[flagName] ?? DEFAULT_FLAGS[flagName]
+    }
+    if (error instanceof FeatureFlagReadError) throw error
+    logger.error({ orgId, flagName, error }, 'Execution policy lookup failed without a verified cache')
+    throw new FeatureFlagReadError()
+  }
+}
+
 export async function isFeatureEnabled(orgId: string, flagName: FeatureFlagName): Promise<boolean> {
   const flags = await getFeatureFlags(orgId)
   return flags[flagName] ?? false

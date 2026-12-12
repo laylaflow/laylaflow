@@ -27,7 +27,7 @@ import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, FOR_EACH_DURABLE_THRESHOLD, itemContext, readForEachSetting, resolveForEachList, runForEachStep, withoutForEach } from './for-each'
 import { createSupabaseIteratorStore, runDurableForEachStep, type IteratorRunStore } from './iterator-run'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
-import { FEATURE_FLAGS, isFeatureEnabled } from '@/lib/feature-flags'
+import { FEATURE_FLAGS, isFeatureEnabledStrict } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
 import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from './execution-resume'
@@ -75,19 +75,26 @@ export class ExecutionDisabledError extends Error {
   }
 }
 
-/**
- * Emergency kill switch. Fails open: if the organization or its flags cannot be read, the run is
- * allowed, because a flag lookup problem must not stop every customer's automations.
- */
+/** Execution must stop when its organization policy cannot be verified. */
+export class ExecutionControlUnavailableError extends Error {
+  readonly code = 'EXECUTION_CONTROL_UNAVAILABLE'
+  constructor() {
+    super('Execution policy is temporarily unavailable; no new run was started')
+    this.name = 'ExecutionControlUnavailableError'
+  }
+}
+
 async function assertExecutionEnabled(projectId: string): Promise<void> {
   try {
-    const { data } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId).maybeSingle()
-    const orgId = data ? (data as { org_id?: unknown }).org_id : null
-    if (typeof orgId !== 'string' || !orgId) return
-    if (!(await isFeatureEnabled(orgId, FEATURE_FLAGS.executionEnabled))) throw new ExecutionDisabledError()
+    const { data, error } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId).maybeSingle()
+    if (error || !data) throw new ExecutionControlUnavailableError()
+    const orgId = (data as { org_id?: unknown }).org_id
+    if (typeof orgId !== 'string' || !orgId) throw new ExecutionControlUnavailableError()
+    if (!(await isFeatureEnabledStrict(orgId, FEATURE_FLAGS.executionEnabled))) throw new ExecutionDisabledError()
   } catch (error) {
-    if (error instanceof ExecutionDisabledError) throw error
-    logger.warn({ projectId, error }, 'Execution kill-switch lookup failed; allowing the run')
+    if (error instanceof ExecutionDisabledError || error instanceof ExecutionControlUnavailableError) throw error
+    logger.error({ projectId, error }, 'Execution policy verification failed; refusing to start run')
+    throw new ExecutionControlUnavailableError()
   }
 }
 
