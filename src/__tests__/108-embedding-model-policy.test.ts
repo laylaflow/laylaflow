@@ -18,6 +18,7 @@ const fake = createFakeDb(tables, {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }
     }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     // The run records its settlement evidence before it finalizes (migration 0076).
     if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
@@ -50,7 +51,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], ai_budget_reservations: [], audit_logs: [], projects: [], workflows: [] })
+  Object.assign(tables, { organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }, { id: 'org-b', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }], profiles: [], organization_members: [], ai_model_policies: [], ai_budget_reservations: [], audit_logs: [], projects: [], workflows: [] })
   failTables = new Set()
   _providerCalls = 0
 })
@@ -123,7 +124,7 @@ describe('policy validation for embeddings', () => {
 describe('every embedding path consults the embedding gate before reserving budget', () => {
   const sites: Array<[string, string]> = [
     ['src/app/api/v1/ai/rag/query/route.ts', 'await reserveAiRunBudget('],
-    ['src/app/api/v1/knowledge-base/route.ts', 'await reserveAiRunBudget('],
+    ['src/services/knowledge-ingest-with-budget.ts', 'await reserveAiRunBudget('],
     ['src/services/integration-manager.ts', 'await reserveAiRunBudget('],
     ['src/services/node-executors/integrations.ts', 'await reserveAiRunBudget('],
   ]
