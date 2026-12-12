@@ -104,7 +104,7 @@ export async function getOrgMembersPage(orgId: string, page: number, pageSize: n
   return { data: members, total: count ?? 0 }
 }
 
-export async function updateUserRole(orgId: string, actorUserId: string, userId: string, role: 'owner' | 'admin' | 'member') {
+export async function updateUserRole(orgId: string, actorUserId: string, userId: string, role: 'owner' | 'admin' | 'member' | 'viewer') {
   const { data, error } = await supabaseAdmin.rpc('update_organization_member_role', {
     p_org_id: orgId,
     p_actor_user_id: actorUserId,
@@ -145,7 +145,7 @@ export async function setMemberStatus(orgId: string, actorUserId: string, userId
  */
 export async function inviteMember(orgId: string, email: string, role: string, actorUserId: string, maxMembers: number | null = null) {
   const normalizedEmail = email.trim().toLowerCase()
-  if (!['owner', 'admin', 'member'].includes(role)) throw new Error('Invalid member role')
+  if (!['owner', 'admin', 'member', 'viewer'].includes(role)) throw new Error('Invalid member role')
 
   // Existing application user: the membership/profile transition is a single
   // database transaction. This removes the old insert-then-compensate pattern,

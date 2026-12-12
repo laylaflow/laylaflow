@@ -108,6 +108,7 @@ const roleBadgeClass: Record<string, string> = {
   owner: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   admin: 'bg-teal-100 text-teal-700 border-teal-200',
   member: 'bg-slate-100 text-slate-600 border-slate-200',
+  viewer: 'bg-sky-100 text-sky-700 border-sky-200',
 }
 
 export default function OrgSettingsPage() {
@@ -332,6 +333,7 @@ export default function OrgSettingsPage() {
                           <SelectContent>
                             <SelectItem value="member">Member</SelectItem>
                             <SelectItem value="admin">Admin</SelectItem>
+                            <SelectItem value="viewer">Viewer (read-only)</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -452,6 +454,20 @@ export default function OrgSettingsPage() {
                                       >
                                         <Shield className="mr-2 h-4 w-4" />
                                         Set as Member
+                                      </DropdownMenuItem>
+                                      <DropdownMenuItem
+                                        onClick={async () => {
+                                          try {
+                                            await api.patch('/api/v1/organizations/members', { userId: member.userId, role: 'viewer' })
+                                            toast.success(`${member.displayName} is now a viewer (read-only)`)
+                                            await useAppStore.getState().restoreSession()
+                                          } catch (err) {
+                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to change role')
+                                          }
+                                        }}
+                                      >
+                                        <Shield className="mr-2 h-4 w-4" />
+                                        Set as Viewer (read-only)
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
                                         className="text-rose-600 focus:text-rose-600"

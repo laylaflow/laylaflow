@@ -1,3 +1,4 @@
+import { viewerWriteBlocked } from '@/lib/viewer-role'
 import { MfaRequiredError, mustStepUp } from '@/lib/mfa'
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/client-ip'
@@ -450,8 +451,8 @@ export function forbidden(message = 'Access denied') {
   return NextResponse.json({ success: false, error: message }, { status: 403 })
 }
 
-export function requireOrgRole(ctx: AuthContext, roles: Array<'owner' | 'admin' | 'member'>): NextResponse | null {
-  if (roles.includes(ctx.role as 'owner' | 'admin' | 'member')) return null
+export function requireOrgRole(ctx: AuthContext, roles: Array<'owner' | 'admin' | 'member' | 'viewer'>): NextResponse | null {
+  if (roles.includes(ctx.role as 'owner' | 'admin' | 'member' | 'viewer')) return null
   return forbidden('Insufficient organization permissions')
 }
 
@@ -539,6 +540,13 @@ export function createHandlers(config: RouteConfig) {
         { success: false, error: 'Authentication required' },
         { status: 401, headers: unauthorizedHeaders },
       )
+    }
+
+    // View-only members can read but never change anything. This is one central rule instead of a
+    // role check in each of the ~300 routes, so a new write route is safe by default. The only writes
+    // a viewer keeps are on their own account (password, profile, two-factor, sign-out).
+    if (viewerWriteBlocked(authCtx.role, method, new URL(req.url).pathname)) {
+      return forbidden('Your role is view-only. Ask an owner or admin to change your role if you need to make changes.')
     }
 
     // Service tokens are denied by default. Only explicitly mapped API

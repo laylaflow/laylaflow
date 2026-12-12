@@ -355,11 +355,11 @@ export const UpdateOrgSchema = z.object({
 
 export const InviteMemberSchema = z.object({
   email: z.string().email('Invalid email address'),
-  role: z.enum(['admin', 'member']),
+  role: z.enum(['admin', 'member', 'viewer']),
 })
 
 export const UpdateMemberRoleSchema = z.object({
-  role: z.enum(['admin', 'member', 'owner']),
+  role: z.enum(['admin', 'member', 'owner', 'viewer']),
 })
 
 // Membership row ids are database-generated text ('member-<uuid>'), not bare
