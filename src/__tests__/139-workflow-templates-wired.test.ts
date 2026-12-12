@@ -11,7 +11,6 @@ import { get } from '@/services/node-executor-registry'
 import { resolveWorkflowTemplates } from '@/services/workflow-template'
 import { mergeWorkflowNodeOutput } from '@/services/workflow-context'
 import { referencedNodeIds } from '@/lib/node-references'
-import { findLoopBackEdges } from '@/lib/auto-layout'
 import { foldAttachments, isSubNodeType } from '@/lib/sub-nodes'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { templateSetup } from '@/lib/template-insert'
@@ -429,11 +428,7 @@ function ancestors(t: WorkflowTemplate, id: string): Set<string> {
 async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result> {
   const replies = scenario.ai || {}
   // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
-  const folded = foldAttachments(t.definition)
-  const { nodes } = folded
-  // A rejection that sends a draft back for another try is a loop-back: it does not decide when the draft runs the first time.
-  const loopBack = findLoopBackEdges(nodes.map(n => n.id), folded.edges)
-  const edges = folded.edges.filter(e => !loopBack.has(e.id))
+  const { nodes, edges } = foldAttachments(t.definition)
   const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger')!
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
@@ -555,7 +550,7 @@ describe('built-in templates are wired', () => {
       // pre-approved vendor sheet (deterministic sheet lookup, no AI, no send).
       // Internal log rows in the user's own sheet that record a decision already made (a skipped, cold, minor or normal case). Nothing is sent or posted.
       const OWN_SHEET_LOGS = ['knowledge-base-answer-desk/handoff', 'lead-score-and-alert/log-cold', 'customer-feedback-sentiment-router/log-neutral', 'low-stock-restock-alert/log', 'error-alert-triage/log', 'expense-receipt-logger/log', 'lead-research-outreach-sequence/log-skip', 'support-escalation-war-room/log', 'contract-renewal-watch/log', 'candidate-screening-pipeline/log', 'expense-policy-approval-chain/log']
-      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/fail-alert', 'multi-channel-content-atomization/notify', ...OWN_SHEET_LOGS])
+      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/fail-alert', ...OWN_SHEET_LOGS])
       for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }
