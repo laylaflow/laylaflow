@@ -2,6 +2,7 @@ import { applyFieldMapping, readMappedValue } from '@/lib/field-mapper'
 import { safeEval, SafeEvalError } from '../safe-evaluator'
 import { runJsSandbox } from '../js-sandbox'
 import { runPythonSandbox } from '../python-sandbox'
+import { sharedSandboxBudget, sandboxBusyMessage, SANDBOX_BUSY_CODE } from '../sandbox-budget'
 import type { NodeExecutor } from './types'
 
 export const conditionExecutor: NodeExecutor = {
@@ -88,7 +89,7 @@ export const codeExecutor: NodeExecutor = {
 
 export const javascriptExecutor: NodeExecutor = {
   type: 'javascript',
-  async execute({ node, context, signal }) {
+  async execute({ node, context, signal, orgId }) {
     const { code } = node.data as Record<string, unknown>
     const codeStr = typeof code === 'string' ? code : String(code ?? '')
 
@@ -100,7 +101,15 @@ export const javascriptExecutor: NodeExecutor = {
       }
     }
 
+    const budget = sharedSandboxBudget()
+    if (orgId) {
+      const gate = budget.check(orgId)
+      if (!gate.allowed) {
+        return { output: {}, error: { message: sandboxBusyMessage(gate.retryAfterMs), code: SANDBOX_BUSY_CODE, retryable: true }, durationMs: 0 }
+      }
+    }
     const result = await runJsSandbox({ code: codeStr, input: context })
+    if (orgId) budget.record(orgId, result.durationMs)
     if (!result.ok) {
       return {
         output: {},
@@ -124,7 +133,7 @@ export const javascriptExecutor: NodeExecutor = {
 
 export const pythonExecutor: NodeExecutor = {
   type: 'python',
-  async execute({ node, context, signal }) {
+  async execute({ node, context, signal, orgId }) {
     const { code } = node.data as Record<string, unknown>
     const codeStr = typeof code === 'string' ? code : String(code ?? '')
 
@@ -136,7 +145,15 @@ export const pythonExecutor: NodeExecutor = {
       }
     }
 
+    const budget = sharedSandboxBudget()
+    if (orgId) {
+      const gate = budget.check(orgId)
+      if (!gate.allowed) {
+        return { output: {}, error: { message: sandboxBusyMessage(gate.retryAfterMs), code: SANDBOX_BUSY_CODE, retryable: true }, durationMs: 0 }
+      }
+    }
     const result = await runPythonSandbox({ code: codeStr, input: context })
+    if (orgId) budget.record(orgId, result.durationMs)
     if (!result.ok) {
       return {
         output: {},
