@@ -95,11 +95,11 @@ if (fs.existsSync(path.join(root, 'db/custom.db'))) {
 }
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-if (packageJson.dependencies?.next !== '16.3.3') throw new Error(`Next.js must be pinned to patched 16.3.3; found ${packageJson.dependencies?.next || 'missing'}`)
+if (packageJson.dependencies?.next !== '16.5.1') throw new Error(`Next.js must be pinned to patched 16.5.1; found ${packageJson.dependencies?.next || 'missing'}`)
 const lockfile = fs.readFileSync(path.join(root, 'bun.lock'), 'utf8')
-if (!lockfile.includes('next@16.3.3')) throw new Error('bun.lock does not resolve Next.js 16.3.3')
+if (!lockfile.includes('next@16.5.1')) throw new Error('bun.lock does not resolve Next.js 16.5.1')
 if (lockfile.includes('\"next\": [\"next@16.1.3')) throw new Error('bun.lock still resolves vulnerable Next.js 16.1.3')
-if (!lockfile.includes('@swc/helpers@0.5.23')) throw new Error('bun.lock is missing the Next.js 16.3.3 SWC helper version')
+if (!lockfile.includes('@swc/helpers@0.5.24')) throw new Error('bun.lock is missing the Next.js 16.5.1 SWC helper version')
 const caddyfile = fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8')
 if (caddyfile.includes('XTransformPort') || /reverse_proxy\s+localhost:\{query\./.test(caddyfile)) {
   throw new Error('Production Caddyfile must not proxy to a user-controlled localhost port')
