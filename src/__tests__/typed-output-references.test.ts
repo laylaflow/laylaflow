@@ -226,3 +226,14 @@ describe('convert, merge and mapper outputs', () => {
     expect(any).toEqual([])
   })
 })
+
+describe('mcp_tool output', () => {
+  const refErr = (steps: Array<ReturnType<typeof step>>) => outputErrors(validateWorkflowDAG(flow(steps)))
+
+  it('mcp_tool: its declared keys pass, an undeclared key is blocked', () => {
+    const ok = refErr([step('start', 'manual_trigger'), step('tool', 'mcp_tool', { toolName: 'search' }), step('reply', 'slack_message', { channel: '#ops', text: '{{tool.text}} {{tool.untrusted}} {{tool.serverId}}' })])
+    expect(ok).toEqual([])
+    const bad = refErr([step('start', 'manual_trigger'), step('tool', 'mcp_tool', { toolName: 'search' }), step('reply', 'slack_message', { channel: '#ops', text: '{{tool.result}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{tool.result}}', but 'tool' has no output named 'result'."])
+  })
+})

@@ -51,6 +51,10 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
     let upsertKey: string | null = null
     let countRequested = false
     const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => {
+      if (field.startsWith('__gt__')) {
+        const realField = field.slice('__gt__'.length)
+        return String(getPath(row, realField) ?? '') > String(value)
+      }
       if (field.startsWith('__gte__')) {
         const realField = field.slice('__gte__'.length)
         return String(getPath(row, realField) ?? '') >= String(value)
@@ -121,6 +125,7 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
       not(field: string, operator: string, value: unknown) { filters.push([`__not__${operator}__${field}`, value]); return builder },
       in() { return builder }, order() { return builder }, limit() { return builder },
       range() { return builder },
+      gt(field: string, value: unknown) { filters.push([`__gt__${field}`, value]); return builder },
       gte(field: string, value: unknown) { filters.push([`__gte__${field}`, value]); return builder },
       lte(field: string, value: unknown) { filters.push([`__lte__${field}`, value]); return builder },
       insert(row: Row | Row[]) { op = 'insert'; payload = row; return builder },

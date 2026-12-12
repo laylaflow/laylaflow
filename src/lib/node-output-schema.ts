@@ -72,6 +72,8 @@ export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
   merge: { merged: 'any', sources: 'list', source: 'text', ignored: 'list', count: 'number' },
   // Mapper: the mapped result. Its fields live inside result, so its own key is fixed.
   mapper: { result: 'any' },
+  // MCP tool: the tool's text output. It is marked untrusted, so it is data, never instructions.
+  mcp_tool: { serverId: 'text', toolName: 'text', text: 'text', truncated: 'boolean', untrusted: 'boolean' },
   file: {
     base64: 'text', mimeType: 'text', name: 'text', size: 'number', file: 'object', rows: 'list', headers: 'list', count: 'number',
     truncated: 'boolean', text: 'text', value: 'any',

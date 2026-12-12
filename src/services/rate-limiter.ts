@@ -174,6 +174,11 @@ export async function checkRateLimit(
   return memRateLimit(identifier, limit, windowMs)
 }
 
+/** Test-only: clears the in-memory counters so one test cannot exhaust another test's limits. */
+export function resetRateLimitStoreForTests(): void {
+  memStore.clear()
+}
+
 function configuredLimit(name: string, fallback: number): number {
   const raw = process.env[name]
   if (!raw) return fallback

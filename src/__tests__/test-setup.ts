@@ -27,3 +27,7 @@ process.env.CREDENTIAL_ENCRYPTION_KEY ||= '0'.repeat(64) // 32 bytes hex, test-o
 // file loads first, and the sandbox/CI needs no live DNS for fixed provider hosts.
 import { mockProviderDns } from './provider-test-dns'
 mockProviderDns()
+
+import { beforeEach } from 'bun:test'
+import { resetRateLimitStoreForTests } from '@/services/rate-limiter'
+beforeEach(() => resetRateLimitStoreForTests())
