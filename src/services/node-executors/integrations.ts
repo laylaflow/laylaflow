@@ -396,7 +396,30 @@ async function guardCustomConnectorWrite(input: NodeExecutorInput, operation: st
   return 'refused' in guarded ? guarded.refused : guarded.result.out
 }
 
-export function createCustomConnectorExecutor(deps: { ledger?: GuardLedger } = {}): NodeExecutor {
+export interface CustomConnectorRow {
+  id: string
+  org_id: string
+  base_url: string
+  auth_type: string
+  operations: unknown
+  status: string
+}
+
+/** Looks up one connector in one organization. Returns null when it is missing or unreadable. */
+export type CustomConnectorLoader = (connectorId: string, orgId: string) => Promise<CustomConnectorRow | null>
+
+const loadCustomConnectorFromDb: CustomConnectorLoader = async (connectorId, orgId) => {
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.custom_connectors)
+    .select('id,org_id,base_url,auth_type,operations,status')
+    .eq('id', connectorId)
+    .eq('org_id', orgId)
+    .maybeSingle()
+  if (error || !data) return null
+  return data as CustomConnectorRow
+}
+
+export function createCustomConnectorExecutor(deps: { ledger?: GuardLedger; loadConnector?: CustomConnectorLoader } = {}): NodeExecutor {
   return {
   type: 'custom_connector',
   async execute(executionInput) {
@@ -407,13 +430,8 @@ export function createCustomConnectorExecutor(deps: { ledger?: GuardLedger } = {
       return { output: {}, error: { message: 'connectorId and operation are required', code: 'CUSTOM_CONNECTOR_CONFIG', retryable: false }, durationMs: 0 }
     }
 
-    const { data: connector, error } = await supabaseAdmin
-      .from(TABLES.custom_connectors)
-      .select('id,org_id,base_url,auth_type,operations,status')
-      .eq('id', connectorId)
-      .eq('org_id', String(orgId || ''))
-      .maybeSingle()
-    if (error || !connector || connector.status !== 'published') {
+    const connector = await (deps.loadConnector ?? loadCustomConnectorFromDb)(connectorId, String(orgId || ''))
+    if (!connector || connector.status !== 'published') {
       return { output: {}, error: { message: 'Custom connector not found or unpublished', code: 'CUSTOM_CONNECTOR_NOT_FOUND', retryable: false }, durationMs: 0 }
     }
 
