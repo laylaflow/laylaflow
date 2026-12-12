@@ -45,7 +45,7 @@ import {
   LifeBuoy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Plus, Pin } from 'lucide-react'
+import { Plus, Pin, Check, X } from 'lucide-react'
 import { AiCostBadge } from './ai-cost-badge'
 import { ExecutionStatusBadge, spineAccentColor, useNodeExecutionStatus } from './execution-status-badge'
 
@@ -255,15 +255,21 @@ const OUTPUT_TONE: Record<NonNullable<CardOutput['tone']>, { dot: string; pill: 
 }
 
 /** Where each step sends its result. Most steps have one unlabelled output. */
+/** Side-port height for the nth of `total` ports on a 96px tile, 20px clear of the edges (the approved spacing). */
+function portTop(index: number, total: number): string {
+  if (total <= 1) return '48px'
+  return `${20 + ((96 - 40) / (total - 1)) * index}px`
+}
+
 function cardOutputs(type: string, routes: string[], defaultRoute = ''): CardOutput[] {
   if (type === 'condition') return [
-    { handle: 'true', top: '34%', label: 'true', tone: 'ok' },
-    { handle: 'false', top: '66%', label: 'false', tone: 'bad' },
+    { handle: 'true', top: portTop(0, 2), label: 'true', tone: 'ok' },
+    { handle: 'false', top: portTop(1, 2), label: 'false', tone: 'bad' },
   ]
   if (type === 'human_approval') return [
-    { handle: 'approved', top: '28%', label: 'Approved', tone: 'ok' },
-    { handle: 'needs_review', top: '52%', label: 'Needs Review', tone: 'warn' },
-    { handle: 'rejected', top: '76%', label: 'Rejected', tone: 'bad' },
+    { handle: 'approved', top: portTop(0, 3), label: 'Approved', tone: 'ok' },
+    { handle: 'needs_review', top: portTop(1, 3), label: 'Needs Review', tone: 'warn' },
+    { handle: 'rejected', top: portTop(2, 3), label: 'Rejected', tone: 'bad' },
   ]
   if (type === 'router') {
     const fallback = routes.includes(defaultRoute) ? defaultRoute : '';
@@ -273,12 +279,12 @@ function cardOutputs(type: string, routes: string[], defaultRoute = ''): CardOut
     ];
     return orderedRoutes.map((route, index) => ({
       handle: route,
-      top: `${((index + 1) / (orderedRoutes.length + 1)) * 100}%`,
+      top: portTop(index, orderedRoutes.length),
       label: route === fallback ? 'Fallback' : `Case ${index + 1}`,
       tone: route === fallback ? 'warn' as const : 'neutral' as const,
     }));
   }
-  return [{ handle: 'source-1', top: '50%' }]
+  return [{ handle: 'source-1', top: '48px' }]
 }
 
 /** Event the editor listens for: add a node after this output port. */
@@ -365,13 +371,12 @@ const ChatModelNode = memo(({ data, selected }: NodeProps) => {
   const provider = String(data.provider || 'openai')
   const model = String(data.model || '')
   return (
-    <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node">
+    <div className="relative flex w-[110px] flex-col items-center" data-testid="chat-model-node" title={`${provider}${model ? ` · ${model}` : ''}`}>
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className={SATELLITE_PORT} />
       <div className={cn(SATELLITE_RING, selected && 'ring-2 ring-zinc-900 ring-offset-2 ring-offset-[#F4F5F7]')}>
         <Brain className="h-5 w-5 text-zinc-800" />
       </div>
       <span className="mt-1.5 max-w-full truncate text-[11px] font-semibold text-zinc-800">{String(data.label || 'Chat Model')}</span>
-      <span className="max-w-full truncate text-[9px] text-zinc-500">{provider}{model ? ` · ${model}` : ''}</span>
     </div>
   )
 })
@@ -381,13 +386,12 @@ const MEMORY_SCOPE_TEXT: Record<string, string> = { both: 'org + project notes',
 const MemoryNode = memo(({ data, selected }: NodeProps) => {
   const settings = normalizeMemoryRecall(data)
   return (
-    <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node">
+    <div className="relative flex w-[110px] flex-col items-center" data-testid="memory-node" title={`${MEMORY_SCOPE_TEXT[settings.scopes]} · up to ${settings.limit}`}>
       <Handle type="source" position={Position.Top} id={SUB_NODE_SOURCE_HANDLE} className={SATELLITE_PORT} />
       <div className={cn(SATELLITE_RING, selected && 'ring-2 ring-zinc-900 ring-offset-2 ring-offset-[#F4F5F7]')}>
         <Database className="h-5 w-5 text-zinc-800" />
       </div>
       <span className="mt-1.5 max-w-full truncate text-[11px] font-semibold text-zinc-800">{String(data.label || 'Memory')}</span>
-      <span className="max-w-full truncate text-[9px] text-zinc-500">{MEMORY_SCOPE_TEXT[settings.scopes]} · up to {settings.limit}</span>
     </div>
   )
 })
@@ -404,7 +408,7 @@ const ToolNode = memo(({ data, selected }: NodeProps) => {
         <Wrench className="h-5 w-5 text-zinc-800" />
       </div>
       <span className="mt-1.5 max-w-full truncate text-[11px] font-semibold text-zinc-800">{String(data.label || 'Tool')}</span>
-      <span className="max-w-full truncate text-[9px] text-zinc-500" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
+      <span className="sr-only" data-testid="tool-node-summary">{!binding ? (readToolIntegration(data) ? `connect ${readToolIntegration(data)}` : 'choose a credential') : `${credential ? credential.integrationId : 'app'} · ${binding.proposals ? 'read + propose' : 'read only'}`}</span>
     </div>
   )
 })
@@ -462,7 +466,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const ports = (
     <>
       {!isTrigger && <Handle type="target" position={Position.Left} id="target-1" className={PORT_IN} />}
-      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: '75%' }} className={PORT_IN} />}
+      {isMerge && <Handle type="target" position={Position.Left} id="target-2" style={{ top: portTop(1, 2) }} className={PORT_IN} />}
       {outputs.map(output => (
         <Fragment key={output.handle}>
           <Handle type="source" position={Position.Right} id={output.handle} style={{ top: output.top }} className={PORT_OUT} />
@@ -497,7 +501,7 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
         <div className={cn('relative w-[248px] rounded-xl border-[1.5px] border-zinc-900 bg-white', ring)}>
           <ExecutionStatusBadge nodeId={id} />
           {executionStatus && <span aria-hidden data-testid="step-spine" className={cn('absolute inset-x-0 top-0 h-1 rounded-t-[10px]', spine.pulse && 'animate-pulse')} style={{ backgroundColor: spine.color }} />}
-          <div className="flex items-start gap-2.5 rounded-t-[10px] border-b border-zinc-900 bg-indigo-50/80 px-3.5 pb-2.5 pt-3">
+          <div className="flex items-start gap-2.5 rounded-t-[10px] border-b border-zinc-900 bg-indigo-50/80 px-3.5 py-2.5">
             <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-900 bg-white">
               {logo ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-5 w-5 object-contain" /> : <NodeIcon name={iconName} className="h-5 w-5 text-indigo-600" />}
             </div>
@@ -516,18 +520,22 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
       {/* Human approval: wider card with an orange tab and who reviews it. */}
       {isApproval && (
         <>
-          <div className={cn('relative min-h-[88px] w-[224px] rounded-xl border-[1.5px] border-zinc-900 bg-white', ring)}>
+          <div className={cn('relative w-[224px] rounded-xl border-[1.5px] border-zinc-900 bg-white', ring)}>
             <ExecutionStatusBadge nodeId={id} />
             <span aria-hidden data-testid="step-spine" className={cn('absolute inset-y-0 left-0 w-1.5 rounded-l-[10px] border-r border-zinc-900', spine.pulse && 'animate-pulse')} style={{ backgroundColor: spine.color }} />
-            <div className="py-3 pl-4 pr-3">
+            <div className="py-2.5 pl-4 pr-3">
               <div className="flex items-center gap-2">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-zinc-900 bg-orange-100">
-                  {logo ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-4 w-4 object-contain" /> : <NodeIcon name={iconName} className="h-4 w-4 text-orange-600" />}
+                  {logo ? <img src={logo} alt="" data-testid="step-logo" draggable={false} className="h-4 w-4 object-contain" /> : <NodeIcon name={iconName} className="h-5 w-5 text-orange-600" />}
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-[11px] font-bold text-zinc-900">{String(data.approvers || 'Human approval')}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-1">{chips}</div>
+                  {hasChips && <div className="flex flex-wrap items-center gap-1">{chips}</div>}
                 </div>
+              </div>
+              <div className="nodrag nopan mt-2.5 grid grid-cols-2 gap-1.5" onPointerDown={event => event.stopPropagation()}>
+                <button type="button" data-testid="approval-approve" onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent('laylaflow:approval-decision', { detail: { nodeId: id, decision: 'approved' } })) }} className="flex items-center justify-center gap-1 rounded-md border border-emerald-600 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"><Check className="h-3 w-3" /> Approve</button>
+                <button type="button" data-testid="approval-reject" onClick={event => { event.stopPropagation(); window.dispatchEvent(new CustomEvent('laylaflow:approval-decision', { detail: { nodeId: id, decision: 'rejected' } })) }} className="flex items-center justify-center gap-1 rounded-md border border-rose-600 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800 transition-colors hover:bg-rose-100"><X className="h-3 w-3" /> Reject</button>
               </div>
             </div>
             {ports}
