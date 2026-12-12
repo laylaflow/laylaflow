@@ -1,4 +1,4 @@
-import { closedOutputKeys } from '@/lib/node-output-schema'
+import { closedOutputKeysForNode } from '@/lib/node-output-schema'
 import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
 import { parseSchemaText } from '@/lib/trigger-schema'
 import type { WorkflowDefinition } from '@/lib/types'
@@ -333,13 +333,13 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
 
   // A template that reads a key a verified step does not produce is an error at save time.
   // Steps without a closed output schema (dynamic or unverified outputs) are never checked.
-  const typeById = new Map(nodes.map(n => [n.id, n.type]))
+  const nodeById = new Map(nodes.map(n => [n.id, n]))
   for (const node of nodes) {
     for (const text of collectTemplateStrings(node.data)) {
       for (const ref of templateOutputReferences(text)) {
-        const targetType = typeById.get(ref.nodeId)
-        if (!targetType) continue
-        const keys = closedOutputKeys(targetType)
+        const target = nodeById.get(ref.nodeId)
+        if (!target) continue
+        const keys = closedOutputKeysForNode(target)
         if (!keys || keys.has(ref.key)) continue
         errors.push(`Step '${node.id}' uses '{{${ref.expression}}}', but '${ref.nodeId}' has no output named '${ref.key}'.`)
       }

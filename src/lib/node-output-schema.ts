@@ -41,14 +41,39 @@ export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
     row: 'object', created: 'boolean', updatedAt: 'text', previous: 'any', amount: 'number', maxRows: 'number',
   },
   respond_to_webhook: { responded: 'boolean', statusCode: 'number', alreadyResponded: 'boolean' },
+  rag_query: {
+    answer: 'text', sources: 'list', provider: 'text', allowServerPricingScopeFallback: 'boolean', trustedPricingRegion: 'text',
+    trustedPricingTier: 'text', trustedPricingRateType: 'text', usage: 'object', durationMs: 'number',
+  },
+  openai_completion: {
+    text: 'text', json: 'any', provider: 'text', usage: 'object', allowServerPricingScopeFallback: 'boolean', trustedPricingRegion: 'text',
+    trustedPricingTier: 'text', trustedPricingRateType: 'text', jsonSchemaEnforced: 'boolean', selfHealAttempts: 'number',
+    selfHealed: 'boolean', jsonSchemaErrors: 'list',
+  },
+  ai_agent: {
+    response: 'text', model: 'text', provider: 'text', modelTier: 'text', modelSource: 'text', usage: 'object', toolCalls: 'list',
+    toolsUsed: 'list', proposalsCreated: 'list', agentRunId: 'text', memoryIds: 'list',
+  },
+  format_social: {
+    x_post: 'text', linkedin_post: 'text', instagram_caption: 'text', aspect_ratio_warning: 'boolean', enabledPlatforms: 'list',
+    characterCounts: 'object', hashtagCounts: 'object', warnings: 'list', usage: 'object', provider: 'text', model: 'text', structuredOutput: 'boolean',
+  },
   file: {
     base64: 'text', mimeType: 'text', name: 'text', size: 'number', file: 'object', rows: 'list', headers: 'list', count: 'number',
     truncated: 'boolean', text: 'text', value: 'any',
   },
 }
 
-/** The declared output keys for a node type, or null when the type is not checked. */
-export function closedOutputKeys(nodeType: string): ReadonlySet<string> | null {
-  const schema = CLOSED_OUTPUT_SCHEMAS[nodeType]
+/**
+ * The declared output keys for a step, or null when the step is not checked.
+ *
+ * A step with a pinned `deterministicOutput` (set on its data) returns that object's keys
+ * plus `deterministic: true`, so its key set depends on its data and is not checked.
+ * This mirrors the executors' pinned branch exactly.
+ */
+export function closedOutputKeysForNode(node: { type: string; data: Record<string, unknown> }): ReadonlySet<string> | null {
+  const pinned = node.data.deterministicOutput
+  if (pinned && typeof pinned === 'object' && !Array.isArray(pinned)) return null
+  const schema = CLOSED_OUTPUT_SCHEMAS[node.type]
   return schema ? new Set(Object.keys(schema)) : null
 }

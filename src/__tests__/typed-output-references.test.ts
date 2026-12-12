@@ -107,3 +107,44 @@ describe('catalog and executor outputs', () => {
     }
   })
 })
+
+describe('AI and format-social outputs', () => {
+  const refError = (steps: Array<ReturnType<typeof step>>) => outputErrors(validateWorkflowDAG(flow(steps)))
+
+  it('rag_query: its declared answer fields pass, an undeclared field is blocked', () => {
+    const ok = refError([step('start', 'manual_trigger'), step('kb', 'rag_query', { query: 'q' }), step('reply', 'slack_message', { channel: '#ops', text: '{{kb.answer}} {{kb.sources}} {{kb.usage}}' })])
+    expect(ok).toEqual([])
+    const bad = refError([step('start', 'manual_trigger'), step('kb', 'rag_query', { query: 'q' }), step('reply', 'slack_message', { channel: '#ops', text: '{{kb.citations}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{kb.citations}}', but 'kb' has no output named 'citations'."])
+  })
+
+  it('openai_completion: text, json and the schema-check fields pass, an undeclared field is blocked', () => {
+    const ok = refError([step('start', 'manual_trigger'), step('llm', 'openai_completion', { prompt: 'p' }), step('reply', 'slack_message', { channel: '#ops', text: '{{llm.text}} {{llm.json}} {{llm.jsonSchemaErrors}} {{llm.selfHealed}}' })])
+    expect(ok).toEqual([])
+    const bad = refError([step('start', 'manual_trigger'), step('llm', 'openai_completion', { prompt: 'p' }), step('reply', 'slack_message', { channel: '#ops', text: '{{llm.choices}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{llm.choices}}', but 'llm' has no output named 'choices'."])
+  })
+
+  it('ai_agent: response and its tool fields pass, an undeclared field is blocked', () => {
+    const ok = refError([step('start', 'manual_trigger'), step('agent', 'ai_agent', { prompt: 'p' }), step('reply', 'slack_message', { channel: '#ops', text: '{{agent.response}} {{agent.toolCalls}} {{agent.memoryIds}} {{agent.agentRunId}}' })])
+    expect(ok).toEqual([])
+    const bad = refError([step('start', 'manual_trigger'), step('agent', 'ai_agent', { prompt: 'p' }), step('reply', 'slack_message', { channel: '#ops', text: '{{agent.answer}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{agent.answer}}', but 'agent' has no output named 'answer'."])
+  })
+
+  it('format_social: the platform variants pass, an undeclared field is blocked', () => {
+    const ok = refError([step('start', 'manual_trigger'), step('fmt', 'format_social', {}), step('reply', 'slack_message', { channel: '#ops', text: '{{fmt.x_post}} {{fmt.linkedin_post}} {{fmt.instagram_caption}}' })])
+    expect(ok).toEqual([])
+    const bad = refError([step('start', 'manual_trigger'), step('fmt', 'format_social', {}), step('reply', 'slack_message', { channel: '#ops', text: '{{fmt.tiktok_post}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{fmt.tiktok_post}}', but 'fmt' has no output named 'tiktok_post'."])
+  })
+
+  it('a step with a pinned deterministicOutput is not checked, because its keys come from its data', () => {
+    const pinned = refError([
+      step('start', 'manual_trigger'),
+      step('agent', 'ai_agent', { prompt: 'p', deterministicOutput: { decision: 'yes' } }),
+      step('reply', 'slack_message', { channel: '#ops', text: '{{agent.decision}} {{agent.deterministic}} {{agent.anything}}' }),
+    ])
+    expect(pinned).toEqual([])
+  })
+})
