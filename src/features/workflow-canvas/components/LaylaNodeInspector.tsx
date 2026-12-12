@@ -1,5 +1,6 @@
 import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Settings2, Trash2, X } from 'lucide-react';
+import { useWorkflowStore } from '../store/useWorkflowStore';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import {
