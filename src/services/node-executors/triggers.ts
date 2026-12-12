@@ -163,3 +163,59 @@ export const conversationTriggerExecutor: NodeExecutor = {
     }
   },
 }
+
+
+/**
+ * Jarvis commands are dispatched only by the authenticated server-side ingress.
+ * The ingress must set jarvisIngressVerified after validating the user's
+ * session or the provider's signature/secret; client-supplied flags are never
+ * sufficient because this executor only receives persisted trigger data.
+ */
+export const jarvisTriggerExecutor: NodeExecutor = {
+  type: 'jarvis_trigger',
+  async execute({ context }) {
+    const started = Date.now()
+    const value = context.triggerData && typeof context.triggerData === 'object'
+      ? context.triggerData as Record<string, unknown>
+      : {}
+    const command = typeof value.command === 'string' ? value.command.trim().slice(0, 10_000) : ''
+    const channel = typeof value.channel === 'string' ? value.channel : ''
+    const senderId = typeof value.senderId === 'string' ? value.senderId.trim().slice(0, 256) : ''
+    const allowedChannels = new Set(['web', 'whatsapp', 'telegram', 'slack', 'cron'])
+
+    if (value.jarvisIngressVerified !== true) {
+      return {
+        output: {},
+        error: { message: 'Jarvis command did not come from a verified ingress.', code: 'JARVIS_INGRESS_UNVERIFIED', retryable: false },
+        durationMs: Date.now() - started,
+      }
+    }
+    if (!command || !senderId || !allowedChannels.has(channel)) {
+      return {
+        output: {},
+        error: { message: 'Jarvis command is missing a valid command, channel, or authenticated sender.', code: 'JARVIS_TRIGGER_INVALID', retryable: false },
+        durationMs: Date.now() - started,
+      }
+    }
+
+    const entities = value.entities && typeof value.entities === 'object' && !Array.isArray(value.entities)
+      ? value.entities as Record<string, unknown>
+      : {}
+    const intent = typeof value.intent === 'string' && value.intent.trim()
+      ? value.intent.trim().slice(0, 500)
+      : command
+
+    return {
+      output: {
+        trigger: { event: 'jarvis_command', receivedAt: new Date().toISOString() },
+        command,
+        intent,
+        entities,
+        channel,
+        senderId,
+        jarvisTriggered: true,
+      },
+      durationMs: Date.now() - started,
+    }
+  },
+}
