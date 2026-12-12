@@ -55,7 +55,25 @@ export const UniversalWorkflowCard = memo(function UniversalWorkflowCard({
   onDeleteNode,
   onApprove,
 }: UniversalWorkflowCardProps) {
-  const icon = ICON_REGISTRY[data.iconKey] ?? <Sparkles className="w-5 h-5" />;
+  const renderNodeIcon = (nodeData: UniversalNodeData) => {
+    const configuredIcon = nodeData.config?.iconUrl;
+    if (
+      typeof configuredIcon === 'string' &&
+      /^\/integrations\/[a-z0-9-]+\.svg$/i.test(configuredIcon)
+    ) {
+      return (
+        <img
+          src={configuredIcon}
+          alt={nodeData.title}
+          className="w-6 h-6 object-contain"
+        />
+      );
+    }
+    return ICON_REGISTRY[nodeData.iconKey] ?? (
+      <Sparkles className="w-5 h-5 text-zinc-900" />
+    );
+  };
+  const icon = renderNodeIcon(data);
   const ringClass = selected ? 'ring-2 ring-zinc-900 ring-offset-2 ring-offset-[#F4F5F7]' : '';
 
   return (

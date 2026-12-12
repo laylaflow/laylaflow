@@ -48,7 +48,7 @@ export function LaylaNodePalette() {
     }
   };
 
-  const categories = ['Triggers', 'AI & Agents', 'Logic', 'Actions'] as const;
+  const categories = ['Triggers', 'AI Architecture', 'Flow & Branching', 'Data & Execution'] as const;
   const filteredCatalog = NODE_CATALOG.filter(
     (item) =>
       item.title.toLowerCase().includes(filter.toLowerCase()) ||

@@ -16,6 +16,7 @@ import { LaylaStepEdge } from './LaylaStepEdge';
 import { LaylaNodePalette } from './LaylaNodePalette';
 import { LaylaToolbar } from './LaylaToolbar';
 import { NodeCatalogItem } from '../utils/nodeCatalog';
+import { LaylaNodeInspector } from './LaylaNodeInspector';
 
 const DRAG_MIME = 'application/laylaflow-node';
 
@@ -38,6 +39,9 @@ function LaylaCanvasInner() {
   const onEdgesChange = useWorkflowStore((s) => s.onEdgesChange);
   const onConnect = useWorkflowStore((s) => s.onConnect);
   const addNodeAtPosition = useWorkflowStore((s) => s.addNodeAtPosition);
+  const setSelectedNodeId = useWorkflowStore((s) => s.setSelectedNodeId);
+  const connectionError = useWorkflowStore((s) => s.connectionError);
+  const clearConnectionError = useWorkflowStore((s) => s.clearConnectionError);
 
   const nodeTypes = useMemo(() => ({ universal: LaylaFlowNodeAdapter }), []);
   const edgeTypes = useMemo(() => ({ laylaStep: LaylaStepEdge }), []);
@@ -69,6 +73,8 @@ function LaylaCanvasInner() {
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
+        onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+        onPaneClick={() => setSelectedNodeId(null)}
         onDragOver={onDragOver}
         onDrop={onDrop}
         defaultEdgeOptions={{
@@ -80,6 +86,22 @@ function LaylaCanvasInner() {
       >
         <LaylaToolbar />
         <LaylaNodePalette />
+        <LaylaNodeInspector />
+        {connectionError && (
+          <div
+            role="alert"
+            className="pointer-events-auto fixed left-1/2 top-20 z-50 -translate-x-1/2 rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-medium text-rose-700 shadow-sm"
+          >
+            <span>{connectionError}</span>
+            <button
+              type="button"
+              onClick={clearConnectionError}
+              className="ml-3 font-bold underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <Background variant={BackgroundVariant.Dots} color="#CBD5E1" gap={20} size={1.2} />
         <Controls className="!bg-white !border !border-zinc-900 !rounded-lg !shadow-none" />
         <MiniMap

@@ -11,6 +11,7 @@ import {
 } from '@xyflow/react';
 import type { UniversalNodeData } from '../types/workflow-node';
 import { createNodeFromTemplate, type NodeCatalogItem } from '../utils/nodeCatalog';
+import { canConnectNodes } from '../utils/connectionRules';
 
 export type LaylaNode = Node<UniversalNodeData, 'universal'>;
 
@@ -258,11 +259,17 @@ interface WorkflowState {
   future: HistorySnapshot[];
   pendingInsertEdgeId: string | null;
   selectedNodeId: string | null;
+  connectionError: string | null;
 
   // Toolbar actions
   setWorkflowName: (name: string) => void;
   setSearchQuery: (query: string) => void;
   setSelectedNodeId: (id: string | null) => void;
+  clearConnectionError: () => void;
+  updateNodeConfig: (id: string, patch: Record<string, unknown>) => void;
+  updateRouterBranch: (id: string, portId: string, label: string) => void;
+  addRouterBranch: (id: string) => void;
+  removeRouterBranch: (id: string, portId: string) => void;
   undo: () => void;
   redo: () => void;
   runWorkflowTest: () => Promise<void>;
@@ -294,6 +301,7 @@ export const useWorkflowStore = create<WorkflowState>()(
     future: [],
     pendingInsertEdgeId: null,
     selectedNodeId: null,
+    connectionError: null,
 
     setWorkflowName: (name) =>
       set((state) => {
@@ -309,6 +317,65 @@ export const useWorkflowStore = create<WorkflowState>()(
       set((state) => {
         state.selectedNodeId = id;
       }),
+
+    clearConnectionError: () =>
+      set((state) => {
+        state.connectionError = null;
+      }),
+
+    updateNodeConfig: (id, patch) =>
+      set((state) => {
+        const node = state.nodes.find((item) => item.id === id);
+        if (node) node.data.config = { ...node.data.config, ...patch };
+      }),
+
+    updateRouterBranch: (id, portId, label) =>
+      set((state) => {
+        const node = state.nodes.find((item) => item.id === id);
+        if (!node || node.data.variant !== 'router') return;
+        const port = node.data.outputs.find((item) => item.id === portId);
+        if (port) port.label = label;
+      }),
+
+    addRouterBranch: (id) => {
+      const { nodes, edges } = get();
+      const node = nodes.find((item) => item.id === id);
+      if (!node || node.data.variant !== 'router') return;
+      const outputs = node.data.outputs;
+      const fallback = outputs.find((port) => port.id === 'fallback');
+      const existingCases = outputs.filter((port) => port.id !== 'fallback');
+      const usedIds = new Set(outputs.map((port) => port.id));
+      let caseNumber = existingCases.length + 1;
+      let portId = `case_${caseNumber}`;
+      while (usedIds.has(portId)) {
+        caseNumber += 1;
+        portId = `case_${caseNumber}`;
+      }
+      set((state) => {
+        recordPast(state, { nodes, edges });
+        const target = state.nodes.find((item) => item.id === id);
+        if (!target || target.data.variant !== 'router') return;
+        const fallbackIndex = target.data.outputs.findIndex((port) => port.id === 'fallback');
+        const newPort = { id: portId, label: `Case ${caseNumber}`, dataType: 'json' as const };
+        if (fallbackIndex >= 0) target.data.outputs.splice(fallbackIndex, 0, newPort);
+        else target.data.outputs.push(newPort);
+        if (!fallback) target.data.outputs.push({ id: 'fallback', label: 'Fallback', dataType: 'json' });
+      });
+    },
+
+    removeRouterBranch: (id, portId) => {
+      if (portId === 'fallback') return;
+      const { nodes, edges } = get();
+      const node = nodes.find((item) => item.id === id);
+      if (!node || node.data.variant !== 'router' || !node.data.outputs.some((port) => port.id === portId)) return;
+      set((state) => {
+        recordPast(state, { nodes, edges });
+        const target = state.nodes.find((item) => item.id === id);
+        if (target && target.data.variant === 'router') {
+          target.data.outputs = target.data.outputs.filter((port) => port.id !== portId);
+        }
+      });
+    },
 
     undo: () => {
       const { past, nodes, edges } = get();
@@ -391,19 +458,37 @@ export const useWorkflowStore = create<WorkflowState>()(
     },
 
     onConnect: (connection) => {
-      // A connection without both endpoints cannot become an edge.
       if (!connection.source || !connection.target) return;
+      const { nodes, edges } = get();
+      const sourceNode = nodes.find((node) => node.id === connection.source);
+      const targetNode = nodes.find((node) => node.id === connection.target);
+      if (!sourceNode || !targetNode) return;
+      const sourceHandle = connection.sourceHandle ?? sourceNode.data.outputs[0]?.id ?? 'out';
+      const targetHandle = connection.targetHandle ?? targetNode.data.inputs[0]?.id ?? 'in';
+      const validation = canConnectNodes(
+        sourceNode,
+        targetNode,
+        sourceHandle,
+        targetHandle,
+        edges
+      );
+      if (!validation.allowed) {
+        set((state) => {
+          state.connectionError = validation.reason ?? 'Connection is not allowed';
+        });
+        return;
+      }
       const edge: Edge = {
         id: nextEdgeId(),
         source: connection.source,
         target: connection.target,
-        sourceHandle: connection.sourceHandle,
-        targetHandle: connection.targetHandle,
+        sourceHandle,
+        targetHandle,
         type: 'laylaStep',
       };
-      const { nodes, edges } = get();
       set((state) => {
         recordPast(state, { nodes, edges });
+        state.connectionError = null;
         state.edges.push(edge);
       });
     },

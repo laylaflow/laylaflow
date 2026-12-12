@@ -6,6 +6,7 @@ import { LaylaNode, useWorkflowStore } from '../store/useWorkflowStore';
 export const LaylaFlowNodeAdapter = memo(
   function LaylaFlowNodeAdapter({ id, data, selected }: NodeProps<LaylaNode>) {
     const deleteNode = useWorkflowStore((s) => s.deleteNode);
+    const setSelectedNodeId = useWorkflowStore((s) => s.setSelectedNodeId);
     const resolveApproval = useWorkflowStore((s) => s.resolveApproval);
 
     return (
@@ -34,6 +35,7 @@ export const LaylaFlowNodeAdapter = memo(
         <UniversalWorkflowCard
           data={data}
           selected={selected}
+          onSelect={setSelectedNodeId}
           onDeleteNode={deleteNode}
           onApprove={resolveApproval}
         />
@@ -47,14 +49,21 @@ export const LaylaFlowNodeAdapter = memo(
               : 32 + idx * 32; // Clean vertical spread for Router & Human Approval branches
 
           return (
-            <Handle
-              key={port.id}
-              id={port.id}
-              type="source"
-              position={Position.Right}
-              style={{ top: topOffset }}
-              className="!w-3 !h-3 !bg-white !border-[1.5px] !border-zinc-900 hover:!scale-125 transition-transform"
-            />
+            <React.Fragment key={port.id}>
+              <Handle
+                id={port.id}
+                type="source"
+                position={Position.Right}
+                style={{ top: topOffset }}
+                className="!w-3 !h-3 !bg-white !border-[1.5px] !border-zinc-900 hover:!scale-125 transition-transform"
+              />
+              <span
+                className="pointer-events-none absolute z-10 whitespace-nowrap rounded bg-white/95 px-1 text-[9px] font-semibold text-zinc-700"
+                style={{ top: topOffset - 7, left: 'calc(100% + 8px)' }}
+              >
+                {port.label ?? port.id}
+              </span>
+            </React.Fragment>
           );
         })}
 
