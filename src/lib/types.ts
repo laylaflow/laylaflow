@@ -96,6 +96,7 @@ export type NodeType =
   | 'data_compare'
   | 'noop'
   | 'debug'
+  | 'jarvis_trigger'
 
 export interface WorkflowEdge {
   id: string
