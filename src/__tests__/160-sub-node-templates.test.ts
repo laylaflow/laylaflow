@@ -144,11 +144,11 @@ describe('using the templates on a canvas', () => {
 describe('the gallery listing', () => {
   it('counts steps, not plug-ins, and shows step icons only', () => {
     const shape = catalogShape(get('ops-research-assistant-all-plugins').definition)
-    expect(shape.nodeCount).toBe(4)
-    expect(shape.edgeCount).toBe(3)
-    expect(shape.nodeTypes).toEqual(['manual_trigger', 'ai_agent', 'human_approval', 'slack_message'])
+    expect(shape.nodeCount).toBe(7)
+    expect(shape.edgeCount).toBe(6)
+    expect(shape.nodeTypes).toEqual(['manual_trigger', 'ai_agent', 'human_approval', 'slack_message', 'slack_message'])
     const entry = TEMPLATE_CATALOG.find(t => t.id === 'ops-research-assistant-all-plugins')!
-    expect(entry.nodeCount).toBe(4)
+    expect(entry.nodeCount).toBe(7)
     expect(entry.needs).toContain('2 app connections for tools')
   })
 })

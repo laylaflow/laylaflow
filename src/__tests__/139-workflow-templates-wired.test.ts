@@ -76,7 +76,10 @@ const SCENARIOS: Record<string, Scenario[]> = {
   'conditional-delay-then-notify': [{ input: { notify: true, message: 'Deployment finished' } }, { input: { notify: false, message: 'x' } }],
   'instant-lead-responder-whatsapp': [{ ai: { ai: '{"intent": "high", "name": "Ana", "budget": "5000", "service": "Team plan", "reply": "Thanks for your interest in the team plan!"}' } }, { ai: { ai: '{"intent": "general", "name": "Bob", "budget": "", "service": "general", "reply": "Thanks for reaching out!"}' } }],
   // ── New starter and premium library: every condition and router branch is walked across the scenarios. ──
-  'support-message-triage-reply': [{ ai: { ai: '{"category": "delivery", "urgency": "high", "reply": "Hi Ana, I am sorry your order is late. We are checking it now and will update you today."}' } }],
+  'support-message-triage-reply': [
+    { ai: { ai: '{"category": "delivery", "urgency": "high", "reply": "Hi Ana, I am sorry your order is late. We are checking it now and will update you today."}' } },
+    { ai: { ai: '{"category": "billing", "urgency": "normal", "reply": "Hi Ana, here is what our billing team can do for you."}' } },
+  ],
   'knowledge-base-answer-desk': [
     { ai: { ai: '{"answer": "Yes, we ship to Canada in 5 to 7 working days.", "confident": "true"}' } },
     { ai: { ai: '{"answer": "I am not sure.", "confident": "false"}' } },
@@ -85,10 +88,12 @@ const SCENARIOS: Record<string, Scenario[]> = {
     { ai: { ai: '{"sentiment": "positive", "theme": "fast delivery", "reply": "Thank you for the kind words!"}' } },
     { ai: { ai: '{"sentiment": "neutral", "theme": "packaging", "reply": "Thanks for the feedback."}' } },
     { ai: { ai: '{"sentiment": "negative", "theme": "late delivery", "reply": "We are sorry and a person will follow up."}' } },
+    { input: { customer_name: 'Chidi', customer_email: 'chidi@example.com', rating: '4', comment: 'The delivery was late, but support called me back quickly.' }, ai: { ai: '{"sentiment": "negative", "theme": "late delivery", "reply": "We are sorry about the delay and glad support could help."}' } },
   ],
   'lead-score-and-alert': [
     { ai: { ai: '{"score": 85, "tier": "hot", "summary": "Clear need and budget.", "next_step": "Call today."}' } },
     { ai: { ai: '{"score": 30, "tier": "cold", "summary": "Vague enquiry.", "next_step": "Add to newsletter."}' } },
+    { ai: { ai: '{"score": 95, "tier": "hot", "summary": "Enterprise fit, budget approved.", "next_step": "Call today."}' } },
   ],
   'daily-sales-digest': [{}],
   'weekly-team-report': [{}],

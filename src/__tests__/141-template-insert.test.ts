@@ -18,8 +18,8 @@ const existing = (): WorkflowDefinition => ({
 
 describe('what a template still needs', () => {
   test('lists account-specific values only', () => {
-    expect(templateSetup(template('support-message-triage-reply').definition).map(describeSetupItem)).toEqual(['AI provider key', 'Gmail connection', 'Google Sheets connection', 'Spreadsheet and range'])
-    expect(templateSetup(template('weekly-team-report').definition).map(describeSetupItem)).toEqual(['AI provider key', 'Gmail connection', 'Email recipient', 'Google Sheets connection', 'Spreadsheet and range'])
+    expect(templateSetup(template('support-message-triage-reply').definition).map(describeSetupItem)).toEqual(['AI provider key', 'Slack connection', 'Gmail connection (2 steps)', 'Google Sheets connection (4 steps)', 'Spreadsheet and range (4 steps)'])
+    expect(templateSetup(template('weekly-team-report').definition).map(describeSetupItem)).toEqual(['AI provider key', 'Gmail connection', 'Email recipient', 'Google Sheets connection (4 steps)', 'Spreadsheet and range (4 steps)'])
   })
 
   test('a recipient already taken from the payload is not asked for', () => {
@@ -68,7 +68,7 @@ describe('inserting a template', () => {
 
   test('replace gives exactly the template and drops notes', () => {
     const next = replaceWithTemplate(template('meeting-notes-to-actions'))
-    expect(next.nodes.map(n => n.id)).toEqual(['webhook', 'ai', 'parse', 'approval', 'post', 'log'])
+    expect(next.nodes.map(n => n.id)).toEqual(['webhook', 'ai', 'parse', 'approval', 'post', 'log', 'ai-fallback', 'rej-log', 'send-fallback'])
     expect(next.annotations).toBeUndefined()
   })
 
@@ -80,8 +80,8 @@ describe('inserting a template', () => {
     expect(next.annotations).toEqual(current.annotations)
     expect(next.variables).toEqual(current.variables)
     const added = next.nodes.slice(2)
-    expect(added).toHaveLength(6)
-    expect(new Set(next.nodes.map(n => n.id)).size).toBe(8)
+    expect(added).toHaveLength(9)
+    expect(new Set(next.nodes.map(n => n.id)).size).toBe(11)
     expect(added.every(n => n.position.y > 0)).toBe(true)
     // Its references and connections follow the new ids.
     const slackNode = added.find(n => n.type === 'slack_message')!
