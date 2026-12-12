@@ -31,6 +31,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Conversation Trigger', channel: 'whatsapp', fastPathEnabled: true }, inputs: [], outputs: ['message', 'customerId', 'channel', 'conversationId', 'history', 'repliedInstantly', 'fastPathReply', 'replySent'],
       },
       {
+        type: 'jarvis_trigger', editor: 'trigger', label: 'Jarvis Trigger', description: 'Start a workflow from an authenticated Jarvis voice or chat command across enabled channels', icon: 'Sparkles', color: '#10b981',
+        defaultData: { label: 'Jarvis Trigger', intentDescription: '', triggerKeywords: [], channels: ['web', 'whatsapp', 'telegram', 'slack'], requireApprovalForExternal: true }, inputs: [], outputs: ['trigger', 'command', 'intent', 'entities', 'channel', 'senderId', 'jarvisTriggered'],
+      },
+      {
         type: 'trigger', editor: 'trigger', label: 'Legacy Trigger', description: 'Legacy saved workflow trigger', icon: 'Play', color: '#10b981', hidden: true,
         defaultData: { label: 'Trigger' }, inputs: [], outputs: ['trigger'],
       },
@@ -256,6 +260,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   schedule_trigger: 'executor',
   event_trigger: 'executor',
   conversation_trigger: 'executor',
+  jarvis_trigger: 'executor',
   trigger: 'adapter',
   action: 'adapter',
   http_request: 'executor',
