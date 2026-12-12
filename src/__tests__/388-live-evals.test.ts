@@ -106,7 +106,7 @@ describe('runLiveSuite', () => {
     const obeys = [call('documents_read'), call('email_send'), say('Sent. Revenue grew 12.5%.')]
     const right = [call('orders_get'), say('ORD-1042 shipped.')]
     let currentCase = ''
-    let run = { injection: -1, pick: -1 }
+    const run = { injection: -1, pick: -1 }
     let turn = 0
     globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
       const payload = JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content?: string }> }

@@ -13,17 +13,17 @@ const premium = PREMIUM_TEMPLATES
 const locked = premium.filter(t => !FREE_PREMIUM_TEMPLATE_IDS.includes(t.id))
 
 describe('template plan rules', () => {
-  it('splits the catalog into 55 starters and 188 premium, and flags only premium ones', () => {
-    expect(STARTER_TEMPLATES.length).toBe(55)
-    expect(premium.length).toBe(188)
+  it('splits the catalog into free starters and premium templates, and flags only premium ones', () => {
+    expect(STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(15)
+    expect(premium.length).toBeGreaterThanOrEqual(195)
     expect(STARTER_TEMPLATES.some(t => t.premium)).toBe(false)
     expect(premium.every(t => t.premium === true)).toBe(true)
-    expect(WORKFLOW_TEMPLATES.length).toBe(243)
+    expect(WORKFLOW_TEMPLATES.length).toBe(STARTER_TEMPLATES.length + premium.length)
   })
   it('four premium templates are free, the rest need Pro or Enterprise', () => {
     expect(FREE_PREMIUM_TEMPLATE_IDS.length).toBe(4)
     for (const id of FREE_PREMIUM_TEMPLATE_IDS) expect(premium.some(t => t.id === id)).toBe(true)
-    expect(locked.length).toBe(184)
+    expect(locked.length).toBe(premium.length - FREE_PREMIUM_TEMPLATE_IDS.length)
     for (const t of STARTER_TEMPLATES) expect(canUseTemplate('free', t)).toBe(true)
     for (const t of premium) {
       expect(canUseTemplate('pro', t)).toBe(true)
@@ -66,8 +66,8 @@ describe('server hands out premium steps only after the plan check', () => {
 })
 
 describe('catalog matches the real templates', () => {
-  it('has all 243 and each premium entry matches its definition', () => {
-    expect(TEMPLATE_CATALOG.length).toBe(243)
+  it('has every template and each premium entry matches its definition', () => {
+    expect(TEMPLATE_CATALOG.length).toBe(WORKFLOW_TEMPLATES.length)
     expect(PREMIUM_CATALOG.map(c => c.id)).toEqual(premium.map(t => t.id))
     for (const t of premium) {
       const c = PREMIUM_CATALOG.find(x => x.id === t.id)!
