@@ -68,3 +68,12 @@ describe('view-only role: assignment', () => {
     expect(readFileSync('src/services/scim.ts', 'utf8')).toContain("if (member.role !== 'member') return scimError(403")
   })
 })
+
+describe('view-only role: what the person sees', () => {
+  it('the app shell shows a banner to viewers only', () => {
+    const banner = readFileSync('src/components/layout/view-only-banner.tsx', 'utf8')
+    expect(banner).toContain("role !== 'viewer'")
+    expect(banner).toContain('data-testid="view-only-banner"')
+    expect(readFileSync('src/components/layout/app-shell.tsx', 'utf8')).toContain('<ViewOnlyBanner />')
+  })
+})

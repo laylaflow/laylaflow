@@ -1,6 +1,7 @@
 'use client'
 
 import { EmailVerificationBanner } from '@/components/layout/email-verification-banner'
+import { ViewOnlyBanner } from '@/components/layout/view-only-banner'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { readPendingConnect, clearPendingConnect } from '@/lib/connect-return'
@@ -360,6 +361,7 @@ export default function AppShell() {
       >
         <Header />
         <EmailVerificationBanner />
+        <ViewOnlyBanner />
         <main className="min-h-0 min-w-0 w-full flex-1 overflow-x-hidden px-5 py-6 lg:px-8 lg:py-7">
           <AnimatePresence mode="wait">
             <motion.div

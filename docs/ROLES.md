@@ -21,7 +21,7 @@ API tokens carry the role of the person who made them, so a viewer's token is re
 - Reads that expose secrets (credentials, environments, API tokens, webhooks, billing, audit log)
   are already owner/admin only, so a viewer cannot see them. A few member-level read screens
   (AI Employees, governance policies) also exclude viewers, because they list `member` explicitly.
-- The interface does not yet hide edit buttons for viewers. A viewer who clicks one gets the
-  "view-only" message from the server.
+- Viewers see a banner saying they have view-only access, but the interface does not hide edit
+  buttons. A viewer who clicks one gets the "view-only" message from the server.
 - SCIM only manages plain `member` accounts; it never creates or changes viewers.
 - The check is a GET/non-GET rule. A GET route that changes data would bypass it; none is known.
