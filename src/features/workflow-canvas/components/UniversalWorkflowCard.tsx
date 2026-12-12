@@ -226,8 +226,16 @@ export const UniversalWorkflowCard = memo(function UniversalWorkflowCard({
       {(data.variant === 'trigger' || data.variant === 'action' || data.variant === 'router') && (
         <>
           <div
+            style={{
+              height: `${Math.max(
+                96,
+                Math.max(data.inputs.length, data.outputs.length, 1) > 2
+                  ? Math.max(data.inputs.length, data.outputs.length, 1) * 28 + 16
+                  : 96
+              )}px`,
+            }}
             className={`
-              relative w-[104px] h-[96px] bg-white border-[1.5px] border-zinc-900 overflow-hidden
+              relative w-[112px] bg-white border-[1.5px] border-zinc-900 overflow-hidden
               flex flex-col items-center justify-center cursor-grab active:cursor-grabbing
               ${data.variant === 'trigger' ? 'rounded-l-2xl rounded-r-xl' : 'rounded-xl'}
               ${ringClass}

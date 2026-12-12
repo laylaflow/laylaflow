@@ -101,6 +101,9 @@ export function LaylaNodeInspector() {
   const updateRouterBranch = useWorkflowStore((state) => state.updateRouterBranch);
   const addRouterBranch = useWorkflowStore((state) => state.addRouterBranch);
   const removeRouterBranch = useWorkflowStore((state) => state.removeRouterBranch);
+  const addNodeOutputPort = useWorkflowStore((state) => state.addNodeOutputPort);
+  const renameNodeOutputPort = useWorkflowStore((state) => state.renameNodeOutputPort);
+  const removeNodeOutputPort = useWorkflowStore((state) => state.removeNodeOutputPort);
 
   if (!node) return null;
 
@@ -142,31 +145,66 @@ export function LaylaNodeInspector() {
           />
         </section>
         {node.data.variant === 'router' && (
-          <section className="space-y-2">
+          <section className="space-y-2 rounded-lg border border-zinc-200 p-2.5">
+            <div>
+              <h3 className="text-[11px] font-bold text-zinc-900">Routing Rule</h3>
+              <p className="text-[10px] text-zinc-500">Define the expression used to select an output branch.</p>
+            </div>
+            <input
+              aria-label="Routing rule expression"
+              value={String(node.data.config.expression ?? '')}
+              onChange={(event) => updateNodeConfig(node.id, { expression: event.target.value })}
+              placeholder="e.g. confidence >= 0.9"
+              className="h-8 w-full rounded-md border border-zinc-300 bg-white px-2 text-xs font-mono text-zinc-800 outline-none focus:border-zinc-900"
+            />
+          </section>
+        )}
+        {(node.data.variant === 'router' || node.data.outputs.length > 1) && (
+          <section className="pt-2 space-y-2" data-testid="output-branches">
             <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xs font-bold text-zinc-900">Branch outputs</h3>
-                <p className="text-[10px] text-zinc-500">Each branch has its own connection port.</p>
-              </div>
-              <button type="button" onClick={() => addRouterBranch(node.id)} className="inline-flex items-center gap-1 rounded-md border border-zinc-900 bg-zinc-900 px-2 py-1 text-[10px] font-bold text-white">
-                <Plus className="h-3 w-3" /> Add case
+              <label className="text-[11px] font-bold text-zinc-800">
+                Output Branches ({node.data.outputs.length})
+              </label>
+              <button
+                type="button"
+                onClick={() => addNodeOutputPort(node.id)}
+                disabled={node.data.outputs.length >= 10}
+                className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-zinc-900 text-white hover:bg-zinc-800 disabled:opacity-40 transition-colors"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Branch</span>
               </button>
             </div>
-            {branches.map((branch) => (
-              <div key={branch.id} className="flex items-center gap-1.5 rounded-md border border-zinc-200 p-1.5">
-                <input
-                  aria-label={'Branch label ' + branch.id}
-                  value={branch.displayLabel}
-                  onChange={(event) => updateRouterBranch(node.id, branch.id, event.target.value)}
-                  className="h-7 min-w-0 flex-1 bg-transparent px-1 text-xs text-zinc-800 outline-none"
-                />
-                {branch.id !== 'fallback' && (
-                  <button type="button" onClick={() => removeRouterBranch(node.id, branch.id)} aria-label={'Remove branch ' + branch.displayLabel} className="rounded p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600">
-                    <Trash2 className="h-3 w-3" />
+            <div className="space-y-1.5">
+              {branches.map((port, idx) => (
+                <div
+                  key={port.id}
+                  className="flex items-center gap-1.5 p-1.5 rounded-lg bg-zinc-50 border border-zinc-300 focus-within:border-zinc-900"
+                >
+                  <span className="w-5 h-5 rounded bg-white border border-zinc-300 text-[10px] font-mono font-bold text-zinc-600 flex items-center justify-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  <input
+                    type="text"
+                    aria-label={'Output branch label ' + port.id}
+                    value={port.label ?? port.id}
+                    onChange={(event) => renameNodeOutputPort(node.id, port.id, event.target.value)}
+                    placeholder={`Branch ${idx + 1}`}
+                    className="flex-1 min-w-0 px-1.5 py-0.5 text-xs font-mono bg-transparent text-zinc-900 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeNodeOutputPort(node.id, port.id)}
+                    disabled={node.data.outputs.length <= 1 || port.id === 'fallback' || port.id === 'other'}
+                    title="Remove branch"
+                    aria-label={'Remove output branch ' + port.id}
+                    className="p-1 rounded text-zinc-400 hover:text-rose-600 disabled:opacity-30 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
-                )}
-              </div>
-            ))}
+                </div>
+              ))}
+            </div>
           </section>
         )}
       </div>
