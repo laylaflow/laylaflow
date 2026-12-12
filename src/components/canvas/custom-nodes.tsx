@@ -650,6 +650,7 @@ const FormatSocialNode = memo((props: NodeProps) => <BaseCustomNode {...props} t
 const SetVariableNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="set_variable" />)
 const PythonNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="python" />)
 const ConversationTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="conversation_trigger" />)
+const JarvisTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="jarvis_trigger" />)
 const RespondToWebhookNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="respond_to_webhook" />)
 const FileNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="file" />)
 const ConvertNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="convert" />)
@@ -705,6 +706,7 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   data_store: DataStoreNode,
   python: PythonNode,
   conversation_trigger: ConversationTriggerNode,
+  jarvis_trigger: JarvisTriggerNode,
   respond_to_webhook: RespondToWebhookNode,
   file: FileNode,
   convert: ConvertNode,

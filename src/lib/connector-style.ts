@@ -25,7 +25,7 @@ export const CONNECTOR_ATTACHMENT = '#8b5cf6'
 
 /** Map a node type to its category accent color for the left stripe. */
 export function nodeAccentColor(type: string): string {
-  if (type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger' || type === 'jarvis_trigger' || type === 'trigger') return ACCENT_TRIGGER
+  if (type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger' || type === 'trigger') return ACCENT_TRIGGER
   if (type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social' || type === 'chat_model' || type === 'memory') return ACCENT_AI
   if (type === 'human_approval' || type === 'manual_handoff') return ACCENT_APPROVAL
   if (type === 'condition' || type === 'router' || type === 'code' || type === 'javascript' || type === 'formula' || type === 'mapper' || type === 'loop' || type === 'iterator' || type === 'aggregator' || type === 'merge' || type === 'set_variable' || type === 'delay' || type === 'sub_workflow' || type === 'mcp_tool') return ACCENT_LOGIC

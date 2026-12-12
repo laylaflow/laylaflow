@@ -109,15 +109,6 @@ const NODE_OUTPUT_SHAPES: Record<string, (sourceHandle?: string) => SchemaField[
   manual_trigger: () => [
     { name: 'trigger', type: 'object', sample: { at: '2026-11-11T12:00:00Z' }, description: 'Manual trigger metadata' },
   ],
-  jarvis_trigger: () => [
-    { name: 'trigger', type: 'object', sample: { event: 'jarvis_command' }, description: 'Verified Jarvis command event' },
-    { name: 'command', type: 'string', sample: 'Summarize new enquiries', description: 'Incoming command text' },
-    { name: 'intent', type: 'string', sample: 'Summarize enquiries', description: 'Matched trigger intent' },
-    { name: 'entities', type: 'object', sample: { dateRange: 'today' }, description: 'Extracted command entities' },
-    { name: 'channel', type: 'string', sample: 'web', description: 'Authenticated inbound channel' },
-    { name: 'senderId', type: 'string', sample: 'user_123', description: 'Authenticated sender identifier' },
-    { name: 'jarvisTriggered', type: 'boolean', sample: true, description: 'Confirms this run came through Jarvis' },
-  ],
   trigger: () => DOMAIN_TYPE_DESCRIPTIONS.event.fields,
   http_request: () => [
     { name: 'status', type: 'number', sample: 200, description: 'HTTP status code' },

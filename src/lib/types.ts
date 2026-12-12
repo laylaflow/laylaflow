@@ -63,7 +63,6 @@ export type NodeType =
   | 'schedule_trigger'
   | 'event_trigger'
   | 'conversation_trigger'
-  | 'jarvis_trigger'
   | 'slack_message'
   | 'openai_completion'
   | 'rag_query'
