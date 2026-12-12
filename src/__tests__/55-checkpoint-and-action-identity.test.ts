@@ -46,7 +46,7 @@ describe('durable checkpoint and provider action identity contracts', () => {
   })
 
   test('HTTP write idempotency key is stable across new node-execution row IDs', () => {
-    expect(httpExecutor).toContain('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')
+    expect(httpExecutor).toContain('stableActionKey(executionId, node.id, `http:${normalizedMethod}${loopSuffix}`)')
     expect(sharedExecutors).toContain('laylaflow-action:v1:${provider}:${executionId}:${nodeId}')
     expect(executorSource).not.toContain('executionId || \'unknown\'}:${nodeExecutionId || node.id}:${normalizedMethod}')
     const key = (executionId: string, nodeId: string, method: string) => crypto.createHash('sha256').update(`laylaflow-action:v1:http:${method}:${executionId}:${nodeId}`).digest('hex').slice(0, 48)

@@ -10,7 +10,8 @@ import { getCustomConnectorPathParameters, resolveCustomConnectorTarget } from '
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedData, readBoundedJson } from '@/services/http-utils'
 import { platformCredentialsAllowed, providerRequestIds, stableActionKey } from './shared'
-import type { NodeExecutor, NodeExecutorOutput } from './types'
+import { runGuardedProviderWrite, type GuardLedger } from './guarded-provider-write'
+import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './types'
 import { claimMessagingSend, releaseMessagingSend, SEND_ALREADY_ATTEMPTED_MESSAGE, SEND_GUARD_UNAVAILABLE_MESSAGE } from '../messaging-send-claim'
 
 /**
@@ -373,9 +374,33 @@ export const gmailSendExecutor: NodeExecutor = {
   },
 }
 
-export const customConnectorExecutor: NodeExecutor = {
+/**
+ * A custom connector write goes through the exactly-once ledger: a repeat of the same write in the same run
+ * returns the recorded result, and a write whose outcome is unknown is refused until someone reconciles it.
+ */
+async function guardCustomConnectorWrite(input: NodeExecutorInput, operation: string, payload: unknown, ledger: GuardLedger | undefined, send: () => Promise<NodeExecutorOutput>): Promise<NodeExecutorOutput> {
+  const started = Date.now()
+  const guarded = await runGuardedProviderWrite({
+    ledger,
+    input,
+    integration: 'custom_connector',
+    operation,
+    credentialId: String(input.node.data.connectorId || ''),
+    guarded: true,
+    started,
+    payload,
+  }, async () => {
+    const out = await send()
+    return { error: out.error?.message, code: out.error?.code, retryable: out.error?.retryable, data: out.output, out }
+  })
+  return 'refused' in guarded ? guarded.refused : guarded.result.out
+}
+
+export function createCustomConnectorExecutor(deps: { ledger?: GuardLedger } = {}): NodeExecutor {
+  return {
   type: 'custom_connector',
-  async execute({ node, credentialVault, context, signal, orgId, executionId }) {
+  async execute(executionInput) {
+    const { node, credentialVault, context, signal, orgId, executionId } = executionInput
     const connectorId = String(node.data.connectorId || '')
     const operationKey = String(node.data.operation || '')
     if (!connectorId || !operationKey) {
@@ -420,7 +445,9 @@ export const customConnectorExecutor: NodeExecutor = {
     }
 
     const headers: Record<string, string> = { Accept: 'application/json' }
-    const connectorActionKey = stableActionKey(executionId, node.id, `custom:${connectorId}:${operationKey}:${method}`)
+    // A for_each loop runs this node once per item in one execution: the loop index keeps each item's key distinct.
+    const loopSuffix = typeof context.index === 'number' ? `:loop${context.index}` : ''
+    const connectorActionKey = stableActionKey(executionId, node.id, `custom:${connectorId}:${operationKey}:${method}${loopSuffix}`)
     if (connectorActionKey && ['POST', 'PUT', 'PATCH'].includes(method)) headers['Idempotency-Key'] = connectorActionKey
     if (connector.auth_type === 'api_key') {
       const key = auth.api_key || auth.apiKey
@@ -447,6 +474,9 @@ export const customConnectorExecutor: NodeExecutor = {
         if (typeof value === 'object') return { output: {}, error: { message: `Query parameter ${key} must be a scalar value`, code: 'CUSTOM_CONNECTOR_QUERY_VALUE', retryable: false }, durationMs: 0 }
         url.searchParams.set(key, String(value))
       }
+      if (method === 'DELETE') {
+        return guardCustomConnectorWrite(executionInput, `${connectorId}:${operationKey}:${method}`, { target: url.toString(), requestInput }, deps.ledger, () => customConnectorFetch(url.toString(), requestInit))
+      }
       return customConnectorFetch(url.toString(), requestInit)
     }
 
@@ -456,9 +486,12 @@ export const customConnectorExecutor: NodeExecutor = {
     }
     headers['Content-Type'] = 'application/json'
     requestInit.body = requestBody
-    return executeCustomConnectorAiAware(target, requestInit, requestBody, String(orgId || ''), credentialVault || {})
+    return guardCustomConnectorWrite(executionInput, `${connectorId}:${operationKey}:${method}`, { target, requestInput }, deps.ledger, () => executeCustomConnectorAiAware(target, requestInit, requestBody, String(orgId || ''), credentialVault || {}))
   },
+  }
 }
+
+export const customConnectorExecutor: NodeExecutor = createCustomConnectorExecutor()
 
 interface CustomConnectorAiSpec { provider: 'openai' | 'anthropic' | 'gemini' | 'custom' | 'local'; format: 'openai' | 'anthropic' | 'gemini'; model: string; kind: 'completion' | 'embedding'; requestedTokens: number; estimatedInputTokens: number; maxOutputTokens: number }
 

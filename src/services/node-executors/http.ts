@@ -5,12 +5,13 @@ import {
   PAGINATION_LIMITS, applyQueryParams, encodeRequestBody, extractPageItems, planNextPage, readBodyType, readPaginationConfig,
   readResponseFormat, shapeResponse, validatePaginationConfig,
 } from '@/lib/http-request-options'
-import type { NodeExecutor } from './types'
+import { runGuardedProviderWrite, type GuardLedger } from './guarded-provider-write'
+import type { NodeExecutor, NodeExecutorOutput } from './types'
 
 type ExecuteArgs = Parameters<NodeExecutor['execute']>[0]
 
 /** One request, with every safety check. Pagination calls this once per page. */
-async function executeSingle({ node, signal, executionId }: ExecuteArgs) {
+async function executeSingle({ node, signal, executionId, context }: ExecuteArgs) {
   {
     const { url: rawUrl, method = 'GET', headers = {}, body, timeout, query } = node.data as Record<string, unknown>
     const withQuery = applyQueryParams(String(rawUrl), query)
@@ -59,8 +60,10 @@ async function executeSingle({ node, signal, executionId }: ExecuteArgs) {
     // execution + workflow node identity instead, so retries of this same
     // logical action reuse the same key. This is best-effort protection only:
     // the receiving provider must honor Idempotency-Key for deduplication.
+    // A for_each loop runs this node once per item in one execution: the loop index keeps each item's key distinct.
+    const loopSuffix = typeof context.index === 'number' ? `:loop${context.index}` : ''
     const idempotencyKey = ['POST', 'PUT', 'PATCH'].includes(normalizedMethod) && executionId
-      ? stableActionKey(executionId, node.id, `http:${normalizedMethod}`)
+      ? stableActionKey(executionId, node.id, `http:${normalizedMethod}${loopSuffix}`)
       : undefined
 
     const fetchHeaders: Record<string, string> = {}
@@ -265,14 +268,39 @@ async function executeSingle({ node, signal, executionId }: ExecuteArgs) {
   }
 }
 
-export const httpRequestExecutor: NodeExecutor = {
+/**
+ * A write goes through the exactly-once ledger: a repeat of the same write in the same run returns the
+ * recorded result, and a write whose outcome is unknown is refused until someone reconciles it.
+ */
+async function executeGuardedWrite(args: ExecuteArgs, method: string, ledger?: GuardLedger): Promise<NodeExecutorOutput> {
+  const started = Date.now()
+  const data = args.node.data as Record<string, unknown>
+  const guarded = await runGuardedProviderWrite({
+    ledger,
+    input: args,
+    integration: 'http_request',
+    operation: method,
+    credentialId: '',
+    guarded: true,
+    started,
+    payload: { method, url: data.url, query: data.query, bodyType: data.bodyType, body: data.body, headers: data.headers },
+  }, async () => {
+    const out = await executeSingle(args)
+    return { error: out.error?.message, code: out.error?.code, retryable: out.error?.retryable, data: out.output, out }
+  })
+  return 'refused' in guarded ? guarded.refused : guarded.result.out
+}
+
+export function createHttpRequestExecutor(deps: { ledger?: GuardLedger } = {}): NodeExecutor {
+  return {
   type: 'http_request',
   async execute(args) {
     const data = args.node.data as Record<string, unknown>
     const config = readPaginationConfig(data.pagination)
     const method = String(data.method ?? 'GET').toUpperCase()
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return executeGuardedWrite(args, method, deps.ledger)
     // Only reads are paged: repeating a write to fetch "the next page" could repeat a side effect.
-    if (config.mode === 'off' || method !== 'GET') return executeSingle(args)
+    if (config.mode === 'off') return executeSingle(args)
     const problems = validatePaginationConfig(config)
     if (problems.length > 0) return { output: {}, error: { message: problems[0], code: 'INVALID_PAGINATION', retryable: false }, durationMs: 0 }
 
@@ -321,4 +349,7 @@ export const httpRequestExecutor: NodeExecutor = {
       durationMs: Date.now() - started,
     }
   },
+  }
 }
+
+export const httpRequestExecutor: NodeExecutor = createHttpRequestExecutor()

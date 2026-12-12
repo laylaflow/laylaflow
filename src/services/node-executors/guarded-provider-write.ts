@@ -92,7 +92,11 @@ export async function runGuardedProviderWrite<R extends ProviderWriteCall>(
   }
 
   if (result.error) {
-    await ledger.finish(ref, { status: 'failed', errorCode: result.code })
+    // An outcome-unknown write may already have reached the provider. Leave the claim in_flight so a
+    // replay is refused for reconciliation instead of being claimed again (a failed claim can be re-claimed).
+    if (result.code !== 'PROVIDER_OUTCOME_UNKNOWN') {
+      await ledger.finish(ref, { status: 'failed', errorCode: result.code })
+    }
     return { result }
   }
   const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data)
