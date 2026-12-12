@@ -16,11 +16,16 @@ import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { templateSetup } from '@/lib/template-insert'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
-type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
+type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown>; triggerId?: string }
 const SCENARIOS: Record<string, Scenario[]> = {
   'bp-laylaflow-jarvis-assistant': [
     { ai: { ai: '{"action":"calendar","reply":"I can schedule that meeting. Please approve the event details.","title":"Planning meeting with Alex","start":"2026-12-13T10:00:00Z","end":"2026-12-13T10:30:00Z","attendees":"alex@example.com","description":"Executive planning meeting","location":""}' } },
     { ai: { ai: '{"action":"reply","reply":"I can help with that. Which date and time would you prefer?","title":"","start":"","end":"","attendees":"","description":"","location":""}' } },
+    {
+      triggerId: 'daily-trigger',
+      input: {},
+      ai: { 'brief-ai': 'Morning briefing: review your calendar commitments, priority project updates and open follow-ups. Some connected sources may not be available.' },
+    },
   ],
   'faq-auto-answer': [{ ai: { ai: '{"answer": "Yes, we ship to Canada in 5 to 7 days.", "confident": true}' } }, { ai: { ai: '{"answer": "", "confident": false}' } }],
   'customer-reply-approval': [
@@ -433,7 +438,10 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const replies = scenario.ai || {}
   // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
   const { nodes, edges } = foldAttachments(t.definition)
-  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger' || n.type === 'conversation_trigger')!
+  const trigger = scenario.triggerId
+    ? nodes.find(n => n.id === scenario.triggerId)
+    : nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger' || n.type === 'conversation_trigger')
+  if (!trigger) throw new Error(`No trigger found for scenario: ${scenario.triggerId || t.id}`)
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
   const visited = new Set<string>()
