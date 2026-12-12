@@ -137,7 +137,7 @@ describe('quick-add connecting', () => {
     expect(editor).toMatch(/\n\s+panOnDrag\n/)
     expect(editor).toContain('selectionOnDrag={false}')
     expect(editor).toContain('selectionKeyCode="Shift"')
-    expect(fs.readFileSync('src/components/canvas/templates-launcher.tsx', 'utf8')).toContain('top-12 left-1/2')
+    expect(fs.readFileSync('src/components/canvas/templates-launcher.tsx', 'utf8')).toContain('top-4 left-1/2')
   })
   it('phone layout uses sheets and the top bar never falls back to native browser dialogs', () => {
     const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')

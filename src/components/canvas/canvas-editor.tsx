@@ -552,7 +552,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             <DropdownMenuItem onSelect={() => { void handleSave() }}><Save className="mr-2 h-3.5 w-3.5" />{justSaved ? 'Saved' : 'Save'}</DropdownMenuItem>
             <DropdownMenuItem disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty} onSelect={() => { void handleExplain() }}><Sparkles className="mr-2 h-3.5 w-3.5" />{isExplaining ? 'Explaining…' : 'Explain this workflow'}</DropdownMenuItem>
             <DropdownMenuItem disabled={isGenerating || !selectedProjectId || !selectedWorkflowId} onSelect={() => { void handleGenerate() }}><Sparkles className="mr-2 h-3.5 w-3.5" />{isGenerating ? 'Generating…' : 'AI Draft'}</DropdownMenuItem>
-            <DropdownMenuItem disabled={!selectedProjectId || !selectedWorkflowId} onSelect={() => setChatOpen(true)}><Sparkles className="mr-2 h-3.5 w-3.5" />AI Chat</DropdownMenuItem>
+            <DropdownMenuItem disabled={!selectedProjectId || !selectedWorkflowId} onSelect={() => setChatOpen(true)} data-testid="open-ai-chat"><Sparkles className="mr-2 h-3.5 w-3.5" />AI Chat</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => { void handleShare() }}><Share2 className="mr-2 h-3.5 w-3.5" />Share</DropdownMenuItem>
             <DropdownMenuItem disabled={!selectedWorkflowId} onSelect={() => setFailureSettingsOpen(true)}><Settings2 className="mr-2 h-3.5 w-3.5" />Failure handling</DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -1002,6 +1002,19 @@ function CanvasArea() {
   }, [])
   // React Flow swallows the pane's own contextmenu because right-drag pans the canvas. So the wrapper listens
   // instead, and a press that moved is a pan, not a request for the menu.
+  // Keep the whole workflow in view when the canvas area changes size, until the person moves the view themselves.
+  const canvasAreaRef = useRef<HTMLDivElement>(null)
+  const viewMovedByUser = useRef(false)
+  useEffect(() => {
+    const area = canvasAreaRef.current
+    if (!area || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (viewMovedByUser.current) return
+      void fitView({ padding: 0.25, maxZoom: 1, duration: 150 })
+    })
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [fitView])
   const rightPress = useRef<{ x: number; y: number } | null>(null)
   const onCanvasMouseDownCapture = useCallback((event: React.MouseEvent) => {
     rightPress.current = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
@@ -1306,7 +1319,7 @@ function CanvasArea() {
 
 
   return (
-    <div className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
+    <div ref={canvasAreaRef} className="flex-1 h-full relative" onMouseDownCapture={onCanvasMouseDownCapture} onContextMenu={onCanvasContextMenu}>
       <div className="absolute bottom-16 left-3 z-20 flex max-w-[calc(100%-1.5rem)] items-center gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Undo (Ctrl/Cmd+Z)" disabled={!historyAvailability.canUndo} onClick={undo}><Undo2 className="mr-1 h-3.5 w-3.5" />Undo</Button>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" title="Redo (Ctrl/Cmd+Shift+Z)" disabled={!historyAvailability.canRedo} onClick={redo}><Redo2 className="mr-1 h-3.5 w-3.5" />Redo</Button>
@@ -1358,7 +1371,7 @@ function CanvasArea() {
         onPaneAddStep={at => { addAfterRef.current = { at }; openAddPicker(false) }}
         onPaneAddNote={addNoteAt}
         onPanePaste={() => { void pasteSelection() }}
-        onPaneFitView={() => { void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) }}
+        onPaneFitView={() => { viewMovedByUser.current = false; void fitView({ padding: 0.25, maxZoom: 1, duration: 250 }) }}
         toFlowPosition={point => screenToFlowPosition(point)}
         onToggleDisabled={(nodeId, disabled) => {
           useAppStore.getState().updateNodeData(nodeId, { disabled })
@@ -1412,15 +1425,16 @@ function CanvasArea() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={handleEdgesChange}
-        selectionOnDrag={!touchDevice}
+        selectionOnDrag={false}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode={['Control', 'Meta']}
         selectionKeyCode="Shift"
-        panOnDrag={touchDevice ? true : [1, 2]}
+        panOnDrag
         onNodeClick={onNodeClick}
         onNodeDoubleClick={onNodeDoubleClick}
         onNodeContextMenu={onNodeContextMenu}
         onEdgeContextMenu={onEdgeContextMenu}
+        onMoveStart={event => { if (event) viewMovedByUser.current = true }}
         onPaneClick={onPaneClick}
         onSelectionChange={onSelectionChange}
         onNodesDelete={onNodesDelete}
@@ -1440,8 +1454,8 @@ function CanvasArea() {
         nodeTypes={nodeTypes}
         deleteKeyCode={['Backspace', 'Delete']}
         fitView
-        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: touchDevice ? 0.55 : 0.3 }}
-        minZoom={0.15}
+        fitViewOptions={{ padding: 0.18, maxZoom: 1, minZoom: 0.05 }}
+        minZoom={0.05}
         maxZoom={2}
         snapToGrid
         snapGrid={[20, 20]}
