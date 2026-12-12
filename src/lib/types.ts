@@ -94,6 +94,8 @@ export type NodeType =
   | 'whatsapp_message'
   | 'integration_action'
   | 'data_compare'
+  | 'noop'
+  | 'debug'
 
 export interface WorkflowEdge {
   id: string

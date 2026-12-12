@@ -17,7 +17,7 @@ import { convertExecutor } from './convert-node'
 import { dataCompareExecutor } from './data-compare-node'
 
 import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor, eventTriggerExecutor, conversationTriggerExecutor } from './node-executors/triggers'
-import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, pythonExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
+import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, pythonExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor, noopExecutor, debugExecutor } from './node-executors/logic'
 import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
 import { slackMessageExecutor, whatsappMessageExecutor, gmailSendExecutor, customConnectorExecutor } from './node-executors/integrations'
@@ -86,6 +86,8 @@ const builtInExecutors: NodeExecutor[] = [
   fileExecutor,
   convertExecutor,
   dataCompareExecutor,
+  noopExecutor,
+  debugExecutor,
 ]
 
 for (const executor of builtInExecutors) {

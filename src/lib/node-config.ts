@@ -171,6 +171,8 @@ export const NODE_CATEGORIES: NodeCategory[] = [
   {
     label: 'Data & Utilities', icon: 'Database', nodeTypes: [
       { type: 'data_compare', editor: 'advanced', label: 'Compare Datasets', description: 'Compare two arrays and separate unmatched and matching records', icon: 'GitCompare', color: '#0ea5e9', defaultData: { label: 'Compare Datasets', left: '', right: '', keyField: 'id' }, inputs: ['left', 'right'], outputs: ['onlyA', 'same', 'onlyB', 'countA', 'countB', 'matchedCount'] },
+      { type: 'noop', editor: 'advanced', label: 'No Operation', description: 'Pass the previous step output through unchanged', icon: 'ArrowRight', color: '#64748b', defaultData: { label: 'No Operation' }, inputs: [], outputs: ['result', 'passedThrough'] },
+      { type: 'debug', editor: 'advanced', label: 'Debug Snapshot', description: 'Capture a bounded, secret-redacted snapshot of workflow context for run inspection', icon: 'Search', color: '#64748b', defaultData: { label: 'Debug Snapshot', includeContext: true, maxDepth: 4 }, inputs: [], outputs: ['snapshot', 'keys', 'capturedAt'] },
     ],
   },
   {
@@ -299,6 +301,8 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   file: 'executor',
   convert: 'executor',
   data_compare: 'executor',
+  noop: 'executor',
+  debug: 'executor',
   respond_to_webhook: 'executor',
   glass_node: 'unsupported',
 }

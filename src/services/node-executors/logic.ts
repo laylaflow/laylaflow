@@ -319,3 +319,44 @@ export const mapperExecutor: NodeExecutor = {
     }
   },
 }
+
+
+// ─── Utility nodes ──────────────────────────────────────────────────────────
+export const noopExecutor: NodeExecutor = {
+  type: 'noop',
+  async execute({ incoming = [], context }) {
+    const previous = incoming.length > 0 ? incoming[incoming.length - 1].output : context
+    return { output: { result: previous, passedThrough: true }, durationMs: 0 }
+  },
+}
+
+const DEBUG_SECRET_KEY = /(?:authorization|cookie|password|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)/i
+
+function redactDebugValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
+  if (depth < 0) return '[Max depth]'
+  if (value === null || typeof value !== 'object') {
+    if (typeof value === 'string') return value.length > 4000 ? value.slice(0, 4000) + '…[truncated]' : value
+    return value
+  }
+  if (seen.has(value)) return '[Circular]'
+  seen.add(value)
+  if (Array.isArray(value)) return value.slice(0, 100).map(item => redactDebugValue(item, depth - 1, seen))
+  const result: Record<string, unknown> = {}
+  for (const [key, child] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
+    result[key] = DEBUG_SECRET_KEY.test(key) ? '[REDACTED]' : redactDebugValue(child, depth - 1, seen)
+  }
+  return result
+}
+
+export const debugExecutor: NodeExecutor = {
+  type: 'debug',
+  async execute({ node, context, incoming = [], signal }) {
+    if (signal?.aborted) return { output: {}, error: { message: 'Debug snapshot cancelled', code: 'CANCELLED', retryable: false }, durationMs: 0 }
+    const configuredDepth = Number(node.data.maxDepth ?? 4)
+    const maxDepth = Number.isFinite(configuredDepth) ? Math.max(1, Math.min(6, Math.floor(configuredDepth))) : 4
+    const source = node.data.includeContext === false ? (incoming[incoming.length - 1]?.output ?? {}) : context
+    const snapshot = redactDebugValue(source, maxDepth, new WeakSet())
+    const keys = source && typeof source === 'object' && !Array.isArray(source) ? Object.keys(source as object).slice(0, 100) : []
+    return { output: { snapshot, keys, capturedAt: new Date().toISOString() }, durationMs: 0 }
+  },
+}
