@@ -45,7 +45,6 @@ type Tab = 'upstream' | 'variables' | 'datastores'
 
 interface VariablePickerProps {
   nodeId: string
-  field: TextField | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onPick: (item: PillItem) => void
@@ -57,7 +56,7 @@ const TAB_CONFIG: Array<{ id: Tab; label: string; icon: typeof Zap }> = [
   { id: 'datastores', label: 'Data Stores', icon: Database },
 ]
 
-export function VariablePicker({ nodeId, field, open, onOpenChange, onPick }: VariablePickerProps) {
+export function VariablePicker({ nodeId, open, onOpenChange, onPick }: VariablePickerProps) {
   const definition = useAppStore(s => s.workflowDefinition)
   const [tab, setTab] = useState<Tab>('upstream')
   const [search, setSearch] = useState('')

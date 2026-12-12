@@ -643,9 +643,13 @@ if (!fs.existsSync(path.join(root, 'src/__tests__/37-agent-tool-broker.test.ts')
 if (!read('src/components/agents/agent-playground-page.tsx').includes("'/api/v1/ai/agent/run'")) throw new Error('AI agent playground is not connected to the execution endpoint')
 if (!read('src/components/layout/sidebar.tsx').includes("label: 'AI Agent'")) throw new Error('AI agent playground is not reachable from navigation')
 const aiExecutionDebug = read('src/app/api/v1/ai/executions/debug/route.ts')
-for (const required of ['verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)', 'redactSensitive', 'readBoundedRequestJson', 'checkRateLimit', 'applied: false', 'executionChanged: false']) {
+for (const required of ['verifyOrgAccess(TABLES.executions, executionId, ctx.orgId)', 'readBoundedRequestJson', 'checkRateLimit', 'applied: false', 'executionChanged: false']) {
   if (!aiExecutionDebug.includes(required)) throw new Error(`AI execution diagnosis safety contract is missing: ${required}`)
 }
+// Redaction is applied in the diagnosis service before anything is returned or persisted.
+const executionDiagnosisService = read('src/services/execution-diagnosis.ts')
+if (!executionDiagnosisService.includes('const persistedDiagnosis = redactSensitive(')) throw new Error('AI execution diagnosis must redact the diagnosis before it is returned or persisted')
+if (!executionDiagnosisService.includes('p_diagnosis: persistedDiagnosis')) throw new Error('AI execution incident must be persisted from the redacted diagnosis')
 const executionDetailUi = read('src/components/executions/execution-detail-page.tsx')
 if (!executionDetailUi.includes("'/api/v1/ai/executions/debug'")) throw new Error('Execution detail UI must expose AI diagnosis')
 const canvasUi = read('src/components/canvas/canvas-editor.tsx')
@@ -698,8 +702,11 @@ console.log('AI Operations incident, repair, and workspace invariants passed.')
 console.log('AI explanation and debugging safety invariants passed.')
 const dashboardOnboarding = read('src/components/dashboard/dashboard-page.tsx')
 if (!dashboardOnboarding.includes("navigate('ai-operations')")) throw new Error('AI Operations is missing from dashboard quick actions')
-for (const required of ['Get your first automation running', 'Connect an app you use', 'Complete a successful execution']) {
-  if (!dashboardOnboarding.includes(required)) throw new Error(`Guided onboarding step is missing: ${required}`)
+// Dashboard copy comes from the i18n messages, so check the English text under its key and that the dashboard uses that key.
+const englishMessages = read('src/lib/i18n/messages/en.ts')
+for (const [key, text] of [['dashboard.onboarding.title', 'Get your first automation running'], ['dashboard.step.connect', 'Connect an app you use'], ['dashboard.step.run', 'Complete a successful execution']]) {
+  if (!englishMessages.includes(`'${key}': '${text}'`)) throw new Error(`Guided onboarding step is missing: ${text}`)
+  if (!dashboardOnboarding.includes(`t('${key}')`)) throw new Error(`Dashboard does not render onboarding key: ${key}`)
 }
 console.log('Guided onboarding invariants passed.')
 
@@ -978,7 +985,7 @@ const modelPolicyUi = read('src/components/settings/ai-model-policy-page.tsx')
 for (const required of ['Verified model capability catalog', 'Enforced per-task constraints', 'not compatible with current vector index', 'Incompatible saved fallbacks', 'Incompatible saved embedding models']) if (!modelPolicyUi.includes(required)) throw new Error(`Model Policy workspace is missing ${required}`)
 const modelPolicyForm = read('src/lib/model-policy-form.ts')
 if (!modelPolicyForm.includes('CatalogEmbeddingModel') || !modelPolicyForm.includes('knowledgeBaseCompatible') || !modelPolicyForm.includes('laylaFlowCapabilities')) throw new Error('Model Policy form must validate embedding dimensions and tool-capable fallbacks')
-for (const [file, task] of [['src/app/api/v1/docs/chat/route.ts', "task: 'docs_chat'"], ['src/app/api/v1/ai/rag/query/route.ts', "task: 'rag'"], ['src/app/api/v1/ai/workflows/generate/route.ts', "task: 'workflow_generation'"], ['src/app/api/v1/ai/workflows/explain/route.ts', "task: 'workflow_generation'"], ['src/app/api/v1/ai/executions/debug/route.ts', "task: 'execution_diagnosis'"], ['src/services/execution-engine.ts', "task: type === 'ai_agent' ? 'agent' : type === 'rag_query' ? 'rag' : 'workflow'"]]) if (!read(file).includes(task)) throw new Error(`Task-specific model gate is missing from ${file}`)
+for (const [file, task] of [['src/app/api/v1/docs/chat/route.ts', "task: 'docs_chat'"], ['src/app/api/v1/ai/rag/query/route.ts', "task: 'rag'"], ['src/app/api/v1/ai/workflows/generate/route.ts', "task: 'workflow_generation'"], ['src/app/api/v1/ai/workflows/explain/route.ts', "task: 'workflow_generation'"], ['src/services/execution-diagnosis.ts', "task: 'execution_diagnosis'"], ['src/services/execution-engine.ts', "task: type === 'ai_agent' ? 'agent' : type === 'rag_query' ? 'rag' : 'workflow'"]]) if (!read(file).includes(task)) throw new Error(`Task-specific model gate is missing from ${file}`)
 if (!read('src/services/integration-manager.ts').includes('estimatedInputTokens: aiOperation.estimatedInputTokens, maxOutputTokens: aiOperation.maxOutputTokens')) throw new Error('Integration AI gate must distinguish input from output token budgets')
 if (!read('src/app/api/v1/ai/agent/run/route.ts').includes("task: 'agent'" ) || !read('src/services/workflow-tools.ts').includes("task: 'agent'")) throw new Error('Agent model calls must revalidate tool capability before each provider call')
 if (!read('src/services/execution-engine.ts').includes('estimateWorkflowAiNodeTokenEstimate')) throw new Error('Workflow AI gate must estimate input and aggregate output tokens separately')
@@ -1124,7 +1131,7 @@ for (const [routePath, providerCall] of [
   ['src/app/api/v1/ai/rag/query/route.ts', 'runRAGPipeline('],
   ['src/app/api/v1/ai/workflows/generate/route.ts', 'completeText('],
   ['src/app/api/v1/ai/workflows/explain/route.ts', 'completeText('],
-  ['src/app/api/v1/ai/executions/debug/route.ts', 'completeText('],
+  ['src/services/execution-diagnosis.ts', 'completeText('],
 ]) {
   const source = read(routePath)
   if (!source.includes('reserveAiRunBudget(') || !source.includes('finalizeAiRunBudget(')) throw new Error(`AI route lacks budget reservation/finalization: ${routePath}`)
@@ -1368,7 +1375,7 @@ if (!executionEngineSourceV39.includes("rpc('checkpoint_node_skipped'")) throw n
 if (!executionEngineSourceV39.includes('if (skippedInsertError) throw skippedInsertError')) throw new Error('Skipped-node persistence errors must stop DAG completion')
 if (!skippedCheckpointMigrationV39.includes("execution_row.status <> 'running'")) throw new Error('Skipped-node checkpoint RPC must require a running execution')
 if (!skippedCheckpointMigrationV39.includes('execution_row.worker_lease_id is distinct from p_worker_id')) throw new Error('Skipped-node checkpoint RPC must fence stale workers')
-if (!httpExecutorSourceV39.includes('stableActionKey(executionId, node.id, `http:${normalizedMethod}`)')) throw new Error('HTTP write idempotency must be stable across node-execution row IDs')
+if (!httpExecutorSourceV39.includes('stableActionKey(executionId, node.id, `http:${normalizedMethod}${loopSuffix}`)')) throw new Error('HTTP write idempotency must be stable across node-execution row IDs')
 if (!httpExecutorSourceV39.includes("if (isWrite && response.status >= 500)")) throw new Error('HTTP write server errors must fail closed as ambiguous provider outcomes')
 if (!httpExecutorSourceV39.includes('HTTP write request failed before a definitive response was received')) throw new Error('HTTP write transport failures must remain ambiguous and non-retryable')
 if (!httpExecutorSourceV39.includes('HTTP write response could not be read completely')) throw new Error('HTTP write response-body failures must remain ambiguous and non-retryable')

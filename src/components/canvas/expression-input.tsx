@@ -167,7 +167,6 @@ export function ExpressionInput({
         )}
         <VariablePicker
           nodeId={nodeId}
-          field={fieldRef.current}
           open={pickerOpen}
           onOpenChange={setPickerOpen}
           onPick={handlePick}
