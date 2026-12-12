@@ -45,7 +45,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
       },
       {
         type: 'gmail_send', editor: 'action', label: 'Send Email (Gmail)', description: 'Send email using a connected Gmail credential', icon: 'Mail', color: '#3b82f6',
-        defaultData: { label: 'Send Email', to: '', subject: '', body: '', credentialId: '' }, inputs: ['to', 'subject', 'body'], outputs: ['messageId', 'status'],
+        defaultData: { label: 'Send Email', to: '', subject: '', body: '', credentialId: '' }, inputs: ['to', 'subject', 'body'], outputs: ['messageId'],
       },
       {
         type: 'slack_message', editor: 'action', label: 'Slack Message', description: 'Send a message using a connected Slack credential', icon: 'MessageSquare', color: '#3b82f6',

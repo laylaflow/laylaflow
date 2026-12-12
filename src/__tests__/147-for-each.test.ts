@@ -133,25 +133,25 @@ describe('validation', () => {
     edges: [{ id: 'e', source: 't', target: 'n' }], variables: [],
   }) as any
   test('allowed step with a reference passes', () => {
-    expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}' })).errors).toEqual([])
+    expect(validateWorkflowDAG(wf({ forEach: '{{ t.trigger.items }}' })).errors).toEqual([])
   })
   test('approval, trigger and branching steps are refused', () => {
     for (const type of ['human_approval', 'manual_trigger', 'condition']) {
       expect(FOR_EACH_ALLOWED_TYPES.has(type)).toBe(false)
-      expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}', prompt: 'x', workflowId: 'w', condition: 'true' }, type)).errors.join(' ')).toContain('cannot run once per item')
+      expect(validateWorkflowDAG(wf({ forEach: '{{ t.trigger.items }}', prompt: 'x', workflowId: 'w', condition: 'true' }, type)).errors.join(' ')).toContain('cannot run once per item')
     }
   })
   test('sub-workflow steps may repeat and are validated like the others', () => {
     expect(FOR_EACH_ALLOWED_TYPES.has('sub_workflow')).toBe(true)
-    expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}', workflowId: 'w' }, 'sub_workflow')).errors).toEqual([])
+    expect(validateWorkflowDAG(wf({ forEach: '{{ t.trigger.items }}', workflowId: 'w' }, 'sub_workflow')).errors).toEqual([])
   })
   test('AI steps may repeat and are validated like the others', () => {
     for (const type of ['openai_completion', 'ai_agent', 'rag_query']) expect(FOR_EACH_ALLOWED_TYPES.has(type)).toBe(true)
-    expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}', prompt: 'Rate {{ item.name }}' }, 'openai_completion')).errors).toEqual([])
+    expect(validateWorkflowDAG(wf({ forEach: '{{ t.trigger.items }}', prompt: 'Rate {{ item.name }}' }, 'openai_completion')).errors).toEqual([])
   })
   test('a list that is not a reference and a bad limit are reported', () => {
     expect(validateWorkflowDAG(wf({ forEach: 'a, b' })).errors.join(' ')).toContain('must be a reference')
-    expect(validateWorkflowDAG(wf({ forEach: '{{ t.items }}', forEachMax: 'lots' })).errors.join(' ')).toContain('Most items')
+    expect(validateWorkflowDAG(wf({ forEach: '{{ t.trigger.items }}', forEachMax: 'lots' })).errors.join(' ')).toContain('Most items')
   })
 })
 

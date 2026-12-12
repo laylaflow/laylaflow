@@ -171,7 +171,7 @@ describe('spreadsheet step is part of the product', () => {
     expect(JSON.stringify(empty)).toContain('range')
     expect(JSON.stringify(empty)).toContain('row values')
     expect(validateWorkflowDAG(def({ operation: 'read_rows', ...base })).isValid).toBe(true)
-    expect(validateWorkflowDAG(def({ operation: 'append_row', ...base, values: ['{{ t.x }}'] })).isValid).toBe(true)
+    expect(validateWorkflowDAG(def({ operation: 'append_row', ...base, values: ['{{ t.trigger.x }}'] })).isValid).toBe(true)
     expect(validateWorkflowDAG(def({ operation: 'delete_rows', ...base })).isValid).toBe(false)
   })
 

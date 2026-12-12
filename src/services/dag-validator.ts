@@ -1,3 +1,4 @@
+import { closedOutputKeys } from '@/lib/node-output-schema'
 import { FOR_EACH_ALLOWED_TYPES, readForEachSetting } from './for-each'
 import { parseSchemaText } from '@/lib/trigger-schema'
 import type { WorkflowDefinition } from '@/lib/types'
@@ -330,6 +331,21 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   const cycleErrors = validateNoCycles(nodes, edges)
   errors.push(...cycleErrors)
 
+  // A template that reads a key a verified step does not produce is an error at save time.
+  // Steps without a closed output schema (dynamic or unverified outputs) are never checked.
+  const typeById = new Map(nodes.map(n => [n.id, n.type]))
+  for (const node of nodes) {
+    for (const text of collectTemplateStrings(node.data)) {
+      for (const ref of templateOutputReferences(text)) {
+        const targetType = typeById.get(ref.nodeId)
+        if (!targetType) continue
+        const keys = closedOutputKeys(targetType)
+        if (!keys || keys.has(ref.key)) continue
+        errors.push(`Step '${node.id}' uses '{{${ref.expression}}}', but '${ref.nodeId}' has no output named '${ref.key}'.`)
+      }
+    }
+  }
+
   // Check for nodes with no outgoing edges (dead ends) — warning only. Ending a workflow on an action (send a
   // message, reply to the webhook, ask for approval) or on a failure branch is normal, so only steps that exist to
   // shape data or choose a path are flagged: their result goes nowhere.
@@ -354,4 +370,36 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     errors,
     warnings,
   }
+}
+
+// Template roots that do not name a step. `nodes.<id>.<key>` names one explicitly.
+const RESERVED_TEMPLATE_ROOTS = new Set(['trigger', 'vars', 'store', 'secrets', 'nodes'])
+
+interface TemplateOutputReference { nodeId: string; key: string; expression: string }
+
+// A key must end at the end of the expression, a dot, a bracket, a space or a pipe, so `my-key` is never read as `my`.
+const KEY_END = '(?=$|[.\\[\\s|])'
+
+function templateOutputReferences(text: string): TemplateOutputReference[] {
+  const refs: TemplateOutputReference[] = []
+  for (const match of text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)) {
+    const expression = match[1]
+    const nested = expression.match(new RegExp(`^nodes\\.([A-Za-z0-9_-]+)\\.([A-Za-z0-9_-]+)${KEY_END}`))
+    if (nested) {
+      refs.push({ nodeId: nested[1], key: nested[2], expression })
+      continue
+    }
+    const direct = expression.match(new RegExp(`^([A-Za-z0-9_-]+)\\.([A-Za-z0-9_-]+)${KEY_END}`))
+    if (!direct || RESERVED_TEMPLATE_ROOTS.has(direct[1])) continue
+    refs.push({ nodeId: direct[1], key: direct[2], expression })
+  }
+  return refs
+}
+
+function collectTemplateStrings(value: unknown, depth = 0): string[] {
+  if (depth > 20) return []
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(item => collectTemplateStrings(item, depth + 1))
+  if (value && typeof value === 'object') return Object.values(value as Record<string, unknown>).flatMap(item => collectTemplateStrings(item, depth + 1))
+  return []
 }

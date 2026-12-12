@@ -69,7 +69,6 @@ const DOMAIN_TYPE_DESCRIPTIONS: Record<string, { fields: SchemaField[]; title: s
     title: 'Email send result',
     fields: [
       { name: 'messageId', type: 'string', sample: 'msg_abc123', description: 'Provider message id' },
-      { name: 'status', type: 'string', sample: 'sent', description: 'Send status' },
     ],
   },
   message: {

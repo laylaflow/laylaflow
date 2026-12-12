@@ -112,6 +112,8 @@ export const slackMessageExecutor: NodeExecutor = {
       return {
         output: {
           messageId: data.ts,
+          // Alias kept for saved workflows that read {{slack.messageTs}} (the catalog has always offered it).
+          messageTs: data.ts,
           channelId: data.channel,
           sent: true,
           ...(blocks ? { blocks } : { text: String(text) }),
