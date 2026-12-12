@@ -15,6 +15,7 @@ const fake = createFakeDb(tables, {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }
     }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
     if (name === 'finalize_ai_run_cost_v3') return failUsageFinalization ? { data: null, error: { message: 'simulated ledger outage' } } : { data: true, error: null }
@@ -39,7 +40,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { credentials: [], ai_model_policies: [], ai_budget_reservations: [] })
+  Object.assign(tables, { organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }], credentials: [], ai_model_policies: [], ai_budget_reservations: [] })
   tables.credentials.push({ id: 'cred-1', integration_id: 'openai', auth_type: 'api_key', project_id: 'p1', is_valid: true, projects: { org_id: 'org-a' }, encrypted_data: encryptCredential({ apiKey: 'sk-test' }) })
   providerCalls = 0
   failUsageFinalization = false

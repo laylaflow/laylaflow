@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
 import { gateAiModel } from '@/services/ai-model-gate'
+import { encryptCredential } from '@/services/credential-vault'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
 
@@ -21,6 +22,7 @@ const fake = createFakeDb(tables, {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 1, remaining_tokens: 999_999 }], error: null }
     }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     // The run records its settlement evidence before it finalizes (migration 0076).
     if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
@@ -55,7 +57,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], ai_budget_reservations: [], audit_logs: [], projects: [], workflows: [] })
+  Object.assign(tables, { credentials: [], organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }, { id: 'org-b', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }], profiles: [], organization_members: [], ai_model_policies: [], ai_budget_reservations: [], audit_logs: [], projects: [], workflows: [] })
   failTables = new Set()
   providerCalls = 0
 })
@@ -96,6 +98,8 @@ describe('workflow explain route is governed', () => {
     tables.profiles.push({ id: 'u1', org_id: 'org-a', email: 'u1@example.com' })
     tables.organization_members.push({ org_id: 'org-a', user_id: 'u1', status: 'active', role: 'member', email: 'u1@example.com' })
     tables.projects.push({ id: 'p1', org_id: 'org-a' })
+    // The explain route only uses a credential attached to the project (platform keys are an explicit opt-in).
+    tables.credentials.push({ id: 'cred-openai', project_id: 'p1', integration_id: 'openai', name: 'openai', is_valid: true, auth_type: 'api_key', encrypted_data: encryptCredential({ apiKey: 'sk-test-project' }), projects: { org_id: 'org-a' } })
     tables.workflows.push({ id: 'w1', project_id: 'p1', name: 'W', description: '', version: 1, is_valid: true, validation_errors: [], definition: { nodes: [{ id: 'n1', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [] } })
     const token = await auth.mint('u1')
     return EXPLAIN(new NextRequest('https://app.test/api/v1/ai/workflows/explain', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ projectId: 'p1', workflowId: 'w1' }) }), { params: Promise.resolve({}) })

@@ -29,6 +29,7 @@ const fake = createFakeDb(tables, {
       if (allowed) tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model })
       return { data: [{ allowed, daily_limit: 1_000_000, used_tokens: allowed ? 10 : 1_000_000, remaining_tokens: allowed ? 999_990 : 0 }], error: null }
     }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     // The run records its settlement evidence before it finalizes (migration 0076).
     if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
@@ -81,7 +82,7 @@ afterAll(() => {
 let userCounter = 0
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], agent_runs: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [] })
+  Object.assign(tables, { organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }, { id: 'org-b', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }], profiles: [], organization_members: [], ai_model_policies: [], agent_runs: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [] })
   budget.denied = new Set()
   providerCalls = []
   providerBehaviour = {}

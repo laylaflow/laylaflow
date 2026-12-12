@@ -25,6 +25,7 @@ const fake = createFakeDb(tables, {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, provider: 'openai', model: 'gpt-4o-mini', reserved_tokens: 1000, created_at: new Date().toISOString(), provider_request_ids: [] })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
     }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     if (name === 'record_ai_run_pending_settlement' || name === 'finalize_ai_run_cost_v3') return { data: true, error: null }
     return undefined
@@ -44,7 +45,7 @@ beforeAll(() => {
   }) as typeof fetch
 })
 afterAll(() => { (supabaseAdmin as any).from = original.from; (supabaseAdmin as any).rpc = original.rpc; globalThis.fetch = original.fetch })
-beforeEach(() => { rpcLog = []; tables.agent_delegation_runs.splice(0); tables.ai_budget_reservations.splice(0); tables.agent_runs.splice(0, tables.agent_runs.length, activeRoot()) })
+beforeEach(() => { rpcLog = []; tables.organizations = [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }]; tables.agent_delegation_runs.splice(0); tables.ai_budget_reservations.splice(0); tables.agent_runs.splice(0, tables.agent_runs.length, activeRoot()) })
 
 const lent: ToolDef = { name: 'read_things', description: '', parameters: { type: 'object', properties: {} }, execute: async () => ({ ok: true }) }
 const config = { provider: 'openai' as const, model: 'gpt-4o-mini', apiKey: 'k' }
