@@ -256,6 +256,13 @@ describe('POST /api/v1/sdk-node-packages/{id}/review — route contract', () => 
     expect(source()).toContain("requireOrgRole(ctx, ['owner', 'admin'])")
   })
 
+  it('is restricted to platform operators, with a 404 for everyone else (no self-approval by customer admins)', () => {
+    const src = source()
+    expect(src).toContain("if (!isPlatformOperator(ctx.email)) return notFound()")
+    expect(src.indexOf('isPlatformOperator(ctx.email)')).toBeLessThan(src.indexOf('requireOrgRole(ctx'))
+    expect(src.indexOf('isPlatformOperator(ctx.email)')).toBeLessThan(src.indexOf('reviewSdkNodePackage({'))
+  })
+
   it('requires approved to be a boolean', () => {
     expect(source()).toContain('approved must be a boolean (true or false)')
   })

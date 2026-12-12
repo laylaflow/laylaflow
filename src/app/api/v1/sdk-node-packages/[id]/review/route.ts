@@ -3,6 +3,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { reviewSdkNodePackage } from '@/services/sdk-node-packages'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
+import { isPlatformOperator } from '@/lib/operator'
 
 /**
  * POST /api/v1/sdk-node-packages/{id}/review
@@ -10,13 +11,18 @@ import { requestLogger } from '@/lib/logger'
  * Admin reviews a submitted SDK node package. Approves (status →
  * published) or rejects (status → rejected).
  *
- * Owner/admin only.
+ * Platform operators only (PLATFORM_OPERATOR_EMAILS), and they must also be
+ * an owner/admin of their own org. Publishing makes a package visible to every
+ * organization, so it cannot be a per-organization permission: otherwise any
+ * customer admin could approve their own submission. Everyone else gets the
+ * same 404 as a route that does not exist.
  *
  * Body:
  *   { approved: boolean }
  */
 const handlers = createHandlers({
   async POST(req, ctx, params) {
+    if (!isPlatformOperator(ctx.email)) return notFound()
     const denial = requireOrgRole(ctx, ['owner', 'admin']); if (denial) return denial
     const log = requestLogger(req, ctx)
     const id = params.id
