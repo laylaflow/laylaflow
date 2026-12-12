@@ -1,3 +1,4 @@
+import { runGuardedProviderWrite, type GuardLedger } from './node-executors/guarded-provider-write'
 import { executeIntegrationOperation } from './integration-manager'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executor-registry'
 
@@ -39,7 +40,7 @@ export function parseAttendees(value: unknown): string[] {
   return items.map(item => String(item ?? '').trim()).filter(Boolean)
 }
 
-export interface CalendarDeps { run: typeof executeIntegrationOperation }
+export interface CalendarDeps { run: typeof executeIntegrationOperation; ledger?: GuardLedger }
 
 const fail = (message: string, code: string, started: number, retryable = false): NodeExecutorOutput => ({
   output: {}, error: { message, code, retryable }, durationMs: Date.now() - started,
@@ -63,7 +64,7 @@ export function createCalendarExecutor(deps: CalendarDeps): NodeExecutor {
       if (end <= start) return fail('The event must end after it starts', 'CALENDAR_CONFIG', started)
       if (end - start > MAX_EVENT_HOURS * 3_600_000) return fail(`An event can last at most ${MAX_EVENT_HOURS} hours`, 'CALENDAR_CONFIG', started)
 
-      const result = await deps.run(credentialId, 'create_event', {
+      const payload = {
         calendar_id: typeof node.data.calendarId === 'string' && node.data.calendarId.trim() ? node.data.calendarId.trim() : 'primary',
         summary: title,
         start: String(node.data.start).trim(),
@@ -73,7 +74,10 @@ export function createCalendarExecutor(deps: CalendarDeps): NodeExecutor {
         location: typeof node.data.location === 'string' ? node.data.location : '',
         add_meet: node.data.addMeet === true,
         send_updates: node.data.sendInvites === false ? 'none' : 'all',
-      }, signal, { projectId, integrationId: 'google_calendar', requireValid: true, orgId })
+      }
+      const guarded = await runGuardedProviderWrite({ ledger: deps.ledger, input, integration: 'google_calendar', operation: 'create_event', credentialId, payload, started, guarded: true }, () => deps.run(credentialId, 'create_event', payload, signal, { projectId, integrationId: 'google_calendar', requireValid: true, orgId }))
+      if ('refused' in guarded) return guarded.refused
+      const result = guarded.result
       if (result.error) return fail(result.error, result.code || 'CALENDAR_PROVIDER_ERROR', started, result.retryable === true)
       const data = (result.data && typeof result.data === 'object' ? result.data : {}) as Record<string, unknown>
       return { output: { eventId: data.eventId ?? null, url: data.url ?? null, meetLink: data.meetLink ?? null, start: data.start ?? null, end: data.end ?? null }, durationMs: Date.now() - started }

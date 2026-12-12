@@ -1,3 +1,4 @@
+import { runGuardedProviderWrite, type GuardLedger } from './node-executors/guarded-provider-write'
 import { executeIntegrationOperation } from './integration-manager'
 import { readTicketNumber, parseTags } from './zendesk-node'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executor-registry'
@@ -18,7 +19,7 @@ import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node
 
 export const HELPSCOUT_OPERATIONS = ['read_conversation', 'reply', 'internal_note', 'update_conversation'] as const
 
-export interface HelpScoutDeps { run: typeof executeIntegrationOperation }
+export interface HelpScoutDeps { run: typeof executeIntegrationOperation; ledger?: GuardLedger }
 
 const fail = (message: string, code: string, started: number, retryable = false): NodeExecutorOutput => ({
   output: {}, error: { message, code, retryable }, durationMs: Date.now() - started,
@@ -52,12 +53,15 @@ export function createHelpScoutExecutor(deps: HelpScoutDeps): NodeExecutor {
       const status = typeof node.data.status === 'string' ? node.data.status.trim() : ''
       const tags = parseTags(node.data.tags)
       if (operation === 'update_conversation' && !status && !tags.length) return fail('Choose a status or tags to set', 'HELPSCOUT_CONFIG', started)
-      const result = await deps.run(credentialId, 'update_conversation', {
+      const payload = {
         ...base,
         comment: operation === 'update_conversation' ? '' : body,
         public: operation === 'reply',
         status, add_tags: tags,
-      }, signal, scope)
+      }
+      const guarded = await runGuardedProviderWrite({ ledger: deps.ledger, input, integration: 'helpscout', operation: 'update_conversation', credentialId, payload, started, guarded: true }, () => deps.run(credentialId, 'update_conversation', payload, signal, scope))
+      if ('refused' in guarded) return guarded.refused
+      const result = guarded.result
       if (result.error) return fail(result.error, result.code || 'HELPSCOUT_PROVIDER_ERROR', started, false)
       const data = (result.data && typeof result.data === 'object' ? result.data : {}) as Record<string, unknown>
       return { output: data, durationMs: Date.now() - started }

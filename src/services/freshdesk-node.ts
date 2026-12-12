@@ -1,3 +1,4 @@
+import { runGuardedProviderWrite, type GuardLedger } from './node-executors/guarded-provider-write'
 import { executeIntegrationOperation } from './integration-manager'
 import { parseFreshdeskDomain } from '@/lib/zendesk-subdomain'
 import { readTicketNumber, parseTags } from './zendesk-node'
@@ -21,7 +22,7 @@ import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node
 
 export const FRESHDESK_OPERATIONS = ['read_ticket', 'reply', 'internal_note', 'update_ticket'] as const
 
-export interface FreshdeskDeps { run: typeof executeIntegrationOperation }
+export interface FreshdeskDeps { run: typeof executeIntegrationOperation; ledger?: GuardLedger }
 
 const fail = (message: string, code: string, started: number, retryable = false): NodeExecutorOutput => ({
   output: {}, error: { message, code, retryable }, durationMs: Date.now() - started,
@@ -58,12 +59,15 @@ export function createFreshdeskExecutor(deps: FreshdeskDeps): NodeExecutor {
       const priority = typeof node.data.priority === 'string' ? node.data.priority.trim() : ''
       const tags = parseTags(node.data.tags)
       if (operation === 'update_ticket' && !status && !priority && !tags.length) return fail('Choose a status, priority or tags to set', 'FRESHDESK_CONFIG', started)
-      const result = await deps.run(credentialId, 'update_ticket', {
+      const payload = {
         ...base,
         comment: operation === 'update_ticket' ? '' : body,
         public: operation === 'reply',
         status, priority, add_tags: tags,
-      }, signal, scope)
+      }
+      const guarded = await runGuardedProviderWrite({ ledger: deps.ledger, input, integration: 'freshdesk', operation: 'update_ticket', credentialId, payload, started, guarded: true }, () => deps.run(credentialId, 'update_ticket', payload, signal, scope))
+      if ('refused' in guarded) return guarded.refused
+      const result = guarded.result
       if (result.error) return fail(result.error, result.code || 'FRESHDESK_PROVIDER_ERROR', started, false)
       const data = (result.data && typeof result.data === 'object' ? result.data : {}) as Record<string, unknown>
       return { output: data, durationMs: Date.now() - started }

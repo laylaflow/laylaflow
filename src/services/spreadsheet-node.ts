@@ -1,3 +1,4 @@
+import { runGuardedProviderWrite, type GuardLedger } from './node-executors/guarded-provider-write'
 import { parseSpreadsheetId } from '@/lib/spreadsheet-id'
 import { executeIntegrationOperation } from './integration-manager'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executor-registry'
@@ -85,6 +86,7 @@ export function normalizeAppendRows(values: unknown): { rows: Array<Array<string
 
 export interface SpreadsheetDeps {
   run: typeof executeIntegrationOperation
+  ledger?: GuardLedger
 }
 
 const fail = (message: string, code: string, started: number, retryable = false): NodeExecutorOutput => ({
@@ -111,7 +113,10 @@ export function createSpreadsheetExecutor(deps: SpreadsheetDeps): NodeExecutor {
       if (operation === 'append_row') {
         const normalized = normalizeAppendRows(node.data.values)
         if ('error' in normalized) return fail(normalized.error, 'SPREADSHEET_CONFIG', started)
-        const result = await deps.run(credentialId, 'append_row', { spreadsheet_id: spreadsheetId, range, values: normalized.rows }, signal, scope)
+        const payload = { spreadsheet_id: spreadsheetId, range, values: normalized.rows }
+        const guarded = await runGuardedProviderWrite({ ledger: deps.ledger, input, integration: 'google_sheets', operation: 'append_row', credentialId, payload, started, guarded: true }, () => deps.run(credentialId, 'append_row', payload, signal, scope))
+        if ('refused' in guarded) return guarded.refused
+        const result = guarded.result
         if (result.error) return fail(result.error, result.code || 'SPREADSHEET_PROVIDER_ERROR', started, result.retryable === true)
         const data = (result.data && typeof result.data === 'object' ? result.data : {}) as Record<string, unknown>
         return { output: { updatedRange: data.updatedRange ?? null, updatedRows: data.updatedRows ?? normalized.rows.length }, durationMs: Date.now() - started }

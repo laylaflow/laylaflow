@@ -1,3 +1,4 @@
+import { runGuardedProviderWrite, type GuardLedger } from './node-executors/guarded-provider-write'
 import { executeIntegrationOperation } from './integration-manager'
 import { parseSubdomain } from '@/lib/zendesk-subdomain'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executor-registry'
@@ -31,7 +32,7 @@ export function parseTags(value: unknown): string[] {
   return items.map(item => String(item ?? '').trim()).filter(Boolean)
 }
 
-export interface ZendeskDeps { run: typeof executeIntegrationOperation }
+export interface ZendeskDeps { run: typeof executeIntegrationOperation; ledger?: GuardLedger }
 
 const fail = (message: string, code: string, started: number, retryable = false): NodeExecutorOutput => ({
   output: {}, error: { message, code, retryable }, durationMs: Date.now() - started,
@@ -68,12 +69,15 @@ export function createZendeskExecutor(deps: ZendeskDeps): NodeExecutor {
       const priority = typeof node.data.priority === 'string' ? node.data.priority.trim() : ''
       const tags = parseTags(node.data.tags)
       if (operation === 'update_ticket' && !status && !priority && !tags.length) return fail('Choose a status, priority or tags to set', 'ZENDESK_CONFIG', started)
-      const result = await deps.run(credentialId, 'update_ticket', {
+      const payload = {
         ...base,
         comment: operation === 'update_ticket' ? '' : body,
         public: operation === 'reply',
         status, priority, add_tags: tags,
-      }, signal, scope)
+      }
+      const guarded = await runGuardedProviderWrite({ ledger: deps.ledger, input, integration: 'zendesk', operation: 'update_ticket', credentialId, payload, started, guarded: true }, () => deps.run(credentialId, 'update_ticket', payload, signal, scope))
+      if ('refused' in guarded) return guarded.refused
+      const result = guarded.result
       if (result.error) return fail(result.error, result.code || 'ZENDESK_PROVIDER_ERROR', started, false)
       const data = (result.data && typeof result.data === 'object' ? result.data : {}) as Record<string, unknown>
       return { output: data, durationMs: Date.now() - started }

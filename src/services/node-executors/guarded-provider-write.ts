@@ -1,0 +1,103 @@
+import logger from '@/lib/logger'
+import { claimExternalWrite, externalWriteKey, finishExternalWrite } from '@/services/external-write-ledger'
+import type { NodeExecutorInput, NodeExecutorOutput } from './types'
+
+/** The part of a provider call result this guard reads. */
+export interface ProviderWriteCall {
+  error?: string
+  code?: string
+  retryable?: boolean
+  data?: unknown
+}
+
+/** The ledger operations the guard uses. Production uses the real ledger; tests may inject their own. */
+export interface GuardLedger {
+  claim: typeof claimExternalWrite
+  finish: typeof finishExternalWrite
+}
+
+const realLedger: GuardLedger = { claim: claimExternalWrite, finish: finishExternalWrite }
+
+export interface GuardedProviderWrite {
+  ledger?: GuardLedger
+  input: NodeExecutorInput
+  integration: string
+  operation: string
+  credentialId: string
+  /** The exact payload sent to the provider. Its identity decides whether a repeat is the same write. */
+  payload: unknown
+  started: number
+  /** Only writes are guarded. Reads pass straight through. */
+  guarded: boolean
+}
+
+/**
+ * Exactly-once wrapper for a provider write from a provider step (spreadsheet, GitHub, calendar, tickets).
+ *
+ * The claim is recorded before the call and the outcome after it, using the same ledger the
+ * integration_action step uses. A repeat of the same write in the same run returns the recorded
+ * result instead of sending again, and a claim whose outcome is unknown is refused, not retried.
+ */
+export async function runGuardedProviderWrite<R extends ProviderWriteCall>(
+  options: GuardedProviderWrite,
+  call: () => Promise<R>,
+): Promise<{ refused: NodeExecutorOutput } | { result: R }> {
+  const { input, integration, operation, credentialId, payload, started } = options
+  const ledger = options.ledger ?? realLedger
+  const executionId = input.executionId
+  if (!options.guarded || !executionId) return { result: await call() }
+
+  const loopIndex = typeof input.context.index === 'number' ? input.context.index : undefined
+  const ref = {
+    executionId,
+    nodeId: input.node.id,
+    writeKey: externalWriteKey({ integration, operation, credentialId, input: payload, loopIndex }),
+  }
+
+  let claim: Awaited<ReturnType<typeof claimExternalWrite>>
+  try {
+    claim = await ledger.claim({ ...ref, orgId: input.orgId, operation })
+  } catch {
+    return {
+      refused: {
+        output: {},
+        error: { message: 'The write guard could not verify this change, so it was not sent.', code: 'EXTERNAL_WRITE_GUARD_UNAVAILABLE', retryable: false },
+        durationMs: Date.now() - started,
+      },
+    }
+  }
+
+  if (claim.state === 'done') {
+    logger.info({ executionId, nodeId: input.node.id, operation }, 'Provider write already sent for this run; returning the recorded result')
+    const stored = claim.result ?? {}
+    return { refused: { output: { ...stored, externalWrite: { alreadySent: true, resultStored: claim.result !== null } }, durationMs: Date.now() - started } }
+  }
+  if (claim.state === 'in_flight') {
+    return {
+      refused: {
+        output: {},
+        error: { message: 'An earlier attempt of this step started sending this change and never recorded an answer, so it may already have gone through. Check the provider, then run the step again only if the change is missing.', code: 'EXTERNAL_WRITE_OUTCOME_UNKNOWN', retryable: false },
+        durationMs: Date.now() - started,
+      },
+    }
+  }
+
+  let result: R
+  try {
+    result = await call()
+  } catch (error) {
+    // No answer came back, so the change is not known to have reached the provider: allow a later try.
+    await ledger.finish(ref, { status: 'failed', errorCode: 'EXCEPTION' })
+    throw error
+  }
+
+  if (result.error) {
+    await ledger.finish(ref, { status: 'failed', errorCode: result.code })
+    return { result }
+  }
+  const data = result.data && typeof result.data === 'object' && !Array.isArray(result.data)
+    ? result.data as Record<string, unknown>
+    : { value: result.data }
+  await ledger.finish(ref, { status: 'done', result: data })
+  return { result }
+}

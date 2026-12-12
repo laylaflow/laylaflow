@@ -1,3 +1,4 @@
+import { runGuardedProviderWrite, type GuardLedger } from './node-executors/guarded-provider-write'
 import { executeIntegrationOperation } from './integration-manager'
 import type { NodeExecutor, NodeExecutorInput, NodeExecutorOutput } from './node-executor-registry'
 
@@ -55,7 +56,7 @@ export function buildDiffText(files: readonly Record<string, unknown>[]): { diff
   return { diff, truncated: false }
 }
 
-export interface GithubDeps { run: typeof executeIntegrationOperation }
+export interface GithubDeps { run: typeof executeIntegrationOperation; ledger?: GuardLedger }
 
 const fail = (message: string, code: string, started: number, retryable = false): NodeExecutorOutput => ({
   output: {}, error: { message, code, retryable }, durationMs: Date.now() - started,
@@ -83,7 +84,10 @@ export function createGithubExecutor(deps: GithubDeps): NodeExecutor {
       if (operation === 'comment_pr') {
         const body = typeof node.data.body === 'string' ? node.data.body.trim() : ''
         if (!body) return fail('The comment text is empty', 'GITHUB_CONFIG', started)
-        const result = await deps.run(credentialId, 'create_pr_comment', { ...base, body }, signal, scope)
+        const payload = { ...base, body }
+        const guarded = await runGuardedProviderWrite({ ledger: deps.ledger, input, integration: 'github', operation: 'create_pr_comment', credentialId, payload, started, guarded: true }, () => deps.run(credentialId, 'create_pr_comment', payload, signal, scope))
+        if ('refused' in guarded) return guarded.refused
+        const result = guarded.result
         if (result.error) return fail(result.error, result.code || 'GITHUB_PROVIDER_ERROR', started, result.retryable === true)
         const data = (result.data && typeof result.data === 'object' ? result.data : {}) as Record<string, unknown>
         return { output: { commentId: data.commentId ?? null, url: data.url ?? null }, durationMs: Date.now() - started }
