@@ -84,13 +84,12 @@ export function buildJarvisTriggerOutput(
 ): JarvisTriggerOutput {
   return {
     trigger: {
-      ...(event.rawPayload ?? {}),
       event: 'jarvis_command',
       receivedAt: new Date().toISOString(),
     },
     command: event.command,
     intent: matchedIntent,
-    entities: extractedEntities,
+    entities: Object.keys(extractedEntities).length ? extractedEntities : (event.rawPayload?.entities && typeof event.rawPayload.entities === 'object' && !Array.isArray(event.rawPayload.entities) ? event.rawPayload.entities as Record<string, unknown> : {}),
     channel: event.channel,
     senderId: event.senderId,
     jarvisTriggered: true,

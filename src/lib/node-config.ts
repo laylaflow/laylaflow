@@ -27,6 +27,10 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Event Trigger', integration: 'gmail', event: 'new_email', credentialId: '', config: { query: 'is:unread' }, pollIntervalSeconds: 300, enabled: true }, inputs: [], outputs: ['trigger'],
       },
       {
+        type: 'jarvis_trigger', editor: 'trigger', label: 'Jarvis Trigger', description: 'Start a workflow from an authenticated Jarvis command', icon: 'Sparkles', color: '#10b981',
+        defaultData: { label: 'Jarvis Trigger', intentDescription: '', triggerKeywords: [], channels: ['web', 'whatsapp', 'telegram', 'slack'], requireApprovalForExternal: true }, inputs: [], outputs: ['trigger', 'command', 'intent', 'entities', 'channel', 'senderId', 'jarvisTriggered'],
+      },
+      {
         type: 'conversation_trigger', editor: 'trigger', label: 'Conversation Trigger', description: 'Start a workflow from a customer message on WhatsApp, Messenger, Telegram, or Instagram. Arrives through a webhook for that channel; the step records the chat, answers simple messages instantly and hands your workflow the message and history.', icon: 'MessageSquare', color: '#10b981',
         defaultData: { label: 'Conversation Trigger', channel: 'whatsapp', fastPathEnabled: true }, inputs: [], outputs: ['message', 'customerId', 'channel', 'conversationId', 'history', 'repliedInstantly', 'fastPathReply', 'replySent'],
       },
@@ -256,6 +260,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   schedule_trigger: 'executor',
   event_trigger: 'executor',
   conversation_trigger: 'executor',
+  jarvis_trigger: 'executor',
   trigger: 'adapter',
   action: 'adapter',
   http_request: 'executor',

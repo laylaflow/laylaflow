@@ -101,6 +101,28 @@ const CHANNEL_SEND: Record<string, { integration: string; operation: string; inp
   telegram: { integration: 'telegram', operation: 'send_message', input: (id, text) => ({ chat_id: id, text }) },
 }
 
+export const jarvisTriggerExecutor: NodeExecutor = {
+  type: 'jarvis_trigger',
+  async execute({ context }) {
+    const envelope = context.triggerData && typeof context.triggerData === 'object'
+      ? (context.triggerData as Record<string, unknown>).jarvisCommand
+      : null
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) {
+      return { output: {}, error: { message: 'Jarvis Trigger requires a verified inbound command envelope.', code: 'JARVIS_COMMAND_REQUIRED', retryable: false }, durationMs: 0 }
+    }
+    const command = envelope as Record<string, unknown>
+    if (command.jarvisTriggered !== true || typeof command.command !== 'string' || typeof command.intent !== 'string' || typeof command.channel !== 'string' || typeof command.senderId !== 'string') {
+      return { output: {}, error: { message: 'The Jarvis command envelope is incomplete or untrusted.', code: 'JARVIS_COMMAND_INVALID', retryable: false }, durationMs: 0 }
+    }
+    return { output: {
+      trigger: command.trigger && typeof command.trigger === 'object' && !Array.isArray(command.trigger) ? command.trigger : {},
+      command: command.command.slice(0, 10000), intent: command.intent.slice(0, 1000),
+      entities: command.entities && typeof command.entities === 'object' && !Array.isArray(command.entities) ? command.entities : {},
+      channel: command.channel, senderId: command.senderId.slice(0, 256), jarvisTriggered: true,
+    }, durationMs: 0 }
+  },
+}
+
 export const conversationTriggerExecutor: NodeExecutor = {
   type: 'conversation_trigger',
   async execute({ node, context, orgId, projectId, signal }) {
