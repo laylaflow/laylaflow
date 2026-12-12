@@ -160,6 +160,10 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   iterator: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Iterates over a list' },
   aggregator: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Aggregates a list' },
   formula: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Evaluates a formula' },
+  data_compare: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Compares two in-memory datasets' },
+  noop: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Passes its input through without doing anything' },
+  // Read-only inspection: records what it sees for the run log. It never mutates state or calls out.
+  debug: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Records its input for inspection only' },
   mapper: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Maps fields between nodes' },
   convert: { effect: 'none', riskTier: LOW, categories: [], requiresApproval: false, summary: 'Converts text, XML and dates in memory; no external call' },
   file: { effect: 'external_read', riskTier: LOW, categories: ['external_http'], requiresApproval: false, summary: 'Creates, converts and reads files; Download fetches a public address' },

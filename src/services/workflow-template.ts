@@ -28,7 +28,7 @@ export function splitTemplatePath(path: string): string[] | null {
   return parts
 }
 
-function lookupPath(path: string, context: Record<string, unknown>): unknown {
+export function lookupPath(path: string, context: Record<string, unknown>): unknown {
   const segments = splitTemplatePath(path)
   if (!segments || segments.length === 0 || segments.length > 32 || segments.some(isBlockedPathSegment)) return undefined
 

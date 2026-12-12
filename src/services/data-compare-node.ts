@@ -1,4 +1,5 @@
 import { safeEval } from './safe-evaluator'
+import { lookupPath } from './workflow-template'
 import type { NodeExecutor, NodeExecutorOutput } from './node-executors/types'
 
 function canonical(value: unknown): string {
@@ -12,9 +13,28 @@ function canonical(value: unknown): string {
 function readPath(value: unknown, path: string): unknown {
   return path ? path.split('.').reduce<unknown>((current, key) => current && typeof current === 'object' ? (current as Record<string, unknown>)[key] : undefined, value) : value
 }
-function resolveDataset(expression: unknown, context: Record<string, unknown>, side: string): unknown[] {
+const BRACED_REFERENCE = /^\{\{\s*([^{}]+?)\s*\}\}$/
+const PLAIN_CONTEXT_PATH = /^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+|\[\d+\])*$/
+
+/**
+ * Accepts every form a dataset can arrive in:
+ *  - an array or object already resolved from a {{...}} reference (the engine resolves those first),
+ *  - a {{...}} reference written as text,
+ *  - a plain context path such as `sourceA` or `a.records` (the canvas placeholder form),
+ *  - a full expression evaluated by the safe evaluator.
+ */
+function resolveDatasetValue(expression: unknown, context: Record<string, unknown>, side: string): unknown {
+  if (expression && typeof expression === 'object') return expression
   if (typeof expression !== 'string' || !expression.trim()) throw new Error(`Dataset ${side} is required. Enter an expression that returns an array.`)
-  const value = safeEval(expression, context)
+  const text = expression.trim()
+  const braced = text.match(BRACED_REFERENCE)
+  const path = braced ? braced[1] : text
+  if (PLAIN_CONTEXT_PATH.test(path)) return lookupPath(path, context)
+  return safeEval(text, context)
+}
+
+function resolveDataset(expression: unknown, context: Record<string, unknown>, side: string): unknown[] {
+  const value = resolveDatasetValue(expression, context, side)
   const rows = Array.isArray(value) ? value : value && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).records)
     ? (value as Record<string, unknown>).records as unknown[]
     : value && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).items)
