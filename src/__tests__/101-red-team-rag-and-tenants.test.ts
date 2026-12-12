@@ -5,6 +5,7 @@ import { runRAGPipeline } from '@/services/ai-orchestrator'
 import { buildReadOnlyAgentTools } from '@/services/agent-tool-broker'
 import { createFakeDb, startSessionAuth, type Row, type Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
+import { encryptCredential } from '@/services/credential-vault'
 
 mockProviderDns()
 
@@ -77,9 +78,10 @@ beforeEach(() => {
   Object.assign(tables, {
     profiles: [], organization_members: [], audit_logs: [], api_tokens: [], ai_model_policies: [], ai_budget_reservations: [], agent_runs: [],
     projects: [{ id: 'proj-a', org_id: 'org-a' }, { id: 'proj-b', org_id: 'org-b' }],
+    organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }, { id: 'org-b', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }],
     workflows: [{ id: 'wf-b', project_id: 'proj-b', name: 'B secret flow', description: 'B', version: 1, is_valid: true, validation_errors: [], definition: { nodes: [{ id: 'n1', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [] } }],
     executions: [{ id: 'ex-b', org_id: 'org-b', workflow_id: 'wf-b', project_id: 'proj-b' }],
-    node_executions: [], credentials: [{ id: 'cred-b', project_id: 'proj-b', integration_id: 'openai', auth_type: 'api_key', encrypted_data: 'x' }], knowledge_base: [], agent_tool_actions: [],
+    node_executions: [], credentials: [{ id: 'cred-b', project_id: 'proj-b', integration_id: 'openai', auth_type: 'api_key', encrypted_data: 'x' }, { id: 'cred-openai-a', project_id: 'proj-a', integration_id: 'openai', name: 'openai', is_valid: true, auth_type: 'api_key', encrypted_data: encryptCredential({ apiKey: 'sk-test-project' }), projects: { org_id: 'org-a' } }], knowledge_base: [], agent_tool_actions: [],
   })
   kbRows = []; rpcCalls = []; providerCalls = []; integrationCalls = []; embeddingDimensions = 1536
 })

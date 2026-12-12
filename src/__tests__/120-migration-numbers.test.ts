@@ -12,7 +12,7 @@ describe('migration numbering', () => {
     const seen = new Map<string, string>()
     const clashes: string[] = []
     for (const file of files) {
-      const number = file.slice(0, 4)
+      const number = file.split('_')[0]
       const other = seen.get(number)
       if (other) clashes.push(`${other} and ${file}`)
       seen.set(number, file)

@@ -35,10 +35,10 @@ describe('sensitive-column encryption backfill safety', () => {
   })
 
   it('uses a server-side allowlisted compare-and-set RPC', async () => {
-    const migration = await Bun.file('supabase/migrations/20261209000400_sensitive_column_backfill_rpc.sql').text()
+    const migration = await Bun.file('supabase/migrations/20261209060846_sensitive_column_backfill_rpc.sql').text()
     expect(migration).toContain('unsupported sensitive column')
-    expect(migration).toContain('is not distinct from $3')
-    expect(migration).toContain('to service_role')
+    expect(migration).toMatch(/is not distinct from \$3/i)
+    expect(migration).toMatch(/to service_role/i)
   })
 
   it('does not claim historical row coverage from key presence alone', async () => {

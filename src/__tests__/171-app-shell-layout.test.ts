@@ -79,7 +79,7 @@ describe('Canvas is an independent full-screen workspace', () => {
 
   test('Canvas renders as an overlay above a mounted dashboard and keeps its own navigation', () => {
     expect(appShell).toContain('data-testid="canvas-overlay"')
-    expect(appShell).toContain('{isCanvasWorkspace ? <DashboardPage /> : <PageRenderer />}')
+    expect(appShell).toContain('{isCanvasWorkspace ? <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary> :')
     expect(appShell).toContain('data-testid="dashboard-sidebar-overlay"')
     expect(appShell).toContain('<CanvasSidebar')
     expect(appShell).toContain('dashboardSidebarVisible')
@@ -94,13 +94,13 @@ describe('Canvas is an independent full-screen workspace', () => {
   })
 
   test('Canvas exposes dashboard sidebar toggle and dashboard exit controls', () => {
-    expect(canvasSidebar).toContain("navigate('dashboard')")
+    expect(canvasSidebar).toContain('onClick={() => navigate(item.page)}')
     expect(canvasSidebar).toContain('toggleCanvasSidebar')
     expect(canvasSidebar).toContain('onToggleDashboardSidebar')
     expect(canvasSidebar).toContain('aria-expanded={dashboardSidebarVisible}')
     expect(canvasSidebar).toContain('Show dashboard sidebar')
     expect(canvasSidebar).toContain('Hide dashboard sidebar')
-    expect(canvasSidebar).toContain('aria-label="Return to dashboard"')
+    expect(canvasSidebar).toContain("'Return to dashboard'")
     expect(canvasSidebar).toContain('aria-label={collapsed ?')
   })
 

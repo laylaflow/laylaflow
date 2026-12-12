@@ -59,6 +59,10 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
         const realField = field.slice('__gte__'.length)
         return String(getPath(row, realField) ?? '') >= String(value)
       }
+      if (field.startsWith('__in__')) {
+        const realField = field.slice('__in__'.length)
+        return Array.isArray(value) && value.includes(getPath(row, realField))
+      }
       if (field.startsWith('__lte__')) {
         const realField = field.slice('__lte__'.length)
         return String(getPath(row, realField) ?? '') <= String(value)
@@ -123,7 +127,7 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
       eq(field: string, value: unknown) { filters.push([field, value]); return builder },
       is(field: string, value: unknown) { filters.push([field, value]); return builder },
       not(field: string, operator: string, value: unknown) { filters.push([`__not__${operator}__${field}`, value]); return builder },
-      in() { return builder }, order() { return builder }, limit() { return builder },
+      in(field: string, values: unknown[]) { filters.push([`__in__${field}`, values]); return builder }, order() { return builder }, limit() { return builder },
       range() { return builder },
       gt(field: string, value: unknown) { filters.push([`__gt__${field}`, value]); return builder },
       gte(field: string, value: unknown) { filters.push([`__gte__${field}`, value]); return builder },

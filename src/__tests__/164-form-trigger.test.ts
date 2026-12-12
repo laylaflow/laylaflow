@@ -80,6 +80,9 @@ describe('public form handler', () => {
     tables.webhooks = [{ id: 'w1', path: 'contact', project_id: 'p1', workflow_id: 'wf1', is_active: true }]
     tables.workflows = [{ id: 'wf1', project_id: 'p1', is_active: true, is_valid: true, version: 1, definition: definition(liveForm) }]
     tables.executions = []
+    // The plan check reads the project's organization and the organization's plan; a missing row fails closed.
+    tables.projects = [{ id: 'p1', org_id: 'org-a' }]
+    tables.organizations = [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }]
   })
 
   test('shows the form without leaking internal ids', async () => {
