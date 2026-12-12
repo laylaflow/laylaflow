@@ -55,7 +55,9 @@ describe('workflow nodes do not use platform provider keys by default', () => {
 
   it('the operator can opt in for single-company installs', async () => {
     process.env.ALLOW_PLATFORM_ENV_CREDENTIALS = 'true'
-    await run('slack_message', { channel: '#general', text: 'hi' })
+    // No execution ID here: this test covers where the token comes from. The
+    // duplicate-send guard needs the database and is covered in messaging-send-claim.test.ts.
+    await getNodeExecutor('slack_message')!.execute({ node: { id: 'n1', type: 'slack_message', data: { channel: '#general', text: 'hi' } }, context: {} } as never)
     expect(fetchCalls.some((u) => u.includes('slack.com'))).toBe(true)
   })
 })

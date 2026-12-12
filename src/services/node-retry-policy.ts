@@ -69,6 +69,8 @@ export const NODE_RETRY_AMBIGUOUS_CODES: ReadonlySet<string> = new Set([
  */
 export const NODE_RETRY_NEVER_CODES: ReadonlySet<string> = new Set([
   'PROVIDER_OUTCOME_UNKNOWN',
+  'SEND_ALREADY_ATTEMPTED',
+  'SEND_GUARD_UNAVAILABLE',
   'EXECUTION_ABORTED',
   'EXECUTION_CANCELLED',
 ])

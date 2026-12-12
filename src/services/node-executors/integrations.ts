@@ -11,6 +11,28 @@ import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedData, readBoundedJson } from '@/services/http-utils'
 import { platformCredentialsAllowed, providerRequestIds, stableActionKey } from './shared'
 import type { NodeExecutor, NodeExecutorOutput } from './types'
+import { claimMessagingSend, releaseMessagingSend, SEND_ALREADY_ATTEMPTED_MESSAGE, SEND_GUARD_UNAVAILABLE_MESSAGE } from '../messaging-send-claim'
+
+/**
+ * Reserve one messaging send for this execution node before the provider call.
+ * A repeat of the same node in the same execution is refused, so a retry after
+ * an ambiguous failure cannot deliver the message twice.
+ */
+async function guardMessagingSend(
+  executionId: string | undefined,
+  nodeId: string,
+  provider: string,
+  start: number,
+): Promise<{ actionKey?: string; refusal?: NodeExecutorOutput }> {
+  const actionKey = stableActionKey(executionId, nodeId, provider)
+  if (!executionId || !actionKey) return {}
+  const claim = await claimMessagingSend({ actionKey, provider, executionId, nodeId })
+  if (claim.status === 'claimed') return { actionKey }
+  if (claim.status === 'duplicate') {
+    return { refusal: { output: {}, error: { message: SEND_ALREADY_ATTEMPTED_MESSAGE, code: 'SEND_ALREADY_ATTEMPTED', retryable: false }, durationMs: Date.now() - start } }
+  }
+  return { refusal: { output: {}, error: { message: SEND_GUARD_UNAVAILABLE_MESSAGE, code: 'SEND_GUARD_UNAVAILABLE', retryable: false }, durationMs: Date.now() - start } }
+}
 
 function stableActionUuid(executionId: string | undefined, nodeId: string, provider: string): string | undefined {
   const key = stableActionKey(executionId, nodeId, provider)
@@ -45,6 +67,9 @@ export const slackMessageExecutor: NodeExecutor = {
       }
     }
 
+    const guard = await guardMessagingSend(executionId, node.id, 'slack.chat.postMessage', start)
+    if (guard.refusal) return guard.refusal
+
     try {
       const body: Record<string, unknown> = { channel: String(channel) }
       // Slack supports client_msg_id for message deduplication. Stable across
@@ -74,6 +99,7 @@ export const slackMessageExecutor: NodeExecutor = {
         // processing — the same proof an HTTP 429 carries — so it carries the shared
         // rejected code and the runner's automatic retry layer covers it.
         const rateLimited = data.error === 'ratelimited' || data.error === 'rate_limited'
+        if (rateLimited && guard.actionKey) await releaseMessagingSend(guard.actionKey, 'slack.chat.postMessage')
         return {
           output: {},
           error: rateLimited
@@ -104,7 +130,7 @@ export const slackMessageExecutor: NodeExecutor = {
 
 export const whatsappMessageExecutor: NodeExecutor = {
   type: 'whatsapp_message',
-  async execute({ node, credentialVault, signal }) {
+  async execute({ node, credentialVault, signal, executionId }) {
     const { to, from, body: messageBody } = node.data as Record<string, unknown>
     const start = Date.now()
 
@@ -160,6 +186,9 @@ export const whatsappMessageExecutor: NodeExecutor = {
       Body: String(messageBody),
     })
 
+    const guard = await guardMessagingSend(executionId, node.id, 'twilio.messages.create', start)
+    if (guard.refusal) return guard.refusal
+
     try {
       const response = await fetchWithoutRedirects(url, {
         method: 'POST',
@@ -179,6 +208,7 @@ export const whatsappMessageExecutor: NodeExecutor = {
         // Twilio errors keep their own verdict: 5xx stays ambiguous (the message may
         // have been accepted), auth and content errors are permanent.
         if (response.status === 429) {
+          if (guard.actionKey) await releaseMessagingSend(guard.actionKey, 'twilio.messages.create')
           return {
             output: {},
             error: { message: msg || 'Twilio WhatsApp is rate limiting sends. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true },
@@ -251,6 +281,9 @@ export const gmailSendExecutor: NodeExecutor = {
       }
     }
 
+    const guard = await guardMessagingSend(executionId, node.id, 'gmail.messages.send', start)
+    if (guard.refusal) return guard.refusal
+
     try {
       // Build RFC 5322 MIME message
       const toAddr = Array.isArray(to) ? (to as string[]).join(', ') : String(to)
@@ -302,6 +335,7 @@ export const gmailSendExecutor: NodeExecutor = {
 
       if (!response.ok) {
         if (response.status === 429) {
+          if (guard.actionKey) await releaseMessagingSend(guard.actionKey, 'gmail.messages.send')
           return {
             output: {},
             error: { message: 'Gmail is rate limiting sends. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true },
