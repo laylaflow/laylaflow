@@ -52,6 +52,9 @@ describe('validators', () => {
 
 // In-memory stand-in covering resolveStore / listStoreRows / upsertStoreRow /
 // deleteStoreRows query shapes (eq, like, order, limit, upsert, delete).
+const o1Org = (): Row => ({ id: 'o1', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null })
+const o2Org = (): Row => ({ id: 'o2', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null })
+
 function makeDb(tables: Record<string, Row[]>) {
   const db = (table: string) => {
     const filters: Array<(r: Row) => boolean> = []
@@ -126,6 +129,8 @@ function makeDb(tables: Record<string, Row[]>) {
 }
 
 function installDb(tables: Record<string, Row[]>) {
+  // The quota check fails closed when the organization row is missing.
+  ;(tables[TABLES.organizations] ??= [o1Org(), o2Org()])
   const mock = makeDb(tables)
   ;(supabaseAdmin as any).from = mock
   // Stand-in for the data_store_write / data_store_increment database functions (same rules as the SQL).
