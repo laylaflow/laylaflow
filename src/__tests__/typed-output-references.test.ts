@@ -196,3 +196,33 @@ describe('runtime keys, fallback keys and the app-write steps', () => {
     expect(any).toEqual([])
   })
 })
+
+describe('convert, merge and mapper outputs', () => {
+  const refErr = (steps: Array<ReturnType<typeof step>>) => outputErrors(validateWorkflowDAG(flow(steps)))
+
+  it('convert: keys from its operations pass, an undeclared key is blocked', () => {
+    const ok = refErr([step('start', 'manual_trigger'), step('conv', 'convert', { operation: 'hash' }), step('reply', 'slack_message', { channel: '#ops', text: '{{conv.hash}} {{conv.iso}} {{conv.signature}}' })])
+    expect(ok).toEqual([])
+    const bad = refErr([step('start', 'manual_trigger'), step('conv', 'convert', { operation: 'hash' }), step('reply', 'slack_message', { channel: '#ops', text: '{{conv.digest}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{conv.digest}}', but 'conv' has no output named 'digest'."])
+  })
+
+  it('merge: keys from every mode pass, an undeclared key is blocked', () => {
+    const ok = refErr([step('start', 'manual_trigger'), step('join', 'merge', { mode: 'by_source' }), step('reply', 'slack_message', { channel: '#ops', text: '{{join.merged}} {{join.sources}} {{join.count}} {{join.ignored}}' })])
+    expect(ok).toEqual([])
+    const bad = refErr([step('start', 'manual_trigger'), step('join', 'merge', { mode: 'append' }), step('reply', 'slack_message', { channel: '#ops', text: '{{join.items}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{join.items}}', but 'join' has no output named 'items'."])
+  })
+
+  it('mapper: result passes, an undeclared key is blocked', () => {
+    const ok = refErr([step('start', 'manual_trigger'), step('map', 'mapper', {}), step('reply', 'slack_message', { channel: '#ops', text: '{{map.result}}' })])
+    expect(ok).toEqual([])
+    const bad = refErr([step('start', 'manual_trigger'), step('map', 'mapper', {}), step('reply', 'slack_message', { channel: '#ops', text: '{{map.mapped}}' })])
+    expect(bad).toEqual(["Step 'reply' uses '{{map.mapped}}', but 'map' has no output named 'mapped'."])
+  })
+
+  it('transform stays unchecked, because its output key is the variable name the user typed', () => {
+    const any = refErr([step('start', 'manual_trigger'), step('t', 'transform', { variableName: 'total' }), step('reply', 'slack_message', { channel: '#ops', text: '{{t.total}} {{t.whatever}}' })])
+    expect(any).toEqual([])
+  })
+})

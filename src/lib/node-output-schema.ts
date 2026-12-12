@@ -66,6 +66,12 @@ export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
   // GitHub: comment_pr returns commentId and url; read_pr_files returns the rest.
   github: { commentId: 'any', url: 'text', files: 'list', count: 'number', filenames: 'list', diff: 'text', truncated: 'boolean', repository: 'text', number: 'number' },
   calendar_event: { eventId: 'text', url: 'text', meetLink: 'text', start: 'text', end: 'text' },
+  // Convert: the keys across all of its operations (hash, hmac, xml, JSON, and date operations).
+  convert: { hash: 'text', algorithm: 'text', encoding: 'text', signature: 'text', valid: 'boolean', value: 'any', root: 'text', xml: 'text', formatted: 'text', iso: 'text', timestamp: 'number', timeZone: 'text', unit: 'text' },
+  // Merge: the keys across all of its modes (append, merge, first, by source, zip).
+  merge: { merged: 'any', sources: 'list', source: 'text', ignored: 'list', count: 'number' },
+  // Mapper: the mapped result. Its fields live inside result, so its own key is fixed.
+  mapper: { result: 'any' },
   file: {
     base64: 'text', mimeType: 'text', name: 'text', size: 'number', file: 'object', rows: 'list', headers: 'list', count: 'number',
     truncated: 'boolean', text: 'text', value: 'any',
