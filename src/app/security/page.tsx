@@ -59,7 +59,7 @@ const SECTIONS: Array<{ heading: string; points: string[] }> = [
 
 const NOT_YET = [
   'We have not completed a SOC 2 or ISO 27001 audit.',
-  'Single sign-on (SAML) and automatic user provisioning (SCIM) are not available.',
+  'Single sign-on (SAML) is not available. User provisioning (SCIM 2.0) is, for adding and deactivating members; it cannot change owners or admins.',
   'We have not published an independent penetration test.',
 ]
 

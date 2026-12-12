@@ -62,6 +62,8 @@ export const TABLES = {
   conversation_messages: 'conversation_messages',
   api_tokens: 'api_tokens',
   scim_tokens: 'scim_tokens',
+  organization_billing_profiles: 'organization_billing_profiles',
+  billing_payments: 'billing_payments',
   virtual_office_departments: 'virtual_office_departments',
   virtual_office_rooms: 'virtual_office_rooms',
   virtual_office_desks: 'virtual_office_desks',

@@ -10,15 +10,18 @@ import {
 } from '@/services/billing-stripe'
 import { POST as webhook } from '@/app/api/v1/billing/stripe/webhook/route'
 import { mockProviderDns, isProviderApiPath } from './provider-test-dns'
+import { stubLedgerRpc, receipts } from './billing-ledger-stub'
 
 mockProviderDns()
 const originalFetch = globalThis.fetch
 const originalFrom = (supabaseAdmin as any).from
+let restoreRpc: () => void = () => {}
 const ENV_BACKUP = { ...process.env }
 type Row = Record<string, any>
 
 const SECRET = 'whsec_test'
 beforeEach(() => {
+  restoreRpc = stubLedgerRpc()
   process.env.STRIPE_SECRET_KEY = 'sk_test_123'
   process.env.STRIPE_WEBHOOK_SECRET = SECRET
   process.env.STRIPE_PRO_PRICES = '{"USD":2000,"eur":1900,"GBP":1600}'
@@ -27,6 +30,7 @@ beforeEach(() => {
   stubSession()
 })
 afterEach(() => {
+  restoreRpc()
   globalThis.fetch = originalFetch
   ;(supabaseAdmin as any).from = originalFrom
   for (const key of Object.keys(process.env)) if (!(key in ENV_BACKUP)) delete process.env[key]
@@ -188,6 +192,8 @@ describe('stripe webhook route', () => {
     expect((await webhook(req(body, sign(body)))).status).toBe(200)
     expect(tables.organizations[0]).toMatchObject({ plan: 'pro', subscription_status: 'active' })
     expect(new Date(tables.organizations[0].current_period_end).getTime()).toBeGreaterThan(Date.now())
+    expect(receipts).toHaveLength(1)
+    expect(receipts[0]).toMatchObject({ provider: 'stripe', provider_ref: 'cs_1', org_id: 'org1', plan: 'pro', currency: 'USD', amount_minor: 2000 })
   })
   it('answers 401 and records nothing on a bad or missing signature', async () => {
     for (const sig of [undefined, sign(body, undefined, 'other'), 'junk']) {

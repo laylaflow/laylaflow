@@ -191,7 +191,7 @@ Payment via Paystack (NGN, USD, mobile money, bank transfer).`,
 
 OAuth providers must be configured in the Supabase dashboard (Authentication → Providers).
 
-Enterprise SSO (SAML/OIDC) is available via Supabase's built-in SAML support.`,
+SAML single sign-on is not available yet. Automatic user provisioning (SCIM 2.0) is available to owners and admins under Settings → Organization → User provisioning; it adds members and deactivates them, and never changes owners or admins.`,
   },
   {
     id: 'api-reference',

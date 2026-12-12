@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server'
 import { restorePlanPausedWorkflows } from '@/lib/plan-limits'
-import { verifyWebhookHash, isSuccessfulCharge, verifyTransactionByReference, assessFlutterwavePayment, type FlutterwaveWebhookEvent } from '@/services/billing-flutterwave'
+import { verifyWebhookHash, isSuccessfulCharge, verifyTransactionByReference, assessFlutterwavePayment, FLUTTERWAVE_CURRENCY, type FlutterwaveWebhookEvent } from '@/services/billing-flutterwave'
 import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
 
 /**
  * POST /api/v1/billing/flutterwave/webhook
@@ -76,7 +77,8 @@ export async function POST(req: Request) {
       logger.warn({ orgId }, 'Flutterwave webhook: successful charge without tx_ref; not granting')
       return NextResponse.json({ success: true, granted: false })
     }
-    const assessment = assessFlutterwavePayment(await verifyTransactionByReference(txRef), txRef)
+    const verified = await verifyTransactionByReference(txRef)
+    const assessment = assessFlutterwavePayment(verified, txRef)
     if (!assessment.ok) {
       logger.error({ orgId, txRef, reason: assessment.reason }, 'Flutterwave webhook: payment did not qualify for a plan; not granting')
       return NextResponse.json({ success: true, granted: false })
@@ -93,6 +95,8 @@ export async function POST(req: Request) {
     // not retry and a paid plan would be lost.
     if (error) throw error
     await restorePlanPausedWorkflows(assessment.orgId, assessment.plan as 'pro' | 'enterprise')
+    // Flutterwave reports whole units. A failed receipt answers 500 so Flutterwave retries; recording is once per reference.
+    await recordBillingPayment({ orgId: assessment.orgId, provider: 'flutterwave', providerRef: txRef, plan: assessment.plan as 'pro' | 'enterprise', currency: FLUTTERWAVE_CURRENCY, amountMinor: toMinor(Number(verified.data?.amount)) })
   } catch (error) {
     logger.error({ error, event: payload.event }, 'Flutterwave webhook: handler error')
     // Release the replay record, or Flutterwave's retry would be answered as a duplicate and never processed.

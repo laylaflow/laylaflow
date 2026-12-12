@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { stubLedgerRpc } from './billing-ledger-stub'
 import { createHash, createHmac } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
@@ -8,7 +9,9 @@ import { POST as webhook } from '@/app/api/v1/billing/paystack/webhook/route'
 type Row = Record<string, any>
 const original = (supabaseAdmin as any).from
 const originalFetch = globalThis.fetch
-afterEach(() => { ;(supabaseAdmin as any).from = original; globalThis.fetch = originalFetch })
+let restoreRpc: () => void = () => {}
+beforeEach(() => { restoreRpc = stubLedgerRpc() })
+afterEach(() => { restoreRpc(); ;(supabaseAdmin as any).from = original; globalThis.fetch = originalFetch })
 
 // Paystack's own record of the payment, which the webhook now asks for before granting a plan.
 type Verified = { status?: boolean; data?: Record<string, unknown> | null }

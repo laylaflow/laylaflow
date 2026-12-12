@@ -5,6 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { stubLedgerRpc } from './billing-ledger-stub'
 import { createHash } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
@@ -31,10 +32,12 @@ function stubFlwVerify(over: Verified | 'down' = {}) {
 
 type Row = Record<string, any>
 const originalFrom = (supabaseAdmin as any).from
+let restoreRpc: () => void = () => {}
 
 const ENV_BACKUP = { ...process.env }
 
 beforeEach(() => {
+  restoreRpc = stubLedgerRpc()
   process.env.FLUTTERWAVE_SECRET_KEY = 'FLWSECK-test-key'
   process.env.FLUTTERWAVE_SECRET_HASH = 'test-secret-hash'
   process.env.FLUTTERWAVE_PRO_AMOUNT = '2600'
@@ -42,6 +45,7 @@ beforeEach(() => {
   stubFlwVerify()
 })
 afterEach(() => {
+  restoreRpc()
   globalThis.fetch = originalFetch
   ;(supabaseAdmin as any).from = originalFrom
   for (const key of Object.keys(process.env)) {

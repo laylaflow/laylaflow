@@ -16,6 +16,8 @@ import { CreditCard, Check, Loader2, Zap, Crown } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { toast } from 'sonner'
 import { useI18n } from '@/lib/i18n/provider'
+import { useAppStore } from '@/lib/store'
+import { BillingDetailsCard } from '@/components/settings/billing-details-card'
 
 interface BillingUsage {
   plan: 'free' | 'pro' | 'enterprise'
@@ -41,6 +43,7 @@ interface BillingUsage {
 
 export default function BillingPage() {
   const { t, formatDate, formatNumber } = useI18n()
+  const user = useAppStore(state => state.user)
   const [billing, setBilling] = useState<BillingUsage | null>(null)
   const [loading, setLoading] = useState(true)
   const [upgrading, setUpgrading] = useState<string | null>(null)
@@ -225,12 +228,14 @@ export default function BillingPage() {
           name="Enterprise"
           price="$200/mo"
           icon={Crown}
-          features={['Unlimited root runs', 'Unlimited AI tokens', 'Unlimited active workflows', 'Unlimited members', 'All Pro features', 'Priority support', 'SSO / SAML']}
+          features={['Unlimited root runs', 'Unlimited AI tokens', 'Unlimited active workflows', 'Unlimited members', 'All Pro features', 'Priority support', 'SCIM user provisioning']}
           onUpgrade={() => handleUpgrade('enterprise')}
           upgrading={upgrading === 'enterprise'}
           current={billing.plan === 'enterprise'}
         />
       </div>
+
+      {(user?.role === 'owner' || user?.role === 'admin') && <BillingDetailsCard />}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
 
 /**
  * POST /api/v1/billing/stripe/webhook
@@ -42,7 +43,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, granted: false })
   }
   try {
-    const assessment = assessStripeSession(await retrieveCheckoutSession(sessionId), sessionId)
+    const session = await retrieveCheckoutSession(sessionId)
+    const assessment = assessStripeSession(session, sessionId)
     if (!assessment.ok) {
       logger.error({ sessionId, reason: assessment.reason }, 'Stripe webhook: payment did not qualify for a plan; not granting')
       return NextResponse.json({ success: true, granted: false })
@@ -53,6 +55,8 @@ export async function POST(req: Request) {
       .eq('id', assessment.orgId)
     if (error) throw error
     await restorePlanPausedWorkflows(assessment.orgId, assessment.plan)
+    // A failed receipt answers 500 so Stripe retries; recording is once per session, so a retry never doubles it.
+    await recordBillingPayment({ orgId: assessment.orgId, provider: 'stripe', providerRef: sessionId, plan: assessment.plan, currency: String(session.currency), amountMinor: Number(session.amount_total) })
   } catch (error) {
     logger.error({ error, type: event.type }, 'Stripe webhook: handler error')
     await releaseWebhookReplayRecord(EVENTS_TABLE, eventHash, 'Stripe webhook')

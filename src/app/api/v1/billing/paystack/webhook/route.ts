@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { restorePlanPausedWorkflows } from '@/lib/plan-limits'
-import { verifyWebhookSignature, verifyTransaction, assessPaystackPayment, type PaystackWebhookEvent } from '@/services/billing-paystack'
+import { verifyWebhookSignature, verifyTransaction, assessPaystackPayment, PAYSTACK_CURRENCY, type PaystackWebhookEvent } from '@/services/billing-paystack'
 import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
 
 /**
  * POST /api/v1/billing/paystack/webhook
@@ -94,7 +95,8 @@ export async function POST(req: NextRequest) {
           logger.warn({ orgId }, 'Paystack webhook: charge.success without a reference; not granting')
           return NextResponse.json({ success: true, granted: false })
         }
-        const assessment = assessPaystackPayment(await verifyTransaction(reference), reference)
+        const verified = await verifyTransaction(reference)
+        const assessment = assessPaystackPayment(verified, reference)
         if (!assessment.ok) {
           logger.error({ orgId, reference, reason: assessment.reason }, 'Paystack webhook: payment did not qualify for a plan; not granting')
           return NextResponse.json({ success: true, granted: false })
@@ -112,6 +114,8 @@ export async function POST(req: NextRequest) {
         // A failed save must not be answered with success, or Paystack would not retry and a paid plan would be lost.
         if (error) throw error
         await restorePlanPausedWorkflows(assessment.orgId, assessment.plan as 'pro' | 'enterprise')
+        // Paystack reports minor units. A failed receipt answers 500 so Paystack retries; recording is once per reference.
+        await recordBillingPayment({ orgId: assessment.orgId, provider: 'paystack', providerRef: reference, plan: assessment.plan as 'pro' | 'enterprise', currency: PAYSTACK_CURRENCY, amountMinor: Number(verified.data?.amount) })
         break
       }
 

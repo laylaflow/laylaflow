@@ -5,6 +5,7 @@ import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
 
 /**
  * POST /api/v1/billing/mpesa/callback
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
   // ── Binding: only a checkout request we issued is processed ──
   const { data: issued, error: issuedError } = await supabaseAdmin
     .from('mpesa_stk_requests')
-    .select('id, org_id, plan, status')
+    .select('id, org_id, plan, status, amount')
     .eq('checkout_request_id', parsed.checkoutRequestId)
     .maybeSingle()
   if (issuedError) {
@@ -144,6 +145,13 @@ export async function POST(req: Request) {
         .eq('id', String(issued.id))
         .eq('status', 'succeeded')
       throw activationError
+    }
+    // M-Pesa amounts are whole shillings. A failed receipt hands the claim back so Daraja's retry runs again; recording is once per checkout request.
+    try {
+      await recordBillingPayment({ orgId: String(issued.org_id), provider: 'mpesa', providerRef: parsed.checkoutRequestId, plan: String(issued.plan) as 'pro' | 'enterprise', currency: 'KES', amountMinor: toMinor(Number(issued.amount)) })
+    } catch (recordError) {
+      await supabaseAdmin.from('mpesa_stk_requests').update({ status: 'pending', updated_at: new Date().toISOString() }).eq('id', String(issued.id)).eq('status', 'succeeded')
+      throw recordError
     }
   } catch (error) {
     logger.error({ err: error }, 'M-Pesa callback: handler error')
