@@ -174,7 +174,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
   })
 
   test('knowledge-base ingestion and connector AI operations reserve budget before provider execution', () => {
-    const knowledgeRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/knowledge-base/route.ts'), 'utf8')
+    const knowledgeRoute = fs.readFileSync(path.join(root, 'src/services/knowledge-ingest-with-budget.ts'), 'utf8')
     expect(knowledgeRoute.indexOf('reserveAiRunBudget(')).toBeLessThan(knowledgeRoute.indexOf('ingestKnowledgeBaseDocument('))
     const manager = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
     const nodeExecutors = fs.readFileSync(path.join(root, 'src/services/node-executors/integrations.ts'), 'utf8')
@@ -256,7 +256,7 @@ test('extracts and prices explicit OpenAI cache-write lifetime dimensions', () =
     expect(rag).toContain('providerRequestIds: [...new Set(requestIds)]')
     const ingestion = fs.readFileSync(path.join(root, 'src/services/knowledge-base-ingestion.ts'), 'utf8')
     expect(ingestion).toContain('providerRequestIds: [...new Set(providerRequestIds)]')
-    for (const file of ['src/app/api/v1/ai/agent/run/route.ts','src/app/api/v1/ai/rag/query/route.ts','src/app/api/v1/ai/workflows/explain/route.ts','src/app/api/v1/ai/workflows/generate/route.ts','src/services/execution-diagnosis.ts','src/app/api/v1/knowledge-base/route.ts']) {
+    for (const file of ['src/app/api/v1/ai/agent/run/route.ts','src/app/api/v1/ai/rag/query/route.ts','src/app/api/v1/ai/workflows/explain/route.ts','src/app/api/v1/ai/workflows/generate/route.ts','src/services/execution-diagnosis.ts','src/services/knowledge-ingest-with-budget.ts']) {
       expect(fs.readFileSync(path.join(root, file), 'utf8')).toContain('providerRequestIds:')
     }
   })

@@ -729,7 +729,7 @@ test('RAG embedding and completion pricing scopes must agree before settlement',
 
 test('all governed AI routes pass provider pricing scope into durable budget settlement', () => {
   const files = [
-    'src/app/api/v1/knowledge-base/route.ts',
+    'src/services/knowledge-ingest-with-budget.ts',
     'src/app/api/v1/ai/rag/query/route.ts',
     'src/app/api/v1/ai/workflows/explain/route.ts',
     'src/app/api/v1/ai/workflows/generate/route.ts',

@@ -44,7 +44,7 @@ describe('where requests to a model provider can originate', () => {
     expect(callers(/\b(embedText|embedTextWithUsage)\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/ai-orchestrator.ts'])
     // The batch entry point: knowledge base ingestion sends its chunks in batches, agent memory batches its notes.
     expect(callers(/\bembedTextsWithUsage\b/, [...infrastructure, /^src\/services\/rag-service\.ts$/])).toEqual(['src/services/agent-memory.ts', 'src/services/knowledge-base-ingestion.ts'])
-    expect(callers(/\bingestKnowledgeBaseDocument\b/, [...infrastructure, /^src\/services\/knowledge-base-ingestion\.ts$/])).toEqual(['src/app/api/v1/knowledge-base/route.ts'])
+    expect(callers(/\bingestKnowledgeBaseDocument\b/, [...infrastructure, /^src\/services\/knowledge-base-ingestion\.ts$/])).toEqual(['src/services/knowledge-ingest-with-budget.ts'])
   })
 })
 
@@ -58,7 +58,7 @@ describe('every caller applies the model policy and the budget', () => {
     ['src/app/api/v1/ai/workflows/explain/route.ts', [GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/ai/workflows/generate/route.ts', [GATE, RESERVE, FINALIZE]],
     ['src/app/api/v1/ai/rag/query/route.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
-    ['src/app/api/v1/knowledge-base/route.ts', [EMBED_GATE, RESERVE, FINALIZE]],
+    ['src/services/knowledge-ingest-with-budget.ts', [EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/node-executors/ai.ts', [EMBED_GATE]],
     ['src/services/node-executors/integrations.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
     ['src/services/integration-manager.ts', [GATE, EMBED_GATE, RESERVE, FINALIZE]],
@@ -94,7 +94,7 @@ describe('what is deliberately outside the budget', () => {
     // 300 token ceiling and a 500 character question cap.
     const route = readFileSync('src/app/api/v1/docs/chat/route.ts', 'utf8')
     expect(route).toContain('tryGetSessionContext(req)')
-    expect(route).toContain('if (!session || !apiKey) return staticAnswer()')
+    expect(route).toContain('if (!session || (!localAiConfigured && !apiKey)) return staticAnswer()')
     expect(route).toContain('checkRateLimit(`docs-chat:user:${session.userId}`')
     expect(route).toContain('maxTokens: 300')
     expect(route).toContain('gateAiModel(')
