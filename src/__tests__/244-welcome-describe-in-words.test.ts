@@ -33,9 +33,9 @@ describe('welcome screen offers "Describe it in words"', () => {
 describe('dashboard checklist order', () => {
   test('connecting an outside app comes after the first successful run, not before it', () => {
     const dashboard = read('src/components/dashboard/dashboard-page.tsx')
-    const run = dashboard.indexOf("'Complete a successful execution'")
-    const connect = dashboard.indexOf("'Connect an app you use'")
-    const create = dashboard.indexOf("'Create a workflow'")
+    const run = dashboard.indexOf("t('dashboard.step.run')")
+    const connect = dashboard.indexOf("t('dashboard.step.connect')")
+    const create = dashboard.indexOf("t('dashboard.step.workflow')")
     expect(create).toBeGreaterThan(-1)
     expect(run).toBeGreaterThan(create)
     expect(connect).toBeGreaterThan(run)
