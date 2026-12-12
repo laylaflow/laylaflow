@@ -11,3 +11,6 @@ export const OPEN_IMPORT_EVENT = 'laylaflow:open-import'
 export const TOGGLE_REVIEW_EVENT = 'laylaflow:toggle-review'
 /** Opens the Simple workflow wizard (from the ⋮ menu in the top bar). */
 export const OPEN_SIMPLE_WIZARD_EVENT = 'laylaflow:open-simple-wizard'
+
+/** A card asks for its settings to open (for example when every Tool port is already in use). */
+export const OPEN_NODE_PROPERTIES_EVENT = 'laylaflow:open-node-properties'

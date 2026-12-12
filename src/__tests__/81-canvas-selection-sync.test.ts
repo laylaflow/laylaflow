@@ -134,7 +134,7 @@ describe('quick-add connecting', () => {
     const editor = fs.readFileSync('src/components/canvas/canvas-editor.tsx', 'utf8')
     expect(editor).toContain('maxZoom: 1')
     // Dragging the empty background moves the whole workflow; Shift+drag box-selects.
-    expect(editor).toMatch(/\n\s+panOnDrag\n/)
+    expect(editor).toMatch(/\n\s+panOnDrag(=\{panEnabled\})?\n/)
     expect(editor).toContain('selectionOnDrag={false}')
     expect(editor).toContain('selectionKeyCode="Shift"')
     expect(fs.readFileSync('src/components/canvas/templates-launcher.tsx', 'utf8')).toContain('top-4 left-1/2')
