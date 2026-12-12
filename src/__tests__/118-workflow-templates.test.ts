@@ -307,7 +307,7 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
         'messenger-inbound-faq-reply/alert',
         'instagram-comment-lead-capture/alert',
         'customer-reply-approval/alert',
-        'multi-channel-content-atomization/fail-alert',
+        'multi-channel-content-atomization/fail-alert', 'multi-channel-content-atomization/notify',
       ])
             const unguarded = (id: string, seen: Set<string> = new Set()): boolean => {
               if (typeOf.get(id) === 'human_approval') return false

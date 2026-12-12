@@ -261,91 +261,88 @@ const BASE_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
 
   {
     id: 'multi-channel-content-atomization',
-    name: 'Multi-channel content atomization (v2)',
-    description: 'Webhook → guardrail (non-empty check) → AI extracts insights → retrieves brand voice → routes to LinkedIn/X/email → drafts + fetches a visual → approve/reject loop (rejected → re-draft with feedback, max 3 iterations) → Data Store insert (status: approved) → publish via connector → Data Store update (status: published). onError → Slack alert.',
+    name: 'Multi-channel content atomization',
+    description: 'Webhook with the content (title, transcript, and a "channel" of linkedin, twitter or email) → a guard checks the input is non-empty before any AI token is spent → AI extracts key insights and reads your brand voice → each channel drafts copy AND fetches a visual in parallel, merged before review → you approve (rejecting sends it back to the drafting step with your feedback, up to 3 revisions) → the approved post is saved to the Content pipeline data store (status "approved") → published natively → the row flips to "published". AI and publishing steps carry their failures down an error port to a Slack alert instead of stopping the run.',
     category: 'Marketing',
     sampleInput: { title: 'Launch recap', transcript: 'We shipped three features this quarter...', channel: 'twitter' },
     premium: true,
     definition: {
       nodes: [
-        // ── Trigger & Guardrail ──────────────────────────────────
         n('webhook', 'webhook_trigger', 0, 100, { label: 'New content webhook', method: 'POST', path: 'content' }),
-        n('guard', 'condition', 250, 100, { label: 'Non-empty guard', condition: 'String($["webhook"].trigger.title).trim().length > 0 && String($["webhook"].trigger.transcript).trim().length > 0' }),
-
-        // ── Extraction & Context ────────────────────────────────
-        n('ai-extract', 'ai_agent', 500, 100, { label: 'Extract key insights', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Extract 3 to 5 key insights from the title and transcript. Use only what is in it. Reply with ONLY JSON: {"insights": string[], "summary": string}.', userMessage: 'Content:\n{{ webhook.trigger }}', maxTokens: 500, temperature: 0.3, credentialId: '' }),
-        n('voice', 'rag_query', 750, 100, { label: 'Retrieve brand voice', query: 'Brand style guide and top five example social posts. Match tone, sentence length, and formatting.', tags: ['brand-voice'], topK: 5, minScore: 0.25 }),
+        n('guard', 'condition', 250, 100, { label: 'Skip empty submissions', condition: 'String($["webhook"].trigger.transcript || $["webhook"].trigger.title || "") !== ""' }),
+        n('ai-extract', 'ai_agent', 500, 100, { label: 'Extract key insights', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Extract 3 to 5 key insights from the title and transcript or text provided. Use only what is in it. Reply with ONLY JSON: {"insights": string[], "summary": string}. EDIT THESE INSTRUCTIONS if you want a different focus.', userMessage: 'Content:\n{{ webhook.trigger }}', maxTokens: 500, temperature: 0.3, credentialId: '', onError: 'continue' }),
+        n('voice', 'rag_query', 750, 100, { label: 'Retrieve brand voice examples', query: 'Brand style guide and top five example social posts. Match tone, sentence length, and formatting.', tags: ['brand-voice'], topK: 5, minScore: 0.25 }),
         n('router', 'router', 1000, 100, { label: 'Route to channel', expression: labelIn('$["webhook"].trigger.channel', ['linkedin', 'twitter', 'email'], 'linkedin'), defaultRoute: 'linkedin', routes: 'linkedin,twitter,email' }),
 
-        // ── LinkedIn branch ──────────────────────────────────────
-        n('linkedin', 'ai_agent', 1250, -100, { label: 'Draft LinkedIn post', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a 200-word LinkedIn post from the key insights. Hook, 3 main points, call to action. Match the brand voice examples. Avoid clichés (delve, game-changer, unlock, skyrocket). Use at most 2 hashtags.\n\n', userMessage: 'Brand voice:\n{{ voice.answer }}\n\nTitle: {{ webhook.trigger.title }}\n\nKey insights:\n{{ ai-extract.response }}', maxTokens: 300, temperature: 0.5, credentialId: '' }),
-        n('approve-li', 'human_approval', 1500, -100, { label: 'Approve LinkedIn draft', message: 'Approve this LinkedIn draft?\n\n{{ linkedin.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
-        n('store-li', 'data_store', 1750, -100, { label: 'Data Store: Insert (approved)', operation: 'add', storeName: 'Content queue', value: { Title: '{{ webhook.trigger.title }}', Channel: 'LinkedIn', Draft: '{{ linkedin.response }}', Status: 'approved' } }),
-        n('publish-li', 'integration_action', 2000, -100, { label: 'Publish to LinkedIn', integration: 'linkedin', operation: 'create_post', credentialId: '', input: { text: '{{ linkedin.response }}' } }),
-        n('mark-li', 'data_store', 2250, -100, { label: 'Data Store: Update (published)', operation: 'update', storeName: 'Content queue', key: '{{ store-li.key }}', value: { Status: 'published' } }),
+        // ── LinkedIn branch: parallel copy + visual, merge, two-way approval, store, publish ──
+        n('linkedin', 'ai_agent', 1250, -100, { label: 'Draft LinkedIn post', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a 200-word LinkedIn post from the key insights. Hook, 3 main points, then a call to action. Match the real brand voice examples. Avoid clichés and buzzwords such as delve, game-changer, unlock, or skyrocket. Use at most 2 relevant hashtags at the end. If reviewer feedback is provided below, apply it to this revision.', userMessage: 'Brand voice examples:\n{{ voice.answer }}\n\nTitle: {{ webhook.trigger.title }}\n\nKey insights:\n{{ ai-extract.response }}\n\nReviewer feedback from the previous round (empty on the first draft): {{ approve-li.response.feedback }}', maxTokens: 300, temperature: 0.5, credentialId: '', onError: 'continue' }),
+        n('visual-li', 'http_request', 1250, 20, { label: 'Fetch LinkedIn visual', method: 'GET', url: 'https://source.unsplash.com/1200x630/?business' }),
+        n('merge-li', 'merge', 1500, -40, { label: 'Merge draft and visual', mode: 'merge' }),
+        n('approve-li', 'human_approval', 1750, -40, { label: 'Approve LinkedIn post', message: 'Approve publishing this LinkedIn post?\n\n{{ merge-li.merged.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
+        n('save-li', 'data_store', 2000, -40, { label: 'Save approved post', operation: 'add', storeName: 'Content pipeline', value: { Title: '{{ webhook.trigger.title }}', Channel: 'LinkedIn', Draft: '{{ merge-li.merged.response }}', Visual: '{{ visual-li.data.image_url }}', Status: 'approved' } }),
+        n('publish-li', 'integration_action', 2250, -40, { label: 'Publish to LinkedIn', integration: 'linkedin', operation: 'post_share', credentialId: '', input: { text: '{{ merge-li.merged.response }}' }, onError: 'continue' }),
+        n('mark-li', 'data_store', 2500, -40, { label: 'Mark row published', operation: 'update', storeName: 'Content pipeline', key: '{{ save-li.key }}', value: { Status: 'published' } }),
 
-        // ── X (Twitter) branch ───────────────────────────────────
-        n('twitter', 'ai_agent', 1250, 100, { label: 'Draft X thread', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a 5-post X thread from the key insights. Each post under 280 chars. Hook first. Match the brand voice. Avoid clichés. Use at most 1 hashtag per post.\n\n', userMessage: 'Brand voice:\n{{ voice.answer }}\n\nTitle: {{ webhook.trigger.title }}\n\nKey insights:\n{{ ai-extract.response }}', maxTokens: 400, temperature: 0.5, credentialId: '' }),
-        n('approve-x', 'human_approval', 1500, 100, { label: 'Approve X draft', message: 'Approve this X thread?\n\n{{ twitter.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
-        n('store-x', 'data_store', 1750, 100, { label: 'Data Store: Insert (approved)', operation: 'add', storeName: 'Content queue', value: { Title: '{{ webhook.trigger.title }}', Channel: 'X', Draft: '{{ twitter.response }}', Status: 'approved' } }),
-        n('publish-x', 'integration_action', 2000, 100, { label: 'Publish to X', integration: 'twitter', operation: 'create_tweet', credentialId: '', input: { text: '{{ twitter.response }}' } }),
-        n('mark-x', 'data_store', 2250, 100, { label: 'Data Store: Update (published)', operation: 'update', storeName: 'Content queue', key: '{{ store-x.key }}', value: { Status: 'published' } }),
+        // ── X branch ──
+        n('twitter', 'ai_agent', 1250, 160, { label: 'Draft X thread', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a 5-post X thread from the key insights. Each post under 280 characters. Hook first. Match the real brand voice examples. Avoid clichés and buzzwords such as delve, game-changer, unlock, or skyrocket. Use at most 1 relevant hashtag per post. If reviewer feedback is provided below, apply it to this revision.', userMessage: 'Brand voice examples:\n{{ voice.answer }}\n\nTitle: {{ webhook.trigger.title }}\n\nKey insights:\n{{ ai-extract.response }}\n\nReviewer feedback from the previous round (empty on the first draft): {{ approve-x.response.feedback }}', maxTokens: 400, temperature: 0.5, credentialId: '', onError: 'continue' }),
+        n('visual-x', 'http_request', 1250, 280, { label: 'Fetch X visual', method: 'GET', url: 'https://source.unsplash.com/1200x675/?technology' }),
+        n('merge-x', 'merge', 1500, 220, { label: 'Merge draft and visual', mode: 'merge' }),
+        n('approve-x', 'human_approval', 1750, 220, { label: 'Approve X thread', message: 'Approve publishing this X thread?\n\n{{ merge-x.merged.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
+        n('save-x', 'data_store', 2000, 220, { label: 'Save approved post', operation: 'add', storeName: 'Content pipeline', value: { Title: '{{ webhook.trigger.title }}', Channel: 'X', Draft: '{{ merge-x.merged.response }}', Visual: '{{ visual-x.data.image_url }}', Status: 'approved' } }),
+        n('publish-x', 'integration_action', 2250, 220, { label: 'Publish to X', integration: 'x', operation: 'post_tweet', credentialId: '', input: { text: '{{ merge-x.merged.response }}' }, onError: 'continue' }),
+        n('mark-x', 'data_store', 2500, 220, { label: 'Mark row published', operation: 'update', storeName: 'Content pipeline', key: '{{ save-x.key }}', value: { Status: 'published' } }),
 
-        // ── Email branch ─────────────────────────────────────────
-        n('email-digest', 'ai_agent', 1250, 300, { label: 'Draft email newsletter', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a short email newsletter from the key insights: subject line, intro, 3 short sections, sign-off. Match the brand voice. Avoid clichés.\n\n', userMessage: 'Brand voice:\n{{ voice.answer }}\n\nTitle: {{ webhook.trigger.title }}\n\nKey insights:\n{{ ai-extract.response }}', maxTokens: 500, temperature: 0.4, credentialId: '' }),
-        n('approve-em', 'human_approval', 1500, 300, { label: 'Approve email draft', message: 'Approve this email draft?\n\n{{ email-digest.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
-        n('store-em', 'data_store', 1750, 300, { label: 'Data Store: Insert (approved)', operation: 'add', storeName: 'Content queue', value: { Title: '{{ webhook.trigger.title }}', Channel: 'email', Draft: '{{ email-digest.response }}', Status: 'approved' } }),
-        n('publish-em', 'gmail_send', 2000, 300, { label: 'Send via Gmail', to: '', subject: '{{ webhook.trigger.title }}', body: '{{ email-digest.response }}', credentialId: '' }),
-        n('mark-em', 'data_store', 2250, 300, { label: 'Data Store: Update (published)', operation: 'update', storeName: 'Content queue', key: '{{ store-em.key }}', value: { Status: 'published' } }),
+        // ── Email branch ──
+        n('email-digest', 'ai_agent', 1250, 420, { label: 'Draft email newsletter', provider: 'openai', model: 'gpt-4o-mini', systemPrompt: 'Write a short email newsletter from the key insights: subject line, intro, 3 short sections, sign-off. Match the real brand voice examples and avoid clichés. If reviewer feedback is provided below, apply it to this revision.', userMessage: 'Brand voice examples:\n{{ voice.answer }}\n\nTitle: {{ webhook.trigger.title }}\n\nKey insights:\n{{ ai-extract.response }}\n\nReviewer feedback from the previous round (empty on the first draft): {{ approve-em.response.feedback }}', maxTokens: 500, temperature: 0.4, credentialId: '', onError: 'continue' }),
+        n('visual-em', 'http_request', 1250, 540, { label: 'Fetch email header visual', method: 'GET', url: 'https://source.unsplash.com/1200x400/?newsletter' }),
+        n('merge-em', 'merge', 1500, 480, { label: 'Merge draft and visual', mode: 'merge' }),
+        n('approve-em', 'human_approval', 1750, 480, { label: 'Approve email draft', message: 'Approve sending this email newsletter?\n\n{{ merge-em.merged.response }}', expiresInMinutes: 1440, maxIterations: 3 }),
+        n('save-em', 'data_store', 2000, 480, { label: 'Save approved post', operation: 'add', storeName: 'Content pipeline', value: { Title: '{{ webhook.trigger.title }}', Channel: 'email', Draft: '{{ merge-em.merged.response }}', Visual: '{{ visual-em.data.image_url }}', Status: 'approved' } }),
+        n('publish-em', 'gmail_send', 2250, 480, { label: 'Send newsletter', to: '', subject: '{{ webhook.trigger.title }}', body: '{{ merge-em.merged.response }}', credentialId: '', onError: 'continue' }),
+        n('mark-em', 'data_store', 2500, 480, { label: 'Mark row published', operation: 'update', storeName: 'Content pipeline', key: '{{ save-em.key }}', value: { Status: 'published' } }),
 
-        // ── Error handling ────────────────────────────────────────
-        n('fail-alert', 'slack_message', 2500, 100, { label: 'Slack failure alert', channel: '#alerts', text: 'Content atomization failed: {{ $error.message }}', credentialId: '' }),
+        // ── Failure alert: every error port lands here instead of failing the run ──
+        n('notify', 'slack_message', 1750, 680, { label: 'Alert the team on failure', channel: '#content-alerts', text: 'A multi-channel content run had a step failure and carried on past it. Check the run log for the step marked error.\n\nTitle: {{ webhook.trigger.title }}', credentialId: '' }),
       ],
       edges: [
-        // Trigger & guardrail
-        e('e0', 'webhook', 'guard'),
-        e('e1', 'guard', 'ai-extract', 'true'),
-
-        // Extraction & context
+        e('e1', 'webhook', 'guard'),
+        e('e1b', 'guard', 'ai-extract', 'true'),
         e('e2', 'ai-extract', 'voice'),
         e('e2b', 'voice', 'router'),
-
-        // LinkedIn branch — draft → approve → store → publish → mark published
         e('r0', 'router', 'linkedin', 'linkedin'),
-        e('a0', 'linkedin', 'approve-li'),
-        e('li-approve', 'approve-li', 'store-li', 'approved'),
-        e('li-store', 'store-li', 'publish-li'),
-        e('li-publish', 'publish-li', 'mark-li'),
-        // LinkedIn rejected → loop back to drafting LLM with feedback
-        // (Note: the DAG validator allows this as a revision loop via the 'rejected' handle.
-        // The runtime enforces maxIterations=3 to prevent infinite loops.)
-        // We omit the back-edge from the template definition to keep the topological
-        // simulation working; the operator connects it manually after inserting the template.
-        // e('li-reject', 'approve-li', 'linkedin', 'rejected'),
-
-        // X branch
+        e('r0b', 'router', 'visual-li', 'linkedin'),
+        e('a0a', 'linkedin', 'merge-li'),
+        e('a0b', 'visual-li', 'merge-li'),
+        e('a0', 'merge-li', 'approve-li'),
+        e('s0', 'approve-li', 'save-li', 'approved'),
+        e('p0', 'save-li', 'publish-li'),
+        e('m0', 'publish-li', 'mark-li'),
+        e('loop0', 'approve-li', 'linkedin', 'rejected'),
         e('r1', 'router', 'twitter', 'twitter'),
-        e('a1', 'twitter', 'approve-x'),
-        e('x-approve', 'approve-x', 'store-x', 'approved'),
-        e('x-store', 'store-x', 'publish-x'),
-        e('x-publish', 'publish-x', 'mark-x'),
-        // X rejected → loop back (operator connects after insert)
-        // e('x-reject', 'approve-x', 'twitter', 'rejected'),
-
-        // Email branch
+        e('r1b', 'router', 'visual-x', 'twitter'),
+        e('a1a', 'twitter', 'merge-x'),
+        e('a1b', 'visual-x', 'merge-x'),
+        e('a1', 'merge-x', 'approve-x'),
+        e('s1', 'approve-x', 'save-x', 'approved'),
+        e('p1', 'save-x', 'publish-x'),
+        e('m1', 'publish-x', 'mark-x'),
+        e('loop1', 'approve-x', 'twitter', 'rejected'),
         e('r2', 'router', 'email-digest', 'email'),
-        e('a2', 'email-digest', 'approve-em'),
-        e('em-approve', 'approve-em', 'store-em', 'approved'),
-        e('em-store', 'store-em', 'publish-em'),
-        e('em-publish', 'publish-em', 'mark-em'),
-        // Email rejected → loop back (operator connects after insert)
-        // e('em-reject', 'approve-em', 'email-digest', 'rejected'),
-
-        // Error handling — onError ports from AI + publishing nodes → Slack
-        e('err-extract', 'ai-extract', 'fail-alert', 'error'),
-        e('err-li', 'publish-li', 'fail-alert', 'error'),
-        e('err-x', 'publish-x', 'fail-alert', 'error'),
-        e('err-em', 'publish-em', 'fail-alert', 'error'),
+        e('r2b', 'router', 'visual-em', 'email'),
+        e('a2a', 'email-digest', 'merge-em'),
+        e('a2b', 'visual-em', 'merge-em'),
+        e('a2', 'merge-em', 'approve-em'),
+        e('s2', 'approve-em', 'save-em', 'approved'),
+        e('p2', 'save-em', 'publish-em'),
+        e('m2', 'publish-em', 'mark-em'),
+        e('loop2', 'approve-em', 'email-digest', 'rejected'),
+        e('er0', 'ai-extract', 'notify', 'error'),
+        e('er1', 'linkedin', 'notify', 'error'),
+        e('er2', 'twitter', 'notify', 'error'),
+        e('er3', 'email-digest', 'notify', 'error'),
+        e('er4', 'publish-li', 'notify', 'error'),
+        e('er5', 'publish-x', 'notify', 'error'),
+        e('er6', 'publish-em', 'notify', 'error'),
       ],
       variables: [],
     },

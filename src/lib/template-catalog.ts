@@ -195,11 +195,11 @@ export const PREMIUM_CATALOG: PremiumEntry[] = [
   },
   {
     "id": "multi-channel-content-atomization",
-    "name": "Multi-channel content atomization (v2)",
-    "description": "Webhook → guardrail (non-empty check) → AI extracts insights → retrieves brand voice → routes to LinkedIn/X/email → drafts + fetches a visual → approve/reject loop (rejected → re-draft with feedback, max 3 iterations) → Data Store insert (status: approved) → publish via connector → Data Store update (status: published). onError → Slack alert.",
+    "name": "Multi-channel content atomization",
+    "description": "Webhook with the content (title, transcript, and a \"channel\" of linkedin, twitter or email) → a guard checks the input is non-empty before any AI token is spent → AI extracts key insights and reads your brand voice → each channel drafts copy AND fetches a visual in parallel, merged before review → you approve (rejecting sends it back to the drafting step with your feedback, up to 3 revisions) → the approved post is saved to the Content pipeline data store (status \"approved\") → published natively → the row flips to \"published\". AI and publishing steps carry their failures down an error port to a Slack alert instead of stopping the run.",
     "category": "Marketing",
-    "nodeCount": 21,
-    "edgeCount": 23,
+    "nodeCount": 27,
+    "edgeCount": 38,
     "nodeTypes": [
       "webhook_trigger",
       "condition",
