@@ -238,6 +238,7 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['object', 'any'] }],
   },
+  data_compare: { sources: [{ handle: '*', types: ['object', 'array'] }], targets: [{ handle: '*', types: ['array', 'object', 'any'] }] },
   file: {
     sources: [{ handle: '*', types: ['object', 'any'] }],
     targets: [{ handle: '*', types: ['object', 'any'] }],

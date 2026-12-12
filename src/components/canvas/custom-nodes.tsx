@@ -646,6 +646,7 @@ const RespondToWebhookNode = memo((props: NodeProps) => <BaseCustomNode {...prop
 const FileNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="file" />)
 const ConvertNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="convert" />)
 const GlassNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="glass_node" />)
+const DataCompareNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="data_compare" />)
 
 export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   trigger: TriggerNode,
@@ -698,4 +699,5 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   file: FileNode,
   convert: ConvertNode,
   glass_node: GlassNode,
+  data_compare: DataCompareNode,
 }

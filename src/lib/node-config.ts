@@ -169,6 +169,11 @@ export const NODE_CATEGORIES: NodeCategory[] = [
     ],
   },
   {
+    label: 'Data & Utilities', icon: 'Database', nodeTypes: [
+      { type: 'data_compare', editor: 'advanced', label: 'Compare Datasets', description: 'Compare two arrays and separate unmatched and matching records', icon: 'GitCompare', color: '#0ea5e9', defaultData: { label: 'Compare Datasets', left: '', right: '', keyField: 'id' }, inputs: ['left', 'right'], outputs: ['onlyA', 'same', 'onlyB', 'countA', 'countB', 'matchedCount'] },
+    ],
+  },
+  {
     label: 'Transform', icon: 'Wand2', nodeTypes: [
       {
         type: 'set_variable', editor: 'transform', label: 'Set Variable', description: 'Set or update a workflow context variable', icon: 'Variable', color: '#ec4899',
@@ -293,6 +298,7 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   data_store: 'executor',
   file: 'executor',
   convert: 'executor',
+  data_compare: 'executor',
   respond_to_webhook: 'executor',
   glass_node: 'unsupported',
 }

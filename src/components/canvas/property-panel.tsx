@@ -2233,6 +2233,11 @@ function AdvancedFields({ nodeId, data }: { nodeId: string; data: Record<string,
     </>}
     {data.__nodeType==='spreadsheet' && <SpreadsheetFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='convert' && <ConvertFields key={nodeId} nodeId={nodeId} data={data} />}
+    {data.__nodeType==='data_compare' && <>
+      <FieldWrapper><Label className="text-xs text-slate-500">Dataset A · expression</Label><Textarea value={String(data.left || '')} onChange={e => update({ left: e.target.value })} className="min-h-[72px] text-xs font-mono" placeholder="step_id.records" /><p className="text-[10px] text-slate-500">Must resolve to an array, or an object containing records or items.</p></FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Dataset B · expression</Label><Textarea value={String(data.right || '')} onChange={e => update({ right: e.target.value })} className="min-h-[72px] text-xs font-mono" placeholder="another_step.records" /></FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Match records by field (optional)</Label><Input value={String(data.keyField ?? 'id')} onChange={e => update({ keyField: e.target.value })} className="h-8 text-xs font-mono" placeholder="id or customer.email" /><p className="text-[10px] text-slate-500">Leave blank to compare complete records. Duplicate keys are matched one-to-one.</p></FieldWrapper>
+    </>}
     {data.__nodeType==='file' && <FileFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='respond_to_webhook' && <RespondToWebhookFields key={nodeId} nodeId={nodeId} data={data} />}
     {data.__nodeType==='data_store' && <DataStoreFields key={nodeId} nodeId={nodeId} data={data} />}

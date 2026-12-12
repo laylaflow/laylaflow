@@ -58,6 +58,7 @@ export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
     x_post: 'text', linkedin_post: 'text', instagram_caption: 'text', aspect_ratio_warning: 'boolean', enabledPlatforms: 'list',
     characterCounts: 'object', hashtagCounts: 'object', warnings: 'list', usage: 'object', provider: 'text', model: 'text', structuredOutput: 'boolean',
   },
+  data_compare: { onlyA: 'list', same: 'list', onlyB: 'list', countA: 'number', countB: 'number', matchedCount: 'number', onlyACount: 'number', onlyBCount: 'number', sameCount: 'number' },
   file: {
     base64: 'text', mimeType: 'text', name: 'text', size: 'number', file: 'object', rows: 'list', headers: 'list', count: 'number',
     truncated: 'boolean', text: 'text', value: 'any',

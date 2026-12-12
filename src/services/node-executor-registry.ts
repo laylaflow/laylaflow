@@ -14,6 +14,7 @@ import { dataStoreExecutor } from './data-store-node'
 import { respondToWebhookExecutor } from './webhook-response-node'
 import { fileExecutor } from './file-node'
 import { convertExecutor } from './convert-node'
+import { dataCompareExecutor } from './data-compare-node'
 
 import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor, eventTriggerExecutor, conversationTriggerExecutor } from './node-executors/triggers'
 import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, pythonExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor } from './node-executors/logic'
@@ -84,6 +85,7 @@ const builtInExecutors: NodeExecutor[] = [
   respondToWebhookExecutor,
   fileExecutor,
   convertExecutor,
+  dataCompareExecutor,
 ]
 
 for (const executor of builtInExecutors) {
