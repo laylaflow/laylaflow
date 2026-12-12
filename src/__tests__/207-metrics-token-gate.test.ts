@@ -8,14 +8,23 @@
  * for local stacks.
  */
 
-import { describe, it, expect, afterEach } from 'bun:test'
+import { describe, it, expect, afterEach, beforeEach } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
 
 const savedToken = process.env.METRICS_SCRAPE_TOKEN
 const env = process.env as { NODE_ENV?: string }
 const savedNodeEnv = env.NODE_ENV
 
+const realRpc = (supabaseAdmin as unknown as { rpc: unknown }).rpc
+// The scrape refreshes database gauges; keep these tests off the network by failing that read locally.
+
+beforeEach(() => {
+  ;(supabaseAdmin as unknown as { rpc: unknown }).rpc = async () => ({ data: null, error: { message: 'stubbed in metrics gate test' } })
+})
+
 afterEach(() => {
   env.NODE_ENV = savedNodeEnv
+  ;(supabaseAdmin as unknown as { rpc: unknown }).rpc = realRpc
   if (savedToken === undefined) delete process.env.METRICS_SCRAPE_TOKEN
   else process.env.METRICS_SCRAPE_TOKEN = savedToken
 })
