@@ -16,7 +16,7 @@ describe('continue on error', () => {
     expect(canContinueAfterError('http_request', { onError: 'continue' }, undefined)).toBe(false)
   })
   it('never continues past unknown outcomes, cancellation, or triggers', () => {
-    for (const code of ['EXECUTION_OUTCOME_UNKNOWN', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'EXECUTION_ABORTED', 'EXECUTION_CANCELLED']) {
+    for (const code of ['EXECUTION_OUTCOME_UNKNOWN', 'PROVIDER_OUTCOME_UNKNOWN', 'EXTERNAL_WRITE_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'EXECUTION_ABORTED', 'EXECUTION_CANCELLED']) {
       expect(canContinueAfterError('http_request', { onError: 'continue' }, { code })).toBe(false)
     }
     expect(canContinueAfterError('webhook_trigger', { onError: 'continue' }, { code: 'X' })).toBe(false)

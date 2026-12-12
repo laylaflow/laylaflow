@@ -66,9 +66,14 @@ describe('resolveErrorRoute', () => {
   })
 
   test('cancellations and unknown outcomes never continue, even with a port', () => {
-    for (const code of ['EXECUTION_OUTCOME_UNKNOWN', 'PROVIDER_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'EXECUTION_ABORTED', 'EXECUTION_CANCELLED']) {
+    for (const code of ['EXECUTION_OUTCOME_UNKNOWN', 'PROVIDER_OUTCOME_UNKNOWN', 'EXTERNAL_WRITE_OUTCOME_UNKNOWN', 'WORKER_CRASH_DURING_NODE', 'EXECUTION_ABORTED', 'EXECUTION_CANCELLED']) {
       expect(resolveErrorRoute('ai_agent', { onError: 'continue' }, { code }, true)).toBe('fail')
     }
+  })
+
+  test('a write refused as possibly already sent never travels down a connected error port', () => {
+    expect(resolveErrorRoute('custom_connector', { onError: 'continue' }, { code: 'EXTERNAL_WRITE_OUTCOME_UNKNOWN' }, true)).toBe('fail')
+    expect(resolveErrorRoute('http_request', { onError: 'continue' }, { code: 'EXTERNAL_WRITE_OUTCOME_UNKNOWN' }, true)).toBe('fail')
   })
 
   test('triggers never continue', () => {

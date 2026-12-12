@@ -11,6 +11,8 @@ export type StepOnError = 'stop' | 'continue' | 'default'
 const NEVER_CONTINUE_CODES = new Set([
   'EXECUTION_OUTCOME_UNKNOWN',
   'PROVIDER_OUTCOME_UNKNOWN',
+  // The write guard refuses a write whose earlier attempt may already have reached the provider.
+  'EXTERNAL_WRITE_OUTCOME_UNKNOWN',
   'WORKER_CRASH_DURING_NODE',
   'EXECUTION_ABORTED',
   'EXECUTION_CANCELLED',
