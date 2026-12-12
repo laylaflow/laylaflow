@@ -20,6 +20,15 @@ export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
   manual_trigger: { ...TRIGGER, startedManually: 'boolean' },
   schedule_trigger: { ...TRIGGER, scheduled: 'boolean', scheduleId: 'text', scheduledAt: 'text' },
   event_trigger: { ...TRIGGER, eventTriggered: 'boolean', eventTriggerId: 'text', integration: 'text', event: 'text', eventId: 'text', payload: 'object' },
+  jarvis_trigger: {
+    trigger: 'object',
+    command: 'text',
+    intent: 'text',
+    entities: 'object',
+    channel: 'text',
+    senderId: 'text',
+    jarvisTriggered: 'boolean',
+  },
   conversation_trigger: {
     ...TRIGGER, message: 'text', customerId: 'text', channel: 'text', conversationId: 'text', history: 'list', receivedAt: 'text',
     repliedInstantly: 'boolean', fastPathReply: 'text', replySent: 'boolean', replyError: 'text', fastPathIntent: 'text',
