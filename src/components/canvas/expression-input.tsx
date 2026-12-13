@@ -17,6 +17,8 @@ import { Braces } from 'lucide-react'
 import { VariablePicker, type PillItem, type TextField } from './variable-picker'
 import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
+import { previewExpression } from '@/lib/expression-preview'
+import { useExpressionPreviewContext } from './use-expression-preview'
 
 interface ExpressionInputProps {
   nodeId: string
@@ -26,8 +28,11 @@ interface ExpressionInputProps {
   className?: string
   multiline?: boolean
   rows?: number
-  /** A function the parent provides to resolve {{ }} expressions for the preview. */
+  /** Overrides the built-in preview (last run and variables). */
   resolvePreview?: (value: string) => string | null
+  /** The test id for the field. Defaults to expression-input. */
+  testId?: string
+  ariaLabel?: string
 }
 
 /** A parsed token pill found in the input value. */
@@ -79,6 +84,8 @@ export function ExpressionInput({
   multiline = false,
   rows = 3,
   resolvePreview,
+  testId = 'expression-input',
+  ariaLabel,
 }: ExpressionInputProps) {
   const fieldRef = useRef<TextField>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -87,12 +94,14 @@ export function ExpressionInput({
   const pills = useMemo(() => parseTokens(value), [value])
   const hasPills = pills.length > 0
   const hasExpression = value.includes('{{')
+  const previewContext = useExpressionPreviewContext(nodeId, hasExpression)
 
   const preview = useMemo(() => {
-    if (!resolvePreview || !hasExpression) return null
-    const resolved = resolvePreview(value)
-    return resolved && resolved !== value ? resolved : null
-  }, [resolvePreview, value, hasExpression])
+    if (!hasExpression) return null
+    const resolved = resolvePreview ? resolvePreview(value) : previewContext ? previewExpression(value, previewContext) : null
+    if (resolved === null || resolved === value) return null
+    return resolved === '' ? '(empty)' : resolved
+  }, [resolvePreview, previewContext, value, hasExpression])
 
   // Auto-open the picker when the user types {{
   useEffect(() => {
@@ -135,7 +144,7 @@ export function ExpressionInput({
   return (
     <div className="relative">
       {/* Input field + Map button */}
-      <div className="flex items-start gap-1.5">
+      <div className={cn('flex gap-1.5', multiline ? 'items-start' : 'items-center')}>
         {multiline ? (
           <textarea
             ref={ref => { fieldRef.current = ref }}
@@ -143,11 +152,12 @@ export function ExpressionInput({
             onChange={handleInputChange}
             placeholder={placeholder}
             rows={rows}
+            aria-label={ariaLabel}
             className={cn(
-              'flex-1 rounded-md border border-slate-200 px-2.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-violet-400 focus:ring-1 focus:ring-violet-400/20',
+              'min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-2 text-xs shadow-xs placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
               className
             )}
-            data-testid="expression-input"
+            data-testid={testId}
             spellCheck={false}
           />
         ) : (
@@ -157,11 +167,12 @@ export function ExpressionInput({
             value={value}
             onChange={handleInputChange}
             placeholder={placeholder}
+            aria-label={ariaLabel}
             className={cn(
-              'flex-1 rounded-md border border-slate-200 px-2.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-violet-400 focus:ring-1 focus:ring-violet-400/20',
+              'h-8 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
               className
             )}
-            data-testid="expression-input"
+            data-testid={testId}
             spellCheck={false}
           />
         )}
