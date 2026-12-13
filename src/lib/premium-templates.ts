@@ -7,6 +7,7 @@
 
 import { n, e, labelIn, aiLabel, aiJson, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
 import { EXTRA_PREMIUM_TEMPLATES } from '@/lib/premium-templates-extra'
+import { expandTemplateToProduction } from '@/lib/template-production-expansion'
 
 const BASE_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   // ── Batch B (Commit 24) — 5 engineering/finance premium templates ────
@@ -5754,4 +5755,11 @@ const BASE_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   },
 ]
 
-export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [...BASE_PREMIUM_TEMPLATES, ...EXTRA_PREMIUM_TEMPLATES]
+/**
+ * Every premium template ships as a complete production workflow, not a
+ * skeleton: the operations desk that records, assesses and signs off each run,
+ * rejection handling behind every approval that guards an outbound message,
+ * and a failure safety net that hands a broken run to a person instead of
+ * letting it die. See src/lib/template-production-expansion.ts.
+ */
+export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [...BASE_PREMIUM_TEMPLATES, ...EXTRA_PREMIUM_TEMPLATES].map(expandTemplateToProduction)
