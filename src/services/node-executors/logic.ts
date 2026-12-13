@@ -375,6 +375,8 @@ export const debugExecutor: NodeExecutor = {
   type: 'debug',
   async execute({ node, context, incoming = [], signal }) {
     if (signal?.aborted) return { output: {}, error: { message: 'Debug snapshot cancelled', code: 'CANCELLED', retryable: false }, durationMs: 0 }
+    // maxDepth (1 to 6, default 4) is how many object levels the snapshot descends. When the
+    // limit is reached, the properties of the object at that level are replaced with "[Max depth]".
     const configuredDepth = Number(node.data.maxDepth ?? 4)
     const maxDepth = Number.isFinite(configuredDepth) ? Math.max(1, Math.min(6, Math.floor(configuredDepth))) : 4
     const source = node.data.includeContext === false ? (incoming[incoming.length - 1]?.output ?? {}) : context

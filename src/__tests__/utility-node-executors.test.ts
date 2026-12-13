@@ -47,7 +47,7 @@ describe('utility node executors', () => {
       context: { circular, nested: { child: { value: 'bounded' } } },
     } as never)
     expect((result.output.snapshot as Record<string, any>).circular.self).toBe('[Circular]')
-    expect((result.output.snapshot as Record<string, any>).nested.child).toBe('[Max depth]')
+    expect((result.output.snapshot as Record<string, any>).nested.child).toEqual({ value: '[Max depth]' })
   })
 
   test('debug respects cancellation', async () => {
