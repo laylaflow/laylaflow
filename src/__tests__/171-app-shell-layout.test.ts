@@ -86,10 +86,10 @@ describe('Canvas is an independent full-screen workspace', () => {
     expect(appShell).toContain('fixed inset-0 z-50 flex h-screen w-screen')
   })
 
-  test('all eight workspace destinations live in the Canvas sidebar, not the dashboard sidebar', () => {
-    for (const page of ['mcp-servers', 'knowledge-base', 'data-stores', 'variables', 'execution-history', 'conversations', 'credentials', 'api-tokens']) {
-      expect(canvasSidebar).toContain("'" + page + "'")
-      expect(sidebar).not.toContain("page: '" + page + "'")
+  test('AI Agent and Actions leave the Canvas sidebar and stay in the dashboard sidebar', () => {
+    for (const page of ['agent-playground', 'automation-hub']) {
+      expect(canvasSidebar).not.toContain("page: '" + page + "'")
+      expect(sidebar).toContain("page: '" + page + "'")
     }
   })
 
