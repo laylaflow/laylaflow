@@ -18,6 +18,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
+import { useI18n } from '@/lib/i18n/provider'
 import { AutomationPauseCard } from '@/components/settings/automation-pause-card'
 import { AutoDiagnosisCard } from '@/components/settings/auto-diagnosis-card'
 import { ScimCard } from '@/components/settings/scim-card'
@@ -64,27 +65,24 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 
-function relativeTime(dateStr: string | null): string {
-  if (!dateStr) return 'Never'
-  const now = Date.now()
-  const diff = now - new Date(dateStr).getTime()
-  const minutes = Math.floor(diff / 60000)
-  if (minutes < 1) return 'Just now'
-  if (minutes < 60) return `${minutes}m ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h ago`
-  const days = Math.floor(hours / 24)
-  if (days < 30) return `${days}d ago`
-  return `${Math.floor(days / 30)}mo ago`
+type Translate = (key: string, vars?: Record<string, string | number>, fallback?: string) => string
+
+function relativeTime(dateStr: string | null, t: Translate, formatRelative: (v: Date | string | number) => string): string {
+  if (!dateStr) return t('orgSettings.never')
+  return formatRelative(dateStr)
 }
 
-function expiryLabel(dateStr: string | null): string {
-  if (!dateStr) return 'No expiry'
+function isExpired(dateStr: string | null): boolean {
+  return Boolean(dateStr) && new Date(dateStr as string).getTime() - Date.now() <= 0
+}
+
+function expiryLabel(dateStr: string | null, t: Translate): string {
+  if (!dateStr) return t('orgSettings.expiry.none')
   const diff = new Date(dateStr).getTime() - Date.now()
-  if (diff <= 0) return 'Expired'
+  if (diff <= 0) return t('orgSettings.expiry.expired')
   const days = Math.ceil(diff / 86_400_000)
-  if (days <= 1) return 'Expires today'
-  return `Expires in ${days}d`
+  if (days <= 1) return t('orgSettings.expiry.today')
+  return t('orgSettings.expiry.inDays', { days })
 }
 
 const AVATAR_COLORS = [
@@ -112,6 +110,7 @@ const roleBadgeClass: Record<string, string> = {
 }
 
 export default function OrgSettingsPage() {
+  const { t, formatRelative } = useI18n()
   const { org, user, members, navigate } = useAppStore()
   const activeMembers = members.filter((m) => m.status !== 'invited')
   const pendingInvites = members.filter((m) => m.status === 'invited')
@@ -141,13 +140,13 @@ export default function OrgSettingsPage() {
     setIsInviting(true)
     try {
       await api.post('/api/v1/organizations/members', { email: inviteEmail, role: inviteRole })
-      toast.success(`Invitation sent to ${inviteEmail}`)
+      toast.success(t('orgSettings.toast.inviteSent', { email: inviteEmail }))
       setInviteEmail('')
       setInviteRole('member')
       setInviteOpen(false)
       await useAppStore.getState().restoreSession()
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? err.message : 'Failed to send invitation')
+      toast.error(err instanceof ApiClientError ? err.message : t('orgSettings.toast.inviteFailed'))
     } finally {
       setIsInviting(false)
     }
@@ -157,7 +156,7 @@ export default function OrgSettingsPage() {
     if (org?.slug) {
       navigator.clipboard?.writeText(org.slug)
       setCopiedSlug(true)
-      toast.success('Slug copied to clipboard')
+      toast.success(t('orgSettings.toast.slugCopied'))
       setTimeout(() => setCopiedSlug(false), 2000)
     }
   }
@@ -175,11 +174,11 @@ export default function OrgSettingsPage() {
         setInviteLinkShown({ email: invite.email, link: res.data.inviteLink })
         setCopiedLink(false)
       } else {
-        toast.success(`Invitation re-sent to ${invite.email}`)
+        toast.success(t('orgSettings.toast.inviteResent', { email: invite.email }))
       }
       await useAppStore.getState().restoreSession()
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to resend invitation')
+      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.resendFailed'))
     } finally {
       setInviteActionId(null)
     }
@@ -190,10 +189,10 @@ export default function OrgSettingsPage() {
     setInviteActionId(revokeTarget.id)
     try {
       await api.delete(`/api/v1/organizations/members/invites?inviteId=${revokeTarget.id}`)
-      toast.success(`Invitation for ${revokeTarget.email} revoked`)
+      toast.success(t('orgSettings.toast.inviteRevoked', { email: revokeTarget.email }))
       await useAppStore.getState().restoreSession()
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to revoke invitation')
+      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.revokeFailed'))
     } finally {
       setInviteActionId(null)
       setRevokeTarget(null)
@@ -249,10 +248,10 @@ export default function OrgSettingsPage() {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Organization Settings
+              {t('orgSettings.title')}
             </h1>
             <p className="text-sm text-slate-500">
-              Manage your organization, members, and integrations.
+              {t('orgSettings.subtitle')}
             </p>
           </div>
         </div>
@@ -268,7 +267,7 @@ export default function OrgSettingsPage() {
               className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700 data-[state=active]:shadow-sm gap-2"
             >
               <Users className="h-4 w-4" />
-              Members
+              {t('orgSettings.tab.members')}
             </TabsTrigger>
             {canReadAudit && (
               <TabsTrigger
@@ -276,7 +275,7 @@ export default function OrgSettingsPage() {
                 className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700 data-[state=active]:shadow-sm gap-2"
               >
                 <ScrollText className="h-4 w-4" />
-                Audit
+                {t('orgSettings.tab.audit')}
               </TabsTrigger>
             )}
             <TabsTrigger
@@ -284,7 +283,7 @@ export default function OrgSettingsPage() {
               className="data-[state=active]:bg-emerald-50 data-[state=active]:text-emerald-700 data-[state=active]:shadow-sm gap-2"
             >
               <Building2 className="h-4 w-4" />
-              General
+              {t('orgSettings.tab.general')}
             </TabsTrigger>
           </TabsList>
 
@@ -293,28 +292,28 @@ export default function OrgSettingsPage() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                 <div>
-                  <CardTitle className="text-lg">Team Members</CardTitle>
+                  <CardTitle className="text-lg">{t('orgSettings.team.title')}</CardTitle>
                   <CardDescription>
-                    {activeMembers.length} member{activeMembers.length !== 1 ? 's' : ''} in your organization
+                    {t(activeMembers.length === 1 ? 'orgSettings.team.countOne' : 'orgSettings.team.countOther', { count: activeMembers.length })}
                   </CardDescription>
                 </div>
                 <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
                   <DialogTrigger asChild>
                     <Button className="gap-2 bg-emerald-600 hover:bg-emerald-700">
                       <UserPlus className="h-4 w-4" />
-                      Invite Member
+                      {t('orgSettings.invite.button')}
                     </Button>
                   </DialogTrigger>
                   <DialogContent>
                     <DialogHeader>
-                      <DialogTitle>Invite a New Member</DialogTitle>
+                      <DialogTitle>{t('orgSettings.invite.title')}</DialogTitle>
                       <DialogDescription>
-                        Send an invitation to join your organization.
+                        {t('orgSettings.invite.help')}
                       </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4 py-4">
                       <div className="space-y-2">
-                        <Label htmlFor="invite-email">Email Address</Label>
+                        <Label htmlFor="invite-email">{t('orgSettings.invite.email')}</Label>
                         <Input
                           id="invite-email"
                           type="email"
@@ -325,29 +324,29 @@ export default function OrgSettingsPage() {
                         />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="invite-role">Role</Label>
+                        <Label htmlFor="invite-role">{t('orgSettings.invite.role')}</Label>
                         <Select value={inviteRole} onValueChange={setInviteRole}>
                           <SelectTrigger id="invite-role">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="member">Member</SelectItem>
-                            <SelectItem value="admin">Admin</SelectItem>
-                            <SelectItem value="viewer">Viewer (read-only)</SelectItem>
+                            <SelectItem value="member">{t('orgSettings.role.member')}</SelectItem>
+                            <SelectItem value="admin">{t('orgSettings.role.admin')}</SelectItem>
+                            <SelectItem value="viewer">{t('orgSettings.role.viewerReadOnly')}</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                     </div>
                     <DialogFooter>
                       <Button variant="outline" onClick={() => setInviteOpen(false)}>
-                        Cancel
+                        {t('common.cancel')}
                       </Button>
                       <Button
                         className="bg-emerald-600 hover:bg-emerald-700"
                         onClick={handleInvite}
                         disabled={!inviteEmail || isInviting}
                       >
-                        Send Invitation
+                        {t('orgSettings.invite.send')}
                       </Button>
                     </DialogFooter>
                   </DialogContent>
@@ -359,9 +358,9 @@ export default function OrgSettingsPage() {
                   <Table>
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="pl-6">Member</TableHead>
-                        <TableHead>Role</TableHead>
-                        <TableHead className="hidden md:table-cell">Last Seen</TableHead>
+                        <TableHead className="pl-6">{t('orgSettings.col.member')}</TableHead>
+                        <TableHead>{t('orgSettings.col.role')}</TableHead>
+                        <TableHead className="hidden md:table-cell">{t('orgSettings.col.lastSeen')}</TableHead>
                         <TableHead className="w-12"></TableHead>
                       </TableRow>
                     </TableHeader>
@@ -389,17 +388,17 @@ export default function OrgSettingsPage() {
                                 variant="outline"
                                 className={roleBadgeClass[member.role]}
                               >
-                                {member.role.charAt(0).toUpperCase() + member.role.slice(1)}
+                                {t(`orgSettings.role.${member.role}`, undefined, member.role)}
                               </Badge>
                               {member.status === 'suspended' && (
                                 <Badge variant="outline" className="bg-rose-100 text-rose-700 border-rose-200">
-                                  Suspended
+                                  {t('orgSettings.suspended')}
                                 </Badge>
                               )}
                             </div>
                           </TableCell>
                           <TableCell className="hidden md:table-cell text-slate-500 text-sm">
-                            {relativeTime(member.lastSeenAt)}
+                            {relativeTime(member.lastSeenAt, t, formatRelative)}
                           </TableCell>
                           <TableCell>
                             {member.role !== 'owner' && member.userId && (
@@ -415,15 +414,15 @@ export default function OrgSettingsPage() {
                                       onClick={async () => {
                                         try {
                                           await api.post('/api/v1/organizations/members/status', { userId: member.userId, action: 'reactivate' })
-                                          toast.success(`${member.displayName} has been reactivated`)
+                                          toast.success(t('orgSettings.toast.reactivated', { name: member.displayName }))
                                           await useAppStore.getState().restoreSession()
                                         } catch (err) {
-                                          toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to reactivate member')
+                                          toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.reactivateFailed'))
                                         }
                                       }}
                                     >
                                       <Shield className="mr-2 h-4 w-4" />
-                                      Reactivate
+                                      {t('orgSettings.menu.reactivate')}
                                     </DropdownMenuItem>
                                   ) : (
                                     <>
@@ -431,58 +430,58 @@ export default function OrgSettingsPage() {
                                         onClick={async () => {
                                           try {
                                             await api.patch('/api/v1/organizations/members', { userId: member.userId, role: 'admin' })
-                                            toast.success(`${member.displayName} is now an admin`)
+                                            toast.success(t('orgSettings.toast.isAdmin', { name: member.displayName }))
                                             await useAppStore.getState().restoreSession()
                                           } catch (err) {
-                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to change role')
+                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.roleFailed'))
                                           }
                                         }}
                                       >
                                         <Shield className="mr-2 h-4 w-4" />
-                                        Set as Admin
+                                        {t('orgSettings.menu.setAdmin')}
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
                                         onClick={async () => {
                                           try {
                                             await api.patch('/api/v1/organizations/members', { userId: member.userId, role: 'member' })
-                                            toast.success(`${member.displayName} is now a member`)
+                                            toast.success(t('orgSettings.toast.isMember', { name: member.displayName }))
                                             await useAppStore.getState().restoreSession()
                                           } catch (err) {
-                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to change role')
+                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.roleFailed'))
                                           }
                                         }}
                                       >
                                         <Shield className="mr-2 h-4 w-4" />
-                                        Set as Member
+                                        {t('orgSettings.menu.setMember')}
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
                                         onClick={async () => {
                                           try {
                                             await api.patch('/api/v1/organizations/members', { userId: member.userId, role: 'viewer' })
-                                            toast.success(`${member.displayName} is now a viewer (read-only)`)
+                                            toast.success(t('orgSettings.toast.isViewer', { name: member.displayName }))
                                             await useAppStore.getState().restoreSession()
                                           } catch (err) {
-                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to change role')
+                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.roleFailed'))
                                           }
                                         }}
                                       >
                                         <Shield className="mr-2 h-4 w-4" />
-                                        Set as Viewer (read-only)
+                                        {t('orgSettings.menu.setViewer')}
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
                                         className="text-rose-600 focus:text-rose-600"
                                         onClick={async () => {
                                           try {
                                             await api.post('/api/v1/organizations/members/status', { userId: member.userId, action: 'suspend' })
-                                            toast.success(`${member.displayName} has been suspended`)
+                                            toast.success(t('orgSettings.toast.suspended', { name: member.displayName }))
                                             await useAppStore.getState().restoreSession()
                                           } catch (err) {
-                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to suspend member')
+                                            toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.suspendFailed'))
                                           }
                                         }}
                                       >
                                         <Clock className="mr-2 h-4 w-4" />
-                                        Suspend
+                                        {t('orgSettings.menu.suspend')}
                                       </DropdownMenuItem>
                                     </>
                                   )}
@@ -491,15 +490,15 @@ export default function OrgSettingsPage() {
                                     onClick={async () => {
                                       try {
                                         await api.delete(`/api/v1/organizations/members?userId=${member.userId}`)
-                                        toast.success(`${member.displayName} has been removed`)
+                                        toast.success(t('orgSettings.toast.removed', { name: member.displayName }))
                                         await useAppStore.getState().restoreSession()
                                       } catch (err) {
-                                        toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to remove member')
+                                        toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.toast.removeFailed'))
                                       }
                                     }}
                                   >
                                     <Trash2 className="mr-2 h-4 w-4" />
-                                    Remove Member
+                                    {t('orgSettings.menu.remove')}
                                   </DropdownMenuItem>
                                 </DropdownMenuContent>
                               </DropdownMenu>
@@ -517,9 +516,9 @@ export default function OrgSettingsPage() {
             {pendingInvites.length > 0 && (
               <Card className="mt-6">
                 <CardHeader className="pb-4">
-                  <CardTitle className="text-lg">Pending Invitations</CardTitle>
+                  <CardTitle className="text-lg">{t('orgSettings.pending.title')}</CardTitle>
                   <CardDescription>
-                    {pendingInvites.length} invitation{pendingInvites.length !== 1 ? 's' : ''} awaiting signup. Invitations expire 14 days after they are sent.
+                    {t(pendingInvites.length === 1 ? 'orgSettings.pending.countOne' : 'orgSettings.pending.countOther', { count: pendingInvites.length })}
                   </CardDescription>
                 </CardHeader>
                 <Separator />
@@ -528,9 +527,9 @@ export default function OrgSettingsPage() {
                     <Table>
                       <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                          <TableHead className="pl-6">Email</TableHead>
-                          <TableHead>Role</TableHead>
-                          <TableHead className="hidden md:table-cell">Status</TableHead>
+                          <TableHead className="pl-6">{t('orgSettings.col.email')}</TableHead>
+                          <TableHead>{t('orgSettings.col.role')}</TableHead>
+                          <TableHead className="hidden md:table-cell">{t('orgSettings.col.status')}</TableHead>
                           <TableHead className="w-44"></TableHead>
                         </TableRow>
                       </TableHeader>
@@ -547,12 +546,12 @@ export default function OrgSettingsPage() {
                             </TableCell>
                             <TableCell>
                               <Badge variant="outline" className={roleBadgeClass[invite.role]}>
-                                {invite.role.charAt(0).toUpperCase() + invite.role.slice(1)}
+                                {t(`orgSettings.role.${invite.role}`, undefined, invite.role)}
                               </Badge>
                             </TableCell>
                             <TableCell className="hidden md:table-cell text-sm text-slate-500">
-                              <span className={expiryLabel(invite.expiresAt) === 'Expired' ? 'text-rose-600 font-medium' : undefined}>
-                                {expiryLabel(invite.expiresAt)}
+                              <span className={isExpired(invite.expiresAt) ? 'text-rose-600 font-medium' : undefined}>
+                                {expiryLabel(invite.expiresAt, t)}
                               </span>
                             </TableCell>
                             <TableCell>
@@ -566,7 +565,7 @@ export default function OrgSettingsPage() {
                                   data-testid="resend-invite"
                                 >
                                   <Send className="h-3.5 w-3.5" />
-                                  Resend
+                                  {t('orgSettings.resend')}
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -577,7 +576,7 @@ export default function OrgSettingsPage() {
                                   data-testid="revoke-invite"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
-                                  Revoke
+                                  {t('orgSettings.revoke')}
                                 </Button>
                               </div>
                             </TableCell>
@@ -684,7 +683,7 @@ export default function OrgSettingsPage() {
                             {auditEvents.map((event) => (
                               <TableRow key={event.id}>
                                 <TableCell className="pl-4 text-slate-500 text-sm whitespace-nowrap" title={event.createdAt}>
-                                  {relativeTime(event.createdAt)}
+                                  {relativeTime(event.createdAt, t, formatRelative)}
                                 </TableCell>
                                 <TableCell className="font-mono text-xs text-slate-800 break-all">
                                   {event.action}
@@ -742,24 +741,24 @@ export default function OrgSettingsPage() {
           <TabsContent value="general" className="mt-6">
             <Card>
               <CardHeader>
-                <CardTitle className="text-lg">General Settings</CardTitle>
+                <CardTitle className="text-lg">{t('orgSettings.general.title')}</CardTitle>
                 <CardDescription>
-                  Manage your organization name and plan details.
+                  {t('orgSettings.general.help')}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="space-y-2">
-                  <Label htmlFor="org-name">Organization Name</Label>
+                  <Label htmlFor="org-name">{t('orgSettings.general.name')}</Label>
                   <Input
                     id="org-name"
                     value={orgName}
                     onChange={(e) => setOrgName(e.target.value)}
-                    placeholder="Organization name"
+                    placeholder={t('orgSettings.general.namePlaceholder')}
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Organization Slug</Label>
+                  <Label>{t('orgSettings.general.slug')}</Label>
                   <div className="flex gap-2">
                     <Input
                       value={org?.slug ?? ''}
@@ -780,14 +779,14 @@ export default function OrgSettingsPage() {
                     </Button>
                   </div>
                   <p className="text-xs text-slate-500">
-                    Used in URLs and API endpoints. Contact support to change.
+                    {t('orgSettings.general.slugHelp')}
                   </p>
                 </div>
 
                 <Separator />
 
                 <div className="space-y-3">
-                  <Label>Current Plan</Label>
+                  <Label>{t('orgSettings.general.plan')}</Label>
                   <div className="flex gap-3">
                     {(['free', 'pro', 'enterprise'] as const).map((plan) => (
                       <Badge
@@ -799,15 +798,15 @@ export default function OrgSettingsPage() {
                             : 'px-4 py-1.5 text-slate-400 border-slate-200'
                         }
                       >
-                        {plan.charAt(0).toUpperCase() + plan.slice(1)}
+                        {t(`orgSettings.plan.${plan}`)}
                       </Badge>
                     ))}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {org?.plan !== 'pro' && org?.plan !== 'enterprise' && (
-                      <Button variant="outline" size="sm" onClick={() => navigate('upgrade')}>See upgrade options</Button>
+                      <Button variant="outline" size="sm" onClick={() => navigate('upgrade')}>{t('orgSettings.general.upgrade')}</Button>
                     )}
-                    <Button variant="outline" size="sm" onClick={() => navigate('billing')} data-testid="open-billing">Plans and billing</Button>
+                    <Button variant="outline" size="sm" onClick={() => navigate('billing')} data-testid="open-billing">{t('orgSettings.general.billing')}</Button>
                   </div>
                 </div>
 
@@ -818,16 +817,16 @@ export default function OrgSettingsPage() {
                       setIsSavingOrg(true)
                       try {
                         await api.put(`/api/v1/organizations/${org?.id}`, { name: orgName })
-                        toast.success('Settings saved successfully')
+                        toast.success(t('orgSettings.toast.saved'))
                       } catch (err) {
-                        toast.error(err instanceof ApiClientError ? err.message : 'Failed to save settings')
+                        toast.error(err instanceof ApiClientError ? err.message : t('orgSettings.toast.saveFailed'))
                       } finally {
                         setIsSavingOrg(false)
                       }
                     }}
                     disabled={isSavingOrg}
                   >
-                    {isSavingOrg ? 'Saving...' : 'Save Changes'}
+                    {isSavingOrg ? t('orgSettings.general.saving') : t('orgSettings.general.save')}
                   </Button>
                 </div>
               </CardContent>
@@ -855,14 +854,14 @@ export default function OrgSettingsPage() {
         <Dialog open={!!revokeTarget} onOpenChange={(open) => !open && setRevokeTarget(null)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Revoke invitation</DialogTitle>
+              <DialogTitle>{t('orgSettings.revokeDlg.title')}</DialogTitle>
               <DialogDescription>
-                The invitation for {revokeTarget?.email} will be withdrawn and can no longer be used to join. You can send a new one any time.
+                {t('orgSettings.revokeDlg.body', { email: revokeTarget?.email ?? '' })}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="outline" onClick={() => setRevokeTarget(null)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 variant="destructive"
@@ -870,7 +869,7 @@ export default function OrgSettingsPage() {
                 disabled={inviteActionId !== null}
                 data-testid="confirm-revoke"
               >
-                Revoke Invitation
+                {t('orgSettings.revokeDlg.confirm')}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -880,9 +879,9 @@ export default function OrgSettingsPage() {
         <Dialog open={!!inviteLinkShown} onOpenChange={(open) => !open && setInviteLinkShown(null)}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Invite link for {inviteLinkShown?.email}</DialogTitle>
+              <DialogTitle>{t('orgSettings.linkDlg.title', { email: inviteLinkShown?.email ?? '' })}</DialogTitle>
               <DialogDescription>
-                The invitation email could not be sent again because this address already has an account. Copy this one-time signup link and share it with them directly — it will not be shown again.
+                {t('orgSettings.linkDlg.body')}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
@@ -895,14 +894,14 @@ export default function OrgSettingsPage() {
                   if (inviteLinkShown) {
                     navigator.clipboard?.writeText(inviteLinkShown.link)
                     setCopiedLink(true)
-                    toast.success('Invite link copied to clipboard')
+                    toast.success(t('orgSettings.toast.linkCopied'))
                     setTimeout(() => setCopiedLink(false), 2000)
                   }
                 }}
                 data-testid="copy-invite-link"
               >
                 {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                {copiedLink ? 'Copied' : 'Copy link'}
+                {copiedLink ? t('orgSettings.linkDlg.copied') : t('orgSettings.linkDlg.copy')}
               </Button>
             </DialogFooter>
           </DialogContent>
