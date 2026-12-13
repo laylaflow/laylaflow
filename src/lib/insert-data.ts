@@ -123,7 +123,7 @@ function itemColumns(definition: WorkflowDefinition, forEach: string, columnsByS
   return columnsByStore[str(source.data?.storeName)] ?? []
 }
 
-export interface PickerVariable { key: string; value: string; type?: VariableType | string | null; environment?: VariableEnvironment | string | null }
+export interface PickerVariable { key: string; value: string; type?: VariableType | string | null; environment?: VariableEnvironment | string | null; hasValue?: boolean }
 
 const VARIABLE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/
 
@@ -136,6 +136,10 @@ export function variableItems(variables: PickerVariable[]): InsertItem[] {
   }
   return [...byKey.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, rows]) => {
     const type = VARIABLE_TYPE_LABELS[(rows[0].type as VariableType) in VARIABLE_TYPE_LABELS ? rows[0].type as VariableType : 'text']
+    // A secret's value never reaches the page: the picker shows its name and a mask only.
+    if (rows.some(row => row.hasValue === true)) {
+      return { label: `${key} (secret)`, ref: ref(`vars.${key}`), hint: 'SECRET ••••••••' }
+    }
     const values = rows
       .map(row => {
         const env = (row.environment as VariableEnvironment) in VARIABLE_ENVIRONMENT_LABELS ? row.environment as VariableEnvironment : 'all'
@@ -158,6 +162,10 @@ export function functionItems(): InsertItem[] {
     { label: 'Substring', ref: '{{ substring(trigger.name, 0, 5) }}', hint: 'substring(text, start, end)' },
     { label: 'Concatenate', ref: '{{ concat("Hello ", trigger.name) }}', hint: 'concat(...)' },
     { label: 'Round', ref: '{{ round(1.2345, 2) }}', hint: 'round(number, decimals)' },
+    { label: 'Add', ref: '{{ add(trigger.amount, 1) }}', hint: 'add(a, b)' },
+    { label: 'Subtract', ref: '{{ subtract(trigger.amount, 1) }}', hint: 'subtract(a, b)' },
+    { label: 'Multiply', ref: '{{ multiply(trigger.amount, 2) }}', hint: 'multiply(a, b)' },
+    { label: 'Divide', ref: '{{ divide(trigger.amount, 2) }}', hint: 'divide(a, b)' },
     { label: 'Round down', ref: '{{ floor(2.7) }}', hint: 'floor(number)' },
     { label: 'Round up', ref: '{{ ceil(2.1) }}', hint: 'ceil(number)' },
     { label: 'Absolute value', ref: '{{ abs(-5) }}', hint: 'abs(number)' },

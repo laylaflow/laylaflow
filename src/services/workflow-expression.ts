@@ -90,6 +90,14 @@ const FUNCTIONS: Record<string, (args: unknown[]) => unknown> = {
   floor: ([n]) => Math.floor(number(n)),
   ceil: ([n]) => Math.ceil(number(n)),
   abs: ([n]) => Math.abs(number(n)),
+  add: ([a, b]) => number(a) + number(b),
+  subtract: ([a, b]) => number(a) - number(b),
+  multiply: ([a, b]) => number(a) * number(b),
+  divide: ([a, b]) => {
+    const divisor = number(b)
+    if (divisor === 0) throw new ExpressionError('division by zero')
+    return number(a) / divisor
+  },
   min: args => Math.min(...numbers(args)),
   max: args => Math.max(...numbers(args)),
   sum: ([list]) => numbers(Array.isArray(list) ? list : [list]).reduce((total, n) => total + n, 0),

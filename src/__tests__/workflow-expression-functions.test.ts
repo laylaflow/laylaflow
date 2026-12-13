@@ -34,6 +34,11 @@ describe('workflow expression functions', () => {
     expect(r('{{min(4, 9, 2)}} {{max(4, 9, 2)}}')).toBe('2 9')
   })
 
+  it('runs add, subtract, multiply and divide', () => {
+    expect(r('{{add(2, 3)}} {{subtract(10, 4)}} {{multiply(3, 4)}} {{divide(9, 3)}}')).toBe('5 6 12 3')
+    expect(r('{{divide(1, 0)}}')).toBe('')
+  })
+
   it('runs date functions in UTC', () => {
     expect(r('{{formatDate(addDays(trigger.date, 2), "YYYY-MM-DD")}}')).toBe('2026-12-15')
     expect(r('{{diffDays("2026-12-20", trigger.date)}}')).toBe(7)
