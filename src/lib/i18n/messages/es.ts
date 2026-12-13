@@ -9,6 +9,7 @@ export const es: Messages = {
   'nav.project': 'Proyectos',
   'nav.canvas': 'Lienzo',
   'nav.automation-hub': 'Plataforma de automatización',
+  'nav.webhooks': 'Disparadores',
   'nav.integrations': 'Integraciones',
   'nav.mcp-servers': 'Servidores MCP',
   'nav.knowledge-base': 'Base de conocimiento',

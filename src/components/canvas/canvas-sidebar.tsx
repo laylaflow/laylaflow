@@ -44,7 +44,6 @@ const CANVAS_GROUPS: CanvasNavGroup[] = [
   },
   {
     items: [
-      { page: 'webhooks', label: 'Triggers', icon: Zap },
       { page: 'integrations', label: 'Integrations', icon: Plug },
     ],
   },

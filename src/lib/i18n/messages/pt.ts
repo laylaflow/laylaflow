@@ -9,6 +9,7 @@ export const pt: Messages = {
   'nav.project': 'Projetos',
   'nav.canvas': 'Tela',
   'nav.automation-hub': 'Plataforma de automação',
+  'nav.webhooks': 'Gatilhos',
   'nav.integrations': 'Integrações',
   'nav.mcp-servers': 'Servidores MCP',
   'nav.knowledge-base': 'Base de conhecimento',

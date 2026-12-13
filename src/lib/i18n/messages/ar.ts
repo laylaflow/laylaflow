@@ -9,6 +9,7 @@ export const ar: Messages = {
   'nav.project': 'المشاريع',
   'nav.canvas': 'لوحة التصميم',
   'nav.automation-hub': 'منصة الأتمتة',
+  'nav.webhooks': 'المشغلات',
   'nav.integrations': 'التكاملات',
   'nav.mcp-servers': 'خوادم MCP',
   'nav.knowledge-base': 'قاعدة المعرفة',

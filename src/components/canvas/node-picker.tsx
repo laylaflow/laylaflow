@@ -280,7 +280,7 @@ function PickerBody({ connected, onPick, onClose }: {
             <>
               {groupNodes(selectedGroup, mode).map(config => <NodeRow key={config.type} config={config} onAdd={add} />)}
               {selectedGroup.id === 'trigger' && builtInChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} onAdd={add} />)}
-              {selectedGroup.id === 'logic' && builtInStepChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} onAdd={add} />)}
+              {selectedGroup.id === 'flow' && builtInStepChoices(mode).map(choice => <ChoiceRow key={`built-in-${choice.label}`} choice={choice} onAdd={add} />)}
             </>
           ) : section === 'built_in' ? (
             groups.filter(group => group.id !== 'apps').map(group => (

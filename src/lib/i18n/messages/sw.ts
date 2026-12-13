@@ -9,6 +9,7 @@ export const sw: Messages = {
   'nav.project': 'Miradi',
   'nav.canvas': 'Turubai',
   'nav.automation-hub': 'Jukwaa la otomatiki',
+  'nav.webhooks': 'Vichochezi',
   'nav.integrations': 'Miunganisho',
   'nav.mcp-servers': 'Seva za MCP',
   'nav.knowledge-base': 'Hifadhi ya maarifa',
