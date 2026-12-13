@@ -19,10 +19,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Braces, ChevronDown, Database, Search, Variable, Zap } from 'lucide-react'
+import { Braces, ChevronDown, Database, FunctionSquare, Search, Variable, Zap } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStore } from '@/lib/store'
-import { insertableGroups, upstreamNodeIds, ref, type InsertItem, type InsertGroup } from '@/lib/insert-data'
+import { functionItems, insertableGroups, upstreamNodeIds, ref, type InsertItem, type InsertGroup } from '@/lib/insert-data'
 import { deriveEdgeSchema } from '@/lib/edge-schema'
 import { getNodeTypeConfig } from '@/lib/node-config'
 import { columnsFromRows } from '@/lib/data-store-columns'
@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement
 
-export type PillKind = 'upstream' | 'variable' | 'datastore'
+export type PillKind = 'upstream' | 'variable' | 'datastore' | 'function'
 
 export interface PillItem {
   kind: PillKind
@@ -41,7 +41,7 @@ export interface PillItem {
   type?: string
 }
 
-type Tab = 'upstream' | 'variables' | 'datastores'
+type Tab = 'upstream' | 'variables' | 'datastores' | 'functions'
 
 interface VariablePickerProps {
   nodeId: string
@@ -54,6 +54,7 @@ const TAB_CONFIG: Array<{ id: Tab; label: string; icon: typeof Zap }> = [
   { id: 'upstream', label: 'Upstream Nodes', icon: Zap },
   { id: 'variables', label: 'Variables ($vars)', icon: Variable },
   { id: 'datastores', label: 'Data Stores', icon: Database },
+  { id: 'functions', label: 'Functions', icon: FunctionSquare },
 ]
 
 export function VariablePicker({ nodeId, open, onOpenChange, onPick }: VariablePickerProps) {
@@ -149,19 +150,26 @@ export function VariablePicker({ nodeId, open, onOpenChange, onPick }: VariableP
     return () => { active = false }
   }, [open, definition, nodeId])
 
+  // ── Functions (ƒx) ─────────────────────────────────────────────
+  const functionPillItems = useMemo<PillItem[]>(
+    () => functionItems().map(item => ({ kind: 'function' as const, label: item.label, ref: item.ref, hint: item.hint })),
+    [],
+  )
+
   // ── Current tab items ──────────────────────────────────────────
   const currentItems = useMemo(() => {
-    const all = tab === 'upstream' ? upstreamItems : tab === 'variables' ? variableItems : dataStoreItems
+    const all = tab === 'upstream' ? upstreamItems : tab === 'variables' ? variableItems : tab === 'functions' ? functionPillItems : dataStoreItems
     if (!search.trim()) return all
     const q = search.toLowerCase()
     return all.filter(item => item.label.toLowerCase().includes(q) || item.ref.toLowerCase().includes(q))
-  }, [tab, upstreamItems, variableItems, dataStoreItems, search])
+  }, [tab, upstreamItems, variableItems, dataStoreItems, functionPillItems, search])
 
   const counts = useMemo(() => ({
     upstream: upstreamItems.length,
     variables: variableItems.length,
     datastores: dataStoreItems.length,
-  }), [upstreamItems, variableItems, dataStoreItems])
+    functions: functionPillItems.length,
+  }), [upstreamItems, variableItems, dataStoreItems, functionPillItems])
 
   const handlePick = useCallback((item: PillItem) => {
     onPick(item)
@@ -248,6 +256,7 @@ export function VariablePicker({ nodeId, open, onOpenChange, onPick }: VariableP
                   item.kind === 'upstream' && 'bg-sky-400',
                   item.kind === 'variable' && 'bg-violet-400',
                   item.kind === 'datastore' && 'bg-emerald-400',
+                  item.kind === 'function' && 'bg-amber-400',
                 )} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs text-slate-800">{item.label}</p>
