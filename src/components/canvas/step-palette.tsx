@@ -7,9 +7,8 @@
  */
 
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { DATA_STORE_OPERATION_CHOICES, pickerGroups, groupNodes } from '@/lib/node-picker'
-import { getNodeTypeConfig } from '@/lib/node-config'
+import { ChevronLeft, ChevronRight, Play, Zap } from 'lucide-react'
+import { pickerGroups, groupNodes } from '@/lib/node-picker'
 
 interface StepPaletteProps {
   onPick: (type: string, dataPatch: Record<string, unknown>) => void
@@ -29,6 +28,11 @@ interface PaletteSection {
   items: PaletteItem[]
 }
 
+const SECTION_STYLE = {
+  trigger: { Icon: Zap, text: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },
+  action: { Icon: Play, text: 'text-violet-700', bg: 'bg-violet-50', border: 'border-violet-200' },
+} as const
+
 function buildSections(): PaletteSection[] {
   const groupItems = (groupId: 'trigger' | 'action', mode: 'trigger' | 'next'): PaletteItem[] => {
     const group = pickerGroups(mode).find(entry => entry.id === groupId)
@@ -42,24 +46,9 @@ function buildSections(): PaletteSection[] {
     }))
   }
 
-  const variable = getNodeTypeConfig('set_variable')
-  const variableItems: PaletteItem[] = variable
-    ? [{ key: 'variable-set_variable', type: 'set_variable', label: variable.label, description: variable.description, dataPatch: {} }]
-    : []
-
-  const dataStoreItems: PaletteItem[] = DATA_STORE_OPERATION_CHOICES.map(choice => ({
-    key: `data-store-${choice.label}`,
-    type: choice.type,
-    label: choice.label,
-    description: choice.description,
-    dataPatch: choice.dataPatch,
-  }))
-
   return [
     { id: 'trigger', label: 'Trigger', items: groupItems('trigger', 'trigger') },
     { id: 'action', label: 'Action', items: groupItems('action', 'next') },
-    { id: 'variable', label: 'Variables', items: variableItems },
-    { id: 'data-store', label: 'Data store', items: dataStoreItems },
   ]
 }
 
@@ -105,7 +94,10 @@ export function StepPalette({ onPick }: StepPaletteProps) {
       <div className="flex-1 overflow-y-auto p-2">
         {sections.map(section => section.items.length > 0 && (
           <div key={section.id} className="mb-3">
-            <div className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{section.label}</div>
+            <div className={`mb-1 flex items-center gap-1.5 rounded-md border px-1.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${SECTION_STYLE[section.id as 'trigger' | 'action'].bg} ${SECTION_STYLE[section.id as 'trigger' | 'action'].border} ${SECTION_STYLE[section.id as 'trigger' | 'action'].text}`}>
+              {(() => { const { Icon } = SECTION_STYLE[section.id as 'trigger' | 'action']; return <Icon className="h-3 w-3" aria-hidden /> })()}
+              {section.label}
+            </div>
             {section.items.map(item => (
               <button
                 key={item.key}
