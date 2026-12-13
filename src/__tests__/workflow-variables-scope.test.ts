@@ -6,7 +6,7 @@ describe('workflow variables', () => {
   it('resolve from the workflow root with their default value', () => {
     const context = { workflow: { invoice_prefix: 'INV-', tax_rate: 0.075 } }
     expect(resolveWorkflowTemplates('{{ workflow.invoice_prefix }}2026', context)).toBe('INV-2026')
-    expect(resolveWorkflowTemplates('{{ workflow.tax_rate }}', context)).toBe(0.075)
+    expect(resolveWorkflowTemplates<unknown>('{{ workflow.tax_rate }}', context)).toBe(0.075)
   })
 
   it('keep the organization variables under vars, separate from workflow variables', () => {
