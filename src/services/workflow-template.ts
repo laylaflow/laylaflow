@@ -1,5 +1,6 @@
 import { isBlockedPathSegment } from '@/lib/template-path'
 import { deriveWorkflowStoreContext } from './workflow-context'
+import { evaluateWorkflowExpression, isPlainPlaceholderPath } from './workflow-expression'
 const MAX_TEMPLATE_DEPTH = 20
 const MAX_TEMPLATE_STRING_LENGTH = 200_000
 const NEVER_INTERPOLATE_KEYS = /^(?:credentialId|credential_id|apiKey|api_key|access_token|refresh_token|authorization|base_url|pinned|note)$/i
@@ -81,14 +82,27 @@ function stringifyTemplateValue(value: unknown): string {
   try { return JSON.stringify(value) } catch { return '' }
 }
 
-/** Resolve {{path.to.value}} placeholders without eval or prototype-chain access. */
+/**
+ * One placeholder: a plain path keeps the original lookup; anything else is a safe expression
+ * (functions and arithmetic). An expression that fails resolves to nothing, like a missing path.
+ */
+function resolvePlaceholder(expression: string, context: Record<string, unknown>): unknown {
+  if (isPlainPlaceholderPath(expression)) return lookupPath(expression, context)
+  try {
+    return evaluateWorkflowExpression(expression, path => lookupPath(path, context))
+  } catch {
+    return undefined
+  }
+}
+
+/** Resolve {{path.to.value}} and {{function(...)}} placeholders without eval or prototype-chain access. */
 export function resolveWorkflowTemplates<T>(value: T, context: Record<string, unknown>, depth = 0): T {
   if (depth > MAX_TEMPLATE_DEPTH) return '' as T
   if (typeof value === 'string') {
     if (value.length > MAX_TEMPLATE_STRING_LENGTH) return '' as T
     const exact = value.match(/^\{\{\s*([^{}]+?)\s*\}\}$/)
-    if (exact) return (lookupPath(exact[1], context) ?? '') as T
-    return value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_match, path: string) => stringifyTemplateValue(lookupPath(path, context))) as T
+    if (exact) return (resolvePlaceholder(exact[1], context) ?? '') as T
+    return value.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_match, expression: string) => stringifyTemplateValue(resolvePlaceholder(expression, context))) as T
   }
   if (Array.isArray(value)) return value.map(item => resolveWorkflowTemplates(item, context, depth + 1)) as T
   if (value && typeof value === 'object') {
