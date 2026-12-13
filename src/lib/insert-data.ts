@@ -147,6 +147,36 @@ export function variableItems(variables: PickerVariable[]): InsertItem[] {
   })
 }
 
+/** Built-in functions for {{ }} expressions. Each ref is a complete expression, not a path. */
+export function functionItems(): InsertItem[] {
+  return [
+    { label: 'Lowercase', ref: '{{ lower(trigger.name) }}', hint: 'lower(text)' },
+    { label: 'Uppercase', ref: '{{ upper(trigger.name) }}', hint: 'upper(text)' },
+    { label: 'Trim spaces', ref: '{{ trim(trigger.name) }}', hint: 'trim(text)' },
+    { label: 'Replace text', ref: '{{ replace(trigger.name, "old", "new") }}', hint: 'replace(text, search, replacement)' },
+    { label: 'Split text', ref: '{{ split(trigger.name, ",") }}', hint: 'split(text, separator)' },
+    { label: 'Substring', ref: '{{ substring(trigger.name, 0, 5) }}', hint: 'substring(text, start, end)' },
+    { label: 'Concatenate', ref: '{{ concat("Hello ", trigger.name) }}', hint: 'concat(...)' },
+    { label: 'Round', ref: '{{ round(1.2345, 2) }}', hint: 'round(number, decimals)' },
+    { label: 'Round down', ref: '{{ floor(2.7) }}', hint: 'floor(number)' },
+    { label: 'Round up', ref: '{{ ceil(2.1) }}', hint: 'ceil(number)' },
+    { label: 'Absolute value', ref: '{{ abs(-5) }}', hint: 'abs(number)' },
+    { label: 'Smallest', ref: '{{ min(4, 9, 2) }}', hint: 'min(...)' },
+    { label: 'Largest', ref: '{{ max(4, 9, 2) }}', hint: 'max(...)' },
+    { label: 'Sum of a list', ref: '{{ sum(nodes.step.amounts) }}', hint: 'sum(list)' },
+    { label: 'Current time', ref: '{{ now() }}', hint: 'now() (UTC, ISO format)' },
+    { label: 'Format date', ref: '{{ formatDate(now(), "YYYY-MM-DD") }}', hint: 'formatDate(date, format) with YYYY, MM, DD, HH, mm, ss' },
+    { label: 'Add days', ref: '{{ addDays(now(), 7) }}', hint: 'addDays(date, days)' },
+    { label: 'Days between', ref: '{{ diffDays(now(), trigger.date) }}', hint: 'diffDays(date1, date2)' },
+    { label: 'If', ref: '{{ if(trigger.paid, "yes", "no") }}', hint: 'if(condition, whenTrue, whenFalse)' },
+    { label: 'First non-empty', ref: '{{ coalesce(trigger.nickname, trigger.name) }}', hint: 'coalesce(...)' },
+    { label: 'Length', ref: '{{ length(nodes.step.items) }}', hint: 'length(list or text)' },
+    { label: 'Join list', ref: '{{ join(nodes.step.names, ", ") }}', hint: 'join(list, separator)' },
+    { label: 'First item', ref: '{{ first(nodes.step.items) }}', hint: 'first(list)' },
+    { label: 'Last item', ref: '{{ last(nodes.step.items) }}', hint: 'last(list)' },
+  ]
+}
+
 export function systemItems(): InsertItem[] {
   return SYSTEM_VALUES.map(value => ({ label: value.label, ref: ref(`system.${value.name}`), hint: value.hint }))
 }
@@ -220,6 +250,7 @@ export function insertableGroups(
   const variables = variableItems(options.variables ?? [])
   if (variables.length > 0) groups.push({ id: '__variables', title: 'Variables (set in Settings → Variables)', items: variables })
   groups.push({ id: '__system', title: 'Built-in values', items: systemItems() })
+  groups.push({ id: '__functions', title: 'Functions (type into a field or insert)', items: functionItems() })
   return groups
 }
 
