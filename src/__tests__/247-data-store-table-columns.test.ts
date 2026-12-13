@@ -22,9 +22,9 @@ describe('data store columns', () => {
   })
 
   test('the canvas offers find, query, add and update and a column picker', () => {
-    for (const op of ['find', 'query', 'add', 'update']) expect(panel).toContain(`<SelectItem value="${op}">`)
+    for (const op of ['find', 'search_rows', 'add', 'update']) expect(panel).toContain(`<SelectItem value="${op}">`)
     expect(panel).toContain('data-testid="data-store-column"')
     expect(panel).toContain('data-testid="data-store-fill-columns"')
-    expect(panel).toContain("!['list','add','find','query'].includes(operation)")
+    expect(panel).toContain("!['list','add','find','query','search_rows'].includes(operation)")
   })
 })

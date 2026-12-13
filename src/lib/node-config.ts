@@ -164,7 +164,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
       },
       {
         type: 'data_store', editor: 'advanced', label: 'Data Store', description: 'Read or write a persistent key/value store: cursors, dedup lists, counters, lookup tables. Set and increment change data: put a Human Approval step before them when the write matters', icon: 'Database', color: '#0ea5e9',
-        defaultData: { label: 'Data Store', operation: 'get', storeName: '', key: '', value: null, amount: 1, prefix: '', limit: 100 }, inputs: ['key', 'value'], outputs: ['value', 'records', 'count'],
+        defaultData: { label: 'Data Store', operation: 'get_by_key', storeName: '', key: '', value: null, amount: 1, prefix: '', limit: 100 }, inputs: ['key', 'value'], outputs: ['value', 'records', 'count'],
       },
       { type: 'glass_node', editor: 'advanced', label: 'Glass Node', description: 'A glassmorphic dark-mode showcase card for the Specification Approval Pipeline template. Not a runtime node — use it for visual demos only.', icon: 'Sparkles', color: '#a855f7', hidden: true, defaultData: { label: 'Glass Node', glassCategory: 'Action', glassSubtitle: '', glassIcon: 'Zap', glassVariant: 'gradient', glassStatus: 'pending' }, inputs: [], outputs: ['output'] },
       { type: 'loop', editor: 'loop', label: 'Legacy Loop', description: 'Legacy workflow node', icon: 'Repeat', color: '#f59e0b', hidden: true, defaultData: { label: 'Loop' }, inputs: [], outputs: [] },

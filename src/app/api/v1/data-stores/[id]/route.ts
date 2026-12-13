@@ -2,12 +2,13 @@ import { createHandlers, ok, notFound, badRequest, serverError, requireOrgRole }
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { listStoreRows } from '@/services/data-stores'
 import { parseColumnDefinitions } from '@/lib/data-store-typed-columns'
+import { validateKeyField } from '@/services/data-stores'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
 
 /**
  * GET    /api/v1/data-stores/:id      — store detail + its rows (bounded).
- * PATCH  /api/v1/data-stores/:id      — rename / edit description.
+ * PATCH  /api/v1/data-stores/:id      — rename / edit description / set the key field (keyField; empty = "key").
  * DELETE /api/v1/data-stores/:id      — delete the store and all its rows.
  */
 const handlers = createHandlers({
@@ -15,7 +16,7 @@ const handlers = createHandlers({
     const id = params.id
     const { data: store, error: storeError } = await supabaseAdmin
       .from(TABLES.data_stores)
-      .select('id, org_id, name, description, columns, ttl_days, created_by, created_at, updated_at')
+      .select('id, org_id, name, description, columns, ttl_days, key_field, created_by, created_at, updated_at')
       .eq('id', id)
       .eq('org_id', ctx.orgId)
       .maybeSingle()
@@ -48,6 +49,11 @@ const handlers = createHandlers({
       if (typeof body.description !== 'string') return badRequest('Description must be text')
       updates.description = body.description.slice(0, 500)
     }
+    if (body.keyField !== undefined) {
+      const keyFieldCheck = validateKeyField(body.keyField)
+      if (!keyFieldCheck.ok) return badRequest(keyFieldCheck.reason)
+      updates.key_field = keyFieldCheck.keyField
+    }
     if (body.columns !== undefined) {
       const columnsCheck = parseColumnDefinitions(body.columns)
       if (!columnsCheck.ok) return badRequest(columnsCheck.reason)
@@ -61,7 +67,7 @@ const handlers = createHandlers({
         updates.ttl_days = ttl
       }
     }
-    if (updates.name === undefined && updates.description === undefined && updates.columns === undefined && updates.ttl_days === undefined) {
+    if (updates.name === undefined && updates.description === undefined && updates.columns === undefined && updates.ttl_days === undefined && updates.key_field === undefined) {
       return badRequest('Nothing to update')
     }
 
@@ -70,7 +76,7 @@ const handlers = createHandlers({
       .update(updates)
       .eq('id', id)
       .eq('org_id', ctx.orgId)
-      .select('id, org_id, name, description, columns, ttl_days, created_at, updated_at')
+      .select('id, org_id, name, description, columns, ttl_days, key_field, created_at, updated_at')
       .single()
     if (error) {
       if (error.code === '23505') return badRequest('A data store with this name already exists')

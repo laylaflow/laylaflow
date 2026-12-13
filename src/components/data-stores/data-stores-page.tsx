@@ -22,6 +22,7 @@ interface DataStore {
   rowCount: number
   columns?: Array<{ name: string; type: string; required?: boolean; unique?: boolean }>
   ttl_days?: number | null
+  key_field?: string | null
 }
 
 /** One column per line: `Name`, `Age: number`, `Email: text, unique, required`. */
@@ -76,6 +77,7 @@ export default function DataStoresPage() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [columnsText, setColumnsText] = useState('')
   const [ttlText, setTtlText] = useState('')
+  const [keyFieldText, setKeyFieldText] = useState('')
   const [savingSettings, setSavingSettings] = useState(false)
   const [importing, setImporting] = useState(false)
   const [newStructureId, setNewStructureId] = useState('')
@@ -107,6 +109,7 @@ export default function DataStoresPage() {
     setSelected(store)
     setColumnsText(columnsToText(store.columns))
     setTtlText(store.ttl_days ? String(store.ttl_days) : '')
+    setKeyFieldText(store.key_field ?? '')
     setRowsLoading(true)
     setRowFilter('')
     try {
@@ -144,11 +147,11 @@ export default function DataStoresPage() {
     const ttl = ttlText.trim()
     setSavingSettings(true)
     try {
-      const response = await api.patch<{ dataStore: DataStore }>(`/api/v1/data-stores/${encodeURIComponent(selected.id)}`, { columns: textToColumns(columnsText), ttlDays: ttl === '' ? null : Number(ttl) })
+      const response = await api.patch<{ dataStore: DataStore }>(`/api/v1/data-stores/${encodeURIComponent(selected.id)}`, { columns: textToColumns(columnsText), ttlDays: ttl === '' ? null : Number(ttl), keyField: keyFieldText.trim() || null })
       if (!response.success) throw new Error(response.error || 'Unable to save the settings')
       toast.success('Settings saved')
       const saved = response.data?.dataStore
-      if (saved) setSelected({ ...selected, columns: saved.columns, ttl_days: saved.ttl_days })
+      if (saved) setSelected({ ...selected, columns: saved.columns, ttl_days: saved.ttl_days, key_field: saved.key_field })
       await fetchStores()
     } catch (settingsError) {
       toast.error(settingsError instanceof Error ? settingsError.message : 'Unable to save the settings')
@@ -381,6 +384,8 @@ export default function DataStoresPage() {
                   <Label htmlFor="store-columns" className="text-xs font-medium text-slate-600">Columns (one per line, optional)</Label>
                   <Textarea id="store-columns" value={columnsText} onChange={e => setColumnsText(e.target.value)} disabled={!canWrite} className="min-h-[80px] font-mono text-xs" placeholder={'Email: text, unique, required\nAge: number\nJoined: date'} />
                   <p className="text-[11px] text-slate-500">Types: text, number, boolean, date, json. With columns, text from a CSV or a step is converted to the type, and a unique column refuses a second row with the same value.</p>
+                  <Label htmlFor="store-key-field" className="text-xs font-medium text-slate-600">Key field (the identifier column, empty uses &quot;key&quot;)</Label>
+                  <Input id="store-key-field" value={keyFieldText} onChange={e => setKeyFieldText(e.target.value)} disabled={!canWrite} className="h-8 w-48 font-mono text-xs" placeholder="key" />
                   <Label htmlFor="store-ttl" className="text-xs font-medium text-slate-600">Delete rows after (days, empty keeps them)</Label>
                   <Input id="store-ttl" value={ttlText} onChange={e => setTtlText(e.target.value)} disabled={!canWrite} className="h-8 w-28 text-xs" inputMode="numeric" placeholder="Never" />
                   {canWrite && (

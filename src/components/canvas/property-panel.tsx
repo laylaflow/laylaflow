@@ -1774,7 +1774,7 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
   const update = set
-  const operation = String(data.operation || 'get')
+  const operation = String(data.operation || 'get_by_key')
   // Query Rows conditions: each row is { column, op, value }; edits replace
   // one field in one condition without touching the others.
   const updateQueryCondition = (_data: Record<string, unknown>, index: number, patch: Record<string, unknown>) => {
@@ -1819,13 +1819,13 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       <Select value={operation} onValueChange={value=>update({operation:value})}>
         <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="get">Get a value by key</SelectItem>
-          <SelectItem value="set">Set a value by key (writes)</SelectItem>
-          <SelectItem value="increment">Increment a number by key (writes)</SelectItem>
-          <SelectItem value="delete">Delete a key (writes)</SelectItem>
+          <SelectItem value="get_by_key">Get a row by key</SelectItem>
+          <SelectItem value="upsert_row">Upsert a row by key (writes)</SelectItem>
+          <SelectItem value="increment_number">Increment a number by key (writes)</SelectItem>
+          <SelectItem value="delete_row">Delete a row by key (writes)</SelectItem>
           <SelectItem value="list">List rows (optionally by prefix)</SelectItem>
           <SelectItem value="find">Find rows where a column matches</SelectItem>
-          <SelectItem value="query">Query rows matching several conditions</SelectItem>
+          <SelectItem value="search_rows">Search rows matching several conditions</SelectItem>
           <SelectItem value="add">Add a row (writes)</SelectItem>
           <SelectItem value="update">Update columns of a row (writes)</SelectItem>
         </SelectContent>
@@ -1853,7 +1853,7 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
     {['add','update'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Columns to save (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??{},null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"Name": "{{ trigger.body.name }}", "Status": "New"}' data-testid="data-store-columns-json"/>{columns.length>0&&<button type="button" className="mt-1 text-[11px] text-blue-600 hover:underline" onClick={()=>update({value:JSON.parse(columnTemplate(columns))})} data-testid="data-store-fill-columns">Fill in all {columns.length} columns</button>}{operation==='update'&&<p className="text-[10px] text-slate-400">Only the columns you list change. The other columns keep their values.</p>}</FieldWrapper>}
-    {operation==='query' && <>
+    {['query','search_rows'].includes(operation) && <>
       <div className="space-y-1.5" data-testid="data-store-query-conditions">
         <Label className="text-xs text-slate-500">Conditions (a row matches when all hold)</Label>
         {(Array.isArray(data.conditions) ? data.conditions as Array<Record<string, unknown>> : []).map((condition, index) => (
@@ -1872,14 +1872,14 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       </div>
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
-    {!['list','add','find','query'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><Input value={String(data.key||'')} onChange={e=>set({key:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:{{ trigger.query.user }}" data-testid="data-store-key"/></FieldWrapper>}
-    {operation==='set' && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??null,null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"lastId": "{{ trigger.body.id }}"}'/></FieldWrapper>}
-    {operation==='increment' && <FieldWrapper><Label className="text-xs text-slate-500">Amount</Label><Input type="number" value={Number(data.amount??1)} onChange={e=>set({amount:Number(e.target.value)||0})} className="h-8 text-xs"/></FieldWrapper>}
+    {!['list','add','find','query','search_rows'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><Input value={String(data.key||'')} onChange={e=>set({key:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:{{ trigger.query.user }}" data-testid="data-store-key"/></FieldWrapper>}
+    {['set','upsert_row'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??null,null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"lastId": "{{ trigger.body.id }}"}'/></FieldWrapper>}
+    {['increment','increment_number'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Amount</Label><Input type="number" value={Number(data.amount??1)} onChange={e=>set({amount:Number(e.target.value)||0})} className="h-8 text-xs"/></FieldWrapper>}
     {operation==='list' && <>
       <FieldWrapper><Label className="text-xs text-slate-500">Key prefix (optional)</Label><Input value={String(data.prefix||'')} onChange={e=>set({prefix:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:"/></FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
-    {['set','increment','delete','add','update'].includes(operation) && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This operation changes stored data. Put a Human Approval step before it when the change matters.</p>}
+    {['set','upsert_row','increment','increment_number','delete','delete_row','add','update'].includes(operation) && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This operation changes stored data. Put a Human Approval step before it when the change matters.</p>}
   </>
 }
 

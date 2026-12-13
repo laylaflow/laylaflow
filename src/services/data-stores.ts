@@ -83,6 +83,29 @@ export function validateRowValue(value: unknown): { ok: true; json: string } | {
 }
 
 /** Resolve an org's data store by id or by name (the node references stores by name). */
+/** The default identifier name. A table with no key field keeps the original behaviour. */
+export const DATA_STORE_DEFAULT_KEY_FIELD = 'key'
+const KEY_FIELD_PATTERN = /^[a-z_][a-z0-9_]{0,63}$/
+
+export function validateKeyField(value: unknown): { ok: true; keyField: string | null } | { ok: false; reason: string } {
+  if (value === null || value === undefined || value === '' || value === DATA_STORE_DEFAULT_KEY_FIELD) return { ok: true, keyField: null }
+  if (typeof value !== 'string' || !KEY_FIELD_PATTERN.test(value)) {
+    return { ok: false, reason: 'The key field must start with a letter or underscore and use only lowercase letters, numbers and underscores (up to 64 characters)' }
+  }
+  return { ok: true, keyField: value }
+}
+
+/** The table's custom key field name, or null for the default. Read failures fall back to the default. */
+export async function getStoreKeyField(storeId: string): Promise<string | null> {
+  const { data, error } = await supabaseAdmin.from(TABLES.data_stores).select('key_field').eq('id', storeId).maybeSingle()
+  if (error) {
+    logger.error({ storeId, error }, 'Data Store key field could not be read')
+    return null
+  }
+  const keyField = (data as { key_field?: unknown } | null)?.key_field
+  return typeof keyField === 'string' && keyField.length > 0 ? keyField : null
+}
+
 export async function resolveStore(orgId: string, ref: { id?: string; name?: string }): Promise<{ id: string; name: string } | null> {
   if (ref.id) {
     const { data, error } = await supabaseAdmin

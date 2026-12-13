@@ -22,7 +22,7 @@ const handlers = createHandlers({
 
     const { data: stores, count, error } = await supabaseAdmin
       .from(TABLES.data_stores)
-      .select('id, org_id, name, description, columns, ttl_days, created_by, created_at, updated_at, data_store_rows(count)', { count: 'exact' })
+      .select('id, org_id, name, description, columns, ttl_days, key_field, created_by, created_at, updated_at, data_store_rows(count)', { count: 'exact' })
       .eq('org_id', ctx.orgId)
       .order(pagination.sortBy, { ascending: pagination.sort === 'asc' })
       .range((page - 1) * pageSize, page * pageSize - 1)
@@ -88,7 +88,7 @@ const handlers = createHandlers({
     const { data, error } = await supabaseAdmin
       .from(TABLES.data_stores)
       .insert({ org_id: ctx.orgId, name: nameCheck.name, description, columns: columnsCheck.columns, ttl_days: ttlDays, created_by: ctx.userId || null })
-      .select('id, org_id, name, description, columns, ttl_days, created_at, updated_at')
+      .select('id, org_id, name, description, columns, ttl_days, key_field, created_at, updated_at')
       .single()
     if (error) {
       if (error.code === '23505') return badRequest('A data store with this name already exists')

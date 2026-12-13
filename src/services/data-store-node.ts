@@ -33,11 +33,22 @@ import {
   validateRowKey,
   validateRowValue,
   DATA_STORE_MAX_ROWS,
+  DATA_STORE_DEFAULT_KEY_FIELD,
+  getStoreKeyField,
 } from './data-stores'
 import { parseQueryConditions } from '@/lib/data-store-query'
 
-const OPERATIONS = ['get', 'set', 'delete', 'list', 'increment', 'add', 'update', 'find', 'query'] as const
-type Operation = typeof OPERATIONS[number]
+// Standard names (shown in the canvas) plus the original names, which keep working for existing workflows.
+const OPERATIONS = ['upsert_row', 'get_by_key', 'search_rows', 'increment_number', 'delete_row', 'get', 'set', 'delete', 'list', 'increment', 'add', 'update', 'find', 'query'] as const
+// Each standard name runs the branch of the original name it replaces.
+const OPERATION_ALIASES: Record<string, string> = {
+  upsert_row: 'set',
+  get_by_key: 'get',
+  search_rows: 'query',
+  increment_number: 'increment',
+  delete_row: 'delete',
+}
+type Operation = 'get' | 'set' | 'delete' | 'list' | 'increment' | 'add' | 'update' | 'find' | 'query'
 
 function isOperation(value: unknown): value is Operation {
   return typeof value === 'string' && (OPERATIONS as readonly string[]).includes(value)
@@ -62,10 +73,11 @@ export const dataStoreExecutor: NodeExecutor = {
     if (!orgId) return fail('A data store needs organization context to run', 'ORG_CONTEXT_REQUIRED')
 
     const data = input.node?.data ?? {}
-    const operation = data.operation
-    if (!isOperation(operation)) {
+    const requestedOperation = data.operation
+    if (!isOperation(requestedOperation)) {
       return fail(`Choose an operation for this node: ${OPERATIONS.join(', ')}`, 'OPERATION_REQUIRED')
     }
+    const operation = (OPERATION_ALIASES[requestedOperation] ?? requestedOperation) as Operation
 
     const storeName = str(data.storeName).trim()
     const nameCheck = validateStoreName(storeName)
@@ -82,6 +94,8 @@ export const dataStoreExecutor: NodeExecutor = {
     }
 
     const keyRaw = str(data.key)
+    // A table with its own key field stores the identifier in each row under that name, so search and lookups read the business value.
+    const keyField = await getStoreKeyField(store.id)
     const needsKey = !['list', 'add', 'find', 'query'].includes(operation)
     if (needsKey && !keyRaw.trim()) {
       return fail('A row key is required for this operation. Use {{ }} expressions to build it from earlier steps.', 'KEY_REQUIRED')
@@ -201,7 +215,10 @@ export const dataStoreExecutor: NodeExecutor = {
     if (operation === 'set') {
       const keyCheck = validateRowKey(keyRaw)
       if (!keyCheck.ok) return fail(`Data store: ${keyCheck.reason}`, 'KEY_INVALID')
-      const value = data.value
+      const rawValue = data.value
+      const value = keyField && keyField !== DATA_STORE_DEFAULT_KEY_FIELD && rawValue && typeof rawValue === 'object' && !Array.isArray(rawValue)
+        ? { ...(rawValue as Record<string, unknown>), [keyField]: keyCheck.key }
+        : rawValue
       const valueCheck = validateRowValue(value)
       if (!valueCheck.ok) return fail(`Data store: ${valueCheck.reason}`, 'VALUE_INVALID')
       const writable = await checkDataStoreWritable(orgId, store.id)
