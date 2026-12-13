@@ -69,6 +69,10 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     sources: [{ handle: '*', types: ['message'] }],
     targets: [],
   },
+  jarvis_trigger: {
+    sources: [{ handle: '*', types: ['message'] }],
+    targets: [],
+  },
   schedule_trigger: {
     sources: [{ handle: '*', types: ['event'] }],
     targets: [],

@@ -142,6 +142,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   schedule_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow on a schedule' },
   conversation_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from a customer message and records it in that customer\'s chat history' },
   event_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow on an internal integration event' },
+  jarvis_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from an authenticated Jarvis voice or chat command' },
   webhook_trigger: {
     effect: 'none', riskTier: LOW, categories: ['webhook_publish'], requiresApproval: false,
     summary: 'Publishes a public webhook endpoint that can start this workflow',
