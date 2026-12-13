@@ -373,7 +373,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
 }
 
 // Template roots that do not name a step. `nodes.<id>.<key>` names one explicitly.
-const RESERVED_TEMPLATE_ROOTS = new Set(['trigger', 'vars', 'store', 'secrets', 'nodes'])
+const RESERVED_TEMPLATE_ROOTS = new Set(['trigger', 'vars', 'workflow', 'store', 'secrets', 'nodes'])
 
 interface TemplateOutputReference { nodeId: string; key: string; expression: string }
 

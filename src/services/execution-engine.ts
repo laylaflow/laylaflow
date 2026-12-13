@@ -47,6 +47,20 @@ import type { NodeExecutionResult } from './execution-node-runner'
 import { emitExecutionTerminalEvent } from './event-emitter'
 import { injectSocialPacingDelays } from './social-safe-pacing'
 
+
+const WORKFLOW_VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
+/** Workflow variables by name, from their default values. Names that could pollute the context are skipped. */
+function workflowVariableValues(variables: unknown): Record<string, unknown> {
+  const values: Record<string, unknown> = {}
+  if (!Array.isArray(variables)) return values
+  for (const variable of variables.slice(0, 200)) {
+    const name = variable && typeof variable === 'object' ? (variable as { name?: unknown }).name : undefined
+    if (typeof name !== 'string' || !WORKFLOW_VARIABLE_NAME.test(name) || name === '__proto__') continue
+    values[name] = (variable as { defaultValue?: unknown }).defaultValue ?? ''
+  }
+  return values
+}
+
 export { clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 export { executeNode, executeNodeWithSafeRetries } from './execution-node-runner'
 
@@ -1481,6 +1495,8 @@ export async function runWorkflowExecution(
   context = {
     ...context,
     vars: await loadOrgVariables(executionOrgId, runEnvironment),
+    // Workflow variables: {{ workflow.name }}. Each takes its default value for this run.
+    workflow: workflowVariableValues(definition.variables),
     system: {
       environment: runEnvironment,
       executionId,

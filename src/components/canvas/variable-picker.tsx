@@ -87,7 +87,7 @@ export function VariablePicker({ nodeId, open, onOpenChange, onPick }: VariableP
     return variables.map((v: { name: string; value?: unknown }) => ({
       kind: 'variable' as const,
       label: v.name,
-      ref: ref(`$vars.${v.name}`),
+      ref: ref(`workflow.${v.name}`),
       hint: v.value !== undefined ? String(v.value).slice(0, 40) : '(empty)',
     }))
   }, [definition.variables])
