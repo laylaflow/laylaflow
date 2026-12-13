@@ -5,6 +5,7 @@ import { Plug, Plus, RefreshCw, ShieldAlert, Trash2, Search, Check, X } from 'lu
 import { toast } from 'sonner'
 import { MCP_PENDING_CHANGED_EVENT } from '@/lib/use-pending-mcp-requests'
 import { useAppStore } from '@/lib/store'
+import { useI18n } from '@/lib/i18n/provider'
 import { api, ApiClientError } from '@/lib/api-client'
 import { mergeToolRows, previewArguments, suggestServerKey, type DiscoveredTool, type ToolGrant } from '@/lib/mcp-tool-rows'
 import { Button } from '@/components/ui/button'
@@ -31,6 +32,7 @@ const errorMessage = (error: unknown, fallback: string) =>
   error instanceof ApiClientError ? error.message : error instanceof Error ? error.message : fallback
 
 export default function McpServersPage() {
+  const { t } = useI18n()
   const user = useAppStore(s => s.user)
   const isAdmin = user?.role === 'owner' || user?.role === 'admin'
   const requestedServerId = useAppStore(s => s.currentPageParams?.serverId)
@@ -47,9 +49,9 @@ export default function McpServersPage() {
       const response = await api.get<McpServer[]>('/api/v1/mcp-servers')
       if (!response.success) throw new Error(response.error)
       setServers(response.data || [])
-    } catch (error) { toast.error(errorMessage(error, 'Could not load MCP servers')) }
+    } catch (error) { toast.error(errorMessage(error, t('mcpServers.toast.loadFailed'))) }
     finally { setLoading(false) }
-  }, [])
+  }, [t])
   useEffect(() => { if (isAdmin) void loadServers() }, [isAdmin, loadServers])
   // Back from the provider's sign-in page: show the result once and clean the address bar.
   useEffect(() => {
@@ -59,9 +61,9 @@ export default function McpServersPage() {
     if (!result) return
     const message = params.get('message'); const serverId = params.get('server')
     window.history.replaceState(null, '', window.location.pathname)
-    if (result === 'success') { toast.success('Connected. Discover the tools to continue.'); if (serverId) setSelectedId(serverId) }
-    else toast.error(message || 'Sign-in was not completed')
-  }, [])
+    if (result === 'success') { toast.success(t('mcpServers.toast.connected')); if (serverId) setSelectedId(serverId) }
+    else toast.error(message || t('mcpServers.toast.signInIncomplete'))
+  }, [t])
   // Arriving from the Approvals inbox or a notification: open that server once it has loaded.
   useEffect(() => { if (requestedServerId && servers.some(s => s.id === requestedServerId)) setSelectedId(requestedServerId) }, [requestedServerId, servers])
 
@@ -72,8 +74,8 @@ export default function McpServersPage() {
     try {
       const response = await api.patch(`/api/v1/mcp-servers/${encodeURIComponent(server.id)}`, { status })
       if (!response.success) throw new Error(response.error)
-      toast.success(status === 'active' ? 'Server enabled' : 'Server disabled'); await loadServers()
-    } catch (error) { toast.error(errorMessage(error, 'Could not update the server')) }
+      toast.success(status === 'active' ? t('mcpServers.toast.enabled') : t('mcpServers.toast.disabled')); await loadServers()
+    } catch (error) { toast.error(errorMessage(error, t('mcpServers.toast.updateFailed'))) }
     finally { setBusy(false) }
   }
 
@@ -83,42 +85,42 @@ export default function McpServersPage() {
     try {
       const response = await api.delete(`/api/v1/mcp-servers/${encodeURIComponent(deleteTarget.id)}`)
       if (!response.success) throw new Error(response.error)
-      toast.success(`Removed “${deleteTarget.name}”`)
+      toast.success(t('mcpServers.toast.removed', { name: deleteTarget.name }))
       if (selectedId === deleteTarget.id) setSelectedId(null)
       setDeleteTarget(null); await loadServers()
-    } catch (error) { toast.error(errorMessage(error, 'Could not remove the server')) }
+    } catch (error) { toast.error(errorMessage(error, t('mcpServers.toast.removeFailed'))) }
     finally { setBusy(false) }
   }
 
-  if (!isAdmin) return <Alert variant="destructive"><ShieldAlert className="size-4" /><AlertTitle>Admin access required</AlertTitle><AlertDescription>Only organization owners and admins can manage MCP servers.</AlertDescription></Alert>
+  if (!isAdmin) return <Alert variant="destructive"><ShieldAlert className="size-4" /><AlertTitle>{t('mcpServers.adminTitle')}</AlertTitle><AlertDescription>{t('mcpServers.adminBody')}</AlertDescription></Alert>
 
   return <div className="space-y-6">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div><div className="flex items-center gap-2"><Plug className="size-6 text-emerald-600" /><h1 className="text-2xl font-bold">MCP servers</h1></div>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">Connect external MCP servers so LaylaFlow can use their tools. Nothing runs until you enable a tool. Tools that can change data wait for your approval.</p></div>
+      <div><div className="flex items-center gap-2"><Plug className="size-6 text-emerald-600" /><h1 className="text-2xl font-bold">{t('mcpServers.title')}</h1></div>
+        <p className="mt-1 max-w-2xl text-sm text-slate-500">{t('mcpServers.subtitle')}</p></div>
       <div className="flex gap-2">
-        <Button variant="outline" onClick={() => void loadServers()} disabled={loading}><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} />Refresh</Button>
-        <Button onClick={() => setAdding(true)}><Plus className="mr-2 size-4" />Add server</Button>
+        <Button variant="outline" onClick={() => void loadServers()} disabled={loading}><RefreshCw className={`mr-2 size-4 ${loading ? 'animate-spin' : ''}`} />{t('mcpServers.refresh')}</Button>
+        <Button onClick={() => setAdding(true)}><Plus className="mr-2 size-4" />{t('mcpServers.add')}</Button>
       </div>
     </div>
-    <Alert><ShieldAlert className="size-4" /><AlertTitle>Treat remote servers as untrusted</AlertTitle><AlertDescription>Tool names and descriptions come from the remote server and may be misleading. A server’s own “read-only” claim is shown for information only. You decide which tools are enabled and which are safe to run without approval.</AlertDescription></Alert>
+    <Alert><ShieldAlert className="size-4" /><AlertTitle>{t('mcpServers.untrustedTitle')}</AlertTitle><AlertDescription>{t('mcpServers.untrustedBody')}</AlertDescription></Alert>
 
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <Card><CardHeader><CardTitle>Registered servers</CardTitle><CardDescription>{servers.length} of 25 used</CardDescription></CardHeader><CardContent>
-        {loading ? <p className="py-8 text-center text-sm text-slate-500">Loading…</p> : servers.length === 0
-          ? <div className="py-10 text-center"><Plug className="mx-auto mb-3 size-8 text-slate-300" /><p className="font-medium">No MCP servers yet</p><p className="mt-1 text-sm text-slate-500">Add a server to discover its tools.</p></div>
+      <Card><CardHeader><CardTitle>{t('mcpServers.registered')}</CardTitle><CardDescription>{t('mcpServers.used', { count: servers.length })}</CardDescription></CardHeader><CardContent>
+        {loading ? <p className="py-8 text-center text-sm text-slate-500">{t('mcpServers.loading')}</p> : servers.length === 0
+          ? <div className="py-10 text-center"><Plug className="mx-auto mb-3 size-8 text-slate-300" /><p className="font-medium">{t('mcpServers.none')}</p><p className="mt-1 text-sm text-slate-500">{t('mcpServers.noneHelp')}</p></div>
           : <div className="space-y-2">{servers.map(server => <button key={server.id} type="button" onClick={() => setSelectedId(server.id)} className={`w-full rounded-lg border p-3 text-left transition hover:bg-slate-50 ${selectedId === server.id ? 'border-emerald-500 bg-emerald-50/40' : ''}`}>
-            <div className="flex items-start justify-between gap-2"><p className="truncate font-medium">{server.name}</p><Badge variant={server.status === 'active' ? 'default' : 'outline'}>{server.status === 'active' ? 'Active' : 'Disabled'}</Badge></div>
+            <div className="flex items-start justify-between gap-2"><p className="truncate font-medium">{server.name}</p><Badge variant={server.status === 'active' ? 'default' : 'outline'}>{server.status === 'active' ? t('mcpServers.active') : t('mcpServers.disabled')}</Badge></div>
             <p className="mt-1 truncate font-mono text-xs text-slate-500">{server.server_url}</p>
           </button>)}</div>}
       </CardContent></Card>
 
       {selected ? <ServerDetail key={selected.id} server={selected} busy={busy} onToggle={() => void setStatus(selected, selected.status === 'active' ? 'disabled' : 'active')} onDelete={() => setDeleteTarget(selected)} />
-        : <Card><CardContent className="py-16 text-center text-sm text-slate-500">Select a server to manage its tools and approval requests.</CardContent></Card>}
+        : <Card><CardContent className="py-16 text-center text-sm text-slate-500">{t('mcpServers.select')}</CardContent></Card>}
     </div>
 
     <AddServerDialog open={adding} onClose={() => setAdding(false)} onCreated={async (id) => { setAdding(false); await loadServers(); setSelectedId(id) }} />
-    <Dialog open={Boolean(deleteTarget)} onOpenChange={open => { if (!open && !busy) setDeleteTarget(null) }}><DialogContent><DialogHeader><DialogTitle>Remove MCP server?</DialogTitle><DialogDescription>“{deleteTarget?.name}”, its stored credential, its tool settings and its pending requests will be deleted. This cannot be undone.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={busy}>Cancel</Button><Button variant="destructive" onClick={() => void remove()} disabled={busy}>{busy ? 'Removing…' : 'Remove server'}</Button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={Boolean(deleteTarget)} onOpenChange={open => { if (!open && !busy) setDeleteTarget(null) }}><DialogContent><DialogHeader><DialogTitle>{t('mcpServers.removeTitle')}</DialogTitle><DialogDescription>{t('mcpServers.removeBody', { name: deleteTarget?.name ?? '' })}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={busy}>{t('common.cancel')}</Button><Button variant="destructive" onClick={() => void remove()} disabled={busy}>{busy ? t('mcpServers.removing') : t('mcpServers.removeServer')}</Button></DialogFooter></DialogContent></Dialog>
   </div>
 }
 
