@@ -218,19 +218,19 @@ export default function OrgSettingsPage() {
         setAuditPagination({ page: res.data.pagination.page, total: res.data.pagination.total, totalPages: res.data.pagination.totalPages })
         setAuditPage(res.data.pagination.page)
       } else {
-        toast.error('Failed to load the audit log')
+        toast.error(t('orgSettings.audit.loadFailed'))
       }
     } catch (err) {
-      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : 'Failed to load the audit log')
+      toast.error(err instanceof ApiClientError ? (err as ApiClientError).message : t('orgSettings.audit.loadFailed'))
     } finally {
       setAuditLoading(false)
     }
   }
 
   const memberName = (userId: string | null): string => {
-    if (!userId) return 'System'
+    if (!userId) return t('orgSettings.audit.system')
     const member = members.find((m) => m.userId === userId)
-    return member ? member.displayName : 'Unknown user'
+    return member ? member.displayName : t('orgSettings.audit.unknownUser')
   }
 
   return (
@@ -595,54 +595,54 @@ export default function OrgSettingsPage() {
             <TabsContent value="audit" className="mt-6">
               <Card>
                 <CardHeader className="pb-4">
-                  <CardTitle className="text-lg">Audit Log</CardTitle>
+                  <CardTitle className="text-lg">{t('orgSettings.audit.title')}</CardTitle>
                   <CardDescription>
-                    Who changed what, when — including sign-ins, member changes and API activity. Newest first.
+                    {t('orgSettings.audit.help')}
                   </CardDescription>
                 </CardHeader>
                 <Separator />
                 <CardContent className="pt-4 space-y-4">
                   <div className="grid gap-2 md:grid-cols-6" data-testid="audit-filters">
                     <Input
-                      placeholder="Action (prefix)"
+                      placeholder={t('orgSettings.audit.actionPlaceholder')}
                       value={auditFilters.action}
                       onChange={(e) => setAuditFilters({ ...auditFilters, action: e.target.value })}
                       onKeyDown={(e) => e.key === 'Enter' && loadAudit(1)}
-                      aria-label="Filter by action"
+                      aria-label={t('orgSettings.audit.filterAction')}
                     />
                     <Select value={auditFilters.userId} onValueChange={(value) => setAuditFilters({ ...auditFilters, userId: value })}>
-                      <SelectTrigger aria-label="Filter by member">
+                      <SelectTrigger aria-label={t('orgSettings.audit.filterMember')}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="any">Anyone</SelectItem>
+                        <SelectItem value="any">{t('orgSettings.audit.anyone')}</SelectItem>
                         {members.filter((m) => m.userId).map((m) => (
                           <SelectItem key={m.id} value={m.userId!}>{m.displayName}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     <Input
-                      placeholder="Resource type"
+                      placeholder={t('orgSettings.audit.resourcePlaceholder')}
                       value={auditFilters.resourceType}
                       onChange={(e) => setAuditFilters({ ...auditFilters, resourceType: e.target.value })}
                       onKeyDown={(e) => e.key === 'Enter' && loadAudit(1)}
-                      aria-label="Filter by resource type"
+                      aria-label={t('orgSettings.audit.filterResource')}
                     />
                     <Input
                       type="date"
                       value={auditFilters.from}
                       onChange={(e) => setAuditFilters({ ...auditFilters, from: e.target.value })}
-                      aria-label="From date"
+                      aria-label={t('orgSettings.audit.fromDate')}
                     />
                     <Input
                       type="date"
                       value={auditFilters.to}
                       onChange={(e) => setAuditFilters({ ...auditFilters, to: e.target.value })}
-                      aria-label="To date"
+                      aria-label={t('orgSettings.audit.toDate')}
                     />
                     <div className="flex gap-2">
                       <Button variant="outline" size="sm" className="flex-1" onClick={() => loadAudit(1)} disabled={auditLoading} data-testid="audit-apply">
-                        Apply
+                        {t('orgSettings.audit.apply')}
                       </Button>
                       <Button
                         variant="ghost"
@@ -653,18 +653,18 @@ export default function OrgSettingsPage() {
                         }}
                         disabled={auditLoading}
                       >
-                        Reset
+                        {t('orgSettings.audit.reset')}
                       </Button>
                     </div>
                   </div>
 
                   {auditLoading && auditEvents === null ? (
                     <div className="flex items-center justify-center py-10 text-sm text-slate-500">
-                      Loading audit log...
+                      {t('orgSettings.audit.loading')}
                     </div>
                   ) : auditEvents !== null && auditEvents.length === 0 ? (
                     <div className="py-10 text-center text-sm text-slate-500">
-                      No audit events match these filters.
+                      {t('orgSettings.audit.empty')}
                     </div>
                   ) : auditEvents !== null ? (
                     <>
@@ -672,11 +672,11 @@ export default function OrgSettingsPage() {
                         <Table>
                           <TableHeader>
                             <TableRow className="hover:bg-transparent">
-                              <TableHead className="pl-4">When</TableHead>
-                              <TableHead>Action</TableHead>
-                              <TableHead className="hidden md:table-cell">Resource</TableHead>
-                              <TableHead>Who</TableHead>
-                              <TableHead className="hidden lg:table-cell">IP</TableHead>
+                              <TableHead className="pl-4">{t('orgSettings.audit.col.when')}</TableHead>
+                              <TableHead>{t('orgSettings.audit.col.action')}</TableHead>
+                              <TableHead className="hidden md:table-cell">{t('orgSettings.audit.col.resource')}</TableHead>
+                              <TableHead>{t('orgSettings.audit.col.who')}</TableHead>
+                              <TableHead className="hidden lg:table-cell">{t('orgSettings.audit.col.ip')}</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -706,7 +706,7 @@ export default function OrgSettingsPage() {
                       {auditPagination && auditPagination.totalPages > 1 && (
                         <div className="flex items-center justify-between text-sm text-slate-500">
                           <span>
-                            Page {auditPagination.page} of {auditPagination.totalPages} · {auditPagination.total} events
+                            {t('orgSettings.audit.page', { page: auditPagination.page, total: auditPagination.totalPages, events: auditPagination.total })}
                           </span>
                           <div className="flex gap-2">
                             <Button
@@ -714,7 +714,7 @@ export default function OrgSettingsPage() {
                               size="sm"
                               disabled={auditLoading || auditPagination.page <= 1}
                               onClick={() => loadAudit(auditPage - 1)}
-                              aria-label="Previous page"
+                              aria-label={t('orgSettings.audit.prev')}
                             >
                               <ChevronLeft className="h-4 w-4" />
                             </Button>
@@ -723,7 +723,7 @@ export default function OrgSettingsPage() {
                               size="sm"
                               disabled={auditLoading || auditPagination.page >= auditPagination.totalPages}
                               onClick={() => loadAudit(auditPage + 1)}
-                              aria-label="Next page"
+                              aria-label={t('orgSettings.audit.next')}
                             >
                               <ChevronRight className="h-4 w-4" />
                             </Button>
