@@ -545,12 +545,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Timezone</Label>
-            <Input
-              value={timezone}
-              onChange={e => update({ timezone: e.target.value })}
-              className="h-8 text-xs font-mono"
-              placeholder="UTC"
-            />
+            <ExpressionInput nodeId={nodeId} value={timezone} onChange={v => update({ timezone: v })} placeholder="UTC" className="font-mono" />
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Schedule</Label>
@@ -1017,10 +1012,13 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Body</Label>
-            <Textarea
+            <ExpressionInput
+              nodeId={nodeId}
               value={body}
-              onChange={e => update({ body: e.target.value })}
-              className="text-xs font-mono min-h-[80px]"
+              onChange={v => update({ body: v })}
+              multiline
+              rows={4}
+              className="font-mono"
               placeholder={readBodyType(data.bodyType) === 'form' ? '{"name": "value"}' : '{"key": "value"}'}
             />
           </FieldWrapper>
