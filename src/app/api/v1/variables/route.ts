@@ -1,16 +1,16 @@
 import { createHandlers, ok, badRequest, serverError, requireOrgRole } from '@/lib/api-handler'
 import { validateVariableKey, validateVariableValue, validateVariableEnvironment, validateVariableType, validateTypedValue, VARIABLE_MAX_DESCRIPTION_LENGTH } from '@/lib/org-variables'
-import { listOrgVariables, upsertOrgVariable } from '@/services/org-variables'
+import { listOrgVariablesForClients, upsertOrgVariable } from '@/services/org-variables'
 import { readBoundedRequestJson } from '@/services/http-utils'
 
 /**
- * GET /api/v1/variables — the organization's variables (plain text, readable by every member).
- * PUT /api/v1/variables — create or change one: { key, value, description?, environment?: all|test|production, type?: text|number|boolean|url|json }. Owners and admins only.
+ * GET /api/v1/variables — the organization's variables. Secret values are never returned (hasValue only), readable by every member.
+ * PUT /api/v1/variables — create or change one: { key, value, description?, environment?: all|test|production, type?: text|number|boolean|url|json, secret?: boolean }. A secret's value is encrypted and never returned; saving it blank keeps the current value. Owners and admins only.
  * Workflows read them as {{vars.NAME}}; a test run prefers the test value and a real run the production value, falling back to the all-environments value. Never store passwords or keys here; use credentials.
  */
 const handlers = createHandlers({
   async GET(_req, ctx) {
-    try { return ok({ variables: await listOrgVariables(ctx.orgId) }) } catch { return serverError('Failed to list variables') }
+    try { return ok({ variables: await listOrgVariablesForClients(ctx.orgId) }) } catch { return serverError('Failed to list variables') }
   },
 
   async PUT(req, ctx) {
@@ -24,7 +24,7 @@ const handlers = createHandlers({
     const typed = validateTypedValue(type.type, value.value); if (!typed.ok) return badRequest(typed.reason)
     const description = typeof body.description === 'string' ? body.description.trim().slice(0, VARIABLE_MAX_DESCRIPTION_LENGTH) : ''
     try {
-      const result = await upsertOrgVariable(ctx.orgId, ctx.userId || null, { key: key.key, value: value.value, description, environment: environment.environment, type: type.type })
+      const result = await upsertOrgVariable(ctx.orgId, ctx.userId || null, { key: key.key, value: value.value, description, environment: environment.environment, type: type.type, secret: body.secret === true })
       if (!result.ok) return badRequest(result.reason)
       return ok({ key: key.key })
     } catch { return serverError('Failed to save the variable') }
