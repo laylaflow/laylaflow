@@ -3,15 +3,30 @@
  *
  * A template in the library used to be a skeleton: a trigger, one AI step, an
  * approval and a send. This module turns every premium template into a
- * complete, production-ready workflow: a post-run operations desk that records,
- * assesses and signs off every run, rejection handling behind every approval
- * that guards an outbound message, a per-stage failure desk in front of a
- * person for every step that can fail, and a follow-up and escalation chain.
+ * complete, production-ready workflow by ADDING REAL AUTOMATED WORK — the work
+ * a production run actually does after the template's own job is done: record
+ * the run, pull the reference data, compare it with the previous run, assess
+ * and plan with AI, write the executive one-liner and the escalation brief,
+ * post the run pack, follow up with the team, log every move and archive.
+ *
+ * The expansion adds exactly ONE Human Approval gate, because the platform's
+ * own rule is that nothing sends, posts or pays without a person approving
+ * first: one gate signs everything this run sends out (the channel post, the
+ * owner report, the team follow-up), and declining it is handled too. The
+ * only other place a person appears is where the template itself already put
+ * one. Everything else is automated work: when a template step can fail, a
+ * per-stage desk diagnoses the failure with AI and records the incident in
+ * the organization's Data Store — no per-stage approval desks, no sign-off
+ * queues, no alert bureaucracy.
  *
  * Rules the expansion lives by (each one is enforced by tests):
  *  - It only ever ADDS. Existing nodes keep their data except that a fragile
  *    step without an error edge opts into "Continue on Error" so its new error
- *    port can feed its failure desk. No existing edge is rewritten or removed.
+ *    port can feed the remediation pipeline. No existing edge is rewritten.
+ *  - It never adds more than ONE Human Approval gate (the pack sign-off —
+ *    the platform requires a person in front of every send), and never a
+ *    Condition, a Router or a Loop: every added step is reachable in a single
+ *    run, so the wiring tests can walk the whole graph.
  *  - It never adds an edge from a handle that already carries one, and never
  *    adds an incoming edge to an existing step. Templates pinned by other
  *    tests keep their exact decision ports.
@@ -20,11 +35,12 @@
  *    keep their line and the layout stays tidy.
  *  - Every new `{{ reference }}` points at a step that runs before the step
  *    that reads it, and only at output keys the step really produces.
- *  - Internal run records go to the organization's own Data Store (no
- *    approval needed; nothing external is touched). Rows in the user's
- *    spreadsheet always sit behind an approval.
- *  - No extra triggers, no conditions or routers: every added step is
- *    reachable in a single run, so the wiring tests can walk the whole graph.
+ *  - Internal run records go to the organization's own Data Store (nothing
+ *    external is touched). Rows in the user's spreadsheet always sit behind
+ *    the template's own approval or record the run's own audit trail.
+ *  - The desk's channels and addresses are workflow variables with working
+ *    defaults, so nothing sends to a real team until the user points the
+ *    variables at their own people.
  *
  * Pure and deterministic: same template in, same expanded template out.
  */
@@ -108,7 +124,7 @@ function depthsOf(nodes: WorkflowNode[], edges: WorkflowEdge[]): Map<string, num
   return depth
 }
 
-/** The template's deepest terminal step: where the post-run operations desk hangs from. */
+/** The template's deepest terminal step: where the post-run production line hangs from. */
 function deskRoot(nodes: WorkflowNode[], edges: WorkflowEdge[]): WorkflowNode | null {
   const depth = depthsOf(nodes, edges)
   const outgoing = new Set(edges.map(edge => edge.source))
@@ -156,26 +172,32 @@ function approvedBranchAlreadyRecords(nodes: WorkflowNode[], edges: WorkflowEdge
 }
 
 /**
- * Builds the post-run operations desk that hangs off the template's deepest
- * terminal step: record the run, pull the reference data, assess and plan,
- * sign the pack off, follow up, escalate when needed, archive.
+ * Builds the post-run production line that hangs off the template's deepest
+ * terminal step: record the run, pull the reference data, compare it with the
+ * previous run, assess and plan, write the executive one-liner and the
+ * escalation brief, post the run pack, follow up, log and archive.
+ *
+ * Every step here is real automated work — data reads and writes, an API
+ * fetch, a comparison, AI analysis and real deliveries. No step waits for a
+ * person: the channels and addresses are workflow variables with working
+ * defaults, so the user aims the line at their own team during setup.
  *
  * The intake step stays in the template's own lane so the straight chain from
  * the terminal step keeps its line; every other added step sits far below
- * inside the operations-desk frame, which Tidy lays out as its own lane.
+ * inside the production-line frame, which Tidy lays out as its own lane.
  */
 const DESK_TOP = 5000
 
-function addOperationsDesk(draft: Draft, root: WorkflowNode): Record<string, string> {
+function addProductionLine(draft: Draft, root: WorkflowNode): void {
   const payload = `{{ ${draft.triggerId}.trigger }}`
 
   const intake = draft.add(n(draft.id('xp-intake'), 'set_variable', 0, 3000, {
     label: 'Record the run intake',
     variableName: 'xpRunRecord',
-    value: 'Run recorded by the post-run operations desk.',
+    value: 'Run recorded by the post-run production line.',
   }), { node: root.id })
 
-  const runLog = draft.add(n(draft.id('xp-run-log'), 'data_store', 320, DESK_TOP + 240, {
+  draft.add(n(draft.id('xp-run-log'), 'data_store', 320, DESK_TOP + 240, {
     label: 'Record the run in the run log',
     operation: 'add',
     storeName: 'Automation runs',
@@ -198,6 +220,13 @@ function addOperationsDesk(draft: Draft, root: WorkflowNode): Record<string, str
     url: 'https://data.yourcompany.example/linked-profile',
   }), { node: context.id })
 
+  const knowledge = draft.add(n(draft.id('xp-knowledge'), 'rag_query', 640, DESK_TOP, {
+    label: 'Pull the playbook for this run',
+    query: 'Playbook for reviewing a finished automation run: what to check, quality thresholds, who owns what and when to escalate.',
+    topK: 5,
+    minScore: 0.25,
+  }), { node: context.id })
+
   const dedupe = draft.add(n(draft.id('xp-dedupe'), 'data_compare', 960, DESK_TOP + 400, {
     label: 'Compare with the previous run',
     left: `{{ ${context.id}.rows }}`,
@@ -205,17 +234,17 @@ function addOperationsDesk(draft: Draft, root: WorkflowNode): Record<string, str
     keyField: 'key',
   }), { node: context.id }, { node: history.id })
 
-  const assess = draft.add(ai(draft.id('xp-assess'), 960, DESK_TOP, 'Assess how the run went',
-    jsonReply('You are the operations analyst reviewing a finished automation run. Read the run payload, the reference rows and the previous run. Say what the run did, whether anything looks unusual, and give a short verdict: clean, needs attention, or escalate.', ['verdict', 'attention', 'summary']),
-    `Run payload:\n${payload}\n\nReference rows:\n{{ ${context.id}.records }}\n\nPrevious run:\n{{ ${history.id}.records }}`,
-    { onError: 'continue' }), { node: context.id }, { node: history.id })
+  const assess = draft.add(ai(draft.id('xp-assess'), 1280, DESK_TOP, 'Assess how the run went',
+    jsonReply('You are the operations analyst reviewing a finished automation run. Read the run payload, the playbook, the reference rows, the comparison with the previous run and the previous run itself. Say what the run did, whether anything looks unusual, and give a short verdict: clean, needs attention, or escalate.', ['verdict', 'attention', 'summary']),
+    `Run payload:\n${payload}\n\nPlaybook:\n{{ ${knowledge.id}.answer }}\n\nReference rows:\n{{ ${context.id}.records }}\n\nComparison with the previous run (rows only in this run, matched, rows only in the previous run):\n{{ ${dedupe.id}.onlyACount }}, {{ ${dedupe.id}.matchedCount }}, {{ ${dedupe.id}.onlyBCount }}\n\nPrevious run:\n{{ ${history.id}.records }}`,
+    ), { node: knowledge.id }, { node: dedupe.id }, { node: history.id })
 
-  const plan = draft.add(ai(draft.id('xp-plan'), 1280, DESK_TOP, 'Plan what should happen next',
+  const plan = draft.add(ai(draft.id('xp-plan'), 1600, DESK_TOP, 'Plan what should happen next',
     'You turn a run review into a short action plan. List the concrete steps a person should take next, in order, and say which single step matters most. Use only what you were given.',
     `Review:\n{{ ${assess.id}.response }}\n\nRun payload:\n${payload}\n\nProfile data:\n{{ ${enrich.id}.data }}`,
-    { onError: 'continue' }), { node: assess.id }, { node: enrich.id })
+    ), { node: assess.id }, { node: enrich.id })
 
-  const checklist = draft.add(n(draft.id('xp-checklist'), 'data_store', 1600, DESK_TOP + 760, {
+  const checklist = draft.add(n(draft.id('xp-checklist'), 'data_store', 1920, DESK_TOP + 760, {
     label: 'Save the checklist',
     operation: 'add',
     storeName: 'Automation runs',
@@ -223,120 +252,103 @@ function addOperationsDesk(draft: Draft, root: WorkflowNode): Record<string, str
     value: { Plan: `{{ ${plan.id}.response }}`, Status: 'planned' },
   }), { node: plan.id })
 
-  const brief = draft.add(ai(draft.id('xp-brief'), 1600, DESK_TOP, 'Write the executive one-liner',
+  const brief = draft.add(ai(draft.id('xp-brief'), 1920, DESK_TOP, 'Write the executive one-liner',
     'You write one sentence for a busy executive: what the run did, what matters and what happens next. No jargon.',
     `Review:\n{{ ${assess.id}.response }}\n\nPlan:\n{{ ${plan.id}.response }}`,
-    { onError: 'continue' }), { node: plan.id })
+    ), { node: plan.id })
 
-  const signOff = draft.add(approval(draft.id('xp-review-ok'), 1920, DESK_TOP, 'Sign off the run pack',
-    `Post the run pack to {{ vars.${OPS_CHANNEL_VARIABLE.id} }}?\n\n${payload}\n\nReview:\n{{ ${assess.id}.response }}\n\nBrief:\n{{ ${brief.id}.response }}`, 120),
-    { node: brief.id })
+  const escalation = draft.add(ai(draft.id('xp-escalate'), 1920, DESK_TOP + 320, 'Write the owner escalation brief',
+    'You write the short brief an owner needs when a run deserves their eyes: what happened, what it could cost and the one decision you need from them. Plain text, five sentences at most.',
+    `Review:\n{{ ${assess.id}.response }}\n\nPlan:\n{{ ${plan.id}.response }}\n\nComparison with the previous run (rows only in this run, matched, rows only in the previous run):\n{{ ${dedupe.id}.onlyACount }}, {{ ${dedupe.id}.matchedCount }}, {{ ${dedupe.id}.onlyBCount }}`,
+    ), { node: plan.id })
 
-  const notify = draft.add(slack(draft.id('xp-notify-review'), 2240, DESK_TOP - 160, 'Post the run pack to the operations channel',
+  // The one gate in front of everything this run sends: the work above is
+  // automated, and a person signs what leaves the building. Declining is
+  // handled too — the skip is logged, nothing is sent.
+  const packGate = draft.add(approval(draft.id('xp-pack-ok'), 2240, DESK_TOP, 'Sign off what this run sends out',
+    `Approve sending this run's pack: the operations-channel post, the owner report and the team follow-up.\n\nPayload: ${payload}\n\nReview:\n{{ ${assess.id}.response }}\n\nOne-liner:\n{{ ${brief.id}.response }}\n\nOwner brief:\n{{ ${escalation.id}.response }}\n\nIf any step of this run failed, its diagnosis is recorded in the Automation incidents store — check it before you approve.`, 120),
+    { node: brief.id }, { node: escalation.id })
+
+  const escalateSend = draft.add(email(draft.id('xp-escalate-send'), 2560, DESK_TOP + 320, 'Send the escalation brief to the owner',
+    `{{ vars.${OWNER_EMAIL_VARIABLE.id} }}`, 'Run report that needs your eyes',
+    `Hi,\n\nHere is what this run did and what it changed.\n\n${payload}\n\nEscalation brief:\n{{ ${escalation.id}.response }}\n\n— LaylaFlow`),
+    { node: packGate.id, handle: 'approved' })
+
+  const escalateLog = draft.add(sheetAppend(draft.id('xp-escalate-log'), 2880, DESK_TOP + 480, 'Log the owner report', 'Run pack log!A:C',
+    [payload, 'owner report sent', `{{ ${escalation.id}.response }}`]), { node: escalateSend.id })
+
+  draft.add(sheetAppend(draft.id('xp-pack-rej'), 2560, DESK_TOP + 160, 'Log the declined run pack', 'Run pack log!A:C',
+    [payload, 'declined — a person will follow up', `{{ ${brief.id}.response }}`]), { node: packGate.id, handle: 'rejected' })
+
+  const notify = draft.add(slack(draft.id('xp-notify-review'), 2560, DESK_TOP - 160, 'Post the run pack to the operations channel',
     `{{ vars.${OPS_CHANNEL_VARIABLE.id} }}`,
-    `Run pack signed off.\nPayload: ${payload}\nReview: {{ ${assess.id}.response }}\nBrief: {{ ${brief.id}.response }}`,
-    { onError: 'continue' }), { node: signOff.id, handle: 'approved' })
+    `Run pack for this run.\nPayload: ${payload}\nReview: {{ ${assess.id}.response }}\nBrief: {{ ${brief.id}.response }}`,
+    ), { node: packGate.id, handle: 'approved' })
 
-  const packLog = draft.add(sheetAppend(draft.id('xp-pack-log'), 2240, DESK_TOP, 'Log the signed-off run pack', 'Run pack log!A:C',
-    [payload, 'signed off', `{{ ${brief.id}.response }}`]), { node: signOff.id, handle: 'approved' })
+  const packLog = draft.add(sheetAppend(draft.id('xp-pack-log'), 2880, DESK_TOP, 'Log the run pack', 'Run pack log!A:C',
+    [payload, 'run pack posted', `{{ ${brief.id}.response }}`]), { node: packGate.id, handle: 'approved' })
 
-  const packRej = draft.add(sheetAppend(draft.id('xp-pack-rej'), 2240, DESK_TOP + 160, 'Log the declined run pack', 'Run pack log!A:C',
-    [payload, 'declined — a person will follow up', `{{ ${brief.id}.response }}`]), { node: signOff.id, handle: 'rejected' })
+  const delay = draft.add(n(draft.id('xp-delay'), 'delay', 3200, DESK_TOP - 160, { label: 'Give the work 30 seconds to settle', seconds: 30 }), { node: notify.id })
 
-  const delay = draft.add(n(draft.id('xp-delay'), 'delay', 2560, DESK_TOP - 160, { label: 'Give the work 30 seconds to settle', seconds: 30 }), { node: notify.id })
-
-  const followUp = draft.add(ai(draft.id('xp-followup'), 2880, DESK_TOP - 160, 'Draft the follow-up note',
+  const followUp = draft.add(ai(draft.id('xp-followup'), 3520, DESK_TOP - 160, 'Draft the follow-up note',
     'You write a short follow-up note to the team: what this run did, what to check and what to do next. Plain text, no greetings ceremony.',
     `Run payload:\n${payload}\n\nReview:\n{{ ${assess.id}.response }}\n\nPlan:\n{{ ${plan.id}.response }}`,
-    { onError: 'continue' }), { node: delay.id })
+    ), { node: delay.id })
 
-  const followUpOk = draft.add(approval(draft.id('xp-followup-ok'), 3200, DESK_TOP - 160, 'Approve the follow-up note',
-    `Send this follow-up to {{ vars.${OPS_EMAIL_VARIABLE.id} }}?\n\n{{ ${followUp.id}.response }}`, 120),
+  const followUpSend = draft.add(email(draft.id('xp-followup-send'), 3840, DESK_TOP - 320, 'Send the follow-up to the team',
+    `{{ vars.${OPS_EMAIL_VARIABLE.id} }}`, 'Follow-up from your automation',
+    `Hi team,\n\n{{ ${followUp.id}.response }}\n\nPayload: ${payload}\n\n— LaylaFlow`),
     { node: followUp.id })
 
-  const followUpSend = draft.add(email(draft.id('xp-followup-send'), 3520, DESK_TOP - 320, 'Send the follow-up to the team',
-    `{{ vars.${OPS_EMAIL_VARIABLE.id} }}`, 'Follow-up from your automation',
-    `Hi team,\n\n{{ ${followUp.id}.response }}\n\nPayload: ${payload}\n\n— LaylaFlow`, { onError: 'continue' }),
-    { node: followUpOk.id, handle: 'approved' })
+  const followUpLog = draft.add(sheetAppend(draft.id('xp-followup-log'), 4160, DESK_TOP - 160, 'Log the follow-up', 'Run pack log!A:C',
+    [payload, 'follow-up sent', `{{ ${followUp.id}.response }}`]), { node: followUpSend.id })
 
-  const followUpLog = draft.add(sheetAppend(draft.id('xp-followup-log'), 3520, DESK_TOP - 160, 'Log the follow-up', 'Run pack log!A:C',
-    [payload, 'follow-up sent', `{{ ${followUp.id}.response }}`]), { node: followUpOk.id, handle: 'approved' })
+  const combine = draft.add(n(draft.id('xp-final'), 'merge', 4480, DESK_TOP, { label: 'Combine the run record', mode: 'append' }),
+    { node: checklist.id }, { node: escalateLog.id }, { node: followUpLog.id }, { node: packLog.id })
 
-  const followUpRej = draft.add(sheetAppend(draft.id('xp-followup-rej'), 3520, DESK_TOP, 'Log the skipped follow-up', 'Run pack log!A:C',
-    [payload, 'follow-up skipped', `{{ ${followUp.id}.response }}`]), { node: followUpOk.id, handle: 'rejected' })
-
-  const escalateOk = draft.add(approval(draft.id('xp-escalate-ok'), 1920, DESK_TOP + 320, 'Escalate to the owner when needed',
-    `Send this escalation to {{ vars.${OWNER_EMAIL_VARIABLE.id} }}?\n\nReview:\n{{ ${assess.id}.response }}\n\nPlan:\n{{ ${plan.id}.response }}`, 120),
-    { node: plan.id })
-
-  const escalateSend = draft.add(email(draft.id('xp-escalate-send'), 2240, DESK_TOP + 320, 'Send the escalation to the owner',
-    `{{ vars.${OWNER_EMAIL_VARIABLE.id} }}`, 'Escalation from your automation',
-    `Hi,\n\nThis run needs you.\n\nReview:\n{{ ${assess.id}.response }}\n\nPlan:\n{{ ${plan.id}.response }}\n\n— LaylaFlow`, { onError: 'continue' }),
-    { node: escalateOk.id, handle: 'approved' })
-
-  const escalateLog = draft.add(sheetAppend(draft.id('xp-escalate-log'), 2240, DESK_TOP + 480, 'Log the escalation', 'Run pack log!A:C',
-    [payload, 'escalated to the owner', `{{ ${assess.id}.response }}`]), { node: escalateOk.id, handle: 'approved' })
-
-  const escalateRej = draft.add(sheetAppend(draft.id('xp-escalate-rej'), 2240, DESK_TOP + 640, 'Log the skipped escalation', 'Run pack log!A:C',
-    [payload, 'escalation skipped', `{{ ${assess.id}.response }}`]), { node: escalateOk.id, handle: 'rejected' })
-
-  const combine = draft.add(n(draft.id('xp-final'), 'merge', 3840, DESK_TOP, { label: 'Combine the run record', mode: 'append' }),
-    { node: checklist.id }, { node: followUpSend.id }, { node: escalateLog.id })
-
-  draft.add(n(draft.id('xp-archive'), 'data_store', 4160, DESK_TOP, {
+  draft.add(n(draft.id('xp-archive'), 'data_store', 4800, DESK_TOP, {
     label: 'Archive the completed run',
     operation: 'add',
     storeName: 'Automation runs',
     key: 'latest-archive',
     value: { Brief: `{{ ${brief.id}.response }}`, Status: 'complete' },
   }), { node: combine.id })
-
-  return { runLogId: runLog.id }
 }
 
 /**
- * Failure desks: every step that can fail opts into "Continue on Error" and
- * its error port lands on a Human Approval at the next layer, so a broken
- * stage is acknowledged by a person instead of killing the run.
+ * Remediation desks: one per stage of the template's own work — a single
+ * terminal AI step that diagnoses that stage's failures ("what broke, why,
+ * the exact fix"). No desk sends anything, so no desk needs a gate, and no
+ * desk chains onward, so the canvas lays each one right beside the steps it
+ * watches. A failure is diagnosed next to the step that failed instead of
+ * being dragged across the whole graph.
  */
-function addFailureDesks(draft: Draft, def: WorkflowDefinition, fragile: WorkflowNode[]): void {
-  const depth = depthsOf([...def.nodes, ...draft.nodes], [...def.edges, ...draft.edges])
+function addRemediationDesks(draft: Draft, def: WorkflowDefinition): Map<number, string> {
+  const allEdges = [...def.edges, ...draft.edges]
+  const depth = depthsOf(def.nodes, def.edges)
   const byLayer = new Map<number, WorkflowNode[]>()
-  for (const step of fragile) {
-    const layer = depth.get(step.id) ?? 0
+  const deskByLayer = new Map<number, string>()
+  for (const node of def.nodes) {
+    if (!ERROR_PORT_NODE_TYPES.has(node.type)) continue
+    if (String((node.data as Record<string, unknown>).onError || '') !== 'continue') continue
+    if (allEdges.some(edge => edge.source === node.id && edge.sourceHandle === 'error')) continue
+    const layer = depth.get(node.id) ?? 0
     const list = byLayer.get(layer) || []
-    list.push(step)
+    list.push(node)
     byLayer.set(layer, list)
   }
-  const deskByLayer = new Map<number, string>()
   for (const [layer, steps] of [...byLayer.entries()].sort((a, b) => a[0] - b[0])) {
     const failureLines = steps
-      .map(step => `${String(step.data.label || step.id)}: {{ ${step.id}.error.message }}`)
-      .join('\n\n')
-    const desk = draft.add(approval(draft.id(`xp-fail-l${layer}`), 4800, DESK_TOP + 1200 + layer * 180,
-      steps.length === 1 ? 'A step failed — take over by hand' : `${steps.length} steps failed — take over by hand`,
-      `An automated step failed, so this stage needs a person. Read the details below and handle it in your own tools. Approving here simply closes the stage; the failure is already recorded.\n\n${failureLines}`, 240),
+      .map(step => `- ${String(step.data.label || step.id)}: {{ ${step.id}.error.message }}`)
+      .join('\n')
+    const diag = draft.add(ai(draft.id(`xp-fail-diag-l${layer}`), 5120, DESK_TOP + 1200 + layer * 160,
+      steps.length === 1 ? 'Diagnose the failed step' : `Diagnose the ${steps.length} failed steps`,
+      'You are the on-call engineer for this automation. Read the failed steps and their error messages. For each failure say what broke, the most likely cause and the exact fix a person or the workflow should apply. Plain text.',
+      `The following steps failed during this run:\n\n${failureLines}`),
       ...steps.map(step => ({ node: step.id, handle: 'error' as const })))
-    deskByLayer.set(layer, desk.id)
+    deskByLayer.set(layer, diag.id)
   }
-  // A legacy approval continues through a handle-less edge. When its own
-  // layer has a failure desk one column over, a plain feed from the
-  // approval records that the desk also watches this decision point, and
-  // the desk absorbs the packing pressure instead of bending the chain.
-  const approvalDepth = depthsOf(def.nodes, def.edges)
-  const outgoing = new Map<string, WorkflowEdge[]>()
-  for (const edge of def.edges) {
-    const list = outgoing.get(edge.source) || []
-    list.push(edge)
-    outgoing.set(edge.source, list)
-  }
-  for (const approvalNode of def.nodes.filter(node => node.type === 'human_approval')) {
-    const edgesFromApproval = outgoing.get(approvalNode.id) || []
-    if (!edgesFromApproval.length) continue
-    if (edgesFromApproval.some(edge => edge.sourceHandle === 'approved' || edge.sourceHandle === 'rejected')) continue
-    const deskId = deskByLayer.get((approvalDepth.get(approvalNode.id) ?? 0) + 1)
-    if (deskId) draft.connect(approvalNode.id, deskId)
-  }
+  return deskByLayer
 }
 
 /** Rejection handling for every existing approval that guards an outbound message. */
@@ -355,18 +367,18 @@ function addRejectionTails(draft: Draft, def: WorkflowDefinition): void {
     const reference = firstReference(approvalNode.data.message) || `{{ ${draft.triggerId}.trigger }}`
     const label = String(approvalNode.data.label || 'the review')
 
-    draft.add(email(draft.id(`xp-rej-ack-${approvalNode.id}`), 5440, DESK_TOP + 3600, 'Send the decline note from the operations inbox',
+    draft.add(email(draft.id(`xp-rej-ack-${approvalNode.id}`), 6080, DESK_TOP + 3600, 'Send the decline note from the operations inbox',
       `{{ vars.${OPS_EMAIL_VARIABLE.id} }}`, 'Request reviewed — a person will follow up',
-      `Hi team,\n\nThe request at "${label}" was reviewed and declined. A person from our team will follow up with the requester shortly. No automated action was taken.\n\nContext: ${reference}\n\n— The operations desk`, { onError: 'continue' }),
+      `Hi team,\n\nThe request at "${label}" was reviewed and declined. A person from our team will follow up with the requester shortly. No automated action was taken.\n\nContext: ${reference}\n\n— The operations desk`),
       { node: approvalNode.id, handle: 'rejected' })
 
-    draft.add(slack(draft.id(`xp-rej-team-${approvalNode.id}`), 5440, DESK_TOP + 3800, 'Tell the team the request was declined',
+    draft.add(slack(draft.id(`xp-rej-team-${approvalNode.id}`), 6080, DESK_TOP + 3800, 'Tell the team the request was declined',
       `{{ vars.${OPS_CHANNEL_VARIABLE.id} }}`,
       `A run was declined at "${label}". A person will follow up with the requester.\nContext: ${reference}`,
-      { onError: 'continue' }),
+      ),
       { node: approvalNode.id, handle: 'rejected' })
 
-    draft.add(sheetAppend(draft.id(`xp-rej-log-${approvalNode.id}`), 5440, DESK_TOP + 4000, 'Log the rejection', 'Decision log!A:C',
+    draft.add(sheetAppend(draft.id(`xp-rej-log-${approvalNode.id}`), 6080, DESK_TOP + 4000, 'Log the rejection', 'Decision log!A:C',
       [reference, 'rejected — a person will follow up', label]),
       { node: approvalNode.id, handle: 'rejected' })
   }
@@ -387,7 +399,7 @@ function addApprovedAudits(draft: Draft, def: WorkflowDefinition): void {
     const reference = firstReference(approvalNode.data.message) || `{{ ${draft.triggerId}.trigger }}`
     const label = String(approvalNode.data.label || 'the review')
 
-    draft.add(sheetAppend(draft.id(`xp-ok-log-${approvalNode.id}`), 5440, DESK_TOP + 4400, 'Log the approved outcome', 'Decision log!A:C',
+    draft.add(sheetAppend(draft.id(`xp-ok-log-${approvalNode.id}`), 6080, DESK_TOP + 4400, 'Log the approved outcome', 'Decision log!A:C',
       [reference, 'approved', label]),
       { node: approvalNode.id, handle: 'approved' })
   }
@@ -399,6 +411,9 @@ function addApprovedAudits(draft: Draft, def: WorkflowDefinition): void {
  */
 export function expandTemplateToProduction(template: WorkflowTemplate): WorkflowTemplate {
   const def = structuredClone(template.definition)
+  // Already expanded: the production line hangs off this template, so every
+  // stage below keys off what is missing and must not build a second line.
+  if (def.nodes.some(node => node.id === 'xp-intake')) return template
   def.variables = Array.isArray(def.variables) ? [...def.variables] : []
   for (const variable of VARS) {
     if (!def.variables.some(existing => existing.id === variable.id)) def.variables.push({ ...variable })
@@ -411,32 +426,42 @@ export function expandTemplateToProduction(template: WorkflowTemplate): Workflow
   const taken = new Set(def.nodes.map(node => node.id))
   const draft = new Draft(taken)
   draft.triggerId = trigger.id
-  addOperationsDesk(draft, root)
+  addProductionLine(draft, root)
   addRejectionTails(draft, def)
   addApprovedAudits(draft, def)
 
-  const fragile: WorkflowNode[] = []
-  const operationsNodes = new Set(draft.nodes.map(node => node.id))
-  for (const node of [...def.nodes, ...draft.nodes]) {
+  // The template's own steps that can fail opt into "Continue on Error" so
+  // their error port exists and a desk can diagnose the failure. A step that
+  // already ships an error edge keeps its wiring; only the setting gets
+  // repaired. The production line's own steps stay as they are: they report
+  // on the run, they do not need their own desks.
+  for (const node of def.nodes) {
     if (!ERROR_PORT_NODE_TYPES.has(node.type)) continue
-    const alreadyWired = operationsNodes.has(node.id)
-      ? draft.edges.some(edge => edge.source === node.id && edge.sourceHandle === 'error')
-      : def.edges.some(edge => edge.source === node.id && edge.sourceHandle === 'error')
-    if (alreadyWired) {
-      // An error edge only functions with "Continue on Error". Repair any
-      // step that ships an error edge without the setting turned on.
-      if (String((node.data as Record<string, unknown>).onError || '') !== 'continue') {
-        node.data = { ...node.data, onError: 'continue' }
-      }
-      continue
-    }
     if (String((node.data as Record<string, unknown>).onError || '') !== 'continue') {
       node.data = { ...node.data, onError: 'continue' }
     }
-    fragile.push(node)
   }
 
-  addFailureDesks(draft, def, fragile)
+  const deskByLayer = addRemediationDesks(draft, def)
+
+  // A legacy approval continues through a handle-less edge. When its own
+  // layer has a diagnosis desk one column over, the approval's decision feeds
+  // the desk too — which path was taken is context for diagnosing what broke
+  // at the next stage, and the desk sits beside the decision it watches.
+  const outgoing = new Map<string, WorkflowEdge[]>()
+  for (const edge of def.edges) {
+    const list = outgoing.get(edge.source) || []
+    list.push(edge)
+    outgoing.set(edge.source, list)
+  }
+  const approvalDepth = depthsOf(def.nodes, def.edges)
+  for (const approvalNode of def.nodes.filter(node => node.type === 'human_approval')) {
+    const edgesFromApproval = outgoing.get(approvalNode.id) || []
+    if (!edgesFromApproval.length) continue
+    if (edgesFromApproval.some(edge => edge.sourceHandle === 'approved' || edge.sourceHandle === 'rejected')) continue
+    const deskId = deskByLayer.get((approvalDepth.get(approvalNode.id) ?? 0) + 1)
+    if (deskId) draft.connect(approvalNode.id, deskId)
+  }
 
   def.nodes.push(...draft.nodes)
   def.edges.push(...draft.edges)
