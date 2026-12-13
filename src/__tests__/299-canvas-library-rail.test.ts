@@ -35,9 +35,17 @@ describe('library rail', () => {
     expect(editor).toContain('workflowDefinition.nodes.length === 0 && (')
   })
 
+  it('has a switch that collapses to a thin tab and back', () => {
+    expect(rail).toContain('library-rail-hide')
+    expect(rail).toContain('library-rail-tab')
+    expect(rail).toContain('setCollapsed(true)')
+    expect(rail).toContain('setCollapsed(false)')
+  })
+
   it('carries no catalog of its own — one library, not two', () => {
     expect(rail).not.toContain("from './node-picker'")
-    expect(rail).not.toContain('useState')
+    expect(rail).not.toContain('GROUPS')
+    expect(rail).not.toContain('pickerGroups')
   })
 
   it('the rolled-back floating palette stays rolled back', () => {
