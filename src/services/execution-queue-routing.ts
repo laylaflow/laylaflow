@@ -37,6 +37,13 @@ export function normalizeExecutionTriggerData(
   triggerData: Record<string, unknown>,
 ): Record<string, unknown> {
   const normalized = { ...triggerData }
+  // Jarvis ingress is an internal trust boundary. Public API, webhook,
+  // schedule and event callers cannot make a client-supplied flag trusted.
+  if (triggeredBy !== 'jarvis') {
+    delete normalized.jarvisIngressVerified
+  } else if (normalized.jarvisIngressVerified !== true) {
+    throw new Error('Jarvis execution requires verified ingress')
+  }
   // The cheaper-model test marker is set by the execute route for an interactive manual run; no other trigger may carry it.
   if (triggeredBy !== 'manual') delete normalized.__laylaflow_test_models
   if (triggeredBy !== 'sub_workflow') {
