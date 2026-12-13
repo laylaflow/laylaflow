@@ -1,4 +1,5 @@
 import { safeFetch } from '@/lib/safe-fetch'
+import { assertSafeOutboundUrl } from '@/lib/url-safety'
 
 /**
  * Authenticated provider requests must not follow redirects: custom auth
@@ -35,6 +36,9 @@ export function setPublicHostFetchForTest(fn: PublicHostFetch | null): void {
 }
 
 export async function fetchToPublicHost(url: string, init: RequestInit = {}): Promise<Response> {
+  // Validate independently of the transport so test adapters or future transport
+  // substitutions cannot bypass the public-HTTPS destination policy.
+  assertSafeOutboundUrl(url, { allowHttp: false })
   const timeoutSignal = AbortSignal.timeout(60_000)
   const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal
   const response = await publicHostFetch(url, { ...init, signal })

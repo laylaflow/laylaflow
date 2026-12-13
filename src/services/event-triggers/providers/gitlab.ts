@@ -10,7 +10,8 @@
 // Payload: mr id, iid, title, state, source branch, target branch, url,
 // created_at. Never carries the GitLab access token.
 
-import { fetchWithoutRedirects } from '@/services/connectors/http-client'
+import { fetchToPublicHost } from '@/services/connectors/http-client'
+import { publicHttpsBaseUrl } from '@/services/connectors/host-safety'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
 import { EVENT_TRIGGER_MAX_EVENTS_PER_POLL } from '../helpers'
@@ -19,8 +20,9 @@ import { throwForProviderStatus } from './shared'
 function gitlabBase(ctx: { auth: Record<string, unknown> }): string {
   const site = String((ctx.auth as Record<string, unknown>).site || (ctx.auth as Record<string, unknown>).url || '')
   if (!site) return 'https://gitlab.com/api/v4'
-  const normalized = site.replace(/\/+$/, '').replace('/api/v4$', '')
-  return /\/api\/v\d+$/.test(normalized) ? normalized : `${normalized}/api/v4`
+  const safeBase = publicHttpsBaseUrl(site)
+  if (!safeBase) return ''
+  return /\/api\/v\d+$/i.test(safeBase) ? safeBase : `${safeBase}/api/v4`
 }
 
 export interface GitlabTriggerConfig {
@@ -94,7 +96,7 @@ export const gitlabEventTriggerProvider: EventTriggerProvider = {
     const lastId = typeof parsed.lastId === 'string' ? parsed.lastId : ''
 
     const url = `${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/merge_requests?per_page=${EVENT_TRIGGER_MAX_EVENTS_PER_POLL * 2}&page=1&state=${encodeURIComponent(state)}&order_by=created_at&sort=desc`
-    const response = await fetchWithoutRedirects(url, {
+    const response = await fetchToPublicHost(url, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),

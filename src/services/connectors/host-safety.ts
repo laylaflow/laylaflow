@@ -85,6 +85,11 @@ export function validateConnectorHostFields(integrationId: string, data: Record<
       return value !== undefined && !vendorSubdomain(value)
         ? 'site must be your BambooHR subdomain (letters, digits and hyphens only)' : null
     }
+    case 'gitlab': {
+      const value = firstFilled(data, ['site', 'url'])
+      return value !== undefined && !publicHttpsBaseUrl(value)
+        ? 'site must be a public HTTPS GitLab URL (private, local, and credential-bearing URLs are not allowed)' : null
+    }
     case 'woocommerce': {
       const value = firstFilled(data, ['shop', 'site'])
       return value !== undefined && !publicHttpsBaseUrl(value)

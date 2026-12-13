@@ -4,7 +4,7 @@
 // docs/REMAINING_WORK_ALL_PHASES.md).
 //
 // Layers covered:
-// - ceiling resolution (plan map, operator override, fail-open on lookups)
+// - ceiling resolution (plan map, operator override, fail-closed on lookups)
 // - durable bookkeeping (deferral marker, optimistic republish counter)
 // - terminal dead-lettering guarded to still-pending rows
 // - worker claim path + recovery loop (source-contract style, matching
@@ -131,15 +131,25 @@ describe('getOrgConcurrencyCeilingForProject', () => {
     expect(await getOrgConcurrencyCeilingForProject('proj-1')).toBeNull()
   })
 
-  test('an unknown project fails open with no ceiling', async () => {
-    expect(await getOrgConcurrencyCeilingForProject('missing-project')).toBeNull()
+  test('an unknown project is rejected instead of treated as unlimited', async () => {
+    await expect(getOrgConcurrencyCeilingForProject('missing-project')).rejects.toThrow('Project organization could not be verified')
   })
 
-  test('a database failure fails open instead of blocking claims', async () => {
+  test('a project ownership lookup failure is rejected instead of bypassing the ceiling', async () => {
     ;(supabaseAdmin as unknown as { from: (table: string) => unknown }).from = (_table: string) => {
       throw new Error('database unreachable')
     }
-    expect(await getOrgConcurrencyCeilingForProject('proj-1')).toBeNull()
+    await expect(getOrgConcurrencyCeilingForProject('proj-1')).rejects.toThrow('Organization ownership is temporarily unavailable')
+  })
+
+  test('an effective-plan lookup failure is rejected instead of treated as unlimited', async () => {
+    rowsByTable[TABLES.projects] = [{ id: 'proj-plan-failure', org_id: 'org-plan-failure' }]
+    const base = createFakeSupabaseFrom(rowsByTable)
+    ;(supabaseAdmin as unknown as { from: (table: string) => unknown }).from = (table: string) => {
+      if (table === TABLES.organizations) throw new Error('plan database unavailable')
+      return base(table)
+    }
+    await expect(getOrgConcurrencyCeilingForProject('proj-plan-failure')).rejects.toThrow('Organization execution policy is temporarily unavailable')
   })
 
   test('lookups are cached so repeated claims do not re-query the same org', async () => {
@@ -268,8 +278,19 @@ describe('worker claim path ceiling wiring (source contract)', () => {
     expect(claimSlice).toContain('let orgConcurrencyCeiling: number | null = null')
   })
 
-  test('the ceiling parameter is omitted entirely when null (fail-open, legacy behavior)', () => {
+  test('the ceiling parameter is omitted only for a verified unlimited plan', () => {
     expect(claimSlice).toContain("...(orgConcurrencyCeiling !== null ? { p_max_org_running: orgConcurrencyCeiling } : {}),")
+  })
+
+  test('a policy lookup failure records a deferral and exits before claiming', () => {
+    const lookup = claimSlice.indexOf('getOrgConcurrencyCeilingForProject')
+    const policyCatch = claimSlice.indexOf('catch (policyError)', lookup)
+    const defer = claimSlice.indexOf('await noteQueueDeferral(executionId)', policyCatch)
+    const claim = claimSlice.indexOf("rpc('claim_execution'")
+    expect(policyCatch).toBeGreaterThan(lookup)
+    expect(defer).toBeGreaterThan(policyCatch)
+    expect(claim).toBeGreaterThan(defer)
+    expect(claimSlice.slice(policyCatch, claim)).toContain('return')
   })
 
   test('a declined claim records the deferral only for still-pending rows', () => {

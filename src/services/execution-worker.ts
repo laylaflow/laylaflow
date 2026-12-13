@@ -204,15 +204,19 @@ async function handleExecutionJob(job: { id: string; data: Record<string, unknow
     }
   }
 
-  // Per-organization concurrency ceiling (Phase 2 queue fairness): only a
-  // fresh claim of a pending row carries a ceiling; reclaiming a stale lease
-  // must never be blocked by backpressure. A null ceiling (unlimited plan or
-  // a fail-open lookup) omits the parameter entirely, so the RPC behaves
-  // exactly as before. A ceiling rejection returns null like any other
-  // declined claim and leaves the row pending for the recovery cycle.
+  // Per-organization concurrency ceiling: resolve policy only for fresh
+  // pending claims. A verified unlimited plan returns null; lookup failures
+  // must defer the row instead of silently omitting the database ceiling.
+  // Stale-lease recovery is not subject to a fresh-claim ceiling.
   let orgConcurrencyCeiling: number | null = null
   if (String(execution.status) === 'pending') {
-    orgConcurrencyCeiling = await getOrgConcurrencyCeilingForProject(String(execution.project_id))
+    try {
+      orgConcurrencyCeiling = await getOrgConcurrencyCeilingForProject(String(execution.project_id))
+    } catch (policyError) {
+      logger.error({ executionId, projectId: execution.project_id, error: policyError }, 'Execution policy unavailable; deferring pending execution')
+      await noteQueueDeferral(executionId)
+      return
+    }
   }
 
   const { data: claimResult, error: claimError } = await supabaseAdmin.rpc('claim_execution', {

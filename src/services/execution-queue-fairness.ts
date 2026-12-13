@@ -124,8 +124,13 @@ async function lookupOrgIdForProject(projectId: string): Promise<string | null> 
       ? String((data as { org_id: string }).org_id)
       : null
   } catch (error) {
-    logger.warn({ projectId, error }, 'Project organization lookup failed; the concurrency ceiling is not enforced for this claim')
-    return null
+    logger.error({ projectId, error }, 'Project organization lookup failed; refusing execution claim')
+    throw new Error('Organization ownership is temporarily unavailable; execution claim refused')
+  }
+
+  if (!orgId) {
+    logger.error({ projectId }, 'Project has no organization; refusing execution claim')
+    throw new Error('Project organization could not be verified; execution claim refused')
   }
 
   if (projectOrgCache.size >= CACHE_MAX_ENTRIES) projectOrgCache.clear()
@@ -135,10 +140,9 @@ async function lookupOrgIdForProject(projectId: string): Promise<string | null> 
 
 /**
  * The concurrency ceiling to pass to claim_execution for a pending
- * execution of this project, or null when the claim must not be limited:
- * an unlimited plan, or any lookup failure (fail open — a ceiling is a
- * fairness protection and must never block executions because plan data
- * became temporarily unreadable).
+ * execution of this project, or null only when a successfully verified
+ * effective plan is unlimited. Ownership and plan lookup failures throw so
+ * the worker can defer the pending run instead of silently bypassing limits.
  */
 export async function getOrgConcurrencyCeilingForProject(projectId: string): Promise<number | null> {
   const orgId = await lookupOrgIdForProject(projectId)
@@ -152,8 +156,8 @@ export async function getOrgConcurrencyCeilingForProject(projectId: string): Pro
     const { plan } = await getEffectivePlan(orgId)
     ceiling = resolveOrgConcurrencyCeiling(plan)
   } catch (error) {
-    logger.warn({ orgId, error }, 'Effective plan lookup failed; the concurrency ceiling is not enforced for this claim')
-    ceiling = null
+    logger.error({ orgId, error }, 'Effective plan lookup failed; refusing execution claim')
+    throw new Error('Organization execution policy is temporarily unavailable; execution claim refused')
   }
 
   if (ceilingCache.size >= CACHE_MAX_ENTRIES) ceilingCache.clear()

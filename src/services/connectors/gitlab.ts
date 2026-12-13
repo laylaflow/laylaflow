@@ -1,4 +1,5 @@
-import { fetchWithoutRedirects } from './http-client'
+import { fetchToPublicHost } from './http-client'
+import { publicHttpsBaseUrl } from './host-safety'
 import type { ConnectorDefinition, ConnectorContext, ConnectorResponse } from './types'
 import { providerStatusFields } from './provider-error'
 import { clampPageSize } from './pagination'
@@ -15,9 +16,10 @@ import { recordProbeFailure } from './probe-diagnostics'
 function gitlabBase(ctx: ConnectorContext): string {
   const site = String((ctx.auth as Record<string, unknown>).site || (ctx.auth as Record<string, unknown>).url || '')
   if (!site) return 'https://gitlab.com/api/v4'
-  const normalized = site.replace(/\/+$/, '').replace('/api/v4$', '')
-  // If the user pasted just a host URL (no /api/v4), append it; otherwise use as-is.
-  return /\/api\/v\d+$/.test(normalized) ? normalized : `${normalized}/api/v4`
+  const safeBase = publicHttpsBaseUrl(site)
+  if (!safeBase) return ''
+  // Preserve a valid GitLab API path; otherwise append the standard API path.
+  return /\/api\/v\d+$/i.test(safeBase) ? safeBase : `${safeBase}/api/v4`
 }
 
 const gitlabConnector: ConnectorDefinition = {
@@ -34,7 +36,7 @@ const gitlabConnector: ConnectorDefinition = {
         const membership = String(input.membership || 'true')
         const url = `${gitlabBase(ctx)}/projects?per_page=${perPage}&page=1&membership=${encodeURIComponent(membership)}&order_by=last_activity_at`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -60,7 +62,7 @@ const gitlabConnector: ConnectorDefinition = {
         const perPage = clampPageSize(Number(input.per_page || 50), { fallback: 50, max: 100 })
         const url = `${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/issues?per_page=${perPage}&page=1&state=opened&order_by=created_at&sort=desc`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -91,7 +93,7 @@ const gitlabConnector: ConnectorDefinition = {
         if (input.assignee_ids && Array.isArray(input.assignee_ids)) body.assignee_ids = input.assignee_ids
         if (input.milestone_id) body.milestone_id = Number(input.milestone_id)
         try {
-          const response = await fetchWithoutRedirects(`${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/issues`, {
+          const response = await fetchToPublicHost(`${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/issues`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify(body),
@@ -119,7 +121,7 @@ const gitlabConnector: ConnectorDefinition = {
         const state = String(input.state || 'opened')
         const url = `${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/merge_requests?per_page=${perPage}&page=1&state=${encodeURIComponent(state)}&order_by=created_at&sort=desc`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -153,7 +155,7 @@ const gitlabConnector: ConnectorDefinition = {
         if (input.assignee_id) body.assignee_id = Number(input.assignee_id)
         if (input.target_project_id) body.target_project_id = Number(input.target_project_id)
         try {
-          const response = await fetchWithoutRedirects(`${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/merge_requests`, {
+          const response = await fetchToPublicHost(`${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/merge_requests`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify(body),
@@ -180,7 +182,7 @@ const gitlabConnector: ConnectorDefinition = {
         const perPage = clampPageSize(Number(input.per_page || 50), { fallback: 50, max: 100 })
         const url = `${gitlabBase(ctx)}/projects/${encodeURIComponent(projectId)}/pipelines?per_page=${perPage}&page=1&order_by=id&sort=desc`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -204,7 +206,7 @@ const gitlabConnector: ConnectorDefinition = {
         const perPage = clampPageSize(Number(input.per_page || 50), { fallback: 50, max: 100 })
         const url = `${gitlabBase(ctx)}/groups?per_page=${perPage}&page=1&order_by=last_activity_at&sort=desc`
         try {
-          const response = await fetchWithoutRedirects(url, {
+          const response = await fetchToPublicHost(url, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -226,7 +228,7 @@ const gitlabConnector: ConnectorDefinition = {
         const token = String(ctx.auth.accessToken || ctx.auth.apiKey || '')
         if (!token) return { data: null, error: 'GitLab access token is required' }
         try {
-          const response = await fetchWithoutRedirects(`${gitlabBase(ctx)}/user`, {
+          const response = await fetchToPublicHost(`${gitlabBase(ctx)}/user`, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -246,7 +248,7 @@ const gitlabConnector: ConnectorDefinition = {
     const token = String(ctx.auth.accessToken || ctx.auth.apiKey || '')
     if (!token) return false
     try {
-      const response = await fetchWithoutRedirects(`${gitlabBase(ctx)}/user`, {
+      const response = await fetchToPublicHost(`${gitlabBase(ctx)}/user`, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })

@@ -19,6 +19,8 @@ import mailchimpConnector from '@/services/connectors/mailchimp'
 import activecampaignConnector from '@/services/connectors/activecampaign'
 import bamboohrConnector from '@/services/connectors/bamboohr'
 import woocommerceConnector from '@/services/connectors/woocommerce'
+import gitlabConnector from '@/services/connectors/gitlab'
+import { gitlabEventTriggerProvider } from '@/services/event-triggers/providers/gitlab'
 import type { ConnectorContext } from '@/services/connectors/types'
 
 const originalFetch = globalThis.fetch
@@ -131,6 +133,8 @@ describe('validateConnectorHostFields (credential creation)', () => {
     expect(validateConnectorHostFields('activecampaign', { account: 'acme' })).toBeNull()
     expect(validateConnectorHostFields('bamboohr', { site: 'acme' })).toBeNull()
     expect(validateConnectorHostFields('woocommerce', { shop: 'https://shop.example.com' })).toBeNull()
+    expect(validateConnectorHostFields('gitlab', { site: 'https://gitlab.example.com' })).toBeNull()
+    expect(validateConnectorHostFields('gitlab', { site: 'https://gitlab.example.com/api/v4' })).toBeNull()
     for (const integration of ['magento', 'marketo', 'insightly', 'jenkins', 'chargebee', 'chargify', 'mastodon', 'workday', 'nocodb', 'baserow', 'deputy', 'mailchimp_extra', 'freshdesk_extra', 'woocommerce_extra', 'capsule_crm', 'supabase_extra']) {
       expect(validateConnectorHostFields(integration, { baseUrl: 'https://tenant.example.com' })).toBeNull()
     }
@@ -144,6 +148,9 @@ describe('validateConnectorHostFields (credential creation)', () => {
     expect(validateConnectorHostFields('activecampaign', { account: 'a@evil.com' })).toContain('account')
     expect(validateConnectorHostFields('bamboohr', { site: '../x' })).toContain('site')
     expect(validateConnectorHostFields('woocommerce', { shop: 'http://shop.example.com' })).toContain('shop')
+    for (const site of ['http://gitlab.example.com', 'https://127.0.0.1', 'https://169.254.169.254', 'https://service.internal', 'https://user:pw@gitlab.example.com']) {
+      expect(validateConnectorHostFields('gitlab', { site })).toContain('site')
+    }
     for (const integration of ['magento', 'marketo', 'insightly', 'jenkins', 'chargebee', 'chargify', 'mastodon', 'workday', 'nocodb', 'baserow', 'deputy', 'mailchimp_extra', 'freshdesk_extra', 'woocommerce_extra']) {
       expect(validateConnectorHostFields(integration, { baseUrl: 'http://127.0.0.1' })).toContain('baseUrl')
       expect(validateConnectorHostFields(integration, { baseUrl: 'https://169.254.169.254' })).toContain('baseUrl')
@@ -206,6 +213,25 @@ describe('connectors never send a request to a hostile host', () => {
     expect(urls).toEqual([])
   })
 
+  it('GitLab rejects unsafe custom hosts before invoking the outbound transport', async () => {
+    const urls = recordFetch()
+    for (const site of ['http://gitlab.example.com', 'https://127.0.0.1', 'https://169.254.169.254', 'https://service.internal', 'https://user:pw@gitlab.example.com']) {
+      const result = await gitlabConnector.operations.list_projects.execute(ctx({ accessToken: 'gitlab-secret', site }), {})
+      expect(result.error).toBeTruthy()
+    }
+    expect(urls).toEqual([])
+  })
+
+  it('GitLab event polling rejects unsafe custom hosts before outbound transport', async () => {
+    const urls = recordFetch()
+    await expect(gitlabEventTriggerProvider.poll(
+      { auth: { site: 'https://127.0.0.1', accessToken: 'gitlab-secret' } } as never,
+      { projectId: '123' } as never,
+      { lastId: '' } as never,
+    )).rejects.toThrow()
+    expect(urls).toEqual([])
+  })
+
   it('still reaches the vendor host for valid values', async () => {
     const urls = recordFetch()
     await shopifyConnector.operations.list_orders.execute(ctx({ apiKey: 'shpat_x', shop: 'acme' }), {})
@@ -214,6 +240,7 @@ describe('connectors never send a request to a hostile host', () => {
     await activecampaignConnector.operations.list_contacts.execute(ctx({ apiKey: 'k', account: 'acme' }), {})
     await bamboohrConnector.operations.list_employees.execute(ctx({ apiKey: 'k', site: 'acme' }), {})
     await woocommerceConnector.operations.list_orders.execute(ctx({ apiKey: 'ck', password: 'cs', shop: 'https://shop.example.com' }), {})
+    await gitlabConnector.operations.list_projects.execute(ctx({ accessToken: 'token', site: 'https://gitlab.example.com/api/v4' }), {})
     const hosts = urls.map(u => new URL(u).host)
     expect(hosts).toEqual([
       'acme.myshopify.com',
@@ -222,6 +249,7 @@ describe('connectors never send a request to a hostile host', () => {
       'acme.api-us1.com',
       'api.bamboohr.com',
       'shop.example.com',
+      'gitlab.example.com',
     ])
   })
 })
