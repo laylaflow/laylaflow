@@ -31,10 +31,31 @@ export const conditionExecutor: NodeExecutor = {
   },
 }
 
+const MAX_VARIABLES_PER_STEP = 50
+const FORBIDDEN_VARIABLE_NAMES = new Set(['__proto__', 'constructor', 'prototype'])
+
 export const setVariableExecutor: NodeExecutor = {
   type: 'set_variable',
   async execute({ node, context }) {
-    const { variableName, value } = node.data as Record<string, unknown>
+    const data = node.data as Record<string, unknown>
+    // Several variables in one step: variables: [{ name, value }, ...]. Values are already resolved by the engine.
+    if (Array.isArray(data.variables)) {
+      if (data.variables.length > MAX_VARIABLES_PER_STEP) {
+        return { output: {}, error: { message: `A set-variable step can set at most ${MAX_VARIABLES_PER_STEP} variables`, code: 'VARIABLES_TOO_MANY', retryable: false }, durationMs: 0 }
+      }
+      const values: Record<string, unknown> = {}
+      for (const item of data.variables) {
+        const name = item && typeof item === 'object' ? (item as Record<string, unknown>).name : undefined
+        if (typeof name !== 'string' || name.trim() === '' || name.length > 120 || FORBIDDEN_VARIABLE_NAMES.has(name)) {
+          return { output: {}, error: { message: 'Each variable needs a name (text, up to 120 characters)', code: 'VARIABLE_NAME_INVALID', retryable: false }, durationMs: 0 }
+        }
+        const value = (item as Record<string, unknown>).value
+        values[name] = value === undefined ? '' : value
+      }
+      const result = { ...context, ...values }
+      return { output: { values, context: result }, durationMs: 0 }
+    }
+    const { variableName, value } = data
     const resolved = value === undefined ? '' : value
     const result = { ...context, [String(variableName)]: resolved }
     return { output: { value: resolved, context: result }, durationMs: 0 }
