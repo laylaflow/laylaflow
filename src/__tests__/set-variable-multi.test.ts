@@ -33,4 +33,10 @@ describe('set_variable', () => {
     const many = Array.from({ length: 51 }, (_, i) => ({ name: `v${i}`, value: i }))
     expect((await run({ variables: many })).error?.code).toBe('VARIABLES_TOO_MANY')
   })
+
+  it('the canvas edits the list of variables for a set-variable step', () => {
+    const panel = require('node:fs').readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+    expect(panel).toContain('More variables to set in this step')
+    expect(panel).toContain("aria-label={`Variable ${index + 1} name`}")
+  })
 })

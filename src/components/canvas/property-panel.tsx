@@ -1532,6 +1532,20 @@ function TransformFields({ nodeId, data }: { nodeId: string; data: Record<string
               placeholder="{{some_reference}}"
             />
           </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">More variables to set in this step (optional)</Label>
+            <p className="text-[10px] text-slate-500">When this list has rows, the step sets these instead of the name above.</p>
+            {(Array.isArray(data.variables) ? data.variables as Array<{ name?: string; value?: string }> : []).map((row, index, list) => (
+              <div key={index} className="mb-1.5 flex items-center gap-1.5">
+                <Input value={row.name ?? ''} onChange={e => update({ variables: list.map((item, i) => i === index ? { ...item, name: e.target.value } : item) })} placeholder="name" aria-label={`Variable ${index + 1} name`} className="h-8 w-32 text-xs font-mono" />
+                <Input value={row.value ?? ''} onChange={e => update({ variables: list.map((item, i) => i === index ? { ...item, value: e.target.value } : item) })} placeholder="{{some_reference}}" aria-label={`Variable ${index + 1} value`} className="h-8 flex-1 text-xs font-mono" />
+                <Button variant="ghost" size="sm" className="h-8 w-8 shrink-0 p-0 text-red-500 hover:text-red-600" aria-label={`Remove variable ${index + 1}`} onClick={() => update({ variables: list.filter((_, i) => i !== index) })}><X className="h-3.5 w-3.5" /></Button>
+              </div>
+            ))}
+            <Button variant="outline" size="sm" className="h-8 text-xs" disabled={(Array.isArray(data.variables) ? data.variables.length : 0) >= 50} onClick={() => update({ variables: [...(Array.isArray(data.variables) ? data.variables : []), { name: '', value: '' }] })}>
+              <Plus className="mr-1 h-3.5 w-3.5" />Add variable
+            </Button>
+          </FieldWrapper>
         </>
       )}
     </>
