@@ -1681,7 +1681,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
         <button type="button" className={TOOL} title={selectedWorkflowIdForTools ? 'Sketch: build a workflow from a plain-language description' : 'Select a workflow first'} aria-label="Sketch" disabled={!selectedWorkflowIdForTools} onClick={() => window.dispatchEvent(new Event(TOGGLE_SKETCH_EVENT))}><Sparkles className="h-4 w-4" /></button>
         <SimulateFailureButton className={TOOL} />
       </div>
-      {workflowDefinition.nodes.length > 0 && <LibraryRail />}
+      <LibraryRail />
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
       <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={onPickStep} />

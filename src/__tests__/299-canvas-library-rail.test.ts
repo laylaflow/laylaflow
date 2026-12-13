@@ -28,9 +28,10 @@ describe('library rail', () => {
     expect(editor).toContain('<LibraryRail />')
   })
 
-  it('only shows once the canvas has steps — the ghost owns the blank canvas', () => {
-    // Two doors to the same picker on an empty canvas is noise, not discoverability.
-    expect(editor).toContain('workflowDefinition.nodes.length > 0 && <LibraryRail />')
+  it('shows on every canvas, including empty ones', () => {
+    // Approved by the product owner: the rail is visible by default, empty canvas included.
+    expect(editor).toContain('<LibraryRail />')
+    expect(editor).not.toContain('workflowDefinition.nodes.length > 0 && <LibraryRail />')
     expect(editor).toContain('workflowDefinition.nodes.length === 0 && (')
   })
 
