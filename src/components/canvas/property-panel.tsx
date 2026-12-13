@@ -1053,21 +1053,11 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
         <>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">To</Label>
-            <Input
-              value={to}
-              onChange={e => update({ to: e.target.value })}
-              className="h-8 text-xs"
-              placeholder="recipient@example.com"
-            />
+            <ExpressionInput nodeId={nodeId} value={to} onChange={v => update({ to: v })} placeholder="recipient@example.com" />
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Subject</Label>
-            <Input
-              value={subject}
-              onChange={e => update({ subject: e.target.value })}
-              className="h-8 text-xs"
-              placeholder="Email subject"
-            />
+            <ExpressionInput nodeId={nodeId} value={subject} onChange={v => update({ subject: v })} placeholder="Email subject" />
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Body</Label>
@@ -1087,12 +1077,7 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
         <>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Channel</Label>
-            <Input
-              value={channel}
-              onChange={e => update({ channel: e.target.value })}
-              className="h-8 text-xs"
-              placeholder="#channel-name"
-            />
+            <ExpressionInput nodeId={nodeId} value={channel} onChange={v => update({ channel: v })} placeholder="#channel-name" />
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Message</Label>
@@ -1112,21 +1097,11 @@ function ActionFields({ nodeId, data }: { nodeId: string; data: Record<string, u
         <>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">To (WhatsApp number, E.164)</Label>
-            <Input
-              value={whatsappTo}
-              onChange={e => update({ to: e.target.value })}
-              className="h-8 text-xs font-mono"
-              placeholder="+15551234567"
-            />
+            <ExpressionInput nodeId={nodeId} value={whatsappTo} onChange={v => update({ to: v })} placeholder="+15551234567" className="font-mono" />
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">From (your Twilio WhatsApp sender)</Label>
-            <Input
-              value={whatsappFrom}
-              onChange={e => update({ from: e.target.value })}
-              className="h-8 text-xs font-mono"
-              placeholder="+15557654321"
-            />
+            <ExpressionInput nodeId={nodeId} value={whatsappFrom} onChange={v => update({ from: v })} placeholder="+15557654321" className="font-mono" />
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Message</Label>

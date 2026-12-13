@@ -52,7 +52,7 @@ interface VariablePickerProps {
 
 const TAB_CONFIG: Array<{ id: Tab; label: string; icon: typeof Zap }> = [
   { id: 'upstream', label: 'Upstream Nodes', icon: Zap },
-  { id: 'variables', label: 'Variables ($vars)', icon: Variable },
+  { id: 'variables', label: 'Variables (vars.*)', icon: Variable },
   { id: 'datastores', label: 'Data Stores', icon: Database },
   { id: 'functions', label: 'Functions', icon: FunctionSquare },
 ]
