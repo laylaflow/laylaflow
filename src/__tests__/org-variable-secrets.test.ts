@@ -21,4 +21,12 @@ describe('workspace variable secrets', () => {
     expect(route).toContain('listOrgVariablesForClients')
     expect(route).not.toContain('listOrgVariables(ctx.orgId)')
   })
+
+  it('the variables screen has a secret switch, sends it, and masks secret values', () => {
+    const page = readFileSync('src/components/settings/variables-page.tsx', 'utf8')
+    expect(page).toContain('id="var-secret"')
+    expect(page).toContain('secret })')
+    expect(page).toContain("type={secret ? 'password' : 'text'}")
+    expect(page).toContain('••••••••')
+  })
 })

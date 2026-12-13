@@ -14,7 +14,7 @@ import {
   type VariableEnvironment, type VariableType,
 } from '@/lib/org-variables'
 
-interface Variable { id: string; key: string; value: string; description: string; environment: VariableEnvironment; type: VariableType }
+interface Variable { id: string; key: string; value: string; description: string; environment: VariableEnvironment; type: VariableType; is_secret?: boolean; hasValue?: boolean }
 
 const selectClass = 'h-9 w-full rounded-md border border-slate-200 bg-white px-2 text-sm'
 
@@ -40,6 +40,7 @@ export default function VariablesPage() {
   const [description, setDescription] = useState('')
   const [environment, setEnvironment] = useState<VariableEnvironment>('all')
   const [type, setType] = useState<VariableType>('text')
+  const [secret, setSecret] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
@@ -53,11 +54,11 @@ export default function VariablesPage() {
 
   const save = async () => {
     setSaving(true)
-    const response = await api.put('/api/v1/variables', { key: key.trim(), value, description: description.trim(), environment, type })
+    const response = await api.put('/api/v1/variables', { key: key.trim(), value, description: description.trim(), environment, type, secret })
     setSaving(false)
     if (!response.success) { toast.error(response.error || 'Unable to save the variable'); return }
     toast.success('Variable saved')
-    setKey(''); setValue(''); setDescription(''); setEnvironment('all'); setType('text')
+    setKey(''); setValue(''); setDescription(''); setEnvironment('all'); setType('text'); setSecret(false)
     await load()
   }
 
@@ -84,8 +85,12 @@ export default function VariablesPage() {
           <Card className="mt-6"><CardContent className="space-y-3 p-4">
             <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
               <div className="space-y-1.5"><Label htmlFor="var-key">Name</Label><Input id="var-key" value={key} onChange={e => setKey(e.target.value)} placeholder="SUPPORT_EMAIL" className="font-mono text-xs" maxLength={64} /></div>
-              <div className="space-y-1.5"><Label htmlFor="var-value">Value</Label><Input id="var-value" value={value} onChange={e => setValue(e.target.value)} placeholder="support@company.com" maxLength={2000} /></div>
+              <div className="space-y-1.5"><Label htmlFor="var-value">Value</Label><Input id="var-value" type={secret ? 'password' : 'text'} autoComplete="off" value={value} onChange={e => setValue(e.target.value)} placeholder={secret ? 'Leave blank to keep the current secret' : 'support@company.com'} maxLength={2000} /></div>
             </div>
+            <label htmlFor="var-secret" className="flex items-start gap-2 text-sm text-slate-700">
+              <input id="var-secret" type="checkbox" checked={secret} onChange={e => { setSecret(e.target.checked); setValue('') }} className="mt-0.5" />
+              <span>Secret: encrypted, and shown only as hidden dots after saving. Use it for keys and passwords. Leave the value blank when editing to keep it.</span>
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5"><Label htmlFor="var-env">Where it applies</Label>
                 <select id="var-env" value={environment} onChange={e => setEnvironment(e.target.value as VariableEnvironment)} className={selectClass}>
@@ -123,12 +128,12 @@ export default function VariablesPage() {
                   <div key={variable.id} className="flex items-start justify-between gap-3 border-t border-slate-100 pt-2">
                     <div className="min-w-0">
                       <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{VARIABLE_ENVIRONMENT_LABELS[variable.environment] ?? variable.environment}</p>
-                      <p className="mt-0.5 break-all text-sm text-slate-600">{variable.value || <span className="text-slate-400">(empty)</span>}</p>
+                      <p className="mt-0.5 break-all text-sm text-slate-600">{variable.is_secret ? <span aria-label="Secret value saved">••••••••</span> : (variable.value || <span className="text-slate-400">(empty)</span>)}</p>
                       {variable.description && <p className="mt-0.5 text-xs text-slate-500">{variable.description}</p>}
                     </div>
                     {canEdit && (
                       <div className="flex shrink-0 gap-1">
-                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0" aria-label={`Edit ${name} (${variable.environment})`} onClick={() => { setKey(variable.key); setValue(variable.value); setDescription(variable.description); setEnvironment(variable.environment); setType(variable.type); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><Pencil className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="sm" className="h-7 w-7 p-0" aria-label={`Edit ${name} (${variable.environment})`} onClick={() => { setKey(variable.key); setValue(variable.is_secret ? '' : variable.value); setSecret(Boolean(variable.is_secret)); setDescription(variable.description); setEnvironment(variable.environment); setType(variable.type); window.scrollTo({ top: 0, behavior: 'smooth' }) }}><Pencil className="h-3.5 w-3.5" /></Button>
                         {rows.length > 1 && <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500 hover:text-red-600" aria-label={`Delete ${name} (${variable.environment})`} onClick={() => { void remove(name, variable.environment) }}><Trash2 className="h-3.5 w-3.5" /></Button>}
                       </div>
                     )}
