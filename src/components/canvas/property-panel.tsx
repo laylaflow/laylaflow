@@ -1210,7 +1210,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Media aspect ratio (optional)</Label>
-            <Input value={String(data.mediaAspectRatio || '')} onChange={e => update({ mediaAspectRatio: e.target.value })} className="h-8 text-xs" placeholder="16:9 or 1.91" />
+            <ExpressionInput nodeId={nodeId} value={String(data.mediaAspectRatio || '')} onChange={v => update({ mediaAspectRatio: v })} placeholder="16:9 or 1.91" />
             <p className="text-[10px] text-slate-500">Set this when the media dimensions are not already present in upstream context. The node flags incompatible ratios.</p>
           </FieldWrapper>
           <div className="rounded-md border border-violet-200 bg-violet-50 p-2 text-[10px] leading-relaxed text-violet-900">Uses OpenAI Structured Outputs when supported. X is capped at 270 characters; LinkedIn is checked for 600–1200 characters and 2–3 hashtags; Instagram is checked for 3–5 hashtags.</div>
@@ -1303,12 +1303,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       {isAgent && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Instructions for the AI</Label>
-          <Textarea
-            value={systemPrompt}
-            onChange={e => update({ systemPrompt: e.target.value })}
-            className="text-xs min-h-[100px]"
-            placeholder="You are a helpful assistant..."
-          />
+          <ExpressionInput nodeId={nodeId} value={systemPrompt} onChange={v => update({ systemPrompt: v })} multiline rows={4} placeholder="You are a helpful assistant..." />
         </FieldWrapper>
       )}
 
@@ -1329,12 +1324,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       {!isRag && !isAgent && !isChatModel && !isFormatSocial && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Prompt</Label>
-          <Textarea
-            value={prompt}
-            onChange={e => update({ prompt: e.target.value })}
-            className="text-xs min-h-[80px]"
-            placeholder="Enter your prompt..."
-          />
+          <ExpressionInput nodeId={nodeId} value={prompt} onChange={v => update({ prompt: v })} multiline rows={4} placeholder="Enter your prompt..." />
         </FieldWrapper>
       )}
 
@@ -1342,12 +1332,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
         <>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Query</Label>
-            <Textarea
-              value={query}
-              onChange={e => update({ query: e.target.value })}
-              className="text-xs min-h-[80px]"
-              placeholder="Enter your question..."
-            />
+            <ExpressionInput nodeId={nodeId} value={query} onChange={v => update({ query: v })} multiline rows={4} placeholder="Enter your question..." />
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">How many matching passages to use</Label>
@@ -1863,7 +1848,7 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
     {['set','upsert_row'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><Textarea value={typeof data.value==='string'?data.value:JSON.stringify(data.value??null,null,2)} onChange={e=>{try{update({value:JSON.parse(e.target.value)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} className="text-xs font-mono min-h-[90px]" placeholder='{"lastId": "{{ trigger.body.id }}"}'/></FieldWrapper>}
     {['increment','increment_number'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Amount</Label><Input type="number" value={Number(data.amount??1)} onChange={e=>set({amount:Number(e.target.value)||0})} className="h-8 text-xs"/></FieldWrapper>}
     {operation==='list' && <>
-      <FieldWrapper><Label className="text-xs text-slate-500">Key prefix (optional)</Label><Input value={String(data.prefix||'')} onChange={e=>set({prefix:e.target.value})} className="h-8 text-xs font-mono" placeholder="cursor:"/></FieldWrapper>
+      <FieldWrapper><Label className="text-xs text-slate-500">Key prefix (optional)</Label><ExpressionInput nodeId={nodeId} value={String(data.prefix||'')} onChange={v=>set({prefix:v})} placeholder="cursor:" className="font-mono" /></FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
     {['set','upsert_row','increment','increment_number','delete','delete_row','add','update'].includes(operation) && <p className="rounded border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">This operation changes stored data. Put a Human Approval step before it when the change matters.</p>}
