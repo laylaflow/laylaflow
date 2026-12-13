@@ -48,7 +48,7 @@ import { LastRunStory } from './last-run-story'
 import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker } from './node-picker'
-import { LibraryRail } from './library-rail'
+import { StepPalette } from './step-palette'
 import { OPEN_NODE_PROPERTIES_EVENT, OPEN_DOCTOR_EVENT, OPEN_IMPORT_EVENT, OPEN_NODE_PICKER_EVENT, OPEN_SIMPLE_WIZARD_EVENT, TOGGLE_REVIEW_EVENT } from '@/lib/canvas-events'
 import { TOGGLE_SKETCH_EVENT } from './mobile-tools-menu'
 import { OPEN_TEMPLATES_EVENT } from './welcome-modal'
@@ -1681,7 +1681,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
         <button type="button" className={TOOL} title={selectedWorkflowIdForTools ? 'Sketch: build a workflow from a plain-language description' : 'Select a workflow first'} aria-label="Sketch" disabled={!selectedWorkflowIdForTools} onClick={() => window.dispatchEvent(new Event(TOGGLE_SKETCH_EVENT))}><Sparkles className="h-4 w-4" /></button>
         <SimulateFailureButton className={TOOL} />
       </div>
-      <LibraryRail />
+      <StepPalette onPick={onPickStep} />
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
       <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={onPickStep} />

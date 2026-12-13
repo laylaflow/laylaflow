@@ -25,13 +25,13 @@ describe('library rail', () => {
 
   it('opens the same picker channel the top bar and empty canvas already use', () => {
     expect(rail).toContain('OPEN_NODE_PICKER_EVENT')
-    expect(editor).toContain('<LibraryRail />')
+    expect(editor).toContain('<StepPalette onPick={onPickStep} />')
   })
 
   it('shows on every canvas, including empty ones', () => {
     // Approved by the product owner: the rail is visible by default, empty canvas included.
-    expect(editor).toContain('<LibraryRail />')
-    expect(editor).not.toContain('workflowDefinition.nodes.length > 0 && <LibraryRail />')
+    expect(editor).toContain('<StepPalette onPick={onPickStep} />')
+    expect(editor).not.toContain('<LibraryRail />')
     expect(editor).toContain('workflowDefinition.nodes.length === 0 && (')
   })
 
