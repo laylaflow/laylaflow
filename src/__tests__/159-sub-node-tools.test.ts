@@ -73,10 +73,11 @@ describe('folding Tool sub-nodes into their step', () => {
     mixed.edges[5].targetHandle = 'tool-4'
     mixed.edges[6].targetHandle = 'tool-5'
     expect(readAttachments(mixed).issues.join('|')).toContain('accepts at most 5 Tools')
-    const five = { ...mixed, edges: mixed.edges.slice(0, 6) }
+    // Exactly five Tools: drop the sixth Tool node along with its edge, so nothing is left unattached.
+    const five = { nodes: mixed.nodes.filter(item => item.id !== 't5'), edges: mixed.edges.slice(0, 6), variables: mixed.variables }
     expect(readAttachments(five).issues).toEqual([])
     expect(foldAttachments(five).nodes.find(item => item.id === 'ai')?.data.toolBindings).toHaveLength(5)
-    expect(validateAttachmentConnection({ source: 't5', target: 'ai', sourceHandle: 'attach', targetHandle: 'tool-5' }, five)).toContain('accepts at most 5 Tools')
+    expect(validateAttachmentConnection({ source: 't5', target: 'ai', sourceHandle: 'attach', targetHandle: 'tool-5' }, mixed)).toContain('accepts at most 5 Tools')
   })
   test('the canvas list of integrations matches what the server can read and propose', () => {
     expect([...TOOL_INTEGRATIONS].sort()).toEqual([...new Set([...Object.keys(SAFE_AGENT_READ_OPERATIONS), ...Object.keys(SAFE_AGENT_PROPOSAL_OPERATIONS)])].sort())

@@ -48,6 +48,7 @@ import { LastRunStory } from './last-run-story'
 import { AI_TIERS, AI_TIER_LABELS, type AiTier } from '@/lib/ai-tier-constants'
 import { SnippetsPanel } from './snippets-panel'
 import { NodePicker } from './node-picker'
+import { LibraryRail } from './library-rail'
 import { OPEN_NODE_PROPERTIES_EVENT, OPEN_DOCTOR_EVENT, OPEN_IMPORT_EVENT, OPEN_NODE_PICKER_EVENT, OPEN_SIMPLE_WIZARD_EVENT, TOGGLE_REVIEW_EVENT } from '@/lib/canvas-events'
 import { TOGGLE_SKETCH_EVENT } from './mobile-tools-menu'
 import { OPEN_TEMPLATES_EVENT } from './welcome-modal'
@@ -1659,7 +1660,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
       </div>
       {/* Canvas toolbar: one slim white bar of icon buttons, each named on hover. */}
       <div data-testid="canvas-toolbar" role="toolbar" aria-label="Canvas tools" className="absolute top-4 left-4 z-20 flex max-w-[calc(100%-2rem)] items-center gap-0.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 shadow-[0_4px_14px_-6px_rgba(15,23,42,0.18)]">
-        <button type="button" data-testid="library-rail" className="flex h-8 items-center gap-1 rounded-lg bg-violet-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-700" title="Add a step: every step type and app, searchable" aria-label="Add a step" onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}><Plus className="h-4 w-4" />Step</button>
+        <button type="button" data-testid="library-toolbar" className="flex h-8 items-center gap-1 rounded-lg bg-violet-600 px-2.5 text-xs font-semibold text-white transition-colors hover:bg-violet-700" title="Add a step: every step type and app, searchable" aria-label="Add a step" onClick={() => window.dispatchEvent(new Event(OPEN_NODE_PICKER_EVENT))}><Plus className="h-4 w-4" />Step</button>
         <span className="mx-1 h-5 w-px bg-slate-200" />
         <button type="button" className={cn(TOOL, panEnabled && 'bg-[#172333] text-[#E5ECF5]')} title={panEnabled ? 'Pan mode enabled' : 'Pan mode disabled'} aria-pressed={panEnabled} onClick={() => setPanEnabled(value => !value)}><Hand className="h-4 w-4" /><span className="sr-only">Pan</span></button>
         <button type="button" className={cn(TOOL, snapToGridEnabled && 'bg-[#172333] text-[#E5ECF5]')} title={snapToGridEnabled ? 'Snap-to-Grid enabled' : 'Snap-to-Grid disabled'} aria-pressed={snapToGridEnabled} onClick={() => setSnapToGridEnabled(value => !value)}><Magnet className="h-4 w-4" /><span className="sr-only">Snap-to-Grid</span></button>
@@ -1680,6 +1681,7 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
         <button type="button" className={TOOL} title={selectedWorkflowIdForTools ? 'Sketch: build a workflow from a plain-language description' : 'Select a workflow first'} aria-label="Sketch" disabled={!selectedWorkflowIdForTools} onClick={() => window.dispatchEvent(new Event(TOGGLE_SKETCH_EVENT))}><Sparkles className="h-4 w-4" /></button>
         <SimulateFailureButton className={TOOL} />
       </div>
+      {workflowDefinition.nodes.length > 0 && <LibraryRail />}
       <SnippetsPanel open={snippetsOpen} onOpenChange={setSnippetsOpen} />
       <CommandPalette open={paletteOpen} onOpenChange={openPalette} commands={paletteCommands} />
       <NodePicker open={pickerOpen} onOpenChange={onPickerOpenChange} connected={pickerConnected} onPick={onPickStep} />
@@ -1854,7 +1856,7 @@ function CanvasEditorInner() {
   }, [hasUnsavedChanges])
 
   return (
-    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-white">
+    <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-[#f7f8fc]">
       <LaylaVariableDrawer />
       {/* Top bar */}
       <TopBar isMobile={isMobile} />
