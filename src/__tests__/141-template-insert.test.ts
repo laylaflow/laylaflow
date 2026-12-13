@@ -18,17 +18,14 @@ const existing = (): WorkflowDefinition => ({
 
 describe('what a template still needs', () => {
   test('lists account-specific values only', () => {
-    expect(templateSetup(template('webhook-to-slack').definition).map(describeSetupItem)).toEqual(['Slack connection'])
-    expect(templateSetup(template('rag-knowledge-lookup').definition)).toEqual([])
-    const incident = templateSetup(template('incident-triage-root-cause').definition).map(describeSetupItem)
-    expect(incident).toEqual(['AI provider key (3 steps)', 'Slack connection (4 steps)', 'Twilio (WhatsApp) connection', 'Gmail connection (3 steps)', 'Google Sheets connection (5 steps)', 'Spreadsheet and range (5 steps)', 'Sub-workflow'])
+    expect(templateSetup(template('support-message-triage-reply').definition).map(describeSetupItem)).toEqual(['AI provider key', 'Slack connection', 'Gmail connection (2 steps)', 'Google Sheets connection (4 steps)', 'Spreadsheet and range (4 steps)'])
+    expect(templateSetup(template('weekly-team-report').definition).map(describeSetupItem)).toEqual(['AI provider key', 'Gmail connection', 'Email recipient', 'Google Sheets connection (4 steps)', 'Spreadsheet and range (4 steps)'])
   })
 
   test('a recipient already taken from the payload is not asked for', () => {
-    const cart = templateSetup(template('abandoned-cart-recovery').definition).map(describeSetupItem)
-    expect(cart).toEqual(['AI provider key (3 steps)', 'Slack connection (2 steps)', 'Twilio (WhatsApp) connection', 'Gmail connection (2 steps)', 'Google Sheets connection (5 steps)', 'Spreadsheet and range (5 steps)', 'Sub-workflow (2 steps)'])
-    const typeform = templateSetup(template('typeform-to-email').definition).map(describeSetupItem)
-    expect(typeform).toEqual(['Gmail connection', 'Email recipient'])
+    const invoice = templateSetup(template('overdue-invoice-reminder').definition).map(describeSetupItem)
+    expect(invoice).not.toContain('Email recipient')
+    expect(invoice).toContain('Gmail connection')
   })
 
   test('every item points at real steps', () => {
@@ -70,28 +67,26 @@ describe('inserting a template', () => {
   })
 
   test('replace gives exactly the template and drops notes', () => {
-    const next = replaceWithTemplate(template('webhook-to-slack'))
-    expect(next.nodes.map(n => n.id)).toEqual(['webhook', 'set-var', 'approval', 'slack'])
+    const next = replaceWithTemplate(template('meeting-notes-to-actions'))
+    expect(next.nodes.map(n => n.id)).toEqual(['webhook', 'ai', 'parse', 'approval', 'post', 'log', 'ai-fallback', 'rej-log', 'send-fallback'])
     expect(next.annotations).toBeUndefined()
   })
 
   test('add keeps everything and places the template below with new ids', () => {
     const current = existing()
-    const next = addTemplateToCanvas(current, template('webhook-to-slack'))
+    const next = addTemplateToCanvas(current, template('meeting-notes-to-actions'))
     expect(next.nodes.slice(0, 2)).toEqual(current.nodes)
     expect(next.edges[0]).toEqual(current.edges[0])
     expect(next.annotations).toEqual(current.annotations)
     expect(next.variables).toEqual(current.variables)
     const added = next.nodes.slice(2)
-    expect(added).toHaveLength(4)
-    expect(new Set(next.nodes.map(n => n.id)).size).toBe(6)
+    expect(added).toHaveLength(9)
+    expect(new Set(next.nodes.map(n => n.id)).size).toBe(11)
     expect(added.every(n => n.position.y > 0)).toBe(true)
     // Its references and connections follow the new ids.
-    const slack = added.find(n => n.type === 'slack_message')!
-    const setVar = added.find(n => n.type === 'set_variable')!
-    const trigger = added.find(n => n.type === 'webhook_trigger')!
-    expect(slack.data.text).toBe(`{{ ${setVar.id}.value }}`)
-    expect(setVar.data.value).toBe(`Alert received: {{ ${trigger.id}.trigger }}`)
+    const slackNode = added.find(n => n.type === 'slack_message')!
+    const parseNode = added.find(n => n.type === 'mapper')!
+    expect(String(slackNode.data.text)).toContain(`{{ ${parseNode.id}.result.summary }}`)
     for (const edge of next.edges.slice(1)) {
       expect(next.nodes.some(n => n.id === edge.source)).toBe(true)
       expect(next.nodes.some(n => n.id === edge.target)).toBe(true)
@@ -99,8 +94,8 @@ describe('inserting a template', () => {
   })
 
   test('adding the same template twice never reuses an id', () => {
-    const once = addTemplateToCanvas(existing(), template('ai-classify-and-route'))
-    const twice = addTemplateToCanvas(once, template('ai-classify-and-route'))
+    const once = addTemplateToCanvas(existing(), template('error-alert-triage'))
+    const twice = addTemplateToCanvas(once, template('error-alert-triage'))
     expect(new Set(twice.nodes.map(n => n.id)).size).toBe(twice.nodes.length)
   })
 })

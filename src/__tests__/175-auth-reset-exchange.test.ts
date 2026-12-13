@@ -132,7 +132,7 @@ describe('logout revocation', () => {
       body: JSON.stringify({ action: 'login', email: 'a@example.com', password: 'x'.repeat(40 * 1024) }),
     }))
     expect(res.status).toBe(400)
-    expect((await res.json()).message).toContain('oversized')
+    expect(JSON.stringify(await res.json())).toContain('oversized')
   })
 })
 

@@ -21,7 +21,15 @@ function setup(org: Row, monthUsage: number | { error: string } | 'throw') {
       if (monthUsage === 'throw') throw new Error('boom')
       return typeof monthUsage === 'number' ? { data: monthUsage, error: null } : { data: null, error: { message: monthUsage.error } }
     }
-    if (name === 'reserve_ai_run_budget_with_attribution') return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
+    if (name === 'reserve_ai_run_budget_with_attribution') {
+      // The SQL reservation makes the monthly comparison under the org row lock. Mirror that rule here.
+      const limit = args.p_monthly_limit as number | null
+      const used = typeof monthUsage === 'number' ? monthUsage : 0
+      if (limit !== null && limit !== undefined && used + Number(args.p_requested_tokens) > limit) {
+        return { data: [{ allowed: false, reason: 'monthly_plan', daily_limit: limit, used_tokens: used, remaining_tokens: Math.max(0, limit - used) }], error: null }
+      }
+      return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
+    }
     return { data: null, error: null }
   }
   return calls
@@ -29,12 +37,14 @@ function setup(org: Row, monthUsage: number | { error: string } | 'throw') {
 const names = (calls: Array<{ name: string }>) => calls.map(c => c.name)
 
 describe('monthly AI token cap', () => {
-  it('refuses a Free organization that would go past 50,000 this month, in plain words, without touching the daily budget', async () => {
+  it('refuses a Free organization that would go past 50,000 this month, in plain words', async () => {
     const calls = setup({ plan: 'free', subscription_status: null }, 49_000)
     const r = await reserveAiRunBudget('o1', 'run-1', 2_000)
     expect(r).toMatchObject({ allowed: false, reason: 'monthly_plan', daily_limit: 50_000, used_tokens: 49_000, remaining_tokens: 1_000 })
     expect(r.message).toBe('Your Free plan includes 50,000 AI tokens a month and 49,000 are used or reserved. Upgrade for more, or wait until the 1st of next month.')
-    expect(names(calls)).not.toContain('reserve_ai_run_budget_with_attribution')
+    // The monthly limit is passed into the atomic reservation, which makes the comparison under the org row lock.
+    const reserve = calls.find(c => c.name === 'reserve_ai_run_budget_with_attribution')!
+    expect(reserve.args.p_monthly_limit).toBe(50_000)
   })
   it('lets it through under the cap, passing the month start to the usage function', async () => {
     const calls = setup({ plan: 'free', subscription_status: null }, 10_000)
@@ -55,11 +65,11 @@ describe('monthly AI token cap', () => {
     expect((await reserveAiRunBudget('o1', 'r', 5_000)).allowed).toBe(true)
     expect(names(calls)).not.toContain('get_ai_month_usage')
   })
-  it('keeps AI working, and says so in the log, when usage cannot be read', async () => {
+  it('blocks AI, without reserving anything, when usage cannot be read (fails closed)', async () => {
     for (const failure of [{ error: 'function does not exist' }, 'throw'] as const) {
       const calls = setup({ plan: 'free', subscription_status: null }, failure)
-      expect((await reserveAiRunBudget('o1', 'r', 2_000)).allowed).toBe(true)
-      expect(names(calls)).toContain('reserve_ai_run_budget_with_attribution')
+      await expect(reserveAiRunBudget('o1', 'r', 2_000)).rejects.toThrow('could not be verified')
+      expect(names(calls)).not.toContain('reserve_ai_run_budget_with_attribution')
     }
   })
   it('reports remaining tokens and no cap when there is none', async () => {
@@ -83,7 +93,7 @@ describe('wiring', () => {
   it('every place that refuses a reservation uses the plain monthly message when it is set', () => {
     for (const f of [
       'src/app/api/v1/ai/workflows/explain/route.ts', 'src/app/api/v1/ai/workflows/generate/route.ts', 'src/services/execution-diagnosis.ts',
-      'src/app/api/v1/knowledge-base/route.ts', 'src/app/api/v1/ai/rag/query/route.ts', 'src/app/api/v1/ai/agent/run/route.ts',
+      'src/services/knowledge-ingest-with-budget.ts', 'src/app/api/v1/ai/rag/query/route.ts', 'src/app/api/v1/ai/agent/run/route.ts',
       'src/services/integration-manager.ts', 'src/services/node-executors/integrations.ts', 'src/services/execution-engine.ts',
     ]) expect(read(f), f).toContain('.message ??')
   })

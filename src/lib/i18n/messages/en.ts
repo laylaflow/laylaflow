@@ -9,6 +9,7 @@ export const en = {
   'nav.project': 'Projects',
   'nav.canvas': 'Canvas',
   'nav.automation-hub': 'Automation Platform',
+  'nav.webhooks': 'Triggers',
   'nav.integrations': 'Integrations',
   'nav.mcp-servers': 'MCP Servers',
   'nav.knowledge-base': 'Knowledge Base',

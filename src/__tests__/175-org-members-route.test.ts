@@ -101,7 +101,7 @@ afterAll(() => {
 let counter = 0
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [] })
+  Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [], organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }] })
   rpcCalls.length = 0
   memberSelects.length = 0
   inviteEmails.length = 0

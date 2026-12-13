@@ -20,7 +20,10 @@ const fake = createFakeDb(tables, {
       if (budgetAllowed) tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, provider: 'openai', model: 'gpt-4o-mini', reserved_tokens: 1000, status: 'reserved', created_at: new Date().toISOString() })
       return { data: [{ allowed: budgetAllowed, daily_limit: 1000, used_tokens: budgetAllowed ? 1 : 1000, remaining_tokens: budgetAllowed ? 999 : 0 }], error: null }
     }
+    // The monthly cap reads this first; an unreadable total blocks AI (fail closed).
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
+    if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
     if (name === 'finalize_ai_run_cost_v3' || name.startsWith('record_ai_run')) return { data: true, error: null }
     return undefined
   },
@@ -29,9 +32,12 @@ const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any
 let auth: Awaited<ReturnType<typeof startSessionAuth>>
 let POST: (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
 const prevKey = process.env.OPENAI_API_KEY
+const prevPlatformFlag = process.env.ALLOW_PLATFORM_ENV_CREDENTIALS
 
 beforeAll(async () => {
   process.env.OPENAI_API_KEY = 'sk-test'
+  // Platform keys are opt-in for single-tenant deployments; the docs chat route only uses one when this is set.
+  process.env.ALLOW_PLATFORM_ENV_CREDENTIALS = 'true'
   auth = await startSessionAuth()
   ;(supabaseAdmin as any).from = fake.from
   ;(supabaseAdmin as any).rpc = fake.rpc
@@ -49,12 +55,13 @@ afterAll(() => {
   ;(supabaseAdmin as any).rpc = original.rpc
   globalThis.fetch = original.fetch
   if (prevKey === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = prevKey
+  if (prevPlatformFlag === undefined) delete process.env.ALLOW_PLATFORM_ENV_CREDENTIALS; else process.env.ALLOW_PLATFORM_ENV_CREDENTIALS = prevPlatformFlag
 })
 
 let counter = 0
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [], api_tokens: [], ai_model_policies: [], ai_budget_reservations: [] })
+  Object.assign(tables, { profiles: [], organization_members: [], audit_logs: [], api_tokens: [], ai_model_policies: [], ai_budget_reservations: [], organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }] })
   rpcCalls = []; providerCalls = 0; budgetAllowed = true
 })
 async function signIn() {

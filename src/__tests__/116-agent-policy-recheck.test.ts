@@ -23,6 +23,7 @@ const fake = createFakeDb(tables, {
       tables.ai_budget_reservations.push({ org_id: args.p_org_id, run_id: args.p_run_id, reserved_tokens: args.p_requested_tokens, status: 'reserved', operation: args.p_operation, provider: args.p_provider, model: args.p_model, created_at: new Date().toISOString() })
       return { data: [{ allowed: true, daily_limit: 1_000_000, used_tokens: 10, remaining_tokens: 999_990 }], error: null }
     }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
     if (name === 'finalize_ai_run_cost_v3') {
@@ -65,7 +66,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], ai_agent_settings: [], agent_runs: [], agent_tool_actions: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [], projects: [] })
+  Object.assign(tables, { organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }], profiles: [], organization_members: [], ai_model_policies: [], ai_agent_settings: [], agent_runs: [], agent_tool_actions: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [], projects: [] })
   script = []; providerCalls = 0; afterCall = []
 })
 

@@ -6,8 +6,9 @@
  */
 
 import { n, e, labelIn, aiLabel, aiJson, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
+import { EXTRA_PREMIUM_TEMPLATES } from '@/lib/premium-templates-extra'
 
-export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
+const BASE_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
   // ── Batch B (Commit 24) — 5 engineering/finance premium templates ────
 
   {
@@ -5752,3 +5753,5 @@ export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [
     },
   },
 ]
+
+export const PREMIUM_TEMPLATES: WorkflowTemplate[] = [...BASE_PREMIUM_TEMPLATES, ...EXTRA_PREMIUM_TEMPLATES]

@@ -2,6 +2,7 @@ import { applyFieldMapping, readMappedValue } from '@/lib/field-mapper'
 import { safeEval, SafeEvalError } from '../safe-evaluator'
 import { runJsSandbox } from '../js-sandbox'
 import { runPythonSandbox } from '../python-sandbox'
+import { sharedSandboxBudget, sandboxBusyMessage, SANDBOX_BUSY_CODE } from '../sandbox-budget'
 import type { NodeExecutor } from './types'
 
 export const conditionExecutor: NodeExecutor = {
@@ -88,7 +89,7 @@ export const codeExecutor: NodeExecutor = {
 
 export const javascriptExecutor: NodeExecutor = {
   type: 'javascript',
-  async execute({ node, context, signal }) {
+  async execute({ node, context, signal, orgId }) {
     const { code } = node.data as Record<string, unknown>
     const codeStr = typeof code === 'string' ? code : String(code ?? '')
 
@@ -100,7 +101,15 @@ export const javascriptExecutor: NodeExecutor = {
       }
     }
 
+    const budget = sharedSandboxBudget()
+    if (orgId) {
+      const gate = budget.check(orgId)
+      if (!gate.allowed) {
+        return { output: {}, error: { message: sandboxBusyMessage(gate.retryAfterMs), code: SANDBOX_BUSY_CODE, retryable: true }, durationMs: 0 }
+      }
+    }
     const result = await runJsSandbox({ code: codeStr, input: context })
+    if (orgId) budget.record(orgId, result.durationMs)
     if (!result.ok) {
       return {
         output: {},
@@ -124,7 +133,7 @@ export const javascriptExecutor: NodeExecutor = {
 
 export const pythonExecutor: NodeExecutor = {
   type: 'python',
-  async execute({ node, context, signal }) {
+  async execute({ node, context, signal, orgId }) {
     const { code } = node.data as Record<string, unknown>
     const codeStr = typeof code === 'string' ? code : String(code ?? '')
 
@@ -136,7 +145,15 @@ export const pythonExecutor: NodeExecutor = {
       }
     }
 
+    const budget = sharedSandboxBudget()
+    if (orgId) {
+      const gate = budget.check(orgId)
+      if (!gate.allowed) {
+        return { output: {}, error: { message: sandboxBusyMessage(gate.retryAfterMs), code: SANDBOX_BUSY_CODE, retryable: true }, durationMs: 0 }
+      }
+    }
     const result = await runPythonSandbox({ code: codeStr, input: context })
+    if (orgId) budget.record(orgId, result.durationMs)
     if (!result.ok) {
       return {
         output: {},
@@ -339,19 +356,27 @@ function redactDebugValue(value: unknown, depth: number, seen: WeakSet<object>):
     return value
   }
   if (seen.has(value)) return '[Circular]'
+  // Track only the current recursion path. Shared references are valid data and
+  // should be rendered twice; only an actual ancestor cycle is circular.
   seen.add(value)
-  if (Array.isArray(value)) return value.slice(0, 100).map(item => redactDebugValue(item, depth - 1, seen))
-  const result: Record<string, unknown> = {}
-  for (const [key, child] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
-    result[key] = DEBUG_SECRET_KEY.test(key) ? '[REDACTED]' : redactDebugValue(child, depth - 1, seen)
+  try {
+    if (Array.isArray(value)) return value.slice(0, 100).map(item => redactDebugValue(item, depth - 1, seen))
+    const result: Record<string, unknown> = {}
+    for (const [key, child] of Object.entries(value as Record<string, unknown>).slice(0, 100)) {
+      result[key] = DEBUG_SECRET_KEY.test(key) ? '[REDACTED]' : redactDebugValue(child, depth - 1, seen)
+    }
+    return result
+  } finally {
+    seen.delete(value)
   }
-  return result
 }
 
 export const debugExecutor: NodeExecutor = {
   type: 'debug',
   async execute({ node, context, incoming = [], signal }) {
     if (signal?.aborted) return { output: {}, error: { message: 'Debug snapshot cancelled', code: 'CANCELLED', retryable: false }, durationMs: 0 }
+    // maxDepth (1 to 6, default 4) is how many object levels the snapshot descends. When the
+    // limit is reached, the properties of the object at that level are replaced with "[Max depth]".
     const configuredDepth = Number(node.data.maxDepth ?? 4)
     const maxDepth = Number.isFinite(configuredDepth) ? Math.max(1, Math.min(6, Math.floor(configuredDepth))) : 4
     const source = node.data.includeContext === false ? (incoming[incoming.length - 1]?.output ?? {}) : context

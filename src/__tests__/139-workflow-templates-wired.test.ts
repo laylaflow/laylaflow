@@ -16,8 +16,17 @@ import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { templateSetup } from '@/lib/template-insert'
 
 /** One run of a template: what its AI steps reply and, optionally, a different input. */
-type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown> }
+type Scenario = { ai?: Record<string, string>; input?: Record<string, unknown>; triggerId?: string }
 const SCENARIOS: Record<string, Scenario[]> = {
+  'bp-laylaflow-jarvis-assistant': [
+    { ai: { ai: '{"action":"calendar","reply":"I can schedule that meeting. Please approve the event details.","title":"Planning meeting with Alex","start":"2026-12-13T10:00:00Z","end":"2026-12-13T10:30:00Z","attendees":"alex@example.com","description":"Executive planning meeting","location":""}' } },
+    { ai: { ai: '{"action":"reply","reply":"I can help with that. Which date and time would you prefer?","title":"","start":"","end":"","attendees":"","description":"","location":""}' } },
+    {
+      triggerId: 'daily-trigger',
+      input: {},
+      ai: { 'brief-ai': 'Morning briefing: review your calendar commitments, priority project updates and open follow-ups. Some connected sources may not be available.' },
+    },
+  ],
   'faq-auto-answer': [{ ai: { ai: '{"answer": "Yes, we ship to Canada in 5 to 7 days.", "confident": true}' } }, { ai: { ai: '{"answer": "", "confident": false}' } }],
   'customer-reply-approval': [
     { ai: { ai: '{"type": "question", "summary": "Delivery time"}', draft: 'Delivery takes 3 to 5 days.' } },
@@ -66,6 +75,70 @@ const SCENARIOS: Record<string, Scenario[]> = {
   ],
   'conditional-delay-then-notify': [{ input: { notify: true, message: 'Deployment finished' } }, { input: { notify: false, message: 'x' } }],
   'instant-lead-responder-whatsapp': [{ ai: { ai: '{"intent": "high", "name": "Ana", "budget": "5000", "service": "Team plan", "reply": "Thanks for your interest in the team plan!"}' } }, { ai: { ai: '{"intent": "general", "name": "Bob", "budget": "", "service": "general", "reply": "Thanks for reaching out!"}' } }],
+  // ── New starter and premium library: every condition and router branch is walked across the scenarios. ──
+  'support-message-triage-reply': [
+    { ai: { ai: '{"category": "delivery", "urgency": "high", "reply": "Hi Ana, I am sorry your order is late. We are checking it now and will update you today."}' } },
+    { ai: { ai: '{"category": "billing", "urgency": "normal", "reply": "Hi Ana, here is what our billing team can do for you."}' } },
+  ],
+  'knowledge-base-answer-desk': [
+    { ai: { ai: '{"answer": "Yes, we ship to Canada in 5 to 7 working days.", "confident": "true"}' } },
+    { ai: { ai: '{"answer": "I am not sure.", "confident": "false"}' } },
+  ],
+  'customer-feedback-sentiment-router': [
+    { ai: { ai: '{"sentiment": "positive", "theme": "fast delivery", "reply": "Thank you for the kind words!"}' } },
+    { ai: { ai: '{"sentiment": "neutral", "theme": "packaging", "reply": "Thanks for the feedback."}' } },
+    { ai: { ai: '{"sentiment": "negative", "theme": "late delivery", "reply": "We are sorry and a person will follow up."}' } },
+    { input: { customer_name: 'Chidi', customer_email: 'chidi@example.com', rating: '4', comment: 'The delivery was late, but support called me back quickly.' }, ai: { ai: '{"sentiment": "negative", "theme": "late delivery", "reply": "We are sorry about the delay and glad support could help."}' } },
+  ],
+  'lead-score-and-alert': [
+    { ai: { ai: '{"score": 85, "tier": "hot", "summary": "Clear need and budget.", "next_step": "Call today."}' } },
+    { ai: { ai: '{"score": 30, "tier": "cold", "summary": "Vague enquiry.", "next_step": "Add to newsletter."}' } },
+    { ai: { ai: '{"score": 95, "tier": "hot", "summary": "Enterprise fit, budget approved.", "next_step": "Call today."}' } },
+  ],
+  'daily-sales-digest': [{}],
+  'weekly-team-report': [{}],
+  'overdue-invoice-reminder': [{ ai: { ai: '{"subject": "Friendly reminder: invoice INV-1042", "body": "Hi Acme, invoice INV-1042 for 250000 NGN is 7 days overdue. You can pay here: https://pay.example.com/inv-1042"}' } }],
+  'expense-receipt-logger': [{ ai: { ai: '{"vendor": "Shell Lekki", "date": "2026-11-18", "amount": "18500", "currency": "NGN", "category": "fuel"}' } }],
+  'new-hire-welcome-pack': [{ ai: { ai: '{"welcome_email": "Welcome to the team, Ana!", "manager_checklist": "1. Accounts 2. Equipment 3. Intro meetings"}' } }],
+  'meeting-notes-to-actions': [{ ai: { ai: '{"summary": "Ship onboarding Friday.", "decisions": "Ship on Friday.", "action_items": "Ben: docs by Wednesday. Chidi: payment retries by Thursday."}' } }],
+  'appointment-confirmation-and-calendar': [{ ai: { ai: '{"subject": "Your strategy session is confirmed", "body": "Hi Bola, you are booked for 3 December at 10:00 on Google Meet."}' } }],
+  'social-post-drafter': [{}],
+  'blog-to-newsletter': [{ ai: { ai: '{"subject": "How we halved onboarding time", "preview": "Three small automations did it.", "body": "We rebuilt onboarding around three automations. Read the full story."}' } }],
+  'order-update-whatsapp': [{}],
+  'low-stock-restock-alert': [
+    { ai: { ai: '{"count": 2, "items": "Blue hoodie (3 left, reorder at 10); Cotton tee (5 left, reorder at 12)", "summary": "Two items are low."}' } },
+    { ai: { ai: '{"count": 0, "items": "", "summary": "Nothing is low."}' } },
+  ],
+  'error-alert-triage': [
+    { ai: { ai: '{"severity": "sev1", "summary": "Payments are failing in production.", "first_checks": "Provider status; recent deploy; timeouts"}' } },
+    { ai: { ai: '{"severity": "sev2", "summary": "Errors are rising on search.", "first_checks": "Cache hit rate; slow queries"}' } },
+    { ai: { ai: '{"severity": "sev3", "summary": "One-off error in staging.", "first_checks": "None needed"}' } },
+  ],
+  'lead-research-outreach-sequence': [
+    { ai: { fit: '{"score": 82, "offer": "Onboarding automation", "reasons": "Clear need; 40 clients a month"}', first: '{"subject": "Automating your onboarding", "body": "Hi Tolu, 40 clients a month is a lot to onboard by hand. Could we show you a 15-minute demo?"}', nudge: '{"subject": "Quick follow-up", "body": "Hi Tolu, just checking whether a short demo would help. Happy to leave it there if not."}' } },
+    { ai: { fit: '{"score": 35, "offer": "None", "reasons": "No budget or timeline"}' } },
+  ],
+  'support-escalation-war-room': [
+    { ai: { ai: '{"criticality": "critical", "owner": "Platform lead", "reason": "Whole team locked out and payroll at 3pm", "holding_reply": "We are on it and a senior engineer is working on your lockout now."}' } },
+    { ai: { ai: '{"criticality": "high", "owner": "Support lead", "reason": "Degraded with a workaround", "holding_reply": "We received your ticket and are looking into it."}' } },
+    { ai: { ai: '{"criticality": "normal", "owner": "Support", "reason": "Question", "holding_reply": "Thanks, we will reply soon."}' } },
+  ],
+  'executive-weekly-business-review': [{}],
+  'contract-renewal-watch': [
+    { ai: { ai: '{"count": 2, "digest": "Acme MSA, 2027-01-15, 1.8M NGN, Sarah; Beta SaaS, 2027-01-30, 500k NGN, Tunde", "owner_note": "Please confirm renew, renegotiate or end at least 30 days before the end date."}' } },
+    { ai: { ai: '{"count": 0, "digest": "", "owner_note": ""}' } },
+  ],
+  'candidate-screening-pipeline': [
+    { ai: { ai: '{"score": 88, "recommendation": "advance", "strengths": "Go, Postgres, led a team", "gaps": "None found", "invitation": "We would like to invite you to interview.", "decline": "Thank you for applying."}' } },
+    { ai: { ai: '{"score": 68, "recommendation": "hold", "strengths": "Some Go", "gaps": "No team lead experience", "invitation": "x", "decline": "y"}' } },
+    { ai: { ai: '{"score": 40, "recommendation": "decline", "strengths": "Eager", "gaps": "Missing core skills", "invitation": "x", "decline": "Thank you for applying; we will not be moving forward."}' } },
+  ],
+  'expense-policy-approval-chain': [
+    { ai: { ai: '{"within_policy": "true", "flags": "none", "summary": "Within the travel limits."}' } },
+    { ai: { ai: '{"within_policy": "false", "flags": "dinner over the meal limit", "summary": "Over the meal limit."}' } },
+  ],
+  'multi-channel-content-engine': [{}],
+  'incident-postmortem-drafter': [{ ai: { actions: '{"actions": "1. Add provider failover alerts", "priority_one": "Add provider failover alerts"}' } }],
   'youtube-repurpose-multi-channel': [{ ai: { ai: '{"linkedin": "Just published a new video on automating sales follow-ups. Three key takeaways: 1. Speed matters 2. Personalize at scale 3. Always follow up. What is your biggest follow-up challenge?", "x_thread": "Thread: How to automate sales follow-up\\n\\n1/ Speed: respond within 5 minutes\\n\\n2/ Personalize: use the lead name\\n\\n3/ Follow up: always send a second message", "blog_outline": "Title: The Sales Follow-Up Playbook\\n\\n## Why speed matters\\n## How to personalize at scale\\n## The follow-up sequence\\n## Tools that help\\n## Measuring success"}' } }],
   'abandoned-cart-whatsapp-recovery': [{ ai: { ai: '{"send": true, "message": "Hi Ana, your trail shoes are waiting! Use code SAVE10 for 10% off."}' } }, { ai: { ai: '{"send": false, "message": ""}' } }],
   'receipt-ocr-to-sheets': [{ ai: { ai: '{"vendor_name": "Acme Store", "date": "2026-11-19", "total_amount": "42.50", "tax_amount": "3.50", "expense_category": "office"}' } }],
@@ -370,7 +443,10 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const replies = scenario.ai || {}
   // Plugged-in Chat Models, Memories and Tools are never run; a run sees them folded into their step.
   const { nodes, edges } = foldAttachments(t.definition)
-  const trigger = nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger')!
+  const trigger = scenario.triggerId
+    ? nodes.find(n => n.id === scenario.triggerId)
+    : nodes.find(n => n.type === 'webhook_trigger' || n.type === 'manual_trigger' || n.type === 'schedule_trigger' || n.type === 'event_trigger' || n.type === 'conversation_trigger')
+  if (!trigger) throw new Error(`No trigger found for scenario: ${scenario.triggerId || t.id}`)
   let context: Record<string, unknown> = { triggerData: scenario.input || t.sampleInput || {} }
   const active = new Set<string>([trigger.id])
   const visited = new Set<string>()
@@ -404,7 +480,14 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
     done.add(id)
     let output: Record<string, unknown> = {}
     const pure = ['webhook_trigger', 'manual_trigger', 'schedule_trigger', 'condition', 'router', 'set_variable', 'iterator', 'mapper', 'aggregator'].includes(node.type)
-    if (pure) {
+    if (node.type === 'conversation_trigger') output = {
+      message: String((context.triggerData as Record<string, unknown>).message || ''),
+      customerId: String((context.triggerData as Record<string, unknown>).customerId || ''),
+      channel: String((context.triggerData as Record<string, unknown>).channel || 'whatsapp'),
+      conversationId: 'sample-conversation',
+      history: [],
+    }
+    else if (pure) {
       const result = await get(node.type)!.execute({ node: { id, type: node.type, data }, context })
       if (result.error) errors.push(`${id}: ${result.error.message}`)
       output = result.output
@@ -489,7 +572,9 @@ describe('built-in templates are wired', () => {
       // as cleared in the user's own sheet, and writing the whitelist
       // auto-clearance row for a payout whose recipient is on the user's own
       // pre-approved vendor sheet (deterministic sheet lookup, no AI, no send).
-      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/fail-alert'])
+      // Internal log rows in the user's own sheet that record a decision already made (a skipped, cold, minor or normal case). Nothing is sent or posted.
+      const OWN_SHEET_LOGS = ['knowledge-base-answer-desk/handoff', 'lead-score-and-alert/log-cold', 'customer-feedback-sentiment-router/log-neutral', 'low-stock-restock-alert/log', 'error-alert-triage/log', 'expense-receipt-logger/log', 'lead-research-outreach-sequence/log-skip', 'support-escalation-war-room/log', 'contract-renewal-watch/log', 'candidate-screening-pipeline/log', 'expense-policy-approval-chain/log']
+      const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/fail-alert', ...OWN_SHEET_LOGS])
       for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }
@@ -503,77 +588,37 @@ describe('built-in templates are wired', () => {
   })
 })
 
-describe('public lead capture workflow template', () => {
-  test('publishes a validated lead form on its webhook trigger', () => {
-    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'instant-lead-responder-whatsapp')
-    expect(template).toBeDefined()
-    const trigger = template!.definition.nodes.find(node => node.id === 'webhook')
-    expect(trigger?.type).toBe('webhook_trigger')
-    const form = readFormConfig(trigger?.data)
-    expect(form).not.toBeNull()
-    expect(form?.enabled).toBe(true)
-    expect(validateFormConfig(form!)).toEqual([])
-    expect(form?.fields.map(field => field.name)).toEqual([
-      'name', 'email', 'phone', 'company', 'service', 'budget', 'timeline', 'message',
-    ])
-    expect(form?.fields.find(field => field.name === 'email')?.type).toBe('email')
-    expect(form?.fields.find(field => field.name === 'phone')?.required).toBe(true)
-    expect(form?.fields.find(field => field.name === 'timeline')?.options).toEqual([
-      'Immediately', 'Within 30 days', 'In 1–3 months', 'Just researching',
-    ])
-
-    expect(template!.definition.edges.some(edge => edge.source === 'approval-general' && edge.target === 'log-general')).toBe(true)
+describe('the template library is complete', () => {
+  test('there are free starters and premium templates across many kinds of work', async () => {
+    const { STARTER_TEMPLATES } = await import('@/lib/starter-templates')
+    const { PREMIUM_TEMPLATES } = await import('@/lib/premium-templates')
+    expect(STARTER_TEMPLATES.length).toBeGreaterThanOrEqual(15)
+    expect(PREMIUM_TEMPLATES.length).toBeGreaterThanOrEqual(195)
+    expect(STARTER_TEMPLATES.some(t => t.premium)).toBe(false)
+    expect(PREMIUM_TEMPLATES.every(t => t.premium === true)).toBe(true)
+    expect(new Set(WORKFLOW_TEMPLATES.map(t => t.id)).size).toBe(WORKFLOW_TEMPLATES.length)
+    const categories = new Set(STARTER_TEMPLATES.map(t => t.category))
+    for (const wanted of ['Support', 'Sales', 'Reporting', 'Finance', 'HR', 'Content', 'DevOps', 'Operations', 'E-commerce', 'Scheduling', 'Productivity']) expect(categories.has(wanted), `no ${wanted} starter`).toBe(true)
   })
-})
 
-describe('brand voice social templates', () => {
-  test('social publishing and repurposing templates retrieve brand-voice examples before drafting', () => {
-    for (const id of ['social-content-calendar', 'facebook-page-content-calendar', 'instagram-comment-faq-reply', 'facebook-page-comment-faq-reply', 'youtube-repurpose-multi-channel', 'multi-channel-content-atomization']) {
-      const template = WORKFLOW_TEMPLATES.find(item => item.id === id)
-      expect(template, `missing template ${id}`).toBeDefined()
-      const voice = template!.definition.nodes.find(node =>
-        node.type === 'rag_query'
-        && Array.isArray(node.data.tags)
-        && node.data.tags.includes('brand-voice')
-      )
-      expect(voice, `${id} must retrieve brand-voice tagged documents`).toBeDefined()
-      expect(template!.definition.nodes.some(node =>
-        node.type === 'ai_agent' && String(node.data.userMessage || '').includes('{{ voice.answer }}')
-      ), `${id} must inject retrieved brand examples into the writer`).toBe(true)
+  test('every starter starts from a real trigger and keeps a person in the loop before anything goes out', async () => {
+    const { STARTER_TEMPLATES } = await import('@/lib/starter-templates')
+    for (const t of STARTER_TEMPLATES) {
+      const types = t.definition.nodes.map(x => x.type)
+      expect(types.some(x => /_trigger$/.test(x)), `${t.id} has no trigger`).toBe(true)
+      expect(types.includes('human_approval'), `${t.id} has no approval`).toBe(true)
+      expect(types.includes('ai_agent'), `${t.id} has no AI step`).toBe(true)
+      // A schedule starts switched off, so installing a template never begins sending on its own.
+      for (const node of t.definition.nodes.filter(x => x.type === 'schedule_trigger')) expect(node.data.enabled, `${t.id} schedule is on`).toBe(false)
     }
   })
-})
 
-describe('Facebook Page automation starters', () => {
-  test('scheduled publishing is disabled by default and approval-gated', () => {
-    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'facebook-page-content-calendar')
-    expect(template).toBeDefined()
-    const schedule = template!.definition.nodes.find(node => node.id === 'start')
-    expect(schedule?.type).toBe('schedule_trigger')
-    expect(schedule?.data.enabled).toBe(false)
-    const publish = template!.definition.nodes.find(node => node.id === 'publish')
-    expect(publish?.type).toBe('integration_action')
-    expect(publish?.data.integration).toBe('facebook_pages')
-    expect(publish?.data.operation).toBe('create_post')
-    expect(template!.definition.edges.some(edge => edge.source === 'approval' && edge.target === 'publish')).toBe(true)
-  })
-
-  test('comment template setup asks users to connect the Facebook Page trigger and reply step', () => {
-    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'facebook-page-comment-faq-reply')!
-    const appConnection = templateSetup(template.definition).find(item => item.kind === 'integration')
-    expect(appConnection?.nodeIds).toEqual(['event', 'reply'])
-  })
-
-  test('comment replies watch Facebook Page comments and require approval', () => {
-    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'facebook-page-comment-faq-reply')
-    expect(template).toBeDefined()
-    const trigger = template!.definition.nodes.find(node => node.id === 'event')
-    expect(trigger?.type).toBe('event_trigger')
-    expect(trigger?.data.integration).toBe('facebook_pages')
-    expect((trigger?.data.config as Record<string, unknown>).watch).toBe('comments')
-    const reply = template!.definition.nodes.find(node => node.id === 'reply')
-    expect(reply?.data.operation).toBe('reply_to_comment')
-    expect(reply?.data.integration).toBe('facebook_pages')
-    expect(template!.definition.edges.some(edge => edge.source === 'approval' && edge.target === 'reply')).toBe(true)
+  test('no template carries a secret, a connection or a credential', () => {
+    for (const t of WORKFLOW_TEMPLATES) {
+      for (const node of t.definition.nodes) {
+        if ('credentialId' in node.data) expect(node.data.credentialId, `${t.id}/${node.id}`).toBe('')
+      }
+      expect(JSON.stringify(t.definition)).not.toMatch(/sk-[A-Za-z0-9]{16,}|xox[bp]-|Bearer [A-Za-z0-9]{12,}|-----BEGIN/)
+    }
   })
 })

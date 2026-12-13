@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import { current } from 'immer';
 import {
   type Node,
   type Edge,
@@ -373,7 +374,7 @@ export const useWorkflowStore = create<WorkflowState>()(
         const node = state.nodes.find((item) => item.id === nodeId);
         if (!node || node.data.outputs.length >= 10) return;
 
-        recordPast(state, { nodes: state.nodes, edges: state.edges });
+        recordPast(state, { nodes: current(state.nodes), edges: current(state.edges) });
 
         const usedIds = new Set(node.data.outputs.map((port) => port.id));
         let portId: string;
@@ -407,8 +408,8 @@ export const useWorkflowStore = create<WorkflowState>()(
         port.label = normalizedLabel;
 
         state.edges.forEach((edge) => {
-          if (edge.source === nodeId && edge.sourceHandle === portId && edge.data) {
-            (edge.data as Record<string, unknown>).label = normalizedLabel;
+          if (edge.source === nodeId && edge.sourceHandle === portId) {
+            edge.data = { ...(edge.data ?? {}), label: normalizedLabel };
           }
         });
       }),

@@ -10,7 +10,7 @@ import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import type { Integration, NodeTypeConfig } from '@/lib/types'
 
 export type PickerMode = 'trigger' | 'next'
-export type PickerGroupId = 'trigger' | 'action' | 'webhook' | 'http' | 'ai' | 'logic' | 'transform' | 'apps'
+export type PickerGroupId = 'trigger' | 'action' | 'webhook' | 'http' | 'ai' | 'flow' | 'apps'
 export type PickerCategoryId =
   | 'social' | 'lead_generation' | 'communication' | 'crm' | 'marketing'
   | 'productivity' | 'data_storage' | 'developer'
@@ -51,13 +51,12 @@ export interface PickerGroup {
 }
 
 const GROUPS: PickerGroup[] = [
-  { id: 'trigger', label: 'Triggers', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'conversation_trigger'] },
+  { id: 'trigger', label: 'Triggers', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'conversation_trigger', 'jarvis_trigger'] },
   { id: 'apps', label: 'Apps', description: 'Connect an app, then choose a trigger or action', nodeTypes: [] },
   { id: 'webhook', label: 'Webhooks', description: 'Receive or react to web calls', nodeTypes: ['webhook_trigger'] },
   { id: 'http', label: 'HTTP', description: 'Call an external API', nodeTypes: ['http_request'] },
-  { id: 'ai', label: 'AI tools', description: 'Models, agents and knowledge', nodeTypes: ['ai_agent', 'openai_completion', 'rag_query', 'format_social'] },
-  { id: 'logic', label: 'Logic and flow', description: 'Branch, loop, approve and wait', nodeTypes: ['condition', 'router', 'merge', 'iterator', 'aggregator', 'human_approval', 'respond_to_webhook', 'file', 'convert', 'data_store', 'sub_workflow', 'delay', 'manual_handoff'] },
-  { id: 'transform', label: 'Data tools', description: 'Reshape and compute data', nodeTypes: ['set_variable', 'formula', 'mapper', 'code', 'javascript', 'python'] },
+  { id: 'ai', label: 'AI Agent', description: 'Models, agents and knowledge', nodeTypes: ['ai_agent', 'openai_completion', 'rag_query', 'format_social'] },
+  { id: 'flow', label: 'Flow & Data', description: 'Branch, loop, approve, wait and reshape data', nodeTypes: ['condition', 'router', 'merge', 'iterator', 'aggregator', 'human_approval', 'respond_to_webhook', 'file', 'convert', 'data_store', 'sub_workflow', 'delay', 'manual_handoff', 'set_variable', 'formula', 'mapper', 'code', 'javascript', 'python'] },
   { id: 'action', label: 'Actions', description: 'Do something in another system', nodeTypes: ['http_request', 'integration_action', 'gmail_send', 'slack_message', 'whatsapp_message', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'custom_connector', 'mcp_tool'] },
 ]
 
@@ -137,7 +136,7 @@ const POPULAR_APP_KEYS = new Set([
 export function pickerGroups(mode: PickerMode): PickerGroup[] {
   const order: PickerGroupId[] = mode === 'trigger'
     ? ['trigger', 'apps', 'webhook', 'http', 'ai']
-    : ['action', 'apps', 'ai', 'http', 'logic', 'transform']
+    : ['action', 'apps', 'ai', 'http', 'flow']
   return order.map(id => GROUPS.find(group => group.id === id)!).filter(Boolean)
 }
 

@@ -20,6 +20,6 @@ describe('encrypted PostgreSQL backup', () => {
     expect(docs).toContain('age-keygen')
     expect(docs).toContain('backup.env')
     expect(docs).toContain('pg_restore --exit-on-error')
-    expect(docs).toContain('private identity separate from the backup host')
+    expect(docs).toContain('Keep the private age identity separate from the backup host')
   })
 })

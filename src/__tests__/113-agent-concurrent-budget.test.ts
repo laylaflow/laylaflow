@@ -43,6 +43,7 @@ const fake = createFakeDb(tables, {
       if (gate && ++gate.made >= gate.needed) gate.release()
       return { data: [{ allowed, daily_limit: dailyLimit, used_tokens: used(org), remaining_tokens: Math.max(0, dailyLimit - used(org)) }], error: null }
     }
+    if (name === 'get_ai_month_usage') return { data: 0, error: null }
     if (name === 'get_ai_pricing_profile') return { data: [], error: null }
     if (name === 'record_ai_run_pending_settlement') return { data: true, error: null }
     if (name === 'finalize_ai_run_cost_v3') {
@@ -91,7 +92,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   for (const key of Object.keys(tables)) delete tables[key]
-  Object.assign(tables, { profiles: [], organization_members: [], ai_model_policies: [], ai_agent_settings: [], agent_runs: [], agent_tool_actions: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [], projects: [] })
+  Object.assign(tables, { organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }, { id: 'org-b', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }], profiles: [], organization_members: [], ai_model_policies: [], ai_agent_settings: [], agent_runs: [], agent_tool_actions: [], ai_budget_reservations: [], audit_logs: [], api_tokens: [], projects: [] })
   dailyLimit = Number.MAX_SAFE_INTEGER
   providerCalls = []
   failMessages = new Set()

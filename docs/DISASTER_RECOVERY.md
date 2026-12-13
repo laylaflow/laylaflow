@@ -78,10 +78,54 @@ Never restore over production first. Restore into a new project, check it, then 
 Use a throwaway Supabase project. Do not touch production data.
 
 1. Create a new empty Supabase project.
-2. Apply every migration in `supabase/migrations` in order. Time how long it takes.
+2. Apply every migration in `supabase/migrations` in order and time it: `REPLAY_DATABASE_URL=<empty scratch db> bash scripts/migration-replay.sh`. It refuses to run on a database that already has tables.
 3. Restore a recent backup into it if your plan allows, and time that too.
 4. Start the app locally or on a temporary Render service against it, sign in, open an office, run one workflow.
 5. Write down: date, how long each step took, what broke, what you changed in this document. Only then call a target achieved, and only for the steps you timed.
+
+## Drill log
+
+### 2026-12-12: rebuild from the migration files (partial drill, run by Claude, not a backup restore)
+
+What was done: all migration files applied, in order, to an empty local Postgres 16 with small stand-ins for Supabase's `auth` and `storage` schemas and with pgvector replaced by plain arrays (pgvector is not installed in that sandbox). Then the rebuilt schema was compared with production.
+
+| Step | Result |
+|---|---|
+| Apply every migration to an empty database | 239 of 239 applied, no errors, 7 seconds locally. On a real Supabase project expect longer (network, extensions); not timed there |
+| Tables | 127 rebuilt, the same 127 as production, row-level security on for all |
+| Functions | All but two rebuilt. `rls_auto_enable` is a Supabase platform helper (expected). `trip_workflow_circuit_breaker` was in production only |
+| Columns | All 127 tables identical except: `knowledge_base` and `agent_memories` (vector stand-in, expected), and three leftover columns in production from the retired Office schema that no current code uses (`agent_runs.office_role_id`, `agent_action_proposals.escalated_at` and `.escalation_outcome`) |
+
+Found and fixed: production had a migration, `0239_workflow_circuit_breaker`, whose file was never committed. A database rebuilt from the repo would have lacked the workflow circuit breaker columns and function. The file is now in the repo as `supabase/migrations/0248_workflow_circuit_breaker.sql` (production recorded it as 0239, which the repo already used for another file), idempotent, and after adding it the `workflows` table matches production exactly.
+
+Not done, and so not claimed:
+- No backup was restored. This session cannot see the Supabase backup settings (owner action 1 below).
+- The app was not started against the rebuilt database, and no workflow was run on it (drill steps 4 and 5).
+- The pgvector columns, indexes and similarity functions were not exercised.
+- No recovery time was measured. Seven seconds covers only the schema rebuild, not restoring data, rebuilding the web service with new `NEXT_PUBLIC_*` values, or any human steps.
+
+### Compare with production
+
+To check that a rebuilt database matches production, run this on both and diff the output (`scripts/migration-replay.sh` prints the same list at the end):
+
+```sql
+select table_name || ' ' || left(md5(cols), 6)
+from (select table_name,
+             string_agg(column_name || ':' || data_type || ':' || is_nullable, ',' order by column_name) as cols
+      from information_schema.columns where table_schema = 'public' group by table_name) t
+order by table_name;
+```
+
+## Alerting: what exists and what does not
+
+- Nothing currently pages a person. The scheduled GitHub health probe (`.github/workflows/production-monitoring.yml`) is switched off, and the Prometheus alert rules in `docs/OBSERVABILITY.md` have no scraper pointed at them.
+- `render.yaml` sets the health check to `/api/v1/live`, so Render itself stops routing to an instance that fails it, but it does not tell anyone.
+- The web service is on Render's free plan, which sleeps after about 15 minutes without traffic. A probe every 5 minutes also keeps it awake; without one, the first visitor after a quiet spell waits for a cold start.
+
+Cheapest real setup (owner actions, about 15 minutes, free):
+1. Render dashboard, workspace Notifications: turn on email or Slack for failed deploys and for service-unhealthy events.
+2. An external uptime monitor (UptimeRobot or Better Stack, free tier) on `https://laylaflow.onrender.com/api/v1/health` every 5 minutes, alerting to your email or phone. Use `/api/v1/health` rather than `/live`: it also checks the database.
+3. Only then consider re-enabling the GitHub probe, and only with a slower schedule: the old 5-minute schedule used up the free Actions minutes.
 
 ## Owner actions (these need you, not code)
 

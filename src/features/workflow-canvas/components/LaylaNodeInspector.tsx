@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, Settings2, Trash2, X } from 'lucide-react';
+import { Plus, Settings2, Sparkles, Trash2, X } from 'lucide-react';
 import { useWorkflowStore } from '../store/useWorkflowStore';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -111,6 +111,10 @@ export function LaylaNodeInspector() {
     ...port,
     displayLabel: port.label ?? (port.id === 'fallback' ? 'Fallback' : 'Case ' + (index + 1)),
   }));
+  const defaultJarvisChannels = ['web', 'whatsapp', 'telegram', 'slack'];
+  const jarvisChannels = Array.isArray(node.data.config.channels)
+    ? node.data.config.channels.filter((channel): channel is string => typeof channel === 'string')
+    : defaultJarvisChannels;
 
   return (
     <aside
@@ -144,6 +148,85 @@ export function LaylaNodeInspector() {
             className="h-8 w-full rounded-md border border-zinc-300 px-2 text-xs font-mono text-zinc-800 outline-none focus:border-zinc-900"
           />
         </section>
+        {node.data.iconKey === 'ai' && node.data.variant === 'trigger' && (
+          <section className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5" data-testid="jarvis-trigger-rules">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-500">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+              <span>Jarvis Trigger Rules</span>
+            </div>
+
+            <div>
+              <label htmlFor="jarvis-intent-description" className="mb-1 block text-[11px] font-bold text-zinc-800">
+                When should Jarvis wake this workflow?
+              </label>
+              <textarea
+                id="jarvis-intent-description"
+                rows={3}
+                value={String(node.data.config.intentDescription ?? '')}
+                placeholder="e.g. When user asks to research a prospect, draft a proposal, or review invoices..."
+                onChange={(event) => updateNodeConfig(node.id, { intentDescription: event.target.value })}
+                className="w-full resize-none rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1.5 text-xs outline-none focus:border-zinc-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="jarvis-trigger-keywords" className="mb-1 block text-[11px] font-bold text-zinc-800">
+                Wake Keywords (comma-separated)
+              </label>
+              <input
+                id="jarvis-trigger-keywords"
+                type="text"
+                value={
+                  Array.isArray(node.data.config.triggerKeywords)
+                    ? node.data.config.triggerKeywords.join(', ')
+                    : String(node.data.config.triggerKeywords ?? '')
+                }
+                placeholder="research, proposal, invoice, briefing"
+                onChange={(event) => updateNodeConfig(node.id, {
+                  triggerKeywords: event.target.value.split(',').map((value) => value.trim()).filter(Boolean),
+                })}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-zinc-900"
+              />
+            </div>
+
+            <fieldset className="space-y-2">
+              <legend className="text-[11px] font-bold text-zinc-800">Allowed channels</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: 'web', label: 'Web' },
+                  { value: 'whatsapp', label: 'WhatsApp' },
+                  { value: 'telegram', label: 'Telegram' },
+                  { value: 'slack', label: 'Slack' },
+                  { value: 'cron', label: 'Scheduled' },
+                ].map((channel) => (
+                  <label key={channel.value} className="flex items-center gap-1.5 text-[11px] text-zinc-700">
+                    <input
+                      type="checkbox"
+                      checked={jarvisChannels.includes(channel.value)}
+                      onChange={(event) => updateNodeConfig(node.id, {
+                        channels: event.target.checked
+                          ? [...jarvisChannels, channel.value]
+                          : jarvisChannels.filter((value) => value !== channel.value),
+                      })}
+                      className="h-3.5 w-3.5 rounded border-zinc-300 accent-emerald-600"
+                    />
+                    {channel.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <label className="flex items-start gap-2 text-[11px] leading-relaxed text-zinc-700">
+              <input
+                type="checkbox"
+                checked={node.data.config.requireApprovalForExternal !== false}
+                onChange={(event) => updateNodeConfig(node.id, { requireApprovalForExternal: event.target.checked })}
+                className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-300 accent-emerald-600"
+              />
+              Require approval before external actions
+            </label>
+          </section>
+        )}
         {node.data.variant === 'router' && (
           <section className="space-y-2 rounded-lg border border-zinc-200 p-2.5">
             <div>

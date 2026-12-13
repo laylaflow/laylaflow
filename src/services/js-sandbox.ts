@@ -31,6 +31,7 @@ import {
   type QuickJSWASMModule,
 } from 'quickjs-emscripten-core'
 import RELEASE_SYNC from '@jitl/quickjs-singlefile-cjs-release-sync'
+import { sharedSandboxPool } from './js-sandbox-pool'
 
 // ─── Limits (env-overridable within hard caps) ──────────────────────────────
 
@@ -220,7 +221,29 @@ function buildWrapper(userCode: string): string {
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
-export async function runJsSandbox(params: {
+/**
+ * Public entry. Runs the job on the sandbox worker thread when that is switched on and available, so a
+ * runaway loop cannot freeze the server; otherwise (the default) runs it on this thread.
+ */
+export async function runJsSandbox(params: Parameters<typeof runJsSandboxInline>[0]): Promise<JsSandboxResult> {
+  const pool = sharedSandboxPool()
+  if (pool) {
+    const limits = jsSandboxLimits()
+    const timeoutMs = Math.min(Math.max(1, Math.trunc(params.timeoutMs ?? limits.timeoutMs)), HARD_MAX_TIMEOUT_MS)
+    const viaWorker = await pool.run({
+      code: params.code,
+      input: params.input,
+      timeoutMs,
+      memoryLimitBytes: params.memoryLimitBytes ?? limits.memoryLimitBytes,
+      maxOutputBytes: params.maxOutputBytes ?? limits.maxOutputBytes,
+    })
+    if (viaWorker) return viaWorker
+  }
+  return runJsSandboxInline(params)
+}
+
+/** The sandbox itself, on the calling thread. The worker thread and the fallback path both use this. */
+export async function runJsSandboxInline(params: {
   code: string
   input?: Record<string, unknown>
   timeoutMs?: number

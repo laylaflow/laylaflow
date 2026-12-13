@@ -23,6 +23,8 @@ function makeDb(tables: Record<string, Row[]>) {
     const b: any = {
       select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) countMode = true; if (o?.head) head = true; return b },
       eq(f: string, v: unknown) { filters.push((r) => r[f] === v); return b },
+      gt(f: string, v: string) { filters.push((r) => String(r[f]) > v); return b },
+      in(f: string, vs: unknown[]) { filters.push((r) => vs.includes(r[f])); return b },
       or() { return b }, order() { return b }, range() { return b }, ilike() { return b }, limit() { return b },
       delete() { del = true; return b }, insert(r: Row) { insertRow = { ...r }; return b },
       maybeSingle() { const r = run(); return Promise.resolve({ ...r, data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data }) },
@@ -120,6 +122,7 @@ const world = (role: string, extra: Row[] = []) => {
       ...extra,
     ],
     audit_logs: [],
+    organizations: [{ id: 'org-a', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }],
   }
   ;(supabaseAdmin as any).from = makeDb(tables)
   return tables

@@ -79,28 +79,28 @@ describe('Canvas is an independent full-screen workspace', () => {
 
   test('Canvas renders as an overlay above a mounted dashboard and keeps its own navigation', () => {
     expect(appShell).toContain('data-testid="canvas-overlay"')
-    expect(appShell).toContain('{isCanvasWorkspace ? <DashboardPage /> : <PageRenderer />}')
+    expect(appShell).toContain('{isCanvasWorkspace ? <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary> :')
     expect(appShell).toContain('data-testid="dashboard-sidebar-overlay"')
     expect(appShell).toContain('<CanvasSidebar')
     expect(appShell).toContain('dashboardSidebarVisible')
     expect(appShell).toContain('fixed inset-0 z-50 flex h-screen w-screen')
   })
 
-  test('all eight workspace destinations live in the Canvas sidebar, not the dashboard sidebar', () => {
-    for (const page of ['mcp-servers', 'knowledge-base', 'data-stores', 'variables', 'execution-history', 'conversations', 'credentials', 'api-tokens']) {
-      expect(canvasSidebar).toContain("'" + page + "'")
-      expect(sidebar).not.toContain("page: '" + page + "'")
+  test('AI Agent and Actions leave the Canvas sidebar and stay in the dashboard sidebar', () => {
+    for (const page of ['agent-playground', 'automation-hub']) {
+      expect(canvasSidebar).not.toContain("page: '" + page + "'")
+      expect(sidebar).toContain("page: '" + page + "'")
     }
   })
 
   test('Canvas exposes dashboard sidebar toggle and dashboard exit controls', () => {
-    expect(canvasSidebar).toContain("navigate('dashboard')")
+    expect(canvasSidebar).toContain('onClick={() => navigate(item.page)}')
     expect(canvasSidebar).toContain('toggleCanvasSidebar')
     expect(canvasSidebar).toContain('onToggleDashboardSidebar')
     expect(canvasSidebar).toContain('aria-expanded={dashboardSidebarVisible}')
     expect(canvasSidebar).toContain('Show dashboard sidebar')
     expect(canvasSidebar).toContain('Hide dashboard sidebar')
-    expect(canvasSidebar).toContain('aria-label="Return to dashboard"')
+    expect(canvasSidebar).toContain("'Return to dashboard'")
     expect(canvasSidebar).toContain('aria-label={collapsed ?')
   })
 

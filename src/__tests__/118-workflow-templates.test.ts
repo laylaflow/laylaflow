@@ -73,7 +73,7 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
   })
 
   it('every template includes a trigger (so the workflow can actually start)', () => {
-    const TRIGGER_TYPES = new Set(['trigger', 'manual_trigger', 'webhook_trigger', 'schedule_trigger', 'event_trigger'])
+    const TRIGGER_TYPES = new Set(['trigger', 'manual_trigger', 'webhook_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger'])
     for (const t of WORKFLOW_TEMPLATES) {
       const hasTrigger = t.definition.nodes.some(n => TRIGGER_TYPES.has(n.type))
       expect(hasTrigger).toBe(true)
@@ -307,6 +307,7 @@ describe('WORKFLOW_TEMPLATES — static catalog', () => {
         'messenger-inbound-faq-reply/alert',
         'instagram-comment-lead-capture/alert',
         'customer-reply-approval/alert',
+        'multi-channel-content-atomization/fail-alert',
       ])
             const unguarded = (id: string, seen: Set<string> = new Set()): boolean => {
               if (typeOf.get(id) === 'human_approval') return false

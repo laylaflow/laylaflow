@@ -1,11 +1,10 @@
 name: Production monitoring
 
-# Scheduled probing is disabled: by owner instruction LaylaFlow runs on
-# local/disposable infrastructure only (no hosted deployment exists), and the
-# `*/5 * * * *` cron previously attempted 288 billable runs per day against a
-# deployment that is not allowed to exist, helping exhaust the account's free
-# Actions minutes. Re-add a `schedule:` block ONLY once a deployed environment
-# with APP_HEALTH_URL and ALERT_WEBHOOK_URL secrets actually exists.
+# Scheduled probing is switched off. The earlier `*/5 * * * *` schedule made 288 runs a day and
+# helped use up the account's free Actions minutes. A hosted deployment now exists (Render, see
+# render.yaml), so this job can be re-enabled once APP_HEALTH_URL and ALERT_WEBHOOK_URL secrets are
+# set, with a schedule of 15 minutes or slower. Until then use an external uptime monitor and
+# Render's own notifications: see "Alerting" in docs/DISASTER_RECOVERY.md.
 on:
   workflow_dispatch:
 

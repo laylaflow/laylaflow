@@ -16,7 +16,7 @@ describe('node picker groups', () => {
   })
 
   it('offers actions, apps, ai, http, logic and transform after the first step', () => {
-    expect(pickerGroups('next').map(g => g.id)).toEqual(['action', 'apps', 'ai', 'http', 'logic', 'transform'])
+    expect(pickerGroups('next').map(g => g.id)).toEqual(['action', 'apps', 'ai', 'http', 'flow'])
   })
 
   it('never offers a trigger node in next mode', () => {

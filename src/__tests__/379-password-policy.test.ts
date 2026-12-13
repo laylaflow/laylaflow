@@ -5,9 +5,9 @@ import { checkNewPassword } from '@/lib/password-policy'
 describe('checkNewPassword', () => {
   test('rejects short, common, repeated and too-simple passwords', () => {
     expect(checkNewPassword('abc123')).toContain('at least 12')
-    expect(checkNewPassword('Password123')).toContain('too common')
-    expect(checkNewPassword('PASSWORD123')).toContain('too common')
-    expect(checkNewPassword('aaaaaaaaaa')).toContain('repeated')
+    expect(checkNewPassword('password1234')).toContain('too common')
+    expect(checkNewPassword('PASSWORD1234')).toContain('too common')
+    expect(checkNewPassword('aaaaaaaaaaaa')).toContain('repeated')
     expect(checkNewPassword('abababababab')).toContain('different characters')
     expect(checkNewPassword('1234567890')).not.toBeNull()
     expect(checkNewPassword('x'.repeat(129))).toContain('at most')

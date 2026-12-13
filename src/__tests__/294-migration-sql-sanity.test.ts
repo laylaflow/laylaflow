@@ -12,7 +12,7 @@ describe('migration files are valid SQL shapes', () => {
   })
 
   test('no two migration files share a number', () => {
-    const numbers = files.map(name => name.slice(0, 4))
+    const numbers = files.map(name => name.split('_')[0])
     const duplicated = numbers.filter((value, index) => numbers.indexOf(value) !== index)
     expect(duplicated).toEqual([])
   })
