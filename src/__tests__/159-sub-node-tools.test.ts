@@ -8,6 +8,7 @@ import { autoLayoutWorkflow } from '@/lib/auto-layout'
 import { SAFE_AGENT_READ_OPERATIONS, SAFE_AGENT_PROPOSAL_OPERATIONS } from '@/services/agent-tool-broker'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { estimateWorkflowAiNodeBudget } from '@/services/ai-budget'
+import { buildAgentTrainingPrompt, readAgentTrainingExamples } from '@/lib/agent-training'
 import { executeNode } from '@/services/execution-engine'
 import type { Row, Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
@@ -152,6 +153,35 @@ describe('the budget', () => {
     }
     expect(executor).toContain('const agentSystemPrompt')
     expect(executor).toContain('systemPrompt = [String(systemPrompt), recall.systemNote]')
+  })
+
+  test('agent training examples are bounded, validated and applied as reference prompt guidance', () => {
+    const examples = [
+      { input: '  Refund request  ', expectedOutput: '  Ask for the order ID first.  ' },
+      { input: 'incomplete example', expectedOutput: '' },
+      null,
+      ...Array.from({ length: 7 }, (_, index) => ({ input: `input ${index}`, expectedOutput: `output ${index}` })),
+    ]
+    const normalized = readAgentTrainingExamples(examples)
+    expect(normalized).toHaveLength(5)
+    expect(normalized[0]).toEqual({ input: 'Refund request', expectedOutput: 'Ask for the order ID first.' })
+    expect(buildAgentTrainingPrompt(examples)).toContain('TRAINING EXAMPLES')
+    expect(buildAgentTrainingPrompt([{ input: 'x', expectedOutput: '' }])).toBe('')
+  })
+
+  test('agent training examples increase the reserved prompt budget and are wired through inspector and executor', () => {
+    const base = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'classify this request', maxTokens: 500 }, {})
+    const trained = estimateWorkflowAiNodeBudget('ai_agent', {
+      userMessage: 'classify this request',
+      maxTokens: 500,
+      agentTrainingExamples: [{ input: 'Customer asks for a refund', expectedOutput: 'Check order status before advising next steps.' }],
+    }, {})
+    expect(trained).toBeGreaterThan(base)
+    const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+    const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
+    expect(panel).toContain('data-testid="agent-training-examples"')
+    expect(panel).toContain('agentTrainingExamples')
+    expect(executor).toContain('buildAgentTrainingPrompt(node.data.agentTrainingExamples)')
   })
 })
 
