@@ -319,6 +319,16 @@ export const aiAgentExecutor: NodeExecutor = {
       temperature = 0.7,
     } = node.data as Record<string, unknown>
     const start = Date.now()
+    const profileText = (value: unknown, maxLength: number): string =>
+      typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+    const profileSections = [
+      profileText(node.data.agentRole, 500) ? `ROLE\n${profileText(node.data.agentRole, 500)}` : '',
+      profileText(node.data.agentObjective, 1500) ? `MISSION\n${profileText(node.data.agentObjective, 1500)}` : '',
+      profileText(node.data.agentGuidelines, 3000) ? `OPERATING RULES\n${profileText(node.data.agentGuidelines, 3000)}` : '',
+      profileText(node.data.agentSuccessCriteria, 1500) ? `DEFINITION OF SUCCESS\n${profileText(node.data.agentSuccessCriteria, 1500)}` : '',
+    ].filter(Boolean).join('\\n\\n')
+    const baseInstructions = typeof ownSystemPrompt === 'string' ? ownSystemPrompt.trim() : ''
+    const agentSystemPrompt = [profileSections, baseInstructions].filter(Boolean).join('\\n\\n')
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''
@@ -374,7 +384,7 @@ export const aiAgentExecutor: NodeExecutor = {
 
     // Build messages
     const messages: Array<Record<string, unknown>> = []
-    let systemPrompt: unknown = ownSystemPrompt
+    let systemPrompt: unknown = agentSystemPrompt
     // Use explicit userMessage or infer from context
     let msgContent = userMessage || prompt ||
       (context.triggerData as Record<string, unknown> | undefined)?.body ||
