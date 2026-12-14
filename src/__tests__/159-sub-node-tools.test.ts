@@ -180,6 +180,13 @@ describe('the budget', () => {
       agentTrainingExamples: [{ input: 'Customer asks for a refund', expectedOutput: 'Check order status before advising next steps.' }],
     }, {})
     expect(trained).toBeGreaterThan(base)
+    const knowledgeLinked = estimateWorkflowAiNodeBudget('ai_agent', {
+      userMessage: 'classify this request',
+      knowledgeBaseId: 'kb-existing',
+      agentTrainingExamples: [{ input: 'Customer asks for a refund', expectedOutput: 'Check order status before advising next steps.' }],
+    }, {})
+    const knowledgeLinkedBase = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'classify this request', knowledgeBaseId: 'kb-existing' }, {})
+    expect(knowledgeLinked).toBeGreaterThan(knowledgeLinkedBase)
     const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
     const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
     expect(panel).toContain('data-testid="agent-training-examples"')
