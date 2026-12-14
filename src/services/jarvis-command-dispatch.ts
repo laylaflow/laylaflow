@@ -9,6 +9,7 @@ import {
   type JarvisWorkflowCandidate,
   type JarvisWorkflowMatch,
   readJarvisTriggerConfig,
+  inspectJarvisApprovalRequirements,
 } from '@/lib/jarvis-trigger-router'
 
 export interface AuthenticatedJarvisCommand {
@@ -140,10 +141,25 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
     senderId: input.senderId,
     ...(input.recipientId ? { recipientId: input.recipientId, rawPayload: { recipientId: input.recipientId } } : {}),
   } as const
-  const matches = routeJarvisCommandToWorkflows(event, workflowCandidates((workflows || []) as Record<string, unknown>[], input.orgId))
+  const candidates = workflowCandidates((workflows || []) as Record<string, unknown>[], input.orgId)
+  const matches = routeJarvisCommandToWorkflows(event, candidates)
   const selected = uniqueBestMatch(matches)
   if (!selected) return { status: 'no_match' }
   if (selected === 'ambiguous') return { status: 'ambiguous' }
+
+  const selectedRow = (workflows || []).find((row: Record<string, unknown>) => String(row.id) === selected.workflowId) as Record<string, unknown> | undefined
+  const selectedCandidate = candidates.find(candidate => candidate.workflowId === selected.workflowId)
+  if (!selectedRow || !selectedCandidate) {
+    throw new JarvisDispatchError('Jarvis could not resolve the selected published workflow.')
+  }
+  const approval = inspectJarvisApprovalRequirements(
+    selectedRow.published_definition,
+    selectedCandidate.config.requireApprovalForExternal !== false,
+  )
+  if (!approval.ok) {
+    logger.warn({ orgId: input.orgId, workflowId: selected.workflowId, unguardedNodeIds: approval.unguardedNodeIds }, 'Jarvis refused a workflow with unapproved external writes')
+    throw new JarvisDispatchError('This Jarvis workflow has external actions that are not protected by a Human Approval step. Add approval gates before publishing or disable this requirement explicitly.', 'INVALID_INPUT')
+  }
 
   const digest = createHash('sha256')
     .update([input.orgId, input.channel, input.senderId, idempotencyKey, selected.workflowId].join(':'))
@@ -159,7 +175,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
   try {
     executionId = await startExecution({
       workflowId: selected.workflowId,
-      projectId: String((workflows || []).find((row: Record<string, unknown>) => String(row.id) === selected.workflowId)?.project_id || ''),
+      projectId: String(selectedRow.project_id || ''),
       userId: input.userId,
       triggeredBy: 'jarvis',
       triggerData,

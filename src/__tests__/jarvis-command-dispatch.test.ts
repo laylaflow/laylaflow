@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/lib/jarvis-trigger-router'
+import { inspectJarvisApprovalRequirements, readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/lib/jarvis-trigger-router'
 import { normalizeExecutionTriggerData } from '@/services/execution-queue-routing'
 
 describe('Jarvis command routing', () => {
@@ -129,5 +129,43 @@ describe('Jarvis WhatsApp sender authorization', () => {
     expect(routeJarvisCommandToWorkflows(whatsappEvent, [
       { workflowId: 'wf-wa', orgId: 'org-a', active: true, config },
     ])).toHaveLength(0)
+  })
+})
+
+describe('Jarvis external-action approval gate', () => {
+  const workflow = (approval: boolean) => ({
+    nodes: [
+      { id: 'trigger', type: 'jarvis_trigger', data: {} },
+      ...(approval ? [{ id: 'approval', type: 'human_approval', data: {} }] : []),
+      { id: 'send', type: 'whatsapp_message', data: {} },
+    ],
+    edges: approval
+      ? [
+          { id: 'trigger-approval', source: 'trigger', target: 'approval' },
+          { id: 'approval-send', source: 'approval', target: 'send' },
+        ]
+      : [{ id: 'trigger-send', source: 'trigger', target: 'send' }],
+  })
+
+  it('blocks external writes without a direct human approval predecessor by default', () => {
+    expect(inspectJarvisApprovalRequirements(workflow(false), true)).toEqual({
+      ok: false,
+      unguardedNodeIds: ['send'],
+    })
+  })
+
+  it('allows external writes protected by a Human Approval node', () => {
+    expect(inspectJarvisApprovalRequirements(workflow(true), true)).toEqual({
+      ok: true,
+      unguardedNodeIds: [],
+    })
+  })
+
+  it('fails closed on malformed published definitions when approval is required', () => {
+    expect(inspectJarvisApprovalRequirements({ nodes: [], edges: null }, true).ok).toBe(false)
+  })
+
+  it('honours an explicit opt-out from the Jarvis approval requirement', () => {
+    expect(inspectJarvisApprovalRequirements(workflow(false), false).ok).toBe(true)
   })
 })

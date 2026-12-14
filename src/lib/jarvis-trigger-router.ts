@@ -4,6 +4,8 @@
  * The caller must load candidate workflows using the authenticated organization
  * context and pass only workflow configurations the caller is authorized to run.
  */
+import { classifyNodeSideEffect, isApprovalGuarded, type MinimalEdge, type MinimalWorkflowNode } from '@/services/workflow-side-effects'
+
 export interface JarvisInboundEvent {
   orgId: string;
   command: string;
@@ -59,6 +61,52 @@ export function readJarvisTriggerConfig(data: Record<string, unknown>): JarvisTr
       ? source.authorizedSenders.filter((value): value is string => typeof value === 'string' && /^\+[1-9]\d{7,14}$/.test(value)).slice(0, 100)
       : [],
   }
+}
+
+
+/** Fail-closed check for Jarvis's per-command external-write approval policy. */
+export function inspectJarvisApprovalRequirements(
+  definition: unknown,
+  requireApprovalForExternal: boolean,
+): { ok: boolean; unguardedNodeIds: string[] } {
+  if (!requireApprovalForExternal) return { ok: true, unguardedNodeIds: [] }
+  if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+    return { ok: false, unguardedNodeIds: ['invalid-definition'] }
+  }
+  const record = definition as Record<string, unknown>
+  if (!Array.isArray(record.nodes) || !Array.isArray(record.edges)) {
+    return { ok: false, unguardedNodeIds: ['invalid-definition'] }
+  }
+  const nodes: MinimalWorkflowNode[] = []
+  for (const raw of record.nodes) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, unguardedNodeIds: ['invalid-node'] }
+    }
+    const node = raw as Record<string, unknown>
+    if (typeof node.id !== 'string' || typeof node.type !== 'string'
+      || !node.data || typeof node.data !== 'object' || Array.isArray(node.data)) {
+      return { ok: false, unguardedNodeIds: ['invalid-node'] }
+    }
+    nodes.push({ id: node.id, type: node.type, data: node.data as Record<string, unknown> })
+  }
+  const edges: MinimalEdge[] = []
+  for (const raw of record.edges) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, unguardedNodeIds: ['invalid-edge'] }
+    }
+    const edge = raw as Record<string, unknown>
+    if (typeof edge.id !== 'string' || typeof edge.source !== 'string' || typeof edge.target !== 'string') {
+      return { ok: false, unguardedNodeIds: ['invalid-edge'] }
+    }
+    edges.push({ id: edge.id, source: edge.source, target: edge.target })
+  }
+  const unguardedNodeIds = nodes
+    .filter(node => {
+      const effect = classifyNodeSideEffect(node)
+      return effect.requiresApproval && !isApprovalGuarded(nodes, edges, node.id)
+    })
+    .map(node => node.id)
+  return { ok: unguardedNodeIds.length === 0, unguardedNodeIds }
 }
 
 export interface JarvisWorkflowMatch {
