@@ -171,3 +171,19 @@ describe('Jarvis external-action approval gate', () => {
     expect(inspectJarvisApprovalRequirements(workflow(false), false).ok).toBe(true)
   })
 })
+
+describe('Jarvis channel allowlist', () => {
+  it('treats an explicitly empty channel list as deny-all', () => {
+    expect(routeJarvisCommandToWorkflows({
+      orgId: 'org-a',
+      command: 'schedule meeting',
+      channel: 'web',
+      senderId: 'user-a',
+    }, [{
+      workflowId: 'wf-none',
+      orgId: 'org-a',
+      active: true,
+      config: { triggerKeywords: ['schedule'], channels: [] },
+    }])).toHaveLength(0)
+  })
+})

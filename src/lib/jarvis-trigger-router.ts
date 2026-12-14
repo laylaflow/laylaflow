@@ -121,7 +121,7 @@ export function matchJarvisTriggerNode(
   config: JarvisTriggerConfig
 ): { matched: boolean; score: number; matchedKeyword?: string } {
   const allowedChannels = config.channels ?? ['web', 'whatsapp', 'telegram', 'slack'];
-  if (allowedChannels.length > 0 && !allowedChannels.includes(event.channel)) {
+  if (!allowedChannels.includes(event.channel)) {
     return { matched: false, score: 0 };
   }
 
