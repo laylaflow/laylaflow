@@ -18,7 +18,7 @@ describe('workflow variables', () => {
   it('the engine sets the workflow root for each run, and the validator reserves it', () => {
     const engine = readFileSync('src/services/execution-engine.ts', 'utf8')
     const validator = readFileSync('src/services/dag-validator.ts', 'utf8')
-    expect(engine).toContain('workflow: workflowVariableValues(definition.variables)')
+    expect(engine).toContain('workflow: runWorkflowVariables.workflow')
     expect(validator).toContain("'workflow'")
   })
 })

@@ -1,3 +1,5 @@
+import { VARIABLE_OVERRIDES_MARKER } from '@/lib/workflow-variable-overrides'
+
 export const SUBWORKFLOW_MAX_DEPTH = 3
 
 export const SUBWORKFLOW_QUEUE_NAMES = [
@@ -37,6 +39,8 @@ export function normalizeExecutionTriggerData(
   triggerData: Record<string, unknown>,
 ): Record<string, unknown> {
   const normalized = { ...triggerData }
+  // Per-run variable overrides are set only by the server from a validated request (see startExecution).
+  delete normalized[VARIABLE_OVERRIDES_MARKER]
   // Jarvis ingress is an internal trust boundary. Public API, webhook,
   // schedule and event callers cannot make a client-supplied flag trusted.
   if (triggeredBy !== 'jarvis') {

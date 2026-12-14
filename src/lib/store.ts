@@ -106,7 +106,7 @@ interface AppState {
   selectedExecutionId: string | null
   nodeExecutions: Record<string, NodeExecution[]>
   selectExecution: (id: string) => void
-  runWorkflow: (workflowId: string, triggerData?: Record<string, unknown>, options?: { testModels?: boolean }) => Promise<boolean>
+  runWorkflow: (workflowId: string, triggerData?: Record<string, unknown>, options?: { testModels?: boolean; variableOverrides?: Record<string, unknown> }) => Promise<boolean>
   fetchExecutions: (workflowId?: string) => Promise<void>
   fetchExecutionById: (executionId: string) => Promise<void>
   fetchNodeExecutions: (executionId: string) => Promise<void>
@@ -927,6 +927,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         triggerType: 'manual',
         triggerData,
         ...(options?.testModels ? { testModels: true } : {}),
+        ...(options?.variableOverrides ? { variableOverrides: options.variableOverrides } : {}),
       })
       if (res.success && res.data) {
         // Poll for status after a short delay

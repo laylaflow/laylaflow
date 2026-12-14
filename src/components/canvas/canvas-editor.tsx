@@ -149,6 +149,7 @@ import { CanvasLiveStats } from './canvas-live-stats'
 import { LaylaVariableDrawer } from '@/features/workflow-canvas/components/LaylaVariableDrawer'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
+import { RunVariablesDialog, type RunVariable } from './run-variables-dialog'
 
 // Convert store WorkflowNode to React Flow Node
 function toFlowNode(node: WorkflowNode): Node {
@@ -283,6 +284,8 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const isDirty = useAppStore(s => s.isDirty)
   const saveWorkflow = useAppStore(s => s.saveWorkflow)
   const runWorkflow = useAppStore(s => s.runWorkflow)
+  const workflowVariables = useAppStore(s => s.workflowDefinition.variables ?? []) as RunVariable[]
+  const [runVariablesOpen, setRunVariablesOpen] = useState(false)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const workflows = useAppStore(s => s.workflows)
   const workflowVersions = useAppStore(s => s.workflowVersions)
@@ -434,7 +437,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
     useAppStore.setState({ workflowDefinition: tier ? { ...rest, defaultModelTier: tier } : rest, isDirty: true })
   }, [])
 
-  const handleRun = useCallback(async (testModels = false) => {
+  const handleRun = useCallback(async (testModels = false, variableOverrides?: Record<string, unknown>) => {
     if (!selectedWorkflowId) {
       toast.error('Select or create a workflow first')
       return
@@ -447,7 +450,11 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
       })
       return
     }
-    const started = await runWorkflow(selectedWorkflowId, {}, testModels ? { testModels: true } : undefined)
+    const runOptions = {
+      ...(testModels ? { testModels: true } : {}),
+      ...(variableOverrides ? { variableOverrides } : {}),
+    }
+    const started = await runWorkflow(selectedWorkflowId, {}, Object.keys(runOptions).length > 0 ? runOptions : undefined)
     if (!started) return
     // Run is a manual test run and works whether or not the workflow is
     // active. Activation only controls webhooks, schedules and API/MCP runs.
@@ -644,6 +651,11 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
               <DropdownMenuItem onClick={() => { void handleRun() }}>
                 <div><p className="text-sm">Run</p><p className="text-xs text-slate-500">Uses the models set on each step.</p></div>
               </DropdownMenuItem>
+              {workflowVariables.length > 0 && (
+                <DropdownMenuItem onClick={() => setRunVariablesOpen(true)} data-testid="run-with-variables">
+                  <div><p className="text-sm">Run with variable values…</p><p className="text-xs text-slate-500">Change workflow variables for this run only.</p></div>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => { void handleRun(true) }}>
                 <div><p className="text-sm">Test with cheaper models</p><p className="text-xs text-slate-500">AI steps use each provider's Fast model. Results may be weaker than a real run.</p></div>
               </DropdownMenuItem>
@@ -655,6 +667,12 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
               </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+          <RunVariablesDialog
+            open={runVariablesOpen}
+            onOpenChange={setRunVariablesOpen}
+            variables={workflowVariables}
+            onRun={overrides => { void handleRun(false, overrides) }}
+          />
         </div>
 
         <Button

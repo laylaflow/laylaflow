@@ -8,6 +8,8 @@ import { checkPlanLimit } from '@/lib/plan-limits'
 import { TEST_MODELS_MARKER } from '@/lib/ai-tier-constants'
 import { DEBUG_RUN_MARKER } from '@/services/execution-breakpoints'
 import { readBoundedRequestJson, RequestBodyTooLargeError } from '@/services/http-utils'
+import { validateVariableOverrides } from '@/lib/workflow-variable-overrides'
+import { supabaseAdmin, TABLES } from '@/lib/db'
 
 // Execution-specific rate limit: 20 executions per minute per user
 const EXEC_LIMIT = parseInt(process.env.EXEC_RATE_LIMIT_PER_MIN || '20', 10)
@@ -67,6 +69,26 @@ const handlers = createHandlers({
       return NextResponse.json({ success: false, error: planCheck.reason ?? 'Plan limit reached' }, { status: 402 })
     }
 
+    // Per-run variable overrides are checked against the definition this run will execute: the draft for a
+    // manual Run, the published snapshot for API-token runs. Errors name the variable, never its value.
+    let variableOverrides: Record<string, unknown> | undefined
+    if (parsed.data.variableOverrides !== undefined) {
+      let runDefinition: unknown = workflow.definition
+      if (!allowInactive) {
+        const { data: published } = await supabaseAdmin
+          .from(TABLES.workflows)
+          .select('published_definition')
+          .eq('id', id)
+          .eq('project_id', workflow.project_id as string)
+          .maybeSingle()
+        runDefinition = published?.published_definition ?? workflow.definition
+      }
+      const declared = (runDefinition as { variables?: unknown } | null)?.variables
+      const checked = validateVariableOverrides(declared, parsed.data.variableOverrides)
+      if (!checked.ok) return badRequest(checked.error)
+      variableOverrides = checked.values
+    }
+
     // Cheaper-model test runs are for a signed-in user's manual Run. A caller can never supply the marker through trigger data.
     const { [TEST_MODELS_MARKER]: _ignored, [DEBUG_RUN_MARKER]: _ignoredDebug, ...callerTriggerData } = parsed.data.triggerData
     const testModels = parsed.data.testModels === true && allowInactive
@@ -79,6 +101,7 @@ const handlers = createHandlers({
       projectId: workflow.project_id as string,
       userId: ctx.userId,
       triggeredBy: parsed.data.triggerType,
+      variableOverrides,
       triggerData: {
         ...callerTriggerData,
         ...(testModels ? { [TEST_MODELS_MARKER]: true } : {}),

@@ -27,6 +27,7 @@ import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, FOR_EACH_DURABLE_THRESHOLD, itemContext, readForEachSetting, resolveForEachList, runForEachStep, withoutForEach } from './for-each'
 import { createSupabaseIteratorStore, runDurableForEachStep, type IteratorRunStore } from './iterator-run'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
+import { resolveRunWorkflowVariables, VARIABLE_OVERRIDES_MARKER } from '@/lib/workflow-variable-overrides'
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
@@ -48,18 +49,7 @@ import { emitExecutionTerminalEvent } from './event-emitter'
 import { injectSocialPacingDelays } from './social-safe-pacing'
 
 
-const WORKFLOW_VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 /** Workflow variables by name, from their default values. Names that could pollute the context are skipped. */
-function workflowVariableValues(variables: unknown): Record<string, unknown> {
-  const values: Record<string, unknown> = {}
-  if (!Array.isArray(variables)) return values
-  for (const variable of variables.slice(0, 200)) {
-    const name = variable && typeof variable === 'object' ? (variable as { name?: unknown }).name : undefined
-    if (typeof name !== 'string' || !WORKFLOW_VARIABLE_NAME.test(name) || name === '__proto__') continue
-    values[name] = (variable as { defaultValue?: unknown }).defaultValue ?? ''
-  }
-  return values
-}
 
 export { clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 export { executeNode, executeNodeWithSafeRetries } from './execution-node-runner'
@@ -358,6 +348,8 @@ export async function startExecution(params: {
   sourceWebhookId?: string
   /** Parent worker lease required to fence nested child creation against cancellation. */
   parentWorkerLeaseId?: string
+  /** Validated per-run overrides for workflow variables. Set by the execute route only. */
+  variableOverrides?: Record<string, unknown>
 }): Promise<string> {
   // C6: Validate and sanitize trigger data to prevent injection
   const { sanitized: validatedTriggerData, errors: validationErrors } = validateTriggerData(params.triggerData)
@@ -367,7 +359,11 @@ export async function startExecution(params: {
   // The nesting marker controls execution depth and queue routing. Never let
   // an external trigger forge or reset it; only internal child executions
   // may carry a validated depth marker.
-  const safeTriggerData = normalizeExecutionTriggerData(params.triggeredBy, validatedTriggerData)
+  const normalizedTriggerData = normalizeExecutionTriggerData(params.triggeredBy, validatedTriggerData)
+  // Overrides go in after normalization, so no caller payload can forge them. They are part of the idempotency hash.
+  const safeTriggerData = params.variableOverrides && Object.keys(params.variableOverrides).length > 0
+    ? { ...normalizedTriggerData, [VARIABLE_OVERRIDES_MARKER]: params.variableOverrides }
+    : normalizedTriggerData
 
   const { data: workflow, error: workflowLookupError } = await supabaseAdmin
     .from(TABLES.workflows)
@@ -1483,11 +1479,16 @@ export async function runWorkflowExecution(
   // The persisted context is sealed at rest; decode before the object check so
   // an envelope string is not mistaken for an absent context (which is what the
   // previous direct `persistedExecution?.context` access would see).
+  // Per-run variable overrides apply to this run and to its resumes. They are
+  // checked against the definition that is running, and kept out of the
+  // trigger data that nodes can read.
+  const runWorkflowVariables = resolveRunWorkflowVariables(definition.variables, triggerData)
+  const { visibleTriggerData } = runWorkflowVariables
   const persistedContextValue = persistedExecution ? decodeSensitiveField('executions', 'context', persistedExecution.context) : undefined
   let context: Record<string, unknown> =
     persistedContextValue && typeof persistedContextValue === 'object'
       ? persistedContextValue as Record<string, unknown>
-      : { triggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
+      : { triggerData: visibleTriggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
   // Organization variables ({{vars.NAME}}) are read fresh each time a run starts or resumes.
   // Test runs read test values; real triggers read production values. {{system.NAME}} are built-in values.
   const runEnvironment = environmentForTrigger(typeof persistedExecution?.triggered_by === 'string' ? persistedExecution.triggered_by : undefined)
@@ -1496,7 +1497,7 @@ export async function runWorkflowExecution(
     ...context,
     vars: await loadOrgVariables(executionOrgId, runEnvironment),
     // Workflow variables: {{ workflow.name }}. Each takes its default value for this run.
-    workflow: workflowVariableValues(definition.variables),
+    workflow: runWorkflowVariables.workflow,
     system: {
       environment: runEnvironment,
       executionId,

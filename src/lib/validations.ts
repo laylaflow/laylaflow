@@ -155,6 +155,8 @@ export const ExecuteWorkflowSchema = z.object({
   timeoutMs: z.number().int().min(1000).max(300000).optional(),
   /** Manual test runs only: run AI steps on each provider's Fast model. */
   testModels: z.boolean().optional(),
+  /** Per-run values for declared workflow variables. Saved defaults are not changed. */
+  variableOverrides: z.record(z.string(), z.unknown()).optional(),
 })
 
 // The publish endpoint promotes the saved draft to what production serves.
