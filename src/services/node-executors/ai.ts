@@ -6,6 +6,7 @@ import { defaultAiModelId, normalizeAiModelId, OPENROUTER_MODEL_PATTERN, WORKFLO
 import { recallForWorkflowStep } from '../workflow-memory'
 import { runWorkflowToolLoop } from '../workflow-tools'
 import { readToolBindings, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
+import { buildAgentTrainingPrompt } from '@/lib/agent-training'
 import { assertLoopbackHttpUrl, assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 import { safeFetch } from '@/lib/safe-fetch'
 import { runRAGPipeline } from '@/services/ai-orchestrator'
@@ -328,7 +329,8 @@ export const aiAgentExecutor: NodeExecutor = {
       profileText(node.data.agentSuccessCriteria, 1500) ? `DEFINITION OF SUCCESS\n${profileText(node.data.agentSuccessCriteria, 1500)}` : '',
     ].filter(Boolean).join('\n\n')
     const baseInstructions = typeof ownSystemPrompt === 'string' ? ownSystemPrompt.trim() : ''
-    const agentSystemPrompt = [profileSections, baseInstructions].filter(Boolean).join('\n\n')
+    const trainingPrompt = buildAgentTrainingPrompt(node.data.agentTrainingExamples)
+    const agentSystemPrompt = [profileSections, trainingPrompt, baseInstructions].filter(Boolean).join('\n\n')
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''
