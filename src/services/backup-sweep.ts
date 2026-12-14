@@ -89,14 +89,21 @@ export async function runBackup(): Promise<number> {
     return 0
   }
 
-  const { data: projects, error: projectLookupError } = await supabaseAdmin
-    .from(TABLES.projects)
-    .select('id, org_id')
-    .in('id', projectIds)
+  // Keep each PostgREST IN query bounded; large organizations can have
+  // thousands of projects and a single unbounded URL can exceed proxy limits.
+  const projects: Array<{ id?: unknown; org_id?: unknown }> = []
+  const PROJECT_LOOKUP_BATCH_SIZE = 500
+  for (let offset = 0; offset < projectIds.length; offset += PROJECT_LOOKUP_BATCH_SIZE) {
+    const { data: batch, error: projectLookupError } = await supabaseAdmin
+      .from(TABLES.projects)
+      .select('id, org_id')
+      .in('id', projectIds.slice(offset, offset + PROJECT_LOOKUP_BATCH_SIZE))
 
-  if (projectLookupError || !projects) {
-    logger.error({ projectCount: projectIds.length, error: projectLookupError }, 'Backup sweep: project ownership lookup failed; refusing to write backups')
-    return 0
+    if (projectLookupError || !batch) {
+      logger.error({ projectCount: projectIds.length, offset, error: projectLookupError }, 'Backup sweep: project ownership lookup failed; refusing to write backups')
+      return 0
+    }
+    projects.push(...batch)
   }
 
   const projectToOrg = new Map<string, string>()
