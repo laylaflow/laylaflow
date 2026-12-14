@@ -326,9 +326,9 @@ export const aiAgentExecutor: NodeExecutor = {
       profileText(node.data.agentObjective, 1500) ? `MISSION\n${profileText(node.data.agentObjective, 1500)}` : '',
       profileText(node.data.agentGuidelines, 3000) ? `OPERATING RULES\n${profileText(node.data.agentGuidelines, 3000)}` : '',
       profileText(node.data.agentSuccessCriteria, 1500) ? `DEFINITION OF SUCCESS\n${profileText(node.data.agentSuccessCriteria, 1500)}` : '',
-    ].filter(Boolean).join('\\n\\n')
+    ].filter(Boolean).join('\n\n')
     const baseInstructions = typeof ownSystemPrompt === 'string' ? ownSystemPrompt.trim() : ''
-    const agentSystemPrompt = [profileSections, baseInstructions].filter(Boolean).join('\\n\\n')
+    const agentSystemPrompt = [profileSections, baseInstructions].filter(Boolean).join('\n\n')
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''
@@ -397,7 +397,7 @@ export const aiAgentExecutor: NodeExecutor = {
       if (!recall.ok) return { output: {}, error: { message: recall.message, code: recall.code, retryable: recall.code === 'MEMORY_UNAVAILABLE' }, durationMs: Date.now() - start }
       if (recall.entries.length > 0) {
         recalledMemoryIds = recall.entries.map(entry => entry.id)
-        systemPrompt = [String(ownSystemPrompt), recall.systemNote].filter(Boolean).join('\n\n')
+        systemPrompt = [String(systemPrompt), recall.systemNote].filter(Boolean).join('\n\n')
         msgContent = `${String(msgContent)}\n\n${JSON.stringify(recall.context)}`
       }
     }
