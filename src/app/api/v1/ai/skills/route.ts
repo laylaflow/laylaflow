@@ -1,0 +1,59 @@
+import { z } from 'zod'
+import { createHandlers, badRequest, created, ok, rateLimited, requireOrgRole, serverError, serviceUnavailable } from '@/lib/api-handler'
+import { supabaseAdmin, TABLES } from '@/lib/db'
+import { checkRateLimit } from '@/services/rate-limiter'
+import { writeAuditLog } from '@/services/audit-log'
+import logger from '@/lib/logger'
+import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_NAME_MAX_CHARS } from '@/lib/agent-skills'
+
+const CreateAgentSkillSchema = z.object({
+  name: z.string().trim().min(1).max(AGENT_SKILL_NAME_MAX_CHARS),
+  description: z.string().trim().max(AGENT_SKILL_DESCRIPTION_MAX_CHARS).default(''),
+  instructions: z.string().trim().min(1).max(AGENT_SKILL_INSTRUCTIONS_MAX_CHARS),
+}).strict()
+
+const COLUMNS = 'id,name,description,instructions,version,created_by,created_at,updated_at'
+
+export const { GET, POST } = createHandlers({
+  async GET(_req, ctx) {
+    const { data, error } = await supabaseAdmin.from(TABLES.agent_skills)
+      .select('id,name,description,version,created_by,created_at,updated_at')
+      .eq('org_id', ctx.orgId)
+      .order('updated_at', { ascending: false })
+      .limit(100)
+    if (error) return serverError('Failed to load agent skills')
+    return ok(data ?? [])
+  },
+
+  async POST(req, ctx) {
+    const denial = requireOrgRole(ctx, ['owner', 'admin', 'member'])
+    if (denial) return denial
+    try {
+      const limit = await checkRateLimit(`agent-skill-create:${ctx.userId}`, 20, 60_000)
+      if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    } catch {
+      return serviceUnavailable('Agent skill rate limiter unavailable')
+    }
+    let body: unknown
+    try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
+    const parsed = CreateAgentSkillSchema.safeParse(body)
+    if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid agent skill')
+
+    const { count, error: countError } = await supabaseAdmin.from(TABLES.agent_skills)
+      .select('id', { count: 'exact', head: true }).eq('org_id', ctx.orgId)
+    if (countError) return serverError('Failed to check agent skill capacity')
+    if ((count ?? 0) >= 50) return badRequest('This organization has reached the 50-skill limit')
+
+    const { data, error } = await supabaseAdmin.from(TABLES.agent_skills)
+      .insert({ org_id: ctx.orgId, created_by: ctx.userId, ...parsed.data })
+      .select(COLUMNS).single()
+    if (error) {
+      if ((error as { code?: string }).code === '23505') return badRequest('An agent skill with that name already exists')
+      logger.error({ orgId: ctx.orgId, error }, 'Agent skill creation failed')
+      return serverError('Failed to create agent skill')
+    }
+    await writeAuditLog({ orgId: ctx.orgId, userId: ctx.userId, action: 'agent_skill.created', resourceType: 'agent_skill', resourceId: String(data.id), metadata: { name: data.name, version: data.version } })
+      .catch(error => logger.error({ orgId: ctx.orgId, error }, 'Agent skill audit write failed'))
+    return created(data)
+  },
+})
