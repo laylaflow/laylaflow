@@ -72,7 +72,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
       const response = await api.post<AgentSkillRecord>('/api/v1/ai/skills', { name, description, instructions })
       if (!response.success || !response.data) throw new Error(response.success ? 'The skill was not returned by the server' : response.error)
       setSkills(current => [response.data!, ...current])
-      onChange([...selectedIds, response.data.id].slice(0, AGENT_SKILL_MAX_PER_AGENT))
+      if (selectedIds.length < AGENT_SKILL_MAX_PER_AGENT) onChange([...selectedIds, response.data.id])
       setName(''); setDescription(''); setInstructions('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create agent skill')
@@ -155,8 +155,8 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
         <Input value={name} onChange={e => setName(e.target.value.slice(0, AGENT_SKILL_NAME_MAX_CHARS))} maxLength={AGENT_SKILL_NAME_MAX_CHARS} className="h-8 text-xs" placeholder="Skill name, e.g. Qualify an inbound lead" />
         <Input value={description} onChange={e => setDescription(e.target.value.slice(0, AGENT_SKILL_DESCRIPTION_MAX_CHARS))} maxLength={AGENT_SKILL_DESCRIPTION_MAX_CHARS} className="h-8 text-xs" placeholder="Short description (optional)" />
         <Textarea value={instructions} onChange={e => setInstructions(e.target.value.slice(0, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS))} maxLength={AGENT_SKILL_INSTRUCTIONS_MAX_CHARS} rows={5} className="text-xs" placeholder="Write the procedure as clear steps, decision rules, required checks, and completion criteria. Do not put API keys or secrets here." />
-        <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={saving || !name.trim() || !instructions.trim() || selectedIds.length >= AGENT_SKILL_MAX_PER_AGENT} onClick={() => void create()}>
-          <Plus className="mr-1.5 h-3 w-3" /> Create and attach skill
+        <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={saving || !name.trim() || !instructions.trim()} onClick={() => void create()}>
+          <Plus className="mr-1.5 h-3 w-3" /> {selectedIds.length >= AGENT_SKILL_MAX_PER_AGENT ? 'Create skill (agent limit reached)' : 'Create and attach skill'}
         </Button>
       </div>
       {error && <p role="alert" className="text-[10px] text-rose-600">{error}</p>}
