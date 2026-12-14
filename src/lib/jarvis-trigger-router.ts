@@ -95,10 +95,12 @@ export function inspectJarvisApprovalRequirements(
       return { ok: false, unguardedNodeIds: ['invalid-edge'] }
     }
     const edge = raw as Record<string, unknown>
-    if (typeof edge.id !== 'string' || typeof edge.source !== 'string' || typeof edge.target !== 'string') {
+    if (typeof edge.id !== 'string' || typeof edge.source !== 'string' || typeof edge.target !== 'string'
+      || (edge.sourceHandle !== undefined && typeof edge.sourceHandle !== 'string')) {
       return { ok: false, unguardedNodeIds: ['invalid-edge'] }
     }
-    edges.push({ id: edge.id, source: edge.source, target: edge.target })
+    edges.push({ id: edge.id, source: edge.source, target: edge.target,
+      ...(typeof edge.sourceHandle === 'string' ? { sourceHandle: edge.sourceHandle } : {}) })
   }
   const unguardedNodeIds = nodes
     .filter(node => {

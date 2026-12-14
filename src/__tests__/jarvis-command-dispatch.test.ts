@@ -144,7 +144,7 @@ describe('Jarvis external-action approval gate', () => {
     edges: approval
       ? [
           { id: 'trigger-approval', source: 'trigger', target: 'approval' },
-          { id: 'approval-send', source: 'approval', target: 'send' },
+          { id: 'approval-send', source: 'approval', target: 'send', sourceHandle: 'approved' },
         ]
       : [{ id: 'trigger-send', source: 'trigger', target: 'send' }],
   })
@@ -160,6 +160,21 @@ describe('Jarvis external-action approval gate', () => {
     expect(inspectJarvisApprovalRequirements(workflow(true), true)).toEqual({
       ok: true,
       unguardedNodeIds: [],
+    })
+  })
+
+  it('rejects an external action connected to the rejected approval branch', () => {
+    const definition = {
+      nodes: [
+        { id: 'trigger', type: 'jarvis_trigger', data: {} },
+        { id: 'approval', type: 'human_approval', data: {} },
+        { id: 'send', type: 'whatsapp_message', data: {} },
+      ],
+      edges: [{ id: 'rejected-send', source: 'approval', target: 'send', sourceHandle: 'rejected' }],
+    }
+    expect(inspectJarvisApprovalRequirements(definition, true)).toEqual({
+      ok: false,
+      unguardedNodeIds: ['send'],
     })
   })
 

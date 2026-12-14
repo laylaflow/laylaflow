@@ -219,16 +219,28 @@ describe('approval guarding', () => {
 
   it('counts a single human_approval predecessor as guarded', () => {
     const nodes = [approval, { id: 'w', type: 'slack_message', data: {} }]
-    const edges = [{ id: 'e', source: 'ap', target: 'w' }]
+    const edges = [{ id: 'e', source: 'ap', target: 'w', sourceHandle: 'approved' }]
     expect(isApprovalGuarded(nodes, edges, 'w')).toBe(true)
   })
 
   it('does not count partial guarding (one approval edge among several)', () => {
     const nodes = [approval, { id: 'w', type: 'slack_message', data: {} }, { id: 'c', type: 'condition', data: {} }]
     const edges = [
-      { id: 'e1', source: 'ap', target: 'w' },
+      { id: 'e1', source: 'ap', target: 'w', sourceHandle: 'approved' },
       { id: 'e2', source: 'c', target: 'w' },
     ]
+    expect(isApprovalGuarded(nodes, edges, 'w')).toBe(false)
+  })
+
+  it('does not count the rejected approval output as authorization', () => {
+    const nodes = [approval, { id: 'w', type: 'slack_message', data: {} }]
+    const edges = [{ id: 'e', source: 'ap', target: 'w', sourceHandle: 'rejected' }]
+    expect(isApprovalGuarded(nodes, edges, 'w')).toBe(false)
+  })
+
+  it('fails closed for legacy approval edges without an explicit approved handle', () => {
+    const nodes = [approval, { id: 'w', type: 'slack_message', data: {} }]
+    const edges = [{ id: 'e', source: 'ap', target: 'w' }]
     expect(isApprovalGuarded(nodes, edges, 'w')).toBe(false)
   })
 

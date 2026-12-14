@@ -370,13 +370,13 @@ export interface MinimalEdge {
   id: string
   source: string
   target: string
+  sourceHandle?: string
 }
 
 /**
- * Whether the node's external effect is guarded by a human approval node:
- * every incoming edge's source must be a human_approval (the generator's
- * insertion shape — a single approval predecessor). Partial guarding (one
- * approval edge among several entry edges) does not count.
+ * Whether the node's external effect is guarded by an explicit approved
+ * output from a human approval node. Rejected, unlabelled legacy, and mixed
+ * incoming paths never count as authorization. Partial guarding does not count.
  */
 export function isApprovalGuarded(
   nodes: MinimalWorkflowNode[],
@@ -386,7 +386,7 @@ export function isApprovalGuarded(
   const incoming = edges.filter(edge => edge.target === nodeId)
   if (incoming.length === 0) return false
   const nodeTypes = new Map(nodes.map(node => [node.id, node.type]))
-  return incoming.every(edge => nodeTypes.get(edge.source) === 'human_approval')
+  return incoming.every(edge => nodeTypes.get(edge.source) === 'human_approval' && edge.sourceHandle === 'approved')
 }
 
 /**
