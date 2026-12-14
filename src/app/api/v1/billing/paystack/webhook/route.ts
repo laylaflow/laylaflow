@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ success: true, granted: false })
         }
         const planCode = (payload.data as { plan?: { plan_code: string } | null }).plan?.plan_code ?? null
-        const { error } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             plan: assessment.plan,
@@ -111,8 +111,11 @@ export async function POST(req: NextRequest) {
             current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
           .eq('id', assessment.orgId)
-        // A failed save must not be answered with success, or Paystack would not retry and a paid plan would be lost.
+          .select('id')
+          .maybeSingle()
+        // A failed save or missing organization must not be acknowledged as successful.
         if (error) throw error
+        if (!data) throw new Error('Paystack payment organization does not exist')
         await restorePlanPausedWorkflows(assessment.orgId, assessment.plan as 'pro' | 'enterprise')
         // Paystack reports minor units. A failed receipt answers 500 so Paystack retries; recording is once per reference.
         await recordBillingPayment({ orgId: assessment.orgId, provider: 'paystack', providerRef: reference, plan: assessment.plan as 'pro' | 'enterprise', currency: PAYSTACK_CURRENCY, amountMinor: Number(verified.data?.amount) })
@@ -128,7 +131,7 @@ export async function POST(req: NextRequest) {
           logger.warn({ orgId, planCode }, 'Paystack webhook: subscription.create with an unknown plan code; not granting')
           break
         }
-        const { error } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             plan,
@@ -137,20 +140,26 @@ export async function POST(req: NextRequest) {
             current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
           .eq('id', orgId)
+          .select('id')
+          .maybeSingle()
         if (error) throw error
+        if (!data) throw new Error('Paystack subscription organization does not exist')
         await restorePlanPausedWorkflows(orgId, plan as 'pro' | 'enterprise')
         break
       }
 
       case 'subscription.disable':
       case 'invoice.payment_failed': {
-        const { error } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             subscription_status: payload.event === 'subscription.disable' ? 'cancelled' : 'past_due',
           })
           .eq('id', orgId)
+          .select('id')
+          .maybeSingle()
         if (error) throw error
+        if (!data) throw new Error('Paystack subscription organization does not exist')
         break
       }
 

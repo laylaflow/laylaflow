@@ -49,11 +49,14 @@ export async function POST(req: Request) {
       logger.error({ sessionId, reason: assessment.reason }, 'Stripe webhook: payment did not qualify for a plan; not granting')
       return NextResponse.json({ success: true, granted: false })
     }
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from(TABLES.organizations)
       .update({ plan: assessment.plan, subscription_status: 'active', current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() })
       .eq('id', assessment.orgId)
+      .select('id')
+      .maybeSingle()
     if (error) throw error
+    if (!data) throw new Error('Stripe payment organization does not exist')
     await restorePlanPausedWorkflows(assessment.orgId, assessment.plan)
     // A failed receipt answers 500 so Stripe retries; recording is once per session, so a retry never doubles it.
     await recordBillingPayment({ orgId: assessment.orgId, provider: 'stripe', providerRef: sessionId, plan: assessment.plan, currency: String(session.currency), amountMinor: Number(session.amount_total) })
