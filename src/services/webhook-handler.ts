@@ -627,7 +627,25 @@ export async function handleIncomingWebhook(
       if (deliveryReserved && idempotencyKey) {
         const { data: attached, error: attachError } = await supabaseAdmin.rpc('attach_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
         if (attachError || attached !== true) {
-          await supabaseAdmin.from(TABLES.executions).update({ status: 'failed', error: encodeSensitiveField('executions', 'error', { message: 'Webhook delivery attachment failed', code: 'WEBHOOK_IDEMPOTENCY_ATTACH_FAILED' }), finished_at: new Date().toISOString() }).eq('id', executionId).eq('status', 'pending')
+          const { data: failedExecution, error: failExecutionError } = await supabaseAdmin
+            .from(TABLES.executions)
+            .update({ status: 'failed', error: encodeSensitiveField('executions', 'error', { message: 'Webhook delivery attachment failed', code: 'WEBHOOK_IDEMPOTENCY_ATTACH_FAILED' }), finished_at: new Date().toISOString() })
+            .eq('id', executionId)
+            .eq('status', 'pending')
+            .select('id')
+            .maybeSingle()
+          if (failExecutionError || !failedExecution) {
+            // Never release the idempotency reservation while its execution may still be pending.
+            // A pending execution can be recovered or manually reconciled; releasing here could let
+            // a provider retry create a second execution while the first is still recoverable.
+            logger.error({ failExecutionError, webhookId: webhook.id, executionId }, 'Could not safely stop the unattached webhook execution; preserving its reservation')
+            return {
+              success: true,
+              message: 'Webhook accepted; execution recovery is pending',
+              executionId,
+              statusCode: 202,
+            }
+          }
           const { error: releaseError } = await supabaseAdmin.rpc('release_webhook_delivery', { p_webhook_id: String(webhook.id), p_idempotency_key: idempotencyKey, p_execution_id: executionId })
           if (releaseError) logger.error({ releaseError, webhookId: webhook.id }, 'Failed to release unattached webhook reservation')
           throw new Error('Failed to attach webhook delivery')
