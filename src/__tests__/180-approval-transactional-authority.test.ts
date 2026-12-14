@@ -37,6 +37,23 @@ describe('transactional approval authority', () => {
     )
   })
 
+  it('dispatches approval resumes at least once while the database lease prevents duplicate execution', () => {
+    const approvalRoute = fs.readFileSync(
+      path.join(root, 'src/app/api/v1/approvals/[id]/route.ts'),
+      'utf8',
+    )
+    const worker = fs.readFileSync(path.join(root, 'src/services/execution-worker.ts'), 'utf8')
+    const queue = fs.readFileSync(path.join(root, 'src/services/queue-manager.ts'), 'utf8')
+
+    expect(approvalRoute).toContain("await requeue('executions', executionId, {")
+    expect(approvalRoute).toContain('resumePendingRecovery: true')
+    expect(worker).toContain("rpc('claim_execution'")
+    expect(worker).toContain('if (!claimResult)')
+    expect(worker).toContain("['completed', 'failed', 'cancelled', 'timeout', 'waiting']")
+    expect(queue).toContain('const existing = await queue.getJob(jobId)')
+    expect(queue).toContain("if (['active', 'waiting', 'delayed'].includes(state)) return existing.id ?? jobId")
+  })
+
   it('maps transactional authorization denial to HTTP 403', () => {
     expect(route).toContain("case 'approver_not_authorized': return forbidden(")
   })
