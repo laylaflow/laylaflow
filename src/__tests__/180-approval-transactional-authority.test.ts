@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'bun:test'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const root = path.resolve(import.meta.dir, '..', '..')
+
+describe('transactional approval authority', () => {
+  const migration = fs.readFileSync(
+    path.join(root, 'supabase/migrations/20261214190000_revalidate_approval_authority.sql'),
+    'utf8',
+  )
+  const route = fs.readFileSync(
+    path.join(root, 'src/app/api/v1/approvals/[id]/route.ts'),
+    'utf8',
+  )
+
+  it('requires an active membership row locked against concurrent revocation', () => {
+    expect(migration).toContain("m.status = 'active'")
+    expect(migration).toContain('m.user_id = p_approver_id')
+    expect(migration).toContain('for share;')
+    expect(migration).toContain("'approver_not_authorized'")
+    expect(migration).toContain("auth.role(), '') <> 'service_role'")
+  })
+
+  it('enforces role policy inside the RPC, including social handoff exception', () => {
+    expect(migration).toContain("is_social_handoff :=\n    coalesce(approval_row.request_data -> 'manual_handoff' ->> 'type', '') = 'social'")
+    expect(migration).toContain("approver_role not in ('owner', 'admin', 'member')")
+    expect(migration).toContain("approver_role not in ('owner', 'admin')")
+  })
+
+  it('maps transactional authorization denial to HTTP 403', () => {
+    expect(route).toContain("case 'approver_not_authorized': return forbidden(")
+  })
+})
