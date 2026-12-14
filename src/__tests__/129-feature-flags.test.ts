@@ -64,6 +64,12 @@ describe('execution_enabled kill switch', () => {
     await expect(run()).rejects.toBeInstanceOf(start.ExecutionControlUnavailableError)
     expect(tables.executions.length).toBe(0)
   })
+
+  test('a malformed execution flag fails closed instead of treating a truthy string as enabled', async () => {
+    tables.organizations = [{ id: 'o1', settings: { feature_flags: { execution_enabled: 'false' } } }]
+    await expect(run()).rejects.toBeInstanceOf(start.ExecutionControlUnavailableError)
+    expect(tables.executions.length).toBe(0)
+  })
 })
 
 describe('flags route', () => {

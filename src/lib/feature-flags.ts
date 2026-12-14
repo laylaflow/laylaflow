@@ -102,17 +102,25 @@ export async function isFeatureEnabledStrict(orgId: string, flagName: FeatureFla
       .maybeSingle()
     if (error || !data) throw new FeatureFlagReadError()
 
-    const settings = (data.settings ?? {}) as Record<string, unknown>
-    const overrides = settings.feature_flags && typeof settings.feature_flags === 'object' && !Array.isArray(settings.feature_flags)
-      ? settings.feature_flags as Record<string, boolean>
+    const settings = data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings)
+      ? data.settings as Record<string, unknown>
       : {}
+    const rawOverrides = settings.feature_flags && typeof settings.feature_flags === 'object' && !Array.isArray(settings.feature_flags)
+      ? settings.feature_flags as Record<string, unknown>
+      : {}
+    if (Object.prototype.hasOwnProperty.call(rawOverrides, flagName) && typeof rawOverrides[flagName] !== 'boolean') {
+      throw new FeatureFlagReadError()
+    }
+    const overrides = rawOverrides as Record<string, boolean>
     const flags = { ...DEFAULT_FLAGS, ...overrides }
     cache.set(orgId, { flags, expiresAt: Date.now() + CACHE_TTL_MS })
     return flags[flagName] ?? DEFAULT_FLAGS[flagName]
   } catch (error) {
-    if (cached) {
-      logger.warn({ orgId, flagName, error }, 'Using last verified execution policy after flag-store failure')
-      return cached.flags[flagName] ?? DEFAULT_FLAGS[flagName]
+    // An expired cached "enabled" value is not proof that the kill switch
+    // remains enabled. A previously verified disabled value is safe to retain.
+    if (cached && cached.flags[flagName] === false) {
+      logger.warn({ orgId, flagName, error }, 'Retaining last verified disabled execution policy after flag-store failure')
+      return false
     }
     if (error instanceof FeatureFlagReadError) throw error
     logger.error({ orgId, flagName, error }, 'Execution policy lookup failed without a verified cache')
