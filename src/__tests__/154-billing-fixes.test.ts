@@ -29,11 +29,17 @@ function stubPaystackVerify(over: Verified | 'down' = {}) {
 function makeDb(tables: Record<string, Row[]>, updateError?: { message: string }, updates: Row[] = [], insertError?: { code: string; message: string }) {
   return (table: string) => {
     const filters: Array<(r: Row) => boolean> = []
-    let countMode = false, head = false, patch: Row | null = null
+    let countMode = false, head = false, patch: Row | null = null, returning = false
     let mode: 'select' | 'update' | 'insert' | 'delete' = 'select'
     let insertRow: Row | null = null
     const run = () => {
-      if (mode === 'update' && patch) { updates.push({ table, patch }); return { data: null, error: updateError ?? null } }
+      if (mode === 'update' && patch) {
+        updates.push({ table, patch })
+        const rows = tables[table] ?? []
+        const changed = rows.filter(r => filters.every(f => f(r))).map(r => ({ ...r, ...patch! }))
+        tables[table] = rows.map(r => filters.every(f => f(r)) ? { ...r, ...patch! } : r)
+        return { data: returning ? (changed[0] ?? null) : null, error: updateError ?? null }
+      }
       if (mode === 'insert' && insertRow) {
         if (insertError) return { data: null, error: insertError }
         const rows = tables[table] ?? (tables[table] = [])
@@ -52,7 +58,7 @@ function makeDb(tables: Record<string, Row[]>, updateError?: { message: string }
       return { data: head ? null : hit, error: null, ...(countMode ? { count: hit.length } : {}) }
     }
     const b: any = {
-      select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) countMode = true; if (o?.head) head = true; mode = 'select'; return b },
+      select(_c?: string, o?: { count?: string; head?: boolean }) { if (o?.count) countMode = true; if (o?.head) head = true; if (mode === 'update') returning = true; else mode = 'select'; return b },
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       in(f: string, v: unknown[]) { filters.push(r => v.includes(r[f])); return b },
       gte(f: string, v: string) { filters.push(r => String(r[f]) >= v); return b },
@@ -100,14 +106,14 @@ describe('paystack webhook saves', () => {
 
   it('answers success and saves the plan when the update works', async () => {
     const updates: Row[] = []
-    ;(supabaseAdmin as any).from = makeDb({}, undefined, updates)
+    ;(supabaseAdmin as any).from = makeDb({ organizations: [{ id: 'orgA', plan: 'free' }] }, undefined, updates)
     const res = await send('charge.success')
     expect(res.status).toBe(200)
     expect(updates[0]).toMatchObject({ table: 'organizations', patch: { plan: 'pro', subscription_status: 'active' } })
   })
   it('does not answer success when saving fails, so Paystack tries again', async () => {
     for (const event of ['charge.success', 'subscription.disable', 'invoice.payment_failed']) {
-      ;(supabaseAdmin as any).from = makeDb({}, { message: 'db down' })
+      ;(supabaseAdmin as any).from = makeDb({ organizations: [{ id: 'orgA', plan: 'free' }] }, { message: 'db down' })
       expect((await send(event)).status).toBe(500)
     }
   })
@@ -128,7 +134,7 @@ describe('paystack webhook replay guard', () => {
 
   it('records the delivery hash and answers 200 without re-processing a replayed delivery', async () => {
     const updates: Row[] = []
-    const tables: Record<string, Row[]> = {}
+    const tables: Record<string, Row[]> = { organizations: [{ id: 'orgA', plan: 'free' }] }
     ;(supabaseAdmin as any).from = makeDb(tables, undefined, updates)
     const first = await send('charge.success')
     expect(first.status).toBe(200)
@@ -168,7 +174,7 @@ describe('paystack webhook replay guard', () => {
 
   it('a differently signed body is a new event and is processed', async () => {
     const updates: Row[] = []
-    const tables: Record<string, Row[]> = {}
+    const tables: Record<string, Row[]> = { organizations: [{ id: 'orgA', plan: 'free' }] }
     ;(supabaseAdmin as any).from = makeDb(tables, undefined, updates)
     expect((await send('charge.success')).status).toBe(200)
     expect((await send('subscription.disable')).status).toBe(200)
@@ -188,7 +194,7 @@ describe('paystack webhook checks the payment with Paystack before granting a pl
   const grant = async (over: Verified | 'down') => {
     stubPaystackVerify(over)
     const updates: Row[] = []
-    const tables: Record<string, Row[]> = {}
+    const tables: Record<string, Row[]> = { organizations: [{ id: 'orgA', plan: 'free' }] }
     ;(supabaseAdmin as any).from = makeDb(tables, undefined, updates)
     const res = await send()
     return { res, updates, tables }
@@ -228,7 +234,7 @@ describe('paystack webhook checks the payment with Paystack before granting a pl
 
   it('a failed plan save releases the replay record so the retry is not a duplicate', async () => {
     stubPaystackVerify({ data: { amount: 20000, metadata: { org_id: 'orgA', plan: 'enterprise' } } })
-    const tables: Record<string, Row[]> = {}
+    const tables: Record<string, Row[]> = { organizations: [{ id: 'orgA', plan: 'free' }] }
     ;(supabaseAdmin as any).from = makeDb(tables, { message: 'db down' })
     expect((await send()).status).toBe(500)
     expect(tables['paystack_webhook_events'] ?? []).toHaveLength(0)

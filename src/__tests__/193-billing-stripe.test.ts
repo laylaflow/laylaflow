@@ -59,10 +59,15 @@ function makeDb(tables: Record<string, Row[]>, opts: { updateError?: Row; insert
     const filters: Array<(r: Row) => boolean> = []
     let patch: Row | null = null
     let mode = 'select'
+    let returning = false
     let insertRow: Row | null = null
     const run = () => {
       const rows = tables[table] ?? (tables[table] = [])
-      if (mode === 'update' && patch) { tables[table] = rows.map(r => (filters.every(f => f(r)) ? { ...r, ...patch } : r)); return { data: null, error: opts.updateError ?? null } }
+      if (mode === 'update' && patch) {
+        const changed = rows.filter(r => filters.every(f => f(r))).map(r => ({ ...r, ...patch! }))
+        tables[table] = rows.map(r => (filters.every(f => f(r)) ? { ...r, ...patch! } : r))
+        return { data: returning ? (changed[0] ?? null) : null, error: opts.updateError ?? null }
+      }
       if (mode === 'insert' && insertRow) {
         if (opts.insertError) return { data: null, error: opts.insertError }
         if (rows.some(r => r.event_hash === insertRow!.event_hash)) return { data: null, error: { code: '23505', message: 'duplicate' } }
@@ -72,7 +77,7 @@ function makeDb(tables: Record<string, Row[]>, opts: { updateError?: Row; insert
       return { data: rows.filter(r => filters.every(f => f(r))), error: null }
     }
     const b: any = {
-      select() { mode = 'select'; return b }, maybeSingle() { return b },
+      select() { if (mode === 'update') returning = true; else mode = 'select'; return b }, maybeSingle() { return Promise.resolve(run()) },
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       lt(f: string, v: string) { filters.push(r => String(r[f]) < v); return b },
       update(p: Row) { patch = p; mode = 'update'; return b }, insert(r: Row) { insertRow = r; mode = 'insert'; return b }, delete() { mode = 'delete'; return b },
@@ -250,7 +255,7 @@ describe('stripe webhook route', () => {
     expect(tables.stripe_webhook_events ?? []).toHaveLength(0)
   })
   it('answers 413 over the body budget', async () => {
-    ;(supabaseAdmin as any).from = makeDb({})
+    ;(supabaseAdmin as any).from = makeDb({ organizations: [{ id: 'org1', plan: 'free' }] })
     expect((await webhook(req('x'.repeat(300 * 1024), undefined))).status).toBe(413)
   })
 })
