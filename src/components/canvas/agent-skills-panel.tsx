@@ -26,6 +26,7 @@ interface AgentSkillsPanelProps {
 export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
   const [skills, setSkills] = useState<AgentSkillRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [name, setName] = useState('')
@@ -33,6 +34,8 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
   const [instructions, setInstructions] = useState('')
   const [editing, setEditing] = useState<AgentSkillRecord | null>(null)
   const selectedIds = useMemo(() => readAgentSkillIds(value), [value])
+  const availableIds = useMemo(() => new Set(skills.map(skill => skill.id.toLowerCase())), [skills])
+  const attachedIds = useMemo(() => loaded ? selectedIds.filter(id => availableIds.has(id)) : selectedIds, [loaded, selectedIds, availableIds])
 
   const load = async () => {
     setLoading(true)
@@ -41,6 +44,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
       const response = await api.get<AgentSkillRecord[]>('/api/v1/ai/skills')
       if (!response.success) throw new Error(response.error)
       setSkills(Array.isArray(response.data) ? response.data : [])
+      setLoaded(true)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load agent skills')
     } finally {
@@ -61,8 +65,8 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
   }, [])
 
   const toggle = (id: string) => {
-    if (selectedIds.includes(id)) onChange(selectedIds.filter(item => item !== id))
-    else if (selectedIds.length < AGENT_SKILL_MAX_PER_AGENT) onChange([...selectedIds, id])
+    if (attachedIds.includes(id)) onChange(attachedIds.filter(item => item !== id))
+    else if (attachedIds.length < AGENT_SKILL_MAX_PER_AGENT) onChange([...attachedIds, id])
   }
 
   const create = async () => {
@@ -72,7 +76,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
       const response = await api.post<AgentSkillRecord>('/api/v1/ai/skills', { name, description, instructions })
       if (!response.success || !response.data) throw new Error(response.success ? 'The skill was not returned by the server' : response.error)
       setSkills(current => [response.data!, ...current])
-      if (selectedIds.length < AGENT_SKILL_MAX_PER_AGENT) onChange([...selectedIds, response.data.id])
+      if (attachedIds.length < AGENT_SKILL_MAX_PER_AGENT) onChange([...attachedIds, response.data.id])
       setName(''); setDescription(''); setInstructions('')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create agent skill')
@@ -100,7 +104,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
       const response = await api.delete<{ deleted: boolean }>(`/api/v1/ai/skills/${skill.id}`)
       if (!response.success) throw new Error(response.error)
       setSkills(current => current.filter(item => item.id !== skill.id))
-      onChange(selectedIds.filter(id => id !== skill.id))
+      onChange(attachedIds.filter(id => id !== skill.id))
       if (editing?.id === skill.id) setEditing(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not delete agent skill')
@@ -114,7 +118,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
           <Label className="text-xs font-semibold text-indigo-900">Reusable skills</Label>
           <p className="mt-0.5 text-[10px] leading-relaxed text-indigo-800">Attach organization procedures to this agent. Skills guide its approach; they do not grant tools or bypass approvals.</p>
         </div>
-        <span className="shrink-0 text-[10px] text-indigo-800">{selectedIds.length}/{AGENT_SKILL_MAX_PER_AGENT} attached</span>
+        <span className="shrink-0 text-[10px] text-indigo-800">{attachedIds.length}/{AGENT_SKILL_MAX_PER_AGENT} attached</span>
       </div>
 
       {loading ? <p className="text-[11px] text-slate-500">Loading organization skills…</p> : skills.length === 0 ? (
@@ -135,7 +139,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
                 </div>
               ) : (
                 <div className="flex items-start gap-2">
-                  <input type="checkbox" checked={selectedIds.includes(skill.id)} disabled={!selectedIds.includes(skill.id) && selectedIds.length >= AGENT_SKILL_MAX_PER_AGENT} onChange={() => toggle(skill.id)} className="mt-1" aria-label={`Attach ${skill.name}`} />
+                  <input type="checkbox" checked={attachedIds.includes(skill.id)} disabled={!attachedIds.includes(skill.id) && attachedIds.length >= AGENT_SKILL_MAX_PER_AGENT} onChange={() => toggle(skill.id)} className="mt-1" aria-label={`Attach ${skill.name}`} />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-slate-800">{skill.name}</p>
                     {skill.description && <p className="mt-0.5 text-[10px] text-slate-500">{skill.description}</p>}
@@ -156,7 +160,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
         <Input value={description} onChange={e => setDescription(e.target.value.slice(0, AGENT_SKILL_DESCRIPTION_MAX_CHARS))} maxLength={AGENT_SKILL_DESCRIPTION_MAX_CHARS} className="h-8 text-xs" placeholder="Short description (optional)" />
         <Textarea value={instructions} onChange={e => setInstructions(e.target.value.slice(0, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS))} maxLength={AGENT_SKILL_INSTRUCTIONS_MAX_CHARS} rows={5} className="text-xs" placeholder="Write the procedure as clear steps, decision rules, required checks, and completion criteria. Do not put API keys or secrets here." />
         <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={saving || !name.trim() || !instructions.trim()} onClick={() => void create()}>
-          <Plus className="mr-1.5 h-3 w-3" /> {selectedIds.length >= AGENT_SKILL_MAX_PER_AGENT ? 'Create skill (agent limit reached)' : 'Create and attach skill'}
+          <Plus className="mr-1.5 h-3 w-3" /> {attachedIds.length >= AGENT_SKILL_MAX_PER_AGENT ? 'Create skill (agent limit reached)' : 'Create and attach skill'}
         </Button>
       </div>
       {error && <p role="alert" className="text-[10px] text-rose-600">{error}</p>}
