@@ -65,6 +65,23 @@ describe('backup sweep tenant isolation', () => {
     expect(writes.some(write => write.url.includes('org-unknown'))).toBe(false)
   })
 
+  test('paginates all workflows instead of silently truncating at the database row cap', async () => {
+    tables[TABLES.workflows] = Array.from({ length: 501 }, (_, index) => ({
+      id: `wf-${index + 1}`,
+      project_id: 'project-1',
+      name: `Workflow ${index + 1}`,
+      definition: { nodes: [], edges: [] },
+      version: 1,
+    }))
+    tables[TABLES.projects] = [{ id: 'project-1', org_id: 'org-1' }]
+
+    expect(await runBackup()).toBe(1)
+    expect(writes).toHaveLength(1)
+    const backup = JSON.parse(writes[0].body)
+    expect(backup.workflowCount).toBe(501)
+    expect(backup.workflows).toHaveLength(501)
+  })
+
   test('does not write or prune backups when project ownership lookup fails', async () => {
     failProjectLookup = true
     expect(await runBackup()).toBe(0)

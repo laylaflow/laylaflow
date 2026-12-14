@@ -50,6 +50,9 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
     let payload: Row | Row[] | null = null
     let upsertKey: string | null = null
     let countRequested = false
+    let rangeRequested = false
+    let rangeStart = 0
+    let rangeEnd = Number.POSITIVE_INFINITY
     const matches = () => (tables[table] || []).filter(row => filters.every(([field, value]) => {
       if (field.startsWith('__gt__')) {
         const realField = field.slice('__gt__'.length)
@@ -117,6 +120,7 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
         result = [...doomed]
       } else {
         result = matches()
+        if (op === 'select' && rangeRequested) result = result.slice(rangeStart, rangeEnd + 1)
       }
       if (single === 'none') return Promise.resolve({ data: result, error: null, ...(countRequested ? { count: result.length } : {}) })
       if (single === 'maybe') return Promise.resolve({ data: result[0] ?? null, error: null })
@@ -128,7 +132,7 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
       is(field: string, value: unknown) { filters.push([field, value]); return builder },
       not(field: string, operator: string, value: unknown) { filters.push([`__not__${operator}__${field}`, value]); return builder },
       in(field: string, values: unknown[]) { filters.push([`__in__${field}`, values]); return builder }, order() { return builder }, limit() { return builder },
-      range() { return builder },
+      range(start: number, end: number) { rangeRequested = true; rangeStart = start; rangeEnd = end; return builder },
       gt(field: string, value: unknown) { filters.push([`__gt__${field}`, value]); return builder },
       gte(field: string, value: unknown) { filters.push([`__gte__${field}`, value]); return builder },
       lte(field: string, value: unknown) { filters.push([`__lte__${field}`, value]); return builder },

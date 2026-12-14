@@ -69,14 +69,27 @@ export function stopBackupSweep(): void {
 export async function runBackup(): Promise<number> {
   const destination = process.env.BACKUP_DESTINATION ?? 's3'
 
-  // Fetch all workflows with their org IDs.
-  const { data: workflows, error } = await supabaseAdmin
-    .from(TABLES.workflows)
-    .select('id, name, description, definition, version, published_definition, published_version, is_active, project_id, updated_at')
-    .order('updated_at', { ascending: false })
+  // Fetch every workflow in bounded pages. PostgREST's default row cap
+  // must not silently truncate a large organization's backup.
+  const workflows: Array<Record<string, unknown>> = []
+  const WORKFLOW_LOOKUP_BATCH_SIZE = 500
+  for (let offset = 0; ; offset += WORKFLOW_LOOKUP_BATCH_SIZE) {
+    const { data: batch, error } = await supabaseAdmin
+      .from(TABLES.workflows)
+      .select('id, name, description, definition, version, published_definition, published_version, is_active, project_id, updated_at')
+      .order('updated_at', { ascending: false })
+      .range(offset, offset + WORKFLOW_LOOKUP_BATCH_SIZE - 1)
 
-  if (error || !workflows || workflows.length === 0) {
-    logger.warn('Backup sweep: no workflows found or query failed')
+    if (error || !batch) {
+      logger.error({ offset, error }, 'Backup sweep: workflow lookup failed; refusing to write incomplete backups')
+      return 0
+    }
+    workflows.push(...batch)
+    if (batch.length < WORKFLOW_LOOKUP_BATCH_SIZE) break
+  }
+
+  if (workflows.length === 0) {
+    logger.info('Backup sweep: no workflows to back up')
     return 0
   }
 
