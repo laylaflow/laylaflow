@@ -303,6 +303,34 @@ describe('mpesa callback route', () => {
     expect(tables.mpesa_stk_requests[0].status).toBe('pending')
   })
 
+
+  it('does not trust a Daraja response that is not a successful status query', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '1', ResponseDescription: 'query failed', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
+    const res = await callback(mpesaRequest(successCallback))
+    expect(res.status).toBe(500)
+    expect(tables.organizations[0].plan).toBe('free')
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
+    expect(tables.mpesa_callback_events ?? []).toHaveLength(0)
+  })
+
+  it('does not grant a payment when its issued organization no longer exists', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'deleted-org', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      organizations: [],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
+    const res = await callback(mpesaRequest(successCallback))
+    expect(res.status).toBe(500)
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
+    expect(tables.mpesa_callback_events ?? []).toHaveLength(0)
+  })
+
   it('rejects a status response for a different checkout request', async () => {
     const tables: Record<string, Row[]> = {
       mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', status: 'pending', checkout_request_id: 'ws_CO_1', merchant_request_id: 'm1' }],
