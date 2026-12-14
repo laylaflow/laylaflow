@@ -264,7 +264,7 @@ describe('buildDraftReview publish requirements', () => {
       { id: 'charge', type: 'integration_action', data: { label: 'Charge card', integration: 'stripe', operation: 'create_charge' } },
     ], [
       { id: 'e1', source: 't', target: 'ap' },
-      { id: 'e2', source: 'ap', target: 'charge' },
+      { id: 'e2', source: 'ap', target: 'charge', sourceHandle: 'approved' },
     ])
     const review = buildDraftReview(def, data({
       credentials: [{ id: 'c1', integration_id: 'stripe', name: 'Acme Stripe', auth_type: 'api_key', is_valid: true }],

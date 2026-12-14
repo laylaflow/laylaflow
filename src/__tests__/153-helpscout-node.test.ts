@@ -145,7 +145,7 @@ const wf = (data: Record<string, unknown>, withApproval = false): WorkflowDefini
     ...(withApproval ? [{ id: 'ap', type: 'human_approval', position: { x: 1, y: 0 }, data: { approvers: ['a'] } }] : []),
     { id: 'h', type: 'helpscout_conversation', position: { x: 2, y: 0 }, data },
   ],
-  edges: withApproval ? [{ id: 'e1', source: 't', target: 'ap' }, { id: 'e2', source: 'ap', target: 'h' }] : [{ id: 'e1', source: 't', target: 'h' }],
+  edges: withApproval ? [{ id: 'e1', source: 't', target: 'ap' }, { id: 'e2', source: 'ap', target: 'h', sourceHandle: 'approved' }] : [{ id: 'e1', source: 't', target: 'h' }],
   variables: [],
 }) as WorkflowDefinition
 

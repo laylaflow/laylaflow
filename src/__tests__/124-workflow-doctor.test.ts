@@ -109,7 +109,7 @@ describe('runDoctorChecks', () => {
       ],
       [
         { id: 'e1', source: 't', target: 'ap' },
-        { id: 'e2', source: 'ap', target: 's' },
+        { id: 'e2', source: 'ap', target: 's', sourceHandle: 'approved' },
       ],
     )
     const findings = runDoctorChecks(d)
