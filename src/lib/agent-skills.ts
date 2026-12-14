@@ -31,7 +31,8 @@ export function readAgentSkillIds(value: unknown): string[] {
 /** Load only skills belonging to the executing organization; foreign or deleted IDs never resolve. */
 export async function loadAgentSkills(orgId: string | undefined, value: unknown): Promise<AgentSkill[]> {
   const ids = readAgentSkillIds(value)
-  if (!orgId || ids.length === 0) return []
+  if (ids.length === 0) return []
+  if (!orgId) throw new Error('Agent skills require organization context')
   const { data, error } = await supabaseAdmin.from(TABLES.agent_skills)
     .select('id,name,description,instructions,version')
     .eq('org_id', orgId)
