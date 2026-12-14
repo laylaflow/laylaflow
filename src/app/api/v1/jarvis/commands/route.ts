@@ -56,7 +56,7 @@ const handlers = createHandlers({
       if (result.status === 'ambiguous') {
         return NextResponse.json({ success: false, status: 'ambiguous', error: 'More than one published Jarvis workflow matched equally. Add more specific trigger keywords.' }, { status: 409 })
       }
-      return NextResponse.json({ success: true, status: 'started', ...result }, { status: 202, headers: { 'Cache-Control': 'no-store' } })
+      return NextResponse.json({ success: true, ...result, status: 'started' }, { status: 202, headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {
       if (error instanceof IdempotencyConflictError) {
         return NextResponse.json({ success: false, error: error.message }, { status: 409 })
