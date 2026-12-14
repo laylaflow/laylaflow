@@ -5,6 +5,7 @@ import { normalizeAiModelId } from './ai-models'
 import { MEMORY_RECALL_BUDGET_CHARS, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS, TOOL_MAX_ITERATIONS, readToolBindings } from '@/lib/sub-nodes'
 import { getAiMonthlyUsage, getAiMonthStart, aiMonthlyMessage } from '@/lib/plan-limits'
 import { AGENT_TRAINING_PROMPT_OVERHEAD_CHARS, readAgentTrainingExamples } from '@/lib/agent-training'
+import { AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_PROMPT_OVERHEAD_CHARS, readAgentSkillIds } from '@/lib/agent-skill-utils'
 
 export interface AiBudgetReservationResult {
   allowed: boolean
@@ -47,6 +48,7 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
               successCriteria: typeof nodeData.agentSuccessCriteria === 'string' ? nodeData.agentSuccessCriteria.slice(0, 1500) : '',
             },
             trainingExamples: readAgentTrainingExamples(nodeData.agentTrainingExamples),
+            agentSkillIds: readAgentSkillIds(nodeData.agentSkillIds),
           } : {}),
           context,
         }
@@ -62,12 +64,17 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
               successCriteria: typeof nodeData.agentSuccessCriteria === 'string' ? nodeData.agentSuccessCriteria.slice(0, 1500) : '',
             },
             trainingExamples: readAgentTrainingExamples(nodeData.agentTrainingExamples),
+            agentSkillIds: readAgentSkillIds(nodeData.agentSkillIds),
           } : {}),
           prompt: nodeData.prompt ?? nodeData.userMessage ?? '',
           context,
         }
     inputChars = JSON.stringify(input).length
     if (nodeType === 'ai_agent' && readAgentTrainingExamples(nodeData.agentTrainingExamples).length > 0) inputChars += AGENT_TRAINING_PROMPT_OVERHEAD_CHARS
+    if (nodeType === 'ai_agent') {
+      const skillCount = readAgentSkillIds(nodeData.agentSkillIds).length
+      if (skillCount > 0) inputChars += AGENT_SKILL_PROMPT_OVERHEAD_CHARS + skillCount * AGENT_SKILL_INSTRUCTIONS_MAX_CHARS
+    }
     if (normalizedType === 'format_social') inputChars += 6_000
     // A plugged-in Memory adds recalled notes (and a fixed note) to the prompt; reserve room for them.
     if (nodeData.memoryRecall && normalizedType === 'ai_agent') inputChars += MEMORY_RECALL_BUDGET_CHARS
