@@ -129,6 +129,30 @@ describe('the budget', () => {
     expect(twoRounds).toBeLessThan(looped)
     expect(estimateWorkflowAiNodeBudget('ai_agent', { ...data, maxIterations: 999, toolBindings: [{ credentialId: 'c', proposals: false }] }, {})).toBe(estimateWorkflowAiNodeBudget('ai_agent', { ...data, maxIterations: 10, toolBindings: [{ credentialId: 'c', proposals: false }] }, {}))
   })
+
+  test('agent identity and operating profile are included in the workflow AI token reservation', () => {
+    const base = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'review this request', maxTokens: 500 }, {})
+    const profiled = estimateWorkflowAiNodeBudget('ai_agent', {
+      userMessage: 'review this request',
+      maxTokens: 500,
+      agentRole: 'Operations analyst',
+      agentObjective: 'Review incoming requests and recommend the correct next action.',
+      agentGuidelines: 'Verify evidence, follow approved procedures, and never invent missing facts.',
+      agentSuccessCriteria: 'Return a recommendation with evidence and unresolved questions.',
+    }, {})
+    expect(profiled).toBeGreaterThan(base)
+  })
+
+  test('agent profile fields are wired from the canvas inspector into workflow execution', () => {
+    const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+    const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
+    for (const field of ['agentRole', 'agentObjective', 'agentGuidelines', 'agentSuccessCriteria']) {
+      expect(panel).toContain(field)
+      expect(executor).toContain(field)
+    }
+    expect(executor).toContain('const agentSystemPrompt')
+    expect(executor).toContain('systemPrompt = [String(systemPrompt), recall.systemNote]')
+  })
 })
 
 describe('running a step with Tools (real executor, real loop, stubbed model)', () => {
