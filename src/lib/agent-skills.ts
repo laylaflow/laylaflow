@@ -4,22 +4,6 @@ import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, 
 
 import type { AgentSkill } from './agent-skill-utils'
 
-/** Only accept bounded UUID references from saved AI Agent node data. */
-export function readAgentSkillIds(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  const ids: string[] = []
-  const seen = new Set<string>()
-  for (const item of value) {
-    if (typeof item !== 'string') continue
-    const id = item.trim().toLowerCase()
-    if (!UUID.test(id) || seen.has(id)) continue
-    seen.add(id)
-    ids.push(id)
-    if (ids.length >= AGENT_SKILL_MAX_PER_AGENT) break
-  }
-  return ids
-}
-
 /** Load only skills belonging to the executing organization; foreign or deleted IDs never resolve. */
 export async function loadAgentSkills(orgId: string | undefined, value: unknown): Promise<AgentSkill[]> {
   const ids = readAgentSkillIds(value)
