@@ -8,6 +8,8 @@ import { CREDIT_NOTE_MESSAGES, CreditNoteError, creditNoteFailureFrom, issueCred
 const migration = fs.readFileSync('supabase/migrations/20261213210000_billing_credit_notes.sql', 'utf8')
 const issueRoute = fs.readFileSync('src/app/api/v1/billing/payments/[id]/credit-notes/route.ts', 'utf8')
 const readRoute = fs.readFileSync('src/app/api/v1/billing/credit-notes/[id]/route.ts', 'utf8')
+const listRoute = fs.readFileSync('src/app/api/v1/billing/credit-notes/route.ts', 'utf8')
+const card = fs.readFileSync('src/components/settings/billing-details-card.tsx', 'utf8')
 
 const payment: BillingPayment = {
   id: 'p1', org_id: 'org1', provider: 'stripe', provider_ref: 'cs_1', plan: 'pro', currency: 'USD', amount_minor: 10750,
@@ -144,5 +146,20 @@ describe('who can issue and read credit notes', () => {
     expect(readRoute).toContain("default-src 'none'")
     expect(readRoute).toContain('sandbox')
     expect(readRoute).toContain("'Cache-Control': 'private, no-store'")
+  })
+})
+
+describe('finding credit notes in the app', () => {
+  it('lists only this organization\'s notes, for owners and admins', () => {
+    expect(listRoute).toContain("['owner', 'admin'].includes(ctx.role)")
+    expect(listRoute).toContain(".eq('org_id', ctx.orgId)")
+    expect(listRoute).toContain('.limit(100)')
+    expect(listRoute).not.toContain("'*'")
+  })
+  it('the billing card loads the list and opens a note through the signed-in fetch, not a bare link', () => {
+    expect(card).toContain("api.get<CreditNote[]>('/api/v1/billing/credit-notes')")
+    expect(card).toContain('`/api/v1/billing/credit-notes/${encodeURIComponent(id)}`')
+    expect(card).toContain('Authorization: `Bearer ${getAccessToken()')
+    expect(card).toContain('creditNotes.length > 0')
   })
 })
