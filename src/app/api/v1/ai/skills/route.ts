@@ -17,7 +17,7 @@ const COLUMNS = 'id,name,description,instructions,version,created_by,created_at,
 export const { GET, POST } = createHandlers({
   async GET(_req, ctx) {
     const { data, error } = await supabaseAdmin.from(TABLES.agent_skills)
-      .select('id,name,description,version,created_by,created_at,updated_at')
+      .select('id,name,description,instructions,version,created_by,created_at,updated_at')
       .eq('org_id', ctx.orgId)
       .order('updated_at', { ascending: false })
       .limit(100)
