@@ -13,6 +13,18 @@ begin
   if not (select relrowsecurity from pg_class where oid='public.agent_skills'::regclass) then
     raise exception 'agent_skills must have row-level security enabled';
   end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'agent_skills'
+      and policyname = 'agent_skills_deny_browser_access'
+      and cmd = 'ALL'
+      and qual = 'false'
+      and with_check = 'false'
+  ) then
+    raise exception 'agent_skills must have an explicit deny-all policy for browser roles';
+  end if;
   if has_table_privilege('anon','public.agent_skills','select')
      or has_table_privilege('anon','public.agent_skills','insert')
      or has_table_privilege('authenticated','public.agent_skills','select')
