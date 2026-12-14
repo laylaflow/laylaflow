@@ -147,7 +147,7 @@ export async function pulseKnowledgeStation(
 // ─── Shared pre-flight (used by the standard pipeline AND the node engine) ──
 
 /** Refuse runs when the office is paused or the per-workflow cap is hit. */
-export export async function assertOfficeRunAllowed(orgId: string, workflowId?: string | null): Promise<void> {
+export async function assertOfficeRunAllowed(orgId: string, workflowId?: string | null): Promise<void> {
   if (typeof orgId !== 'string' || !orgId.trim()) {
     throw new OfficeRunError('unavailable', 'The office ownership context could not be verified. No run was started.')
   }
