@@ -1262,6 +1262,14 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   // A step with a Chat Model plugged in takes its model from that sub-node (src/lib/sub-nodes.ts), so the step hides its own.
   const modelFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'model'))
   const isChatModel = nodeType === 'chat_model'
+  const trainingExamples = (Array.isArray(data.agentTrainingExamples) ? data.agentTrainingExamples : [])
+    .slice(0, 5)
+    .map(item => item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : {})
+  const updateTrainingExample = (index: number, field: 'input' | 'expectedOutput', value: string) => {
+    const next = [...trainingExamples]
+    next[index] = { ...next[index], [field]: value }
+    update({ agentTrainingExamples: next })
+  }
   const toolsFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'tools'))
   const memoryFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'memory'))
 
@@ -1405,6 +1413,39 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
             <Label className="text-xs text-slate-600">Definition of success</Label>
             <Textarea value={String(data.agentSuccessCriteria ?? '')} onChange={e => update({ agentSuccessCriteria: e.target.value.slice(0, 1500) })} className="min-h-[72px] text-xs" maxLength={1500} placeholder="How should the agent verify that its work is complete and correct?" />
           </FieldWrapper>
+        </section>
+      )}
+
+      {nodeType === 'ai_agent' && (
+        <section className="space-y-3 rounded-lg border border-sky-200 bg-sky-50/40 p-3" data-testid="agent-training-examples">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <Label className="text-xs font-semibold text-sky-900">Training examples</Label>
+              <p className="mt-0.5 text-[10px] leading-relaxed text-sky-800">Show the agent examples of the input it may receive and the output you expect. Complete examples are applied during execution. Up to 5 examples.</p>
+            </div>
+            <span className="shrink-0 text-[10px] text-sky-800">{trainingExamples.length}/5</span>
+          </div>
+          {trainingExamples.map((example, index) => (
+            <div key={index} className="space-y-2 rounded-md border border-sky-100 bg-white p-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-[10px] font-medium text-slate-600">Example {index + 1}</Label>
+                <Button type="button" size="icon" variant="ghost" className="h-6 w-6 text-slate-500" aria-label={`Remove training example ${index + 1}`} onClick={() => update({ agentTrainingExamples: trainingExamples.filter((_, i) => i !== index) })}>
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+              </div>
+              <FieldWrapper>
+                <Label className="text-[10px] text-slate-500">Example input</Label>
+                <Textarea value={String(example.input ?? '')} onChange={e => updateTrainingExample(index, 'input', e.target.value.slice(0, 1600))} maxLength={1600} rows={2} className="min-h-[52px] text-xs" placeholder="A representative request or workflow input..." />
+              </FieldWrapper>
+              <FieldWrapper>
+                <Label className="text-[10px] text-slate-500">Expected output</Label>
+                <Textarea value={String(example.expectedOutput ?? '')} onChange={e => updateTrainingExample(index, 'expectedOutput', e.target.value.slice(0, 1800))} maxLength={1800} rows={2} className="min-h-[52px] text-xs" placeholder="The ideal answer, decision, or output format..." />
+              </FieldWrapper>
+            </div>
+          ))}
+          <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={trainingExamples.length >= 5} onClick={() => update({ agentTrainingExamples: [...trainingExamples, { input: '', expectedOutput: '' }] })}>
+            <Plus className="mr-1.5 h-3 w-3" /> Add training example
+          </Button>
         </section>
       )}
 
