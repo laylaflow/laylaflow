@@ -6,7 +6,7 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
-  LayoutDashboard, Workflow, Puzzle, Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, ShieldCheck, Bot, Gauge, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2, Zap
+  LayoutDashboard, Workflow, Puzzle, Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, ShieldCheck, Bot, Gauge, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2, Zap, Database
 } from 'lucide-react'
 import { Inbox } from 'lucide-react'
 import { usePlatformOperator } from '@/lib/use-platform-operator'
@@ -51,6 +51,7 @@ const BUILD_NAV: NavItem[] = [
   { page: 'automation-hub', label: 'Automation Platform', icon: Rocket },
   { page: 'webhooks', label: 'Triggers', icon: Zap },
   { page: 'integrations', label: 'Integrations', icon: Puzzle },
+  { page: 'data-stores', label: 'Data Stores', icon: Database },
   { page: 'git-sync', label: 'Git Sync', icon: GitBranch },
 ]
 

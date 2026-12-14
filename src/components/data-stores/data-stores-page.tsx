@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -45,6 +45,50 @@ interface StoreRow {
   updatedAt: string
 }
 
+/** A grid column: a declared store column, or the whole JSON value for a store without columns. */
+interface GridColumn {
+  name: string
+  type: string
+  freeform: boolean
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function displayText(value: unknown): string {
+  if (value === undefined || value === null) return ''
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
+}
+
+/** Turn the text typed into a cell into the value to store, or say why it cannot be stored. */
+export function parseCellDraft(type: string, draft: string): { ok: true; value: unknown } | { ok: false; message: string } {
+  const trimmed = draft.trim()
+  if (type === 'json') {
+    if (!trimmed) return { ok: false, message: 'Enter a JSON value, for example "text", 42 or {"a": 1}' }
+    try {
+      return { ok: true, value: JSON.parse(trimmed) }
+    } catch {
+      return { ok: false, message: 'Not valid JSON. Check quotes and commas.' }
+    }
+  }
+  if (!trimmed) return { ok: true, value: null }
+  if (type === 'number') {
+    return /^-?\d+(\.\d+)?$/.test(trimmed) ? { ok: true, value: Number(trimmed) } : { ok: false, message: 'Enter a number' }
+  }
+  if (type === 'boolean') {
+    const lower = trimmed.toLowerCase()
+    if (lower === 'true' || lower === 'yes') return { ok: true, value: true }
+    if (lower === 'false' || lower === 'no') return { ok: true, value: false }
+    return { ok: false, message: 'Enter true or false' }
+  }
+  if (type === 'date') {
+    return Number.isFinite(Date.parse(trimmed)) ? { ok: true, value: trimmed } : { ok: false, message: 'Enter a date, for example 2026-12-31' }
+  }
+  return { ok: true, value: draft }
+}
+
 /**
  * Data Stores — the organization's persistent key/value collections that
  * workflows read and write through the Data Store node. Create, rename,
@@ -82,6 +126,10 @@ export default function DataStoresPage() {
   const [importing, setImporting] = useState(false)
   const [newStructureId, setNewStructureId] = useState('')
   const [structures, setStructures] = useState<Array<{ id: string; name: string; columns: DataStore['columns'] }>>([])
+  const [editingCell, setEditingCell] = useState<{ rowId: string; column: string } | null>(null)
+  const [cellDraft, setCellDraft] = useState('')
+  const [savingCell, setSavingCell] = useState(false)
+  const cancelCellRef = useRef(false)
 
   const fetchStores = useCallback(async () => {
     setLoading(true)
@@ -105,15 +153,10 @@ export default function DataStoresPage() {
     })
   }, [createOpen])
 
-  const openStore = useCallback(async (store: DataStore) => {
-    setSelected(store)
-    setColumnsText(columnsToText(store.columns))
-    setTtlText(store.ttl_days ? String(store.ttl_days) : '')
-    setKeyFieldText(store.key_field ?? '')
+  const loadRows = useCallback(async (storeId: string) => {
     setRowsLoading(true)
-    setRowFilter('')
     try {
-      const response = await api.get<{ rows: StoreRow[] }>(`/api/v1/data-stores/${encodeURIComponent(store.id)}/rows?limit=200`)
+      const response = await api.get<{ rows: StoreRow[] }>(`/api/v1/data-stores/${encodeURIComponent(storeId)}/rows?limit=200`)
       if (!response.success) throw new Error(response.error || 'Unable to load rows')
       setRows(response.data?.rows || [])
     } catch (rowError) {
@@ -123,6 +166,16 @@ export default function DataStoresPage() {
       setRowsLoading(false)
     }
   }, [])
+
+  const openStore = useCallback(async (store: DataStore) => {
+    setSelected(store)
+    setColumnsText(columnsToText(store.columns))
+    setTtlText(store.ttl_days ? String(store.ttl_days) : '')
+    setKeyFieldText(store.key_field ?? '')
+    setRowFilter('')
+    setEditingCell(null)
+    await loadRows(store.id)
+  }, [loadRows])
 
   const create = async () => {
     setCreating(true)
@@ -240,6 +293,34 @@ export default function DataStoresPage() {
     }
   }
 
+  /** Save one edited cell: the row's value with that one column replaced, under the same key. */
+  const saveCell = async (row: StoreRow, column: GridColumn, draft: string) => {
+    if (!selected) return
+    const parsed = parseCellDraft(column.type, draft)
+    if (!parsed.ok) {
+      toast.error(parsed.message)
+      return
+    }
+    let nextValue: unknown = parsed.value
+    if (!column.freeform) {
+      if (!isPlainObject(row.value)) {
+        toast.error('This row is not an object, so its columns cannot be edited here')
+        return
+      }
+      nextValue = { ...row.value, [column.name]: parsed.value }
+    }
+    setSavingCell(true)
+    try {
+      const response = await api.put(`/api/v1/data-stores/${encodeURIComponent(selected.id)}/rows`, { key: row.key, value: nextValue })
+      if (!response.success) throw new Error(response.error || 'Unable to save the cell')
+      await loadRows(selected.id)
+    } catch (cellError) {
+      toast.error(cellError instanceof Error ? cellError.message : 'Unable to save the cell')
+    } finally {
+      setSavingCell(false)
+    }
+  }
+
   const rename = async () => {
     if (!renaming) return
     try {
@@ -267,9 +348,36 @@ export default function DataStoresPage() {
     }
   }
 
-  const filteredRows = rowFilter.trim()
-    ? rows.filter(row => row.key.toLowerCase().includes(rowFilter.trim().toLowerCase()))
+  const search = rowFilter.trim().toLowerCase()
+  const filteredRows = search
+    ? rows.filter(row => row.key.toLowerCase().includes(search) || JSON.stringify(row.value ?? null).toLowerCase().includes(search))
     : rows
+
+  const gridColumns: GridColumn[] = selected?.columns?.length
+    ? selected.columns.map(column => ({ name: column.name, type: column.type, freeform: false }))
+    : [{ name: 'value', type: 'json', freeform: true }]
+  const keyLabel = selected?.key_field?.trim() || 'key'
+
+  const cellText = (row: StoreRow, column: GridColumn): string => {
+    if (column.freeform) return JSON.stringify(row.value ?? null)
+    return isPlainObject(row.value) ? displayText(row.value[column.name]) : ''
+  }
+
+  const startEditing = (row: StoreRow, column: GridColumn) => {
+    if (!canWrite) return
+    cancelCellRef.current = false
+    setCellDraft(cellText(row, column))
+    setEditingCell({ rowId: row.id, column: column.name })
+  }
+
+  /** Runs when the cell input loses focus. Enter and Escape both end in a blur; Escape sets the cancel flag first. */
+  const finishEditing = (row: StoreRow, column: GridColumn) => {
+    const cancelled = cancelCellRef.current
+    cancelCellRef.current = false
+    setEditingCell(null)
+    if (cancelled || cellDraft === cellText(row, column)) return
+    void saveCell(row, column, cellDraft)
+  }
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -357,13 +465,13 @@ export default function DataStoresPage() {
 
         {/* Row inspector */}
         <Dialog open={Boolean(selected)} onOpenChange={next => { if (!next) setSelected(null) }}>
-          <DialogContent className="sm:max-w-2xl">
+          <DialogContent className="sm:max-w-4xl" onEscapeKeyDown={event => { if (editingCell) event.preventDefault() }}>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Database className="h-4 w-4 text-teal-600" /> {selected?.name}
               </DialogTitle>
               <DialogDescription>
-                {selected?.rowCount} row{selected?.rowCount === 1 ? '' : 's'} · newest first. Values are JSON.
+                {selected?.rowCount} row{selected?.rowCount === 1 ? '' : 's'} · newest first. {canWrite ? 'Click a cell to edit it. Enter or leaving the cell saves, Esc cancels.' : 'Values are JSON.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -399,29 +507,87 @@ export default function DataStoresPage() {
 
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-                <Input value={rowFilter} onChange={e => setRowFilter(e.target.value)} placeholder="Filter by key…" className="pl-8" />
+                <Input value={rowFilter} onChange={e => setRowFilter(e.target.value)} placeholder="Search keys and values…" className="pl-8" aria-label="Search rows" />
               </div>
 
-              <div className="max-h-72 overflow-y-auto rounded-md border border-slate-200">
+              <div className="max-h-96 overflow-auto rounded-md border border-slate-200">
                 {rowsLoading ? (
                   <div className="flex items-center justify-center gap-2 p-8 text-sm text-slate-500">
                     <Loader2 className="h-4 w-4 animate-spin" /> Loading rows…
                   </div>
-                ) : filteredRows.length === 0 ? (
-                  <p className="p-8 text-center text-sm text-slate-500">No rows{rowFilter ? ' match the filter' : ' yet'}.</p>
-                ) : filteredRows.map(row => (
-                  <div key={row.id} className="flex items-start justify-between gap-3 border-b border-slate-100 p-3 last:border-0">
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-xs font-semibold text-slate-800">{row.key}</p>
-                      <pre className="mt-1 max-h-24 overflow-hidden whitespace-pre-wrap break-all font-mono text-[11px] text-slate-500">{JSON.stringify(row.value)}</pre>
-                    </div>
-                    {canWrite && (
-                      <Button variant="ghost" size="sm" className="h-7 w-7 shrink-0 p-0 text-red-500 hover:text-red-600" aria-label={`Delete row ${row.key}`} onClick={() => { void deleteRow(row.key) }}>
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
+                ) : (
+                  <table className="min-w-full border-collapse text-xs">
+                    <thead className="sticky top-0 z-10 bg-slate-50 text-left text-slate-600">
+                      <tr>
+                        <th className="whitespace-nowrap px-2 py-2 font-medium">{keyLabel}</th>
+                        {gridColumns.map(column => (
+                          <th key={column.name} className="whitespace-nowrap px-2 py-2 font-medium">
+                            {column.name}
+                            {!column.freeform && <span className="ml-1 font-normal text-slate-400">{column.type}</span>}
+                          </th>
+                        ))}
+                        <th className="w-10 px-2 py-2" aria-label="Row actions" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={gridColumns.length + 2} className="p-8 text-center text-sm text-slate-500">
+                            No rows{rowFilter ? ' match the search' : ' yet'}.
+                          </td>
+                        </tr>
+                      ) : filteredRows.map(row => (
+                        <tr key={row.id} className="border-t border-slate-100 align-top">
+                          <td className="whitespace-nowrap px-2 py-1.5 font-mono font-semibold text-slate-800">{row.key}</td>
+                          {gridColumns.map(column => {
+                            const editing = editingCell?.rowId === row.id && editingCell.column === column.name
+                            const text = cellText(row, column)
+                            if (editing) {
+                              return (
+                                <td key={column.name} className="px-1 py-1">
+                                  <Input
+                                    autoFocus
+                                    value={cellDraft}
+                                    disabled={savingCell}
+                                    onChange={e => setCellDraft(e.target.value)}
+                                    onKeyDown={e => {
+                                      if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+                                      if (e.key === 'Escape') { cancelCellRef.current = true; e.currentTarget.blur() }
+                                    }}
+                                    onBlur={() => finishEditing(row, column)}
+                                    aria-label={`Edit ${column.name} for ${row.key}`}
+                                    className="h-7 min-w-[120px] font-mono text-xs"
+                                  />
+                                </td>
+                              )
+                            }
+                            return (
+                              <td key={column.name} className="px-1 py-1">
+                                <button
+                                  type="button"
+                                  disabled={!canWrite}
+                                  title={text || undefined}
+                                  onClick={() => startEditing(row, column)}
+                                  aria-label={`${column.name} for ${row.key}: ${text || 'empty'}`}
+                                  className={`block max-w-xs truncate rounded px-1.5 py-1 text-left font-mono text-[11px] text-slate-600 ${canWrite ? 'hover:bg-teal-50' : 'cursor-default'}`}
+                                >
+                                  {text || <span className="text-slate-300">empty</span>}
+                                </button>
+                              </td>
+                            )
+                          })}
+                          <td className="px-1 py-1 text-right">
+                            {canWrite && (
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500 hover:text-red-600" aria-label={`Delete row ${row.key}`} onClick={() => { void deleteRow(row.key) }}>
+                                <X className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
 
               {canWrite && selected && (
