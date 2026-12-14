@@ -1,6 +1,6 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
-import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_MAX_PER_AGENT, AGENT_SKILL_NAME_MAX_CHARS, readAgentSkillIds } from './agent-skill-utils'
+import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_NAME_MAX_CHARS, readAgentSkillIds } from './agent-skill-utils'
 
 import type { AgentSkill } from './agent-skill-utils'
 
