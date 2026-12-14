@@ -1961,13 +1961,13 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       <div className="space-y-1.5" data-testid="data-store-query-conditions">
         <Label className="text-xs text-slate-500">Conditions (a row matches when all hold)</Label>
         {(Array.isArray(data.conditions) ? data.conditions as Array<Record<string, unknown>> : []).map((condition, index) => (
-          <div key={index} className="flex items-center gap-1">
-            <Input value={String(condition.column ?? '')} onChange={e=>updateQueryCondition(data, index, { column: e.target.value })} className="h-8 flex-1 text-xs" placeholder="Status" aria-label={`Condition ${index + 1} column`} data-testid={`query-column-${index}`} />
+          <div key={index} className="flex flex-wrap items-center gap-1">
+            <Input value={String(condition.column ?? '')} onChange={e=>updateQueryCondition(data, index, { column: e.target.value })} className="h-8 min-w-[72px] flex-1 text-xs" placeholder="Status" aria-label={`Condition ${index + 1} column`} data-testid={`query-column-${index}`} />
             <Select value={String(condition.op ?? 'eq')} onValueChange={value=>updateQueryCondition(data, index, { op: value })}>
               <SelectTrigger size="sm" className="w-[72px] text-xs" aria-label={`Condition ${index + 1} operator`}><SelectValue /></SelectTrigger>
               <SelectContent>{DATA_STORE_QUERY_OPS.map(op => <SelectItem key={op} value={op}>{op}</SelectItem>)}</SelectContent>
             </Select>
-            <ExpressionInput nodeId={nodeId} value={String(condition.value ?? '')} onChange={v=>updateQueryCondition(data, index, { value: v })} className="font-mono" placeholder="Approved / now()" ariaLabel={`Condition ${index + 1} value`} testId={`query-value-${index}`} />
+            <ExpressionInput nodeId={nodeId} value={String(condition.value ?? '')} onChange={v=>updateQueryCondition(data, index, { value: v })} className="font-mono" wrapperClassName="basis-[140px] grow min-w-0" placeholder="Approved / now()" ariaLabel={`Condition ${index + 1} value`} testId={`query-value-${index}`} />
             <button type="button" aria-label={`Remove condition ${index + 1}`} data-testid={`query-remove-${index}`} className="rounded p-1 text-slate-400 hover:text-rose-600" onClick={()=>removeQueryCondition(data, index)}><X className="h-3.5 w-3.5" /></button>
           </div>
         ))}

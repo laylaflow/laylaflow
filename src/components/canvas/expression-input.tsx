@@ -34,6 +34,8 @@ interface ExpressionInputProps {
   testId?: string
   ariaLabel?: string
   onBlur?: () => void
+  /** Extra classes for the outer wrapper, e.g. to size it inside a flex row. */
+  wrapperClassName?: string
 }
 
 /** A parsed token pill found in the input value. */
@@ -88,6 +90,7 @@ export function ExpressionInput({
   testId = 'expression-input',
   ariaLabel,
   onBlur,
+  wrapperClassName,
 }: ExpressionInputProps) {
   const fieldRef = useRef<TextField>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -144,7 +147,7 @@ export function ExpressionInput({
   // Render the token pills overlay (only in single-line mode for now; multi-line
   // shows pills inline as colored text since overlay positioning is complex)
   return (
-    <div className="relative">
+    <div className={cn('relative min-w-0 w-full', wrapperClassName)}>
       {/* Input field + Map button */}
       <div className={cn('flex gap-1.5', multiline ? 'items-start' : 'items-center')}>
         {multiline ? (
@@ -157,7 +160,7 @@ export function ExpressionInput({
             rows={rows}
             aria-label={ariaLabel}
             className={cn(
-              'min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-2 text-xs shadow-xs placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              'w-full min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-2 text-xs shadow-xs placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
               className
             )}
             data-testid={testId}
@@ -173,7 +176,7 @@ export function ExpressionInput({
             placeholder={placeholder}
             aria-label={ariaLabel}
             className={cn(
-              'h-8 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              'h-8 w-full min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-xs placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
               className
             )}
             data-testid={testId}
