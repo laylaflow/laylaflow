@@ -100,7 +100,7 @@ export async function submitForm(path: string, ip: string, body: unknown, upload
   if (loadedForBot) return { ok: true, status: 200, message: loaded.config.successMessage }
 
   const checked = validateFormSubmission(loaded.config, input.values)
-  const fileCheck = validateFormFiles(loaded.config, Object.fromEntries(Object.entries(uploads).map(([k, f]) => [k, { name: f.name, size: f.bytes.byteLength }])))
+  const fileCheck = validateFormFiles(loaded.config, Object.fromEntries(Object.entries(uploads).map(([k, f]) => [k, { name: f.name, size: f.bytes.byteLength, head: f.bytes.subarray(0, 16) }])))
   if (!checked.ok || !fileCheck.ok) {
     return { ok: false, status: 422, message: 'Please fix the highlighted fields', errors: { ...(checked.ok ? {} : checked.errors), ...(fileCheck.ok ? {} : fileCheck.errors) } }
   }

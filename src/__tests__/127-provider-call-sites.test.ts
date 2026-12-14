@@ -19,7 +19,6 @@ const filesWith = (pattern: RegExp) => files.filter(file => pattern.test(text.ge
 describe('where requests to a model provider can originate', () => {
   test('only these files name a model provider\'s API host', () => {
     expect(filesWith(/api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com/).filter(file => !file.startsWith('src/lib/'))).toEqual([
-      'src/proxy.ts',                             // CSP connect-src allowlist only — the proxy never sends a provider request
       'src/services/ai-orchestrator.ts',          // chat/messages: completeText, runReActLoop, runRAGPipeline
       'src/services/connectors/openai-extra.ts',  // embeddings through the integration path
       'src/services/integration-manager.ts',      // managed AI operations (and key-check model listing, no tokens)

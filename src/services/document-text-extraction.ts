@@ -16,6 +16,8 @@ export class ExtractionError extends Error {}
 export const MAX_FILE_BYTES = 2 * 1024 * 1024
 /** Largest single XML part after inflating. */
 export const MAX_PART_BYTES = 12 * 1024 * 1024
+/** Total uncompressed text one Word or Excel file may produce across all of its parts (zip-bomb guard). */
+export const MAX_ARCHIVE_INFLATE_BYTES = 50 * 1024 * 1024
 /** Most entries read from the archive index. */
 const MAX_ENTRIES = 5_000
 /** Most spreadsheet rows read in total, so a huge sheet cannot run away. */
@@ -58,7 +60,7 @@ function readZipIndex(buf: Buffer): Map<string, ZipEntry> {
   return entries
 }
 
-function readPart(buf: Buffer, entries: Map<string, ZipEntry>, name: string): string | null {
+function readPart(buf: Buffer, entries: Map<string, ZipEntry>, name: string, budget: { remaining: number }): string | null {
   const entry = entries.get(name)
   if (!entry) return null
   if (entry.flags & 1) throw new ExtractionError('Password protected files are not supported')
@@ -69,13 +71,18 @@ function readPart(buf: Buffer, entries: Map<string, ZipEntry>, name: string): st
   const end = start + entry.compressedSize
   if (end > buf.length) throw new ExtractionError('This file looks damaged or incomplete')
   const raw = buf.subarray(start, end)
+  let text: string
   try {
-    if (entry.method === 0) return raw.toString('utf8')
-    if (entry.method === 8) return inflateRawSync(raw, { maxOutputLength: MAX_PART_BYTES }).toString('utf8')
-  } catch {
+    if (entry.method === 0) text = raw.toString('utf8')
+    else if (entry.method === 8) text = inflateRawSync(raw, { maxOutputLength: MAX_PART_BYTES }).toString('utf8')
+    else throw new ExtractionError('This file uses a compression method that is not supported')
+  } catch (error) {
+    if (error instanceof ExtractionError) throw error
     throw new ExtractionError('This file looks damaged or is too large to read')
   }
-  throw new ExtractionError('This file uses a compression method that is not supported')
+  budget.remaining -= Buffer.byteLength(text, 'utf8')
+  if (budget.remaining < 0) throw new ExtractionError('This file is too large to read')
+  return text
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
@@ -99,7 +106,8 @@ function tidy(text: string): string {
 /** Text of a Word document: paragraphs on their own lines, table cells separated by " | ". */
 export function extractDocxText(buf: Buffer): string {
   const entries = readZipIndex(buf)
-  const xml = readPart(buf, entries, 'word/document.xml')
+  const budget = { remaining: MAX_ARCHIVE_INFLATE_BYTES }
+  const xml = readPart(buf, entries, 'word/document.xml', budget)
   if (xml === null) throw new ExtractionError('This file is not a Word document')
   const prepared = xml
     // A table cell is one unit: its paragraphs run together and the cell ends with a separator.
@@ -136,15 +144,16 @@ function attr(attributes: string, name: string): string | null {
 /** Text of an Excel workbook: one block per sheet, one line per row, cells separated by tabs. */
 export function extractXlsxText(buf: Buffer): string {
   const entries = readZipIndex(buf)
-  const workbook = readPart(buf, entries, 'xl/workbook.xml')
+  const budget = { remaining: MAX_ARCHIVE_INFLATE_BYTES }
+  const workbook = readPart(buf, entries, 'xl/workbook.xml', budget)
   if (workbook === null) throw new ExtractionError('This file is not an Excel workbook')
-  const rels = readPart(buf, entries, 'xl/_rels/workbook.xml.rels') ?? ''
+  const rels = readPart(buf, entries, 'xl/_rels/workbook.xml.rels', budget) ?? ''
   const targets = new Map<string, string>()
   for (const rel of rels.matchAll(/<Relationship\b([^>]*?)\/?>/g)) {
     const id = attr(rel[1], 'Id'); const target = attr(rel[1], 'Target')
     if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`)
   }
-  const strings = sharedStrings(readPart(buf, entries, 'xl/sharedStrings.xml'))
+  const strings = sharedStrings(readPart(buf, entries, 'xl/sharedStrings.xml', budget))
 
   const blocks: string[] = []
   let rowsSeen = 0
@@ -152,7 +161,7 @@ export function extractXlsxText(buf: Buffer): string {
     const name = attr(sheet[1], 'name') ?? 'Sheet'
     const relId = attr(sheet[1], 'r:id')
     const path = relId ? targets.get(relId) : undefined
-    const sheetXml = path ? readPart(buf, entries, path) : null
+    const sheetXml = path ? readPart(buf, entries, path, budget) : null
     if (!sheetXml) continue
     const lines: string[] = []
     for (const row of sheetXml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {

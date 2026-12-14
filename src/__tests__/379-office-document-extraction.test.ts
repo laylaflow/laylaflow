@@ -137,3 +137,24 @@ describe('upload entry point', () => {
     expect(() => extractUploadedText('a.docx', zip({ 'word/document.xml': w('') }).toString('base64'))).toThrow('No readable text')
   })
 })
+
+describe('office zip total inflation budget', () => {
+  /** A workbook whose sheets each inflate to 10 MB: every part is under the per-part cap, the archive is not. */
+  function workbookOfSheets(count: number): Buffer {
+    const sheets = Array.from({ length: count }, (_, i) => `<sheet name="S${i + 1}" r:id="rId${i + 1}"/>`).join('')
+    const rels = Array.from({ length: count }, (_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+    const parts: Record<string, string> = {
+      'xl/workbook.xml': `<workbook xmlns:r="x"><sheets>${sheets}</sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships>${rels}</Relationships>`,
+    }
+    for (let i = 1; i <= count; i++) parts[`xl/worksheets/sheet${i}.xml`] = 'a'.repeat(10 * 1024 * 1024)
+    return zip(parts)
+  }
+
+  it('refuses a workbook whose sheets together inflate past the 50 MB budget', () => {
+    expect(() => extractXlsxText(workbookOfSheets(6))).toThrow('This file is too large to read')
+  })
+  it('reads a workbook that stays within the budget', () => {
+    expect(() => extractXlsxText(workbookOfSheets(4))).not.toThrow()
+  })
+})

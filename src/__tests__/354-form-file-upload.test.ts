@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { FORM_LIMITS, readFormConfig, validateFormConfig, validateFormFiles, validateFormSubmission } from '@/lib/form-trigger'
+import { FORM_LIMITS, headMatchesExtension, readFormConfig, validateFormConfig, validateFormFiles, validateFormSubmission } from '@/lib/form-trigger'
 
 const config = readFormConfig({ form: { enabled: true, fields: [
   { name: 'cv', label: 'CV', type: 'file', required: true },
@@ -37,5 +37,38 @@ describe('form file field', () => {
     expect(handler).toContain('form:files:path:')
     expect(route).toContain("typeof rawWebsite === 'string'")
     expect(readFileSync('src/components/forms/public-form.tsx', 'utf8')).toContain('type="file"')
+  })
+})
+
+describe('form upload magic bytes', () => {
+  const pdfHead = new TextEncoder().encode('%PDF-1.7\n')
+  const fileConfig = readFormConfig({ form: { enabled: true, fields: [{ name: 'cv', label: 'CV', type: 'file', required: true }] } })!
+
+  test('accepts a file whose contents match its extension', () => {
+    expect(validateFormFiles(fileConfig, { cv: { name: 'cv.pdf', size: 1000, head: pdfHead } }).ok).toBe(true)
+  })
+  test('refuses a file whose contents do not match its extension', () => {
+    const html = new TextEncoder().encode('<script>alert(1)</script>')
+    const result = validateFormFiles(fileConfig, { cv: { name: 'cv.pdf', size: 1000, head: html } })
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.errors.cv).toContain('do not match its .pdf type')
+  })
+  test('checks each common format against its signature', () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+    const zip = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0])
+    const webp = new Uint8Array([...new TextEncoder().encode('RIFF....WEBP')])
+    expect(headMatchesExtension('png', png)).toBe(true)
+    expect(headMatchesExtension('png', pdfHead)).toBe(false)
+    expect(headMatchesExtension('docx', zip)).toBe(true)
+    expect(headMatchesExtension('xlsx', zip)).toBe(true)
+    expect(headMatchesExtension('pptx', pdfHead)).toBe(false)
+    expect(headMatchesExtension('webp', webp)).toBe(true)
+    expect(headMatchesExtension('webp', new Uint8Array([...new TextEncoder().encode('RIFF....WAVE')]))).toBe(false)
+    expect(headMatchesExtension('jpg', new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe(true)
+    expect(headMatchesExtension('gif', new TextEncoder().encode('GIF89a'))).toBe(true)
+  })
+  test('plain text formats must hold no NUL bytes', () => {
+    expect(headMatchesExtension('csv', new TextEncoder().encode('a,b\n1,2'))).toBe(true)
+    expect(headMatchesExtension('txt', new Uint8Array([0x61, 0x00, 0x62]))).toBe(false)
   })
 })

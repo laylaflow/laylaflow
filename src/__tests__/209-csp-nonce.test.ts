@@ -102,6 +102,6 @@ describe('connect-src allows the Supabase API and its realtime socket', () => {
 
   it('adds nothing for a malformed URL and does not throw', () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'not a url'
-    expect(connectSrcOf(buildCsp('n'))).toEqual(["'self'", 'https://api.openai.com', 'https://api.anthropic.com'])
+    expect(connectSrcOf(buildCsp('n'))).toEqual(["'self'"])
   })
 })
