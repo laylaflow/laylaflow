@@ -409,4 +409,5 @@ export const sw: Messages = {
   'mcpServers.toast.updateFailed': 'Imeshindwa kusasisha seva',
   'mcpServers.toast.removed': '“{name}” imeondolewa',
   'mcpServers.toast.removeFailed': 'Imeshindwa kuondoa seva',
+  'viewOnly.banner': 'Una ufikiaji wa kutazama tu. Unaweza kuangalia, lakini mabadiliko hayatahifadhiwa. Muulize mmiliki au msimamizi ukihitaji kuhariri.',
 }

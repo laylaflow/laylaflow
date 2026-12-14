@@ -409,6 +409,7 @@ export const en = {
   'mcpServers.toast.updateFailed': 'Could not update the server',
   'mcpServers.toast.removed': 'Removed “{name}”',
   'mcpServers.toast.removeFailed': 'Could not remove the server',
+  'viewOnly.banner': 'You have view-only access. You can look around, but changes will not be saved. Ask an owner or admin if you need to edit.',
 } as const
 
 export type MessageKey = keyof typeof en

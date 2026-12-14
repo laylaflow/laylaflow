@@ -409,4 +409,5 @@ export const ar: Messages = {
   'mcpServers.toast.updateFailed': 'تعذّر تحديث الخادم',
   'mcpServers.toast.removed': 'تمت إزالة «{name}»',
   'mcpServers.toast.removeFailed': 'تعذّرت إزالة الخادم',
+  'viewOnly.banner': 'لديك صلاحية عرض فقط. يمكنك التصفح لكن لن تُحفظ التغييرات. اطلب من مالك أو مشرف إذا كنت بحاجة إلى التعديل.',
 }

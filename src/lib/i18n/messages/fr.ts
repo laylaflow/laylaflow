@@ -409,4 +409,5 @@ export const fr: Messages = {
   'mcpServers.toast.updateFailed': 'Impossible de mettre à jour le serveur',
   'mcpServers.toast.removed': '« {name} » supprimé',
   'mcpServers.toast.removeFailed': 'Impossible de supprimer le serveur',
+  'viewOnly.banner': 'Vous avez un accès en lecture seule. Vous pouvez tout consulter, mais les modifications ne seront pas enregistrées. Demandez à un propriétaire ou à un administrateur si vous devez modifier.',
 }

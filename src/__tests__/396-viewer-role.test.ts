@@ -77,3 +77,15 @@ describe('view-only role: what the person sees', () => {
     expect(readFileSync('src/components/layout/app-shell.tsx', 'utf8')).toContain('<ViewOnlyBanner />')
   })
 })
+
+describe('what a viewer is shown', () => {
+  it('does not get the New Workflow button in the header', () => {
+    const header = readFileSync('src/components/layout/header.tsx', 'utf8')
+    expect(header).toContain("user?.role !== 'viewer' && (")
+    expect(header.indexOf("user?.role !== 'viewer' && (")).toBeLessThan(header.indexOf('New Workflow\n'))
+  })
+  it('gets the banner through the translation catalog in every language', () => {
+    expect(readFileSync('src/components/layout/view-only-banner.tsx', 'utf8')).toContain("t('viewOnly.banner')")
+    for (const l of ['en', 'fr', 'es', 'pt', 'ar', 'sw']) expect(readFileSync(`src/lib/i18n/messages/${l}.ts`, 'utf8')).toContain("'viewOnly.banner'")
+  })
+})

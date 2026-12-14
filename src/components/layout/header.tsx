@@ -94,6 +94,8 @@ export function Header() {
       </div>
 
       {/* Quick actions */}
+      {/* View-only members cannot create anything, so the button is not offered to them. */}
+      {user?.role !== 'viewer' && (
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -115,6 +117,7 @@ export function Header() {
         </TooltipTrigger>
         <TooltipContent>Create new workflow</TooltipContent>
       </Tooltip>
+      )}
 
       <LocaleSwitcher />
 
