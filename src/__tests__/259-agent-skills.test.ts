@@ -59,10 +59,14 @@ describe('reusable canvas agent skills', () => {
 
   test('database and API enforce organization scope, RLS, authorship and versioned writes', () => {
     const migration = readFileSync('supabase/migrations/20261214010000_agent_skills.sql', 'utf8')
+    const denyPolicy = readFileSync('supabase/migrations/20261214020000_agent_skills_deny_browser_access.sql', 'utf8')
     const listRoute = readFileSync('src/app/api/v1/ai/skills/route.ts', 'utf8')
     const itemRoute = readFileSync('src/app/api/v1/ai/skills/[id]/route.ts', 'utf8')
     const db = readFileSync('src/lib/db.ts', 'utf8')
     expect(migration).toContain('enable row level security')
+    expect(denyPolicy).toContain('to anon, authenticated')
+    expect(denyPolicy).toContain('using (false)')
+    expect(denyPolicy).toContain('with check (false)')
     expect(migration).toContain('revoke all on table public.agent_skills from public, anon, authenticated')
     expect(migration).toContain('grant select, insert, update, delete on table public.agent_skills to service_role')
     expect(migration).toContain('references public.organizations(id) on delete cascade')
