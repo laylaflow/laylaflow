@@ -445,7 +445,7 @@ export async function handleIncomingWebhook(
       const actorUserId = typeof workflow.published_by === 'string' ? workflow.published_by : ''
       if (!actorUserId) {
         logger.warn({ webhookId: webhook.id, workflowId }, 'Jarvis WhatsApp ingress has no published workflow owner')
-        return { success: false, message: 'Jarvis WhatsApp ingress is not configured by an active workflow publisher', statusCode: 403 }
+        return { success: true, message: 'Jarvis WhatsApp ingress is not configured by an active workflow publisher', statusCode: 202 }
       }
 
       const started: string[] = []
@@ -468,8 +468,11 @@ export async function handleIncomingWebhook(
             logger.warn({ webhookId: webhook.id, messageId: event.id }, 'Jarvis WhatsApp message ID was reused with a different command payload')
             continue
           }
-          if (error instanceof JarvisDispatchError && error.code === 'PLAN_LIMIT') {
-            return { success: false, message: error.message, statusCode: 402 }
+          if (error instanceof JarvisDispatchError && (error.code === 'PLAN_LIMIT' || error.code === 'INVALID_INPUT')) {
+            // Policy and quota refusals are final for this delivery. Acknowledge
+            // them so Meta does not retry the same message indefinitely.
+            logger.warn({ webhookId: webhook.id, messageId: event.id, code: error.code }, 'Jarvis WhatsApp command was refused by policy or quota')
+            continue
           }
           logger.error({ webhookId: webhook.id, messageId: event.id, error }, 'Jarvis WhatsApp command dispatch failed')
           return { success: false, message: 'Jarvis WhatsApp dispatch temporarily unavailable', statusCode: 503 }
