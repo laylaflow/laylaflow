@@ -73,7 +73,7 @@ describe('reusable canvas agent skills', () => {
     expect(capacityMigration).toContain('before insert or update of org_id')
     expect(capacityMigration).toContain('after delete')
     expect(capacityMigration).toContain('security definer')
-    expect(capacityMigration).toContain('set search_path = pg_catalog, public')
+    expect(capacityMigration).toContain('set search_path = ''')
     expect(listRoute).toContain('Organization agent skill limit reached')
     expect(listRoute).toContain("code === '23514'")
     expect(listRoute).toContain(".eq('org_id', ctx.orgId)")
