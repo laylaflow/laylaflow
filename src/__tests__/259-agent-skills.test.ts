@@ -28,7 +28,7 @@ describe('reusable canvas agent skills', () => {
     expect(prompt).toContain('human-approval requirements')
     expect(prompt).toContain('Lead qualification')
     expect(prompt).toContain('1. Check the request')
-    expect(prompt.split('\\n\\n')).toHaveLength(3)
+    expect(prompt.split('\n\n')).toHaveLength(3)
   })
 
   test('prompt helper bounds skill count and instruction length', () => {
