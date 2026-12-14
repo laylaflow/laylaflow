@@ -4,7 +4,7 @@ import { estimateAiCostMicrousd, type AiPricingProfile } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
 import { MEMORY_RECALL_BUDGET_CHARS, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS, TOOL_MAX_ITERATIONS, readToolBindings } from '@/lib/sub-nodes'
 import { getAiMonthlyUsage, getAiMonthStart, aiMonthlyMessage } from '@/lib/plan-limits'
-import { readAgentTrainingExamples } from '@/lib/agent-training'
+import { AGENT_TRAINING_PROMPT_OVERHEAD_CHARS, readAgentTrainingExamples } from '@/lib/agent-training'
 
 export interface AiBudgetReservationResult {
   allowed: boolean
@@ -54,6 +54,7 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
           context,
         }
     inputChars = JSON.stringify(input).length
+    if (normalizedType === 'ai_agent' && readAgentTrainingExamples(nodeData.agentTrainingExamples).length > 0) inputChars += AGENT_TRAINING_PROMPT_OVERHEAD_CHARS
     if (normalizedType === 'format_social') inputChars += 6_000
     // A plugged-in Memory adds recalled notes (and a fixed note) to the prompt; reserve room for them.
     if (nodeData.memoryRecall && normalizedType === 'ai_agent') inputChars += MEMORY_RECALL_BUDGET_CHARS
