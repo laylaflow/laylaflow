@@ -68,6 +68,8 @@ export const NODE_CATALOG: NodeCatalogItem[] = [
       triggerKeywords: [],
       channels: ['web', 'whatsapp', 'telegram', 'slack'],
       requireApprovalForExternal: true,
+      phoneNumberId: '',
+      authorizedSenders: [],
     },
   },
   {

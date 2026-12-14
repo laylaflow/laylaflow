@@ -15,7 +15,8 @@ export interface AuthenticatedJarvisCommand {
   orgId: string
   userId: string
   command: string
-  channel: 'web'
+  channel: 'web' | 'whatsapp'
+  recipientId?: string
   /** Derived from the authenticated session; never read from the request body. */
   senderId: string
   idempotencyKey: string
@@ -76,13 +77,33 @@ function uniqueBestMatch(matches: JarvisWorkflowMatch[]): JarvisWorkflowMatch | 
 export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): Promise<JarvisDispatchResult> {
   const command = input.command.trim()
   const idempotencyKey = input.idempotencyKey.trim()
-  if (!input.orgId || !input.userId || input.senderId !== input.userId ||
+  if (!input.orgId || !input.userId ||
+      (input.channel === 'web' && input.senderId !== input.userId) ||
+      (input.channel === 'whatsapp' && (!/^\+[1-9]\d{7,14}$/.test(input.senderId) || !input.recipientId || !/^\d{5,30}$/.test(input.recipientId))) ||
       !command || command.length > 10_000 ||
       !idempotencyKey || idempotencyKey.length > 200 || /[\r\n]/.test(idempotencyKey)) {
     throw new JarvisDispatchError('A valid authenticated sender, command and idempotency key are required.', 'INVALID_INPUT')
   }
 
-  const plan = await checkPlanLimit(input.orgId)
+  if (input.channel === 'whatsapp') {
+    const { data: member, error: memberError } = await supabaseAdmin
+      .from(TABLES.organization_members)
+      .select('user_id')
+      .eq('org_id', input.orgId)
+      .eq('user_id', input.userId)
+      .eq('status', 'active')
+      .maybeSingle()
+    if (memberError) throw new JarvisDispatchError('Jarvis could not verify the WhatsApp endpoint owner.')
+    if (!member) throw new JarvisDispatchError('The WhatsApp endpoint owner is no longer an active organization member.', 'INVALID_INPUT')
+  }
+
+  let plan: Awaited<ReturnType<typeof checkPlanLimit>>
+  try {
+    plan = await checkPlanLimit(input.orgId)
+  } catch (error) {
+    logger.error({ orgId: input.orgId, error }, 'Jarvis plan limit lookup failed')
+    throw new JarvisDispatchError('Jarvis could not verify the organisation execution allowance.')
+  }
   if (!plan.allowed) throw new JarvisDispatchError(plan.reason || 'Your organisation has reached its execution limit.', 'PLAN_LIMIT')
 
   const { data: projects, error: projectsError } = await supabaseAdmin
@@ -117,6 +138,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
     command,
     channel: input.channel,
     senderId: input.senderId,
+    ...(input.recipientId ? { recipientId: input.recipientId, rawPayload: { recipientId: input.recipientId } } : {}),
   } as const
   const matches = routeJarvisCommandToWorkflows(event, workflowCandidates((workflows || []) as Record<string, unknown>[], input.orgId))
   const selected = uniqueBestMatch(matches)

@@ -9,6 +9,7 @@ export interface JarvisInboundEvent {
   command: string;
   channel: 'web' | 'whatsapp' | 'telegram' | 'slack' | 'cron';
   senderId: string;
+  recipientId?: string;
   rawPayload?: Record<string, unknown>;
 }
 
@@ -17,6 +18,8 @@ export interface JarvisTriggerConfig {
   triggerKeywords?: string[];
   channels?: string[];
   requireApprovalForExternal?: boolean;
+  phoneNumberId?: string;
+  authorizedSenders?: string[];
 }
 
 export interface JarvisTriggerOutput {
@@ -51,6 +54,10 @@ export function readJarvisTriggerConfig(data: Record<string, unknown>): JarvisTr
       ? source.channels.filter((value): value is string => typeof value === 'string').slice(0, 10)
       : [],
     requireApprovalForExternal: source.requireApprovalForExternal !== false,
+    phoneNumberId: typeof source.phoneNumberId === 'string' && /^\d{5,30}$/.test(source.phoneNumberId) ? source.phoneNumberId : '',
+    authorizedSenders: Array.isArray(source.authorizedSenders)
+      ? source.authorizedSenders.filter((value): value is string => typeof value === 'string' && /^\+[1-9]\d{7,14}$/.test(value)).slice(0, 100)
+      : [],
   }
 }
 
@@ -68,6 +75,11 @@ export function matchJarvisTriggerNode(
   const allowedChannels = config.channels ?? ['web', 'whatsapp', 'telegram', 'slack'];
   if (allowedChannels.length > 0 && !allowedChannels.includes(event.channel)) {
     return { matched: false, score: 0 };
+  }
+
+  if (event.channel === 'whatsapp') {
+    if (!config.phoneNumberId || config.phoneNumberId !== event.recipientId) return { matched: false, score: 0 };
+    if (!config.authorizedSenders?.includes(event.senderId)) return { matched: false, score: 0 };
   }
 
   const normalizedCmd = event.command.toLowerCase().trim();

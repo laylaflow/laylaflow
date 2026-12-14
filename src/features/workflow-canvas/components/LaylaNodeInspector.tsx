@@ -189,6 +189,39 @@ export function LaylaNodeInspector() {
               />
             </div>
 
+            <div>
+              <label htmlFor="jarvis-whatsapp-phone-number-id" className="mb-1 block text-[11px] font-bold text-zinc-800">
+                WhatsApp Business Phone Number ID
+              </label>
+              <input
+                id="jarvis-whatsapp-phone-number-id"
+                type="text"
+                inputMode="numeric"
+                value={String(node.data.config.phoneNumberId ?? '')}
+                placeholder="Meta phone_number_id"
+                onChange={(event) => updateNodeConfig(node.id, { phoneNumberId: event.target.value.replace(/\D/g, '').slice(0, 30) })}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-zinc-900"
+              />
+              <p className="mt-1 text-[10px] text-zinc-500">Must match the signed Meta webhook's recipient number ID.</p>
+            </div>
+
+            <div>
+              <label htmlFor="jarvis-whatsapp-authorized-senders" className="mb-1 block text-[11px] font-bold text-zinc-800">
+                Authorized WhatsApp senders (E.164, comma-separated)
+              </label>
+              <textarea
+                id="jarvis-whatsapp-authorized-senders"
+                rows={2}
+                value={Array.isArray(node.data.config.authorizedSenders) ? node.data.config.authorizedSenders.join(', ') : ''}
+                placeholder="+2348012345678, +14155550123"
+                onChange={(event) => updateNodeConfig(node.id, {
+                  authorizedSenders: [...new Set(event.target.value.split(',').map((value) => value.trim()).filter((value) => /^\+[1-9]\d{7,14}$/.test(value)))].slice(0, 100),
+                })}
+                className="w-full resize-none rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono outline-none focus:border-zinc-900"
+              />
+              <p className="mt-1 text-[10px] text-zinc-500">WhatsApp commands are rejected unless the sender is explicitly listed.</p>
+            </div>
+
             <fieldset className="space-y-2">
               <legend className="text-[11px] font-bold text-zinc-800">Allowed channels</legend>
               <div className="grid grid-cols-2 gap-2">

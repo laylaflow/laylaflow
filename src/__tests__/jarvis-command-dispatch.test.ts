@@ -93,3 +93,41 @@ describe('Jarvis trigger saved canvas configuration', () => {
     expect(output.trigger).toEqual({ event: 'jarvis_command' })
   })
 })
+
+describe('Jarvis WhatsApp sender authorization', () => {
+  const whatsappEvent = {
+    orgId: 'org-a',
+    command: 'schedule meeting',
+    channel: 'whatsapp' as const,
+    senderId: '+2348012345678',
+    recipientId: '123456789',
+  }
+
+  it('requires the configured Meta phone number and an explicitly allowlisted sender', () => {
+    const config = readJarvisTriggerConfig({
+      config: {
+        triggerKeywords: ['schedule'],
+        channels: ['whatsapp'],
+        phoneNumberId: '123456789',
+        authorizedSenders: ['+2348012345678'],
+      },
+    })
+    expect(routeJarvisCommandToWorkflows(whatsappEvent, [
+      { workflowId: 'wf-wa', orgId: 'org-a', active: true, config },
+    ])).toHaveLength(1)
+  })
+
+  it('rejects an unlisted sender and a mismatched recipient phone number ID', () => {
+    const config = readJarvisTriggerConfig({
+      config: {
+        triggerKeywords: ['schedule'],
+        channels: ['whatsapp'],
+        phoneNumberId: '987654321',
+        authorizedSenders: ['+2348099999999'],
+      },
+    })
+    expect(routeJarvisCommandToWorkflows(whatsappEvent, [
+      { workflowId: 'wf-wa', orgId: 'org-a', active: true, config },
+    ])).toHaveLength(0)
+  })
+})

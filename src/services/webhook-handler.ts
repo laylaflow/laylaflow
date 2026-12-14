@@ -3,7 +3,7 @@ import { checkPayload, readTriggerSchema } from '@/lib/trigger-schema'
 import crypto from 'crypto'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { startExecution, ExecutionDisabledError } from './execution-engine'
+import { startExecution, ExecutionDisabledError, IdempotencyConflictError } from './execution-engine'
 import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
@@ -13,6 +13,7 @@ import { resolveWebhookEventType, resolveMetaDeliveryKey, resolveMetaEventTypes,
 import { encodeSensitiveField } from './data-encryption'
 import { captureWebhookSnapshot } from './webhook-capture'
 import { normalizeMetaSocialEvents } from './social-event-normalizer'
+import { dispatchJarvisCommand, JarvisDispatchError } from './jarvis-command-dispatch'
 import { verifyPayPalWebhookDelivery } from './paypal-webhook-verification'
 import { discardWebhookReply, readResponseMode, replyHeaders, waitForWebhookReply, type WebhookReply } from './webhook-response'
 
@@ -388,7 +389,7 @@ export async function handleIncomingWebhook(
     const { data: workflow, error: workflowError } = await safeSingle(
       supabaseAdmin
         .from(TABLES.workflows)
-        .select('id, project_id, is_active, definition, published_definition, published_version')
+        .select('id, project_id, is_active, definition, published_definition, published_version, published_by')
         .eq('id', workflowId)
         .eq('project_id', projectId),
     )
@@ -407,6 +408,75 @@ export async function handleIncomingWebhook(
     // fails validation can never silence a live webhook.
     const serveDefinition = (workflow.published_definition ?? workflow.definition) as import('@/lib/types').WorkflowDefinition
     const serveVersion = Number(workflow.published_version ?? (workflow.version || 1))
+
+    // Meta signature verification and event normalization have completed above.
+    // Only endpoints attached to a published workflow containing a Jarvis
+    // trigger enter this command path; all other Meta workflows remain unchanged.
+    const hasJarvisTrigger = Array.isArray(serveDefinition?.nodes)
+      && serveDefinition.nodes.some((node) => node.type === 'jarvis_trigger')
+    if (signatureType === 'meta' && hasJarvisTrigger) {
+      const bodyRecord = safeBody && typeof safeBody === 'object' && !Array.isArray(safeBody)
+        ? safeBody as Record<string, unknown>
+        : {}
+      const socialEvents = Array.isArray(bodyRecord.socialEvents) ? bodyRecord.socialEvents : []
+      const inboundMessages = socialEvents.filter((event): event is Record<string, unknown> => {
+        if (!event || typeof event !== 'object' || Array.isArray(event)) return false
+        const value = event as Record<string, unknown>
+        const rawSender = typeof value.senderId === 'string' ? value.senderId.replace(/^\+/, '') : ''
+        return value.platform === 'whatsapp' && value.kind === 'message' && value.direction === 'inbound'
+          && typeof value.id === 'string' && value.id.length > 0
+          && /^[1-9]\d{7,14}$/.test(rawSender)
+          && typeof value.recipientId === 'string' && /^\d{5,30}$/.test(value.recipientId)
+          && typeof value.text === 'string' && value.text.trim().length > 0
+      })
+      if (inboundMessages.length === 0) {
+        return { success: true, message: 'No inbound WhatsApp command in this Meta delivery', statusCode: 202 }
+      }
+
+      const { data: project, error: projectError } = await supabaseAdmin
+        .from(TABLES.projects)
+        .select('org_id')
+        .eq('id', projectId)
+        .maybeSingle()
+      if (projectError || typeof project?.org_id !== 'string' || !project.org_id) {
+        logger.error({ projectError, webhookId: webhook.id, projectId }, 'Jarvis WhatsApp organization lookup failed')
+        return { success: false, message: 'Jarvis WhatsApp organization lookup temporarily unavailable', statusCode: 503 }
+      }
+      const actorUserId = typeof workflow.published_by === 'string' ? workflow.published_by : ''
+      if (!actorUserId) {
+        logger.warn({ webhookId: webhook.id, workflowId }, 'Jarvis WhatsApp ingress has no published workflow owner')
+        return { success: false, message: 'Jarvis WhatsApp ingress is not configured by an active workflow publisher', statusCode: 403 }
+      }
+
+      const started: string[] = []
+      for (const event of inboundMessages) {
+        const rawSender = String(event.senderId).replace(/^\+/, '')
+        try {
+          const result = await dispatchJarvisCommand({
+            orgId: String(project.org_id),
+            userId: actorUserId,
+            command: String(event.text).trim(),
+            channel: 'whatsapp',
+            senderId: `+${rawSender}`,
+            recipientId: String(event.recipientId),
+            idempotencyKey: `meta-whatsapp:${String(event.id)}`,
+          })
+          if (result.status === 'started') started.push(result.executionId)
+          else logger.info({ webhookId: webhook.id, status: result.status, messageId: event.id }, 'Jarvis WhatsApp command was not dispatched')
+        } catch (error) {
+          if (error instanceof IdempotencyConflictError) {
+            logger.warn({ webhookId: webhook.id, messageId: event.id }, 'Jarvis WhatsApp message ID was reused with a different command payload')
+            continue
+          }
+          if (error instanceof JarvisDispatchError && error.code === 'PLAN_LIMIT') {
+            return { success: false, message: error.message, statusCode: 402 }
+          }
+          logger.error({ webhookId: webhook.id, messageId: event.id, error }, 'Jarvis WhatsApp command dispatch failed')
+          return { success: false, message: 'Jarvis WhatsApp dispatch temporarily unavailable', statusCode: 503 }
+        }
+      }
+      return { success: true, message: 'Jarvis WhatsApp commands accepted', executionId: started[0], statusCode: 202 }
+    }
 
     // Optional payload check set on the trigger: refuse a body that does not match before anything is reserved or run.
     const schemaFields = readTriggerSchema(serveDefinition, path)
