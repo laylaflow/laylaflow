@@ -67,6 +67,8 @@ describe('Jarvis trigger saved canvas configuration', () => {
       triggerKeywords: ['schedule', 'calendar'],
       channels: ['whatsapp'],
       requireApprovalForExternal: true,
+      phoneNumberId: '',
+      authorizedSenders: [],
     })
   })
 
