@@ -83,6 +83,7 @@ export const { PATCH } = createHandlers({
     if (typeof result.error === 'string') {
       switch (result.error) {
         case 'different_reviewer_required': return forbidden(RUN_STARTER_MESSAGE)
+        case 'approver_not_authorized': return forbidden('Your organization membership or role no longer permits this approval.')
         case 'approval_not_found': return notFound('Approval not found')
         case 'execution_not_found': return notFound('Approval not found')
         case 'approval_not_pending': return badRequest('Approval is no longer pending')
