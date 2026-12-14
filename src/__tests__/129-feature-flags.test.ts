@@ -59,10 +59,10 @@ describe('execution_enabled kill switch', () => {
     expect(tables.executions.length).toBe(1)
   })
 
-  test('an unreadable flag does not stop runs (fails open)', async () => {
-    tables.projects = []
-    await run()
-    expect(tables.executions.length).toBe(1)
+  test('an unreadable organization policy fails closed before creating an execution', async () => {
+    tables.organizations = []
+    await expect(run()).rejects.toBeInstanceOf(start.ExecutionControlUnavailableError)
+    expect(tables.executions.length).toBe(0)
   })
 })
 
