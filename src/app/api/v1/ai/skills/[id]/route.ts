@@ -64,6 +64,12 @@ export const { GET, PATCH, DELETE } = createHandlers({
   async DELETE(_req, ctx, params) {
     const denial = requireOrgRole(ctx, ['owner', 'admin', 'member'])
     if (denial) return denial
+    try {
+      const limit = await checkRateLimit(`agent-skill-delete:${ctx.userId}`, 30, 60_000)
+      if (!limit.allowed) return rateLimited(Math.ceil((limit.resetAt - Date.now()) / 1000))
+    } catch {
+      return serviceUnavailable('Agent skill rate limiter unavailable')
+    }
     const { data: current, error: readError } = await supabaseAdmin.from(TABLES.agent_skills)
       .select('id,created_by,name').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
     if (readError) return serverError('Failed to load agent skill')
