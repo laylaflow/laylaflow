@@ -7,6 +7,7 @@ import { recallForWorkflowStep } from '../workflow-memory'
 import { runWorkflowToolLoop } from '../workflow-tools'
 import { readToolBindings, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
 import { buildAgentTrainingPrompt } from '@/lib/agent-training'
+import { buildAgentSkillsPrompt, loadAgentSkills } from '@/lib/agent-skills'
 import { assertLoopbackHttpUrl, assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 import { safeFetch } from '@/lib/safe-fetch'
 import { runRAGPipeline } from '@/services/ai-orchestrator'
@@ -330,7 +331,13 @@ export const aiAgentExecutor: NodeExecutor = {
     ].filter(Boolean).join('\n\n')
     const baseInstructions = typeof ownSystemPrompt === 'string' ? ownSystemPrompt.trim() : ''
     const trainingPrompt = buildAgentTrainingPrompt(node.data.agentTrainingExamples)
-    const agentSystemPrompt = [profileSections, trainingPrompt, baseInstructions].filter(Boolean).join('\n\n')
+    let skillsPrompt = ''
+    try {
+      skillsPrompt = buildAgentSkillsPrompt(await loadAgentSkills(orgId, node.data.agentSkillIds))
+    } catch {
+      return { output: {}, error: { message: 'Assigned agent skills are temporarily unavailable. The workflow step was stopped before the model call.', code: 'AGENT_SKILLS_UNAVAILABLE', retryable: true }, durationMs: Date.now() - start }
+    }
+    const agentSystemPrompt = [profileSections, trainingPrompt, skillsPrompt, baseInstructions].filter(Boolean).join('\n\n')
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''
