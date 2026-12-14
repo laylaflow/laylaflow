@@ -80,19 +80,40 @@ export async function runBackup(): Promise<number> {
     return 0
   }
 
-  // Group by org via project.
-  const { data: projects } = await supabaseAdmin
+  // Resolve every workflow's tenant before writing any backup. A failed or
+  // incomplete project lookup must never merge unrelated tenants into an
+  // "unknown" backup object.
+  const projectIds = [...new Set(workflows.map(wf => wf.project_id).filter((id): id is string => typeof id === 'string' && id.length > 0))]
+  if (projectIds.length === 0 || projectIds.length !== new Set(workflows.map(wf => wf.project_id)).size) {
+    logger.error({ workflowCount: workflows.length }, 'Backup sweep: one or more workflows have no valid project reference; refusing to write backups')
+    return 0
+  }
+
+  const { data: projects, error: projectLookupError } = await supabaseAdmin
     .from(TABLES.projects)
     .select('id, org_id')
+    .in('id', projectIds)
+
+  if (projectLookupError || !projects) {
+    logger.error({ projectCount: projectIds.length, error: projectLookupError }, 'Backup sweep: project ownership lookup failed; refusing to write backups')
+    return 0
+  }
 
   const projectToOrg = new Map<string, string>()
-  for (const p of (projects ?? [])) {
-    projectToOrg.set(p.id as string, p.org_id as string)
+  for (const project of projects) {
+    if (typeof project.id === 'string' && project.id && typeof project.org_id === 'string' && project.org_id) {
+      projectToOrg.set(project.id, project.org_id)
+    }
   }
 
   const orgWorkflows = new Map<string, unknown[]>()
   for (const wf of workflows) {
-    const orgId = projectToOrg.get(wf.project_id as string) ?? 'unknown'
+    const projectId = typeof wf.project_id === 'string' ? wf.project_id : ''
+    const orgId = projectToOrg.get(projectId)
+    if (!orgId) {
+      logger.error({ workflowId: wf.id, projectId }, 'Backup sweep: workflow tenant could not be verified; refusing to write backups')
+      return 0
+    }
     if (!orgWorkflows.has(orgId)) orgWorkflows.set(orgId, [])
     orgWorkflows.get(orgId)!.push({
       id: wf.id,
