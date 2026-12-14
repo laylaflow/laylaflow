@@ -36,7 +36,20 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
   let inputChars = 0
   try {
     const input = normalizedType === 'rag_query'
-      ? { query: nodeData.query ?? nodeData.userMessage ?? nodeData.prompt ?? '', systemPrompt: nodeData.systemPrompt ?? '', context }
+      ? {
+          query: nodeData.query ?? nodeData.userMessage ?? nodeData.prompt ?? '',
+          systemPrompt: nodeData.systemPrompt ?? '',
+          ...(nodeType === 'ai_agent' ? {
+            agentProfile: {
+              role: typeof nodeData.agentRole === 'string' ? nodeData.agentRole.slice(0, 500) : '',
+              objective: typeof nodeData.agentObjective === 'string' ? nodeData.agentObjective.slice(0, 1500) : '',
+              guidelines: typeof nodeData.agentGuidelines === 'string' ? nodeData.agentGuidelines.slice(0, 3000) : '',
+              successCriteria: typeof nodeData.agentSuccessCriteria === 'string' ? nodeData.agentSuccessCriteria.slice(0, 1500) : '',
+            },
+            trainingExamples: readAgentTrainingExamples(nodeData.agentTrainingExamples),
+          } : {}),
+          context,
+        }
       : normalizedType === 'format_social'
         ? { prompt: nodeData.input ?? nodeData.prompt ?? '', context, structuredSocialSchema: 'x_post, linkedin_post, instagram_caption, aspect_ratio_warning' }
         : {
@@ -54,7 +67,7 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
           context,
         }
     inputChars = JSON.stringify(input).length
-    if (normalizedType === 'ai_agent' && readAgentTrainingExamples(nodeData.agentTrainingExamples).length > 0) inputChars += AGENT_TRAINING_PROMPT_OVERHEAD_CHARS
+    if (nodeType === 'ai_agent' && readAgentTrainingExamples(nodeData.agentTrainingExamples).length > 0) inputChars += AGENT_TRAINING_PROMPT_OVERHEAD_CHARS
     if (normalizedType === 'format_social') inputChars += 6_000
     // A plugged-in Memory adds recalled notes (and a fixed note) to the prompt; reserve room for them.
     if (nodeData.memoryRecall && normalizedType === 'ai_agent') inputChars += MEMORY_RECALL_BUDGET_CHARS
