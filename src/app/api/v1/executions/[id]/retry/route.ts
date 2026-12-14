@@ -1,5 +1,6 @@
 import { createHandlers, ok, notFound, badRequest, verifyOrgAccess } from '@/lib/api-handler'
 import { startExecution } from '@/services/execution-engine'
+import { readRunVariableOverrides } from '@/lib/workflow-variable-overrides'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { NextResponse } from 'next/server'
 import { findUnsafeWorkflowRetryNode } from '@/services/execution-retry-policy'
@@ -62,6 +63,7 @@ const handlers = createHandlers({
       userId: ctx.userId,
       triggeredBy: 'retry',
       triggerData: (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) as Record<string, unknown>) || {},
+      variableOverrides: readRunVariableOverrides(workflowDefinition.variables, (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) as Record<string, unknown>) || {}),
       workflowDefinition,
       workflowVersion: typeof execution.workflow_version === 'number' ? execution.workflow_version : undefined,
       timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,

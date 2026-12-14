@@ -27,7 +27,7 @@ import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, FOR_EACH_DURABLE_THRESHOLD, itemContext, readForEachSetting, resolveForEachList, runForEachStep, withoutForEach } from './for-each'
 import { createSupabaseIteratorStore, runDurableForEachStep, type IteratorRunStore } from './iterator-run'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
-import { resolveRunWorkflowVariables, VARIABLE_OVERRIDES_MARKER } from '@/lib/workflow-variable-overrides'
+import { readRunVariableOverrides, resolveRunWorkflowVariables, VARIABLE_OVERRIDES_MARKER } from '@/lib/workflow-variable-overrides'
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
@@ -674,12 +674,21 @@ export async function replayExecution(
     userId,
     triggeredBy: 'replay',
     triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
+    variableOverrides: carriedVariableOverrides(workflowSnapshot.variables, replayTriggerData),
     workflowDefinition: workflowSnapshot,
     workflowVersion: snapshotVersion,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
     replayOf: executionId,
     retryRequestKey,
   })
+}
+
+/**
+ * Per-run variable overrides stored on a run, read back for a run that continues it (replay, retry,
+ * resume). Validated against the definition the new run will use, so a changed variable fails loudly.
+ */
+function carriedVariableOverrides(variables: unknown, triggerData: unknown): Record<string, unknown> {
+  return readRunVariableOverrides(variables, triggerData && typeof triggerData === 'object' ? triggerData as Record<string, unknown> : {})
 }
 
 /**
@@ -797,6 +806,7 @@ export async function replayExecutionFromStep(
     userId,
     triggeredBy: 'replay',
     triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
+    variableOverrides: carriedVariableOverrides(currentDefinition.variables, replayTriggerData),
     workflowDefinition: currentDefinition,
     workflowVersion: typeof (workflow.published_version ?? workflow.version) === 'number' ? Number(workflow.published_version ?? workflow.version) : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
@@ -1125,6 +1135,7 @@ export async function replayExecutionFromStepWithOverrides(
       __laylaflow_debug_replay_overrides: appliedOverrides.map(o => ({ nodeId: o.nodeId, type: o.type, fields: o.fields })),
       __laylaflow_debug_replay_from: fromNodeId,
     },
+    variableOverrides: carriedVariableOverrides(patchedDefinition.variables, replayTriggerData),
     workflowDefinition: patchedDefinition,
     workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
