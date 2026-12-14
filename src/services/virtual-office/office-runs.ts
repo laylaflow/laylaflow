@@ -417,6 +417,12 @@ export async function decideApproval(orgId: string, userId: string, runId: strin
   const desk05 = desks.find(desk => desk.deskCode === 'DESK-05')
   if (!desk04 || !desk05) throw new OfficeRunError('conflict', 'The dispatch or executive desk is missing from the floor.')
 
+  // Fixed-pipeline runs do not have graph step traces, so claim the approval
+  // here before any dispatch/reject side effects. The conditional update is
+  // the single-winner boundary for concurrent Approve/Reject requests.
+  const claimed = await claimWaitingApproval(orgId, runId)
+  if (!claimed) throw new OfficeRunError('conflict', 'This run has already been decided.')
+
   const decision = input.decision
   if (decision === 'reject') {
     await rejectOfficeRun(orgId, runId, desk04, desk05, userId)
