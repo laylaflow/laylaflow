@@ -5,6 +5,7 @@
 export const AGENT_TRAINING_MAX_EXAMPLES = 5
 export const AGENT_TRAINING_INPUT_MAX_CHARS = 1_600
 export const AGENT_TRAINING_OUTPUT_MAX_CHARS = 1_800
+export const AGENT_TRAINING_PROMPT_OVERHEAD_CHARS = 320
 
 export interface AgentTrainingExample {
   input: string
