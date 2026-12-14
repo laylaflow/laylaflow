@@ -58,6 +58,7 @@ export function AgentSkillsPanel({ value, onChange }: AgentSkillsPanelProps) {
       if (!active) return
       if (!response.success) { setError(response.error); return }
       setSkills(Array.isArray(response.data) ? response.data : [])
+      setLoaded(true)
     }).catch(cause => {
       if (active) setError(cause instanceof Error ? cause.message : 'Could not load agent skills')
     }).finally(() => { if (active) setLoading(false) })
