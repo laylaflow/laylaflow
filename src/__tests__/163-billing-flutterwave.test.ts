@@ -214,6 +214,14 @@ describe('flutterwave webhook route', () => {
     expect(new Date(updates.current_period_end).getTime()).toBeGreaterThan(Date.now())
   })
 
+  it('fails closed when the verified payment organization no longer exists', async () => {
+    const tables: Record<string, Row[]> = { organizations: [] }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    const res = await webhook(flwRequest(successfulCharge, 'test-secret-hash'))
+    expect(res.status).toBe(500)
+    expect(tables.flutterwave_webhook_events ?? []).toHaveLength(0)
+  })
+
   it('answers 401 without touching the database on a bad hash', async () => {
     const tables: Record<string, Row[]> = {}
     ;(supabaseAdmin as any).from = makeDb(tables)

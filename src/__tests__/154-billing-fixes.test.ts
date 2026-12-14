@@ -207,6 +207,15 @@ describe('paystack webhook checks the payment with Paystack before granting a pl
     expect(updates).toHaveLength(0)
   })
 
+  it('fails closed when the verified payment organization no longer exists', async () => {
+    stubPaystackVerify({ data: { amount: 20000, metadata: { org_id: 'orgA', plan: 'enterprise' } } })
+    const tables: Record<string, Row[]> = { organizations: [] }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    const res = await send()
+    expect(res.status).toBe(500)
+    expect(tables['paystack_webhook_events'] ?? []).toHaveLength(0)
+  })
+
   it('grants the plan Paystack recorded when the amount covers it', async () => {
     const { res, updates } = await grant({ data: { amount: 20000, metadata: { org_id: 'orgA', plan: 'enterprise' } } })
     expect(res.status).toBe(200)

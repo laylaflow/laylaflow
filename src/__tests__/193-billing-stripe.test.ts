@@ -200,6 +200,13 @@ describe('stripe webhook route', () => {
     expect(receipts).toHaveLength(1)
     expect(receipts[0]).toMatchObject({ provider: 'stripe', provider_ref: 'cs_1', org_id: 'org1', plan: 'pro', currency: 'USD', amount_minor: 2000 })
   })
+  it('fails closed when the verified payment organization no longer exists', async () => {
+    const tables: Record<string, Row[]> = { organizations: [] }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    const res = await webhook(req(body, sign(body)))
+    expect(res.status).toBe(500)
+    expect(tables.stripe_webhook_events ?? []).toHaveLength(0)
+  })
   it('answers 401 and records nothing on a bad or missing signature', async () => {
     for (const sig of [undefined, sign(body, undefined, 'other'), 'junk']) {
       const tables = orgs(); ;(supabaseAdmin as any).from = makeDb(tables)
