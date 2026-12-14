@@ -39,6 +39,8 @@ export const { GET, POST } = createHandlers({
     const parsed = CreateAgentSkillSchema.safeParse(body)
     if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid agent skill')
 
+    // This read gives a fast, friendly response in the common case. The database
+    // trigger remains authoritative and serializes concurrent inserts per org.
     const { count, error: countError } = await supabaseAdmin.from(TABLES.agent_skills)
       .select('id', { count: 'exact', head: true }).eq('org_id', ctx.orgId)
     if (countError) return serverError('Failed to check agent skill capacity')
@@ -48,7 +50,12 @@ export const { GET, POST } = createHandlers({
       .insert({ org_id: ctx.orgId, created_by: ctx.userId, ...parsed.data })
       .select(COLUMNS).single()
     if (error) {
-      if ((error as { code?: string }).code === '23505') return badRequest('An agent skill with that name already exists')
+      const code = (error as { code?: string }).code
+      const message = (error as { message?: string }).message || ''
+      if (code === '23505') return badRequest('An agent skill with that name already exists')
+      if (code === '23514' && message.includes('Organization agent skill limit reached')) {
+        return badRequest('This organization has reached the 50-skill limit')
+      }
       logger.error({ orgId: ctx.orgId, error }, 'Agent skill creation failed')
       return serverError('Failed to create agent skill')
     }
