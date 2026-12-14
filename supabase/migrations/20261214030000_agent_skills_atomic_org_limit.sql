@@ -31,7 +31,7 @@ create or replace function public.maintain_agent_skill_org_capacity()
 returns trigger
 language plpgsql
 security definer
-set search_path = pg_catalog, public
+set search_path = ''
 as $$
 begin
   if tg_op = 'UPDATE' then
