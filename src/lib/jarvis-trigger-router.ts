@@ -54,7 +54,7 @@ export function readJarvisTriggerConfig(data: Record<string, unknown>): JarvisTr
       : [],
     channels: Array.isArray(source.channels)
       ? source.channels.filter((value): value is string => typeof value === 'string').slice(0, 10)
-      : [],
+      : ['web', 'whatsapp', 'telegram', 'slack'],
     requireApprovalForExternal: source.requireApprovalForExternal !== false,
     phoneNumberId: typeof source.phoneNumberId === 'string' && /^\d{5,30}$/.test(source.phoneNumberId) ? source.phoneNumberId : '',
     authorizedSenders: Array.isArray(source.authorizedSenders)

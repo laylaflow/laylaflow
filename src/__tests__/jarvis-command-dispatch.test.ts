@@ -187,3 +187,9 @@ describe('Jarvis channel allowlist', () => {
     }])).toHaveLength(0)
   })
 })
+
+describe('Jarvis channel defaults', () => {
+  it('keeps legacy triggers usable when their channel list was never saved', () => {
+    expect(readJarvisTriggerConfig({ triggerKeywords: ['schedule'] }).channels).toEqual(['web', 'whatsapp', 'telegram', 'slack'])
+  })
+})
