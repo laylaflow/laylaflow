@@ -4,7 +4,7 @@ import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { writeAuditLog } from '@/services/audit-log'
 import logger from '@/lib/logger'
-import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_NAME_MAX_CHARS } from '@/lib/agent-skills'
+import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_NAME_MAX_CHARS } from '@/lib/agent-skill-utils'
 
 const UpdateAgentSkillSchema = z.object({
   version: z.number().int().min(1),
