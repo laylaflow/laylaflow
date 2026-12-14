@@ -99,11 +99,15 @@ begin
   -- Different-reviewer rule: the starter cannot approve unless no other active
   -- owner/admin exists. Rejecting and Needs Review remain available.
   if p_status = 'approved' and approval_row.requested_by is not null and approval_row.requested_by = p_approver_id then
-    if exists (
-      select 1 from public.organization_members m
-      where m.org_id = p_org_id and m.status = 'active'
-        and m.role in ('owner', 'admin') and m.user_id <> p_approver_id
-    ) then
+    -- Lock the other eligible reviewer too, so a concurrent demotion/removal
+    -- cannot race the sole-reviewer exception decision.
+    perform 1
+    from public.organization_members m
+    where m.org_id = p_org_id and m.status = 'active'
+      and m.role in ('owner', 'admin') and m.user_id <> p_approver_id
+    limit 1
+    for share;
+    if found then
       return jsonb_build_object('error', 'different_reviewer_required');
     end if;
     self_flag := true;
