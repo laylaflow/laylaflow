@@ -91,12 +91,17 @@ export async function POST(req: Request) {
 
   // ── Server-side verification: the callback body alone never grants ──
   let paid = false
+  let verifiedResultCode: string | null = null
   try {
     const status = await statusQuery(parsed.checkoutRequestId)
-    if (status.CheckoutRequestID !== parsed.checkoutRequestId) {
+    if (status.ResponseCode !== '0' || status.CheckoutRequestID !== parsed.checkoutRequestId) {
       throw new Error('Daraja status response does not match the issued checkout request')
     }
-    paid = status.ResultCode === '0'
+    if (typeof status.ResultCode !== 'string' || !/^\\d+$/.test(status.ResultCode)) {
+      throw new Error('Daraja status response has no final transaction result')
+    }
+    verifiedResultCode = status.ResultCode
+    paid = verifiedResultCode === '0'
   } catch (verifyError) {
     logger.error({ err: verifyError }, 'M-Pesa callback: status verification failed')
     // Release the replay record, or Daraja's retry would be answered as a
@@ -109,7 +114,7 @@ export async function POST(req: Request) {
     // Only a still-pending request may be marked failed; a settled one is never overwritten.
     const { error: failureUpdateError } = await supabaseAdmin
       .from('mpesa_stk_requests')
-      .update({ status: parsed.resultCode === 0 ? 'failed' : `failed:${parsed.resultCode}`, updated_at: new Date().toISOString() })
+      .update({ status: `failed:${verifiedResultCode}`, updated_at: new Date().toISOString() })
       .eq('id', String(issued.id))
       .eq('status', 'pending')
     if (failureUpdateError) {
