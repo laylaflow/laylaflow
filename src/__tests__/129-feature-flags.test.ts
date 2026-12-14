@@ -97,8 +97,43 @@ describe('execution_enabled kill switch', () => {
   })
 
   test('malformed persisted flag values fail closed', async () => {
-    tables.organizations = [{ id: 'o1', settings: { feature_flags: { execution_enabled: 'false' } } }]
+    for (const invalidValue of ['false', null, [], {}]) {
+      clearFeatureFlagCache('o1')
+      tables.organizations = [{ id: 'o1', settings: { feature_flags: { execution_enabled: invalidValue } } }]
+      await expect(getFeatureFlags('o1')).rejects.toThrow('settings are invalid')
+    }
+  })
+
+  test('invalid settings and feature-flag containers fail closed', async () => {
+    tables.organizations = [{ id: 'o1', settings: [] as unknown as Record<string, unknown> }]
     await expect(getFeatureFlags('o1')).rejects.toThrow('settings are invalid')
+    clearFeatureFlagCache('o1')
+    tables.organizations = [{ id: 'o1', settings: { feature_flags: [] } }]
+    await expect(getFeatureFlags('o1')).rejects.toThrow('settings are invalid')
+  })
+
+  test('invalid organization identifiers are rejected', async () => {
+    await expect(getFeatureFlags('')).rejects.toThrow('could not be identified')
+  })
+
+  test('expired cached policy is never used during an organization lookup outage', async () => {
+    const originalNow = Date.now
+    let now = 1_800_000_000_000
+    Date.now = () => now
+    try {
+      expect((await getFeatureFlags('o1')).execution_enabled).toBe(true)
+      tables.organizations = [{ id: 'o1', settings: { feature_flags: { execution_enabled: false } } }]
+      expect((await getFeatureFlags('o1')).execution_enabled).toBe(true)
+      now += 60_001
+      failOrganizationRead = true
+      await expect(getFeatureFlags('o1')).rejects.toThrow('temporarily unavailable')
+      failOrganizationRead = false
+      expect((await getFeatureFlags('o1')).execution_enabled).toBe(false)
+    } finally {
+      Date.now = originalNow
+      clearFeatureFlagCache('o1')
+      failOrganizationRead = false
+    }
   })
 
   test('unknown persisted flags are ignored and cannot override known defaults', async () => {
