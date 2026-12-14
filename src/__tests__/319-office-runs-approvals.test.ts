@@ -9,6 +9,7 @@ import * as CONTROLS_ROUTE from '@/app/api/v1/virtual-office/controls/route'
 import * as DESK_ROUTE from '@/app/api/v1/virtual-office/desks/[deskId]/route'
 import * as AGENTS_ROUTE from '@/app/api/v1/virtual-office/agents/route'
 import * as AGENT_DETAIL_ROUTE from '@/app/api/v1/virtual-office/agents/[agentId]/route'
+import { startOfficeRun } from '@/services/virtual-office/office-runs'
 
 // Desk agents call a real model in production. These tests walk the graph, so the model call is replaced with a fixed answer.
 mock.module('@/services/virtual-office/desk-agent-runner', () => ({
@@ -203,6 +204,25 @@ describe('office runs — the walk across pre-built desks', () => {
     expect(rejected.status).toBe('rejected')
     expect(tables.virtual_office_runs.find((row: Row) => row.id === secondRunId)!.status).toBe('rejected')
     expect(desks.get('DESK-04')!.status).toBe('IDLE')
+  })
+
+  test('fixed-pipeline approval is single-winner under concurrent decisions', async () => {
+    const token = await signIn('owner', 'org-fixed-race')
+    await seedFloor(token)
+    await hireIntoEverySeat(token, 'org-fixed-race')
+
+    // Start the fixed pipeline directly: it has no graph step trace, so the
+    // approvals route uses decideApproval rather than graph resume.
+    const run = await startOfficeRun('org-fixed-race', null, { subject: 'Concurrent fixed-pipeline approval' })
+    const request = () => routeParams(
+      authedPost(token, `/api/v1/virtual-office/approvals/${run.id}`, { decision: 'approve' }),
+    )
+    const responses = await Promise.all([request(), request()])
+    expect(responses.map(response => response.status).sort()).toEqual([200, 400])
+    const decisions = tables.virtual_office_desk_events.filter((row: Row) =>
+      row.run_id === run.id && row.event === 'approval_decided',
+    )
+    expect(decisions).toHaveLength(1)
   })
 
   test('edit & approve persists the edited draft summary', async () => {
