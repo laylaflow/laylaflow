@@ -43,6 +43,8 @@ describe('handleIncomingWebhook replay protection', () => {
   let reserveKeys: string[] = []
   let attaches = 0
   let failFinish = false
+  let failAttach = false
+  let failExecutionStop = false
   let finishAttempts = 0
   let reconciliationAttempts = 0
   let releases = 0
@@ -61,8 +63,22 @@ describe('handleIncomingWebhook replay protection', () => {
     rows[TABLES.organizations] = [{ id: 'org-r', plan: 'free', subscription_status: null, current_period_end: null, plan_code: null }]
     rows[TABLES.executions] = []
     reserved.clear(); reserveKeys = []; attaches = 0
-    failFinish = false; finishAttempts = 0; reconciliationAttempts = 0; releases = 0
-    ;(supabaseAdmin as any).from = createFakeSupabaseFrom(rows)
+    failFinish = false; failAttach = false; failExecutionStop = false; finishAttempts = 0; reconciliationAttempts = 0; releases = 0
+    const fakeFrom = createFakeSupabaseFrom(rows)
+    ;(supabaseAdmin as any).from = (table: string) => {
+      const query: any = fakeFrom(table)
+      if (table === TABLES.executions) {
+        const update = query.update.bind(query)
+        query.update = (patch: Record<string, unknown>) => {
+          update(patch)
+          if (patch.status === 'failed' && failExecutionStop) {
+            query.maybeSingle = async () => ({ data: null, error: { message: 'execution state update unavailable' } })
+          }
+          return query
+        }
+      }
+      return query
+    }
     ;(supabaseAdmin as any).rpc = async (name: string, args: Record<string, string>) => {
       if (name === 'reserve_webhook_delivery') {
         reserveKeys.push(args.p_idempotency_key)
@@ -71,7 +87,7 @@ describe('handleIncomingWebhook replay protection', () => {
         reserved.set(args.p_idempotency_key, args.p_execution_id)
         return { data: { reserved: true, execution_id: args.p_execution_id }, error: null }
       }
-      if (name === 'attach_webhook_delivery') { attaches++; return { data: true, error: null } }
+      if (name === 'attach_webhook_delivery') { attaches++; return { data: !failAttach, error: null } }
       if (name === 'finish_webhook_delivery') {
         finishAttempts++
         return failFinish
@@ -96,6 +112,22 @@ describe('handleIncomingWebhook replay protection', () => {
     const ts = nowSec()
     const result = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
     expect(result.statusCode).toBe(200)
+  })
+
+  it('preserves the reservation when attachment fails and the execution cannot be marked failed', async () => {
+    failAttach = true
+    failExecutionStop = true
+    const ts = nowSec()
+    const result = await handleIncomingWebhook('replay-hook', body, headers(ts, sign(ts)))
+
+    expect(result.statusCode).toBe(202)
+    expect(result.message).toContain('execution recovery is pending')
+    expect(result.executionId).toBeDefined()
+    expect(reserved.get(`sig:${sign(ts)}`)).toBe(result.executionId)
+    expect(attaches).toBe(1)
+    expect(releases).toBe(0)
+    expect(rows[TABLES.executions]).toHaveLength(1)
+    expect(rows[TABLES.executions][0].status).toBe('pending')
   })
 
   it('acknowledges a durable delivery when ledger finalization needs recovery', async () => {
