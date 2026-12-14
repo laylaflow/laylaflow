@@ -1383,6 +1383,31 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       {nodeType === 'rag_query' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
       {(nodeType === 'openai_completion' || nodeType === 'format_social') && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
 
+      {nodeType === 'ai_agent' && (
+        <section className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-3" data-testid="agent-identity-profile">
+          <div>
+            <Label className="text-xs font-semibold text-violet-900">Agent identity & operating profile</Label>
+            <p className="mt-0.5 text-[10px] leading-relaxed text-violet-800">Define the role and working standards this agent must follow on every run. These settings are combined with the main instructions below.</p>
+          </div>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Role</Label>
+            <Textarea value={String(data.agentRole ?? '')} onChange={e => update({ agentRole: e.target.value.slice(0, 500) })} className="min-h-[56px] text-xs" maxLength={500} placeholder="e.g. Senior operations analyst and workflow coordinator" />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Mission</Label>
+            <Textarea value={String(data.agentObjective ?? '')} onChange={e => update({ agentObjective: e.target.value.slice(0, 1500) })} className="min-h-[72px] text-xs" maxLength={1500} placeholder="Describe the outcomes this agent is responsible for delivering." />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Operating rules</Label>
+            <Textarea value={String(data.agentGuidelines ?? '')} onChange={e => update({ agentGuidelines: e.target.value.slice(0, 3000) })} className="min-h-[88px] text-xs" maxLength={3000} placeholder="List procedures, boundaries, and standards the agent must observe." />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Definition of success</Label>
+            <Textarea value={String(data.agentSuccessCriteria ?? '')} onChange={e => update({ agentSuccessCriteria: e.target.value.slice(0, 1500) })} className="min-h-[72px] text-xs" maxLength={1500} placeholder="How should the agent verify that its work is complete and correct?" />
+          </FieldWrapper>
+        </section>
+      )}
+
       {isAgent && (
         <FieldWrapper>
           <Label className="text-xs text-slate-500">Instructions for the AI</Label>
