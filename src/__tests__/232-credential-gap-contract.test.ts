@@ -89,7 +89,7 @@ describe('credential requirement contract', () => {
 
 // ─── Fixtures ────────────────────────────────────────────
 
-function definition(nodes: Array<Record<string, unknown>>, edges: Array<{ id: string; source: string; target: string }> = []): WorkflowDefinition {
+function definition(nodes: Array<Record<string, unknown>>, edges: Array<{ id: string; source: string; target: string; sourceHandle?: string }> = []): WorkflowDefinition {
   return {
     nodes: nodes.map(node => ({
       id: String(node.id),
