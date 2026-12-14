@@ -211,5 +211,10 @@ begin
 end;
 $$;
 
+-- Migration 0032 installed a five-argument overload. Remove it explicitly:
+-- PostgREST would otherwise resolve ordinary five-argument calls to that exact
+-- signature instead of the hardened seven-argument function with defaults.
+drop function if exists public.resolve_human_approval(text, text, uuid, text, jsonb);
+
 revoke all on function public.resolve_human_approval(text, text, uuid, text, jsonb, integer, boolean) from public, anon, authenticated;
 grant execute on function public.resolve_human_approval(text, text, uuid, text, jsonb, integer, boolean) to service_role;
