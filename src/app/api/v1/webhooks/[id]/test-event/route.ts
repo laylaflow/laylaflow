@@ -201,7 +201,7 @@ const handlers = createHandlers({
       .eq('project_id', String(webhook.project_id))
       .maybeSingle()
     if (secretError || !secretRow) {
-      logger.error({ secretError: secretError instanceof Error ? secretError.message : 'Secret lookup failed', webhookId: params.id }, 'Unable to load webhook test signing secret')
+      logger.error({ secretError: secretError?.message ?? 'Secret lookup failed', webhookId: params.id }, 'Unable to load webhook test signing secret')
       return serverError('Unable to load the webhook signing secret')
     }
 
