@@ -77,7 +77,7 @@ describe('migration 0226 — the draft / publish split', () => {
 describe('production triggers serve the published snapshot', () => {
   it('webhook ingress resolves the published definition and drops the draft-validity gate', () => {
     const src = read('src/services/webhook-handler.ts')
-    expect(src).toContain("select('id, project_id, is_active, definition, published_definition, published_version')")
+    expect(src).toContain("select('id, project_id, is_active, definition, published_definition, published_version, published_by')")
     expect(src).toContain('workflow.published_definition ?? workflow.definition')
     expect(src).toContain('workflow.published_version ?? (workflow.version || 1)')
     // The old refusal is gone: an invalid draft must never silence a live webhook.
