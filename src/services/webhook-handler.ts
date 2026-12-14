@@ -459,7 +459,7 @@ export async function handleIncomingWebhook(
             channel: 'whatsapp',
             senderId: `+${rawSender}`,
             recipientId: String(event.recipientId),
-            idempotencyKey: `meta-whatsapp:${String(event.id)}`,
+            idempotencyKey: `meta-whatsapp:${crypto.createHash('sha256').update(String(event.id)).digest('hex')}`,
           })
           if (result.status === 'started') started.push(result.executionId)
           else logger.info({ webhookId: webhook.id, status: result.status, messageId: event.id }, 'Jarvis WhatsApp command was not dispatched')
