@@ -134,3 +134,7 @@ Cheapest real setup (owner actions, about 15 minutes, free):
 3. Decide whether to turn on `BACKUP_ENABLED` with an S3 bucket for the workflow export. It helps users recover a deleted workflow, it does not replace database backups.
 4. Run the drill once and record the result here.
 5. Enable leaked password protection in Supabase Auth, Password security.
+
+## Credit notes (refunds)
+
+Refunds are separate, numbered records (`LF-CN-YYYY-NNNNNN`) in `billing_credit_notes`, never edits to a receipt. They are issued by a platform operator after the refund was made at the payment provider: `POST /api/v1/billing/payments/{id}/credit-notes` with `{ refundRef, amountMinor, reason? }`. Repeating a `refundRef` returns the same note; the notes for one payment can never add up to more than was paid. Owners and admins read them at `GET /api/v1/billing/credit-notes/{id}`. Nothing creates credit notes automatically from provider webhooks yet.

@@ -879,7 +879,8 @@ if (!approvalRoute.includes("rpc('resolve_human_approval'") || !approvalRoute.in
 // rejection resumes the run instead of cancelling it.
 for (const required of ['p_max_iterations', 'p_allow_rejected_loop', 'rejected_loop']) if (!approvalRoute.includes(required)) throw new Error(`Approval revision-loop contract missing ${required}`)
 const approvalUi = read('src/components/approvals/approval-inbox-page.tsx')
-if (!approvalUi.includes('Approve & resume') || !approvalUi.includes('Reject & stop') || !approvalUi.includes('/api/v1/approvals')) throw new Error('Approval inbox is not wired to the real API')
+// The inbox shows its words through the translation catalog; the English text lives in en.ts.
+if (!approvalUi.includes("approvals.btn.approve") || !approvalUi.includes("approvals.btn.rejectStop") || !englishMessages.includes("'approvals.btn.approve': 'Approve & resume'") || !englishMessages.includes("'approvals.btn.rejectStop': 'Reject & stop'") || !approvalUi.includes('/api/v1/approvals')) throw new Error('Approval inbox is not wired to the real API')
 const queueSource = read('src/services/queue-manager.ts')
 if (!queueSource.includes('await existing.remove()')) throw new Error('Queue recovery must replace completed BullMQ jobs')
 if (!read('src/services/stuck-execution-cleanup.ts').includes("rpc('expire_human_approvals'")) throw new Error('Overdue human approvals must be reconciled by the worker')
@@ -1042,7 +1043,7 @@ if (!apiTokenRevoke.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !apiT
 const tokenScopes = read('src/lib/api-token-scopes.ts')
 if (!tokenScopes.includes('Unknown endpoints are denied for service tokens by default.') || !tokenScopes.includes("return required !== null && scopes.includes(required)")) throw new Error('Service API tokens must deny unmapped endpoints and missing scopes')
 const tokenUi = read('src/components/settings/api-tokens-page.tsx')
-for (const required of ['Service API tokens', 'Create service token', 'Copy token', 'Revoke service token', 'owner', 'admin']) if (!tokenUi.includes(required)) throw new Error(`Service token UI is missing ${required}`)
+for (const required of ['Service API tokens', 'Create service token', 'Copy token', 'Revoke service token', 'owner', 'admin']) if (!(tokenUi + englishMessages).includes(required)) throw new Error(`Service token UI is missing ${required}`)
 if (!read('src/components/layout/app-shell.tsx').includes("case 'api-tokens': return <ApiTokensPage />") || !read('src/components/canvas/canvas-sidebar.tsx').includes("page: 'api-tokens'")) throw new Error('Service API token UI is not reachable from application navigation')
 if (!fs.existsSync(path.join(root, 'src/__tests__/42-api-token-scopes.test.ts'))) throw new Error('Service API token scope regression tests are missing')
 console.log('Scoped service API token lifecycle invariants passed.')
