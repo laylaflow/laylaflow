@@ -1,10 +1,6 @@
 import { supabaseAdmin, TABLES } from '@/lib/db'
 
-export const AGENT_SKILL_MAX_PER_AGENT = 5
-export const AGENT_SKILL_NAME_MAX_CHARS = 100
-export const AGENT_SKILL_DESCRIPTION_MAX_CHARS = 500
-export const AGENT_SKILL_INSTRUCTIONS_MAX_CHARS = 6000
-export const AGENT_SKILL_PROMPT_OVERHEAD_CHARS = 420
+import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_MAX_PER_AGENT, AGENT_SKILL_NAME_MAX_CHARS, readAgentSkillIds } from './agent-skill-utils'
 
 export interface AgentSkill {
   id: string
