@@ -49,6 +49,7 @@ import { LeadFormPicker } from './lead-form-picker'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_DURABLE_BATCH_DEFAULT, FOR_EACH_DURABLE_BATCH_MAX, FOR_EACH_DURABLE_SAMPLE_SIZE, FOR_EACH_DURABLE_THRESHOLD, forEachLimits } from '@/services/for-each'
 import { readChatConfig, validateChatConfig } from '@/lib/chat-trigger'
 import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
+import { AGENT_TRAINING_INPUT_MAX_CHARS, AGENT_TRAINING_MAX_EXAMPLES, AGENT_TRAINING_OUTPUT_MAX_CHARS } from '@/lib/agent-training'
 
 interface PropertyPanelProps {
   className?: string
@@ -1263,7 +1264,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   const modelFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'model'))
   const isChatModel = nodeType === 'chat_model'
   const trainingExamples = (Array.isArray(data.agentTrainingExamples) ? data.agentTrainingExamples : [])
-    .slice(0, 5)
+    .slice(0, AGENT_TRAINING_MAX_EXAMPLES)
     .map(item => item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : {})
   const updateTrainingExample = (index: number, field: 'input' | 'expectedOutput', value: string) => {
     const next = [...trainingExamples]
@@ -1423,7 +1424,7 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
               <Label className="text-xs font-semibold text-sky-900">Training examples</Label>
               <p className="mt-0.5 text-[10px] leading-relaxed text-sky-800">Show the agent examples of the input it may receive and the output you expect. Complete examples are applied during execution. Up to 5 examples.</p>
             </div>
-            <span className="shrink-0 text-[10px] text-sky-800">{trainingExamples.length}/5</span>
+            <span className="shrink-0 text-[10px] text-sky-800">{trainingExamples.length}/{AGENT_TRAINING_MAX_EXAMPLES}</span>
           </div>
           {trainingExamples.map((example, index) => (
             <div key={index} className="space-y-2 rounded-md border border-sky-100 bg-white p-2">
@@ -1435,15 +1436,15 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
               </div>
               <FieldWrapper>
                 <Label className="text-[10px] text-slate-500">Example input</Label>
-                <Textarea value={String(example.input ?? '')} onChange={e => updateTrainingExample(index, 'input', e.target.value.slice(0, 1600))} maxLength={1600} rows={2} className="min-h-[52px] text-xs" placeholder="A representative request or workflow input..." />
+                <Textarea value={String(example.input ?? '')} onChange={e => updateTrainingExample(index, 'input', e.target.value.slice(0, AGENT_TRAINING_INPUT_MAX_CHARS))} maxLength={AGENT_TRAINING_INPUT_MAX_CHARS} rows={2} className="min-h-[52px] text-xs" placeholder="A representative request or workflow input..." />
               </FieldWrapper>
               <FieldWrapper>
                 <Label className="text-[10px] text-slate-500">Expected output</Label>
-                <Textarea value={String(example.expectedOutput ?? '')} onChange={e => updateTrainingExample(index, 'expectedOutput', e.target.value.slice(0, 1800))} maxLength={1800} rows={2} className="min-h-[52px] text-xs" placeholder="The ideal answer, decision, or output format..." />
+                <Textarea value={String(example.expectedOutput ?? '')} onChange={e => updateTrainingExample(index, 'expectedOutput', e.target.value.slice(0, AGENT_TRAINING_OUTPUT_MAX_CHARS))} maxLength={AGENT_TRAINING_OUTPUT_MAX_CHARS} rows={2} className="min-h-[52px] text-xs" placeholder="The ideal answer, decision, or output format..." />
               </FieldWrapper>
             </div>
           ))}
-          <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={trainingExamples.length >= 5} onClick={() => update({ agentTrainingExamples: [...trainingExamples, { input: '', expectedOutput: '' }] })}>
+          <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={trainingExamples.length >= AGENT_TRAINING_MAX_EXAMPLES} onClick={() => update({ agentTrainingExamples: [...trainingExamples, { input: '', expectedOutput: '' }] })}>
             <Plus className="mr-1.5 h-3 w-3" /> Add training example
           </Button>
         </section>
