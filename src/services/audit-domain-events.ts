@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = {
   INVITE_REVOKED: 'invite.revoked',
   API_TOKEN_CREATED: 'api_token.created',
   API_TOKEN_REVOKED: 'api_token.revoked',
+  APPROVAL_DECIDED: 'approval.decided',
   STRIPE_WEBHOOK_RECONCILIATION_CHECKED: 'stripe_webhook.reconciliation_checked',
   STRIPE_WEBHOOK_RECONCILIATION_MISSING: 'stripe_webhook.reconciliation_missing',
   STRIPE_WEBHOOK_RECONCILIATION_IMPORTED: 'stripe_webhook.reconciliation_imported',
@@ -56,6 +57,7 @@ export const AUDIT_RESOURCES = {
   MEMBER: 'member',
   INVITATION: 'invitation',
   API_TOKEN: 'api_token',
+  APPROVAL: 'approval',
   EXECUTION: 'execution',
 } as const
 
@@ -80,6 +82,7 @@ export function isDomainAuditedRoute(pathname: string): boolean {
   if (pathname.startsWith('/api/v1/api-tokens/')) return true
   if (/^\/api\/v1\/webhooks\/[^/]+\/sync$/.test(pathname)) return true
   if (/^\/api\/v1\/webhooks\/[^/]+\/deliveries$/.test(pathname)) return true
+  if (/^\/api\/v1\/approvals\/[^/]+$/.test(pathname)) return true
   return /^\/api\/v1\/executions\/[^/]+\/retry$/.test(pathname)
 }
 
