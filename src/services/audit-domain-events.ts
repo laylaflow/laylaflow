@@ -83,7 +83,7 @@ export function isDomainAuditedRoute(pathname: string): boolean {
   if (DOMAIN_AUDITED_ROUTES.has(pathname)) return true
   // Dynamic segment: /api/v1/api-tokens/[id] (service-token revoke).
   if (pathname.startsWith('/api/v1/api-tokens/')) return true
-  if (/^\\/api\\/v1\\/ai\\/skills\\/[^/]+$/.test(pathname)) return true
+  if (/^\/api\/v1\/ai\/skills\/[^/]+$/.test(pathname)) return true
   if (/^\/api\/v1\/webhooks\/[^/]+\/sync$/.test(pathname)) return true
   if (/^\/api\/v1\/webhooks\/[^/]+\/deliveries$/.test(pathname)) return true
   return /^\/api\/v1\/executions\/[^/]+\/retry$/.test(pathname)
