@@ -44,14 +44,26 @@ const CACHE_TTL_MS = 60_000
  * default flags merged with any overrides stored in the org's
  * settings JSONB column.
  */
+export class FeatureFlagsUnavailableError extends Error {
+  constructor(message = 'Organization feature flags are temporarily unavailable') {
+    super(message)
+    this.name = 'FeatureFlagsUnavailableError'
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export async function getFeatureFlags(orgId: string): Promise<Record<string, boolean>> {
-  // Check cache.
-  const cached = cache.get(orgId)
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.flags
+  if (typeof orgId !== 'string' || !orgId.trim()) {
+    throw new FeatureFlagsUnavailableError('Organization could not be identified for feature-flag evaluation')
   }
 
-  // Read from DB.
+  const cached = cache.get(orgId)
+  if (cached && cached.expiresAt > Date.now()) return { ...cached.flags }
+  if (cached) cache.delete(orgId)
+
   try {
     const { data, error } = await supabaseAdmin
       .from(TABLES.organizations)
@@ -59,20 +71,42 @@ export async function getFeatureFlags(orgId: string): Promise<Record<string, boo
       .eq('id', orgId)
       .maybeSingle()
 
-    if (error || !data) {
-      // On error, return defaults (safe).
-      return { ...DEFAULT_FLAGS }
+    if (error) {
+      logger.error({ orgId, error }, 'Organization feature-flag lookup failed')
+      throw new FeatureFlagsUnavailableError()
+    }
+    if (!data) {
+      logger.error({ orgId }, 'Organization missing during feature-flag lookup')
+      throw new FeatureFlagsUnavailableError('Organization could not be found for feature-flag evaluation')
     }
 
-    const settings = (data.settings ?? {}) as Record<string, unknown>
-    const overrides = (settings.feature_flags ?? {}) as Record<string, boolean>
-    const flags = { ...DEFAULT_FLAGS, ...overrides }
+    const rawSettings: unknown = data.settings ?? {}
+    if (!isRecord(rawSettings)) {
+      throw new FeatureFlagsUnavailableError('Organization feature-flag settings are invalid')
+    }
+    const rawOverrides: unknown = rawSettings.feature_flags ?? {}
+    if (!isRecord(rawOverrides)) {
+      throw new FeatureFlagsUnavailableError('Organization feature-flag settings are invalid')
+    }
 
-    // Cache for 60 seconds.
+    // Only known flags are read. Unknown keys are ignored and malformed
+    // values for a known flag are rejected rather than silently enabled.
+    const flags: Record<string, boolean> = { ...DEFAULT_FLAGS }
+    for (const flagName of Object.values(FEATURE_FLAGS)) {
+      const value = rawOverrides[flagName]
+      if (value === undefined) continue
+      if (typeof value !== 'boolean') {
+        throw new FeatureFlagsUnavailableError('Organization feature-flag settings are invalid')
+      }
+      flags[flagName] = value
+    }
+
     cache.set(orgId, { flags, expiresAt: Date.now() + CACHE_TTL_MS })
-    return flags
-  } catch {
-    return { ...DEFAULT_FLAGS }
+    return { ...flags }
+  } catch (error) {
+    if (error instanceof FeatureFlagsUnavailableError) throw error
+    logger.error({ orgId, error }, 'Unexpected organization feature-flag lookup failure')
+    throw new FeatureFlagsUnavailableError()
   }
 }
 
@@ -99,31 +133,46 @@ export async function setFeatureFlags(
   orgId: string,
   overrides: Record<string, boolean>,
 ): Promise<void> {
-  // Read current settings.
+  if (typeof orgId !== 'string' || !orgId.trim()) {
+    throw new Error('Could not identify organization')
+  }
+  for (const [name, value] of Object.entries(overrides)) {
+    if (!Object.values(FEATURE_FLAGS).includes(name as FeatureFlagName) || typeof value !== 'boolean') {
+      throw new Error('Invalid feature flag override')
+    }
+  }
+  if (Object.keys(overrides).length === 0) throw new Error('No feature flag overrides supplied')
+
   const { data, error } = await supabaseAdmin
     .from(TABLES.organizations)
     .select('settings')
     .eq('id', orgId)
     .maybeSingle()
 
-  if (error || !data) {
-    throw new Error('Could not read org settings')
+  if (error || !data) throw new Error('Could not read org settings')
+
+  const rawSettings: unknown = data.settings ?? {}
+  if (!isRecord(rawSettings)) throw new Error('Organization settings are invalid')
+  const rawCurrentFlags: unknown = rawSettings.feature_flags ?? {}
+  if (!isRecord(rawCurrentFlags)) throw new Error('Organization feature flags are invalid')
+
+  const currentFlags: Record<string, boolean> = {}
+  for (const [name, value] of Object.entries(rawCurrentFlags)) {
+    if (Object.values(FEATURE_FLAGS).includes(name as FeatureFlagName) && typeof value === 'boolean') {
+      currentFlags[name] = value
+    }
   }
-
-  const settings = (data.settings ?? {}) as Record<string, unknown>
-  const currentFlags = (settings.feature_flags ?? {}) as Record<string, boolean>
   const mergedFlags = { ...currentFlags, ...overrides }
+  const settings = { ...rawSettings, feature_flags: mergedFlags }
 
-  settings.feature_flags = mergedFlags
-
-  const { error: updateError } = await supabaseAdmin
+  const { data: updated, error: updateError } = await supabaseAdmin
     .from(TABLES.organizations)
     .update({ settings })
     .eq('id', orgId)
+    .select('id')
+    .maybeSingle()
 
-  if (updateError) {
-    throw new Error('Could not update feature flags')
-  }
+  if (updateError || !updated) throw new Error('Could not update feature flags')
 
   // Clear the cache so the change takes effect immediately.
   cache.delete(orgId)

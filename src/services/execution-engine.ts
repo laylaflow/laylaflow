@@ -80,18 +80,36 @@ export class ExecutionDisabledError extends Error {
 }
 
 /**
- * Emergency kill switch. Fails open: if the organization or its flags cannot be read, the run is
- * allowed, because a flag lookup problem must not stop every customer's automations.
+ * Emergency kill switch. New executions are denied unless the project's
+ * organization and its flag settings can be verified successfully.
  */
 async function assertExecutionEnabled(projectId: string): Promise<void> {
+  const { data: project, error } = await supabaseAdmin
+    .from(TABLES.projects)
+    .select('org_id')
+    .eq('id', projectId)
+    .maybeSingle()
+
+  if (error) {
+    logger.error({ projectId, error }, 'Execution kill-switch project lookup failed')
+    throw new Error('Execution policy could not be verified; no new run was started')
+  }
+  const orgId = project && typeof (project as { org_id?: unknown }).org_id === 'string'
+    ? (project as { org_id: string }).org_id
+    : ''
+  if (!orgId) {
+    logger.error({ projectId }, 'Execution kill-switch project organization is missing')
+    throw new Error('Execution policy could not be verified; no new run was started')
+  }
+
   try {
-    const { data } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId).maybeSingle()
-    const orgId = data ? (data as { org_id?: unknown }).org_id : null
-    if (typeof orgId !== 'string' || !orgId) return
-    if (!(await isFeatureEnabled(orgId, FEATURE_FLAGS.executionEnabled))) throw new ExecutionDisabledError()
+    if (!(await isFeatureEnabled(orgId, FEATURE_FLAGS.executionEnabled))) {
+      throw new ExecutionDisabledError()
+    }
   } catch (error) {
     if (error instanceof ExecutionDisabledError) throw error
-    logger.warn({ projectId, error }, 'Execution kill-switch lookup failed; allowing the run')
+    logger.error({ projectId, orgId, error }, 'Execution kill-switch flag lookup failed')
+    throw new Error('Execution policy could not be verified; no new run was started')
   }
 }
 

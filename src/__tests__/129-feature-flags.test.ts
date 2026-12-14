@@ -18,7 +18,16 @@ describe('Feature flags: names and defaults', () => {
 
 describe('execution_enabled kill switch', () => {
   const tables: Tables = {}
-  const fake = createFakeDb(tables)
+  let failProjectRead = false
+  let failOrganizationRead = false
+  const fake = createFakeDb(tables, {
+    failure: (table, op) => {
+      if (op !== 'select') return null
+      if (table === 'projects' && failProjectRead) return { message: 'project lookup unavailable' }
+      if (table === 'organizations' && failOrganizationRead) return { message: 'organization lookup unavailable' }
+      return null
+    },
+  })
   const original = { from: (supabaseAdmin as any).from, rpc: (supabaseAdmin as any).rpc }
   const definition = { nodes: [{ id: 't', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { label: 'Start' } }], edges: [], variables: [] }
   let start: typeof import('@/services/execution-engine')
@@ -35,6 +44,8 @@ describe('execution_enabled kill switch', () => {
     tables.projects = [{ id: 'p1', org_id: 'o1' }]
     tables.workflows = [{ id: 'wf1', project_id: 'p1', is_active: true, is_valid: true, version: 1, definition }]
     tables.executions = []
+    failProjectRead = false
+    failOrganizationRead = false
   })
   const run = () => start.startExecution({ workflowId: 'wf1', projectId: 'p1', triggeredBy: 'manual', triggerData: {}, workflowDefinition: definition as never, workflowVersion: 1, background: false })
 
@@ -59,10 +70,40 @@ describe('execution_enabled kill switch', () => {
     expect(tables.executions.length).toBe(1)
   })
 
-  test('an unreadable flag does not stop runs (fails open)', async () => {
+  test('a missing project organization blocks new runs', async () => {
     tables.projects = []
+    await expect(run()).rejects.toThrow('Execution policy could not be verified')
+    expect(tables.executions.length).toBe(0)
+  })
+
+  test('a project lookup error blocks new runs', async () => {
+    failProjectRead = true
+    await expect(run()).rejects.toThrow('Execution policy could not be verified')
+    expect(tables.executions.length).toBe(0)
+  })
+
+  test('an organization lookup error blocks new runs and is not cached as enabled', async () => {
+    failOrganizationRead = true
+    await expect(run()).rejects.toThrow('Execution policy could not be verified')
+    expect(tables.executions.length).toBe(0)
+    failOrganizationRead = false
     await run()
     expect(tables.executions.length).toBe(1)
+  })
+
+  test('a missing organization blocks direct flag evaluation', async () => {
+    tables.organizations = []
+    await expect(getFeatureFlags('o1')).rejects.toThrow('Organization could not be found')
+  })
+
+  test('malformed persisted flag values fail closed', async () => {
+    tables.organizations = [{ id: 'o1', settings: { feature_flags: { execution_enabled: 'false' } } }]
+    await expect(getFeatureFlags('o1')).rejects.toThrow('settings are invalid')
+  })
+
+  test('unknown persisted flags are ignored and cannot override known defaults', async () => {
+    tables.organizations = [{ id: 'o1', settings: { feature_flags: { unknown_flag: false } } }]
+    expect((await getFeatureFlags('o1')).execution_enabled).toBe(true)
   })
 })
 
