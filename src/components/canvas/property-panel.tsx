@@ -50,6 +50,7 @@ import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_DURABLE_BATCH_DEFAULT, FOR_EACH_DURABL
 import { readChatConfig, validateChatConfig } from '@/lib/chat-trigger'
 import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
 import { AGENT_TRAINING_INPUT_MAX_CHARS, AGENT_TRAINING_MAX_EXAMPLES, AGENT_TRAINING_OUTPUT_MAX_CHARS } from '@/lib/agent-training'
+import { AgentSkillsPanel } from './agent-skills-panel'
 
 interface PropertyPanelProps {
   className?: string
@@ -1449,6 +1450,8 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
           </Button>
         </section>
       )}
+
+      {nodeType === 'ai_agent' && <AgentSkillsPanel value={data.agentSkillIds} onChange={ids => update({ agentSkillIds: ids })} />}
 
       {isAgent && (
         <FieldWrapper>
