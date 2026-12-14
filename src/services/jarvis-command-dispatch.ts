@@ -180,6 +180,12 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
       triggeredBy: 'jarvis',
       triggerData,
       requireActive: true,
+      // Pin the exact published snapshot whose approval graph was inspected
+      // above. Re-reading published_definition inside startExecution would
+      // create a TOCTOU window: a concurrent publish could replace it with an
+      // unreviewed graph between the approval check and execution creation.
+      workflowDefinition: selectedRow.published_definition as Parameters<typeof startExecution>[0]['workflowDefinition'],
+      workflowVersion: Number(selectedRow.published_version),
       definitionSource: 'published',
       triggerIdempotencyKey: `jarvis:${digest}`,
     })
