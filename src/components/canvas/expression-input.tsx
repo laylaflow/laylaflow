@@ -33,6 +33,7 @@ interface ExpressionInputProps {
   /** The test id for the field. Defaults to expression-input. */
   testId?: string
   ariaLabel?: string
+  onBlur?: () => void
 }
 
 /** A parsed token pill found in the input value. */
@@ -86,6 +87,7 @@ export function ExpressionInput({
   resolvePreview,
   testId = 'expression-input',
   ariaLabel,
+  onBlur,
 }: ExpressionInputProps) {
   const fieldRef = useRef<TextField>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -150,6 +152,7 @@ export function ExpressionInput({
             ref={ref => { fieldRef.current = ref }}
             value={value}
             onChange={handleInputChange}
+            onBlur={onBlur}
             placeholder={placeholder}
             rows={rows}
             aria-label={ariaLabel}
@@ -166,6 +169,7 @@ export function ExpressionInput({
             type="text"
             value={value}
             onChange={handleInputChange}
+            onBlur={onBlur}
             placeholder={placeholder}
             aria-label={ariaLabel}
             className={cn(

@@ -1825,6 +1825,55 @@ function DelayFields({ nodeId, data }: { nodeId: string; data: Record<string, un
 
 
 /** Google Sheets read/append step. Row values stay an array so each cell is filled in separately. */
+/** A JSON value field: keeps a raw draft while typing and commits on blur once the JSON is valid. */
+function JsonValueField({ nodeId, value, onCommit, placeholder, testId }: {
+  nodeId: string
+  value: unknown
+  onCommit: (parsed: unknown) => void
+  placeholder?: string
+  testId?: string
+}) {
+  const formatStored = (stored: unknown) => (typeof stored === 'string' ? stored : JSON.stringify(stored ?? null, null, 2))
+  const [draft, setDraft] = useState(() => formatStored(value))
+  const [dirty, setDirty] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Show the stored value again whenever the user is not editing it.
+  useEffect(() => {
+    if (!dirty) setDraft(formatStored(value))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, dirty])
+
+  const commit = () => {
+    if (!dirty) return
+    try {
+      const parsed = JSON.parse(draft)
+      setError(null)
+      setDirty(false)
+      onCommit(parsed)
+    } catch {
+      setError('Not valid JSON yet. Check quotes and commas. Put {{ }} expressions inside quotes.')
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <ExpressionInput
+        nodeId={nodeId}
+        value={draft}
+        onChange={v => { setDraft(v); setDirty(true); setError(null) }}
+        onBlur={commit}
+        multiline
+        rows={4}
+        className="font-mono"
+        placeholder={placeholder}
+        testId={testId}
+      />
+      {error && <p className="text-[10px] text-red-600" role="alert" data-testid={testId ? `${testId}-error` : undefined}>{error}</p>}
+    </div>
+  )
+}
+
 function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string, unknown> }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const set = (patch: Record<string, unknown>) => updateNodeData(nodeId, patch)
@@ -1907,7 +1956,7 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       <FieldWrapper><Label className="text-xs text-slate-500">Equals</Label><ExpressionInput nodeId={nodeId} value={String(data.equals??'')} onChange={v=>set({equals:v})} className="font-mono" placeholder="Approved, or {{ trigger.body.email }}" testId="data-store-equals" ariaLabel="Equals"/><p className="text-[10px] text-slate-400">Capital letters and extra spaces are ignored. Use the output <span className="font-mono">records</span> with a loop step to handle each row.</p></FieldWrapper>
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
-    {['add','update'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Columns to save (JSON)</Label><ExpressionInput nodeId={nodeId} value={typeof data.value==='string'?data.value:JSON.stringify(data.value??{},null,2)} onChange={v=>{try{update({value:JSON.parse(v)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} multiline rows={4} className="font-mono" placeholder={'{"Name": "{{ trigger.body.name }}", "Status": "New"}'} testId="data-store-columns-json" />{columns.length>0&&<button type="button" className="mt-1 text-[11px] text-blue-600 hover:underline" onClick={()=>update({value:JSON.parse(columnTemplate(columns))})} data-testid="data-store-fill-columns">Fill in all {columns.length} columns</button>}{operation==='update'&&<p className="text-[10px] text-slate-400">Only the columns you list change. The other columns keep their values.</p>}</FieldWrapper>}
+    {['add','update'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Columns to save (JSON)</Label><JsonValueField nodeId={nodeId} value={data.value} onCommit={v => update({ value: v })} placeholder={'{"Name": "{{ trigger.body.name }}", "Status": "New"}'} testId="data-store-columns-json" />{columns.length>0&&<button type="button" className="mt-1 text-[11px] text-blue-600 hover:underline" onClick={()=>update({value:JSON.parse(columnTemplate(columns))})} data-testid="data-store-fill-columns">Fill in all {columns.length} columns</button>}{operation==='update'&&<p className="text-[10px] text-slate-400">Only the columns you list change. The other columns keep their values.</p>}</FieldWrapper>}
     {['query','search_rows'].includes(operation) && <>
       <div className="space-y-1.5" data-testid="data-store-query-conditions">
         <Label className="text-xs text-slate-500">Conditions (a row matches when all hold)</Label>
@@ -1928,7 +1977,7 @@ function DataStoreFields({ nodeId, data }: { nodeId: string; data: Record<string
       <FieldWrapper><Label className="text-xs text-slate-500">Limit</Label><Input type="number" min={1} max={500} value={Number(data.limit||100)} onChange={e=>set({limit:Number(e.target.value)||100})} className="h-8 text-xs"/></FieldWrapper>
     </>}
     {!['list','add','find','query','search_rows'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Key</Label><ExpressionInput nodeId={nodeId} value={String(data.key||'')} onChange={v=>set({key:v})} className="font-mono" placeholder="cursor:{{ trigger.query.user }}" testId="data-store-key" ariaLabel="Key"/></FieldWrapper>}
-    {['set','upsert_row'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><ExpressionInput nodeId={nodeId} value={typeof data.value==='string'?data.value:JSON.stringify(data.value??null,null,2)} onChange={v=>{try{update({value:JSON.parse(v)})}catch{/* Keep the last valid JSON value until the text is valid. */}}} multiline rows={4} className="font-mono" placeholder={'{"lastId": "{{ trigger.body.id }}"}'} /></FieldWrapper>}
+    {['set','upsert_row'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Value (JSON)</Label><JsonValueField nodeId={nodeId} value={data.value} onCommit={v => update({ value: v })} placeholder={'{"lastId": "{{ trigger.body.id }}"}'} /></FieldWrapper>}
     {['increment','increment_number'].includes(operation) && <FieldWrapper><Label className="text-xs text-slate-500">Amount</Label><Input type="number" value={Number(data.amount??1)} onChange={e=>set({amount:Number(e.target.value)||0})} className="h-8 text-xs"/></FieldWrapper>}
     {operation==='list' && <>
       <FieldWrapper><Label className="text-xs text-slate-500">Key prefix (optional)</Label><ExpressionInput nodeId={nodeId} value={String(data.prefix||'')} onChange={v=>set({prefix:v})} placeholder="cursor:" className="font-mono" /></FieldWrapper>
