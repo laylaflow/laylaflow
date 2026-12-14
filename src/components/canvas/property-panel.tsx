@@ -484,6 +484,89 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
         </>
       )}
 
+      {effectiveNodeType === 'jarvis_trigger' && (
+        <section className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3" data-testid="jarvis-trigger-rules">
+          <div>
+            <Label className="text-xs font-semibold text-emerald-900">Jarvis Trigger Rules</Label>
+            <p className="mt-1 text-[10px] leading-relaxed text-slate-600">Choose which commands start this workflow. WhatsApp requires a verified Meta webhook, the matching business phone number ID and an explicit sender allowlist.</p>
+          </div>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Intent description</Label>
+            <Textarea
+              value={String(data.intentDescription ?? '')}
+              onChange={event => update({ intentDescription: event.target.value })}
+              className="min-h-[72px] text-xs"
+              placeholder="When should Jarvis wake this workflow?"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Wake keywords (comma-separated)</Label>
+            <Input
+              value={Array.isArray(data.triggerKeywords) ? data.triggerKeywords.join(', ') : ''}
+              onChange={event => update({ triggerKeywords: [...new Set(event.target.value.split(',').map(value => value.trim().toLowerCase()).filter(Boolean))].slice(0, 50) })}
+              className="h-8 text-xs font-mono"
+              placeholder="calendar, meeting, briefing"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Allowed channels</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { value: 'web', label: 'Web' },
+                { value: 'whatsapp', label: 'WhatsApp' },
+                { value: 'telegram', label: 'Telegram' },
+                { value: 'slack', label: 'Slack' },
+              ].map(channel => {
+                const selected = Array.isArray(data.channels)
+                  ? data.channels.filter((value): value is string => typeof value === 'string')
+                  : ['web', 'whatsapp', 'telegram', 'slack']
+                return (
+                  <label key={channel.value} className="flex items-center gap-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(channel.value)}
+                      onChange={event => update({ channels: event.target.checked ? [...selected, channel.value] : selected.filter(value => value !== channel.value) })}
+                    />
+                    {channel.label}
+                  </label>
+                )
+              })}
+            </div>
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">WhatsApp Business Phone Number ID</Label>
+            <Input
+              value={String(data.phoneNumberId ?? '')}
+              onChange={event => update({ phoneNumberId: event.target.value.replace(/\D/g, '').slice(0, 30) })}
+              className="h-8 text-xs font-mono"
+              inputMode="numeric"
+              placeholder="Meta phone_number_id"
+            />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Authorized WhatsApp senders (E.164, comma-separated)</Label>
+            <Textarea
+              value={Array.isArray(data.authorizedSenders) ? data.authorizedSenders.join(', ') : ''}
+              onChange={event => update({
+                authorizedSenders: [...new Set(event.target.value.split(',').map(value => value.trim()).filter(value => /^\+[1-9]\d{7,14}$/.test(value)))].slice(0, 100),
+              })}
+              className="min-h-[56px] text-xs font-mono"
+              placeholder="+2348012345678"
+            />
+            <p className="text-[10px] text-slate-500">Only these phone numbers may issue commands through this WhatsApp trigger. An empty list denies all WhatsApp senders.</p>
+          </FieldWrapper>
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-slate-700">
+            <input
+              type="checkbox"
+              checked={data.requireApprovalForExternal !== false}
+              onChange={event => update({ requireApprovalForExternal: event.target.checked })}
+              className="mt-0.5"
+            />
+            Require a Human Approval node before every external write
+          </label>
+        </section>
+      )}
+
       {effectiveNodeType === 'manual_trigger' && (
         <div className="rounded-md border border-slate-200 bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-600">
           Starts when a user runs the workflow or an authorized execution API request is accepted. Schedules are configured separately in the Schedules area.
@@ -2671,7 +2754,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
               </div>
             </>}
           </section>
-          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' || selectedNode.type === 'conversation_trigger' ? { nodeType: selectedNode.type } : {})} />}
+          {FieldsComponent && <FieldsComponent nodeId={selectedNode.id} data={renderData} {...(selectedNode.type === 'trigger' || selectedNode.type === 'webhook_trigger' || selectedNode.type === 'manual_trigger' || selectedNode.type === 'schedule_trigger' || selectedNode.type === 'event_trigger' || selectedNode.type === 'conversation_trigger' || selectedNode.type === 'jarvis_trigger' ? { nodeType: selectedNode.type } : {})} />}
           {FOR_EACH_ALLOWED_TYPES.has(selectedNode.type) && <RepeatFields nodeId={selectedNode.id} nodeType={selectedNode.type} data={selectedNode.data} />}
           {isRaceEligible(selectedNode.type, selectedNode.data) && <RaceGroupField nodeId={selectedNode.id} data={selectedNode.data} />}
           <StepNoteField nodeId={selectedNode.id} data={selectedNode.data} />
