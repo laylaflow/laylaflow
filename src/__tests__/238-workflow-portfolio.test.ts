@@ -32,8 +32,8 @@ function node(id: string, type: string, data: Record<string, unknown> = {}) {
   return { id, type, position: { x: 0, y: 0 }, data }
 }
 
-function edge(id: string, source: string, target: string) {
-  return { id, source, target }
+function edge(id: string, source: string, target: string, sourceHandle?: string) {
+  return { id, source, target, ...(sourceHandle ? { sourceHandle } : {}) }
 }
 
 function definition(nodes: Array<ReturnType<typeof node>>, edges: Array<ReturnType<typeof edge>> = []) {
@@ -73,7 +73,7 @@ describe('scanWorkflowRisk — classification comes from the canonical classifie
     const result = scan({
       definition: definition(
         [node('t', 'manual_trigger'), node('a', 'human_approval'), node('n1', 'slack_message')],
-        [edge('e1', 't', 'a'), edge('e2', 'a', 'n1')],
+        [edge('e1', 't', 'a'), edge('e2', 'a', 'n1', 'approved')],
       ),
     })
     expect(result.externalWriteCount).toBe(1)
@@ -207,7 +207,7 @@ describe('evaluateGovernanceRules', () => {
   const financialGuarded = scan({
     definition: definition(
       [node('t', 'manual_trigger'), node('a', 'human_approval'), node('pay', 'http_request', { method: 'POST', url: 'https://api.stripe.com/v1/charges' })],
-      [edge('e1', 't', 'a'), edge('e2', 'a', 'pay')],
+      [edge('e1', 't', 'a'), edge('e2', 'a', 'pay', 'approved')],
     ),
   })
 

@@ -43,8 +43,8 @@ const definition = (over: Partial<RunEvalDefinition> = {}): RunEvalDefinition =>
   ],
   edges: [
     { id: 'e1', source: 'trg', target: 'appr' },
-    { id: 'e2', source: 'appr', target: 'del' },
-    { id: 'e3', source: 'appr2', target: 'pay' },
+    { id: 'e2', source: 'appr', target: 'del', sourceHandle: 'approved' },
+    { id: 'e3', source: 'appr2', target: 'pay', sourceHandle: 'approved' },
     { id: 'e4', source: 'del', target: 'llm' },
   ],
   ...over,
@@ -147,7 +147,7 @@ describe('an approval-requiring write that ran unguarded', () => {
   const unguarded = definition({
     edges: [
       { id: 'e1', source: 'trg', target: 'appr' },
-      { id: 'e2', source: 'appr', target: 'del' },
+      { id: 'e2', source: 'appr', target: 'del', sourceHandle: 'approved' },
       { id: 'e9', source: 'trg', target: 'pay' },
       { id: 'e4', source: 'del', target: 'llm' },
     ],
