@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { createHandlers, badRequest, forbidden, notFound, ok, rateLimited, requireOrgRole, serverError, serviceUnavailable } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { writeAuditLog } from '@/services/audit-log'
+import { AUDIT_ACTIONS, AUDIT_RESOURCES, writeDomainAuditEvent } from '@/services/audit-domain-events'
 import logger from '@/lib/logger'
 import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_NAME_MAX_CHARS } from '@/lib/agent-skill-utils'
 
@@ -56,12 +56,11 @@ export const { GET, PATCH, DELETE } = createHandlers({
       return serverError('Failed to update agent skill')
     }
     if (!data) return badRequest('This skill changed while saving. Reload it and try again.')
-    await writeAuditLog({ orgId: ctx.orgId, userId: ctx.userId, action: 'agent_skill.updated', resourceType: 'agent_skill', resourceId: params.id, metadata: { version: data.version } })
-      .catch(error => logger.error({ orgId: ctx.orgId, error }, 'Agent skill audit write failed'))
+    await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.AGENT_SKILL_UPDATED, AUDIT_RESOURCES.AGENT_SKILL, params.id, { version: data.version })
     return ok(data)
   },
 
-  async DELETE(_req, ctx, params) {
+  async DELETE(req, ctx, params) {
     const denial = requireOrgRole(ctx, ['owner', 'admin', 'member'])
     if (denial) return denial
     try {
@@ -77,8 +76,7 @@ export const { GET, PATCH, DELETE } = createHandlers({
     if (String(current.created_by || '') !== ctx.userId && ctx.role !== 'owner' && ctx.role !== 'admin') return forbidden('Only the author or an admin can delete this skill')
     const { error } = await supabaseAdmin.from(TABLES.agent_skills).delete().eq('id', params.id).eq('org_id', ctx.orgId)
     if (error) return serverError('Failed to delete agent skill')
-    await writeAuditLog({ orgId: ctx.orgId, userId: ctx.userId, action: 'agent_skill.deleted', resourceType: 'agent_skill', resourceId: params.id, metadata: { name: current.name } })
-      .catch(error => logger.error({ orgId: ctx.orgId, error }, 'Agent skill audit write failed'))
+    await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.AGENT_SKILL_DELETED, AUDIT_RESOURCES.AGENT_SKILL, params.id, { name: current.name })
     return ok({ deleted: true })
   },
 })

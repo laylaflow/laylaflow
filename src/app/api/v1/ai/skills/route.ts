@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { createHandlers, badRequest, created, ok, rateLimited, requireOrgRole, serverError, serviceUnavailable } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { writeAuditLog } from '@/services/audit-log'
+import { AUDIT_ACTIONS, AUDIT_RESOURCES, writeDomainAuditEvent } from '@/services/audit-domain-events'
 import logger from '@/lib/logger'
 import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_NAME_MAX_CHARS } from '@/lib/agent-skill-utils'
 
@@ -52,8 +52,7 @@ export const { GET, POST } = createHandlers({
       logger.error({ orgId: ctx.orgId, error }, 'Agent skill creation failed')
       return serverError('Failed to create agent skill')
     }
-    await writeAuditLog({ orgId: ctx.orgId, userId: ctx.userId, action: 'agent_skill.created', resourceType: 'agent_skill', resourceId: String(data.id), metadata: { name: data.name, version: data.version } })
-      .catch(error => logger.error({ orgId: ctx.orgId, error }, 'Agent skill audit write failed'))
+    await writeDomainAuditEvent(req, ctx, AUDIT_ACTIONS.AGENT_SKILL_CREATED, AUDIT_RESOURCES.AGENT_SKILL, String(data.id), { name: data.name, version: data.version })
     return created(data)
   },
 })
