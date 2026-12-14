@@ -38,7 +38,19 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
       ? { query: nodeData.query ?? nodeData.userMessage ?? nodeData.prompt ?? '', systemPrompt: nodeData.systemPrompt ?? '', context }
       : normalizedType === 'format_social'
         ? { prompt: nodeData.input ?? nodeData.prompt ?? '', context, structuredSocialSchema: 'x_post, linkedin_post, instagram_caption, aspect_ratio_warning' }
-        : { systemPrompt: nodeData.systemPrompt ?? '', prompt: nodeData.prompt ?? nodeData.userMessage ?? '', context }
+        : {
+          systemPrompt: nodeData.systemPrompt ?? '',
+          ...(normalizedType === 'ai_agent' ? {
+            agentProfile: {
+              role: typeof nodeData.agentRole === 'string' ? nodeData.agentRole.slice(0, 500) : '',
+              objective: typeof nodeData.agentObjective === 'string' ? nodeData.agentObjective.slice(0, 1500) : '',
+              guidelines: typeof nodeData.agentGuidelines === 'string' ? nodeData.agentGuidelines.slice(0, 3000) : '',
+              successCriteria: typeof nodeData.agentSuccessCriteria === 'string' ? nodeData.agentSuccessCriteria.slice(0, 1500) : '',
+            },
+          } : {}),
+          prompt: nodeData.prompt ?? nodeData.userMessage ?? '',
+          context,
+        }
     inputChars = JSON.stringify(input).length
     if (normalizedType === 'format_social') inputChars += 6_000
     // A plugged-in Memory adds recalled notes (and a fixed note) to the prompt; reserve room for them.
