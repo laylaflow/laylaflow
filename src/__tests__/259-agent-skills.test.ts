@@ -77,7 +77,9 @@ describe('reusable canvas agent skills', () => {
     expect(auditEvents).toContain("AGENT_SKILL_UPDATED: 'agent_skill.updated'")
     expect(auditEvents).toContain("AGENT_SKILL_DELETED: 'agent_skill.deleted'")
     expect(auditEvents).toContain('AGENT_SKILL: \'agent_skill\'')
-    expect(auditEvents).toContain('skills\\\\/[^/]+
+    expect(isDomainAuditedRoute('/api/v1/ai/skills')).toBe(true)
+    expect(isDomainAuditedRoute('/api/v1/ai/skills/11111111-1111-4111-8111-111111111111')).toBe(true)
+    expect(isDomainAuditedRoute('/api/v1/ai/skills/11111111-1111-4111-8111-111111111111/extra')).toBe(false)
     expect(db).toContain("agent_skills: 'agent_skills'")
   })
 
