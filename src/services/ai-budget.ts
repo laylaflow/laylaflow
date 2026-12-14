@@ -4,6 +4,7 @@ import { estimateAiCostMicrousd, type AiPricingProfile } from './ai-pricing'
 import { normalizeAiModelId } from './ai-models'
 import { MEMORY_RECALL_BUDGET_CHARS, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS, TOOL_MAX_ITERATIONS, readToolBindings } from '@/lib/sub-nodes'
 import { getAiMonthlyUsage, getAiMonthStart, aiMonthlyMessage } from '@/lib/plan-limits'
+import { readAgentTrainingExamples } from '@/lib/agent-training'
 
 export interface AiBudgetReservationResult {
   allowed: boolean
@@ -47,6 +48,7 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
               guidelines: typeof nodeData.agentGuidelines === 'string' ? nodeData.agentGuidelines.slice(0, 3000) : '',
               successCriteria: typeof nodeData.agentSuccessCriteria === 'string' ? nodeData.agentSuccessCriteria.slice(0, 1500) : '',
             },
+            trainingExamples: readAgentTrainingExamples(nodeData.agentTrainingExamples),
           } : {}),
           prompt: nodeData.prompt ?? nodeData.userMessage ?? '',
           context,
