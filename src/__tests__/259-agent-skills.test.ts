@@ -56,6 +56,23 @@ describe('reusable canvas agent skills', () => {
     expect(executor).toContain('AGENT_SKILLS_UNAVAILABLE')
   })
 
+  test('database and API enforce organization scope, RLS, authorship and versioned writes', () => {
+    const migration = readFileSync('supabase/migrations/20261214010000_agent_skills.sql', 'utf8')
+    const listRoute = readFileSync('src/app/api/v1/ai/skills/route.ts', 'utf8')
+    const itemRoute = readFileSync('src/app/api/v1/ai/skills/[id]/route.ts', 'utf8')
+    const db = readFileSync('src/lib/db.ts', 'utf8')
+    expect(migration).toContain('enable row level security')
+    expect(migration).toContain('revoke all on table public.agent_skills from public, anon, authenticated')
+    expect(migration).toContain('grant select, insert, update, delete on table public.agent_skills to service_role')
+    expect(migration).toContain('references public.organizations(id) on delete cascade')
+    expect(listRoute).toContain(".eq('org_id', ctx.orgId)")
+    expect(listRoute).toContain('writeAuditLog')
+    expect(itemRoute).toContain(".eq('version', current.version)")
+    expect(itemRoute).toContain('Only the author or an admin')
+    expect(itemRoute).toContain('writeAuditLog')
+    expect(db).toContain("agent_skills: 'agent_skills'")
+  })
+
   test('canvas inspector creates, selects, edits and deletes reusable skills through the API', () => {
     const panel = readFileSync('src/components/canvas/agent-skills-panel.tsx', 'utf8')
     const inspector = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
