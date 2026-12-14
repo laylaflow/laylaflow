@@ -276,7 +276,7 @@ describe('mpesa callback route', () => {
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0', ResultDesc: 'paid' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0', ResultDesc: 'paid' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(200)
@@ -285,6 +285,35 @@ describe('mpesa callback route', () => {
     expect(tables.mpesa_stk_requests[0].status).toBe('succeeded')
     expect(receipts).toHaveLength(1)
     expect(receipts[0]).toMatchObject({ provider: 'mpesa', provider_ref: 'ws_CO_1', currency: 'KES', amount_minor: 260000 })
+  })
+
+
+  it('rejects a callback whose amount differs from the issued STK amount', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', status: 'pending', checkout_request_id: 'ws_CO_1', merchant_request_id: 'm1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
+    const forged = structuredClone(successCallback)
+    forged.Body.stkCallback.CallbackMetadata.Item[0].Value = 1
+    const res = await callback(mpesaRequest(forged))
+    expect(res.status).toBe(400)
+    expect(tables.organizations[0].plan).toBe('free')
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
+  })
+
+  it('rejects a status response for a different checkout request', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', status: 'pending', checkout_request_id: 'ws_CO_1', merchant_request_id: 'm1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_OTHER', ResultCode: '0' })) as never)
+    const res = await callback(mpesaRequest(successCallback))
+    expect(res.status).toBe(500)
+    expect(tables.organizations[0].plan).toBe('free')
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
   })
 
   it('drops a callback for an unknown checkout request', async () => {
@@ -310,7 +339,7 @@ describe('mpesa callback route', () => {
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '1032', ResultDesc: 'cancelled' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '1032', ResultDesc: 'cancelled' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(200)
@@ -337,7 +366,7 @@ describe('mpesa callback route', () => {
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(200)
@@ -352,7 +381,7 @@ describe('mpesa callback route', () => {
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const first = await callback(mpesaRequest(successCallback))
     expect(first.status).toBe(200)
@@ -381,7 +410,7 @@ describe('mpesa callback route', () => {
     ;(supabaseAdmin as any).from = makeDb(tables, {
       updateError: (table, patch) => failOrgUpdate && table === 'organizations' && patch.subscription_status === 'active',
     })
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const failed = await callback(mpesaRequest(successCallback))
     expect(failed.status).toBe(500)
@@ -415,7 +444,7 @@ describe('mpesa callback route', () => {
       mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }, { insertError: { code: '42P01', message: 'relation does not exist' } })
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(500)

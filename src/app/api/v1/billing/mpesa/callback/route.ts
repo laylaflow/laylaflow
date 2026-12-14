@@ -55,7 +55,7 @@ export async function POST(req: Request) {
   // ── Binding: only a checkout request we issued is processed ──
   const { data: issued, error: issuedError } = await supabaseAdmin
     .from('mpesa_stk_requests')
-    .select('id, org_id, plan, status, amount')
+    .select('id, org_id, plan, status, amount, currency, merchant_request_id')
     .eq('checkout_request_id', parsed.checkoutRequestId)
     .maybeSingle()
   if (issuedError) {
@@ -65,6 +65,20 @@ export async function POST(req: Request) {
   if (!issued || typeof issued.org_id !== 'string') {
     logger.warn({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: unknown checkout request')
     return NextResponse.json({ success: false, error: 'Unknown checkout request' }, { status: 400 })
+  }
+
+  // The issued ledger is authoritative for the amount, currency and plan.
+  // A valid CheckoutRequestID alone is not enough: callback metadata is not signed.
+  const issuedAmount = Number(issued.amount)
+  if (
+    !Number.isSafeInteger(issuedAmount) || issuedAmount <= 0 ||
+    issued.currency !== 'KES' ||
+    (issued.plan !== 'pro' && issued.plan !== 'enterprise') ||
+    (parsed.resultCode === 0 && parsed.amount !== issuedAmount) ||
+    (issued.merchant_request_id && parsed.merchantRequestId !== issued.merchant_request_id)
+  ) {
+    logger.warn({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: issued payment details do not match; not granting')
+    return NextResponse.json({ success: false, error: 'Payment details do not match the issued request' }, { status: 400 })
   }
 
   // ── Replay guard ──
@@ -79,6 +93,9 @@ export async function POST(req: Request) {
   let paid = false
   try {
     const status = await statusQuery(parsed.checkoutRequestId)
+    if (status.CheckoutRequestID !== parsed.checkoutRequestId) {
+      throw new Error('Daraja status response does not match the issued checkout request')
+    }
     paid = status.ResultCode === '0'
   } catch (verifyError) {
     logger.error({ err: verifyError }, 'M-Pesa callback: status verification failed')
@@ -90,11 +107,16 @@ export async function POST(req: Request) {
 
   if (!paid) {
     // Only a still-pending request may be marked failed; a settled one is never overwritten.
-    await supabaseAdmin
+    const { error: failureUpdateError } = await supabaseAdmin
       .from('mpesa_stk_requests')
       .update({ status: parsed.resultCode === 0 ? 'failed' : `failed:${parsed.resultCode}`, updated_at: new Date().toISOString() })
       .eq('id', String(issued.id))
       .eq('status', 'pending')
+    if (failureUpdateError) {
+      await releaseWebhookReplayRecord(MPESA_CALLBACK_EVENTS_TABLE, eventHash, 'M-Pesa callback')
+      logger.error({ err: failureUpdateError }, 'M-Pesa callback: could not persist failed payment status')
+      return NextResponse.json({ success: false, error: 'Could not persist payment status' }, { status: 500 })
+    }
     logger.info({ checkoutRequestId: parsed.checkoutRequestId.slice(0, 12) }, 'M-Pesa callback: not paid per Daraja status query')
     return NextResponse.json({ success: true })
   }
@@ -121,7 +143,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, duplicate: true }, { status: 200 })
     }
 
-    const { error: orgError } = await supabaseAdmin
+    const { data: orgUpdate, error: orgError } = await supabaseAdmin
       .from(TABLES.organizations)
       .update({
         plan: String(issued.plan),
@@ -129,7 +151,9 @@ export async function POST(req: Request) {
         current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       })
       .eq('id', String(issued.org_id))
-    let activationError: unknown = orgError
+      .select('id')
+      .maybeSingle()
+    let activationError: unknown = orgError ?? (!orgError && !orgUpdate ? new Error('Organization does not exist') : null)
     if (!activationError) {
       try {
         await restorePlanPausedWorkflows(String(issued.org_id), String(issued.plan) as 'pro' | 'enterprise')
