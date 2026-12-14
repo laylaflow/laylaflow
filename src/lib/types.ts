@@ -105,6 +105,8 @@ export interface WorkflowEdge {
   sourceHandle?: string
   targetHandle?: string
   label?: string
+  /** How the user bent this connection's curve on the canvas. Absent or (0, 0) means the default curve. */
+  controlOffset?: { x: number; y: number }
 }
 
 export interface WorkflowDefinition {

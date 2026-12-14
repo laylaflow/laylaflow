@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { avoidingConnectorPath, routeCrossesCards } from '@/components/canvas/flow-geometry'
+import { avoidingConnectorPath, curveCrossesCards, curveGeometry, routeCrossesCards } from '@/components/canvas/flow-geometry'
 
 const node = (id: string, x: number, y: number, width = 160, height = 60) => ({ id, position: { x, y }, width, height, measured: { width, height } })
 
@@ -59,5 +59,33 @@ describe('connections never run across a card', () => {
       expect(routeCrossesCards(corners(result[0]), nodes, [a.id, b.id])).toBe(false)
     }
     expect(routed).toBeGreaterThan(20)
+  })
+})
+
+describe('the default connection is a curve, and falls back to the route around cards only when it must', () => {
+  test('a clear curve between two steps is left as a curve', () => {
+    const nodes = [node('a', 0, 0), node('b', 400, 0)]
+    const curve = curveGeometry(160, 30, 'right', 400, 30, 'left')
+    expect(curve.path.startsWith('M160,30 C')).toBe(true)
+    expect(curveCrossesCards(curve, nodes, ['a', 'b'])).toBe(false)
+  })
+
+  test('a card sitting on the curve is detected', () => {
+    const nodes = [node('a', 0, 100), node('mid', 240, 100), node('b', 500, 100)]
+    const curve = curveGeometry(160, 130, 'right', 500, 130, 'left')
+    expect(curveCrossesCards(curve, nodes, ['a', 'b'])).toBe(true)
+  })
+
+  test('a bent curve keeps its bend: the midpoint moves 0.75 of the offset', () => {
+    const plain = curveGeometry(0, 0, 'right', 300, 0, 'left')
+    const bent = curveGeometry(0, 0, 'right', 300, 0, 'left', { x: 0, y: 80 })
+    expect(bent.labelX).toBeCloseTo(plain.labelX, 6)
+    expect(bent.labelY - plain.labelY).toBeCloseTo(60, 6)
+  })
+
+  test('a bent curve through a card is still drawn as the user bent it', () => {
+    const nodes = [node('a', 0, 100), node('mid', 240, 100), node('b', 500, 100)]
+    const curve = curveGeometry(160, 130, 'right', 500, 130, 'left', { x: 0, y: -200 })
+    expect(curveCrossesCards(curve, nodes, ['a', 'b'])).toBe(false)
   })
 })

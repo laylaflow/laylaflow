@@ -171,6 +171,7 @@ function toFlowEdge(edge: WorkflowEdge): Edge {
     targetHandle: edge.targetHandle,
     label: edge.label,
     type: isPortHandle(edge.targetHandle) ? 'attach' : 'flow',
+    data: edge.controlOffset ? { controlOffset: edge.controlOffset } : undefined,
   }
 }
 

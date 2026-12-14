@@ -70,6 +70,10 @@ export const WorkflowEdgeSchema: z.ZodTypeAny = z.lazy(() => z.object({
   sourceHandle: z.string().optional(),
   targetHandle: z.string().optional(),
   label: z.string().max(200).optional(),
+  controlOffset: z.object({
+    x: z.number().finite().min(-5000).max(5000),
+    y: z.number().finite().min(-5000).max(5000),
+  }).optional(),
 }))
 
 export const WorkflowVariableSchema = z.object({

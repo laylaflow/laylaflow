@@ -1,8 +1,8 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { avoidingConnectorPath } from './flow-geometry'
-import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useStore, type EdgeProps } from '@xyflow/react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { avoidingConnectorPath, CURVE_MIDPOINT_RATIO, curveCrossesCards, curveGeometry, type CurveOffset } from './flow-geometry'
+import { BaseEdge, EdgeLabelRenderer, useReactFlow, useStore, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
@@ -13,13 +13,90 @@ import { CONNECTOR_FROM, CONNECTOR_TO, CONNECTOR_FAILED, CONNECTOR_TRUE, CONNECT
 export const INSERT_ON_EDGE_EVENT = 'laylaflow:insert-on-edge'
 export interface InsertOnEdgeDetail { edgeId: string }
 
+const NO_OFFSET: CurveOffset = { x: 0, y: 0 }
+
+/** A connection's saved bend, or no bend when none is stored (or it is malformed). */
+function offsetFromData(data: Record<string, unknown> | undefined): CurveOffset {
+  const raw = data?.controlOffset as Partial<CurveOffset> | undefined
+  return raw && Number.isFinite(raw.x) && Number.isFinite(raw.y) ? { x: raw.x as number, y: raw.y as number } : NO_OFFSET
+}
+
+/**
+ * Drag a connection's midpoint handle to bend its curve. The curve follows the pointer at any zoom and the bend is
+ * saved when the pointer is released. Double-click the handle to return to the default curve.
+ */
+function useCurveHandle(edgeId: string, stored: CurveOffset) {
+  const { getZoom } = useReactFlow()
+  const [dragOffset, setDragOffset] = useState<CurveOffset | null>(null)
+  const stopRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopRef.current?.(), [])
+
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.stopPropagation()
+    event.preventDefault()
+    stopRef.current?.()
+    const originX = event.clientX
+    const originY = event.clientY
+    const zoom = getZoom() || 1
+    let latest: CurveOffset | null = null
+    const move = (moment: PointerEvent) => {
+      latest = {
+        x: stored.x + (moment.clientX - originX) / zoom / CURVE_MIDPOINT_RATIO,
+        y: stored.y + (moment.clientY - originY) / zoom / CURVE_MIDPOINT_RATIO,
+      }
+      setDragOffset(latest)
+    }
+    const stop = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', stop)
+      window.removeEventListener('pointercancel', stop)
+      stopRef.current = null
+      setDragOffset(null)
+      if (latest) useAppStore.getState().setEdgeControlOffset(edgeId, latest)
+    }
+    stopRef.current = stop
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', stop)
+    window.addEventListener('pointercancel', stop)
+  }
+
+  const reset = (event: ReactMouseEvent) => {
+    event.stopPropagation()
+    useAppStore.getState().setEdgeControlOffset(edgeId, NO_OFFSET)
+  }
+
+  return { offset: dragOffset ?? stored, dragging: dragOffset !== null, startDrag, reset }
+}
+
+type CurveHandle = ReturnType<typeof useCurveHandle>
+
+/** The small draggable dot at a connection's midpoint. */
+function CurveHandleDot({ x, y, handle, onHover }: { x: number; y: number; handle: CurveHandle; onHover: (on: boolean) => void }) {
+  return (
+    <div
+      data-testid="edge-curve-handle"
+      role="button"
+      tabIndex={-1}
+      aria-label="Drag to bend this connection. Double-click to reset."
+      title="Drag to bend this connection. Double-click to reset."
+      className="nodrag nopan absolute h-2.5 w-2.5 cursor-grab rounded-full border border-zinc-900 bg-white shadow-sm active:cursor-grabbing"
+      style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`, pointerEvents: 'all' }}
+      onPointerDown={handle.startDrag}
+      onDoubleClick={handle.reset}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+    />
+  )
+}
+
 /**
  * LaylaFlow's connection line. A smooth curve that fades from the colour of the
  * node it leaves to the colour of the node it enters, with a soft glow, a small
  * chevron into the target port and, on hover or selection, flowing dots plus
  * "insert a step" and "remove" buttons at its midpoint.
  */
-export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandleId, markerEnd }: EdgeProps) {
+export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, sourceHandleId, markerEnd, data }: EdgeProps) {
   const [hovered, setHovered] = useState(false)
   const [inspecting, setInspecting] = useState(false)
   const runState = useAppStore(state => {
@@ -58,14 +135,20 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
     : sourceHandleId === 'needs_review' ? 'Needs Review'
     : routerRoute
   const to = branchColor || CONNECTOR_TO
-  // Orthogonal routing with rounded corners: the official LaylaFlow connector style.
-  // A connection never runs across a card: when one is in the way the line is routed around it.
+  // A smooth curve, bent by the user when they drag its handle. An unbent curve that would cross a card falls back
+  // to the rounded right-angle route around the cards, so a connection never runs across a card.
   const canvasNodes = useStore(state => state.nodes)
-  const [path, labelX, labelY] = useMemo(() => {
-    const around = avoidingConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], 8)
-    return around ?? getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 8 })
-  }, [sourceX, sourceY, targetX, targetY, canvasNodes, source, target, sourcePosition, targetPosition])
-  const active = hovered || selected
+  const handle = useCurveHandle(id, offsetFromData(data))
+  const bentX = handle.offset.x
+  const bentY = handle.offset.y
+  const bent = bentX !== 0 || bentY !== 0
+  const [path, labelX, labelY] = useMemo<[string, number, number]>(() => {
+    const curve = curveGeometry(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, { x: bentX, y: bentY })
+    const curved: [string, number, number] = [curve.path, curve.labelX, curve.labelY]
+    if (bent || !curveCrossesCards(curve, canvasNodes, [source, target])) return curved
+    return avoidingConnectorPath(sourceX, sourceY, targetX, targetY, canvasNodes, [source, target], 8) ?? curved
+  }, [sourceX, sourceY, targetX, targetY, canvasNodes, source, target, sourcePosition, targetPosition, bentX, bentY, bent])
+  const active = hovered || selected || handle.dragging
   const lineStroke = failed ? CONNECTOR_FAILED : '#18181b'
 
   return (
@@ -167,10 +250,11 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
             {branchLabel && label ? <span className="ml-1 font-normal opacity-75">{String(label)}</span> : null}
           </div>
         )}
-        {active && (
+        {active && !flowing && <CurveHandleDot x={labelX} y={labelY} handle={handle} onHover={setHovered} />}
+        {active && !handle.dragging && (
           <div
             className="nodrag nopan absolute flex items-center gap-1 rounded-full border border-slate-200 bg-white p-0.5 shadow-lg"
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: 'all' }}
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY - 22}px)`, pointerEvents: 'all' }}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
           >
@@ -199,15 +283,28 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
 }
 
 /**
- * A plug-in connection between a sub-node and the step it belongs to: dashed, with no insert button, because it is
- * not part of the step flow and nothing can be inserted into it.
+ * A plug-in connection between a sub-node and the step it belongs to: a dashed curve, with no insert button, because it
+ * is not part of the step flow and nothing can be inserted into it. It bends the same way as a step connection.
  */
-export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, markerEnd }: EdgeProps) {
+export function AttachEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected, markerEnd }: EdgeProps) {
+  const [hovered, setHovered] = useState(false)
+  const handle = useCurveHandle(id, offsetFromData(data))
+  const bentX = handle.offset.x
+  const bentY = handle.offset.y
   // Plug-in links (model, memory, tools) are dashed: they feed an AI step, they are not part of the step order.
-  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 8 })
+  const curve = useMemo(
+    () => curveGeometry(sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, { x: bentX, y: bentY }),
+    [sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, bentX, bentY],
+  )
+  const active = hovered || selected || handle.dragging
   return (
-    <g data-testid="attach-edge" data-selected={selected ? 'true' : 'false'}>
-      <BaseEdge id={id} path={path} markerEnd={markerEnd} interactionWidth={22} style={{ stroke: '#18181b', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '4 4' }} />
+    <g data-testid="attach-edge" data-selected={selected ? 'true' : 'false'} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+      <BaseEdge id={id} path={curve.path} markerEnd={markerEnd} interactionWidth={22} style={{ stroke: '#18181b', strokeWidth: selected ? 2 : 1.5, strokeDasharray: '4 4' }} />
+      {active && (
+        <EdgeLabelRenderer>
+          <CurveHandleDot x={curve.labelX} y={curve.labelY} handle={handle} onHover={setHovered} />
+        </EdgeLabelRenderer>
+      )}
     </g>
   )
 }
