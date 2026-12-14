@@ -172,8 +172,9 @@ try {
   }
   await run('bash', ['scripts/test-execution-lease-concurrency.sh'])
   await run('bash', ['scripts/test-ai-monthly-budget-concurrency.sh'])
+  await run('bash', ['scripts/test-agent-skill-capacity-concurrency.sh'])
   await run('bash', ['scripts/test-sql-ci.sh'])
-  console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease and AI-budget concurrency checks.')
+  console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease, AI-budget, and agent-skill capacity concurrency checks.')
 } catch (error) {
   testFailure = error
 } finally {
