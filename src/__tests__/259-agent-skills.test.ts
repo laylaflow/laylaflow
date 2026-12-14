@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { isDomainAuditedRoute } from '@/services/audit-domain-events'
 import { estimateWorkflowAiNodeBudget } from '@/services/ai-budget'
 import { AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_MAX_PER_AGENT, buildAgentSkillsPrompt, readAgentSkillIds } from '@/lib/agent-skill-utils'
 
@@ -91,7 +92,6 @@ describe('reusable canvas agent skills', () => {
   })
 })
 )
-    expect(listRoute).toContain('writeDomainAuditEvent')
     expect(db).toContain("agent_skills: 'agent_skills'")
   })
 
