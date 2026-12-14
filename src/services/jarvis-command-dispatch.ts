@@ -8,6 +8,7 @@ import {
   routeJarvisCommandToWorkflows,
   type JarvisWorkflowCandidate,
   type JarvisWorkflowMatch,
+  readJarvisTriggerConfig,
 } from '@/lib/jarvis-trigger-router'
 
 export interface AuthenticatedJarvisCommand {
@@ -47,16 +48,7 @@ function workflowCandidates(rows: Record<string, unknown>[], orgId: string): Jar
         workflowId: String(row.id),
         orgId,
         active: row.is_active === true && Number(row.published_version) > 0,
-        config: {
-          intentDescription: typeof node.data.intentDescription === 'string' ? node.data.intentDescription : '',
-          triggerKeywords: Array.isArray(node.data.triggerKeywords)
-            ? node.data.triggerKeywords.filter((value): value is string => typeof value === 'string').slice(0, 50)
-            : [],
-          channels: Array.isArray(node.data.channels)
-            ? node.data.channels.filter((value): value is string => typeof value === 'string').slice(0, 10)
-            : [],
-          requireApprovalForExternal: node.data.requireApprovalForExternal !== false,
-        },
+        config: readJarvisTriggerConfig(node.data),
       })
     }
   }

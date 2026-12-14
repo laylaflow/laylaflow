@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { routeJarvisCommandToWorkflows } from '@/lib/jarvis-trigger-router'
+import { readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/lib/jarvis-trigger-router'
 import { normalizeExecutionTriggerData } from '@/services/execution-queue-routing'
 
 describe('Jarvis command routing', () => {
@@ -49,5 +49,47 @@ describe('Jarvis ingress trust boundary', () => {
       command: 'send a message',
       jarvisIngressVerified: false,
     })).toThrow('Jarvis execution requires verified ingress')
+  })
+})
+
+describe('Jarvis trigger saved canvas configuration', () => {
+  it('reads the nested node.data.config shape saved by the inspector', () => {
+    expect(readJarvisTriggerConfig({
+      label: 'Jarvis Trigger',
+      config: {
+        intentDescription: 'Schedule executive meetings',
+        triggerKeywords: ['schedule', 'calendar'],
+        channels: ['whatsapp'],
+        requireApprovalForExternal: true,
+      },
+    })).toEqual({
+      intentDescription: 'Schedule executive meetings',
+      triggerKeywords: ['schedule', 'calendar'],
+      channels: ['whatsapp'],
+      requireApprovalForExternal: true,
+    })
+  })
+
+  it('continues to read legacy flat trigger config', () => {
+    expect(readJarvisTriggerConfig({
+      intentDescription: 'Send an executive briefing',
+      triggerKeywords: ['briefing'],
+      channels: ['web'],
+    }).triggerKeywords).toEqual(['briefing'])
+  })
+
+  it('keeps generated timestamps out of the idempotency payload', () => {
+    const output = routeJarvisCommandToWorkflows({
+      orgId: 'org-a',
+      command: 'schedule meeting',
+      channel: 'web',
+      senderId: 'user-a',
+    }, [{
+      workflowId: 'wf-a',
+      orgId: 'org-a',
+      active: true,
+      config: { triggerKeywords: ['schedule'] },
+    }])[0].output
+    expect(output.trigger).toEqual({ event: 'jarvis_command' })
   })
 })

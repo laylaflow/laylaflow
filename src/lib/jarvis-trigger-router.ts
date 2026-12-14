@@ -36,6 +36,24 @@ export interface JarvisWorkflowCandidate {
   config: JarvisTriggerConfig;
 }
 
+
+/** Read the canonical nested config saved by the canvas, with flat legacy fallback. */
+export function readJarvisTriggerConfig(data: Record<string, unknown>): JarvisTriggerConfig {
+  const source = data.config && typeof data.config === 'object' && !Array.isArray(data.config)
+    ? data.config as Record<string, unknown>
+    : data
+  return {
+    intentDescription: typeof source.intentDescription === 'string' ? source.intentDescription : '',
+    triggerKeywords: Array.isArray(source.triggerKeywords)
+      ? source.triggerKeywords.filter((value): value is string => typeof value === 'string').slice(0, 50)
+      : [],
+    channels: Array.isArray(source.channels)
+      ? source.channels.filter((value): value is string => typeof value === 'string').slice(0, 10)
+      : [],
+    requireApprovalForExternal: source.requireApprovalForExternal !== false,
+  }
+}
+
 export interface JarvisWorkflowMatch {
   workflowId: string;
   score: number;
@@ -86,7 +104,6 @@ export function buildJarvisTriggerOutput(
     trigger: {
       ...(event.rawPayload ?? {}),
       event: 'jarvis_command',
-      receivedAt: new Date().toISOString(),
     },
     command: event.command,
     intent: matchedIntent,
