@@ -28,6 +28,15 @@ describe('transactional approval authority', () => {
     expect(migration).toContain("approver_role not in ('owner', 'admin')")
   })
 
+  it('drops the legacy five-argument RPC overload so five-argument calls cannot bypass the hardened body', () => {
+    expect(migration).toContain(
+      'drop function if exists public.resolve_human_approval(text, text, uuid, text, jsonb);',
+    )
+    expect(migration).toContain(
+      'create or replace function public.resolve_human_approval(\n  p_approval_id text,\n  p_org_id text,\n  p_approver_id uuid,\n  p_status text,\n  p_response_data jsonb,\n  p_max_iterations integer default null,\n  p_allow_rejected_loop boolean default null',
+    )
+  })
+
   it('maps transactional authorization denial to HTTP 403', () => {
     expect(route).toContain("case 'approver_not_authorized': return forbidden(")
   })
