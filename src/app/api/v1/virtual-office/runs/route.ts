@@ -7,6 +7,7 @@ function runErrorStatus(error: OfficeRunError): number {
   if (error.code === 'paused' || error.code === 'run_cap' || error.code === 'guardrail') return 409
   if (error.code === 'not_found') return 404
   if (error.code === 'invalid') return 400
+  if (error.code === 'unavailable') return 503
   return 500
 }
 
