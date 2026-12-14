@@ -148,13 +148,13 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
   if (selected === 'ambiguous') return { status: 'ambiguous' }
 
   const selectedRow = (workflows || []).find((row: Record<string, unknown>) => String(row.id) === selected.workflowId) as Record<string, unknown> | undefined
-  const selectedCandidate = candidates.find(candidate => candidate.workflowId === selected.workflowId)
-  if (!selectedRow || !selectedCandidate) {
+  const selectedCandidates = candidates.filter(candidate => candidate.workflowId === selected.workflowId)
+  if (!selectedRow || selectedCandidates.length === 0) {
     throw new JarvisDispatchError('Jarvis could not resolve the selected published workflow.')
   }
   const approval = inspectJarvisApprovalRequirements(
     selectedRow.published_definition,
-    selectedCandidate.config.requireApprovalForExternal !== false,
+    selectedCandidates.some(candidate => candidate.config.requireApprovalForExternal !== false),
   )
   if (!approval.ok) {
     logger.warn({ orgId: input.orgId, workflowId: selected.workflowId, unguardedNodeIds: approval.unguardedNodeIds }, 'Jarvis refused a workflow with unapproved external writes')
