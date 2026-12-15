@@ -3,7 +3,7 @@ import { getClientIp as resolveClientIp } from '@/lib/client-ip'
 import logger from '@/lib/logger'
 import { handleIncomingWebhook } from '@/services/webhook-handler'
 import { decryptCredentialAsync } from '@/services/credential-vault'
-import { verifyMetaVerifyToken } from '@/services/webhook-signatures'
+import { metaEndpointVerifyToken, verifyMetaVerifyToken } from '@/services/webhook-signatures'
 import { safeSingle } from '@/lib/safe-single'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { checkIpRateLimit, checkRateLimit } from '@/services/rate-limiter'
@@ -160,7 +160,7 @@ export async function GET(req: NextRequest) {
 /**
  * Meta (WhatsApp Cloud / Instagram / Messenger) confirms a callback URL with
  * GET ?hub.mode=subscribe&hub.verify_token=...&hub.challenge=.... The verify
- * token is the endpoint's saved app secret; the challenge is echoed back as
+ * token is derived from the endpoint's saved app secret and id (shown once when the endpoint is created); the challenge is echoed back as
  * plain text only when it matches. Nothing is parsed or executed.
  */
 async function metaSubscriptionHandshake(req: NextRequest, webhookId: string): Promise<NextResponse> {
@@ -184,7 +184,7 @@ async function metaSubscriptionHandshake(req: NextRequest, webhookId: string): P
     logger.error({ err, webhookId }, 'Meta webhook handshake could not read the endpoint secret')
     return NextResponse.json({ success: false }, { status: 500 })
   }
-  if (!verifyMetaVerifyToken(secret, params.get('hub.verify_token'))) {
+  if (!secret || !verifyMetaVerifyToken(metaEndpointVerifyToken(secret, webhookId), params.get('hub.verify_token'))) {
     return NextResponse.json({ success: false }, { status: 403 })
   }
   return new NextResponse(challenge, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } })

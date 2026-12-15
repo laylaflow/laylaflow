@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { verifyMetaWebhookSignature, verifyMetaVerifyToken } from '@/services/webhook-signatures'
+import { verifyMetaWebhookSignature, verifyMetaVerifyToken, metaEndpointVerifyToken } from '@/services/webhook-signatures'
 import { resolveWebhookEventType, resolveMetaDeliveryKey, resolveMetaEventTypes, filterMetaWebhookPayload } from '@/services/webhook-event-type'
 import { normalizeMetaSocialEvents } from '@/services/social-event-normalizer'
 
@@ -116,5 +116,17 @@ describe('Meta (WhatsApp/Instagram/Messenger) webhooks', () => {
     expect(handler).toContain("signatureType === 'meta'")
     const migration = readFileSync('supabase/migrations/0164_webhook_signature_types.sql', 'utf8')
     for (const t of ['meta', 'telegram', 'paypal']) expect(migration).toContain(`'${t}'`)
+  })
+})
+
+describe('per-endpoint Meta verify token', () => {
+  it('is derived, differs from the app secret, and is bound to one endpoint', () => {
+    const a = metaEndpointVerifyToken('app-secret', 'endpoint-a')
+    expect(a).toMatch(/^[0-9a-f]{64}$/)
+    expect(a).not.toContain('app-secret')
+    expect(a).toBe(metaEndpointVerifyToken('app-secret', 'endpoint-a'))
+    expect(a).not.toBe(metaEndpointVerifyToken('app-secret', 'endpoint-b'))
+    expect(verifyMetaVerifyToken(a, a)).toBe(true)
+    expect(verifyMetaVerifyToken(a, 'app-secret')).toBe(false)
   })
 })

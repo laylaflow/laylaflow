@@ -43,7 +43,7 @@ type GitHubSyncResult = { drift: boolean; remoteMissing: boolean; differences: s
 type TelegramSyncResult = { drift: boolean; remoteMissing: boolean; differences: string[]; message?: string; checkedAt?: string; local?: { eventTypes: string[]; destinationUrl: string }; remote?: { destinationUrl: string; allowedUpdates: string[]; pendingUpdateCount: number; lastErrorDate: number | null } }
 type WebhookTestResult = { accepted: boolean; message: string; statusCode: number; executionId: string | null; provider: string; eventType: string; recordedInDeliveryHistory: boolean }
 type WebhookListResponse = { data?: WebhookRecord[] }
-type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean }
+type CreateWebhookResponse = WebhookRecord & { secret?: string; secretConfigured?: boolean; metaVerifyToken?: string }
 
 function getError(error: unknown): string {
   if (error instanceof ApiClientError) return error.message
@@ -94,7 +94,7 @@ export default function WebhooksPage() {
   const [provider, setProvider] = useState<'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' | 'meta'>('generic')
   const [signingSecret, setSigningSecret] = useState('')
   const [eventTypesInput, setEventTypesInput] = useState('')
-  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' | 'meta' } | null>(null)
+  const [lastCreated, setLastCreated] = useState<{ endpoint: string; secret?: string; metaVerifyToken?: string; provider: 'generic' | 'stripe' | 'github' | 'shopify' | 'telegram' | 'paypal' | 'meta' } | null>(null)
 
   useEffect(() => {
     if (projects.length === 0) void fetchProjects()
@@ -187,7 +187,7 @@ export default function WebhooksPage() {
       })
       if (!result.success || !result.data) throw new Error('Could not create webhook endpoint')
       const endpoint = `${window.location.origin}/api/webhooks/${encodeURIComponent(result.data.path)}`
-      setLastCreated({ endpoint, provider, ...(result.data.secret ? { secret: result.data.secret } : {}) })
+      setLastCreated({ endpoint, provider, ...(result.data.secret ? { secret: result.data.secret } : {}), ...(result.data.metaVerifyToken ? { metaVerifyToken: result.data.metaVerifyToken } : {}) })
       setPath('')
       setSigningSecret('')
       setEventTypesInput('')
@@ -501,7 +501,7 @@ export default function WebhooksPage() {
                 {(provider === 'github' || provider === 'shopify' || provider === 'meta') && <>
                   <label className="space-y-1.5 text-sm font-medium md:col-span-2">{provider === 'github' ? 'GitHub webhook secret' : provider === 'meta' ? 'Meta app secret' : 'Shopify app client secret'}
                     <Input type="password" autoComplete="new-password" value={signingSecret} onChange={(event) => setSigningSecret(event.target.value)} placeholder="Enter the secret configured in the provider" maxLength={500} required />
-                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : provider === 'meta' ? 'your Meta app (App settings → Basic → App secret). Also paste this same value into Meta\'s "Verify token" field when you add the callback URL' : 'Shopify app configuration (the app client secret)'}. LaylaFlow encrypts it and never displays it again.</span>
+                    <span className="block text-xs font-normal text-slate-500">Use the signing secret configured in {provider === 'github' ? 'GitHub webhook settings' : provider === 'meta' ? 'your Meta app (App settings → Basic → App secret). Do not paste it anywhere else: after you create the endpoint, LaylaFlow shows a separate verify token for Meta\'s "Verify token" field' : 'Shopify app configuration (the app client secret)'}. LaylaFlow encrypts it and never displays it again.</span>
                   </label>
                 </>}
                 {provider === 'telegram' && <p className="text-xs text-slate-500 md:col-span-2">LaylaFlow generates a random Telegram secret token, stores it encrypted, and configures it with the bot automatically.</p>}
@@ -534,6 +534,11 @@ export default function WebhooksPage() {
               <p className="text-sm font-medium text-emerald-900">Signing secret (shown once)</p>
               <div className="flex flex-col gap-2 sm:flex-row"><Input readOnly value={lastCreated.secret} aria-label="Webhook signing secret" /><Button variant="outline" onClick={() => void copy(lastCreated.secret!, 'Signing secret')}><Copy className="mr-2 size-4" /> Copy secret</Button></div>
               <p className="text-xs text-emerald-800">Recommended: send the current Unix time in seconds in `x-webhook-timestamp`, compute HMAC-SHA256 over `{'{timestamp}'}.{'{exact request body}'}`, and send the hex digest in `x-webhook-signature`. Requests older than 5 minutes are rejected, which blocks replays. Legacy senders may still sign the body alone, but those requests never expire.</p>
+            </div>}
+            {lastCreated.metaVerifyToken && <div className="space-y-2">
+              <p className="text-sm font-medium text-emerald-900">Meta verify token (shown once)</p>
+              <div className="flex flex-col gap-2 sm:flex-row"><Input readOnly value={lastCreated.metaVerifyToken} aria-label="Meta verify token" /><Button variant="outline" onClick={() => void copy(lastCreated.metaVerifyToken!, 'Verify token')}><Copy className="mr-2 size-4" /> Copy token</Button></div>
+              <p className="text-xs text-emerald-800">Paste this into the “Verify token” field when you add the callback URL in your Meta app. Meta signs deliveries with your app secret, which stays private.</p>
             </div>}
             {lastCreated.provider === 'stripe' && <p className="text-sm text-emerald-900">LaylaFlow registered this endpoint in your Stripe account and securely stored the signing secret returned by Stripe. Events are verified using Stripe’s `stripe-signature` header.</p>}
             {lastCreated.provider === 'github' && <p className="text-sm text-emerald-900">LaylaFlow registered the GitHub repository hook with the selected events and encrypted secret. GitHub signatures are verified from `X-Hub-Signature-256`.</p>}

@@ -74,6 +74,15 @@ export function verifyMetaWebhookSignature(secret: string, rawBody: string, sign
   return verifyGitHubWebhookSignature(secret, rawBody, signatureHeader)
 }
 
+/**
+ * The verify token for one Meta endpoint's subscription handshake. It is derived from the app secret and
+ * the endpoint id, so the app secret itself is never typed into Meta's "Verify token" field (Meta sends it
+ * in the handshake URL, where server and proxy logs can record it) and one endpoint's token is useless on another.
+ */
+export function metaEndpointVerifyToken(secret: string, webhookId: string): string {
+  return crypto.createHmac('sha256', secret).update(`laylaflow:meta-verify:${webhookId}`).digest('hex')
+}
+
 /** Constant-time check of the verify token Meta sends in its GET subscription handshake. */
 export function verifyMetaVerifyToken(secret: string, token: string | null): boolean {
   if (!token || !secret || token.length > 512) return false
