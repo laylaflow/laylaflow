@@ -9,6 +9,7 @@ import { SAFE_AGENT_READ_OPERATIONS, SAFE_AGENT_PROPOSAL_OPERATIONS } from '@/se
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { estimateWorkflowAiNodeBudget } from '@/services/ai-budget'
 import { buildAgentTrainingPrompt, readAgentTrainingExamples } from '@/lib/agent-training'
+import { buildAgentVerificationPrompt } from '@/lib/agent-profile'
 import { executeNode } from '@/services/execution-engine'
 import type { Row, Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
@@ -142,6 +143,21 @@ describe('the budget', () => {
       agentSuccessCriteria: 'Return a recommendation with evidence and unresolved questions.',
     }, {})
     expect(profiled).toBeGreaterThan(base)
+  })
+
+  test('agent success criteria require evidence-based completion verification and reserve its prompt cost', () => {
+    const criteria = 'Confirm the customer record was updated and the confirmation was returned.'
+    const prompt = buildAgentVerificationPrompt(criteria)
+    expect(prompt).toContain('required acceptance checks')
+    expect(prompt).toContain('observable evidence')
+    expect(prompt).toContain('approval proposal as proof of completion')
+    expect(prompt).toContain('Never fabricate evidence')
+    expect(buildAgentVerificationPrompt('   ')).toBe('')
+    const base = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'complete the task', maxTokens: 500 }, {})
+    const verified = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'complete the task', maxTokens: 500, agentSuccessCriteria: criteria }, {})
+    expect(verified).toBeGreaterThan(base)
+    const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
+    expect(executor).toContain('buildAgentVerificationPrompt(successCriteria)')
   })
 
   test('agent profile fields are wired from the canvas inspector into workflow execution', () => {

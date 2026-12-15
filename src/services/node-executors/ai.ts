@@ -7,6 +7,7 @@ import { recallForWorkflowStep } from '../workflow-memory'
 import { runWorkflowToolLoop } from '../workflow-tools'
 import { readToolBindings, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
 import { buildAgentTrainingPrompt } from '@/lib/agent-training'
+import { buildAgentVerificationPrompt } from '@/lib/agent-profile'
 import { loadAgentSkills } from '@/lib/agent-skills'
 import { buildAgentSkillsPrompt } from '@/lib/agent-skill-utils'
 import { assertLoopbackHttpUrl, assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
@@ -324,12 +325,14 @@ export const aiAgentExecutor: NodeExecutor = {
     const start = Date.now()
     const profileText = (value: unknown, maxLength: number): string =>
       typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+    const successCriteria = profileText(node.data.agentSuccessCriteria, 1500)
     const profileSections = [
       profileText(node.data.agentRole, 500) ? `ROLE\n${profileText(node.data.agentRole, 500)}` : '',
       profileText(node.data.agentObjective, 1500) ? `MISSION\n${profileText(node.data.agentObjective, 1500)}` : '',
       profileText(node.data.agentGuidelines, 3000) ? `OPERATING RULES\n${profileText(node.data.agentGuidelines, 3000)}` : '',
-      profileText(node.data.agentSuccessCriteria, 1500) ? `DEFINITION OF SUCCESS\n${profileText(node.data.agentSuccessCriteria, 1500)}` : '',
+      successCriteria ? `DEFINITION OF SUCCESS\n${successCriteria}` : '',
     ].filter(Boolean).join('\n\n')
+    const verificationPrompt = buildAgentVerificationPrompt(successCriteria)
     const baseInstructions = typeof ownSystemPrompt === 'string' ? ownSystemPrompt.trim() : ''
     const trainingPrompt = buildAgentTrainingPrompt(node.data.agentTrainingExamples)
     let skillsPrompt = ''
@@ -338,7 +341,7 @@ export const aiAgentExecutor: NodeExecutor = {
     } catch {
       return { output: {}, error: { message: 'Assigned agent skills are temporarily unavailable. The workflow step was stopped before the model call.', code: 'AGENT_SKILLS_UNAVAILABLE', retryable: true }, durationMs: Date.now() - start }
     }
-    const agentSystemPrompt = [profileSections, trainingPrompt, skillsPrompt, baseInstructions].filter(Boolean).join('\n\n')
+    const agentSystemPrompt = [profileSections, verificationPrompt, trainingPrompt, skillsPrompt, baseInstructions].filter(Boolean).join('\n\n')
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''

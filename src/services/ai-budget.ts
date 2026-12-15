@@ -6,6 +6,7 @@ import { MEMORY_RECALL_BUDGET_CHARS, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERAT
 import { getAiMonthlyUsage, getAiMonthStart, aiMonthlyMessage } from '@/lib/plan-limits'
 import { AGENT_TRAINING_PROMPT_OVERHEAD_CHARS, readAgentTrainingExamples } from '@/lib/agent-training'
 import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_NAME_MAX_CHARS, AGENT_SKILL_PROMPT_OVERHEAD_CHARS, readAgentSkillIds } from '@/lib/agent-skill-utils'
+import { AGENT_VERIFICATION_PROMPT_OVERHEAD_CHARS } from '@/lib/agent-profile'
 
 export interface AiBudgetReservationResult {
   allowed: boolean
@@ -70,6 +71,7 @@ export function estimateWorkflowAiNodeTokenEstimate(nodeType: string, nodeData: 
           context,
         }
     inputChars = JSON.stringify(input).length
+    if (nodeType === 'ai_agent' && typeof nodeData.agentSuccessCriteria === 'string' && nodeData.agentSuccessCriteria.trim().length > 0) inputChars += AGENT_VERIFICATION_PROMPT_OVERHEAD_CHARS
     if (nodeType === 'ai_agent' && readAgentTrainingExamples(nodeData.agentTrainingExamples).length > 0) inputChars += AGENT_TRAINING_PROMPT_OVERHEAD_CHARS
     if (nodeType === 'ai_agent') {
       const skillCount = readAgentSkillIds(nodeData.agentSkillIds).length
