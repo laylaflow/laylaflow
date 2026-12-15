@@ -230,7 +230,11 @@ describe('Jarvis channel allowlist', () => {
 })
 
 describe('Jarvis channel defaults', () => {
+  it('does not enable channels that have no authenticated Jarvis ingress adapter', () => {
+    expect(readJarvisTriggerConfig({ channels: ['web', 'whatsapp', 'telegram', 'slack', 'cron'] }).channels).toEqual(['web', 'whatsapp'])
+  })
+
   it('keeps legacy triggers usable when their channel list was never saved', () => {
-    expect(readJarvisTriggerConfig({ triggerKeywords: ['schedule'] }).channels).toEqual(['web', 'whatsapp', 'telegram', 'slack'])
+    expect(readJarvisTriggerConfig({ triggerKeywords: ['schedule'] }).channels).toEqual(['web', 'whatsapp'])
   })
 })

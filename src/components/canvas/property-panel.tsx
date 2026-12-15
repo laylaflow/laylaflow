@@ -514,19 +514,20 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             <Label className="text-xs text-slate-600">Allowed channels</Label>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { value: 'web', label: 'Web' },
-                { value: 'whatsapp', label: 'WhatsApp' },
-                { value: 'telegram', label: 'Telegram' },
-                { value: 'slack', label: 'Slack' },
+                { value: 'web', label: 'Web', available: true },
+                { value: 'whatsapp', label: 'WhatsApp', available: true },
+                { value: 'telegram', label: 'Telegram (not connected)', available: false },
+                { value: 'slack', label: 'Slack (not connected)', available: false },
               ].map(channel => {
                 const selected = Array.isArray(data.channels)
-                  ? data.channels.filter((value): value is string => typeof value === 'string')
-                  : ['web', 'whatsapp', 'telegram', 'slack']
+                  ? data.channels.filter((value): value is string => typeof value === 'string' && ['web', 'whatsapp'].includes(value))
+                  : ['web', 'whatsapp']
                 return (
                   <label key={channel.value} className="flex items-center gap-2 text-xs text-slate-700">
                     <input
                       type="checkbox"
-                      checked={selected.includes(channel.value)}
+                      disabled={!channel.available}
+                      checked={channel.available && selected.includes(channel.value)}
                       onChange={event => update({ channels: event.target.checked ? [...selected, channel.value] : selected.filter(value => value !== channel.value) })}
                     />
                     {channel.label}

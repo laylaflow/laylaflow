@@ -32,7 +32,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
       },
       {
         type: 'jarvis_trigger', editor: 'trigger', label: 'Jarvis Trigger', description: 'Start a workflow from an authenticated Jarvis voice or chat command across enabled channels', icon: 'Sparkles', color: '#10b981',
-        defaultData: { label: 'Jarvis Trigger', intentDescription: '', triggerKeywords: [], channels: ['web', 'whatsapp', 'telegram', 'slack'], requireApprovalForExternal: true, phoneNumberId: '', authorizedSenders: [] }, inputs: [], outputs: ['trigger', 'command', 'intent', 'entities', 'channel', 'senderId', 'jarvisTriggered'],
+        defaultData: { label: 'Jarvis Trigger', intentDescription: '', triggerKeywords: [], channels: ['web', 'whatsapp'], requireApprovalForExternal: true, phoneNumberId: '', authorizedSenders: [] }, inputs: [], outputs: ['trigger', 'command', 'intent', 'entities', 'channel', 'senderId', 'jarvisTriggered'],
       },
       {
         type: 'trigger', editor: 'trigger', label: 'Legacy Trigger', description: 'Legacy saved workflow trigger', icon: 'Play', color: '#10b981', hidden: true,

@@ -66,7 +66,7 @@ export const NODE_CATALOG: NodeCatalogItem[] = [
     defaultConfig: {
       intentDescription: '',
       triggerKeywords: [],
-      channels: ['web', 'whatsapp', 'telegram', 'slack'],
+      channels: ['web', 'whatsapp'],
       requireApprovalForExternal: true,
       phoneNumberId: '',
       authorizedSenders: [],

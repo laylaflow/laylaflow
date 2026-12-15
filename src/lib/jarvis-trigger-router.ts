@@ -15,6 +15,8 @@ export interface JarvisInboundEvent {
   rawPayload?: Record<string, unknown>;
 }
 
+const SUPPORTED_JARVIS_CHANNELS = ['web', 'whatsapp'] as const
+
 export interface JarvisTriggerConfig {
   intentDescription?: string;
   triggerKeywords?: string[];
@@ -53,8 +55,8 @@ export function readJarvisTriggerConfig(data: Record<string, unknown>): JarvisTr
       ? source.triggerKeywords.filter((value): value is string => typeof value === 'string').slice(0, 50)
       : [],
     channels: Array.isArray(source.channels)
-      ? source.channels.filter((value): value is string => typeof value === 'string').slice(0, 10)
-      : ['web', 'whatsapp', 'telegram', 'slack'],
+      ? source.channels.filter((value): value is string => typeof value === 'string' && (SUPPORTED_JARVIS_CHANNELS as readonly string[]).includes(value))
+      : [...SUPPORTED_JARVIS_CHANNELS],
     requireApprovalForExternal: source.requireApprovalForExternal !== false,
     phoneNumberId: typeof source.phoneNumberId === 'string' && /^\d{5,30}$/.test(source.phoneNumberId) ? source.phoneNumberId : '',
     authorizedSenders: Array.isArray(source.authorizedSenders)
@@ -129,7 +131,7 @@ export function matchJarvisTriggerNode(
   event: JarvisInboundEvent,
   config: JarvisTriggerConfig
 ): { matched: boolean; score: number; matchedKeyword?: string } {
-  const allowedChannels = config.channels ?? ['web', 'whatsapp', 'telegram', 'slack'];
+  const allowedChannels = config.channels ?? [...SUPPORTED_JARVIS_CHANNELS];
   if (!allowedChannels.includes(event.channel)) {
     return { matched: false, score: 0 };
   }
