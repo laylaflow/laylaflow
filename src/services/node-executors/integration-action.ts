@@ -307,9 +307,21 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       try {
         result = await deps.run(credentialId, operation, opInput, signal, scope)
       } catch (error) {
-        // The call itself blew up before any answer; it is not known to have reached the app, so allow a later try.
-        if (writeRef) await deps.finishWrite!(writeRef, { status: 'failed', errorCode: 'EXCEPTION' })
-        throw error
+        if (!writeRef) throw error
+
+        // A transport exception after dispatch is ambiguous: the provider may have committed
+        // the mutation before the connection failed. Preserve in_flight so recovery cannot resend it.
+        logger.error({
+          executionId,
+          nodeId: node.id,
+          operation,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        }, 'App write threw before a definitive outcome; preserving the in-flight guard')
+        return fail(
+          'The provider call failed before a definitive result was received. The change may already have been applied; check the target app before attempting it again.',
+          'EXTERNAL_WRITE_OUTCOME_UNKNOWN',
+          started,
+        )
       }
 
       if (result.error) {

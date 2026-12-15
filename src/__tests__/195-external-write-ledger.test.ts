@@ -100,7 +100,7 @@ describe('executor hook', () => {
     expect(result.error?.retryable).toBe(false)
   })
 
-  test('an answered error allows another try, a thrown call too', async () => {
+  test('an answered provider error may be retried, but a thrown write stays outcome-unknown', async () => {
     const ledger = memoryLedger()
     let mode: 'error' | 'throw' | 'ok' = 'error'
     let calls = 0
@@ -113,11 +113,14 @@ describe('executor hook', () => {
     expect(failed.error?.code).toBe('RATE')
     expect(failed.error?.retryable).toBe(false) // writes are never auto-retried
     mode = 'throw'
-    await expect(exec.execute(input())).rejects.toThrow('socket closed')
+    const ambiguous = await exec.execute(input())
+    expect(ambiguous.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(ambiguous.error?.retryable).toBe(false)
     mode = 'ok'
-    const ok = await exec.execute(input())
-    expect(ok.output.id).toBe('ISS-9')
-    expect(calls).toBe(3)
+    const recovered = await exec.execute(input())
+    expect(recovered.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(recovered.error?.retryable).toBe(false)
+    expect(calls).toBe(2)
   })
 
   test('an unreachable ledger blocks the write', async () => {
