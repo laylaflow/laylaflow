@@ -2843,6 +2843,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4" onFocusCapture={event => { if (isInsertTarget(event.target)) lastField.current = event.target }}>
           <NodeLastRun nodeId={selectedNode.id} />
+          {selectedNode.type === 'ai_agent' && <AgentCompletionReview nodeId={selectedNode.id} successCriteria={selectedNode.data.agentSuccessCriteria} />}
           <section className="space-y-3 rounded-lg border border-slate-200 p-3" data-testid="circuit-node-inspector-fields">
             <div>
               <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Name</Label>
