@@ -325,7 +325,11 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       }
 
       if (result.error) {
-        if (writeRef) await deps.finishWrite!(writeRef, { status: 'failed', errorCode: result.code })
+        // A provider may explicitly report that dispatch outcome is unknown (for example, a
+        // timeout after accepting a request). Keep the ledger in_flight so replay cannot resend.
+        if (writeRef && result.code !== 'PROVIDER_OUTCOME_UNKNOWN') {
+          await deps.finishWrite!(writeRef, { status: 'failed', errorCode: result.code })
+        }
         // Only clearly read-shaped operations may be retried. Writes are never retryable, and neither is an
         // operation whose name does not say it only reads (publish_media, reply_to_comment, ...): repeating it
         // could post twice, so the provider's own "retryable" hint is ignored for those.

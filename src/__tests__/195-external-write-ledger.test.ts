@@ -123,6 +123,33 @@ describe('executor hook', () => {
     expect(calls).toBe(2)
   })
 
+  test('a provider-reported unknown outcome stays fenced across recovery', async () => {
+    const ledger = memoryLedger()
+    let calls = 0
+    const uncertain = createIntegrationActionExecutor({
+      run: (async () => {
+        calls += 1
+        return { data: null, error: 'The provider response was lost', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+      }) as never,
+      ...ledger,
+    })
+    const first = await uncertain.execute(input())
+    expect(first.error?.code).toBe('PROVIDER_OUTCOME_UNKNOWN')
+    expect(first.error?.retryable).toBe(false)
+
+    const recovered = createIntegrationActionExecutor({
+      run: (async () => {
+        calls += 1
+        return { data: { id: 'DUPLICATE' }, error: null }
+      }) as never,
+      ...ledger,
+    })
+    const second = await recovered.execute(input())
+    expect(second.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(second.error?.retryable).toBe(false)
+    expect(calls).toBe(1)
+  })
+
   test('an unreachable ledger blocks the write', async () => {
     let calls = 0
     const exec = createIntegrationActionExecutor({
