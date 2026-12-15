@@ -341,7 +341,7 @@ export const aiAgentExecutor: NodeExecutor = {
     } catch {
       return { output: {}, error: { message: 'Assigned agent skills are temporarily unavailable. The workflow step was stopped before the model call.', code: 'AGENT_SKILLS_UNAVAILABLE', retryable: true }, durationMs: Date.now() - start }
     }
-    const agentSystemPrompt = [profileSections, verificationPrompt, trainingPrompt, skillsPrompt, baseInstructions].filter(Boolean).join('\n\n')
+    const agentSystemPrompt = [baseInstructions, trainingPrompt, skillsPrompt, profileSections, verificationPrompt].filter(Boolean).join('\n\n')
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''

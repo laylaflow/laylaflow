@@ -158,6 +158,8 @@ describe('the budget', () => {
     expect(verified).toBeGreaterThan(base)
     const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
     expect(executor).toContain('buildAgentVerificationPrompt(successCriteria)')
+    const promptOrder = executor.indexOf('const agentSystemPrompt = [baseInstructions, trainingPrompt, skillsPrompt, profileSections, verificationPrompt]')
+    expect(promptOrder).toBeGreaterThan(-1)
   })
 
   test('agent profile fields are wired from the canvas inspector into workflow execution', () => {
