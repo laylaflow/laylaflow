@@ -13,6 +13,8 @@ import { cn } from '@/lib/utils'
 import { latestStepRecord, summarizeStepRun } from '@/lib/node-last-run'
 import { formatRunDuration } from './last-run-story'
 import { AGENT_TRAINING_INPUT_MAX_CHARS, AGENT_TRAINING_MAX_EXAMPLES, AGENT_TRAINING_OUTPUT_MAX_CHARS, readAgentTrainingExamples } from '@/lib/agent-training'
+import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_MAX_PER_AGENT, AGENT_SKILL_NAME_MAX_CHARS, readAgentSkillIds } from '@/lib/agent-skill-utils'
+import { api } from '@/lib/api-client'
 
 const TONE: Record<string, string> = {
   ok: 'bg-emerald-500',
@@ -113,6 +115,10 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
   const workflowDefinition = useAppStore(s => s.workflowDefinition)
   const [trainingDraft, setTrainingDraft] = useState<{ input: string; expectedOutput: string } | null>(null)
   const [trainingSaved, setTrainingSaved] = useState(false)
+  const [skillDraft, setSkillDraft] = useState<{ name: string; description: string; instructions: string } | null>(null)
+  const [skillSaving, setSkillSaving] = useState(false)
+  const [skillMessage, setSkillMessage] = useState('')
+  const [skillError, setSkillError] = useState('')
   const latest = workflowId ? executions.find(item => item.workflowId === workflowId) : undefined
   const execution = selectedExecutionId
     ? executions.find(item => item.id === selectedExecutionId && item.workflowId === workflowId) ?? latest
@@ -128,6 +134,9 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
   useEffect(() => {
     setTrainingDraft(null)
     setTrainingSaved(false)
+    setSkillDraft(null)
+    setSkillMessage('')
+    setSkillError('')
   }, [record?.id])
   if (!record) return null
 
@@ -148,6 +157,32 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
     updateNodeData(nodeId, { agentTrainingExamples: next })
     setTrainingDraft(null)
     setTrainingSaved(true)
+  }
+  const attachedSkillIds = readAgentSkillIds(agentNode?.data.agentSkillIds)
+  const saveReusableSkill = async () => {
+    if (!skillDraft || !agentNode || !skillDraft.name.trim() || !skillDraft.instructions.trim()) return
+    setSkillSaving(true)
+    setSkillError('')
+    setSkillMessage('')
+    try {
+      const response = await api.post<{ id: string; name: string }>('/api/v1/ai/skills', {
+        name: skillDraft.name.trim(),
+        description: skillDraft.description.trim(),
+        instructions: skillDraft.instructions.trim(),
+      })
+      if (!response.success || !response.data?.id) throw new Error(response.success ? 'The server did not return the new skill' : response.error)
+      if (attachedSkillIds.length < AGENT_SKILL_MAX_PER_AGENT) {
+        updateNodeData(nodeId, { agentSkillIds: [...attachedSkillIds, response.data.id] })
+        setSkillMessage('Reusable skill created and attached to this agent. It will be used on future runs after the workflow is saved.')
+      } else {
+        setSkillMessage('Reusable skill created in the organization library. This agent already has five skills attached; remove one before attaching this skill.')
+      }
+      setSkillDraft(null)
+    } catch (cause) {
+      setSkillError(cause instanceof Error ? cause.message : 'Could not create reusable skill')
+    } finally {
+      setSkillSaving(false)
+    }
   }
   const toolActions = Array.isArray(record.output?.toolsUsed)
     ? record.output.toolsUsed.slice(0, 12).flatMap((item) => {
@@ -239,6 +274,52 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
           </div>
         )}
         {trainingSaved && <p className="mt-2 text-[10px] text-emerald-700" data-testid="agent-training-example-saved">Saved to this agent's training examples. It will be used on future runs after the workflow is saved.</p>}
+        {record.status === 'success' && response && agentNode && (
+          <div className="mt-2 rounded-md border border-indigo-200 bg-indigo-50 p-2" data-testid="agent-create-reusable-skill">
+            {!skillDraft ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSkillError('')
+                  setSkillMessage('')
+                  setSkillDraft({
+                    name: 'New procedure from agent run'.slice(0, AGENT_SKILL_NAME_MAX_CHARS),
+                    description: 'User-authored reusable procedure based on a reviewed successful agent run.',
+                    instructions: '',
+                  })
+                }}
+                className="rounded-md border border-indigo-200 bg-white px-2 py-1 text-[10px] font-medium text-indigo-800 hover:bg-indigo-100"
+                data-testid="agent-prepare-reusable-skill"
+              >
+                Turn this run into a reusable skill
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[10px] font-semibold text-indigo-950">Author and review the procedure</p>
+                <p className="text-[10px] text-slate-600">The run is a reference, not an executable procedure. Write the steps you want the agent to follow. Skill instructions cannot grant tools or bypass approvals.</p>
+                <label className="block text-[10px] text-slate-600">
+                  Skill name
+                  <input value={skillDraft.name} maxLength={AGENT_SKILL_NAME_MAX_CHARS} onChange={event => setSkillDraft(current => current ? { ...current, name: event.target.value } : current)} className="mt-1 h-8 w-full rounded border border-slate-200 bg-white px-2 text-[11px] text-slate-700" data-testid="agent-skill-draft-name" />
+                </label>
+                <label className="block text-[10px] text-slate-600">
+                  Description
+                  <input value={skillDraft.description} maxLength={AGENT_SKILL_DESCRIPTION_MAX_CHARS} onChange={event => setSkillDraft(current => current ? { ...current, description: event.target.value } : current)} className="mt-1 h-8 w-full rounded border border-slate-200 bg-white px-2 text-[11px] text-slate-700" data-testid="agent-skill-draft-description" />
+                </label>
+                <label className="block text-[10px] text-slate-600">
+                  Procedure instructions
+                  <textarea value={skillDraft.instructions} maxLength={AGENT_SKILL_INSTRUCTIONS_MAX_CHARS} onChange={event => setSkillDraft(current => current ? { ...current, instructions: event.target.value } : current)} rows={6} placeholder="Write the steps, decision rules, required checks and expected outputs…" className="mt-1 min-h-28 w-full rounded border border-slate-200 bg-white p-2 text-[11px] text-slate-700" data-testid="agent-skill-draft-instructions" />
+                </label>
+                <p className="text-[10px] text-slate-500">This creates an organization-wide reusable skill. Creation is explicit; the skill is attached to this agent only if it has fewer than five attached skills.</p>
+                {skillError && <p role="alert" className="text-[10px] text-rose-700">{skillError}</p>}
+                <div className="flex gap-2">
+                  <button type="button" disabled={skillSaving || !skillDraft.name.trim() || !skillDraft.instructions.trim()} onClick={() => void saveReusableSkill()} className="rounded-md bg-indigo-700 px-2 py-1 text-[10px] font-medium text-white disabled:opacity-50" data-testid="agent-confirm-reusable-skill">{skillSaving ? 'Creating…' : 'Create reusable skill'}</button>
+                  <button type="button" disabled={skillSaving} onClick={() => setSkillDraft(null)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-600">Cancel</button>
+                </div>
+              </div>
+            )}
+            {skillMessage && <p role="status" className="mt-2 text-[10px] text-emerald-700" data-testid="agent-reusable-skill-created">{skillMessage}</p>}
+          </div>
+        )}
         {record.status === 'success' && trainingExamples.length >= AGENT_TRAINING_MAX_EXAMPLES && (
           <p className="mt-2 text-[10px] text-slate-500">This agent already has {AGENT_TRAINING_MAX_EXAMPLES} training examples. Remove one in its Training Examples settings before adding another.</p>
         )}
