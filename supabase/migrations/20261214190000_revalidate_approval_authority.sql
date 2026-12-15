@@ -14,7 +14,7 @@ create or replace function public.resolve_human_approval(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   approval_row public.human_approvals%rowtype;
