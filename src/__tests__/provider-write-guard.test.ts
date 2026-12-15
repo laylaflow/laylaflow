@@ -6,7 +6,7 @@
  *   - A repeat of a write already sent in the run returns the recorded result and never calls the provider.
  *   - A write whose earlier attempt never recorded an answer is refused, not sent again.
  *   - A provider error is recorded as failed, so a later try may send it.
- *   - A call that throws is recorded as failed and the error is rethrown.
+ *   - A call that throws leaves the ledger in_flight and returns an outcome-unknown error.
  *   - Reads are never guarded, and runs without an execution ID are not guarded.
  *   - If the guard cannot verify the write, the provider is not called.
  */
@@ -101,10 +101,12 @@ describe('spreadsheet append is exactly once', () => {
     expect(ledger.finishes).toEqual([{ status: 'failed', errorCode: 'SHEETS_QUOTA' }])
   })
 
-  it('records a call that throws as failed and rethrows', async () => {
+  it('keeps a thrown provider call in flight because the write may already have been applied', async () => {
     const run: Run = async () => { throw new Error('socket reset') }
-    await expect(sheetExecutor(run).execute(sheetInput(appendData, 'exec-1'))).rejects.toThrow('socket reset')
-    expect(ledger.finishes).toEqual([{ status: 'failed', errorCode: 'EXCEPTION' }])
+    const out = await sheetExecutor(run).execute(sheetInput(appendData, 'exec-1'))
+    expect(out.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(out.error?.retryable).toBe(false)
+    expect(ledger.finishes).toEqual([])
   })
 
   it('refuses the write when the guard cannot verify it', async () => {

@@ -86,9 +86,26 @@ export async function runGuardedProviderWrite<R extends ProviderWriteCall>(
   try {
     result = await call()
   } catch (error) {
-    // No answer came back, so the change is not known to have reached the provider: allow a later try.
-    await ledger.finish(ref, { status: 'failed', errorCode: 'EXCEPTION' })
-    throw error
+    // Once the provider call has started, a thrown transport error is ambiguous:
+    // the remote system may have committed the write before the connection failed.
+    // Keep the ledger row in_flight so a replay cannot send the same mutation again.
+    logger.error({
+      executionId,
+      nodeId: input.node.id,
+      operation,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    }, 'Provider write threw before a definitive outcome; preserving the in-flight guard')
+    return {
+      refused: {
+        output: {},
+        error: {
+          message: 'The provider call failed before a definitive result was received. The change may already have been applied; check the target system before attempting it again.',
+          code: 'EXTERNAL_WRITE_OUTCOME_UNKNOWN',
+          retryable: false,
+        },
+        durationMs: Date.now() - started,
+      },
+    }
   }
 
   if (result.error) {
