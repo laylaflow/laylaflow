@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import AiAssistantConnectHub from '@/components/mcp/ai-assistant-connect-hub'
 
 interface ApiTokenRecord {
   id: string; name: string; token_prefix: string; scopes: string[]; expires_at: string | null
@@ -118,6 +119,7 @@ export default function ApiTokensPage() {
       <Button variant="outline" onClick={() => void load(true)} disabled={loading || refreshing}><RefreshCw className={`mr-2 size-4 ${refreshing ? 'animate-spin' : ''}`} />{t('apiTokens.refresh')}</Button>
     </div>
     <Alert><ShieldAlert className="size-4" /><AlertTitle>{t('apiTokens.securityTitle')}</AlertTitle><AlertDescription>{t('apiTokens.securityBody')}</AlertDescription></Alert>
+    {isAdmin && <AiAssistantConnectHub />}
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><Plus className="size-4" />{t('apiTokens.createTitle')}</CardTitle><CardDescription>{t('apiTokens.createHelp')}</CardDescription></CardHeader><CardContent className="space-y-4">
         <div className="space-y-2"><Label htmlFor="api-token-name">{t('apiTokens.tokenName')}</Label><Input id="api-token-name" value={name} onChange={event => setName(event.target.value)} maxLength={80} placeholder={t('apiTokens.namePlaceholder')} /></div>

@@ -1,4 +1,5 @@
-import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, verifyOrgAccess } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, verifyOrgAccess, forbidden } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { requeue } from '@/services/queue-manager'
 import { decodeSensitiveField } from '@/services/data-encryption'
@@ -20,6 +21,7 @@ const handlers = createHandlers({
     const denial = requireOrgRole(ctx, ['owner', 'admin', 'member']); if (denial) return denial
     const id = params.id
     const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, String(execution?.workflow_id ?? '')))) return forbidden('This API token is not allowed to use this workflow')
     if (!execution) return notFound('Execution not found')
     if (execution.status !== 'waiting' || execution.wait_kind !== 'breakpoint') {
       return badRequest('This run is not paused at a breakpoint')

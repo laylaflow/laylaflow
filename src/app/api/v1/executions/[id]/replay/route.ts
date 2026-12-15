@@ -1,5 +1,6 @@
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole, forbidden } from '@/lib/api-handler'
 import { replayExecution, ExecutionReplayError, IdempotencyConflictError } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
@@ -11,6 +12,7 @@ const handlers = createHandlers({
     if (denial) return denial
     const id = params.id
     const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, String(execution?.workflow_id ?? '')))) return forbidden('This API token is not allowed to use this workflow')
     if (!execution) return notFound('Execution not found')
 
     let body: Record<string, unknown>

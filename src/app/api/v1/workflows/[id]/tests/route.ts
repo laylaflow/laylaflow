@@ -1,5 +1,6 @@
 import { checkPlanLimit } from '@/lib/plan-limits'
-import { createHandlers, badRequest, created, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, badRequest, created, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable, forbidden } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { startExecution } from '@/services/execution-engine'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -34,6 +35,7 @@ const handlers = createHandlers({
       return serviceUnavailable('Test runner rate limiter unavailable')
     }
     const workflow = await verifyOrgAccess('workflows', params.id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, params.id))) return forbidden('This API token is not allowed to use this workflow')
     if (!workflow) return notFound('Workflow not found')
     let body: unknown
     try { body = await readBoundedRequestJson(req, 4 * 1024 * 1024) } catch { return badRequest('Invalid or oversized JSON body') }

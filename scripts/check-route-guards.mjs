@@ -25,6 +25,7 @@ const ALLOWLIST = new Map([
   ['api/v1/auth/magic-link/route.ts', '5/min/IP fail-closed + anti-enumeration'],
   ['api/v1/auth/verify/route.ts', '30/min/IP fail-closed; token verified by GoTrue'],
   ['api/v1/auth/oauth/route.ts', '30/min/IP fail-closed; returns a provider consent URL only'],
+  ['api/openapi.json/route.ts', 'static route description with no tenant data; bearer auth is still required on every listed route; CORS limited to OpenAI origins'],
   ['api/v1/health/route.ts', 'bounded, cached, no tenant data'],
   ['api/v1/status/route.ts', 'fixed-shape payload, 30/min/IP'],
   ['api/v1/metrics/route.ts', 'bearer-scrape-token gated in production (503 when unconfigured)'],

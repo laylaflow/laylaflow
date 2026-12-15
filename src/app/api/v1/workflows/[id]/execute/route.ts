@@ -1,4 +1,5 @@
-import { createHandlers, notFound, badRequest, created, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, notFound, badRequest, created, verifyOrgAccess, rateLimited, serviceUnavailable, forbidden } from '@/lib/api-handler'
 import { startExecution, IdempotencyConflictError, ExecutionDisabledError } from '@/services/execution-engine'
 import { NextResponse } from 'next/server'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -41,6 +42,7 @@ const handlers = createHandlers({
 
     const id = params.id
     const workflow = await verifyOrgAccess('workflows' as import('@/lib/db').TableName, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, id))) return forbidden('This API token is not allowed to use this workflow')
     if (!workflow) return notFound('Workflow not found')
 
     const suppliedKey = _req.headers.get('idempotency-key')?.trim()

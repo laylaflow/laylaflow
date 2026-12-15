@@ -1,3 +1,4 @@
+import { addWorkflowToTokenAllowlist } from '@/services/token-workflow-allowlist'
 import crypto from 'node:crypto'
 import { createHandlers, serverError, ok, created, badRequest, forbidden, parseValidatedPagination, paginatedResponse, getOrgProjectIds, requireOrgRole } from '@/lib/api-handler'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -97,6 +98,11 @@ const handlers = createHandlers({
     if (error || !data) {
       log.error({ error, id }, 'Failed to create workflow atomically')
       return serverError('Failed to create workflow')
+    }
+
+    // A token with a workflow allowlist may edit the draft it just created, as it can over MCP.
+    if (ctx.apiTokenId && !(await addWorkflowToTokenAllowlist(ctx, id))) {
+      log.warn({ id }, 'Workflow created, but the API token allowlist could not be updated')
     }
 
     log.info({ id, projectId, name }, 'Workflow created atomically')

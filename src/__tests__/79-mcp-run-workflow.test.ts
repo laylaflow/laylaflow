@@ -15,6 +15,7 @@ function makeDeps(overrides: Partial<RunWorkflowDeps> = {}) {
     async loadAllowedWorkflowIds() { return ['w1'] },
     async findWorkflow(id) { return id === 'w1' ? { projectId: 'p1' } : null },
     async checkRate() { return true },
+    async checkPlan() { return { allowed: true } },
     async start(params) { calls.start.push(params); return 'exec-1' },
     async audit(entry) { calls.audit.push(entry) },
     ...overrides,

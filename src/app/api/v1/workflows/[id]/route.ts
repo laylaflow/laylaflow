@@ -1,6 +1,7 @@
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
 import { NextResponse } from 'next/server'
 import { checkActiveWorkflowLimit, clearPlanPauseFlag } from '@/lib/plan-limits'
-import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, requireOrgRole, forbidden } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateWorkflowSchema, WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -52,6 +53,7 @@ const handlers = createHandlers({
     const log = requestLogger(req, ctx)
     const id = params.id
     const resource = await verifyOrgAccess(TABLES.workflows, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, id))) return forbidden('This API token is not allowed to use this workflow')
     if (!resource) {
       log.warn({ id }, 'Workflow not found for update')
       return notFound('Workflow not found')
@@ -296,6 +298,7 @@ const handlers = createHandlers({
     const log = requestLogger(req, ctx)
     const id = params.id
     const resource = await verifyOrgAccess(TABLES.workflows, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, id))) return forbidden('This API token is not allowed to use this workflow')
     if (!resource) {
       log.warn({ id }, 'Workflow not found for deletion')
       return notFound('Workflow not found')

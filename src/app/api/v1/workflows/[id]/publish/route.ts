@@ -1,4 +1,5 @@
-import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole, forbidden } from '@/lib/api-handler'
 import { TABLES } from '@/lib/db'
 import { validateInput, PublishWorkflowSchema, WorkflowDefinitionSchema } from '@/lib/validations'
 import { validateWorkflowDAG } from '@/services/dag-validator'
@@ -41,6 +42,7 @@ const handlers = createHandlers({
     const log = requestLogger(req, ctx)
     const id = params.id
     const resource = await verifyOrgAccess(TABLES.workflows, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, id))) return forbidden('This API token is not allowed to use this workflow')
     if (!resource) {
       log.warn({ id }, 'Workflow not found for publish')
       return notFound('Workflow not found')

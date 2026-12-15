@@ -1,4 +1,5 @@
-import { createHandlers, ok, notFound, badRequest, verifyOrgAccess } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, ok, notFound, badRequest, verifyOrgAccess, forbidden } from '@/lib/api-handler'
 import { startExecution } from '@/services/execution-engine'
 import { readRunVariableOverrides } from '@/lib/workflow-variable-overrides'
 import { supabaseAdmin, TABLES } from '@/lib/db'
@@ -11,6 +12,7 @@ const handlers = createHandlers({
   async POST(req, ctx, params) {
     const id = params.id
     const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, String(execution?.workflow_id ?? '')))) return forbidden('This API token is not allowed to use this workflow')
     if (!execution) return notFound('Execution not found')
 
     if (execution.status !== 'failed') {
