@@ -6,6 +6,7 @@ import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/service
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
+import { applyRefundEvent, parsePaystackRefundProcessed, realRefundDeps } from '@/services/billing-refunds'
 
 /**
  * POST /api/v1/billing/paystack/webhook
@@ -72,6 +73,25 @@ export async function POST(req: NextRequest) {
     payload = JSON.parse(rawBody)
   } catch {
     return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 })
+  }
+
+  // A refund event carries no metadata of ours, so it is handled before the org_id check below. A database
+  // failure answers 500 so Paystack retries; anything else is final.
+  if (payload.event === 'refund.processed') {
+    try {
+      const parsed = parsePaystackRefundProcessed(payload)
+      if (!parsed) { logger.warn('Paystack webhook: refund.processed without a transaction reference; ignored'); return NextResponse.json({ success: true }) }
+      if (parsed.problems.length) logger.warn({ problems: parsed.problems }, 'Paystack webhook: refund event had problems')
+      const outcomes = await applyRefundEvent(parsed, realRefundDeps)
+      for (const o of outcomes) {
+        if (o.result === 'skipped' && o.skip !== 'nothing_new') logger.error({ refundRef: o.refundRef, skip: o.skip, detail: o.detail }, 'Paystack webhook: refund did not become a credit note; issue it by hand if needed')
+      }
+      return NextResponse.json({ success: true, creditNotes: outcomes.filter(o => o.result === 'recorded').length })
+    } catch (error) {
+      logger.error({ error }, 'Paystack webhook: refund handler error')
+      await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
+      return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+    }
   }
 
   // Extract the org_id from the metadata. Paystack includes the

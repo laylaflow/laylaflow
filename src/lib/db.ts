@@ -66,6 +66,7 @@ export const TABLES = {
   organization_billing_profiles: 'organization_billing_profiles',
   billing_payments: 'billing_payments',
   billing_credit_notes: 'billing_credit_notes',
+  billing_payment_refs: 'billing_payment_refs',
   virtual_office_departments: 'virtual_office_departments',
   virtual_office_rooms: 'virtual_office_rooms',
   virtual_office_desks: 'virtual_office_desks',
