@@ -178,6 +178,32 @@ describe('Jarvis external-action approval gate', () => {
     })
   })
 
+  it('fails closed when node IDs are duplicated', () => {
+    const definition = {
+      nodes: [
+        { id: 'approval', type: 'human_approval', data: {} },
+        { id: 'approval', type: 'set_variable', data: {} },
+        { id: 'send', type: 'whatsapp_message', data: {} },
+      ],
+      edges: [{ id: 'e', source: 'approval', target: 'send', sourceHandle: 'approved' }],
+    }
+    expect(inspectJarvisApprovalRequirements(definition, true)).toEqual({
+      ok: false,
+      unguardedNodeIds: ['invalid-node'],
+    })
+  })
+
+  it('fails closed when an approval edge references a missing node', () => {
+    const definition = {
+      nodes: [{ id: 'send', type: 'whatsapp_message', data: {} }],
+      edges: [{ id: 'e', source: 'missing-approval', target: 'send', sourceHandle: 'approved' }],
+    }
+    expect(inspectJarvisApprovalRequirements(definition, true)).toEqual({
+      ok: false,
+      unguardedNodeIds: ['invalid-edge'],
+    })
+  })
+
   it('fails closed on malformed published definitions when approval is required', () => {
     expect(inspectJarvisApprovalRequirements({ nodes: [], edges: null }, true).ok).toBe(false)
   })

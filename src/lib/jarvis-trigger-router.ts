@@ -78,27 +78,34 @@ export function inspectJarvisApprovalRequirements(
     return { ok: false, unguardedNodeIds: ['invalid-definition'] }
   }
   const nodes: MinimalWorkflowNode[] = []
+  const nodeIds = new Set<string>()
   for (const raw of record.nodes) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return { ok: false, unguardedNodeIds: ['invalid-node'] }
     }
     const node = raw as Record<string, unknown>
-    if (typeof node.id !== 'string' || typeof node.type !== 'string'
+    if (typeof node.id !== 'string' || !node.id.trim() || nodeIds.has(node.id)
+      || typeof node.type !== 'string' || !node.type.trim()
       || !node.data || typeof node.data !== 'object' || Array.isArray(node.data)) {
       return { ok: false, unguardedNodeIds: ['invalid-node'] }
     }
+    nodeIds.add(node.id)
     nodes.push({ id: node.id, type: node.type, data: node.data as Record<string, unknown> })
   }
   const edges: MinimalEdge[] = []
+  const edgeIds = new Set<string>()
   for (const raw of record.edges) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return { ok: false, unguardedNodeIds: ['invalid-edge'] }
     }
     const edge = raw as Record<string, unknown>
-    if (typeof edge.id !== 'string' || typeof edge.source !== 'string' || typeof edge.target !== 'string'
+    if (typeof edge.id !== 'string' || !edge.id.trim() || edgeIds.has(edge.id)
+      || typeof edge.source !== 'string' || !nodeIds.has(edge.source)
+      || typeof edge.target !== 'string' || !nodeIds.has(edge.target)
       || (edge.sourceHandle !== undefined && typeof edge.sourceHandle !== 'string')) {
       return { ok: false, unguardedNodeIds: ['invalid-edge'] }
     }
+    edgeIds.add(edge.id)
     edges.push({ id: edge.id, source: edge.source, target: edge.target,
       ...(typeof edge.sourceHandle === 'string' ? { sourceHandle: edge.sourceHandle } : {}) })
   }
