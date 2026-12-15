@@ -12,6 +12,7 @@ import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { latestStepRecord, summarizeStepRun } from '@/lib/node-last-run'
 import { formatRunDuration } from './last-run-story'
+import { AGENT_TRAINING_INPUT_MAX_CHARS, AGENT_TRAINING_MAX_EXAMPLES, AGENT_TRAINING_OUTPUT_MAX_CHARS, readAgentTrainingExamples } from '@/lib/agent-training'
 
 const TONE: Record<string, string> = {
   ok: 'bg-emerald-500',
@@ -108,6 +109,10 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
   const selectedExecutionId = useAppStore(s => s.selectedExecutionId)
   const nodeExecutions = useAppStore(s => s.nodeExecutions)
   const fetchNodeExecutions = useAppStore(s => s.fetchNodeExecutions)
+  const updateNodeData = useAppStore(s => s.updateNodeData)
+  const workflowDefinition = useAppStore(s => s.workflowDefinition)
+  const [trainingDraft, setTrainingDraft] = useState<{ input: string; expectedOutput: string } | null>(null)
+  const [trainingSaved, setTrainingSaved] = useState(false)
   const latest = workflowId ? executions.find(item => item.workflowId === workflowId) : undefined
   const execution = selectedExecutionId
     ? executions.find(item => item.id === selectedExecutionId && item.workflowId === workflowId) ?? latest
@@ -124,6 +129,22 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
 
   const responseValue = record.output?.response ?? record.output?.answer
   const response = typeof responseValue === 'string' ? responseValue.trim().slice(0, 6000) : ''
+  const agentNode = workflowDefinition.nodes.find(node => node.id === nodeId && node.type === 'ai_agent')
+  const trainingExamples = readAgentTrainingExamples(agentNode?.data.agentTrainingExamples)
+  const recordedInput = record.input && typeof record.input === 'object' && !Array.isArray(record.input)
+    ? record.input as Record<string, unknown> : {}
+  const trainingInputValue = recordedInput.userMessage ?? recordedInput.prompt
+  const canSaveTrainingExample = record.status === 'success'
+    && typeof trainingInputValue === 'string' && trainingInputValue.trim().length > 0
+    && response.length > 0 && trainingExamples.length < AGENT_TRAINING_MAX_EXAMPLES
+  const saveTrainingExample = () => {
+    if (!trainingDraft || !agentNode || trainingExamples.length >= AGENT_TRAINING_MAX_EXAMPLES) return
+    const next = readAgentTrainingExamples([...trainingExamples, trainingDraft])
+    if (next.length !== trainingExamples.length + 1) return
+    updateNodeData(nodeId, { agentTrainingExamples: next })
+    setTrainingDraft(null)
+    setTrainingSaved(true)
+  }
   const toolActions = Array.isArray(record.output?.toolsUsed)
     ? record.output.toolsUsed.slice(0, 12).flatMap((item) => {
         if (!item || typeof item !== 'object' || Array.isArray(item)) return []
@@ -162,6 +183,56 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
         )}
         {typeof responseValue === 'string' && responseValue.length > 6000 && (
           <p className="mt-1 text-[10px] text-slate-400">Report shortened for display.</p>
+        )}
+        {canSaveTrainingExample && !trainingSaved && (
+          <div className="mt-2 rounded-md border border-sky-200 bg-sky-50 p-2" data-testid="agent-save-training-example">
+            {!trainingDraft ? (
+              <button
+                type="button"
+                onClick={() => setTrainingDraft({
+                  input: String(trainingInputValue).trim().slice(0, AGENT_TRAINING_INPUT_MAX_CHARS),
+                  expectedOutput: response.slice(0, AGENT_TRAINING_OUTPUT_MAX_CHARS),
+                })}
+                className="rounded-md border border-sky-200 bg-white px-2 py-1 text-[10px] font-medium text-sky-800 hover:bg-sky-100"
+                data-testid="agent-prepare-training-example"
+              >
+                Use this run as a training example
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-[10px] font-semibold text-sky-950">Review before saving to this agent</p>
+                <label className="block text-[10px] text-slate-600">
+                  Example input
+                  <textarea
+                    value={trainingDraft.input}
+                    maxLength={AGENT_TRAINING_INPUT_MAX_CHARS}
+                    onChange={event => setTrainingDraft(current => current ? { ...current, input: event.target.value } : current)}
+                    className="mt-1 min-h-16 w-full rounded border border-slate-200 bg-white p-2 text-[11px] text-slate-700"
+                    data-testid="agent-training-example-input"
+                  />
+                </label>
+                <label className="block text-[10px] text-slate-600">
+                  Expected output
+                  <textarea
+                    value={trainingDraft.expectedOutput}
+                    maxLength={AGENT_TRAINING_OUTPUT_MAX_CHARS}
+                    onChange={event => setTrainingDraft(current => current ? { ...current, expectedOutput: event.target.value } : current)}
+                    className="mt-1 min-h-20 w-full rounded border border-slate-200 bg-white p-2 text-[11px] text-slate-700"
+                    data-testid="agent-training-example-output"
+                  />
+                </label>
+                <p className="text-[10px] text-slate-500">Nothing is learned automatically. Edit and save only if this response is a good example. The example is stored on this workflow's agent node, not shared with other agents.</p>
+                <div className="flex gap-2">
+                  <button type="button" disabled={!trainingDraft.input.trim() || !trainingDraft.expectedOutput.trim()} onClick={saveTrainingExample} className="rounded-md bg-sky-700 px-2 py-1 text-[10px] font-medium text-white disabled:opacity-50" data-testid="agent-confirm-training-example">Save example</button>
+                  <button type="button" onClick={() => setTrainingDraft(null)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-600">Cancel</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {trainingSaved && <p className="mt-2 text-[10px] text-emerald-700" data-testid="agent-training-example-saved">Saved to this agent's training examples. It will be used on future runs after the workflow is saved.</p>}
+        {record.status === 'success' && trainingExamples.length >= AGENT_TRAINING_MAX_EXAMPLES && (
+          <p className="mt-2 text-[10px] text-slate-500">This agent already has {AGENT_TRAINING_MAX_EXAMPLES} training examples. Remove one in its Training Examples settings before adding another.</p>
         )}
         {toolActions.length > 0 && (
           <div className="mt-2 space-y-1" data-testid="agent-tool-action-summary">
