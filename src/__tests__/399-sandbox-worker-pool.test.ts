@@ -147,4 +147,10 @@ describe('sandbox worker switch', () => {
     const build = JSON.parse(readFileSync('package.json', 'utf8')).scripts.build as string
     expect(build).toContain('js-sandbox-worker.js || echo')
   })
+  it('the Docker image fails to build when the sandbox worker bundle or QuickJS files are missing', () => {
+    const dockerfile = readFileSync('Dockerfile', 'utf8')
+    expect(dockerfile).toContain('test -s .next/standalone/js-sandbox-worker.js')
+    expect(dockerfile).toContain('quickjs-emscripten-core/dist')
+    expect(dockerfile).toContain('@jitl/quickjs-singlefile-cjs-release-sync/dist')
+  })
 })

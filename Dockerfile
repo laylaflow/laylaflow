@@ -51,6 +51,13 @@ RUN bun run build
 # stops holding them, fail the build here, before an image that cannot read scans is shipped.
 RUN node scripts/check-standalone-ocr.mjs .next/standalone
 
+# The code-node sandbox worker (worker thread, LAYLAFLOW_SANDBOX_WORKER=1) is bundled by `bun run build` with a
+# soft-fail so a bundling problem cannot stop the build. For an image that is meant to run the worker sandbox,
+# make that failure loud here: without the bundle, code nodes silently fall back to the main thread.
+RUN test -s .next/standalone/js-sandbox-worker.js \
+ && test -d .next/standalone/node_modules/quickjs-emscripten-core/dist \
+ && test -d .next/standalone/node_modules/@jitl/quickjs-singlefile-cjs-release-sync/dist
+
 FROM node:22-slim AS runtime
 WORKDIR /app
 

@@ -24,3 +24,6 @@ Last checked: 2026-12-12, against the code and the production Dockerfile.
 ## Containers
 
 A container per run (gVisor, Firecracker, or a hosted sandbox service) is the right boundary for Python and for any future package executors. It needs infrastructure beyond Render's free plan and is a larger project than the gaps above. For the JavaScript node it would add cost and startup time without adding a stronger boundary than the WebAssembly VM already gives.
+
+## Enabling the worker-thread sandbox on Railway
+The image bundles `js-sandbox-worker.js` (plus the QuickJS files) into the standalone output, and the Docker build now fails if either is missing, so an image can no longer ship without them by accident. To use it, set `LAYLAFLOW_SANDBOX_WORKER=1` on the `laylaflow-worker` service (and on `laylaflow` if the web service also runs code nodes), then redeploy. Verify on the live service: run a JavaScript node containing `while (true) {}` and confirm it is stopped at the deadline while `/api/v1/live` keeps answering. This has been tested with a stand-in engine only, not with real QuickJS in a deployed container.
