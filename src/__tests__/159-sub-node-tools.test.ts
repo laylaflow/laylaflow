@@ -526,6 +526,18 @@ describe('wiring', () => {
     expect(code).not.toContain('executeIntegrationOperation'); expect(code).not.toContain('create_agent_action_proposal')
     expect(code).toContain('budgetReserved: false')
   })
+
+  test('the canvas completion review displays only recorded tool names and outcomes, never tool arguments', () => {
+    const review = read('src/components/canvas/node-last-run.tsx')
+    expect(review).toContain("Array.isArray(record.output?.toolsUsed)")
+    expect(review).toContain("typeof action.tool === 'string'")
+    expect(review).toContain("action.ok === true")
+    expect(review).toContain('data-testid="agent-tool-action-summary"')
+    expect(review).toContain('record.output.toolsUsed.length > toolActions.length')
+    expect(review).toContain('record.output?.proposalsCreated')
+    expect(review).not.toContain('action.arguments')
+    expect(review).not.toContain('action.input')
+  })
   test('the canvas offers the node and its settings', () => {
     expect(read('src/components/canvas/custom-nodes.tsx')).toContain('tool: ToolNode')
     expect(read('src/components/canvas/property-panel.tsx')).toContain('tool: ToolFields')
