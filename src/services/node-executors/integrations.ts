@@ -93,12 +93,29 @@ export const slackMessageExecutor: NodeExecutor = {
         signal: signal ?? AbortSignal.timeout(15000),
       })
 
+      // Classify HTTP-level provider verdicts before parsing the body. A 429 is
+      // an explicit rejection and may safely release the send claim; a 5xx can
+      // happen after Slack accepted the message, so it must remain ambiguous.
+      if (response.status === 429) {
+        if (guard.actionKey) await releaseMessagingSend(guard.actionKey, 'slack.chat.postMessage')
+        return {
+          output: {},
+          error: { message: 'Slack is rate limiting this channel. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true },
+          durationMs: Date.now() - start,
+        }
+      }
+      if (response.status >= 500) {
+        return {
+          output: {},
+          error: { message: 'Slack returned a server error after the send request; the message may have been posted. Reconcile the channel before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false },
+          durationMs: Date.now() - start,
+        }
+      }
+
       const data = await readBoundedJson(response)
 
       if (!data.ok) {
-        // Slack's in-band `ratelimited` verdict means the message was refused before
-        // processing — the same proof an HTTP 429 carries — so it carries the shared
-        // rejected code and the runner's automatic retry layer covers it.
+        // Slack's in-band `ratelimited` verdict is also an explicit rejection.
         const rateLimited = data.error === 'ratelimited' || data.error === 'rate_limited'
         if (rateLimited && guard.actionKey) await releaseMessagingSend(guard.actionKey, 'slack.chat.postMessage')
         return {
