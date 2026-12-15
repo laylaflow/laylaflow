@@ -74,6 +74,7 @@ const sqlTests = [
   'supabase/tests/0226_workflow_draft_publish.sql',
   'supabase/tests/0229_branch_parallel_node_start.sql',
   'supabase/tests/0231_breakpoint_pause_resume.sql',
+  'supabase/tests/0238_external_write_ledger.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {
@@ -171,6 +172,7 @@ try {
     await run('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-f', file])
   }
   await run('bash', ['scripts/test-execution-lease-concurrency.sh'])
+  await run('bash', ['scripts/test-external-write-ledger-concurrency.sh'])
   await run('bash', ['scripts/test-ai-monthly-budget-concurrency.sh'])
   await run('bash', ['scripts/test-agent-skill-capacity-concurrency.sh'])
   await run('bash', ['scripts/test-sql-ci.sh'])
