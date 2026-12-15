@@ -7,7 +7,7 @@
  *   - A write whose earlier attempt never recorded an answer is refused, not sent again.
  *   - A provider error is recorded as failed, so a later try may send it.
  *   - A call that throws leaves the ledger in_flight and returns an outcome-unknown error.
- *   - Reads are never guarded, and runs without an execution ID are not guarded.
+ *   - Reads are never guarded, and writes without an execution ID fail closed.
  *   - If the guard cannot verify the write, the provider is not called.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -124,10 +124,14 @@ describe('spreadsheet append is exactly once', () => {
     expect(ledger.claims).toHaveLength(0)
   })
 
-  it('does not guard a run without an execution ID', async () => {
-    const run: Run = async () => ({ data: { updatedRange: 'A1', updatedRows: 1 } })
-    await sheetExecutor(run).execute(sheetInput(appendData, undefined))
+  it('refuses a write without an execution ID before calling the provider', async () => {
+    let called = false
+    const run: Run = async () => { called = true; return { data: { updatedRange: 'A1', updatedRows: 1 } } }
+    const out = await sheetExecutor(run).execute(sheetInput(appendData, undefined))
+    expect(called).toBe(false)
     expect(ledger.claims).toHaveLength(0)
+    expect(out.error?.code).toBe('EXTERNAL_WRITE_EXECUTION_ID_REQUIRED')
+    expect(out.error?.retryable).toBe(false)
   })
 })
 

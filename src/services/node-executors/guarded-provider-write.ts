@@ -45,7 +45,20 @@ export async function runGuardedProviderWrite<R extends ProviderWriteCall>(
   const { input, integration, operation, credentialId, payload, started } = options
   const ledger = options.ledger ?? realLedger
   const executionId = input.executionId
-  if (!options.guarded || !executionId) return { result: await call() }
+  if (!options.guarded) return { result: await call() }
+  if (!executionId) {
+    return {
+      refused: {
+        output: {},
+        error: {
+          message: 'A workflow run ID is required before this provider write can be sent.',
+          code: 'EXTERNAL_WRITE_EXECUTION_ID_REQUIRED',
+          retryable: false,
+        },
+        durationMs: Date.now() - started,
+      },
+    }
+  }
 
   const loopIndex = typeof input.context.index === 'number' ? input.context.index : undefined
   const ref = {
