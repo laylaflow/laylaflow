@@ -279,12 +279,21 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         : undefined
 
       const scope = { projectId, integrationId: integration, requireValid: true, orgId }
-      // Exactly-once for app writes: claim before the call, record after. A crash between the two leaves the
-      // claim open, so a recovered run stops with "outcome unknown" instead of sending the change again.
-      // Reads, and runs without an id, are not guarded.
-      const guardsWrite = Boolean(deps.claimWrite && deps.finishWrite && executionId) && (isWriteOperation(operation) || !isReadOperationKey(operation))
+      // Fail closed for every operation that is not explicitly classified as read-only.
+      // A missing execution ID or ledger dependency must never silently disable the
+      // exactly-once fence for an external mutation.
+      const requiresWriteGuard = isWriteOperation(operation) || !isReadOperationKey(operation)
+      if (requiresWriteGuard && (!executionId || !deps.claimWrite || !deps.finishWrite)) {
+        return fail(
+          !executionId
+            ? 'A workflow run ID is required before this external write can be sent.'
+            : 'The external-write ledger is unavailable; this change was not sent.',
+          !executionId ? 'EXTERNAL_WRITE_EXECUTION_ID_REQUIRED' : 'EXTERNAL_WRITE_GUARD_UNAVAILABLE',
+          started,
+        )
+      }
       let writeRef: { executionId: string; nodeId: string; writeKey: string } | null = null
-      if (guardsWrite && executionId) {
+      if (requiresWriteGuard && executionId) {
         const loopIndex = typeof context.index === 'number' ? context.index : undefined
         writeRef = { executionId, nodeId: node.id, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
         let claim: Awaited<ReturnType<typeof claimExternalWrite>>

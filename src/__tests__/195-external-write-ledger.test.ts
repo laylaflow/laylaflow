@@ -162,22 +162,34 @@ describe('executor hook', () => {
     expect(result.error?.code).toBe('EXTERNAL_WRITE_GUARD_UNAVAILABLE')
   })
 
-  test('reads and runs without an execution id are not guarded', async () => {
+  test('read-only operations remain available without an execution id', async () => {
     let claims = 0
     const ledger = { claimWrite: (async () => { claims += 1; return { state: 'claimed' } }) as never, finishWrite: (async () => {}) as never }
     let calls = 0
     const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { teams: [] }, error: null } }) as never, ...ledger })
     await exec.execute(input({}, {}, 'list_teams'))
-    await exec.execute(input({ executionId: undefined }))
+    await exec.execute(input({ executionId: undefined }, {}, 'list_teams'))
     expect(claims).toBe(0)
     expect(calls).toBe(2)
   })
 
-  test('without ledger dependencies the executor behaves as before', async () => {
+  test('external writes fail closed when the execution id is missing', async () => {
+    let calls = 0
+    const ledger = { claimWrite: (async () => { throw new Error('must not claim') }) as never, finishWrite: (async () => {}) as never }
+    const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { id: 'x' }, error: null } }) as never, ...ledger })
+    const result = await exec.execute(input({ executionId: undefined }))
+    expect(calls).toBe(0)
+    expect(result.error?.code).toBe('EXTERNAL_WRITE_EXECUTION_ID_REQUIRED')
+    expect(result.error?.retryable).toBe(false)
+  })
+
+  test('external writes fail closed when ledger dependencies are missing', async () => {
     let calls = 0
     const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { id: 'x' }, error: null } }) as never })
-    await exec.execute(input()); await exec.execute(input())
-    expect(calls).toBe(2)
+    const result = await exec.execute(input())
+    expect(calls).toBe(0)
+    expect(result.error?.code).toBe('EXTERNAL_WRITE_GUARD_UNAVAILABLE')
+    expect(result.error?.retryable).toBe(false)
   })
 })
 
