@@ -14,7 +14,6 @@ import { latestStepRecord, summarizeStepRun } from '@/lib/node-last-run'
 import { formatRunDuration } from './last-run-story'
 import { AGENT_TRAINING_INPUT_MAX_CHARS, AGENT_TRAINING_MAX_EXAMPLES, AGENT_TRAINING_OUTPUT_MAX_CHARS, readAgentTrainingExamples } from '@/lib/agent-training'
 import { AGENT_SKILL_DESCRIPTION_MAX_CHARS, AGENT_SKILL_INSTRUCTIONS_MAX_CHARS, AGENT_SKILL_MAX_PER_AGENT, AGENT_SKILL_NAME_MAX_CHARS, readAgentSkillIds } from '@/lib/agent-skill-utils'
-import { api } from '@/lib/api-client'
 
 const TONE: Record<string, string> = {
   ok: 'bg-emerald-500',
