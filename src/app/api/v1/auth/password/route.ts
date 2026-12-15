@@ -1,6 +1,6 @@
 import { createHandlers, ok, badRequest, forbidden, serverError, serviceUnavailable } from '@/lib/api-handler'
 import { getUserProfile } from '@/lib/supabase-service'
-import { supabase, supabaseAdmin } from '@/lib/db'
+import { createAuthClient, supabaseAdmin } from '@/lib/db'
 import { validateInput, ChangePasswordSchema } from '@/lib/validations'
 import logger from '@/lib/logger'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -23,7 +23,7 @@ const handlers = createHandlers({
 
     try {
       const profile = await getUserProfile(ctx.userId)
-      const { error: verifyError } = await supabase.auth.signInWithPassword({
+      const { error: verifyError } = await createAuthClient().auth.signInWithPassword({
         email: profile.email,
         password: currentPassword,
       })

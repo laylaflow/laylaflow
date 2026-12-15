@@ -78,7 +78,7 @@ const jwkCache = new Map<string, { jwks: ReturnType<typeof createRemoteJWKSet>; 
 
 function getJWKS(): ReturnType<typeof createRemoteJWKSet> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-  const jwksUrl = `${supabaseUrl}/auth/v1/jwks.json`
+  const jwksUrl = `${supabaseUrl}/auth/v1/.well-known/jwks.json`
 
   const cached = jwkCache.get(jwksUrl)
   if (cached) return cached.jwks
@@ -109,6 +109,7 @@ async function verifyViaGoTrue(token: string, primaryError: unknown): Promise<JW
     response = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
       headers: { Authorization: `Bearer ${token}`, apikey: anonKey },
       cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
     })
   } catch {
     throw primaryError

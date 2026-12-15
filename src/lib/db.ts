@@ -139,6 +139,28 @@ function createSupabaseClients() {
   return { admin, anon }
 }
 
+type AuthClientFactory = () => SupabaseClient
+
+const newAuthClient: AuthClientFactory = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+})
+
+let authClientFactory = newAuthClient
+
+/**
+ * A throwaway anon client for calls that create or rotate a session (sign-in, sign-up, refresh).
+ * auth-js keeps the session and the in-flight refresh on the client instance, and a second refresh that
+ * arrives while one is running is handed the FIRST caller's session. Never run these on a shared client.
+ */
+export function createAuthClient(): SupabaseClient {
+  return authClientFactory()
+}
+
+/** Test seam: route sign-in calls to a stubbed client. Pass null to restore the real factory. */
+export function setAuthClientFactoryForTest(factory: AuthClientFactory | null): void {
+  authClientFactory = factory ?? newAuthClient
+}
+
 const { admin, anon } = createSupabaseClients()
 
 export const supabaseAdmin = globalForSupabase.supabaseAdmin ?? admin

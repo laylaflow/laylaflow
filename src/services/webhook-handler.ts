@@ -591,6 +591,12 @@ export async function handleIncomingWebhook(
         ? (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : payloadEventId)
         : signatureType === 'github' || signatureType === 'shopify'
           ? (payloadEventId || (verifiedSignature ? `sig:${verifiedSignature}` : null))
+          // Our generic signed webhook: a top-level `id` is often the record's id (a customer, an order),
+          // so it only identifies a delivery together with the exact body.
+          : signatureType === 'hmac_sha256'
+          ? (payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim()
+            ? `id:${payloadRecord.id.trim()}:${crypto.createHash('sha256').update(body).digest('hex')}`
+            : null))
           : (payloadEventId || (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : null))
     const rawIdempotencyKey = payloadDeliveryKey
       || (verifiedSignature ? `sig:${verifiedSignature}` : null)

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { safeSingle, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { checkPlanLimitForProject } from '@/lib/plan-limits'
 import { writeAuditLog } from '@/services/audit-log'
 import { IdempotencyConflictError, startExecution } from '@/services/execution-engine'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -44,6 +45,8 @@ export const defaultRunWorkflowDeps: RunWorkflowDeps = {
     return (await checkRateLimit(`exec:${userId}`, EXEC_LIMIT, EXEC_WINDOW_MS)).allowed
   },
   async start(params) {
+    const plan = await checkPlanLimitForProject(params.projectId)
+    if (!plan.allowed) throw new McpToolError(plan.reason ?? 'Plan run limit reached')
     return startExecution({
       workflowId: params.workflowId,
       projectId: params.projectId,
@@ -148,6 +151,7 @@ export function createRunWorkflowTool(deps: RunWorkflowDeps = defaultRunWorkflow
         })
       } catch (error) {
         if (error instanceof IdempotencyConflictError) throw new McpToolError(error.message)
+        if (error instanceof McpToolError) throw error
         // Inactive or invalid workflows and bad trigger data are expected, user-fixable failures.
         const message = error instanceof Error ? error.message : ''
         if (/not active|inactive|invalid|not valid|Invalid trigger data/i.test(message)) throw new McpToolError(message.slice(0, 300))

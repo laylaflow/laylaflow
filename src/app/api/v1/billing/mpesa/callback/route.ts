@@ -97,7 +97,7 @@ export async function POST(req: Request) {
     if (status.ResponseCode !== '0' || status.CheckoutRequestID !== parsed.checkoutRequestId) {
       throw new Error('Daraja status response does not match the issued checkout request')
     }
-    if (typeof status.ResultCode !== 'string' || !/^\\d+$/.test(status.ResultCode)) {
+    if (typeof status.ResultCode !== 'string' || !/^\d+$/.test(status.ResultCode)) {
       throw new Error('Daraja status response has no final transaction result')
     }
     verifiedResultCode = status.ResultCode

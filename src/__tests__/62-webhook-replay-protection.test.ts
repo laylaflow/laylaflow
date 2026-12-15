@@ -588,12 +588,26 @@ describe('handleIncomingWebhook replay protection', () => {
     const ts = nowSec()
     const signature = sign(ts, payload)
     const result = await handleIncomingWebhook('replay-hook', payload, headers(ts, signature))
-    const expectedKey = 'sha256:' + crypto.createHash('sha256').update(longEventId).digest('hex')
+    const bodyHash = crypto.createHash('sha256').update(payload).digest('hex')
+    const expectedKey = 'sha256:' + crypto.createHash('sha256').update(`id:${longEventId}:${bodyHash}`).digest('hex')
 
     expect(result.statusCode).toBe(200)
     expect(result.executionId).toBeDefined()
     expect(reserveKeys).toEqual([expectedKey])
     expect(expectedKey.length).toBeLessThanOrEqual(200)
+  })
+
+  it('treats a record id as a delivery id only together with the exact body', async () => {
+    const send = async (payload: string) => {
+      const ts = nowSec()
+      return handleIncomingWebhook('replay-hook', payload, headers(ts, sign(ts, payload)))
+    }
+    await send(JSON.stringify({ id: 'cust-1', status: 'new' }))
+    await send(JSON.stringify({ id: 'cust-1', status: 'paid' }))
+    await send(JSON.stringify({ id: 'cust-1', status: 'paid' }))
+    expect(reserveKeys).toHaveLength(3)
+    expect(reserveKeys[0]).not.toBe(reserveKeys[1])
+    expect(reserveKeys[2]).toBe(reserveKeys[1])
   })
 
   it('rejects legacy body-only signatures by default and accepts them only with explicit opt-out', async () => {

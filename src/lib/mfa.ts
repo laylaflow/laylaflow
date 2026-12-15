@@ -75,6 +75,7 @@ async function goTrueRequest<T>(method: string, path: string, token: string, bod
     headers: { 'Content-Type': 'application/json', apikey: String(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY), Authorization: `Bearer ${token}` },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
+    signal: AbortSignal.timeout(5_000),
   })
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
   if (!res.ok) return { ok: false, status: res.status, message: String(json.msg || json.message || json.error_description || 'Request failed') }

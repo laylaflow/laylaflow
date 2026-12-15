@@ -1,6 +1,9 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
-import { supabase } from '@/lib/db'
+import { supabase, setAuthClientFactoryForTest } from '@/lib/db'
+// Sign-in calls use a per-request client in production; here they go to the stubbed shared one.
+beforeAll(() => setAuthClientFactoryForTest(() => supabase))
+afterAll(() => setAuthClientFactoryForTest(null))
 import { POST } from '@/app/api/auth/route'
 
 const auth = supabase.auth as unknown as Record<string, unknown>

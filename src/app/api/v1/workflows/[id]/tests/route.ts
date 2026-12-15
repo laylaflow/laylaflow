@@ -1,3 +1,4 @@
+import { checkPlanLimit } from '@/lib/plan-limits'
 import { createHandlers, badRequest, created, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { startExecution } from '@/services/execution-engine'
@@ -48,6 +49,9 @@ const handlers = createHandlers({
       if (assertion.operator !== 'exists' && !Object.prototype.hasOwnProperty.call(assertion, 'expected')) return badRequest('Assertion expected value is required for this operator')
     }
     if (!workflow.is_valid) return badRequest('The saved workflow definition is invalid and cannot be tested')
+    // A test run is a real execution, so it is held to the same monthly run limit.
+    const plan = await checkPlanLimit(ctx.orgId)
+    if (!plan.allowed) return badRequest(plan.reason ?? 'Plan run limit reached')
     let executionId: string
     try {
       executionId = await startExecution({ workflowId: params.id, projectId: String(workflow.project_id), userId: ctx.userId, triggeredBy: 'test', triggerData: input as Record<string, unknown>, requireActive: false })

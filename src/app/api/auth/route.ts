@@ -3,7 +3,7 @@ import { getClientIp as resolveClientIp } from '@/lib/client-ip'
 import { rateLimitSubject, UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 import logger from '@/lib/logger'
 import { signInWithEmail, signUp } from '@/lib/supabase-service'
-import { supabase, supabaseAdmin } from '@/lib/db'
+import { createAuthClient, supabase, supabaseAdmin } from '@/lib/db'
 import { ok, badRequest, forbidden, serviceUnavailable } from '@/lib/api-handler'
 import { LoginSchema, RegisterSchema, ChangePasswordSchema } from '@/lib/validations'
 import { checkAuthRateLimit } from '@/services/rate-limiter'
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
 
       if (refreshToken) {
         try {
-          const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+          const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
           if (error && !isDefinitivelyInvalidAuthSessionError(error)) {
             logger.error({ err: error }, 'Could not exchange the session token during logout')
             const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
@@ -159,7 +159,7 @@ export async function POST(req: NextRequest) {
     if (action === 'refresh') {
       const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value
       if (!refreshToken) return forbidden('Session expired. Please log in again.')
-      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+      const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
       if (error || !data.session?.access_token || !data.session.refresh_token) {
         const response = forbidden('Session expired. Please log in again.') as NextResponse
         response.headers.set('Cache-Control', 'no-store, private')
@@ -185,7 +185,7 @@ export async function POST(req: NextRequest) {
     if (action === 'exchange-session') {
       const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken.trim() : ''
       if (!refreshToken || refreshToken.length > 2048) return badRequest('This sign-in link is not valid')
-      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+      const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
       if (error || !data.session?.access_token || !data.session.refresh_token || !data.user) return forbidden('This sign-in link has expired. Please sign in again.')
       const held = await secondStepResponse(data.session as FreshSession, data.user.id)
       if (held) return held
