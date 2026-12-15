@@ -215,7 +215,7 @@ describe('whatsapp_message node executor', () => {
     expect(result.output.messageSid).toBe('SM-exec-2')
   })
 
-  it('marks Twilio 429 and 5xx errors as retryable, all others as not', async () => {
+  it('retries only definitive Twilio 429 rejections; 5xx outcomes remain unknown', async () => {
     const executor = get('whatsapp_message')!
     for (const status of [400, 401, 403, 404, 422]) {
       stubFetch(() => ({ status, json: { message: `bad ${status}`, code: String(status) } }))
@@ -225,13 +225,22 @@ describe('whatsapp_message node executor', () => {
       } as never)
       expect(result.error?.retryable, `status ${status} should not be retryable`).toBe(false)
     }
-    for (const status of [429, 500, 502, 503, 504]) {
-      stubFetch(() => ({ status, json: { message: `transient ${status}`, code: String(status) } }))
+    stubFetch(() => ({ status: 429, json: { message: 'rate limited', code: '20429' } }))
+    const rateLimited = await executor.execute({
+      node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
+      credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
+    } as never)
+    expect(rateLimited.error?.code).toBe('PROVIDER_RATE_LIMITED')
+    expect(rateLimited.error?.retryable).toBe(true)
+
+    for (const status of [500, 502, 503, 504]) {
+      stubFetch(() => ({ status, json: { message: `server error ${status}`, code: String(status) } }))
       const result = await executor.execute({
         node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
         credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
       } as never)
-      expect(result.error?.retryable, `status ${status} should be retryable`).toBe(true)
+      expect(result.error?.code, `status ${status} must be outcome-unknown`).toBe('PROVIDER_OUTCOME_UNKNOWN')
+      expect(result.error?.retryable, `status ${status} must not be retryable`).toBe(false)
     }
   })
 

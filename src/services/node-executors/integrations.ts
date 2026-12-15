@@ -220,7 +220,9 @@ export const whatsappMessageExecutor: NodeExecutor = {
         }
         return {
           output: {},
-          error: { message: msg || `Twilio WhatsApp API error ${response.status}`, code: `TWILIO_WHATSAPP_${code || response.status}`, retryable: response.status >= 500 },
+          error: response.status >= 500
+            ? { message: 'Twilio returned a server error after the send request; the message may already be queued. Reconcile in Twilio before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+            : { message: msg || `Twilio WhatsApp API error ${response.status}`, code: `TWILIO_WHATSAPP_${code || response.status}`, retryable: false },
           durationMs: Date.now() - start,
         }
       }
