@@ -20,6 +20,7 @@ describe('transactional approval authority', () => {
     expect(migration).toContain('for share;')
     expect(migration).toContain("'approver_not_authorized'")
     expect(migration).toContain("auth.role(), '') <> 'service_role'")
+    expect(migration).toContain("set search_path = ''")
   })
 
   it('enforces role policy inside the RPC, including social handoff exception', () => {
