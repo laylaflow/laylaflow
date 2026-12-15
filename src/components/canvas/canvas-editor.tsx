@@ -140,6 +140,7 @@ import {
   Upload,
   GitCompare,
   Stethoscope,
+  MoreHorizontal,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CanvasMiniMap, CanvasTelemetry, useCanvasGrid, ZoomBar } from './canvas-chrome'
@@ -556,7 +557,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         <Button
           variant="ghost"
           size="sm"
-          className="hidden h-9 w-9 shrink-0 p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900 2xl:inline-flex"
+          className="hidden h-9 w-9 shrink-0 p-0 text-slate-500 hover:bg-slate-100 hover:text-slate-900 min-[2200px]:inline-flex"
           aria-label="Add a step"
           title="Add a step"
           data-testid="add-step"
@@ -565,14 +566,14 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           <Plus className="h-4 w-4" />
         </Button>
         <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 pl-1 text-[15px]" data-testid="canvas-breadcrumb">
-          <button type="button" className="hidden shrink-0 text-slate-500 hover:text-slate-800 2xl:inline" onClick={() => navigate('project', selectedProjectId ? { projectId: selectedProjectId } : undefined)}>Production Automation</button>
-          <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 2xl:block" />
+          <button type="button" className="hidden shrink-0 text-slate-500 hover:text-slate-800 min-[2200px]:inline" onClick={() => navigate('project', selectedProjectId ? { projectId: selectedProjectId } : undefined)}>Production Automation</button>
+          <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 min-[2200px]:block" />
           <Input
             value={editingName}
             aria-label="Workflow name"
             onChange={e => setEditingName(e.target.value)}
             onBlur={async () => { if (selectedWorkflowId && editingName.trim() && editingName.trim() !== workflowName) await updateWorkflow(selectedWorkflowId, { name: editingName.trim() }) }}
-            className="h-8 w-full min-w-0 md:w-64 px-1.5 text-[15px] font-semibold text-slate-900 border-transparent shadow-none hover:border-slate-200 focus-visible:border-violet-300 focus-visible:ring-violet-500/20 bg-transparent"
+            className="h-8 w-full min-w-0 md:w-44 2xl:w-64 px-1.5 text-[15px] font-semibold text-slate-900 border-transparent shadow-none hover:border-slate-200 focus-visible:border-violet-300 focus-visible:ring-violet-500/20 bg-transparent"
           />
         </nav>
       </div>
@@ -596,9 +597,9 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           {`Status: ${isActive ? 'Active' : 'Draft'}`}
         </label>
 
-        <CanvasLiveStats />
+        <div className="hidden 2xl:flex"><CanvasLiveStats /></div>
 
-        <div className="hidden md:flex items-center gap-1.5 px-1" data-testid="save-status-wrap">
+        <div className="hidden xl:flex items-center gap-1.5 px-1" data-testid="save-status-wrap">
           {isDirty
             ? <span className="h-2.5 w-2.5 rounded-full bg-amber-400" aria-hidden />
             : <CheckCircle2 className="h-5 w-5 fill-emerald-500 text-white" aria-hidden />}
@@ -622,13 +623,13 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         {/* The three AI helpers sit on the bar as buttons, not in a menu. */}
         <div className="hidden md:flex items-center gap-0.5 rounded-xl border border-violet-200 bg-white p-0.5 shadow-sm" role="toolbar" aria-label="AI helpers" data-testid="canvas-ai-menu">
           <button type="button" className={AI_BUTTON} disabled={isGenerating || !selectedProjectId || !selectedWorkflowId} onClick={handleGenerate} title="AI Draft: describe a workflow and get a draft" data-testid="ai-draft">
-            <Sparkles className="h-4 w-4" /><span className="hidden min-[1900px]:inline">{isGenerating ? 'Generating…' : 'AI Draft'}</span>
+            <Sparkles className="h-4 w-4" /><span className="hidden min-[2200px]:inline">{isGenerating ? 'Generating…' : 'AI Draft'}</span>
           </button>
           <button type="button" className={AI_BUTTON} disabled={!selectedProjectId || !selectedWorkflowId} onClick={() => setChatOpen(true)} title="AI Chat: refine a workflow in chat before it reaches the canvas" data-testid="open-ai-chat">
-            <MessageSquare className="h-4 w-4" /><span className="hidden min-[1900px]:inline">AI Chat</span>
+            <MessageSquare className="h-4 w-4" /><span className="hidden min-[2200px]:inline">AI Chat</span>
           </button>
           <button type="button" className={AI_BUTTON} disabled={isExplaining || !selectedProjectId || !selectedWorkflowId || isDirty} onClick={() => { void handleExplain() }} title={isDirty ? 'Explain: save changes first' : 'Explain: plain-language summary of the saved workflow'} data-testid="ai-explain">
-            <BookOpen className="h-4 w-4" /><span className="hidden min-[1900px]:inline">{isExplaining ? 'Explaining…' : 'Explain'}</span>
+            <BookOpen className="h-4 w-4" /><span className="hidden min-[2200px]:inline">{isExplaining ? 'Explaining…' : 'Explain'}</span>
           </button>
         </div>
 
@@ -703,8 +704,36 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           />
         )}
 
-        {/* Every action sits on the bar itself, one button each; Versions opens the list of saved versions. */}
-        <div className="hidden md:flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white p-0.5 shadow-sm" role="toolbar" aria-label="Workflow actions" data-testid="canvas-actions">
+        {/* Below 1800px the workflow actions move into one "More" menu, so the bar fits the screen. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-10 w-10 p-0 rounded-xl border-slate-200 text-slate-600 shadow-sm hover:border-slate-300 min-[1800px]:hidden" aria-label="More actions" title="More actions" data-testid="canvas-more-actions" disabled={!selectedWorkflowId}>
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuItem onSelect={() => { void handleShare() }}><Share2 className="mr-2 h-4 w-4" />Share</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setFailureSettingsOpen(true)}><Settings2 className="mr-2 h-4 w-4" />Failure settings</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_TEMPLATES_EVENT))}><LayoutGrid className="mr-2 h-4 w-4" />Templates</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_IMPORT_EVENT))}><Upload className="mr-2 h-4 w-4" />Import</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_SIMPLE_WIZARD_EVENT))}><WandSparkles className="mr-2 h-4 w-4" />Simple wizard</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(TOGGLE_REVIEW_EVENT))}><GitCompare className="mr-2 h-4 w-4" />Review changes</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_DOCTOR_EVENT))}><Stethoscope className="mr-2 h-4 w-4" />Doctor</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-slate-500">Saved versions</DropdownMenuLabel>
+            {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
+              <DropdownMenuItem disabled className="text-xs">No saved versions yet</DropdownMenuItem>
+            ) : (selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).slice(0, 10).map((version) => (
+              <DropdownMenuItem key={version.version} className="text-xs" onSelect={() => setRestoreVersion(version.version)}>
+                <span className="flex-1">Version {version.version}</span>
+                <span className="text-slate-400 ml-2">{version.createdAt ? formatDistanceToNow(new Date(version.createdAt), { addSuffix: true }) : ''}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {/* Every action sits on the bar itself, one button each; Versions opens the list of saved versions. At 1800px and wider. */}
+        <div className="hidden min-[1800px]:flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white p-0.5 shadow-sm" role="toolbar" aria-label="Workflow actions" data-testid="canvas-actions">
           <button type="button" className={BAR_BUTTON} onClick={handleShare} title="Share" aria-label="Share" data-testid="action-share"><Share2 className="h-4 w-4" /></button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
