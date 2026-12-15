@@ -160,7 +160,7 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
         ) : (
           <p className="rounded-md bg-white p-2 text-[11px] text-slate-500">This run did not record a text response for the agent.</p>
         )}
-        {responseValue && typeof responseValue === 'string' && responseValue.length > 6000 && (
+        {typeof responseValue === 'string' && responseValue.length > 6000 && (
           <p className="mt-1 text-[10px] text-slate-400">Report shortened for display.</p>
         )}
         {toolActions.length > 0 && (
