@@ -110,7 +110,7 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
   const fetchNodeExecutions = useAppStore(s => s.fetchNodeExecutions)
   const latest = workflowId ? executions.find(item => item.workflowId === workflowId) : undefined
   const execution = selectedExecutionId
-    ? executions.find(item => item.id === selectedExecutionId) ?? latest
+    ? executions.find(item => item.id === selectedExecutionId && item.workflowId === workflowId) ?? latest
     : latest
   const records = execution ? nodeExecutions[execution.id] : undefined
 
