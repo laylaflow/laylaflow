@@ -125,7 +125,11 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
 
   const record = latestStepRecord(records, nodeId)
   const criteria = typeof successCriteria === 'string' ? successCriteria.trim().slice(0, 1500) : ''
-  if (!criteria || !record) return null
+  useEffect(() => {
+    setTrainingDraft(null)
+    setTrainingSaved(false)
+  }, [record?.id])
+  if (!record) return null
 
   const responseValue = record.output?.response ?? record.output?.answer
   const response = typeof responseValue === 'string' ? responseValue.trim().slice(0, 6000) : ''
@@ -170,10 +174,14 @@ export function AgentCompletionReview({ nodeId, successCriteria }: { nodeId: str
         <p className="text-[11px] font-semibold text-violet-950">Completion review</p>
         <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600">{statusLabel}</span>
       </div>
-      <div>
-        <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Configured success criteria</p>
-        <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-700">{criteria}</p>
-      </div>
+      {criteria ? (
+        <div>
+          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Configured success criteria</p>
+          <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-slate-700">{criteria}</p>
+        </div>
+      ) : (
+        <p className="text-[10px] text-slate-500">No success criteria are configured for this agent yet.</p>
+      )}
       <div>
         <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Recorded agent report</p>
         {response ? (
