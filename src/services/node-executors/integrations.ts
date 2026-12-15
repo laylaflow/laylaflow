@@ -25,8 +25,22 @@ async function guardMessagingSend(
   provider: string,
   start: number,
 ): Promise<{ actionKey?: string; refusal?: NodeExecutorOutput }> {
+  // Messaging writes must never bypass the send-once guard. Without a durable
+  // execution identity there is no stable action key, so fail before dispatch.
   const actionKey = stableActionKey(executionId, nodeId, provider)
-  if (!executionId || !actionKey) return {}
+  if (!executionId || !actionKey) {
+    return {
+      refusal: {
+        output: {},
+        error: {
+          message: 'A workflow run ID is required before this message can be sent.',
+          code: 'MESSAGING_EXECUTION_ID_REQUIRED',
+          retryable: false,
+        },
+        durationMs: Date.now() - start,
+      },
+    }
+  }
   const claim = await claimMessagingSend({ actionKey, provider, executionId, nodeId })
   if (claim.status === 'claimed') return { actionKey }
   if (claim.status === 'duplicate') {

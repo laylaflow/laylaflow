@@ -149,6 +149,7 @@ describe('whatsapp_message node executor', () => {
   it('returns MISSING_CREDENTIALS when no Twilio credential is attached', async () => {
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi' } },
       credentialVault: undefined,
     } as never)
@@ -159,6 +160,7 @@ describe('whatsapp_message node executor', () => {
   it('returns INVALID_TWILIO_CREDENTIAL when a non-Twilio credential is selected', async () => {
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'slack', __authType: 'oauth2', bot_token: 'xoxb-1' },
     } as never)
@@ -168,6 +170,7 @@ describe('whatsapp_message node executor', () => {
   it('returns WHATSAPP_CONFIG when to/from/body are blank', async () => {
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '', from: '', body: '', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)
@@ -186,6 +189,7 @@ describe('whatsapp_message node executor', () => {
     })
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hello from LaylaFlow', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)
@@ -208,6 +212,7 @@ describe('whatsapp_message node executor', () => {
     stubFetch(() => ({ status: 200, json: { sid: 'SM-exec-2', status: 'queued', date_created: '2026-11-19T10:00:00Z' } }))
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'api_key', api_key: 'ACxxx:secret' },
     } as never)
@@ -220,6 +225,7 @@ describe('whatsapp_message node executor', () => {
     for (const status of [400, 401, 403, 404, 422]) {
       stubFetch(() => ({ status, json: { message: `bad ${status}`, code: String(status) } }))
       const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
         node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
         credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
       } as never)
@@ -236,6 +242,7 @@ describe('whatsapp_message node executor', () => {
     for (const status of [500, 502, 503, 504]) {
       stubFetch(() => ({ status, json: { message: `server error ${status}`, code: String(status) } }))
       const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
         node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
         credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
       } as never)
@@ -248,6 +255,7 @@ describe('whatsapp_message node executor', () => {
     globalThis.fetch = (async () => { throw new Error('network down') }) as unknown as typeof fetch
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)

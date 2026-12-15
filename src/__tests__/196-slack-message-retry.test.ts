@@ -16,6 +16,7 @@ function mockSlackResponse(status: number, body: unknown) {
 
 describe('Slack message provider response classification', () => {
   const execute = async () => get('slack_message')!.execute({
+    executionId: 'run-slack-test',
     node: {
       id: 'slack-node',
       type: 'slack_message',
