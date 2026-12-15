@@ -93,6 +93,8 @@ export function createFakeDb(tables: Tables, options: FakeDbOptions = {}) {
         created_at: row.created_at ?? new Date().toISOString(),
         updated_at: row.updated_at ?? new Date().toISOString(),
         started_at: row.started_at ?? new Date().toISOString(),
+        // virtual_office_state.paused is `not null default false` in the schema.
+        ...(table === 'virtual_office_state' ? { paused: false } : {}),
         ...row,
       })
       if (op === 'insert') {

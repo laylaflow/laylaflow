@@ -23,6 +23,8 @@ function resetFixtures() {
   // workflow's `definition`. The fixture must therefore persist the same
   // definition snapshot on the execution row that it persists on the workflow.
   const workflowDefinition = { nodes: [{ id: 't1', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }], edges: [], variables: [] }
+  rowsByTable[TABLES.organizations] = [{ id: 'org-1', settings: {} }]
+  rowsByTable[TABLES.projects] = [{ id: 'proj-XYZ', org_id: 'org-1' }]
   rowsByTable[TABLES.executions] = [
     {
       id: 'exec-orig-1',

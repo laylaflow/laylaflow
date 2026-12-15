@@ -15,7 +15,9 @@ mini-services-dist
 .idea
 .DS_Store
 
-# Tests, fixtures, scripts, docs — not needed to run the app.
+# Tests, fixtures, scripts, docs — not needed to run the app. The release gate (scripts/release-gate.mjs)
+# needs the critical test files in the build stage, so src/__tests__ is re-included below; the runtime image
+# only copies the standalone output, so tests never ship.
 tests
 **/__tests__
 **/*.test.ts
@@ -24,11 +26,14 @@ tests
 **/*.test.cjs
 **/*.spec.ts
 **/*.spec.tsx
+!src/__tests__
+!src/__tests__/**
 coverage
 .nyc_output
 scripts
 # The image build runs this one to prove the scanned-PDF files were packaged (see Dockerfile).
 !scripts/check-standalone-ocr.mjs
+!scripts/release-gate.mjs
 supabase/tests
 docs
 README.md

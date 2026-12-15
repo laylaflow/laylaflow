@@ -25,6 +25,10 @@ RUN bun install --frozen-lockfile
 
 COPY . .
 
+# Release gate: a broken type check or a failing security/billing test stops the image here, so Railway
+# never deploys it. Runs before `next build` so a bad commit fails fast. See scripts/release-gate.mjs.
+RUN node scripts/release-gate.mjs
+
 # NEXT_PUBLIC_* values are INLINED into the browser bundle by `next build`, so they must exist at build
 # time (a variable set only at runtime is too late). Railway and `docker compose` pass service variables
 # in as build args for every ARG declared here. Public values only: never put a secret in an ARG.
