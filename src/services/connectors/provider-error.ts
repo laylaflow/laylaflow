@@ -155,22 +155,8 @@ const PROVIDER_STATUS_IN_MESSAGE = / API error (\d{3})(?:\b|$)/
  * - Anything else (network failures, in-band provider errors on a 200 such
  *   as Slack's `ok: false`, success responses) passes through unchanged.
  */
-export function normalizeProviderResponse(response: ConnectorResponse, mayMutate = false): ConnectorResponse {
-  if (!response.error) return response
-
-  // A server error on a mutation does not prove that the provider rejected it.
-  // Preserve the external-write ledger's in_flight state until an operator reconciles it.
-  const responseStatus = typeof response.status === 'number' && Number.isSafeInteger(response.status)
-    ? response.status
-    : Number(PROVIDER_STATUS_IN_MESSAGE.exec(response.error)?.[1] || 0)
-  if (mayMutate && responseStatus >= 500) {
-    return {
-      ...response,
-      code: 'PROVIDER_OUTCOME_UNKNOWN',
-      retryable: false,
-    }
-  }
-  if (response.code) return response
+export function normalizeProviderResponse(response: ConnectorResponse): ConnectorResponse {
+  if (!response.error || response.code) return response
   let status: number | null = null
   if (typeof response.status === 'number' && Number.isSafeInteger(response.status)) {
     status = response.status

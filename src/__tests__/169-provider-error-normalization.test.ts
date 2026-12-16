@@ -25,6 +25,7 @@ import {
 const root = process.cwd()
 const registrySource = fs.readFileSync(path.join(root, 'src/services/connectors/registry.ts'), 'utf8')
 const hubspotSource = fs.readFileSync(path.join(root, 'src/services/connectors/hubspot.ts'), 'utf8')
+const integrationManagerSource = fs.readFileSync(path.join(root, 'src/services/integration-manager.ts'), 'utf8')
 
 // ── Retry-After parsing ─────────────────────────────────────────────────────
 
@@ -187,6 +188,17 @@ describe('normalizeProviderResponse', () => {
   })
 })
 
+describe('inline provider mutation outcome safety (source contract)', () => {
+  test('Slack, OpenAI and Anthropic do not retry ambiguous server or transport failures', () => {
+    expect(integrationManagerSource).toContain("code: 'PROVIDER_OUTCOME_UNKNOWN'")
+    expect(integrationManagerSource).toContain('Slack did not return a definitive send result')
+    expect(integrationManagerSource).toContain('OpenAI did not return a definitive completion result')
+    expect(integrationManagerSource).toContain('Anthropic did not return a definitive message result')
+    expect(integrationManagerSource).toContain('The provider request ended without a definitive result')
+    expect(integrationManagerSource).not.toContain('response.status === 429 || response.status >= 500')
+  })
+})
+
 // ── Registry wiring (source contract) ───────────────────────────────────────
 
 describe('registry choke-point wiring (source contract)', () => {
@@ -194,10 +206,16 @@ describe('registry choke-point wiring (source contract)', () => {
     const callbackStart = registrySource.indexOf('await breaker.execute(breakerKey, async () => {')
     const callbackEnd = registrySource.indexOf('})', callbackStart)
     const callback = registrySource.slice(callbackStart, callbackEnd)
-    const normalizeIndex = callback.indexOf('normalizeProviderResponse(await entry.execute(operationContext, input))')
+    const normalizeIndex = callback.indexOf('normalizeProviderResponse(await entry.execute(operationContext, input), mayMutate)')
     const throwIndex = callback.indexOf('throw new RetryableConnectorError(response)')
     expect(normalizeIndex).toBeGreaterThan(-1)
     expect(throwIndex).toBeGreaterThan(normalizeIndex)
+  })
+
+  test('mutating connector outcomes are fenced at the registry boundary', () => {
+    expect(registrySource).toContain('const mayMutate = !isReadOperationKey(operation)')
+    expect(registrySource).toContain('normalizeProviderResponse(await entry.execute(operationContext, input), mayMutate)')
+    expect(registrySource).toContain("code: 'PROVIDER_OUTCOME_UNKNOWN'")
   })
 
   test('normalization is the single wiring point — no connector module imports it', () => {
