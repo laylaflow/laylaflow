@@ -21,6 +21,7 @@ export interface ExternalWriteRef {
   executionId: string
   nodeId: string
   writeKey: string
+  nodeExecutionId?: string
 }
 
 function canonical(value: unknown): unknown {
@@ -47,6 +48,7 @@ export async function claimExternalWrite(ref: ExternalWriteRef & { orgId?: strin
     p_write_key: ref.writeKey,
     p_org_id: ref.orgId ?? null,
     p_operation: ref.operation,
+    p_node_execution_id: ref.nodeExecutionId ?? null,
   })
   if (error) {
     logger.warn({ executionId: ref.executionId, nodeId: ref.nodeId, error: error.message }, 'External write ledger could not claim the write')

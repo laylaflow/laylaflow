@@ -49,6 +49,7 @@ function sheetInput(data: Record<string, unknown>, executionId?: string) {
     orgId: 'org-1',
     projectId: 'proj-1',
     executionId,
+    nodeExecutionId: executionId ? 'node-exec-1' : undefined,
   } as never
 }
 const appendData = { operation: 'append_row', values: ['Ada', 'ada@example.com'] }
@@ -146,6 +147,7 @@ describe('ticket replies are exactly once', () => {
       orgId: 'org-1',
       projectId: 'proj-1',
       executionId: 'exec-1',
+      nodeExecutionId: 'node-exec-1',
     } as never)
     expect(ledger.claims).toHaveLength(1)
     expect(called).toBe(false)

@@ -60,10 +60,15 @@ export async function runGuardedProviderWrite<R extends ProviderWriteCall>(
     }
   }
 
+  if (!input.nodeExecutionId) {
+    return { refused: { output: {}, error: { message: 'A node execution ID is required to reconcile this external write safely.', code: 'EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED', retryable: false }, durationMs: Date.now() - started } }
+  }
+
   const loopIndex = typeof input.context.index === 'number' ? input.context.index : undefined
   const ref = {
     executionId,
     nodeId: input.node.id,
+    nodeExecutionId: input.nodeExecutionId,
     writeKey: externalWriteKey({ integration, operation, credentialId, input: payload, loopIndex }),
   }
 

@@ -145,7 +145,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
     type: 'integration_action',
     async execute(input: NodeExecutorInput): Promise<NodeExecutorOutput> {
       const started = Date.now()
-      const { node, context, orgId, projectId, executionId, signal } = input
+      const { node, context, orgId, projectId, executionId, nodeExecutionId, signal } = input
 
       const integration = String(node.data.integration || '')
       if (!integration) return fail('Select an app for this step', 'INTEGRATION_ACTION_CONFIG', started)
@@ -283,19 +283,21 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       // A missing execution ID or ledger dependency must never silently disable the
       // exactly-once fence for an external mutation.
       const requiresWriteGuard = isWriteOperation(operation) || !isReadOperationKey(operation)
-      if (requiresWriteGuard && (!executionId || !deps.claimWrite || !deps.finishWrite)) {
+      if (requiresWriteGuard && (!executionId || !nodeExecutionId || !deps.claimWrite || !deps.finishWrite)) {
         return fail(
           !executionId
             ? 'A workflow run ID is required before this external write can be sent.'
-            : 'The external-write ledger is unavailable; this change was not sent.',
-          !executionId ? 'EXTERNAL_WRITE_EXECUTION_ID_REQUIRED' : 'EXTERNAL_WRITE_GUARD_UNAVAILABLE',
+            : !nodeExecutionId
+              ? 'A node execution ID is required to reconcile this external write safely.'
+              : 'The external-write ledger is unavailable; this change was not sent.',
+          !executionId ? 'EXTERNAL_WRITE_EXECUTION_ID_REQUIRED' : !nodeExecutionId ? 'EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED' : 'EXTERNAL_WRITE_GUARD_UNAVAILABLE',
           started,
         )
       }
       let writeRef: { executionId: string; nodeId: string; writeKey: string } | null = null
       if (requiresWriteGuard && executionId) {
         const loopIndex = typeof context.index === 'number' ? context.index : undefined
-        writeRef = { executionId, nodeId: node.id, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
+        writeRef = { executionId, nodeId: node.id, nodeExecutionId, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
         let claim: Awaited<ReturnType<typeof claimExternalWrite>>
         try {
           claim = await deps.claimWrite!({ ...writeRef, orgId, operation })

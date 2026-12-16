@@ -24,7 +24,7 @@ beforeEach(() => {
 
 const input = (extra: Partial<NodeExecutorInput> = {}, data: Record<string, unknown> = { team_id: 't1', title: 'Bug' }, operation = 'create_issue'): NodeExecutorInput => ({
   node: { id: 'n1', type: 'integration_action', data: { label: 'x', integration: 'linear', operation, credentialId: 'cred-1', input: data } },
-  context: {}, orgId: 'org-a', projectId: 'p1', executionId: 'run-1', ...extra,
+  context: {}, orgId: 'org-a', projectId: 'p1', executionId: 'run-1', nodeExecutionId: 'node-exec-1', ...extra,
 })
 
 // In-memory ledger with the same state machine as the SQL function.
@@ -196,9 +196,14 @@ describe('executor hook', () => {
 describe('ledger service', () => {
   afterEach(() => { ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = original.rpc })
   const stub = (impl: (name: string, args: Record<string, unknown>) => unknown) => { ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = async (name: string, args: Record<string, unknown>) => impl(name, args) }
-  const ref = { executionId: 'e', nodeId: 'n', writeKey: 'k', operation: 'op' }
+  const ref = { executionId: 'e', nodeId: 'n', nodeExecutionId: 'ne', writeKey: 'k', operation: 'op' }
 
-  test('claim maps the three states and fails closed on errors and unreadable answers', async () => {
+  test('claim maps states and sends the exact node execution ID', async () => {
+    let claimArgs: Record<string, unknown> | undefined
+    stub((_name, args) => { claimArgs = args; return { data: { state: 'claimed' }, error: null } })
+    expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed' })
+    expect(claimArgs?.p_node_execution_id).toBe('ne')
+
     stub(() => ({ data: { state: 'claimed' }, error: null }))
     expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed' })
     stub(() => ({ data: { state: 'in_flight' }, error: null }))
