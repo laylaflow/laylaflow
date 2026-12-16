@@ -506,6 +506,16 @@ export async function executeOperation(
             // is what makes sustained rate limits count toward and open the
             // operation's circuit breaker instead of being hammered forever.
             const response = normalizeProviderResponse(await entry.execute(operationContext, input), mayMutate)
+            // Some connector adapters catch AbortError internally and return an
+            // untyped failure. If the operation signal was aborted, that response
+            // cannot prove a mutation was rejected.
+            if (mayMutate && controller.signal.aborted && response.error) {
+              return {
+                ...response,
+                code: 'PROVIDER_OUTCOME_UNKNOWN',
+                retryable: false,
+              }
+            }
             if (response.error && response.retryable) {
               throw new RetryableConnectorError(response)
             }
