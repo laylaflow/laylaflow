@@ -202,3 +202,34 @@ describe('the edit migration keeps its guards', () => {
     expect(sql).toContain("'status', 'pending'")
   })
 })
+
+import { restoreRedactedPlaceholders, UnrestorableRedactionError } from '@/services/agent-proposal-edit'
+
+describe('redacted placeholders in an edit', () => {
+  test('a placeholder is replaced with the stored value, and real edits are kept', () => {
+    const stored = { owner: 'acme', token: 'sk-real-value', nested: { secret: 'real' }, tags: ['a', 'b'] }
+    const submitted = { owner: 'acme', token: '[REDACTED]', nested: { secret: '[REDACTED]' }, tags: ['a', 'c'] }
+    expect(restoreRedactedPlaceholders(submitted, stored)).toEqual({ owner: 'acme', token: 'sk-real-value', nested: { secret: 'real' }, tags: ['a', 'c'] })
+  })
+
+  test('a placeholder with no stored value is refused, so it is never saved as data', () => {
+    expect(() => restoreRedactedPlaceholders({ token: '[REDACTED]' }, {})).toThrow(UnrestorableRedactionError)
+    expect(() => restoreRedactedPlaceholders({ items: ['[REDACTED]'] }, { items: [] })).toThrow(UnrestorableRedactionError)
+  })
+
+  test('the route saves the stored value when the reviewer left a placeholder in place', async () => {
+    rpcResult = () => ({ data: { id: PID, status: 'pending', payload_sha256: 'd'.repeat(64) }, error: null })
+    const token = await signIn('owner')
+    const response = await edit(token, PID, { payloadSha256: HASH, arguments: { owner: 'acme', repo: 'web', title: '[REDACTED]' } })
+    expect(response.status).toBe(200)
+    const call = rpcCalls.find(c => c.name === 'edit_agent_action_proposal')
+    expect((call?.args.p_new_action_payload as { arguments: Record<string, unknown> }).arguments.title).toBe('Old title')
+  })
+
+  test('the route refuses a placeholder that has nothing stored to restore', async () => {
+    const token = await signIn('owner')
+    const response = await edit(token, PID, { payloadSha256: HASH, arguments: { owner: 'acme', repo: 'web', title: 'x', body: '[REDACTED]' } })
+    expect(response.status).toBe(400)
+    expect(rpcCalls.some(c => c.name === 'edit_agent_action_proposal')).toBe(false)
+  })
+})

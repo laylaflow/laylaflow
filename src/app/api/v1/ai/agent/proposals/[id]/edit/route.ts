@@ -5,6 +5,7 @@ import { assertAgentToolArguments, SAFE_AGENT_PROPOSAL_OPERATIONS } from '@/serv
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import { AgentResourceDeniedError, assertResourceAllowed } from '@/services/agent-resource-scope'
 import { loadAgentToolPolicy } from '@/services/agent-tool-policy'
+import { restoreRedactedPlaceholders, UnrestorableRedactionError } from '@/services/agent-proposal-edit'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
@@ -34,6 +35,15 @@ export const { POST } = createHandlers({
     if (!stored) return notFound('Proposal not found')
     if (stored.status !== 'pending') return badRequest('Only a pending proposal can be edited')
 
+    // Put back any sensitive value the reviewer saw only as a placeholder, so it is never overwritten.
+    const storedArgs = (stored.action_payload as { arguments?: unknown } | null)?.arguments
+    let restoredArgs: Record<string, unknown>
+    try { restoredArgs = restoreRedactedPlaceholders(newArgs, storedArgs) as Record<string, unknown> }
+    catch (error) {
+      if (error instanceof UnrestorableRedactionError) return badRequest(`${error.message}. Re-enter the value.`)
+      throw error
+    }
+
     const integrationId = String(stored.integration_id || '')
     const operation = String(stored.operation || '')
     if (!(SAFE_AGENT_PROPOSAL_OPERATIONS[integrationId] || []).includes(operation)) {
@@ -43,7 +53,7 @@ export const { POST } = createHandlers({
     const operationDefinition = manifest?.operations.find(candidate => candidate.key === operation)
     if (!operationDefinition) return forbidden('The operation is no longer registered')
 
-    try { assertAgentToolArguments(operationDefinition, newArgs) }
+    try { assertAgentToolArguments(operationDefinition, restoredArgs) }
     catch { return badRequest('Edited arguments do not match the operation schema') }
 
     // The organization's resource limits apply to the edited arguments, not the original ones.
@@ -51,7 +61,7 @@ export const { POST } = createHandlers({
       let policy
       try { policy = await loadAgentToolPolicy(ctx.orgId) }
       catch { return serviceUnavailable('Proposal editing is temporarily unavailable') }
-      try { assertResourceAllowed(policy.allowedResources, integrationId, operation, newArgs) }
+      try { assertResourceAllowed(policy.allowedResources, integrationId, operation, restoredArgs) }
       catch (error) {
         if (error instanceof AgentResourceDeniedError) return forbidden(`${error.message} The edit was not saved.`)
         throw error
@@ -61,7 +71,7 @@ export const { POST } = createHandlers({
     const currentPayload = stored.action_payload && typeof stored.action_payload === 'object' && !Array.isArray(stored.action_payload)
       ? stored.action_payload as Record<string, unknown>
       : {}
-    const newPayload = { ...currentPayload, arguments: newArgs }
+    const newPayload = { ...currentPayload, arguments: restoredArgs }
 
     const { data, error } = await supabaseAdmin.rpc('edit_agent_action_proposal', {
       p_proposal_id: params.id,
