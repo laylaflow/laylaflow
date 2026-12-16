@@ -94,7 +94,7 @@ describe('operator reconciliation for ambiguous provider outcomes', () => {
   })
 
   test('final reconciliation decisions update the exact ledger claim without resuming', () => {
-    const ledgerReconciliation = fs.readFileSync(path.join(root, 'supabase/migrations/0239_external_write_reconciliation.sql'), 'utf8')
+    const ledgerReconciliation = fs.readFileSync(path.join(root, 'supabase/migrations/0249_external_write_reconciliation.sql'), 'utf8')
     expect(ledgerReconciliation).toContain('node_execution_id=p_node_execution_id and status=\'in_flight\'')
     expect(ledgerReconciliation).toContain('OPERATOR_CONFIRMED_SUCCEEDED')
     expect(ledgerReconciliation).toContain('OPERATOR_CONFIRMED_NOT_PERFORMED')

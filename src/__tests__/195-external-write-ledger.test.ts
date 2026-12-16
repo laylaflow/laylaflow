@@ -248,7 +248,7 @@ describe('ledger service', () => {
 })
 
 describe('migration 0239 reconciliation binding', () => {
-  const sql = fs.readFileSync('supabase/migrations/0239_external_write_reconciliation.sql', 'utf8')
+  const sql = fs.readFileSync('supabase/migrations/0249_external_write_reconciliation.sql', 'utf8')
   test('reconciliation updates only ledger rows for the exact node execution', () => {
     expect(sql).toContain('add column if not exists node_execution_id text')
     expect(sql).toContain('where execution_id=p_execution_id and node_execution_id=p_node_execution_id and status=\'in_flight\'')
