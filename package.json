@@ -80,7 +80,7 @@
     "@tesseract.js-data/por": "^1.0.0",
     "@tesseract.js-data/spa": "^1.0.0",
     "@xyflow/react": "^12.11.3",
-    "bullmq": "^6.2.0",
+    "bullmq": "^6.7.14",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
