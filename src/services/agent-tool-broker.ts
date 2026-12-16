@@ -9,6 +9,7 @@ import { executeIntegrationOperation } from './integration-manager'
 import type { ToolDef } from './ai-orchestrator'
 import { finishAgentToolAction, startAgentToolAction } from './agent-run-audit'
 import { assertResourceAllowed, type AllowedResources } from './agent-resource-scope'
+import { runAgentReadWithRetry } from './agent-read-retry'
 
 const MAX_SELECTED_CREDENTIALS = 10
 const MAX_TOOL_OUTPUT_BYTES = 32 * 1024
@@ -196,7 +197,11 @@ export async function buildReadOnlyAgentTools(params: {
             auditActionId = await startAgentToolAction({
               runId, orgId, userId, toolName, integrationId, operation: operation.key,
             })
-            const result = await executeIntegrationOperation(credentialId, operation.key, args, signal, { projectId, integrationId, requireValid: true, orgId })
+            const { result, attempts } = await runAgentReadWithRetry(
+              () => executeIntegrationOperation(credentialId, operation.key, args, signal, { projectId, integrationId, requireValid: true, orgId }),
+              { signal },
+            )
+            if (attempts > 1) logger.info({ runId, integrationId, operation: operation.key, attempts }, 'AI agent read tool retried after a transient failure')
             if (result.error) throw new Error(sanitizeErrorMessage(result.error))
             const safeData = redactSensitive(result.data)
             const serialized = JSON.stringify(safeData ?? null) || 'null'
