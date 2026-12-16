@@ -77,18 +77,27 @@ export async function getPublicForm(path: string): Promise<FormResult> {
  * form is loaded and the values checked, and only then is a run started. Rate limits fail closed:
  * a public endpoint that cannot count must not accept.
  */
-export async function submitForm(path: string, ip: string, body: unknown, uploads: Record<string, UploadedFile> = {}): Promise<FormResult> {
+/** The submission limits. Fails closed: a public endpoint that cannot count must not accept. */
+export async function checkFormRateLimits(path: string, ip: string, hasUploads: boolean): Promise<FormResult | null> {
   try {
     const perIp = await checkRateLimit(`form:ip:${ip}`, 10, 60_000)
     const perForm = await checkRateLimit(`form:path:${path}`, 120, 60_000)
-    const hasUploads = Object.keys(uploads).length > 0
     const perIpFiles = hasUploads ? await checkRateLimit(`form:files:${ip}`, 5, 60_000) : { allowed: true }
     // A cap per form too, so many visitors together cannot fill the organization's file storage through one public form.
     const perFormFiles = hasUploads ? await checkRateLimit(`form:files:path:${path}`, 200, 24 * 3_600_000) : { allowed: true }
     if (!perIp.allowed || !perForm.allowed || !perIpFiles.allowed || !perFormFiles.allowed) return { ok: false, status: 429, message: 'Too many submissions. Please try again in a minute.' }
+    return null
   } catch (err) {
     logger.error({ err }, 'Form rate limiter unavailable')
     return { ok: false, status: 503, message: 'The form is temporarily unavailable' }
+  }
+}
+
+/** `limitsChecked`: the caller already ran checkFormRateLimits (before reading an upload), so it is not counted twice. */
+export async function submitForm(path: string, ip: string, body: unknown, uploads: Record<string, UploadedFile> = {}, limitsChecked = false): Promise<FormResult> {
+  if (!limitsChecked) {
+    const refused = await checkFormRateLimits(path, ip, Object.keys(uploads).length > 0)
+    if (refused) return refused
   }
 
   const input = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}

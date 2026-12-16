@@ -61,12 +61,10 @@ export async function POST(req: NextRequest) {
 
   const result = await sendMagicLink(parsed.data.email)
 
-  if (!result.success) {
-    return NextResponse.json({ success: false, error: result.error }, { status: 400 })
-  }
+  // The auth provider's own message can reveal whether an address is registered, so it goes to the log and the
+  // caller always gets the same answer (anti-enumeration).
+  if (!result.success) logger.warn({ error: result.error }, 'Magic link could not be sent')
 
-  // Always return success — even if the email doesn't exist, we don't
-  // leak which emails are registered (anti-enumeration).
   return NextResponse.json({
     success: true,
     message: 'If an account with that email exists, a magic link has been sent.',

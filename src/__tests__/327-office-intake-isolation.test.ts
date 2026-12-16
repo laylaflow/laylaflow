@@ -114,10 +114,15 @@ describe('the old shared address never guesses', () => {
     expect(runsOf('org-b')).toHaveLength(0)
   })
 
-  test('an office that is the only holder of it still works', async () => {
+  test('an office that is the only holder of it is accepted only with its secret header', async () => {
     await staffedOffice('org-a'); await staffedOffice('org-b')
     ;(trigger('org-a').config as Row).endpointPath = LEGACY_INTAKE_PATH
-    expect((await send(LEGACY_INTAKE_PATH, {}, LEGACY_INTAKE as never)).status).toBe(200)
+    // Without a secret the shared address is just a guessable URL, so nobody gets in.
+    expect((await send(LEGACY_INTAKE_PATH, {}, LEGACY_INTAKE as never)).status).toBe(401)
+    expect(runsOf('org-a')).toHaveLength(0)
+    ;(trigger('org-a').config as Row).secretHeader = 'x-office-secret: s3cret'
+    expect((await send(LEGACY_INTAKE_PATH, { 'x-office-secret': 'wrong' }, LEGACY_INTAKE as never)).status).toBe(401)
+    expect((await send(LEGACY_INTAKE_PATH, { 'x-office-secret': 's3cret' }, LEGACY_INTAKE as never)).status).toBe(200)
     expect(runsOf('org-a')).toHaveLength(1)
     expect(runsOf('org-b')).toHaveLength(0)
   })

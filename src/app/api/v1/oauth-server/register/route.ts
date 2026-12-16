@@ -6,6 +6,9 @@ import { mcpOAuthServer } from '@/services/mcp-oauth-server'
 export async function POST(req: Request) {
   const limited = await limitByIp(req, 'mcp-oauth-register', 20)
   if (limited) return limited
+  // Registrations are stored for good, so one address also gets a daily allowance.
+  const daily = await limitByIp(req, 'mcp-oauth-register-day', 100, 24 * 60 * 60_000)
+  if (daily) return daily
   try {
     return oauthJson(await mcpOAuthServer.registerClient(await readOAuthBody(req)), 201)
   } catch (err) {

@@ -31,7 +31,8 @@ export async function startSessionAuth() {
   }
 }
 
-const getPath = (row: Row, path: string): unknown => path.split('.').reduce<any>((acc, key) => (acc && typeof acc === 'object' ? acc[key] : undefined), row)
+// `config->>endpointPath` (PostgREST JSON text path) reads the same key as `config.endpointPath`.
+const getPath = (row: Row, path: string): unknown => path.split('->>').join('.').split('.').reduce<any>((acc, key) => (acc && typeof acc === 'object' ? acc[key] : undefined), row)
 
 export interface FakeDbOptions {
   /** Return an error to simulate a failing table operation. */

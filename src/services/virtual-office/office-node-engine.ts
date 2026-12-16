@@ -99,12 +99,18 @@ export function newIntakePath(): string {
 
 const trimPath = (path: string) => path.replace(/\/+$/, '')
 
-/** The webhook triggers of every organization (the table is small): who owns which address. */
-export async function loadWebhookTriggers(): Promise<Row[]> {
-  const { data, error } = await supabaseAdmin
+/**
+ * The webhook triggers of every organization: who owns which address. A request for one private address asks for
+ * only the rows on that address, so a public call does not read every tenant's triggers. The old shared address
+ * is also held by rows that never stored a path, so it (and callers that need every owner) reads them all.
+ */
+export async function loadWebhookTriggers(onlyPath?: string): Promise<Row[]> {
+  let query = supabaseAdmin
     .from(TABLES.office_workflow_nodes)
     .select('id,org_id,type,label,desk_code,pos_x,pos_y,config')
     .eq('type', 'trigger_webhook')
+  if (onlyPath && onlyPath !== LEGACY_INTAKE_PATH) query = query.eq('config->>endpointPath', onlyPath)
+  const { data, error } = await query
   if (error) throw error
   return (data as Row[] | null) || []
 }
@@ -1660,7 +1666,7 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
 
   let triggerRowsRaw: Row[]
   try {
-    triggerRowsRaw = await loadWebhookTriggers()
+    triggerRowsRaw = await loadWebhookTriggers(trimPath(new URL(req.url).pathname))
   } catch {
     return Response.json({ success: false, error: 'The office intake is unavailable (apply migration 0186).' }, { status: 500 })
   }
@@ -1679,6 +1685,11 @@ export async function handleOfficeIntake(req: Request): Promise<Response> {
   for (const row of candidates) {
     const config = (row.config && typeof row.config === 'object' ? row.config : {}) as Row
     const secretHeader = config.secretHeader ? String(config.secretHeader) : ''
+    // The old shared address is guessable, so on its own it proves nothing: it is only accepted with a secret header.
+    if (requestPath === LEGACY_INTAKE_PATH && !secretHeader) {
+      lastError = 'This shared address needs a secret header. Open Office Node Studio and use the private address shown on the trigger.'
+      continue
+    }
     if (secretHeader) {
       const separator = secretHeader.indexOf(':')
       const headerName = separator > 0 ? secretHeader.slice(0, separator).trim() : secretHeader.trim()
