@@ -11,7 +11,7 @@ function mockSlackResponse(status: number, body: unknown) {
   globalThis.fetch = (async () => new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
-  })) as typeof fetch
+  })) as unknown as typeof fetch
 }
 
 describe('Slack message provider response classification', () => {

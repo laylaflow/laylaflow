@@ -29,7 +29,7 @@ describe('messaging send guard requires durable execution identity', () => {
       globalThis.fetch = (async () => {
         dispatched = true
         return new Response(JSON.stringify({ ok: true, sid: 'SM1', id: 'msg1' }), { status: 200 })
-      }) as typeof fetch
+      }) as unknown as typeof fetch
 
       const result = await get(item.type)!.execute({
         node: { id: 'message-node', type: item.type, data: item.data },
