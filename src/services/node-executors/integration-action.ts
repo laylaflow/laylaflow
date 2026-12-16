@@ -135,7 +135,7 @@ export interface IntegrationActionDeps {
   run: typeof executeIntegrationOperation
   claimSocialPost?: typeof claimSocialPostLock
   reserveDailyPost?: typeof reserveSocialDailyPost
-  /** Exactly-once guard for app writes. Left out, writes are not guarded (unit tests); the live executor passes both. */
+  /** Exactly-once guard for app writes. Both must be supplied for a write to be sent. Left out, a write is refused (EXTERNAL_WRITE_GUARD_UNAVAILABLE); the live executor passes both. */
   claimWrite?: typeof claimExternalWrite
   finishWrite?: typeof finishExternalWrite
 }

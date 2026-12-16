@@ -14,12 +14,14 @@ import { supabaseAdmin } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import { executeIntegrationOperation } from '@/services/integration-manager'
 import { createIntegrationActionExecutor } from '@/services/node-executors/integration-action'
+import { claimExternalWrite, finishExternalWrite } from '@/services/external-write-ledger'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import type { NodeExecutorInput, NodeExecutorOutput } from '@/services/node-executors/types'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
+import { externalWriteRpc } from './external-write-fixture'
 
 const tables: Tables = {}
-const fake = createFakeDb(tables, { rpc: () => undefined })
+const fake = createFakeDb(tables, { rpc: externalWriteRpc })
 const original = { from: (supabaseAdmin as unknown as Record<string, unknown>).from, rpc: (supabaseAdmin as unknown as Record<string, unknown>).rpc, fetch: globalThis.fetch }
 let providerCalls: Array<{ url: string; body: string }> = []
 
@@ -61,7 +63,7 @@ beforeEach(() => {
 const store = (integration: string, authType: string, data: Row) =>
   tables.credentials.push({ id: 'cred-1', integration_id: integration, auth_type: authType, project_id: 'p1', is_valid: true, projects: { org_id: 'org-a' }, encrypted_data: encryptCredential(data) })
 
-const executor = createIntegrationActionExecutor({ run: executeIntegrationOperation })
+const executor = createIntegrationActionExecutor({ run: executeIntegrationOperation, claimWrite: claimExternalWrite, finishWrite: finishExternalWrite })
 
 const makeInput = (integration: string, operation: string, input: Record<string, unknown> = {}, credentialId = 'cred-1'): NodeExecutorInput => ({
   node: { id: 'n1', type: 'integration_action', data: { label: 'Test', integration, operation, credentialId, input } },
@@ -95,7 +97,7 @@ describe('integration_action executor with real executeIntegrationOperation', ()
 
   test('Linear create_issue (write operation) — output has the issue data', async () => {
     store('linear', 'api_key', { api_key: 'lin_api_key_123' })
-    const result: NodeExecutorOutput = await executor.execute(makeInput('linear', 'create_issue', { team_id: 't1', title: 'Test bug' }))
+    const result: NodeExecutorOutput = await executor.execute({ ...makeInput('linear', 'create_issue', { team_id: 't1', title: 'Test bug' }), executionId: 'run-linear-create' })
     expect(result.error).toBeUndefined()
     expect(result.output.id).toBe('i1')
     expect(result.output.identifier).toBe('ENG-1')

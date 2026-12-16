@@ -1,3 +1,4 @@
+import { claimingLedger } from './external-write-fixture'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { createHelpScoutExecutor, type HelpScoutDeps } from '@/services/helpscout-node'
 import helpscoutConnector from '@/services/connectors/helpscout'
@@ -13,9 +14,9 @@ import type { WorkflowDefinition } from '@/lib/types'
 type Call = { credentialId: string; operation: string; input: Record<string, unknown>; scope?: Record<string, unknown> }
 function fake(result: { data?: unknown; error?: string; code?: string; retryable?: boolean }): { deps: HelpScoutDeps; calls: Call[] } {
   const calls: Call[] = []
-  return { calls, deps: { run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
+  return { calls, deps: { ledger: claimingLedger, run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
-const run = (deps: HelpScoutDeps, data: Record<string, unknown>) => createHelpScoutExecutor(deps).execute({ node: { id: 'h', type: 'helpscout_conversation', data }, context: {}, orgId: 'org1', projectId: 'p1' })
+const run = (deps: HelpScoutDeps, data: Record<string, unknown>) => createHelpScoutExecutor(deps).execute({ node: { id: 'h', type: 'helpscout_conversation', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test' })
 const base = { credentialId: 'c1', conversationId: '555' }
 
 describe('helpscout step', () => {

@@ -14,11 +14,13 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import { setPublicHostFetchForTest } from '@/services/connectors/http-client'
 import { createIntegrationActionExecutor } from '@/services/node-executors/integration-action'
+import { claimExternalWrite, finishExternalWrite } from '@/services/external-write-ledger'
 import type { NodeExecutorInput, NodeExecutorOutput } from '@/services/node-executors/types'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
+import { externalWriteRpc } from './external-write-fixture'
 
 const tables: Tables = {}
-const fake = createFakeDb(tables, { rpc: () => undefined })
+const fake = createFakeDb(tables, { rpc: externalWriteRpc })
 const original = { from: (supabaseAdmin as unknown as Record<string, unknown>).from, rpc: (supabaseAdmin as unknown as Record<string, unknown>).rpc, fetch: globalThis.fetch }
 let providerCalls: Array<{ url: string; method: string; body: string }> = []
 
@@ -225,12 +227,13 @@ const store = (integration: string, authType: string, data: Row) =>
 const storeOAuth = (integration: string, data: Row) =>
   store(integration, 'oauth2', { expires_at: FUTURE_EXPIRES_AT, ...data })
 
-const executor = createIntegrationActionExecutor({ run: executeIntegrationOperation })
+const executor = createIntegrationActionExecutor({ run: executeIntegrationOperation, claimWrite: claimExternalWrite, finishWrite: finishExternalWrite })
 
 const makeInput = (integration: string, operation: string, input: Record<string, unknown> = {}, credentialId = 'cred-1'): NodeExecutorInput => ({
   node: { id: 'n1', type: 'integration_action', data: { label: 'Test', integration, operation, credentialId, input } },
   context: {},
   orgId: 'org-a',
+  executionId: 'run-connector-test',
   projectId: 'p1',
 })
 

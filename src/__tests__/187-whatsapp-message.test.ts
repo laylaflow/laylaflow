@@ -18,7 +18,8 @@
  *
  * No real Twilio call is made: globalThis.fetch is stubbed per-test.
  */
-import { describe, expect, it, beforeEach, afterEach } from 'bun:test'
+import { describe, expect, it, beforeAll, beforeEach, afterAll, afterEach } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
 import { readFileSync } from 'node:fs'
 import { get, list as listNodeExecutors } from '@/services/node-executor-registry'
 import { NODE_CATEGORIES } from '@/lib/node-config'
@@ -27,6 +28,14 @@ import { runDoctorChecks } from '@/lib/workflow-doctor'
 import type { WorkflowDefinition } from '@/lib/types'
 
 const originalFetch = globalThis.fetch
+const originalRpc = (supabaseAdmin as unknown as Record<string, unknown>).rpc
+// The send claim is a database RPC. Answer it as a new claim so each send reaches the provider.
+beforeAll(() => {
+  ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = async (name: string) => (name === 'claim_messaging_send' ? { data: true, error: null } : { data: null, error: null })
+})
+afterAll(() => {
+  ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = originalRpc
+})
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
@@ -233,6 +242,7 @@ describe('whatsapp_message node executor', () => {
     }
     stubFetch(() => ({ status: 429, json: { message: 'rate limited', code: '20429' } }))
     const rateLimited = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)
