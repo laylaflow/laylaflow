@@ -233,7 +233,7 @@ const makeInput = (integration: string, operation: string, input: Record<string,
   node: { id: 'n1', type: 'integration_action', data: { label: 'Test', integration, operation, credentialId, input } },
   context: {},
   orgId: 'org-a',
-  executionId: 'run-connector-test',
+  executionId: 'run-connector-test', nodeExecutionId: 'node-run-connector-test',
   projectId: 'p1',
 })
 

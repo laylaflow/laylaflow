@@ -97,7 +97,7 @@ describe('integration_action executor with real executeIntegrationOperation', ()
 
   test('Linear create_issue (write operation) — output has the issue data', async () => {
     store('linear', 'api_key', { api_key: 'lin_api_key_123' })
-    const result: NodeExecutorOutput = await executor.execute({ ...makeInput('linear', 'create_issue', { team_id: 't1', title: 'Test bug' }), executionId: 'run-linear-create' })
+    const result: NodeExecutorOutput = await executor.execute({ ...makeInput('linear', 'create_issue', { team_id: 't1', title: 'Test bug' }), executionId: 'run-linear-create', nodeExecutionId: 'node-run-linear-create' })
     expect(result.error).toBeUndefined()
     expect(result.output.id).toBe('i1')
     expect(result.output.identifier).toBe('ENG-1')
@@ -207,7 +207,7 @@ describe('integration_action write operations are never retryable', () => {
       run: (async () => { providerCalled = true; return { data: { id: 'post-1' }, error: null, retryable: false } }) as never,
       claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'a'.repeat(64) } }) as never,
     })
-    const result = await guardedExecutor.execute({ ...makeInput('linkedin', 'post_share', { text: 'Duplicate caption', author_urn: 'urn:li:person:abc' }), executionId: 'run-1' })
+    const result = await guardedExecutor.execute({ ...makeInput('linkedin', 'post_share', { text: 'Duplicate caption', author_urn: 'urn:li:person:abc' }), executionId: 'run-1', nodeExecutionId: 'node-run-1' })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true, reason: 'Skipped: Duplicate content detected' })
     expect(providerCalled).toBe(false)
@@ -224,7 +224,7 @@ describe('integration_action write operations are never retryable', () => {
     })
     const result = await guardedExecutor.execute({
       ...makeInput('x', 'post_tweet', { text: 'A new LaylaFlow update' }),
-      executionId: 'run-x-post-1',
+      executionId: 'run-x-post-1', nodeExecutionId: 'node-run-x-post-1',
     })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
@@ -242,7 +242,7 @@ describe('integration_action write operations are never retryable', () => {
     })
     const result = await guardedExecutor.execute({
       ...makeInput('x', 'reply_to_tweet', { tweet_id: 'tweet-200', text: 'Thanks for reaching out' }),
-      executionId: 'run-x-1',
+      executionId: 'run-x-1', nodeExecutionId: 'node-run-x-1',
     })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
@@ -260,7 +260,7 @@ describe('integration_action write operations are never retryable', () => {
     })
     const result = await guardedExecutor.execute({
       ...makeInput('mastodon', 'create_status', { status: 'Thanks for the mention', in_reply_to_id: 'status-200' }),
-      executionId: 'run-mastodon-1',
+      executionId: 'run-mastodon-1', nodeExecutionId: 'node-run-mastodon-1',
     })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
@@ -278,7 +278,7 @@ describe('integration_action write operations are never retryable', () => {
       ['instagram', 'reply_to_comment', { comment_id: '1', message: 'Thanks' }],
       ['instagram', 'publish_media_container', { creation_id: '99' }],
     ] as const) {
-      const result = await retryingProvider.execute({ ...makeInput(integration, operation, { ...input }), executionId: 'run-1' })
+      const result = await retryingProvider.execute({ ...makeInput(integration, operation, { ...input }), executionId: 'run-1', nodeExecutionId: 'node-run-1' })
       expect(result.error?.retryable).toBe(false)
     }
   })

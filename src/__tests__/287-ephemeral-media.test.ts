@@ -95,7 +95,7 @@ describe('24-hour ephemeral social media hosting', () => {
       context: {},
       orgId: 'org-1',
       projectId: 'project-1',
-      executionId: 'run_123',
+      executionId: 'run_123', nodeExecutionId: 'node-run_123',
     }
     const result = await executor.execute(input)
     expect(result.error).toBeUndefined()
