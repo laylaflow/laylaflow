@@ -42,7 +42,7 @@ function fake(result: { data?: unknown; error?: string; code?: string; retryable
   const calls: Call[] = []
   return { calls, deps: { ledger: claimingLedger, run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
-const run = (deps: CalendarDeps, data: Record<string, unknown>) => createCalendarExecutor(deps).execute({ node: { id: 'c', type: 'calendar_event', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test' })
+const run = (deps: CalendarDeps, data: Record<string, unknown>) => createCalendarExecutor(deps).execute({ node: { id: 'c', type: 'calendar_event', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test', nodeExecutionId: 'node-run-test' })
 const base = { credentialId: 'c1', title: 'Interview', start: '2026-05-12T14:00:00+01:00', end: '2026-05-12T15:00:00+01:00' }
 
 describe('calendar step', () => {

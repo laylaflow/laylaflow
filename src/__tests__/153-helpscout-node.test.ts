@@ -16,7 +16,7 @@ function fake(result: { data?: unknown; error?: string; code?: string; retryable
   const calls: Call[] = []
   return { calls, deps: { ledger: claimingLedger, run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
-const run = (deps: HelpScoutDeps, data: Record<string, unknown>) => createHelpScoutExecutor(deps).execute({ node: { id: 'h', type: 'helpscout_conversation', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test' })
+const run = (deps: HelpScoutDeps, data: Record<string, unknown>) => createHelpScoutExecutor(deps).execute({ node: { id: 'h', type: 'helpscout_conversation', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test', nodeExecutionId: 'node-run-test' })
 const base = { credentialId: 'c1', conversationId: '555' }
 
 describe('helpscout step', () => {

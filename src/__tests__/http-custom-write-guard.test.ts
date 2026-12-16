@@ -39,6 +39,7 @@ function nodeInput(method: string, url: string): NodeExecutorInput {
     node: { id: 'h1', type: 'http_request', data: { url, method } },
     context: {},
     executionId: 'exec-1',
+    nodeExecutionId: 'node-exec-1',
     orgId: 'org-1',
   }
 }

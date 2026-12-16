@@ -82,7 +82,7 @@ async function run(data: Record<string, unknown>, executionId: string | null = '
   const { createHttpRequestExecutor } = await import('@/services/node-executors/http')
   return createHttpRequestExecutor({ ledger: claimingLedger }).execute({
     node: { id: 'http', type: 'http_request', position: { x: 0, y: 0 }, data: { url: 'https://93.184.216.34/items', method: 'GET', ...data } },
-    context: {}, executionId: executionId ?? undefined, projectId: 'p', orgId: 'o', signal: new AbortController().signal,
+    context: {}, executionId: executionId ?? undefined, nodeExecutionId: executionId ? 'node-exec-1' : undefined, projectId: 'p', orgId: 'o', signal: new AbortController().signal,
   } as never) as Promise<{ output: Record<string, unknown>; error?: { code: string } }>
 }
 

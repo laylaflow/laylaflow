@@ -56,6 +56,7 @@ function nodeInput(operation: string, context: Record<string, unknown> = {}): No
     node: { id: 'cc1', type: 'custom_connector', data: { connectorId: 'c1', operation, input: { sku: 'A' } } },
     context,
     executionId: 'exec-1',
+    nodeExecutionId: 'node-exec-1',
     orgId: 'org-1',
   }
 }
