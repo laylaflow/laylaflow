@@ -17,10 +17,6 @@ declare
   inserted_id uuid;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
-  if p_node_execution_id is null or btrim(p_node_execution_id) = '' then
-    raise exception 'node execution ID required';
-  end if;
-
   delete from public.external_write_ledger
   where id in (select id from public.external_write_ledger where created_at < now() - interval '30 days' limit 50);
 
@@ -35,9 +31,9 @@ begin
   where execution_id=p_execution_id and node_id=p_node_id and write_key=p_write_key
   for update;
 
-  if existing.node_execution_id is null then
+  if existing.node_execution_id is null and p_node_execution_id is not null then
     update public.external_write_ledger set node_execution_id=p_node_execution_id where id=existing.id;
-  elsif existing.node_execution_id <> p_node_execution_id then
+  elsif p_node_execution_id is not null and existing.node_execution_id <> p_node_execution_id then
     raise exception 'external write node execution identity conflict';
   end if;
 
@@ -55,7 +51,7 @@ create or replace function public.claim_external_write(
   p_execution_id text, p_node_id text, p_write_key text, p_org_id text, p_operation text
 ) returns jsonb
 language sql security definer set search_path = public as $$
-  select public.claim_external_write(p_execution_id,p_node_id,p_write_key,p_org_id,p_operation,'legacy-unlinked');
+  select public.claim_external_write(p_execution_id,p_node_id,p_write_key,p_org_id,p_operation,null);
 $$;
 
 create or replace function public.record_provider_action_reconciliation(

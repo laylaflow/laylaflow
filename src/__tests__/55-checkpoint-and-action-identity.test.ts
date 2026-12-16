@@ -93,6 +93,14 @@ describe('operator reconciliation for ambiguous provider outcomes', () => {
     expect(reconciliationMigration).toContain("execution_row.status <> 'failed'")
   })
 
+  test('final reconciliation decisions update the exact ledger claim without resuming', () => {
+    const ledgerReconciliation = fs.readFileSync(path.join(root, 'supabase/migrations/0239_external_write_reconciliation.sql'), 'utf8')
+    expect(ledgerReconciliation).toContain('node_execution_id=p_node_execution_id and status=\'in_flight\'')
+    expect(ledgerReconciliation).toContain('OPERATOR_CONFIRMED_SUCCEEDED')
+    expect(ledgerReconciliation).toContain('OPERATOR_CONFIRMED_NOT_PERFORMED')
+    expect(reconciliationRoute).toContain('automaticResume: false')
+  })
+
   test('final reconciliation decisions are append-only and never silently resume a workflow', () => {
     expect(reconciliationMigration).toContain('idx_provider_action_reconciliation_final_once')
     expect(reconciliationMigration).toContain('provider action reconciliation events are append-only')
@@ -107,5 +115,6 @@ test('execution detail UI exposes explicit reconciliation controls without autom
   expect(executionDetail).toContain('Confirmed succeeded')
   expect(executionDetail).toContain('Confirmed not performed')
   expect(executionDetail).toContain('does not resume or replay this workflow')
+  expect(executionDetail).toContain('matching ledger entr')
   expect(executionDetail).toContain('/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile')
 })

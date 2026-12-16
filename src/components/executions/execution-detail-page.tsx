@@ -467,6 +467,7 @@ export default function ExecutionDetailPage() {
   type AmbiguousAction = { nodeExecutionId: string; nodeId: string; nodeType: string; errorCode: string; message: string; reconciliationStatus: string; history: ReconciliationEvent[] }
   const [ambiguousActions, setAmbiguousActions] = useState<AmbiguousAction[]>([])
   const [reconciliationError, setReconciliationError] = useState('')
+  const [reconciliationNotice, setReconciliationNotice] = useState('')
   const [reconcilingNode, setReconcilingNode] = useState<string | null>(null)
 
   const execution = executions.find((e) => e.id === selectedExecutionId)
@@ -607,13 +608,24 @@ export default function ExecutionDetailPage() {
     }
     setReconcilingNode(node.nodeExecutionId)
     setReconciliationError('')
+    setReconciliationNotice('')
     try {
-      const response = await api.post<{ decision: string }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`, {
+      const response = await api.post<{ decision: string; ledger_rows_updated?: number }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`, {
         nodeExecutionId: node.nodeExecutionId,
         decision,
         ...(providerReference ? { providerReference } : {}),
       })
       if (!response.success) throw new Error(response.error || 'Unable to record reconciliation')
+      const updatedRows = Number.isSafeInteger(response.data?.ledger_rows_updated) ? Number(response.data?.ledger_rows_updated) : 0
+      if (decision === 'still_unknown') {
+        setReconciliationNotice('The outcome remains unknown. No ledger entry was released or marked complete. Do not retry this action.')
+      } else if (updatedRows > 0 && decision === 'confirmed_succeeded') {
+        setReconciliationNotice(`Confirmed succeeded. ${updatedRows} matching ledger entr${updatedRows === 1 ? 'y was' : 'ies were'} marked complete to prevent another send. The workflow was not resumed.`)
+      } else if (updatedRows > 0) {
+        setReconciliationNotice(`Confirmed not performed. ${updatedRows} matching ledger entr${updatedRows === 1 ? 'y was' : 'ies were'} released for a future explicit retry. The workflow was not resumed.`)
+      } else {
+        setReconciliationNotice('The decision was recorded, but no matching external-write ledger entry was found. Keep the workflow stopped and investigate before retrying.')
+      }
       const refreshed = await api.get<{ actions: AmbiguousAction[] }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`)
       if (refreshed.success) setAmbiguousActions(refreshed.data?.actions || [])
     } catch (error) {
@@ -1042,6 +1054,7 @@ export default function ExecutionDetailPage() {
             <CardContent className="space-y-4 text-sm">
               <p className="text-amber-900">An external action may have succeeded even though LaylaFlow did not receive a definitive response. Verify the provider's own records before making a final decision. Recording a decision does not resume or replay this workflow.</p>
               {reconciliationError && <p role="alert" className="text-rose-700">{reconciliationError}</p>}
+              {reconciliationNotice && <p role="status" className="rounded-md border border-amber-200 bg-white px-3 py-2 text-xs text-amber-900">{reconciliationNotice}</p>}
               {ambiguousActions.map((action) => {
                 const finalized = ['confirmed_succeeded', 'confirmed_not_performed'].includes(action.reconciliationStatus)
                 return (
