@@ -183,6 +183,15 @@ describe('executor hook', () => {
     expect(result.error?.retryable).toBe(false)
   })
 
+  test('external writes fail closed when node execution identity is missing', async () => {
+    let calls = 0
+    const ledger = { claimWrite: (async () => { throw new Error('must not claim') }) as never, finishWrite: (async () => {}) as never }
+    const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { id: 'x' }, error: null } }) as never, ...ledger })
+    const result = await exec.execute(input({ nodeExecutionId: undefined }))
+    expect(calls).toBe(0)
+    expect(result.error?.code).toBe('EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED')
+  })
+
   test('external writes fail closed when ledger dependencies are missing', async () => {
     let calls = 0
     const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { id: 'x' }, error: null } }) as never })

@@ -71,7 +71,7 @@ function fake(result: { data?: unknown; error?: string; code?: string; retryable
   return { calls, deps: { ledger: claimingLedger, run: async (credentialId, operation, input, _signal, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
 const run = (executor: ReturnType<typeof createSpreadsheetExecutor>, data: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
-  executor.execute({ node: { id: 's', type: 'spreadsheet', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test', ...extra })
+  executor.execute({ node: { id: 's', type: 'spreadsheet', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test', nodeExecutionId: 'node-run-test', ...extra })
 const base = { credentialId: 'c1', spreadsheet: ID, range: 'Leads!A1:C100' }
 
 describe('spreadsheet step', () => {

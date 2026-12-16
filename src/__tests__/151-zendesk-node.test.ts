@@ -38,7 +38,7 @@ function fake(result: { data?: unknown; error?: string; code?: string; retryable
   const calls: Call[] = []
   return { calls, deps: { ledger: claimingLedger, run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
-const run = (deps: ZendeskDeps, data: Record<string, unknown>) => createZendeskExecutor(deps).execute({ node: { id: 'z', type: 'zendesk_ticket', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test' })
+const run = (deps: ZendeskDeps, data: Record<string, unknown>) => createZendeskExecutor(deps).execute({ node: { id: 'z', type: 'zendesk_ticket', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test', nodeExecutionId: 'node-run-test' })
 const base = { credentialId: 'c1', subdomain: 'acme', ticketId: '1234' }
 
 describe('zendesk step', () => {
