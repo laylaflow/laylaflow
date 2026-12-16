@@ -86,16 +86,23 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
     throw new JarvisDispatchError('A valid authenticated sender, command and idempotency key are required.', 'INVALID_INPUT')
   }
 
-  if (input.channel === 'whatsapp') {
-    const { data: member, error: memberError } = await supabaseAdmin
-      .from(TABLES.organization_members)
-      .select('user_id')
-      .eq('org_id', input.orgId)
-      .eq('user_id', input.userId)
-      .eq('status', 'active')
-      .maybeSingle()
-    if (memberError) throw new JarvisDispatchError('Jarvis could not verify the WhatsApp endpoint owner.')
-    if (!member) throw new JarvisDispatchError('The WhatsApp endpoint owner is no longer an active organization member.', 'INVALID_INPUT')
+  // Re-check the actor against the tenant at dispatch time for every channel.
+  // The web route has already authorized the request, but membership can be
+  // revoked between middleware authorization and this durable execution handoff.
+  // Provider adapters use the same check after resolving their trusted actor.
+  const { data: member, error: memberError } = await supabaseAdmin
+    .from(TABLES.organization_members)
+    .select('user_id')
+    .eq('org_id', input.orgId)
+    .eq('user_id', input.userId)
+    .eq('status', 'active')
+    .maybeSingle()
+  if (memberError) {
+    logger.error({ orgId: input.orgId, userId: input.userId, channel: input.channel, error: memberError }, 'Jarvis actor membership verification failed')
+    throw new JarvisDispatchError('Jarvis could not verify the command owner.')
+  }
+  if (!member) {
+    throw new JarvisDispatchError('The command owner is no longer an active organization member.', 'INVALID_INPUT')
   }
 
   let plan: Awaited<ReturnType<typeof checkPlanLimit>>
