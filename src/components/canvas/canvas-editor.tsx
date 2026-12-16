@@ -145,6 +145,8 @@ import {
 import { cn } from '@/lib/utils'
 import { CanvasMiniMap, CanvasTelemetry, useCanvasGrid, ZoomBar } from './canvas-chrome'
 import { formatDistanceToNow } from 'date-fns'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import AiAssistantConnectHub from '@/components/mcp/ai-assistant-connect-hub'
 import { api } from '@/lib/api-client'
 import { CanvasLiveStats } from './canvas-live-stats'
 import { LaylaVariableDrawer } from '@/features/workflow-canvas/components/LaylaVariableDrawer'
@@ -482,6 +484,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   }, [selectedProjectId, selectedWorkflowId])
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
   const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
+  const [connectOpen, setConnectOpen] = useState(false)
 
   const handleExplain = async () => {
     if (!selectedProjectId || !selectedWorkflowId) return
@@ -719,6 +722,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_SIMPLE_WIZARD_EVENT))}><WandSparkles className="mr-2 h-4 w-4" />Simple wizard</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(TOGGLE_REVIEW_EVENT))}><GitCompare className="mr-2 h-4 w-4" />Review changes</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_DOCTOR_EVENT))}><Stethoscope className="mr-2 h-4 w-4" />Doctor</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setConnectOpen(true)} data-testid="more-build-with-ai"><Sparkles className="mr-2 h-4 w-4" />Build with AI</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-xs text-slate-500">Saved versions</DropdownMenuLabel>
             {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
@@ -758,10 +762,18 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden />
           <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(TOGGLE_REVIEW_EVENT))} title="Review changes" aria-label="Review changes" data-testid="action-review"><GitCompare className="h-4 w-4" /></button>
           <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(OPEN_DOCTOR_EVENT))} title="Doctor" aria-label="Doctor" data-testid="action-doctor"><Stethoscope className="h-4 w-4" /></button>
+          <button type="button" className={cn(BAR_BUTTON, "hidden min-[1920px]:inline-flex")} onClick={() => setConnectOpen(true)} title="Build with AI" aria-label="Build with AI" data-testid="action-build-with-ai"><Sparkles className="h-4 w-4" /></button>
         </div>
       </div>
 
       <ExplainDialog result={explainResult} onClose={() => setExplainResult(null)} />
+      {/* Unmounting on close drops the one-time token shown by the hub. */}
+      <Dialog open={connectOpen} onOpenChange={setConnectOpen}>
+        <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+          <DialogHeader><DialogTitle>Build with AI</DialogTitle></DialogHeader>
+          {connectOpen && <AiAssistantConnectHub />}
+        </DialogContent>
+      </Dialog>
       <FailureSettingsDialog
         open={failureSettingsOpen}
         onClose={() => setFailureSettingsOpen(false)}
