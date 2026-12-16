@@ -90,6 +90,13 @@ afterAll(() => { ;(supabaseAdmin as any).from = originalFrom })
 
 beforeAll(() => { tables = freshTables() })
 
+// A 403 from the allowlist, not from a scope or role check, with its specific message.
+async function expectAllowlistDenied(res: Response) {
+  expect(res.status).toBe(403)
+  const body = await res.json() as { error?: string }
+  expect(body.error ?? '').toMatch(/not allowed/)
+}
+
 function call(token: string, mod: any, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, params: Record<string, string>, body: unknown = {}) {
   const handler = mod[method] as (req: NextRequest, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>
   return handler(
@@ -106,62 +113,62 @@ describe('per-token workflow allowlist (REST)', () => {
   test('a token with an allowlist cannot update a workflow outside it', async () => {
     const before = JSON.stringify(tables.workflows.find(w => w.id === 'w-other'))
     const res = await call(RESTRICTED, modules.workflow, 'PUT', '/api/v1/workflows/w-other', { id: 'w-other' }, { name: 'renamed' })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
     expect(JSON.stringify(tables.workflows.find(w => w.id === 'w-other'))).toBe(before)
   })
 
   test('a token with an allowlist cannot delete a workflow outside it', async () => {
     const res = await call(RESTRICTED, modules.workflow, 'DELETE', '/api/v1/workflows/w-other', { id: 'w-other' })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
     expect(tables.workflows.some(w => w.id === 'w-other')).toBe(true)
   })
 
   test('a token with an allowlist cannot publish a workflow outside it', async () => {
     const res = await call(RESTRICTED, modules.publish, 'POST', '/api/v1/workflows/w-other/publish', { id: 'w-other' })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
   })
 
   test('a token with an allowlist cannot run a workflow outside it', async () => {
     const res = await call(RESTRICTED, modules.execute, 'POST', '/api/v1/workflows/w-other/execute', { id: 'w-other' }, { triggerType: 'manual' })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
     expect(tables.executions.filter(e => e.workflow_id === 'w-other')).toHaveLength(1)
   })
 
   test('a token with an allowlist cannot start a test run outside it', async () => {
     const res = await call(RESTRICTED, modules.tests, 'POST', '/api/v1/workflows/w-other/tests', { id: 'w-other' }, { input: {} })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
     expect(tables.workflow_test_runs).toHaveLength(0)
   })
 
   test('a token with an allowlist cannot test a single step outside it', async () => {
     const res = await call(RESTRICTED, modules.testNode, 'POST', '/api/v1/workflows/w-other/test-node', { id: 'w-other' }, { nodeId: 'n1' })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
   })
 
   test('a token with an allowlist cannot roll back a workflow outside it', async () => {
     const res = await call(RESTRICTED, modules.rollback, 'POST', '/api/v1/workflows/w-other/rollback', { id: 'w-other' }, { version: 1 })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
   })
 
   test('a token with an allowlist cannot retry a run of a workflow outside it', async () => {
     const res = await call(RESTRICTED, modules.retry, 'POST', '/api/v1/executions/ex-other/retry', { id: 'ex-other' })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
   })
 
   test('a token with an allowlist cannot decide an approval for a run of a workflow outside it', async () => {
     const res = await call(RESTRICTED, modules.approval, 'PATCH', '/api/v1/approvals/ap-other', { id: 'ap-other' }, { decision: 'approve' })
-    expect(res.status).toBe(403)
+    await expectAllowlistDenied(res)
     expect(tables.human_approvals.find(a => a.id === 'ap-other')?.status).toBe('pending')
   })
 
   test('a token with an allowlist is not refused for a workflow inside it', async () => {
     const res = await call(RESTRICTED, modules.workflow, 'PUT', '/api/v1/workflows/w-allowed', { id: 'w-allowed' }, {})
-    expect(res.status).not.toBe(403)
+    expect([401, 403]).not.toContain(res.status)
   })
 
   test('a token without an allowlist keeps its scopes reach, as before', async () => {
     const res = await call(UNRESTRICTED, modules.workflow, 'PUT', '/api/v1/workflows/w-other', { id: 'w-other' }, {})
-    expect(res.status).not.toBe(403)
+    expect([401, 403]).not.toContain(res.status)
   })
 
   test('a missing execution is not reported as forbidden to a restricted token by a crash', async () => {

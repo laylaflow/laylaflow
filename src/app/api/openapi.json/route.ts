@@ -25,7 +25,14 @@ export const ALLOWED_OPENAPI_PATHS = [
   '/api/v1/executions/{id}/cancel',
   '/api/v1/approvals',
   '/api/v1/approvals/{id}',
+  '/api/v1/workflows/{id}/tests',
   '/api/v1/templates',
+  '/api/v1/building-blocks',
+  '/api/v1/data-stores',
+  '/api/v1/data-stores/{id}',
+  '/api/v1/data-stores/{id}/rows',
+  '/api/v1/data-stores/{id}/import',
+  '/api/v1/data-stores/{id}/export',
 ] as const
 
 export const OPENAPI_CORS_ORIGINS = ['https://chatgpt.com', 'https://openai.com'] as const

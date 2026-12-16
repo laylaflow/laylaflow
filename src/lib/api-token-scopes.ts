@@ -37,6 +37,8 @@ const ROUTE_PREFIXES: Array<[string, string]> = [
   ['/api/v1/conversations', 'conversations'], ['/api/v1/knowledge-base', 'knowledge_base'],
   ['/api/v1/webhooks', 'webhooks'], ['/api/v1/templates', 'templates'],
   ['/api/v1/virtual-office', 'office'], ['/api/v1/stats', 'stats'],
+  // Data Stores and the building-block catalog use the same scopes as their MCP tools.
+  ['/api/v1/data-stores', 'workflows'], ['/api/v1/building-blocks', 'workflows'],
 ]
 
 /** Unknown endpoints are denied for service tokens by default. */
