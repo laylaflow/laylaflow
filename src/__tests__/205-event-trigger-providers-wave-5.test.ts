@@ -1,5 +1,6 @@
 // End-to-end tests for the Wave 5 event-trigger providers (DocuSign,
 // Mailgun, Postmark, GitLab, Vercel, Wise, Amplitude, Miro, GA4, Plaid).
+import { unpinnedProviderUrl } from './provider-test-dns'
 import { describe, expect, it, afterEach } from 'bun:test'
 import { EVENT_TRIGGER_PROVIDERS, validateEventTriggerConfig } from '@/services/event-triggers'
 import { INTEGRATION_EVENTS } from '@/services/event-triggers/types'
@@ -288,8 +289,8 @@ describe('Wave 5 event-trigger providers poll end-to-end with a fake fetch', () 
   })
 
   it('GitLab: baseline returns zero; subsequent poll returns new merge requests', async () => {
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      expect(String(input)).toContain('gitlab.com/api/v4/projects/42/merge_requests')
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(unpinnedProviderUrl(input, init)).toContain('gitlab.com/api/v4/projects/42/merge_requests')
       return new Response(JSON.stringify([{ id: 203, iid: 3, title: 'New MR', state: 'opened', source_branch: 'feat-c', target_branch: 'main', author: { id: 1, username: 'alice' }, web_url: 'https://gitlab.com/p/-/merge_requests/3', created_at: '2024-01-01T00:00:03Z' }]), { status: 200, headers: { 'content-type': 'application/json' } })
     }) as unknown as typeof fetch
     const ctx = makeCtx({ accessToken: 'gl-token' })

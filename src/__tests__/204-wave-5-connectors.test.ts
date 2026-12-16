@@ -14,6 +14,7 @@ import { executeIntegrationOperation } from '@/services/integration-manager'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import { createIntegrationActionExecutor } from '@/services/node-executors/integration-action'
 import type { NodeExecutorInput, NodeExecutorOutput } from '@/services/node-executors/types'
+import { unpinnedProviderUrl } from './provider-test-dns'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
 
 const tables: Tables = {}
@@ -25,7 +26,7 @@ beforeAll(() => {
   ;(supabaseAdmin as unknown as Record<string, unknown>).from = fake.from
   ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = fake.rpc
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input)
+    const url = unpinnedProviderUrl(input, init)
     providerCalls.push({ url, method: String(init?.method || 'GET'), body: init?.body ? String(init.body) : '' })
     // DocuSign
     if (url === 'https://www.docusign.net/restapi/v2.1/login_information') {

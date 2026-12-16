@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/lib/db'
-import { STARTER_TEMPLATES } from '@/lib/starter-templates'
 
 // A whole assistant connection against the REAL route handlers and services: register, approve,
 // swap the code for a token, call the MCP endpoint with that token, build and publish a workflow,
@@ -142,13 +141,22 @@ describe('assistant connection, end to end', () => {
   })
 
   test('4. build a workflow with an approval step, publish it, and it is live', async () => {
-    const guarded = STARTER_TEMPLATES.find(t => t.id === 'webhook-to-slack')!.definition
+    const guarded = {
+      nodes: [
+        { id: 'trigger', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { label: 'Alert received', path: 'alerts' } },
+        { id: 'approval', type: 'human_approval', position: { x: 200, y: 0 }, data: { label: 'Approve post', message: 'Post this alert?' } },
+        { id: 'slack', type: 'slack_message', position: { x: 400, y: 0 }, data: { label: 'Post', channel: '#alerts', text: 'New alert' } },
+      ],
+      edges: [{ id: 'e1', source: 'trigger', target: 'approval' }, { id: 'e2', source: 'approval', target: 'slack', sourceHandle: 'approved' }],
+      variables: [],
+    }
     const created = await tool(state.access!, 'create_workflow', { projectId: 'p-a', name: 'Alerts', definition: guarded })
     if (created.isError) throw new Error(`create failed: ${created.text}`)
     const result = JSON.parse(created.text!)
     expect(result.active).toBe(false)
     state.workflowId = result.workflowId
     const published = await tool(state.access!, 'publish_workflow', { workflowId: state.workflowId })
+    if (published.isError) throw new Error(`publish failed: ${published.text}`)
     expect(published.isError).toBe(false)
     expect(tables.workflows.find(w => w.id === state.workflowId)?.is_active).toBe(true)
     expect(tables.audit_logs.length).toBeGreaterThan(0)

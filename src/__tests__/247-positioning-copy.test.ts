@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { GRACE_DAYS } from '@/lib/plan-limits'
 import { STARTER_TEMPLATES } from '@/lib/starter-templates'
+import { WORKFLOW_TEMPLATES } from '@/lib/workflow-templates'
 
 const read = (p: string) => readFileSync(p, 'utf8')
 
@@ -10,7 +11,7 @@ describe('landing and pricing copy', () => {
     expect(read('src/app/pricing/page.tsx')).toContain(`${GRACE_DAYS} day grace period`)
   })
   test('the landing example is a real starter template with an approval step', () => {
-    const t = STARTER_TEMPLATES.find(x => x.name === 'Lead capture & AI qualification')
+    const t = STARTER_TEMPLATES.find(x => x.id === 'lead-score-and-alert')
     expect(t).toBeDefined()
     expect(JSON.stringify(t)).toContain('human_approval')
     // The landing shows the same flow as a run receipt: a public form, AI
@@ -53,10 +54,10 @@ describe('run pricing copy', () => {
 })
 
 describe('approval use cases', () => {
-  test('the invoice template puts the approval in front of the QuickBooks write', () => {
-    const t = STARTER_TEMPLATES.find(x => x.id === 'outgoing-invoice-approval')
+  test('the refund template puts the approval in front of the payment write', () => {
+    const t = WORKFLOW_TEMPLATES.find(x => x.id === 'paypal-refund-on-approval')
     const edges = (t?.definition as { edges: Array<{ source: string; target: string }> }).edges
-    expect(edges.find(e => e.target === 'invoice')?.source).toBe('approval')
+    expect(edges.find(e => e.target === 'refund')?.source).toBe('approval')
   })
 })
 

@@ -158,6 +158,7 @@ describe('paystack webhook replay guard', () => {
 
   it('prunes recorded hashes older than 90 days before recording the new event', async () => {
     const tables: Record<string, Row[]> = {
+      organizations: [{ id: 'orgA', plan: 'free' }],
       paystack_webhook_events: [
         { event_hash: 'stale-hash', received_at: new Date(Date.now() - 91 * 24 * 60 * 60 * 1000).toISOString() },
         { event_hash: 'recent-hash', received_at: new Date(Date.now() - 10 * 60 * 1000).toISOString() },

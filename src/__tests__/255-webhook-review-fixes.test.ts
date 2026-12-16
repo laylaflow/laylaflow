@@ -179,57 +179,6 @@ describe('Automation Hub marketplace search', () => {
   })
 })
 
-describe('FAQ, social and customer-reply starters use the tables', () => {
-  test('the three starters exist and read or write a Table (data store)', () => {
-    const templates = src('src/lib/starter-templates.ts')
-    for (const id of ['faq-auto-answer', 'social-content-calendar', 'customer-reply-approval']) expect(templates).toContain(`id: '${id}'`)
-    expect(templates).toContain("storeName: 'FAQ'")
-    expect(templates).toContain("storeName: 'Content calendar'")
-    expect(templates).toContain("storeName: 'Support log'")
-  })
-})
-
-describe('Instagram comment reply starter', () => {
-  test('is wired to the polling trigger and the reply operation, with approval in between', () => {
-    const templates = src('src/lib/starter-templates.ts')
-    const start = templates.indexOf("id: 'instagram-comment-faq-reply'")
-    expect(start).toBeGreaterThan(-1)
-    const block = templates.slice(start, templates.indexOf("id: 'customer-reply-approval'"))
-    expect(block).toContain("integration: 'instagram', event: 'new_comment'")
-    expect(block).toContain("operation: 'reply_to_comment'")
-    expect(block).toContain("comment_id: '{{ event.payload.id }}'")
-    expect(block.indexOf("'human_approval'")).toBeGreaterThan(-1)
-    expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'integration_action'"))
-  })
-})
-
-describe('Messenger inbound starter', () => {
-  test('reads the messaging payload, skips echoes, and approves before sending', () => {
-    const templates = src('src/lib/starter-templates.ts')
-    const start = templates.indexOf("id: 'messenger-inbound-faq-reply'")
-    expect(start).toBeGreaterThan(-1)
-    const block = templates.slice(start, templates.indexOf("id: 'instagram-comment-lead-capture'"))
-    expect(block).toContain('webhook.trigger.entry.0.messaging.0.message.text')
-    expect(block).toContain('webhook.trigger.entry.0.messaging.0.sender.id')
-    expect(block).toContain('is_echo')
-    expect(block).toContain("integration: 'facebook_messenger'")
-    expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'integration_action'"))
-  })
-})
-
-describe('WhatsApp inbound starter', () => {
-  test('reads the nested Meta payload and ignores delivery receipts', () => {
-    const templates = src('src/lib/starter-templates.ts')
-    const start = templates.indexOf("id: 'whatsapp-inbound-faq-reply'")
-    expect(start).toBeGreaterThan(-1)
-    const block = templates.slice(start, templates.indexOf("id: 'customer-reply-approval'"))
-    expect(block).toContain('webhook.trigger.entry.0.changes.0.value.messages.0.text.body')
-    expect(block).toContain('webhook.trigger.entry.0.changes.0.value.messages.0.from')
-    expect(block).toContain("label: 'Is it a text message?'")
-    expect(block.indexOf("'human_approval'")).toBeLessThan(block.indexOf("'whatsapp_message'"))
-  })
-})
-
 describe('Facebook Pages marketplace branding', () => {
   test('uses its own Facebook logo in the integration manifest and marketplace card', () => {
     const sdk = src('src/services/connector-sdk.ts')

@@ -74,7 +74,7 @@ describe('MCP building tools (read only)', () => {
     const all = (await listTemplatesTool.run({ limit: 50 }, ctx) as { data: any }).data.templates
     expect(all.length).toBeGreaterThan(0)
     const found = (await listTemplatesTool.run({ search: 'invoice' }, ctx) as { data: any }).data.templates
-    expect(found.some((t: any) => t.id === 'outgoing-invoice-approval')).toBe(true)
+    expect(found.some((t: any) => t.id === 'overdue-invoice-reminder')).toBe(true)
     const one = (await getTemplateTool.run({ id: STARTER_TEMPLATES[0].id }, ctx) as { data: any }).data
     expect(one.definition.nodes.length).toBeGreaterThan(0)
     await expect(getTemplateTool.run({ id: 'does-not-exist' }, ctx)).rejects.toThrow('Template not found')
@@ -103,8 +103,16 @@ describe('MCP building tools (read only)', () => {
   })
 
   test('validate_workflow sees an approval step as guarding the write', async () => {
-    const t = STARTER_TEMPLATES.find(x => x.id === 'webhook-to-slack')!
-    const { data } = await validateWorkflowTool.run({ projectId: 'p-a', definition: t.definition as unknown as Record<string, unknown> }, ctx) as { data: any }
+    const definition = {
+      nodes: [
+        { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: { label: 'Start' } },
+        { id: 'approval', type: 'human_approval', position: { x: 200, y: 0 }, data: { label: 'Approve post', message: 'Post this?' } },
+        { id: 'slack', type: 'slack_message', position: { x: 400, y: 0 }, data: { label: 'Post', channel: '#alerts', text: 'hello', credentialId: 'c-a' } },
+      ],
+      edges: [{ id: 'e1', source: 'trigger', target: 'approval' }, { id: 'e2', source: 'approval', target: 'slack', sourceHandle: 'approved' }],
+      variables: [],
+    }
+    const { data } = await validateWorkflowTool.run({ projectId: 'p-a', definition }, ctx) as { data: any }
     expect(data.publishNeeds.personMustConfirmWrites).toEqual([])
   })
 
