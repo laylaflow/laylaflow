@@ -238,6 +238,17 @@ describe('ledger service', () => {
   })
 })
 
+describe('migration 0239 reconciliation binding', () => {
+  const sql = fs.readFileSync('supabase/migrations/0239_external_write_reconciliation.sql', 'utf8')
+  test('reconciliation updates only ledger rows for the exact node execution', () => {
+    expect(sql).toContain('add column if not exists node_execution_id text')
+    expect(sql).toContain('where execution_id=p_execution_id and node_execution_id=p_node_execution_id and status=\'in_flight\'')
+    expect(sql).toContain('set status=\'done\',result=null,error_code=\'OPERATOR_CONFIRMED_SUCCEEDED\'')
+    expect(sql).toContain('set status=\'failed\',result=null,error_code=\'OPERATOR_CONFIRMED_NOT_PERFORMED\'')
+    expect(sql).toContain('ledger_rows_updated')
+  })
+})
+
 describe('migration 0238', () => {
   const sql = fs.readFileSync('supabase/migrations/0238_external_write_ledger.sql', 'utf8')
   test('is service-role only with a unique claim key and guarded finish', () => {

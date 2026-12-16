@@ -125,6 +125,15 @@ describe('spreadsheet append is exactly once', () => {
     expect(ledger.claims).toHaveLength(0)
   })
 
+  it('refuses a write without a node execution ID before calling the provider', async () => {
+    let called = false
+    const run: Run = async () => { called = true; return { data: {} } }
+    const out = await sheetExecutor(run).execute({ ...sheetInput(appendData, 'exec-1'), nodeExecutionId: undefined } as never)
+    expect(called).toBe(false)
+    expect(ledger.claims).toHaveLength(0)
+    expect(out.error?.code).toBe('EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED')
+  })
+
   it('refuses a write without an execution ID before calling the provider', async () => {
     let called = false
     const run: Run = async () => { called = true; return { data: { updatedRange: 'A1', updatedRows: 1 } } }

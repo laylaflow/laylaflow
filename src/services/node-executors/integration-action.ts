@@ -294,7 +294,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
           started,
         )
       }
-      let writeRef: { executionId: string; nodeId: string; writeKey: string } | null = null
+      let writeRef: { executionId: string; nodeId: string; nodeExecutionId: string; writeKey: string } | null = null
       if (requiresWriteGuard && executionId) {
         const loopIndex = typeof context.index === 'number' ? context.index : undefined
         writeRef = { executionId, nodeId: node.id, nodeExecutionId, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
