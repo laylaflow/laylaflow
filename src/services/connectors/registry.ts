@@ -214,6 +214,7 @@ import pocketConnector from './pocket'
 import unsplashConnector from './unsplash'
 import { getCircuitBreaker, CircuitOpenError } from '../circuit-breaker'
 import { normalizeProviderResponse } from './provider-error'
+import { isReadOperationKey } from '@/lib/write-operations'
 import { clearProbeFailure, takeProbeFailure } from './probe-diagnostics'
 import logger from '@/lib/logger'
 
@@ -481,6 +482,9 @@ export async function executeOperation(
       const opDef = entry.connector.operations[operation]
       const timeout = opDef?.timeoutMs || 60000
       const breakerKey = `${integrationKey}.${operation}`
+      // Anything not explicitly read-only is treated as a mutation. This mirrors
+      // integration_action's fail-closed write classification.
+      const mayMutate = !isReadOperationKey(operation)
 
       try {
         const breaker = getCircuitBreaker(breakerKey)
@@ -501,7 +505,17 @@ export async function executeOperation(
             // a retryable outcome below throws RetryableConnectorError and
             // is what makes sustained rate limits count toward and open the
             // operation's circuit breaker instead of being hammered forever.
-            const response = normalizeProviderResponse(await entry.execute(operationContext, input))
+            const response = normalizeProviderResponse(await entry.execute(operationContext, input), mayMutate)
+            // Some connector adapters catch AbortError internally and return an
+            // untyped failure. If the operation signal was aborted, that response
+            // cannot prove a mutation was rejected.
+            if (mayMutate && controller.signal.aborted && response.error) {
+              return {
+                ...response,
+                code: 'PROVIDER_OUTCOME_UNKNOWN',
+                retryable: false,
+              }
+            }
             if (response.error && response.retryable) {
               throw new RetryableConnectorError(response)
             }
@@ -522,6 +536,14 @@ export async function executeOperation(
           return err.response
         }
         logger.error({ integrationKey, operation, err }, 'Connector execution failed')
+        if (mayMutate) {
+          return {
+            data: null,
+            error: 'The connector did not return a definitive result for this mutation. The provider may have applied it; reconcile the target system before retrying.',
+            code: 'PROVIDER_OUTCOME_UNKNOWN',
+            retryable: false,
+          }
+        }
         return {
           data: null,
           error: err instanceof Error ? err.message : 'Operation failed',
