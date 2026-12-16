@@ -126,12 +126,12 @@ describe('Slack send guard', () => {
     expect(fetchCalls).toHaveLength(0)
   })
 
-  it('keeps the existing behaviour when there is no execution ID', async () => {
+  it('refuses to send without an execution ID, before any provider call', async () => {
     stubFetch(() => json({ ok: true, ts: '1', channel: 'C1' }))
     const result = await slackMessageExecutor.execute(slackArgs(undefined))
-    expect(result.error).toBeUndefined()
+    expect(result.error?.code).toBe('MESSAGING_EXECUTION_ID_REQUIRED')
     expect(guard.claims).toHaveLength(0)
-    expect(fetchCalls).toHaveLength(1)
+    expect(fetchCalls).toHaveLength(0)
   })
 })
 
@@ -139,7 +139,7 @@ describe('WhatsApp (Twilio) send guard', () => {
   it('keeps the claim on a 5xx, so a retry cannot resend', async () => {
     stubFetch(() => json({ message: 'upstream error', code: 20500 }, 503))
     const result = await whatsappMessageExecutor.execute(twilioArgs('exec-2'))
-    expect(result.error?.code).toMatch(/^TWILIO_WHATSAPP_/)
+    expect(result.error?.code).toBe('PROVIDER_OUTCOME_UNKNOWN')
     expect(guard.claims).toHaveLength(1)
     expect(guard.releases).toHaveLength(0)
   })

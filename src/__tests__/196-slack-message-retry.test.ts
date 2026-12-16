@@ -1,5 +1,14 @@
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { get } from '@/services/node-executor-registry'
+
+// The send-once guard needs the database RPC. These tests check only how the
+// provider response is classified, so the guard grants a claim and the release is a no-op.
+mock.module('@/services/messaging-send-claim', () => ({
+  claimMessagingSend: async () => ({ status: 'claimed' }),
+  releaseMessagingSend: async () => undefined,
+  SEND_ALREADY_ATTEMPTED_MESSAGE: 'already attempted',
+  SEND_GUARD_UNAVAILABLE_MESSAGE: 'guard unavailable',
+}))
 
 const originalFetch = globalThis.fetch
 
