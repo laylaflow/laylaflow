@@ -35,6 +35,13 @@ async function collect(buf: Buffer, options: Omit<Parameters<typeof readPdfPages
 }
 
 describe('page reader', () => {
+  test('gives up on a PDF whose text layer never finishes', async () => {
+    const load = async () => ({
+      getDocumentProxy: async () => ({ numPages: 1, destroy: async () => {} }),
+      extractText: () => new Promise(() => {}),
+    })
+    await expect(collect(pdfHeader, { languages: ['eng'], load: load as never, textLayerTimeoutMs: 50 })).rejects.toThrow('took too long')
+  })
   test('hands over text pages, scanned pages and blank pages in order', async () => {
     const f = fakePdf([{ text: 'Page one text' }, { scan: 'Scanned two', confidence: 88 }, { blank: true }])
     const { pages, result } = await collect(pdfHeader, { languages: ['eng'], load: f.load, engine: f.engine })

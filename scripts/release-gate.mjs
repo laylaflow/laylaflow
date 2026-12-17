@@ -19,7 +19,7 @@ const CRITICAL_TESTS = [
   '376-execution-race', '38-stripe-webhook-lifecycle', '394-billing-ledger', '401-billing-refund-webhooks',
   '42-api-token-scopes', '54-trigger-request-idempotency', '59-url-safety-dns', '62-webhook-replay-protection',
   '63-webhook-delivery-identity-ledger', '67-safe-fetch-pinning', '16-rls-lockdown',
-  '101-red-team-rag-and-tenants', '258-backup-tenant-isolation', '371-second-pass-hardening',
+  '101-red-team-rag-and-tenants', '258-backup-tenant-isolation', '371-second-pass-hardening', '379-office-document-extraction',
 ].map(name => `src/__tests__/${name}.test.ts`)
 
 function run(label, command, args) {
