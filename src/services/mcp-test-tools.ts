@@ -8,7 +8,7 @@ import { startExecution } from '@/services/execution-engine'
 import { firstFailure, loadExecutionSteps, type ExecutionStepView } from '@/services/execution-steps'
 import { runNodeTest, type NodeTestOutcome } from '@/services/node-test-runner'
 import { checkRateLimit } from '@/services/rate-limiter'
-import { stepsBlockingTestRun, neverTestedReason } from './workflow-test-policy'
+import { stepsBlockingTestRun, neverTestedReason, type TestableNode } from './workflow-test-policy'
 import type { WorkflowDefinition } from '@/lib/types'
 import { McpToolError, type McpToolDefinition } from './mcp-protocol'
 

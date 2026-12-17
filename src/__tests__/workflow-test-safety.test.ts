@@ -25,6 +25,6 @@ describe('workflow test-run side-effect boundary', () => {
   it('applies the shared policy before a REST test execution is queued', () => {
     const source = readFileSync(path.join(root, 'src/app/api/v1/workflows/[id]/tests/route.ts'), 'utf8')
     expect(source).toContain('stepsBlockingTestRun(nodes)')
-    expect(source.indexOf('stepsBlockingTestRun(nodes)')).toBeLessThan(source.indexOf('startExecution('))
+    expect(source.indexOf('stepsBlockingTestRun(nodes)')).toBeLessThan(source.indexOf('await startExecution('))
   })
 })
