@@ -10,6 +10,7 @@ import { runNodeTest, type NodeTestOutcome } from '@/services/node-test-runner'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { stepsBlockingTestRun, neverTestedReason, type TestableNode } from './workflow-test-policy'
 import type { WorkflowDefinition } from '@/lib/types'
+export { stepsBlockingTestRun, neverTestedReason, MCP_NEVER_TESTED_TYPES, MCP_NEVER_TESTED_WHY, MCP_NO_OUTBOUND_WHY, type TestableNode } from './workflow-test-policy'
 import { McpToolError, type McpToolDefinition } from './mcp-protocol'
 
 /**
