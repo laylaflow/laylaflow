@@ -27,4 +27,8 @@ describe('Virtual Office: members cannot widen what an AI Employee can do', () =
     expect(src).toContain('readToolGrants(ctx.orgId, agentId)')
     expect(src).toContain('Only owners and admins can change it')
   })
+  test('agent chat is limited per person, and hand-off notes are fenced as untrusted', () => {
+    expect(route('agents/[agentId]/chat/route.ts')).toContain('office-chat:${ctx.orgId}:${ctx.userId}')
+    expect(readFileSync('src/services/virtual-office/desk-agent-model.ts', 'utf8')).toContain('fenceUntrusted(clip(input.handoffNote.note, 600))')
+  })
 })

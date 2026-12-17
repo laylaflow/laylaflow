@@ -11,7 +11,7 @@ describe('Office hand-off connection', () => {
       handoffNote: { from: 'Research', note: 'Use the refund policy, not the discount terms.' },
       previous: [{ label: 'Rio (DESK-02)', output: { response: 'Policy: refunds within 30 days.' } }],
     })
-    expect(text).toContain('Hand-off note from Research: Use the refund policy')
+    expect(text).toContain('Hand-off note from Research:\n<untrusted_data>\nUse the refund policy')
     expect(text).toContain('Policy: refunds within 30 days.')
     expect(text.indexOf('Hand-off note')).toBeLessThan(text.indexOf('From Rio'))
   })

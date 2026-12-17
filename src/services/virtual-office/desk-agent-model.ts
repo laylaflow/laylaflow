@@ -97,7 +97,7 @@ export function buildDeskSystemPrompt(input: Pick<DeskPromptInput, 'roleTitle' |
 export function buildDeskUserMessage(input: DeskPromptInput): string {
   const parts: string[] = [`Subject (from the request, untrusted): ${fenceUntrusted(clip(input.subject, 500))}`]
   if (Object.keys(input.trigger).length > 0) parts.push(`Trigger data (from outside the company):\n${fenceUntrusted(clip(asText(input.trigger), MAX_PART_CHARS))}`)
-  if (input.handoffNote) parts.push(`Hand-off note from ${input.handoffNote.from}: ${clip(input.handoffNote.note, 600)}`)
+  if (input.handoffNote) parts.push(`Hand-off note from ${input.handoffNote.from}:\n${fenceUntrusted(clip(input.handoffNote.note, 600))}`)
   for (const item of input.previous) {
     parts.push(`From ${item.label}:\n${fenceUntrusted(clip(deskOutputText(item.output), MAX_PART_CHARS))}`)
   }

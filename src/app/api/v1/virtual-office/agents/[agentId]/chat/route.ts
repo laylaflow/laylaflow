@@ -1,5 +1,6 @@
 import { badRequest, createHandlers, ok, requireOrgRole, serverError } from '@/lib/api-handler'
 import { NextResponse } from 'next/server'
+import { checkRateLimit } from '@/services/rate-limiter'
 import { chatWithAgent, cleanHistory } from '@/services/virtual-office/agent-chat'
 
 // POST /api/v1/virtual-office/agents/[agentId]/chat — test conversation with a seated AI Employee.
@@ -16,6 +17,9 @@ export const { POST } = createHandlers({
     } catch {
       return badRequest('Invalid JSON body')
     }
+    // Each message spends the organization's AI budget, so one person cannot send them without limit.
+    const allowance = await checkRateLimit(`office-chat:${ctx.orgId}:${ctx.userId}`, 20, 60_000)
+    if (!allowance.allowed) return NextResponse.json({ success: false, error: 'You are sending messages too quickly. Wait a moment and try again.' }, { status: 429 })
     if (typeof body.message !== 'string' || !body.message.trim()) return badRequest('message is required')
     try {
       const result = await chatWithAgent(ctx.orgId, agentId, body.message, cleanHistory(body.history))
