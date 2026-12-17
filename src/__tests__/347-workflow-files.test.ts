@@ -93,6 +93,10 @@ describe('wiring', () => {
     expect(route).toContain('attachment')
     expect(route).toContain('nosniff')
   })
+  test('saving a file is refused when the storage usage cannot be read', () => {
+    const src = read('src/services/workflow-files.ts')
+    expect(src).toContain('usageError || typeof usage !== \'number\'')
+  })
   test('the worker sweeps expired files', () => {
     expect(read('src/services/execution-worker.ts')).toContain('sweepExpiredFiles')
   })
