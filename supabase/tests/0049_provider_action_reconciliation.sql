@@ -33,6 +33,9 @@ begin
   if v_result ->> 'decision' <> 'confirmed_succeeded' or (v_result ->> 'automatic_resume')::boolean then
     raise exception 'valid reconciliation should record the decision but not resume: %', v_result;
   end if;
+  if (select status from public.node_executions where id=v_node_exec)<>'success' then
+    raise exception 'confirmed success must become a successful checkpoint';
+  end if;
 
   v_result := public.record_provider_action_reconciliation(v_exec, v_node_exec, v_org, v_actor, 'confirmed_not_performed', 'lookup-confirmation');
   if v_result ->> 'error' <> 'already_reconciled' then raise exception 'a second final decision must be rejected: %', v_result; end if;

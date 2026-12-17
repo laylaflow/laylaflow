@@ -610,7 +610,7 @@ export default function ExecutionDetailPage() {
     setReconciliationError('')
     setReconciliationNotice('')
     try {
-      const response = await api.post<{ decision: string; ledger_rows_updated?: number }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`, {
+      const response = await api.post<{ decision: string; ledger_rows_updated?: number; node_checkpoint_updated?: boolean }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`, {
         nodeExecutionId: node.nodeExecutionId,
         decision,
         ...(providerReference ? { providerReference } : {}),
@@ -619,12 +619,14 @@ export default function ExecutionDetailPage() {
       const updatedRows = Number.isSafeInteger(response.data?.ledger_rows_updated) ? Number(response.data?.ledger_rows_updated) : 0
       if (decision === 'still_unknown') {
         setReconciliationNotice('The outcome remains unknown. No ledger entry was released or marked complete. Do not retry this action.')
-      } else if (updatedRows > 0 && decision === 'confirmed_succeeded') {
-        setReconciliationNotice(`Confirmed succeeded. ${updatedRows} matching ledger entr${updatedRows === 1 ? 'y was' : 'ies were'} marked complete to prevent another send. The workflow was not resumed.`)
+      } else if (response.data?.node_checkpoint_updated && decision === 'confirmed_succeeded') {
+        setReconciliationNotice('Confirmed succeeded. This node is now a completed checkpoint and will be carried forward by Resume. Full replay and replay from this step or earlier are blocked to prevent another send. The workflow was not resumed automatically.')
+      } else if (response.data?.node_checkpoint_updated && decision === 'confirmed_not_performed') {
+        setReconciliationNotice('Confirmed not performed. This node remains failed with a definitive outcome, so an explicit Resume can retry it. The workflow was not resumed automatically.')
       } else if (updatedRows > 0) {
-        setReconciliationNotice(`Confirmed not performed. ${updatedRows} matching ledger entr${updatedRows === 1 ? 'y was' : 'ies were'} released for a future explicit retry. The workflow was not resumed.`)
+        setReconciliationNotice(`Confirmed. ${updatedRows} matching ledger entr${updatedRows === 1 ? 'y was' : 'ies were'} updated. The workflow was not resumed.`)
       } else {
-        setReconciliationNotice('The decision was recorded, but no matching external-write ledger entry was found. Keep the workflow stopped and investigate before retrying.')
+        setReconciliationNotice('The decision was recorded, but the node checkpoint was not updated. Keep the workflow stopped and investigate before retrying.')
       }
       const refreshed = await api.get<{ actions: AmbiguousAction[] }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`)
       if (refreshed.success) setAmbiguousActions(refreshed.data?.actions || [])
