@@ -7,6 +7,7 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive } from '@/lib/redaction'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { decodeSensitiveField } from '@/services/data-encryption'
+import { stepsBlockingTestRun } from '@/services/workflow-test-policy'
 
 const operators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than'])
 function readPath(value: unknown, path: string): unknown {
@@ -51,6 +52,12 @@ const handlers = createHandlers({
       if (assertion.operator !== 'exists' && !Object.prototype.hasOwnProperty.call(assertion, 'expected')) return badRequest('Assertion expected value is required for this operator')
     }
     if (!workflow.is_valid) return badRequest('The saved workflow definition is invalid and cannot be tested')
+    const definition = workflow.definition as { nodes?: Array<{ id: string; type: string; data?: Record<string, unknown> }> } | null
+    const nodes = Array.isArray(definition?.nodes) ? definition.nodes : []
+    const blockers = stepsBlockingTestRun(nodes)
+    if (blockers.length > 0) {
+      return badRequest(`This test would perform real actions, so it was not started: ${blockers.map(blocker => `step "${blocker.nodeId}" (${blocker.type}): ${blocker.why}`).join(' | ')}. Remove these steps or test them individually.`)
+    }
     // A test run is a real execution, so it is held to the same monthly run limit.
     const plan = await checkPlanLimit(ctx.orgId)
     if (!plan.allowed) return badRequest(plan.reason ?? 'Plan run limit reached')
