@@ -21,6 +21,8 @@ export const UPLOAD_BUCKET = 'knowledge-uploads'
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 export const LEASE_SECONDS = 120
 export const MAX_ATTEMPTS = 5
+/** Large uploads one organization may have waiting or being read at once, so one customer cannot fill the queue. */
+export const MAX_ACTIVE_UPLOADS_PER_ORG = 3
 /** An upload link nobody used within this long is abandoned. */
 export const UPLOAD_LINK_TTL_MS = 2 * 60 * 60 * 1000
 /** Characters per stored part. A document is limited to 200,000 characters, so each part stays well inside that. */
@@ -65,6 +67,11 @@ export async function createUpload(params: {
   if (params.fileSize > MAX_UPLOAD_BYTES) throw new UploadError('too_large', `This file is ${(params.fileSize / 1048576).toFixed(0)} MB. The limit is ${MAX_UPLOAD_BYTES / 1048576} MB. Split it into smaller files`)
   let languages: OcrLanguage[]
   try { languages = parseOcrLanguages(params.languages) } catch (error) { throw new UploadError('bad_file', error instanceof Error ? error.message : 'Invalid language choice') }
+
+  const { count, error: countError } = await supabaseAdmin.from(LOG).select('id', { count: 'exact', head: true })
+    .eq('org_id', params.orgId).in('status', ['uploading', 'queued', 'reading', 'embedding'])
+  if (countError) throw new UploadError('storage', 'Could not start the upload. Try again')
+  if ((count ?? 0) >= MAX_ACTIVE_UPLOADS_PER_ORG) throw new UploadError('bad_state', `You already have ${MAX_ACTIVE_UPLOADS_PER_ORG} large files being uploaded or read. Wait for one to finish, then add the next`)
 
   const id = crypto.randomUUID()
   const path = `${params.orgId}/${id}.pdf`

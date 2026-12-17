@@ -40,6 +40,10 @@ export async function prepareDeskTools(orgId: string, agentId: string | undefine
   if (valid.length !== rows.length || valid.some(credential => !credential.is_valid)) return refused('TOOLS_SCOPE_INVALID', 'One of this employee\'s connected apps was removed or needs to be reconnected. Update its app access in the desk settings.')
   const projects = new Set(valid.map(credential => credential.project_id))
   if (projects.size !== 1) return refused('TOOLS_SCOPE_INVALID', 'This employee\'s apps come from different projects. Choose apps from one project in the desk settings.')
+  // A grant can only point at this organization's own projects, whatever the stored credential id says.
+  const { data: owned, error: ownedError } = await supabaseAdmin.from('projects').select('id').eq('org_id', orgId).in('id', [...projects])
+  if (ownedError) return refused('TOOLS_UNAVAILABLE', 'The desk could not check its connected apps, so it did not run. Try again.')
+  if ((owned ?? []).length !== projects.size) return refused('TOOLS_SCOPE_INVALID', 'One of this employee\'s connected apps does not belong to this organization. Update its app access in the desk settings.')
   return {
     kind: 'ready',
     projectId: [...projects][0],

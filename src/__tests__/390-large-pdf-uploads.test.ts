@@ -155,7 +155,7 @@ function builder(table: string) {
   let op: 'select' | 'insert' | 'update' | 'upsert' | 'delete' = 'select'
   let payload: Row = {}
   const filters: ((r: Row) => boolean)[] = []
-  let wantRows = false, limitN = Infinity
+  let wantRows = false, limitN = Infinity, wantCount = false
   const run = () => {
     if (op === 'insert') { rows().push({ ...payload }); return { data: null, error: null } }
     if (op === 'upsert') {
@@ -167,10 +167,10 @@ function builder(table: string) {
     const hit = rows().filter(r => filters.every(f => f(r))).slice(0, limitN)
     if (op === 'update') { hit.forEach(r => Object.assign(r, payload)); return { data: wantRows ? hit.map(r => ({ id: r.id })) : null, error: null } }
     if (op === 'delete') { tables[table] = rows().filter(r => !hit.includes(r)); return { data: null, error: null } }
-    return { data: hit.map(r => ({ ...r })), error: null }
+    return { data: hit.map(r => ({ ...r })), count: wantCount ? rows().filter(r => filters.every(f => f(r))).length : null, error: null }
   }
   const b: any = {
-    select: () => { wantRows = true; return b }, insert: (p: Row) => { op = 'insert'; payload = p; return b }, update: (p: Row) => { op = 'update'; payload = p; return b },
+    select: (_c?: string, o?: { count?: string }) => { wantRows = true; wantCount = Boolean(o?.count); return b }, insert: (p: Row) => { op = 'insert'; payload = p; return b }, update: (p: Row) => { op = 'update'; payload = p; return b },
     upsert: (p: Row) => { op = 'upsert'; payload = p; return b }, delete: () => { op = 'delete'; return b },
     eq: (c: string, v: unknown) => { filters.push(r => r[c] === v); return b }, in: (c: string, v: unknown[]) => { filters.push(r => v.includes(r[c])); return b },
     lt: (c: string, v: string) => { filters.push(r => String(r[c]) < v); return b }, limit: (n: number) => { limitN = n; return b },
@@ -212,6 +212,11 @@ describe('starting an upload', () => {
     expect(u.path).toBe(`org-1/${u.id}.pdf`)
     expect(u.uploadUrl).toContain(u.path)
     expect(tables.knowledge_ingestion_log[0]).toMatchObject({ status: 'uploading', source_path: 'Annual Report.PDF', languages: ['eng', 'ara'], tags: ['finance'], org_id: 'org-1' })
+  })
+  test('one organization cannot hold more than three large uploads at once, and others are unaffected', async () => {
+    for (let i = 0; i < 3; i += 1) await createUpload({ orgId: 'org-cap', projectId: 'p', fileName: `a${i}.pdf`, fileSize: 1000 })
+    await expect(createUpload({ orgId: 'org-cap', projectId: 'p', fileName: 'a3.pdf', fileSize: 1000 })).rejects.toThrow('already have 3 large files')
+    await expect(createUpload({ orgId: 'org-other', projectId: 'p', fileName: 'b.pdf', fileSize: 1000 })).resolves.toBeDefined()
   })
   test('refuses wrong types, empty or oversize files, and bad language choices, before creating anything', async () => {
     const base = { orgId: 'o', projectId: 'p', fileName: 'a.pdf', fileSize: 1000 }

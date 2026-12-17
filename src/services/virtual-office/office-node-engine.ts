@@ -747,6 +747,7 @@ async function completeStep(orgId: string, stepId: string, patch: Partial<{ stat
     .from(TABLES.office_run_steps)
     .update(update)
     .eq('id', stepId)
+    .eq('org_id', orgId)
   if (error) logger.error({ orgId, stepId, error }, 'Failed to update the run step')
 }
 
