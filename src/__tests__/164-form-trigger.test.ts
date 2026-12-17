@@ -160,7 +160,7 @@ describe('public form handler', () => {
 })
 
 describe('form on the trigger step', () => {
-  const step = (form: unknown) => ({ nodes: [{ id: 't', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { label: 't', path: 'contact', form } }], edges: [], variables: [] }) as never
+  const step = (form: unknown, type: 'webhook_trigger' | 'form_trigger' = 'webhook_trigger', path = 'contact') => ({ nodes: [{ id: 't', type, position: { x: 0, y: 0 }, data: { label: 't', path, form } }], edges: [], variables: [] }) as never
 
   test('saving is refused when an enabled form has no fields', async () => {
     const { validateWorkflowDAG } = await import('@/services/dag-validator')
@@ -168,6 +168,17 @@ describe('form on the trigger step', () => {
     expect(JSON.stringify(bad)).toContain('Add at least one field')
     const ok = validateWorkflowDAG(step({ enabled: true, fields: [{ name: 'a', label: 'A', type: 'text' }] }))
     expect(JSON.stringify(ok)).not.toContain('form:')
+  })
+
+  test('native Form Submission Trigger requires a path and validates its public form fields', async () => {
+    const { validateWorkflowDAG } = await import('@/services/dag-validator')
+    const missingPath = validateWorkflowDAG(step({ enabled: true, fields: [{ name: 'a', label: 'A', type: 'text' }] }, 'form_trigger', ''))
+    expect(JSON.stringify(missingPath)).toContain('requires a public form path')
+    const invalidForm = validateWorkflowDAG(step({ enabled: true, fields: [] }, 'form_trigger'))
+    expect(JSON.stringify(invalidForm)).toContain('Form Submission Trigger')
+    expect(JSON.stringify(invalidForm)).toContain('Add at least one field')
+    const valid = validateWorkflowDAG(step({ enabled: true, fields: [{ name: 'a', label: 'A', type: 'text' }] }, 'form_trigger'))
+    expect(JSON.stringify(valid)).not.toContain('form:')
   })
 
   test('the Doctor tells the owner the form is public', async () => {
