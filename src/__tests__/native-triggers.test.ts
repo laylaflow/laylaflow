@@ -12,6 +12,9 @@ import {
 } from '@/services/error-trigger-dispatch'
 import { fetchOfficeFeedItems } from '@/services/rss-feed'
 import { getPublicForm } from '@/services/form-handler'
+import { extractEventTriggerNode } from '@/services/event-trigger-sync'
+import { validateRssConfig } from '@/services/event-triggers/providers/rss'
+import { clampPollIntervalSeconds } from '@/services/event-triggers/helpers'
 import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
 
 const NEW_TYPES = ['form_trigger', 'email_trigger', 'error_trigger', 'whatsapp_trigger', 'payment_trigger', 'rss_trigger', 'subworkflow_trigger']
@@ -222,5 +225,36 @@ describe('Batch A: form, email, and sub-workflow triggers', () => {
   test('sub-workflow trigger reads the input the engine sends to a child run', () => {
     expect(shapeSubworkflowTrigger({ parentExecutionId: 'parent-1', parentNodeId: 'n9', input: { amount: 12 }, __laylaflow_subflow_depth: 1 }))
       .toEqual({ parentExecutionId: 'parent-1', inputs: { amount: 12 } })
+  })
+})
+
+describe('Batch B: rss_trigger', () => {
+  test('an rss_trigger node provisions the RSS feed subscription with the feed URL and a minimum interval', () => {
+    const node = extractEventTriggerNode({ nodes: [{ id: 'r1', type: 'rss_trigger', data: { feedUrl: ' https://example.com/feed.xml ', pollIntervalSeconds: 60, enabled: true } }], edges: [] })
+    expect(node).not.toBeNull()
+    expect(node!.integration).toBe('rss')
+    expect(node!.event).toBe('new_item')
+    expect(node!.credentialId).toBe('')
+    expect(node!.config).toEqual({ feedUrl: 'https://example.com/feed.xml' })
+    expect(node!.pollIntervalSeconds).toBe(clampPollIntervalSeconds(60))
+    const longer = extractEventTriggerNode({ nodes: [{ id: 'r2', type: 'rss_trigger', data: { feedUrl: 'https://example.com/f.xml', pollIntervalSeconds: 600 } }], edges: [] })
+    expect(longer!.pollIntervalSeconds).toBe(600)
+    expect(node!.enabled).toBe(true)
+  })
+
+  test('the feed URL is validated the same way as any RSS event trigger', () => {
+    expect(validateRssConfig({ feedUrl: 'https://example.com/feed.xml' })).toEqual([])
+    expect(validateRssConfig({ feedUrl: 'http://example.com/feed.xml' }).length).toBeGreaterThan(0)
+    expect(validateRssConfig({ feedUrl: '' }).length).toBeGreaterThan(0)
+  })
+
+  test('a feed item delivered by the poller is shaped into the documented outputs', () => {
+    const delivered = {
+      eventTriggerId: 'trg-1', integration: 'rss', event: 'new_item', eventId: 'guid-1',
+      data: { title: 'Launch', link: 'https://example.com/a', summary: 'New', author: 'Ada', guid: 'guid-1', publishedAt: '2026-12-17T08:00:00Z', feedUrl: 'https://example.com/feed.xml' },
+    }
+    expect(shapeRssTrigger(delivered)).toEqual({
+      title: 'Launch', link: 'https://example.com/a', pubDate: '2026-12-17T08:00:00Z', author: 'Ada', summary: 'New', guid: 'guid-1',
+    })
   })
 })

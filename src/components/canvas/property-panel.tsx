@@ -720,8 +720,8 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           </FieldWrapper>
           <FieldWrapper>
             <Label className="text-xs text-slate-500">Check every (seconds)</Label>
-            <Input className="text-xs" type="number" min={60} max={3600} value={Number(data.pollIntervalSeconds) || 900} onChange={e => update({ pollIntervalSeconds: Number(e.target.value) })} />
-            <div className="text-[11px] text-slate-500 mt-1">RSS delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+            <Input className="text-xs" type="number" min={300} max={86400} value={Number(data.pollIntervalSeconds) || 900} onChange={e => update({ pollIntervalSeconds: Number(e.target.value) })} />
+            <div className="text-[11px] text-slate-500 mt-1">The first check records items already in the feed. Later checks start runs only for new items. Minimum 300 seconds.</div>
           </FieldWrapper>
         </>
       )}

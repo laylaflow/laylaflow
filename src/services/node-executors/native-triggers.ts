@@ -108,14 +108,16 @@ export function shapePaymentTrigger(triggerData: Json): Json {
   })
 }
 
+/** Poller deliveries carry the feed item under `data` (with integration 'rss'); the feed field is publishedAt. */
 export function shapeRssTrigger(triggerData: Json): Json {
+  const item = triggerData.integration === 'rss' ? asObject(triggerData.data) : triggerData
   return compact({
-    title: str(triggerData.title, 500),
-    link: str(triggerData.link, 2000),
-    pubDate: str(triggerData.pubDate, 100),
-    author: str(triggerData.author, 200),
-    summary: str(triggerData.summary, 5000),
-    guid: str(triggerData.guid, 500),
+    title: str(item.title, 500),
+    link: str(item.link, 2000),
+    pubDate: str(item.pubDate ?? item.publishedAt, 100),
+    author: str(item.author, 200),
+    summary: str(item.summary, 5000),
+    guid: str(item.guid, 500),
   })
 }
 
