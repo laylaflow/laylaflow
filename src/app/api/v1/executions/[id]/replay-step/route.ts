@@ -47,6 +47,9 @@ const handlers = createHandlers({
       // server-side and give the client a fixed message (info-leak allowlist
       // pattern, see workflows/[id]/resume/route.ts).
       const message = error instanceof Error ? error.message : ''
+      if (message.includes('would repeat an external action already confirmed successful')) {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_RECONCILED_SIDE_EFFECT' }, { status: 409 })
+      }
       if (message.includes('outcome is unknown')) {
         return NextResponse.json({ success: false, error: message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
       }

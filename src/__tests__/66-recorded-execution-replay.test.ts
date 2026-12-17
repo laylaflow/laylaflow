@@ -68,4 +68,13 @@ describe('recorded execution replay inspection', () => {
     expect(retry).toContain('findUnsafeWorkflowRetryNode(priorNodes || [])')
     expect(retry).toContain('status: 409')
   })
+
+  test('replay safety respects confirmed-success reconciliation events', () => {
+    const engine = fs.readFileSync(path.join(root, 'src/services/execution-engine.ts'), 'utf8')
+    const fullReplayRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/replay/route.ts'), 'utf8')
+    expect(engine).toContain('Full replay is blocked because an external action in this run was confirmed successful')
+    expect(engine).toContain('findReconciledSuccessInReplayRange(snapshot, fromNodeId, reconciledSuccessNodes)')
+    expect(fullReplayRoute).toContain("error.code === 'reconciled_side_effect'")
+    expect(fullReplayRoute).toContain("'REPLAY_RECONCILED_SIDE_EFFECT'")
+  })
 });

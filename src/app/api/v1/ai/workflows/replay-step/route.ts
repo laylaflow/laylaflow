@@ -130,6 +130,9 @@ const handlers = createHandlers({
       if (message.includes('not part of this run')) {
         return NextResponse.json({ success: false, error: message, code: 'REPLAY_NODE_NOT_FOUND' }, { status: 409 })
       }
+      if (message.includes('would repeat an external action already confirmed successful')) {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_RECONCILED_SIDE_EFFECT' }, { status: 409 })
+      }
       if (message.includes('outcome is unknown')) {
         return NextResponse.json({ success: false, error: message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
       }
@@ -163,6 +166,7 @@ const handlers = createHandlers({
         'The chosen step is not part of this run',
         'The workflow no longer exists',
         'A step in this run may already have acted',
+        'would repeat an external action already confirmed successful',
         'The chosen step has no completed upstream steps',
         'These carried steps have since changed',
         'Explicit confirmation',

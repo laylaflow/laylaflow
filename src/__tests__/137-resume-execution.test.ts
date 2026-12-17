@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test'
 import fs from 'node:fs'
-import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep } from '@/services/execution-resume'
+import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep, downstreamNodeIds, findReconciledSuccessInReplayRange } from '@/services/execution-resume'
 import type { WorkflowDefinition } from '@/lib/types'
 
 const n = (id: string, type: string, data: Record<string, unknown> = {}) => ({ id, type: type as never, position: { x: 0, y: 0 }, data })
@@ -27,6 +27,19 @@ describe('findUnknownOutcomeStep', () => {
     expect(findUnknownOutcomeStep([{ status: 'error', error: { code: 'HTTP_401', message: 'nope' } }])).toBeUndefined()
     expect(findUnknownOutcomeStep([{ status: 'success', error: null }, { status: 'skipped', error: { code: 'UPSTREAM_NODE_SKIPPED' } }])).toBeUndefined()
     expect(findUnknownOutcomeStep([])).toBeUndefined()
+  })
+})
+
+describe('reconciled success replay boundaries', () => {
+  const graph = def([n('a','trigger'),n('b','slack_message'),n('c','formula'),n('d','http_request'),n('x','formula')],[['a','b'],['b','c'],['c','d']])
+  it('computes the selected node and all downstream nodes once', () => {
+    expect(downstreamNodeIds(graph,'b').sort()).toEqual(['b','c','d'])
+  })
+  it('allows replay only after a confirmed-success action, never at or before it', () => {
+    expect(findReconciledSuccessInReplayRange(graph,'a',['b'])).toBe('b')
+    expect(findReconciledSuccessInReplayRange(graph,'b',['b'])).toBe('b')
+    expect(findReconciledSuccessInReplayRange(graph,'c',['b'])).toBeUndefined()
+    expect(findReconciledSuccessInReplayRange(graph,'x',['b'])).toBeUndefined()
   })
 })
 

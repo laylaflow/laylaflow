@@ -31,7 +31,7 @@ import { readRunVariableOverrides, resolveRunWorkflowVariables, VARIABLE_OVERRID
 import { FEATURE_FLAGS, isFeatureEnabled } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
-import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from './execution-resume'
+import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps, findReconciledSuccessInReplayRange } from './execution-resume'
 import { executionGate } from '@/lib/workflow-run-gate'
 import { executionCredentialCache, executionAbortControllers, clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
@@ -56,6 +56,22 @@ export { executeNode, executeNodeWithSafeRetries } from './execution-node-runner
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+async function getReconciledSucceededNodeIds(executionId: string, rows: readonly Record<string, unknown>[]): Promise<string[]> {
+  const ids = rows.map(row => typeof row.id === 'string' ? row.id : '').filter(Boolean)
+  if (ids.length === 0) return []
+  const { data, error } = await supabaseAdmin
+    .from('provider_action_reconciliation_events')
+    .select('node_execution_id')
+    .eq('execution_id', executionId)
+    .eq('decision', 'confirmed_succeeded')
+    .in('node_execution_id', ids)
+  if (error) throw new Error('Reconciled provider outcomes could not be verified')
+  const nodeByExecutionId = new Map(rows.map(row => [String(row.id), String(row.node_id)]))
+  return [...new Set((data ?? [])
+    .map((event: Record<string, unknown>) => nodeByExecutionId.get(String(event.node_execution_id)))
+    .filter((nodeId): nodeId is string => Boolean(nodeId)))]
 }
 
 function isWorkflowDefinition(value: unknown): value is WorkflowDefinition {
@@ -128,6 +144,7 @@ export type ExecutionReplayErrorCode =
   | 'source_not_terminal'
   | 'preflight_unavailable'
   | 'outcome_unknown'
+  | 'reconciled_side_effect'
   | 'snapshot_invalid'
 
 export class ExecutionReplayError extends Error {
@@ -643,7 +660,7 @@ export async function replayExecution(
 
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id,node_type,input,status,error')
+    .select('id,node_id,node_type,input,status,error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Execution replay preflight failed')
@@ -656,6 +673,16 @@ export async function replayExecution(
   }))
   if (findUnknownOutcomeStep(steps)) {
     throw new ExecutionReplayError('outcome_unknown', 'A step in this run has an unknown provider outcome. Reconcile that step before replaying the workflow.')
+  }
+  let reconciledSuccessNodes: string[]
+  try {
+    reconciledSuccessNodes = await getReconciledSucceededNodeIds(executionId, (stepRows || []) as Record<string, unknown>[])
+  } catch (error) {
+    logger.error({ executionId, error }, 'Execution replay reconciliation preflight failed')
+    throw new ExecutionReplayError('preflight_unavailable', 'Execution replay reconciliation preflight is temporarily unavailable')
+  }
+  if (reconciledSuccessNodes.length > 0) {
+    throw new ExecutionReplayError('reconciled_side_effect', 'Full replay is blocked because an external action in this run was confirmed successful. Resume from a checkpoint or replay from a later step to avoid repeating it.')
   }
 
   const workflowSnapshot = exec.workflow_definition
@@ -776,7 +803,7 @@ export async function replayExecutionFromStep(
   const upstreamIds = computeUpstreamNodeIds(snapshot, fromNodeId)
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id, node_type, input, status, error')
+    .select('id, node_id, node_type, input, status, error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Step replay prior-steps lookup failed')
@@ -789,6 +816,11 @@ export async function replayExecutionFromStep(
   }))
   if (findUnknownOutcomeStep(steps)) {
     throw new Error('A step in this run may already have acted on an outside service and its outcome is unknown. Check the result with the provider first.')
+  }
+  const reconciledSuccessNodes = await getReconciledSucceededNodeIds(executionId, (stepRows || []) as Record<string, unknown>[])
+  const repeatedConfirmedAction = findReconciledSuccessInReplayRange(snapshot, fromNodeId, reconciledSuccessNodes)
+  if (repeatedConfirmedAction) {
+    throw new Error(`Replay would repeat an external action already confirmed successful at step ${repeatedConfirmedAction}; choose a step after that action.`)
   }
   const checkpointedCarried = carriedStepIds(steps).filter((nodeId) => upstreamIds.includes(nodeId))
   if (checkpointedCarried.length < 1) {
@@ -1094,7 +1126,7 @@ export async function replayExecutionFromStepWithOverrides(
   const upstreamIds = computeUpstreamNodeIds(snapshot, fromNodeId)
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id, node_type, input, status, error')
+    .select('id, node_id, node_type, input, status, error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Debug replay prior-steps lookup failed')
@@ -1107,6 +1139,11 @@ export async function replayExecutionFromStepWithOverrides(
   }))
   if (findUnknownOutcomeStep(steps)) {
     throw new Error('A step in this run may already have acted on an outside service and its outcome is unknown. Check the result with the provider first.')
+  }
+  const reconciledSuccessNodes = await getReconciledSucceededNodeIds(executionId, (stepRows || []) as Record<string, unknown>[])
+  const repeatedConfirmedAction = findReconciledSuccessInReplayRange(snapshot, fromNodeId, reconciledSuccessNodes)
+  if (repeatedConfirmedAction) {
+    throw new Error(`Replay would repeat an external action already confirmed successful at step ${repeatedConfirmedAction}; choose a step after that action.`)
   }
   const checkpointedCarried = carriedStepIds(steps).filter((nodeId) => upstreamIds.includes(nodeId))
   if (checkpointedCarried.length < 1) {

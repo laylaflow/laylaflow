@@ -40,6 +40,9 @@ const handlers = createHandlers({
         if (error.code === 'source_not_terminal') {
           return NextResponse.json({ success: false, error: error.message, code: 'REPLAY_SOURCE_NOT_TERMINAL' }, { status: 409 })
         }
+        if (error.code === 'reconciled_side_effect') {
+          return NextResponse.json({ success: false, error: error.message, code: 'REPLAY_RECONCILED_SIDE_EFFECT' }, { status: 409 })
+        }
         if (error.code === 'outcome_unknown') {
           return NextResponse.json({ success: false, error: error.message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
         }

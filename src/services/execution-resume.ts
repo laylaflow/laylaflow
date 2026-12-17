@@ -47,6 +47,36 @@ export function findUnknownOutcomeStep(rows: readonly PriorStepRow[]): PriorStep
 }
 
 /** Ids of steps whose result will be carried into the resumed run. */
+/** All nodes reachable from a replay start, including the selected node. O(V + E). */
+export function downstreamNodeIds(definition: WorkflowDefinition, nodeId: string): string[] {
+  const outgoing = new Map<string, string[]>()
+  for (const edge of definition.edges) {
+    const list = outgoing.get(edge.source) ?? []
+    list.push(edge.target)
+    outgoing.set(edge.source, list)
+  }
+  const seen = new Set<string>([nodeId])
+  const queue = [nodeId]
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    for (const target of outgoing.get(queue[cursor]) ?? []) {
+      if (seen.has(target)) continue
+      seen.add(target)
+      queue.push(target)
+    }
+  }
+  return [...seen]
+}
+
+/** A replay may start after a reconciled-success node, but never at/before it. */
+export function findReconciledSuccessInReplayRange(
+  definition: WorkflowDefinition,
+  fromNodeId: string,
+  reconciledSucceededNodeIds: readonly string[],
+): string | undefined {
+  const replayRange = new Set(downstreamNodeIds(definition, fromNodeId))
+  return reconciledSucceededNodeIds.find(nodeId => replayRange.has(nodeId))
+}
+
 export function carriedStepIds(rows: readonly PriorStepRow[]): string[] {
   const ids = new Set<string>()
   for (const row of rows) if ((row.status === 'success' || row.status === 'skipped') && typeof row.node_id === 'string') ids.add(row.node_id)
