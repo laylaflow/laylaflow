@@ -142,9 +142,10 @@ export async function submitForm(path: string, ip: string, body: unknown, upload
   if (loaded.nodeType === 'form_trigger') {
     // The native form node has a structured output contract; preserve the
     // existing flat values too so shared downstream templates remain compatible.
+    const submittedFields = { ...triggerData }
     triggerData.submissionId = `form-${crypto.randomUUID()}`
     triggerData.submittedAt = new Date().toISOString()
-    triggerData.fields = { ...triggerData }
+    triggerData.fields = submittedFields
     triggerData.files = Object.entries(uploads).map(([field, file]) => ({ field, name: file.name }))
   }
 
