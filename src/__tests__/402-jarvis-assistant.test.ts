@@ -3,7 +3,7 @@
  * single-organization confirmation is what starts a run. These tests cover tenant isolation, confirmation,
  * budget wiring and the surfaces that call it.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { describe, expect, it } from 'bun:test'
 import fs from 'node:fs'
 import {
   confirmJarvisAction, createProposalTools, JarvisActionError, signJarvisAction, verifyJarvisActionToken,
@@ -12,7 +12,6 @@ import {
 import { runJarvisTurn, sanitizeHistory } from '@/services/jarvis-assistant-turn'
 import type { ReActResult } from '@/services/ai-orchestrator'
 
-const KEY = 'ab'.repeat(32)
 const NOW = 1_800_000_000_000
 const usage = (): ReActResult['totalTokens'] => ({ promptTokens: 10, completionTokens: 5, totalTokens: 15, cacheReadInputTokens: 0, cacheWrite5mInputTokens: 0, cacheWrite1hInputTokens: 0, cacheWrite30mInputTokens: 0, cacheWrite12hInputTokens: 0, usageReported: true, providerRequestIds: [] } as unknown as ReActResult['totalTokens'])
 
@@ -49,9 +48,17 @@ function makeDeps(opts: { workflows?: Record<string, JarvisWorkflowRow & { orgId
   return { deps, calls }
 }
 
-let previousKey: string | undefined
-beforeEach(() => { previousKey = process.env.DATA_ENCRYPTION_KEY; process.env.DATA_ENCRYPTION_KEY = KEY })
-afterEach(() => { if (previousKey === undefined) delete process.env.DATA_ENCRYPTION_KEY; else process.env.DATA_ENCRYPTION_KEY = previousKey })
+/** Runs fn with the signing key environment replaced, then restores it exactly (other tests share this process). */
+function withEnv<T>(vars: Record<string, string | undefined>, fn: () => T): T {
+  const saved: Record<string, string | undefined> = {}
+  for (const name of Object.keys(vars)) saved[name] = process.env[name]
+  try {
+    for (const [name, value] of Object.entries(vars)) { if (value === undefined) delete process.env[name]; else process.env[name] = value }
+    return fn()
+  } finally {
+    for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value }
+  }
+}
 
 const payload = (over: Record<string, unknown> = {}) => ({ v: 1 as const, kind: 'run_workflow' as const, orgId: 'org-A', userId: 'user-1', nonce: 'n1', exp: NOW + 60_000, workflowId: 'wf-1', projectId: 'proj-1', triggerData: {}, ...over })
 
@@ -69,13 +76,10 @@ describe('signed confirmation tokens', () => {
   })
   it('a token signed with another key is refused', () => {
     const token = signJarvisAction(payload())
-    process.env.DATA_ENCRYPTION_KEY = 'cd'.repeat(32)
-    expect(() => verifyJarvisActionToken(token, NOW)).toThrow(JarvisActionError)
+    withEnv({ DATA_ENCRYPTION_KEY: 'cd'.repeat(32) }, () => expect(() => verifyJarvisActionToken(token, NOW)).toThrow(JarvisActionError))
   })
   it('without an encryption key nothing can be signed (fail closed)', () => {
-    delete process.env.DATA_ENCRYPTION_KEY
-    delete process.env.CREDENTIAL_ENCRYPTION_KEY
-    expect(() => signJarvisAction(payload())).toThrow(/not configured/)
+    withEnv({ DATA_ENCRYPTION_KEY: undefined, CREDENTIAL_ENCRYPTION_KEY: undefined }, () => expect(() => signJarvisAction(payload())).toThrow(/not configured/))
   })
 })
 
