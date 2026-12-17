@@ -317,12 +317,9 @@ const BASE_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('li-approve', 'approve-li', 'store-li', 'approved'),
         e('li-store', 'store-li', 'publish-li'),
         e('li-publish', 'publish-li', 'mark-li'),
-        // LinkedIn rejected → loop back to drafting LLM with feedback
-        // (Note: the DAG validator allows this as a revision loop via the 'rejected' handle.
-        // The runtime enforces maxIterations=3 to prevent infinite loops.)
-        // We omit the back-edge from the template definition to keep the topological
-        // simulation working; the operator connects it manually after inserting the template.
-        // e('li-reject', 'approve-li', 'linkedin', 'rejected'),
+        // LinkedIn declined → the production expansion wires the revision loop:
+        // the approval's rejected port travels back to the drafting step, the run
+        // redrafts with the reviewer's feedback and the gate returns (capped).
 
         // X branch
         e('r1', 'router', 'twitter', 'twitter'),
@@ -330,8 +327,7 @@ const BASE_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('x-approve', 'approve-x', 'store-x', 'approved'),
         e('x-store', 'store-x', 'publish-x'),
         e('x-publish', 'publish-x', 'mark-x'),
-        // X rejected → loop back (operator connects after insert)
-        // e('x-reject', 'approve-x', 'twitter', 'rejected'),
+        // X declined → the expansion wires the same revision loop back to drafting.
 
         // Email branch
         e('r2', 'router', 'email-digest', 'email'),
@@ -339,8 +335,7 @@ const BASE_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
         e('em-approve', 'approve-em', 'store-em', 'approved'),
         e('em-store', 'store-em', 'publish-em'),
         e('em-publish', 'publish-em', 'mark-em'),
-        // Email rejected → loop back (operator connects after insert)
-        // e('em-reject', 'approve-em', 'email-digest', 'rejected'),
+        // Email declined → the expansion wires the same revision loop back to drafting.
 
         // Error handling — onError ports from AI + publishing nodes → Slack
         e('err-extract', 'ai-extract', 'fail-alert', 'error'),

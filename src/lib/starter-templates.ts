@@ -5,15 +5,15 @@
  * front of anything that sends, posts or pays. Each carries a sample input, and
  * tests run every step and every branch against it.
  */
-import { n, e, sheetRead, sheetAppend, plug, chatModel, memoryNode, toolNode, type WorkflowTemplate } from '@/lib/template-helpers'
+import { n, e, sheetRead, sheetAppend, plug, chatModel, memoryNode, toolNode, labelIn, repairApprovalBranches, type WorkflowTemplate } from '@/lib/template-helpers'
 import { ai, jsonReply, parse, approval, email, slack, whatsapp } from '@/lib/template-kit'
 
-export const STARTER_TEMPLATES: WorkflowTemplate[] = [
+const BASE_STARTER_TEMPLATES: WorkflowTemplate[] = [
   // ── Support ──────────────────────────────────────────────────────────
   {
     id: 'support-message-triage-reply',
     name: 'Support message → triage and drafted reply',
-    description: 'A customer message arrives on a webhook → AI sorts it by category and urgency and drafts a reply → you approve → the reply is emailed, high-urgency cases also ping your escalation channel, and the case is logged in your sheet. Reject the draft and the customer is told a person will follow up. If the AI step fails, the run hands the message to you instead of dying.',
+    description: 'A customer message arrives on a webhook → AI sorts it by category and urgency and drafts a reply → you approve → the reply is emailed, high-urgency cases also ping your escalation channel, and the case is logged in your sheet. Reject the draft and the run redrafts it with your feedback before asking again. If the AI step fails, the run hands the message to you instead of dying.',
     category: 'Support',
     sampleInput: { customer_name: 'Ana Lopez', customer_email: 'ana@example.com', message: 'Hi, my order 1042 has not arrived and it is three days late.' },
     definition: {
@@ -50,7 +50,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'knowledge-base-answer-desk',
     name: 'Knowledge base answer desk',
-    description: 'A customer question arrives → looks it up in your knowledge base → AI writes an answer from what it found and says how sure it is → a confident answer goes to you for approval and is emailed; anything unsure is saved to your sheet for a person. Reject the answer and the customer is told a person will follow up; if the knowledge base search fails, the question lands in front of you instead of dying.',
+    description: 'A customer question arrives → looks it up in your knowledge base → AI writes an answer from what it found and says how sure it is → a confident answer goes to you for approval and is emailed; anything unsure is saved to your sheet for a person. Reject the answer and the run rewrites it with your feedback before asking again; if the knowledge base search fails, the question lands in front of you instead of dying.',
     category: 'Support',
     sampleInput: { customer_email: 'ben@example.com', question: 'Do you ship to Canada and how long does it take?' },
     definition: {
@@ -83,7 +83,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'customer-feedback-sentiment-router',
     name: 'Customer feedback → sentiment router',
-    description: 'A rating and comment arrive → AI reads the sentiment and drafts a reply → happy customers get a thank-you after your approval, unhappy ones alert your care team after your approval (ratings of 2 or less also ping your care-leads channel), and neutral ones are simply logged. Reject either action and the decision is logged; if the AI step fails, the feedback lands in front of you.',
+    description: 'A rating and comment arrive → AI reads the sentiment and drafts a reply → happy customers get a thank-you after your approval, unhappy ones alert your care team after your approval (ratings of 2 or less also ping your care-leads channel), and neutral ones are simply logged. Reject either action and the run reworks it with your feedback before asking again; if the AI step fails, the feedback lands in front of you.',
     category: 'Support',
     sampleInput: { customer_name: 'Chidi', customer_email: 'chidi@example.com', rating: '2', comment: 'The delivery was late and nobody answered my messages.' },
     definition: {
@@ -97,7 +97,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
           jsonReply('You read customer feedback. Decide the sentiment (positive, neutral or negative), name the main theme in a few words, and write a short, sincere reply that fits the sentiment. For negative feedback apologise and say a person will follow up; never promise compensation.', ['sentiment', 'theme', 'reply']),
           'Customer: {{ webhook.trigger.customer_name }}\nRating (1 to 5): {{ webhook.trigger.rating }}\nComment: {{ webhook.trigger.comment }}', { onError: 'continue' }),
         parse('parse', 500, 150, 'ai', ['sentiment', 'theme', 'reply']),
-        n('route', 'router', 750, 150, { label: 'Route by sentiment', expression: 'String($["parse"].result.sentiment).toLowerCase()', defaultRoute: 'neutral', routes: 'positive,neutral,negative' }),
+        n('route', 'router', 750, 150, { label: 'Route by sentiment', expression: labelIn('$["parse"].result.sentiment', ['positive', 'neutral', 'negative'], 'neutral'), defaultRoute: 'neutral', routes: 'positive,neutral,negative' }),
         approval('thanks-ok', 1000, 0, 'Approve the thank-you', 'Send this thank-you to {{ webhook.trigger.customer_email }}?\n\n{{ parse.result.reply }}', 240),
         email('thanks', 1250, -80, 'Email the thank-you', '{{ webhook.trigger.customer_email }}', 'Thank you for your feedback', '{{ parse.result.reply }}', { onError: 'continue' }),
         sheetAppend('log-neutral', 1000, 150, 'Log the feedback', 'Feedback!A:E', ['{{ webhook.trigger.customer_email }}', '{{ webhook.trigger.rating }}', '{{ parse.result.sentiment }}', '{{ parse.result.theme }}', '{{ webhook.trigger.comment }}']),
@@ -127,7 +127,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'lead-score-and-alert',
     name: 'New lead → score and alert the team',
-    description: 'A new lead arrives → AI scores it and writes a one-line summary and next step → strong leads go to you for approval and then to your sales channel (score 90 or more also gets a personal reply to the lead); the rest are logged as cold in your sheet. Reject the alert and the decision is logged; if the AI step fails, the lead lands in front of you; if the alert fails to post, you are asked to alert the team by hand.',
+    description: 'A new lead arrives → AI scores it and writes a one-line summary and next step → strong leads go to you for approval and then to your sales channel (score 90 or more also gets a personal reply to the lead); the rest are logged as cold in your sheet. Reject the alert and the run reworks it with your feedback before asking again; if the AI step fails, the lead lands in front of you; if the alert fails to post, you are asked to alert the team by hand.',
     category: 'Sales',
     sampleInput: { name: 'Tolu Adeyemi', email: 'tolu@brightco.example', company: 'Bright Co', message: 'We need a way to automate our onboarding for 40 new clients a month. Budget approved.', budget: '5000' },
     definition: {
@@ -168,7 +168,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'daily-sales-digest',
     name: 'Daily sales digest',
-    description: 'Every weekday morning → reads your sales sheet → AI writes a short digest with the numbers that matter → you approve → posts it to your sales channel and the outcome is logged. Reject the digest and nothing posts but the decision is logged; if the AI step fails the rows land in front of you, and a failed post asks you to send it by hand. Switched off until you turn it on.',
+    description: 'Every weekday morning → reads your sales sheet → AI writes a short digest with the numbers that matter → you approve → posts it to your sales channel and the outcome is logged. Reject the digest and nothing posts — the run rewrites it with your feedback and asks again; if the AI step fails the rows land in front of you, and a failed post asks you to send it by hand. Switched off until you turn it on.',
     category: 'Reporting',
     sampleInput: {},
     definition: {
@@ -200,7 +200,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'weekly-team-report',
     name: 'Weekly team report',
-    description: 'Friday afternoon → reads the week\'s updates from your sheet → AI turns them into a clear report with wins, risks and next week → you approve → emailed to your leadership list, and the outcome is logged. Reject the report and nothing is sent but the decision is logged; if the AI step fails the updates land in front of you, and a failed send asks you to deliver it by hand. Switched off until you turn it on.',
+    description: 'Friday afternoon → reads the week\'s updates from your sheet → AI turns them into a clear report with wins, risks and next week → you approve → emailed to your leadership list, and the outcome is logged. Reject the report and nothing is sent — the run rewrites it with your feedback and asks again; if the AI step fails the updates land in front of you, and a failed send asks you to deliver it by hand. Switched off until you turn it on.',
     category: 'Reporting',
     sampleInput: {},
     definition: {
@@ -231,7 +231,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'overdue-invoice-reminder',
     name: 'Overdue invoice reminder',
-    description: 'An overdue invoice is reported → AI writes a reminder whose tone matches how late it is → you approve → emailed to the client and logged in your sheet. Reject the reminder and nothing is sent but the decision is logged; if the AI step fails the invoice lands in front of you, and a failed send is logged for a resend by hand.',
+    description: 'An overdue invoice is reported → AI writes a reminder whose tone matches how late it is → you approve → emailed to the client and logged in your sheet. Reject the reminder and nothing is sent — the run rewrites it with your feedback and asks again; if the AI step fails the invoice lands in front of you, and a failed send is logged for a resend by hand.',
     category: 'Finance',
     sampleInput: { client_name: 'Acme Ltd', client_email: 'accounts@acme.example', invoice_number: 'INV-1042', amount: '250000', currency: 'NGN', days_overdue: '7', pay_link: 'https://pay.example.com/inv-1042' },
     definition: {
@@ -262,7 +262,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'expense-receipt-logger',
     name: 'Expense receipt → logged and confirmed',
-    description: 'An employee sends receipt text → AI pulls out vendor, date, amount and category → the expense is logged in your sheet → you approve a confirmation email to the employee. Reject the confirmation and the decision is logged on the expense row; if the AI step fails the receipt lands in front of you, and a failed confirmation is logged.',
+    description: 'An employee sends receipt text → AI pulls out vendor, date, amount and category → the expense is logged in your sheet → you approve a confirmation email to the employee. Reject the confirmation and the run redrafts it with your feedback before asking again; if the AI step fails the receipt lands in front of you, and a failed confirmation is logged.',
     category: 'Finance',
     sampleInput: { employee: 'Sade', employee_email: 'sade@company.example', receipt_text: 'Shell Lekki, 2026-11-18, fuel for client visit, total NGN 18,500 paid by card' },
     definition: {
@@ -293,7 +293,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'new-hire-welcome-pack',
     name: 'New hire → welcome pack',
-    description: 'A new hire is added → AI writes a warm welcome email and a first-week checklist for their manager → you approve → both are emailed and the hire is logged in your sheet. Reject the pack and the decision is logged; if the AI step fails the hire lands in front of you, and failed emails are logged for a resend by hand.',
+    description: 'A new hire is added → AI writes a warm welcome email and a first-week checklist for their manager → you approve → both are emailed and the hire is logged in your sheet. Reject the pack and the run rewrites it with your feedback before asking again; if the AI step fails the hire lands in front of you, and failed emails are logged for a resend by hand.',
     category: 'HR',
     sampleInput: { name: 'Ana Lopez', email: 'ana@company.example', role: 'Backend Engineer', start_date: '2026-12-01', manager_name: 'Sam', manager_email: 'sam@company.example' },
     definition: {
@@ -325,7 +325,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'meeting-notes-to-actions',
     name: 'Meeting notes → summary and action items',
-    description: 'A meeting transcript arrives → AI writes a short summary, the decisions and an action list with owners → you approve → posted to your team channel and saved in your sheet. Reject the notes and the decision is logged; if the AI step fails the transcript lands in front of you, and a failed post asks you to share it by hand.',
+    description: 'A meeting transcript arrives → AI writes a short summary, the decisions and an action list with owners → you approve → posted to your team channel and saved in your sheet. Reject the notes and the run rewrites them with your feedback before asking again; if the AI step fails the transcript lands in front of you, and a failed post asks you to share it by hand.',
     category: 'Productivity',
     sampleInput: { title: 'Weekly product sync', attendees: 'Ana, Ben, Chidi', transcript: 'Ana: We agreed to ship the new onboarding on Friday. Ben will update the docs by Wednesday. Chidi will check the payment retries and report back Thursday.' },
     definition: {
@@ -357,7 +357,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'appointment-confirmation-and-calendar',
     name: 'Booking → confirmation and calendar event',
-    description: 'A booking arrives → AI writes a clear confirmation → you approve → the client is emailed and the appointment is added to your calendar with an invite. Reject the confirmation and the client is told you will be in touch; if the AI step fails the booking lands in front of you, and a failed email or calendar event asks you to finish it by hand.',
+    description: 'A booking arrives → AI writes a clear confirmation → you approve → the client is emailed and the appointment is added to your calendar with an invite. Reject the confirmation and the run rewrites it with your feedback before asking again; if the AI step fails the booking lands in front of you, and a failed email or calendar event asks you to finish it by hand.',
     category: 'Scheduling',
     sampleInput: { client_name: 'Bola Ade', client_email: 'bola@example.com', service: 'Strategy session', start_iso: '2026-12-03T10:00:00', end_iso: '2026-12-03T11:00:00', location: 'Google Meet' },
     definition: {
@@ -389,7 +389,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'social-post-drafter',
     name: 'Social post drafter',
-    description: 'Give it a topic, audience and tone → AI drafts three post options in your voice → you approve → they are posted to your content channel and saved in your ideas sheet. Reject the drafts and they are parked in your sheet with the reason; if the AI step fails the brief lands in front of you, and a failed post asks you to share it by hand. Run it by hand whenever you need ideas.',
+    description: 'Give it a topic, audience and tone → AI drafts three post options in your voice → you approve → they are posted to your content channel and saved in your ideas sheet. Reject the drafts and the run redrafts them with your feedback before asking again; if the AI step fails the brief lands in front of you, and a failed post asks you to share it by hand. Run it by hand whenever you need ideas.',
     category: 'Content',
     sampleInput: { topic: 'Our new same-day delivery', audience: 'busy shoppers in Lagos', tone: 'friendly and confident', channel: 'Instagram' },
     definition: {
@@ -420,7 +420,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'blog-to-newsletter',
     name: 'New blog post → newsletter draft',
-    description: 'A new blog post is published → AI turns it into a newsletter with a subject line, preview and body → you approve → the draft is emailed to your editor and logged in your sheet. Reject the draft and the decision is logged; if the AI step fails the post lands in front of you, and a failed email is logged for a resend by hand.',
+    description: 'A new blog post is published → AI turns it into a newsletter with a subject line, preview and body → you approve → the draft is emailed to your editor and logged in your sheet. Reject the draft and the run rewrites it with your feedback before asking again; if the AI step fails the post lands in front of you, and a failed email is logged for a resend by hand.',
     category: 'Content',
     sampleInput: { title: 'How we cut onboarding time in half', url: 'https://example.com/blog/onboarding', body: 'We rebuilt our onboarding around three small automations. First, a welcome message. Second, an automatic checklist. Third, a check-in on day five.', editor_email: 'editor@example.com' },
     definition: {
@@ -451,7 +451,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'order-update-whatsapp',
     name: 'Order update → WhatsApp message',
-    description: 'An order changes status → AI writes a short, friendly WhatsApp update with the tracking link → you approve → sent to the customer and logged in your sheet. Reject the message and the decision is logged; if the AI step fails the order lands in front of you, and a failed WhatsApp delivery is logged for a resend by hand.',
+    description: 'An order changes status → AI writes a short, friendly WhatsApp update with the tracking link → you approve → sent to the customer and logged in your sheet. Reject the message and the run rewrites it with your feedback before asking again; if the AI step fails the order lands in front of you, and a failed WhatsApp delivery is logged for a resend by hand.',
     category: 'E-commerce',
     sampleInput: { customer_name: 'Ana', customer_phone: '+2348012345678', order_id: '1042', status: 'shipped', eta: '2026-12-02', tracking_url: 'https://track.example.com/1042' },
     definition: {
@@ -480,7 +480,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'low-stock-restock-alert',
     name: 'Low stock → restock alert',
-    description: 'Every morning → reads your inventory sheet → AI lists the items at or under their reorder level → if there are any you approve, and your operations channel gets the list; otherwise the check is logged. Reject the alert and the decision is logged; if the AI step fails the rows land in front of you, and a failed post asks you to alert the team by hand. Switched off until you turn it on.',
+    description: 'Every morning → reads your inventory sheet → AI lists the items at or under their reorder level → if there are any you approve, and your operations channel gets the list; otherwise the check is logged. Reject the alert and the run reworks it with your feedback before asking again; if the AI step fails the rows land in front of you, and a failed post asks you to alert the team by hand. Switched off until you turn it on.',
     category: 'Operations',
     sampleInput: {},
     definition: {
@@ -515,7 +515,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'error-alert-triage',
     name: 'Error alert → severity triage',
-    description: 'An error alert arrives → AI rates its severity and lists the first checks → the worst ones page your on-call phone after your approval, medium ones post to your incidents channel after your approval, and minor ones are logged. Reject either action and the decision is logged; if the AI step fails the alert lands in front of you; failed pages or posts are logged.',
+    description: 'An error alert arrives → AI rates its severity and lists the first checks → the worst ones page your on-call phone after your approval, medium ones post to your incidents channel after your approval, and minor ones are logged. Reject either action and the run reworks it with your feedback before asking again; if the AI step fails the alert lands in front of you; failed pages or posts are logged.',
     category: 'DevOps',
     sampleInput: { service: 'checkout', env: 'production', error: 'TimeoutError: payment provider did not respond', count: '48', oncall_phone: '+2348012345678' },
     definition: {
@@ -528,7 +528,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
           jsonReply('You are an incident responder. Rate severity as sev1 (customers cannot pay or sign in, or data is at risk, in production), sev2 (a feature is degraded or errors are rising), or sev3 (minor, staging or one-off). Give a one-sentence summary and the first three things to check. Never invent logs or deploys.', ['severity', 'summary', 'first_checks']),
           'Service: {{ webhook.trigger.service }}\nEnvironment: {{ webhook.trigger.env }}\nError: {{ webhook.trigger.error }}\nOccurrences: {{ webhook.trigger.count }}', { maxTokens: 350, temperature: 0.2, onError: 'continue' }),
         parse('parse', 500, 150, 'ai', ['severity', 'summary', 'first_checks']),
-        n('route', 'router', 750, 150, { label: 'Route by severity', expression: 'String($["parse"].result.severity).toLowerCase()', defaultRoute: 'sev3', routes: 'sev1,sev2,sev3' }),
+        n('route', 'router', 750, 150, { label: 'Route by severity', expression: labelIn('$["parse"].result.severity', ['sev1', 'sev2', 'sev3'], 'sev3'), defaultRoute: 'sev3', routes: 'sev1,sev2,sev3' }),
         approval('page-ok', 1000, 0, 'Approve the page', 'Page the on-call phone?\n\n{{ webhook.trigger.service }} ({{ webhook.trigger.env }}): {{ parse.result.summary }}', 15),
         whatsapp('page', 1250, 0, 'Page the on-call phone', '{{ webhook.trigger.oncall_phone }}', 'SEV1 {{ webhook.trigger.service }} ({{ webhook.trigger.env }}): {{ parse.result.summary }}\nCheck first: {{ parse.result.first_checks }}', { onError: 'continue' }),
         approval('post-ok', 1000, 150, 'Approve the incident post', 'Post this to your incidents channel?\n\n{{ parse.result.summary }}', 60),
@@ -555,7 +555,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'ai-support-reply-with-memory',
     name: 'Support agent that remembers your policies',
-    description: 'A customer question arrives → an AI agent with your saved policy and tone notes drafts the reply → you approve → it is posted to your support channel for the team to send. Reject the draft and the decision is posted for the team; if the draft step fails the question lands in front of you, and a failed post asks you to share the reply by hand. Shows the Chat Model and Memory plug-ins.',
+    description: 'A customer question arrives → an AI agent with your saved policy and tone notes drafts the reply → you approve → it is posted to your support channel for the team to send. Reject the draft and the run rewrites it with your feedback before asking again; if the draft step fails the question lands in front of you, and a failed post asks you to share the reply by hand. Shows the Chat Model and Memory plug-ins.',
     category: 'AI',
     sampleInput: { customer: 'Ana', question: 'Can I get a refund after 20 days?' },
     definition: {
@@ -585,7 +585,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'github-pr-reviewer-with-tool',
     name: 'Pull request reviewer that reads GitHub itself',
-    description: 'A pull request arrives → an AI agent reads the repository through a GitHub tool and writes a short review → you approve → it is posted to your code-review channel. The tool may only propose changes, never make them. Reject the review and the team is told to review by hand; if the review step fails the pull request lands in front of you, and a failed post asks you to share it by hand. Shows the Chat Model and Tool plug-ins.',
+    description: 'A pull request arrives → an AI agent reads the repository through a GitHub tool and writes a short review → you approve → it is posted to your code-review channel. The tool may only propose changes, never make them. Reject the review and the run rewrites it with your feedback before asking again; if the review step fails the pull request lands in front of you, and a failed post asks you to share it by hand. Shows the Chat Model and Tool plug-ins.',
     category: 'DevOps',
     sampleInput: { repo: 'acme/web', number: 42, title: 'Add retry to uploads' },
     definition: {
@@ -615,7 +615,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   {
     id: 'ops-research-assistant-all-plugins',
     name: 'Ops research assistant (model, memory and tools)',
-    description: 'Ask a question about your business → an AI agent recalls your saved notes, looks in your Google Sheet and Notion for facts, and answers with what it found → you approve → posted to your operations channel. Reject the answer and the team is told a person will follow up; if the research step fails the question lands in front of you, and a failed post asks you to share it by hand. Uses all three plug-ins.',
+    description: 'Ask a question about your business → an AI agent recalls your saved notes, looks in your Google Sheet and Notion for facts, and answers with what it found → you approve → posted to your operations channel. Reject the answer and the run rewrites it with your feedback before asking again; if the research step fails the question lands in front of you, and a failed post asks you to share it by hand. Uses all three plug-ins.',
     category: 'AI',
     sampleInput: { question: 'Which customers had overdue invoices last month?' },
     definition: {
@@ -680,7 +680,7 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
         parse('parse', 600, 160, 'ai', ['action', 'reply', 'title', 'start', 'end', 'attendees', 'description', 'location'], 'Validate Jarvis response fields'),
         n('route', 'router', 900, 160, {
           label: 'Choose the approved action',
-          expression: 'String($["parse"].result.action).toLowerCase()',
+          expression: labelIn('$["parse"].result.action', ['calendar', 'reply'], 'reply'),
           defaultRoute: 'reply',
           routes: 'calendar,reply',
         }),
@@ -790,3 +790,11 @@ export const STARTER_TEMPLATES: WorkflowTemplate[] = [
   },
 
 ]
+
+/**
+ * Every starter ships with runtime-true approval wiring: a plain line out of an
+ * approval means "continue when approved", a decline is a real revision loop
+ * (the engine re-runs the reviewed work with the reviewer's feedback), and
+ * every merge line names the input port it lands on.
+ */
+export const STARTER_TEMPLATES: WorkflowTemplate[] = BASE_STARTER_TEMPLATES.map(repairApprovalBranches)

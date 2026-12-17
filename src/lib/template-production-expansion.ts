@@ -20,16 +20,22 @@
  * queues, no alert bureaucracy.
  *
  * Rules the expansion lives by (each one is enforced by tests):
- *  - It only ever ADDS. Existing nodes keep their data except that a fragile
- *    step without an error edge opts into "Continue on Error" so its new error
- *    port can feed the remediation pipeline. No existing edge is rewritten.
+ *  - It only ever ADDS steps. Existing edges keep their wiring except for ONE
+ *    documented repair: a handle-less line out of a Human Approval is the
+ *    legacy "continue when approved" continuation, and the engine only
+ *    activates the branch a decision selects — so such a line is rewritten to
+ *    the `approved` handle it always meant. Nothing else is rewritten.
  *  - It never adds more than ONE Human Approval gate (the pack sign-off —
  *    the platform requires a person in front of every send), and never a
  *    Condition, a Router or a Loop: every added step is reachable in a single
  *    run, so the wiring tests can walk the whole graph.
- *  - It never adds an edge from a handle that already carries one, and never
- *    adds an incoming edge to an existing step. Templates pinned by other
- *    tests keep their exact decision ports.
+ *  - A decline is a revision, not a dead end: the declined branch travels
+ *    BACK through the `rejected` port to the step whose work was declined, so
+ *    the run re-does that work with the reviewer's feedback and asks again
+ *    (the engine's revision loop, capped per node). A decline never creates a
+ *    fresh side step: the engine runs zero-predecessor steps at once, so a
+ *    fresh `rejected` tail would fire at the very start of every run and its
+ *    line would never carry signal.
  *  - The only plain (handle-less) edge into the expansion starts at the
  *    template's deepest terminal step, so the template's own straight chains
  *    keep their line and the layout stays tidy.
@@ -45,6 +51,7 @@
  * Pure and deterministic: same template in, same expanded template out.
  */
 import { n, e, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
+import { rejectionRevisionTarget } from '@/lib/template-helpers'
 import { ai, jsonReply, approval, email, slack } from '@/lib/template-kit'
 import { ERROR_PORT_NODE_TYPES } from '@/lib/error-edge'
 import type { WorkflowDefinition, WorkflowEdge, WorkflowNode } from '@/lib/types'
@@ -78,14 +85,15 @@ class Draft {
     }
   }
 
-  add(node: WorkflowNode, ...sources: Array<{ node: string; handle?: string }>): WorkflowNode {
+  add(node: WorkflowNode, ...sources: Array<{ node: string; handle?: string; targetHandle?: string }>): WorkflowNode {
     this.nodes.push(node)
-    for (const source of sources) this.connect(source.node, node.id, source.handle)
+    for (const source of sources) this.connect(source.node, node.id, source.handle, source.targetHandle)
     return node
   }
 
-  connect(source: string, target: string, handle?: string): WorkflowEdge {
+  connect(source: string, target: string, handle?: string, targetHandle?: string): WorkflowEdge {
     const edge = e(this.edgeId(), source, target, handle)
+    if (targetHandle) edge.targetHandle = targetHandle
     this.edges.push(edge)
     return edge
   }
@@ -241,7 +249,7 @@ function addProductionLine(draft: Draft, root: WorkflowNode): void {
 
   const plan = draft.add(ai(draft.id('xp-plan'), 1600, DESK_TOP, 'Plan what should happen next',
     'You turn a run review into a short action plan. List the concrete steps a person should take next, in order, and say which single step matters most. Use only what you were given.',
-    `Review:\n{{ ${assess.id}.response }}\n\nRun payload:\n${payload}\n\nProfile data:\n{{ ${enrich.id}.data }}`,
+    `Review:\n{{ ${assess.id}.response }}\n\nRun payload:\n${payload}\n\nProfile data:\n{{ ${enrich.id}.data }}\n\nReviewer feedback on a declined pack (empty on the first pass):\n{{ ${'xp-pack-ok'}.response.feedback }}`,
     ), { node: assess.id }, { node: enrich.id })
 
   const checklist = draft.add(n(draft.id('xp-checklist'), 'data_store', 1920, DESK_TOP + 760, {
@@ -263,11 +271,14 @@ function addProductionLine(draft: Draft, root: WorkflowNode): void {
     ), { node: plan.id })
 
   // The one gate in front of everything this run sends: the work above is
-  // automated, and a person signs what leaves the building. Declining is
-  // handled too — the skip is logged, nothing is sent.
+  // automated, and a person signs what leaves the building. A decline travels
+  // BACK to the plan as a revision loop — the run re-plans with the reviewer's
+  // feedback and the gate returns (capped), instead of the run dying or a
+  // fresh decline step firing at the start of the run.
   const packGate = draft.add(approval(draft.id('xp-pack-ok'), 2240, DESK_TOP, 'Sign off what this run sends out',
-    `Approve sending this run's pack: the operations-channel post, the owner report and the team follow-up.\n\nPayload: ${payload}\n\nReview:\n{{ ${assess.id}.response }}\n\nOne-liner:\n{{ ${brief.id}.response }}\n\nOwner brief:\n{{ ${escalation.id}.response }}\n\nIf any step of this run failed, its diagnosis is recorded in the Automation incidents store — check it before you approve.`, 120),
+    `Approve sending this run's pack: the operations-channel post, the owner report and the team follow-up.\n\nPayload: ${payload}\n\nReview:\n{{ ${assess.id}.response }}\n\nOne-liner:\n{{ ${brief.id}.response }}\n\nOwner brief:\n{{ ${escalation.id}.response }}\n\nIf any step of this run failed, its diagnosis is recorded in the Automation incidents store — check it before you approve. Declining sends the work back to be revised with your feedback.`, 120),
     { node: brief.id }, { node: escalation.id })
+  draft.connect(packGate.id, plan.id, 'rejected')
 
   const escalateSend = draft.add(email(draft.id('xp-escalate-send'), 2560, DESK_TOP + 320, 'Send the escalation brief to the owner',
     `{{ vars.${OWNER_EMAIL_VARIABLE.id} }}`, 'Run report that needs your eyes',
@@ -276,9 +287,6 @@ function addProductionLine(draft: Draft, root: WorkflowNode): void {
 
   const escalateLog = draft.add(sheetAppend(draft.id('xp-escalate-log'), 2880, DESK_TOP + 480, 'Log the owner report', 'Run pack log!A:C',
     [payload, 'owner report sent', `{{ ${escalation.id}.response }}`]), { node: escalateSend.id })
-
-  draft.add(sheetAppend(draft.id('xp-pack-rej'), 2560, DESK_TOP + 160, 'Log the declined run pack', 'Run pack log!A:C',
-    [payload, 'declined — a person will follow up', `{{ ${brief.id}.response }}`]), { node: packGate.id, handle: 'rejected' })
 
   const notify = draft.add(slack(draft.id('xp-notify-review'), 2560, DESK_TOP - 160, 'Post the run pack to the operations channel',
     `{{ vars.${OPS_CHANNEL_VARIABLE.id} }}`,
@@ -303,16 +311,38 @@ function addProductionLine(draft: Draft, root: WorkflowNode): void {
   const followUpLog = draft.add(sheetAppend(draft.id('xp-followup-log'), 4160, DESK_TOP - 160, 'Log the follow-up', 'Run pack log!A:C',
     [payload, 'follow-up sent', `{{ ${followUp.id}.response }}`]), { node: followUpSend.id })
 
+  // The merge card draws two named input ports; every line into it names the
+  // port it lands on, so nothing anchors to thin air on the canvas.
   const combine = draft.add(n(draft.id('xp-final'), 'merge', 4480, DESK_TOP, { label: 'Combine the run record', mode: 'append' }),
-    { node: checklist.id }, { node: escalateLog.id }, { node: followUpLog.id }, { node: packLog.id })
+    { node: checklist.id, targetHandle: 'target-1' }, { node: escalateLog.id, targetHandle: 'target-2' },
+    { node: followUpLog.id, targetHandle: 'target-1' }, { node: packLog.id, targetHandle: 'target-2' })
 
-  draft.add(n(draft.id('xp-archive'), 'data_store', 4800, DESK_TOP, {
+  const archive = draft.add(n(draft.id('xp-archive'), 'data_store', 4800, DESK_TOP, {
     label: 'Archive the completed run',
     operation: 'add',
     storeName: 'Automation runs',
     key: 'latest-archive',
     value: { Brief: `{{ ${brief.id}.response }}`, Status: 'complete' },
   }), { node: combine.id })
+
+  // The run log above keeps mutable "latest" keys; the audit trail accumulates
+  // one immutable row per run with everything the run produced and decided.
+  draft.add(n(draft.id('xp-audit'), 'data_store', 5120, DESK_TOP + 240, {
+    label: 'Write the run audit trail row',
+    operation: 'add',
+    storeName: 'Automation audit',
+    key: 'run-{{ system.executionId }}',
+    value: {
+      Verdict: `{{ ${assess.id}.response }}`,
+      Plan: `{{ ${plan.id}.response }}`,
+      OneLiner: `{{ ${brief.id}.response }}`,
+      OwnerBrief: `{{ ${escalation.id}.response }}`,
+      FinishedAt: '{{ system.now }}',
+    },
+  }), { node: archive.id })
+
+  draft.add(sheetAppend(draft.id('xp-audit-log'), 5440, DESK_TOP + 240, 'Log the audit row', 'Audit log!A:C',
+    ['{{ system.executionId }}', 'run archived', `{{ ${brief.id}.response }}`]), { node: 'xp-audit' })
 }
 
 /**
@@ -323,11 +353,10 @@ function addProductionLine(draft: Draft, root: WorkflowNode): void {
  * watches. A failure is diagnosed next to the step that failed instead of
  * being dragged across the whole graph.
  */
-function addRemediationDesks(draft: Draft, def: WorkflowDefinition): Map<number, string> {
+function addRemediationDesks(draft: Draft, def: WorkflowDefinition): void {
   const allEdges = [...def.edges, ...draft.edges]
   const depth = depthsOf(def.nodes, def.edges)
   const byLayer = new Map<number, WorkflowNode[]>()
-  const deskByLayer = new Map<number, string>()
   for (const node of def.nodes) {
     if (!ERROR_PORT_NODE_TYPES.has(node.type)) continue
     if (String((node.data as Record<string, unknown>).onError || '') !== 'continue') continue
@@ -341,18 +370,26 @@ function addRemediationDesks(draft: Draft, def: WorkflowDefinition): Map<number,
     const failureLines = steps
       .map(step => `- ${String(step.data.label || step.id)}: {{ ${step.id}.error.message }}`)
       .join('\n')
-    const diag = draft.add(ai(draft.id(`xp-fail-diag-l${layer}`), 5120, DESK_TOP + 1200 + layer * 160,
+    draft.add(ai(draft.id(`xp-fail-diag-l${layer}`), 5120, DESK_TOP + 1200 + layer * 160,
       steps.length === 1 ? 'Diagnose the failed step' : `Diagnose the ${steps.length} failed steps`,
       'You are the on-call engineer for this automation. Read the failed steps and their error messages. For each failure say what broke, the most likely cause and the exact fix a person or the workflow should apply. Plain text.',
       `The following steps failed during this run:\n\n${failureLines}`),
       ...steps.map(step => ({ node: step.id, handle: 'error' as const })))
-    deskByLayer.set(layer, diag.id)
   }
-  return deskByLayer
 }
 
-/** Rejection handling for every existing approval that guards an outbound message. */
-function addRejectionTails(draft: Draft, def: WorkflowDefinition): void {
+/**
+ * A decline is handled by the engine's revision loop, not by fresh side steps:
+ * the approval's `rejected` port travels BACK to the step whose work was
+ * declined (see rejectionRevisionTarget in template-helpers), so the run
+ * re-does that work with the reviewer's feedback in context and asks again
+ * (capped by the node's revision limit). A fresh step on a `rejected` line
+ * would be a zero-predecessor node — the engine runs those at the very start
+ * of every run, before anything is declined, and the line itself would never
+ * carry signal.
+ */
+/** Wires every existing approval that guards an outbound message to a revision loop on decline. */
+function addRejectionRevisions(draft: Draft, def: WorkflowDefinition): void {
   const outgoing = new Map<string, WorkflowEdge[]>()
   for (const edge of def.edges) {
     const list = outgoing.get(edge.source) || []
@@ -364,23 +401,9 @@ function addRejectionTails(draft: Draft, def: WorkflowDefinition): void {
     if (edgesFromApproval.some(edge => edge.sourceHandle === 'rejected')) continue
     if (edgesFromApproval.every(edge => edge.sourceHandle !== 'approved')) continue
     if (!approvedReachesMessaging(def.nodes, def.edges, approvalNode.id)) continue
-    const reference = firstReference(approvalNode.data.message) || `{{ ${draft.triggerId}.trigger }}`
-    const label = String(approvalNode.data.label || 'the review')
-
-    draft.add(email(draft.id(`xp-rej-ack-${approvalNode.id}`), 6080, DESK_TOP + 3600, 'Send the decline note from the operations inbox',
-      `{{ vars.${OPS_EMAIL_VARIABLE.id} }}`, 'Request reviewed — a person will follow up',
-      `Hi team,\n\nThe request at "${label}" was reviewed and declined. A person from our team will follow up with the requester shortly. No automated action was taken.\n\nContext: ${reference}\n\n— The operations desk`),
-      { node: approvalNode.id, handle: 'rejected' })
-
-    draft.add(slack(draft.id(`xp-rej-team-${approvalNode.id}`), 6080, DESK_TOP + 3800, 'Tell the team the request was declined',
-      `{{ vars.${OPS_CHANNEL_VARIABLE.id} }}`,
-      `A run was declined at "${label}". A person will follow up with the requester.\nContext: ${reference}`,
-      ),
-      { node: approvalNode.id, handle: 'rejected' })
-
-    draft.add(sheetAppend(draft.id(`xp-rej-log-${approvalNode.id}`), 6080, DESK_TOP + 4000, 'Log the rejection', 'Decision log!A:C',
-      [reference, 'rejected — a person will follow up', label]),
-      { node: approvalNode.id, handle: 'rejected' })
+    const target = rejectionRevisionTarget(def, approvalNode.id)
+    if (!target || target === approvalNode.id) continue
+    draft.connect(approvalNode.id, target, 'rejected')
   }
 }
 
@@ -423,11 +446,22 @@ export function expandTemplateToProduction(template: WorkflowTemplate): Workflow
   const root = deskRoot(def.nodes, def.edges)
   if (!trigger || !root) return template
 
+  // The one documented repair of an existing edge: a handle-less line out of a
+  // Human Approval is the legacy "continue when approved" continuation, and
+  // the engine only activates the branch a decision selects — so the line is
+  // rewritten to the `approved` handle it always meant. Without this, every
+  // step after the approval is skipped on every run.
+  const approvalIds = new Set(def.nodes.filter(node => node.type === 'human_approval').map(node => node.id))
+  for (const edge of def.edges) {
+    if (!approvalIds.has(edge.source)) continue
+    if (edge.sourceHandle === undefined || edge.sourceHandle === null) edge.sourceHandle = 'approved'
+  }
+
   const taken = new Set(def.nodes.map(node => node.id))
   const draft = new Draft(taken)
   draft.triggerId = trigger.id
   addProductionLine(draft, root)
-  addRejectionTails(draft, def)
+  addRejectionRevisions(draft, def)
   addApprovedAudits(draft, def)
 
   // The template's own steps that can fail opt into "Continue on Error" so
@@ -442,26 +476,7 @@ export function expandTemplateToProduction(template: WorkflowTemplate): Workflow
     }
   }
 
-  const deskByLayer = addRemediationDesks(draft, def)
-
-  // A legacy approval continues through a handle-less edge. When its own
-  // layer has a diagnosis desk one column over, the approval's decision feeds
-  // the desk too — which path was taken is context for diagnosing what broke
-  // at the next stage, and the desk sits beside the decision it watches.
-  const outgoing = new Map<string, WorkflowEdge[]>()
-  for (const edge of def.edges) {
-    const list = outgoing.get(edge.source) || []
-    list.push(edge)
-    outgoing.set(edge.source, list)
-  }
-  const approvalDepth = depthsOf(def.nodes, def.edges)
-  for (const approvalNode of def.nodes.filter(node => node.type === 'human_approval')) {
-    const edgesFromApproval = outgoing.get(approvalNode.id) || []
-    if (!edgesFromApproval.length) continue
-    if (edgesFromApproval.some(edge => edge.sourceHandle === 'approved' || edge.sourceHandle === 'rejected')) continue
-    const deskId = deskByLayer.get((approvalDepth.get(approvalNode.id) ?? 0) + 1)
-    if (deskId) draft.connect(approvalNode.id, deskId)
-  }
+  addRemediationDesks(draft, def)
 
   def.nodes.push(...draft.nodes)
   def.edges.push(...draft.edges)

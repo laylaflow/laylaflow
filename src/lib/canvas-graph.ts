@@ -2,7 +2,7 @@ import type { NodeTypeConfig, WorkflowDefinition, WorkflowEdge } from './types'
 import { getNodeTypeConfig } from './node-config'
 import { isSubNodeType, validateAttachmentConnection } from './sub-nodes'
 import { isLoopSourceHandle, rejectedPortBlockReason } from './loop-edges'
-import { supportsErrorPort } from './error-edge'
+import { exposesErrorPort } from './error-edge'
 import { NATIVE_TRIGGER_TYPES } from './native-trigger-types'
 
 export interface CanvasConnectionCandidate {
@@ -89,8 +89,8 @@ export function validateCanvasConnection(
     const portIssue = rejectedPortBlockReason(sourceNode.type)
     if (portIssue) return portIssue
   }
-  if (sourceHandle === 'error' && !supportsErrorPort(sourceNode.type)) {
-    return 'This step type has no error output. AI, HTTP and integration steps get one when "Continue on Error" is on.'
+  if (sourceHandle === 'error' && !exposesErrorPort(sourceNode.type, sourceNode.data)) {
+    return 'This step has no error output. Turn on "Continue on Error" on an AI, HTTP or integration step to get one.'
   }
   if (targetHandle && !['target-1', 'target-2'].includes(targetHandle)) {
     return 'The target input handle is not supported.'

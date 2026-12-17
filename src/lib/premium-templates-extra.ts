@@ -4,7 +4,7 @@
  * approval before anything is sent, and log what happened. SERVER ONLY, like
  * premium-templates.ts, which is the only file that imports this one.
  */
-import { n, e, sheetRead, sheetAppend, type WorkflowTemplate } from '@/lib/template-helpers'
+import { n, e, sheetRead, sheetAppend, labelIn, type WorkflowTemplate } from '@/lib/template-helpers'
 import { ai, jsonReply, parse, approval, email, slack, whatsapp } from '@/lib/template-kit'
 
 export const EXTRA_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
@@ -65,7 +65,7 @@ export const EXTRA_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
           jsonReply('You triage support tickets using the contacts sheet. Rate criticality as critical (a customer is blocked on something business-critical, a security or money risk, or an SLA is about to breach), high (important and degraded but with a workaround) or normal. Name the best owner from the contacts. Write a short, honest holding reply for the customer that gives no ETA you were not given.', ['criticality', 'owner', 'reason', 'holding_reply']),
           'Ticket {{ webhook.trigger.ticket_id }} from {{ webhook.trigger.customer }} ({{ webhook.trigger.plan }} plan)\nSLA minutes left: {{ webhook.trigger.sla_minutes_left }}\nMessage: {{ webhook.trigger.message }}\n\nContacts:\n{{ contacts.records }}', { maxTokens: 500 }),
         parse('parse', 750, 200, 'ai', ['criticality', 'owner', 'reason', 'holding_reply']),
-        n('route', 'router', 1000, 200, { label: 'Route by criticality', expression: 'String($["parse"].result.criticality).toLowerCase()', defaultRoute: 'normal', routes: 'critical,high,normal' }),
+        n('route', 'router', 1000, 200, { label: 'Route by criticality', expression: labelIn('$["parse"].result.criticality', ['critical', 'high', 'normal'], 'normal'), defaultRoute: 'normal', routes: 'critical,high,normal' }),
         approval('crit-ok', 1250, 0, 'Approve the war room', 'Open the war room for ticket {{ webhook.trigger.ticket_id }}?\n\nPage the on-call phone, post to #escalations and email {{ webhook.trigger.customer_email }} a holding reply.\n\nReason: {{ parse.result.reason }}\nOwner: {{ parse.result.owner }}', 15),
         whatsapp('crit-page', 1500, -80, 'Page the on-call phone', '{{ webhook.trigger.oncall_phone }}', 'CRITICAL {{ webhook.trigger.ticket_id }} — {{ webhook.trigger.customer }}: {{ parse.result.reason }}. Owner: {{ parse.result.owner }}. SLA: {{ webhook.trigger.sla_minutes_left }} min left.'),
         slack('crit-post', 1500, 0, 'Post to #escalations', '#escalations', 'CRITICAL ticket {{ webhook.trigger.ticket_id }} from {{ webhook.trigger.customer }} ({{ webhook.trigger.plan }}).\n{{ parse.result.reason }}\nOwner: {{ parse.result.owner }} · SLA left: {{ webhook.trigger.sla_minutes_left }} min'),
@@ -149,7 +149,7 @@ export const EXTRA_PREMIUM_TEMPLATES: WorkflowTemplate[] = [
           jsonReply('You screen job applications fairly against the role scorecard only. Score from 0 to 100 on the stated criteria, list strengths and gaps with evidence from the CV, and recommend advance (80 and over), hold (60 to 79) or decline (under 60). Never use age, gender, name, nationality, photo or any protected trait. Write a short interview invitation and a respectful decline.', ['score', 'recommendation', 'strengths', 'gaps', 'invitation', 'decline']),
           'Role: {{ webhook.trigger.role }}\nCandidate: {{ webhook.trigger.candidate_name }}\n\nCV:\n{{ webhook.trigger.cv_text }}\n\nScorecard:\n{{ scorecard.records }}', { maxTokens: 800, temperature: 0.1 }),
         parse('parse', 750, 200, 'ai', ['score', 'recommendation', 'strengths', 'gaps', 'invitation', 'decline']),
-        n('route', 'router', 1000, 200, { label: 'Route by recommendation', expression: 'String($["parse"].result.recommendation).toLowerCase()', defaultRoute: 'hold', routes: 'advance,hold,decline' }),
+        n('route', 'router', 1000, 200, { label: 'Route by recommendation', expression: labelIn('$["parse"].result.recommendation', ['advance', 'hold', 'decline'], 'hold'), defaultRoute: 'hold', routes: 'advance,hold,decline' }),
         approval('adv-ok', 1250, 50, 'Approve the invitation', 'Invite {{ webhook.trigger.candidate_name }} ({{ webhook.trigger.candidate_email }}) to interview?\n\nScore {{ parse.result.score }}. Strengths: {{ parse.result.strengths }}\n\n{{ parse.result.invitation }}', 1440),
         email('invite', 1500, 50, 'Email the invitation', '{{ webhook.trigger.candidate_email }}', 'Interview for the {{ webhook.trigger.role }} role', '{{ parse.result.invitation }}'),
         approval('dec-ok', 1250, 350, 'Approve the decline', 'Send this decline to {{ webhook.trigger.candidate_name }}?\n\nScore {{ parse.result.score }}. Gaps: {{ parse.result.gaps }}\n\n{{ parse.result.decline }}', 1440),

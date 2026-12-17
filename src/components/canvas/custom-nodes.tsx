@@ -9,6 +9,7 @@ import { isTriggerNodeType } from '@/lib/canvas-graph'
 import { nodeAccentColor } from '@/lib/connector-style'
 import { stepLogo } from '@/lib/app-logos'
 import { readStepNote } from '@/lib/step-notes'
+import { exposesErrorPort } from '@/lib/error-edge'
 import { foldAttachments, normalizeMemoryRecall, normalizeToolBinding, portsFor, readAttachments, readToolIntegration, SUB_NODE_SOURCE_HANDLE, type AttachmentPort } from '@/lib/sub-nodes'
 import { useAppStore } from '@/lib/store'
 import { useMemo } from 'react'
@@ -444,7 +445,13 @@ function BaseCustomNode({ data, selected, type, id }: NodeProps & { type: string
   const isTrigger = isTriggerNodeType(type)
   const isBranching = type === 'router' || type === 'condition'
   const configuredRouterRoutes = routerRoutes(data as Record<string, unknown>)
-  const outputs = cardOutputs(type, configuredRouterRoutes, String(data.defaultRoute || 'primary'))
+  const baseOutputs = cardOutputs(type, configuredRouterRoutes, String(data.defaultRoute || 'primary'))
+  // The error output port renders exactly when the layout says it does
+  // (outputCountFor counts it under the same exposesErrorPort rule), so an
+  // error edge always anchors to a real, drawn port on the card.
+  const outputs = exposesErrorPort(type, data as Record<string, unknown>)
+    ? [...baseOutputs, { handle: 'error', top: portTop(baseOutputs.length, baseOutputs.length + 1), label: 'Error', tone: 'bad' as const }]
+    : baseOutputs
   const pinned = Boolean(data.pinned) && typeof data.pinned === 'object'
   // AI nodes surface a worst-case $/run cost chip on the canvas itself.
   const isAiNode = type === 'ai_agent' || type === 'openai_completion' || type === 'rag_query' || type === 'format_social'

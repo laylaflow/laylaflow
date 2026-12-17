@@ -23,6 +23,7 @@ import type { WorkflowNode, WorkflowEdge } from '@/lib/types'
 import { supportsErrorPort, exposesErrorPort } from '@/lib/error-edge'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { foldAttachments } from '@/lib/sub-nodes'
+import { checkTemplateRuntimeWiring } from '@/lib/template-runtime-wiring'
 
 /** Nodes a rejection must protect: anything that carries a message to a person outside the org sheet. */
 const MESSAGING = new Set(['gmail_send', 'slack_message', 'whatsapp_message', 'custom_connector'])
@@ -79,6 +80,13 @@ describe('premium templates are production-complete', () => {
       const result = validateWorkflowDAG(t.definition, { allowIncompleteConfig: true })
       expect(result.errors, `${t.id}: ${result.errors.join(' | ')}`).toEqual([])
       expect(result.isValid, `${t.id} is not a valid workflow`).toBe(true)
+    }
+  })
+
+  test('every step runs and every line carries signal on a real run', () => {
+    for (const t of PREMIUM_TEMPLATES) {
+      const findings = checkTemplateRuntimeWiring(t.definition)
+      expect(findings, `${t.id}: ${findings.join(' | ')}`).toEqual([])
     }
   })
 
