@@ -113,3 +113,17 @@ Use provider sandbox/test accounts and disposable organization data. Do not crea
 **Not production-certified.** This audit confirms a live Supabase project and running Render application, but the latest source is not deployed, the Render build quota blocks deploys, several trigger nodes are not connected to ingress, provider tests and restore drills remain outstanding, and production security/performance findings need review.
 
 Items 2–6 are in progress. Item 1 (restore CI and verify a full clean build) is explicitly outside this audit's work scope for now.
+
+## Implementation progress after the read-only audit snapshot
+
+The audit above records the initial observed state. The following source changes were pushed to `main` afterward and still require TypeScript, Bun tests, disposable DB integration, production build, and deployed E2E verification:
+
+- Live smoke test now checks `/api/v1/health` and requires env, database, Redis and worker checks to be healthy before creating/running its harmless workflow.
+- Release readiness now invokes `bun run smoke:live` using the existing deployed E2E base URL and primary test account secrets.
+- The production verifier guards that live smoke remains mandatory in the release workflow.
+- Native `form_trigger` now has a default form config and inspector path/settings, DAG validation, and integration with the existing public form service. Public form submissions on this node produce structured `fields`, `submissionId`, `submittedAt`, and `files` outputs through the existing execution engine. Existing `webhook_trigger` public forms remain unchanged.
+- Regression coverage was added for the native form trigger's public GET/POST flow, structured execution payload, executor output, path validation and inspector wiring.
+
+Latest implementation commit at the time of this note: `d0b1ff6ebd930d40dae1f2e243a89c9c4c1b3c90`.
+
+No build or test suite was run here; these additions are not yet validated as passing. The remaining native email, WhatsApp, payment, RSS and standalone sub-workflow trigger ingress paths are still open.
