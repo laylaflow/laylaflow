@@ -1,4 +1,5 @@
-import { badRequest, createHandlers, notFound, ok, requireOrgRole, serverError } from '@/lib/api-handler'
+import { badRequest, createHandlers, forbidden, notFound, ok, requireOrgRole, serverError } from '@/lib/api-handler'
+import { readToolGrants } from '@/services/virtual-office/agent-tool-grants'
 import { OfficeDeskError, offboardAgent, updateAgent } from '@/services/virtual-office/desk-assignment'
 
 // PATCH /api/v1/virtual-office/agents/[agentId] — update an AI Employee's
@@ -16,6 +17,9 @@ export const { PATCH } = createHandlers({
       return badRequest('Invalid JSON body')
     }
     try {
+      if (ctx.role !== 'owner' && ctx.role !== 'admin' && (await readToolGrants(ctx.orgId, agentId)).length > 0) {
+        return forbidden('This AI Employee has access to connected apps. Only owners and admins can change it.')
+      }
       const agent = await updateAgent(ctx.orgId, ctx.userId, agentId, {
         systemPrompt: typeof body.systemPrompt === 'string' ? body.systemPrompt : undefined,
         model: typeof body.model === 'string' ? body.model : undefined,

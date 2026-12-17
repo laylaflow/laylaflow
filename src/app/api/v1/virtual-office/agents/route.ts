@@ -31,6 +31,9 @@ export const { POST } = createHandlers({
     const model = typeof body.model === 'string' ? body.model : undefined
     const systemPrompt = typeof body.systemPrompt === 'string' ? body.systemPrompt : undefined
     const deskCode = typeof body.deskCode === 'string' && body.deskCode.trim() ? body.deskCode.trim() : undefined
+    if (body.approvalRequiredTools !== undefined && ctx.role !== 'owner' && ctx.role !== 'admin') {
+      return forbidden('Only owners and admins can choose which tools need approval.')
+    }
     const approvalRequiredTools = Array.isArray(body.approvalRequiredTools)
       ? body.approvalRequiredTools.map(t => String(t)).filter(Boolean)
       : undefined
