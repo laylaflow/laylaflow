@@ -294,6 +294,16 @@ export const MAX_PDF_PAGES = 200
 /** Longest a PDF may take to read before it is given up on. */
 export const PDF_TIMEOUT_MS = 20_000
 
+/**
+ * PDF reads running at once on this server. A slot is held until the read really ends, not just until the timeout
+ * gives up waiting, so a file that stalls the reader cannot pile up unlimited work behind it.
+ */
+export const MAX_CONCURRENT_PDF_READS = 3
+export const PDF_SLOT_CEILING_MS = 5 * PDF_TIMEOUT_MS
+let activePdfReads = 0
+/** Test seam: forget reads that a test left running. */
+export function resetPdfReadSlotsForTest(): void { activePdfReads = 0 }
+
 export type PdfModule = {
   getDocumentProxy(data: Uint8Array, options?: Record<string, unknown>): Promise<{ numPages: number; destroy?: () => Promise<void> | void }>
   extractText(pdf: unknown, options: { mergePages: false }): Promise<{ totalPages: number; text: string[] }>
@@ -314,11 +324,17 @@ export async function extractPdfText(
   let mod: PdfModule
   try { mod = await load() } catch { throw new ExtractionError('PDF reading is not available right now. Try a Word or text file instead') }
 
+  if (activePdfReads >= MAX_CONCURRENT_PDF_READS) throw new ExtractionError('The server is busy reading other PDFs. Try again in a minute')
+  activePdfReads += 1
+  let slotReleased = false
+  const releaseSlot = () => { if (!slotReleased) { slotReleased = true; activePdfReads -= 1 } }
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ExtractionError('This PDF took too long to read. Try a smaller file')), PDF_TIMEOUT_MS) })
   // Held in an object so the cleanup below sees the document even though it is opened inside the closure.
   const opened: { pdf?: Awaited<ReturnType<PdfModule['getDocumentProxy']>> } = {}
+  let workStarted = false
   try {
+    workStarted = true
     const work = (async () => {
       // A copy: the reader takes ownership of the bytes it is given.
       const pdf = await mod.getDocumentProxy(new Uint8Array(buf), { isEvalSupported: false, useSystemFonts: false })
@@ -327,6 +343,9 @@ export async function extractPdfText(
       const { text } = await mod.extractText(pdf, { mergePages: false })
       return text
     })()
+    work.then(releaseSlot, releaseSlot)
+    // A read that never ends must not lock the server out of PDFs for good: free its slot after a hard ceiling.
+    setTimeout(releaseSlot, PDF_SLOT_CEILING_MS).unref?.()
     work.catch(() => {}) // when the timeout wins, a late failure must not become an unhandled rejection
     const pages = await Promise.race([work, timeout])
     if (timer) clearTimeout(timer)
@@ -351,7 +370,10 @@ export async function extractPdfText(
     throw new ExtractionError('This PDF could not be read. It may be damaged')
   } finally {
     if (timer) clearTimeout(timer)
+    // Closing the document also stops a read that is still running after the timeout gave up on it.
     try { await opened.pdf?.destroy?.() } catch { /* nothing to free */ }
+    // The read never started (it failed before `work` existed), so nothing else will free the slot.
+    if (!workStarted) releaseSlot()
   }
 }
 
