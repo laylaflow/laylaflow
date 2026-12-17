@@ -3,6 +3,17 @@ import path from 'node:path'
 
 const root = process.cwd()
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8')
+
+const liveSmoke = read('scripts/live-smoke.mjs')
+const ciWorkflow = read('.github/workflows/ci.yml')
+const packageScripts = JSON.parse(read('package.json')).scripts
+for (const marker of ['/api/v1/live', '/api/v1/health', "health?.status !== 'healthy'", "['env', 'database', 'redis', 'worker']", 'worker runs it to completion', 'async function cleanup()']) {
+  if (!liveSmoke.includes(marker)) throw new Error('Live production smoke test is missing ' + marker)
+}
+if (packageScripts['smoke:live'] !== 'node scripts/live-smoke.mjs') throw new Error('Live production smoke command is missing from package scripts')
+if (!ciWorkflow.includes('name: Mandatory deployed web, database, Redis and worker smoke') || !ciWorkflow.includes('run: bun run smoke:live') || !ciWorkflow.includes('LIVE_BASE_URL: ${{ secrets.E2E_BASE_URL }}') || !ciWorkflow.includes('LIVE_EMAIL: ${{ secrets.E2E_EMAIL }}') || !ciWorkflow.includes('LIVE_PASSWORD: ${{ secrets.E2E_PASSWORD }}')) {
+  throw new Error('Release readiness must run the authenticated live smoke test against the deployed environment')
+}
 // Keep the disposable database suite in lockstep with every SQL regression file.
 // This catches newly added migration tests that would otherwise silently never run.
 const disposableDbRunner = read('scripts/test-disposable-db.mjs')
