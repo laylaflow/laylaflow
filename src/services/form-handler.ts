@@ -34,6 +34,7 @@ interface LoadedForm {
   definition: WorkflowDefinition
   version: number
   webhookId: string
+  nodeType: 'webhook_trigger' | 'form_trigger'
 }
 
 const NOT_FOUND: FormResult = { ok: false, status: 404, message: 'This form is not available' }
@@ -55,11 +56,11 @@ async function loadForm(path: string): Promise<LoadedForm | FormResult> {
   if (!workflow || !workflow.is_active) return NOT_FOUND
 
   const definition = (workflow.published_definition ?? workflow.definition) as WorkflowDefinition
-  const node = (definition?.nodes ?? []).find(n => n.type === 'webhook_trigger' && (n.data as Record<string, unknown>)?.path === path && readFormConfig(n.data as Record<string, unknown>)?.enabled)
+  const node = (definition?.nodes ?? []).find(n => (n.type === 'webhook_trigger' || n.type === 'form_trigger') && (n.data as Record<string, unknown>)?.path === path && readFormConfig(n.data as Record<string, unknown>)?.enabled)
   const config = node ? readFormConfig(node.data as Record<string, unknown>) : null
   if (!config || validateFormConfig(config).length > 0) return NOT_FOUND
   return {
-    config, definition,
+    config, definition, nodeType: node.type as 'webhook_trigger' | 'form_trigger',
     workflowId: String(workflow.id), projectId: String(workflow.project_id),
     version: Number(workflow.published_version ?? (workflow.version || 1)), webhookId: String(webhook.id),
   }
@@ -136,6 +137,15 @@ export async function submitForm(path: string, ip: string, body: unknown, upload
       logger.error({ err, webhookId: loaded.webhookId }, 'Form upload failed')
       return { ok: false, status: 500, message: 'Something went wrong. Please try again.' }
     }
+  }
+
+  if (loaded.nodeType === 'form_trigger') {
+    // The native form node has a structured output contract; preserve the
+    // existing flat values too so shared downstream templates remain compatible.
+    triggerData.submissionId = `form-${crypto.randomUUID()}`
+    triggerData.submittedAt = new Date().toISOString()
+    triggerData.fields = { ...triggerData }
+    triggerData.files = Object.entries(uploads).map(([field, file]) => ({ field, name: file.name }))
   }
 
   try {
