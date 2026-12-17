@@ -104,7 +104,7 @@ describe('Meta (WhatsApp/Instagram/Messenger) webhooks', () => {
 
   it('create schema lists meta and requires a signing secret for it', () => {
     const v = readFileSync('src/lib/validations.ts', 'utf8')
-    expect(v).toContain("'paypal', 'meta'])")
+    expect(v).toContain("'paypal', 'meta', 'paystack', 'flutterwave'])")
     expect(v).toContain("value.provider !== 'paypal' && !value.signingSecret")
   })
 

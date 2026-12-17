@@ -8,8 +8,9 @@ import { enqueue } from './queue-manager'
 import { safeSingle } from '@/lib/safe-single'
 import { validateTriggerData } from './execution-validator'
 import { decryptCredentialAsync, encryptCredential } from './credential-vault'
-import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyMetaWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyTwilioWebhookSignatureWithBody, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
+import { verifyLaylaFlowHmac, verifyLaylaFlowTimestampedHmac, verifyGitHubWebhookSignature, verifyMetaWebhookSignature, verifyShopifyWebhookSignature, verifyStripeWebhookSignature, verifyPaystackWebhookSignature, verifyFlutterwaveWebhookSignature, verifyTelegramWebhookSecretToken, verifyCalendlyWebhookSignature, verifyTypeformWebhookSignature, verifyTwilioWebhookSignature, verifyTwilioWebhookSignatureWithBody, verifyRazorpayWebhookSignature, verifyBigCommerceWebhookSignature, verifyMailchimpWebhookSignature, verifyKlaviyoWebhookSignature, verifyIntercomWebhookSignature, verifyWebflowWebhookSignature } from './webhook-signatures'
 import { resolveWebhookEventType, resolveMetaDeliveryKey, resolveMetaEventTypes, filterMetaWebhookPayload } from './webhook-event-type'
+import { paymentDeliveryKey } from './payment-trigger-event'
 import { encodeSensitiveField } from './data-encryption'
 import { captureWebhookSnapshot } from './webhook-capture'
 import { normalizeMetaSocialEvents } from './social-event-normalizer'
@@ -149,6 +150,24 @@ export async function handleIncomingWebhook(
       isValid = verifyStripeWebhookSignature(signingSecret, body, stripeHeader)
       if (!isValid) {
         return { success: false, message: 'Invalid or expired Stripe signature', statusCode: 401 }
+      }
+    } else if (signatureType === 'paystack') {
+      const paystackHeader = headers.get('x-paystack-signature')
+      if (!paystackHeader) {
+        return { success: false, message: 'Missing Paystack signature header', statusCode: 401 }
+      }
+      isValid = verifyPaystackWebhookSignature(signingSecret, body, paystackHeader)
+      if (!isValid) {
+        return { success: false, message: 'Invalid Paystack signature', statusCode: 401 }
+      }
+    } else if (signatureType === 'flutterwave') {
+      const verifHash = headers.get('verif-hash')
+      if (!verifHash) {
+        return { success: false, message: 'Missing Flutterwave verif-hash header', statusCode: 401 }
+      }
+      isValid = verifyFlutterwaveWebhookSignature(signingSecret, verifHash)
+      if (!isValid) {
+        return { success: false, message: 'Invalid Flutterwave verif-hash', statusCode: 401 }
       }
     } else if (signatureType === 'hmac_sha256') {
       const signature = headers.get('x-webhook-signature')
@@ -587,6 +606,8 @@ export async function handleIncomingWebhook(
         ? (typeof payloadRecord?.update_id === 'number' && Number.isSafeInteger(payloadRecord.update_id) && payloadRecord.update_id >= 0
           ? `telegram:${payloadRecord.update_id}`
           : null)
+        : signatureType === 'paystack' || signatureType === 'flutterwave'
+        ? paymentDeliveryKey(signatureType, parsedBody)
         : signatureType === 'stripe'
         ? (typeof payloadRecord?.id === 'string' && payloadRecord.id.trim() ? payloadRecord.id.trim() : payloadEventId)
         : signatureType === 'github' || signatureType === 'shopify'

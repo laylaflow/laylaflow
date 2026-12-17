@@ -40,10 +40,15 @@ describe('native trigger registration', () => {
     expect(form.output.submissionId).toBe('e')
     expect(typeof form.output.submittedAt).toBe('string')
     expect(form.output.fields).toEqual({ name: 'Ada' })
-    const out = await run('payment_trigger', { provider: 'paystack', amount: 5000, currency: 'ngn', reference: 'ref-1' })
-    expect(out.output.trigger).toEqual({ provider: 'paystack', amount: 5000, currency: 'ngn', reference: 'ref-1' })
-    expect(out.output.provider).toBe('paystack')
-    expect(out.output.currency).toBe('NGN')
+    const raw = { event: 'charge.success', data: { id: 5, reference: 'ref-1', amount: 5000, currency: 'ngn' } }
+    const payment = await getNodeExecutor('payment_trigger')!.execute({
+      node: { id: 'n', type: 'payment_trigger', data: { provider: 'paystack' } }, context: { triggerData: raw }, executionId: 'e',
+    } as never)
+    expect(payment.output.trigger).toEqual(raw)
+    expect(payment.output.provider).toBe('paystack')
+    expect(payment.output.amountUnit).toBe('minor')
+    expect(payment.output.currency).toBe('NGN')
+    expect(payment.output.eventType).toBe('charge.success')
   })
 })
 
@@ -68,9 +73,14 @@ describe('trigger payload shaping', () => {
     expect(shapeWhatsappTrigger({ messageType: 'button', buttonId: 'yes' })).toEqual({ messageType: 'button', buttonId: 'yes' })
   })
 
-  test('payment accepts only the three supported providers and drops junk fields', () => {
-    expect(shapePaymentTrigger({ provider: 'bitcoin', eventType: 'x' })).toEqual({ eventType: 'x' })
-    expect(shapePaymentTrigger({ provider: 'flutterwave', amount: Number.NaN, customerEmail: 'c@x.io' })).toEqual({ provider: 'flutterwave', customerEmail: 'c@x.io' })
+  test('payment reads the configured provider body and rejects a body from another provider', () => {
+    const paystackBody = { event: 'charge.success', data: { id: 99, reference: 'ref-1', amount: 150000, currency: 'NGN', customer: { email: 'c@x.io' } } }
+    expect(shapePaymentTrigger(paystackBody as never, 'paystack')).toEqual({
+      provider: 'paystack', eventType: 'charge.success', eventId: '99', amount: 150000, amountUnit: 'minor',
+      currency: 'NGN', customerEmail: 'c@x.io', reference: 'ref-1',
+    })
+    expect(shapePaymentTrigger(paystackBody as never, 'stripe')).toEqual({})
+    expect(shapePaymentTrigger(paystackBody as never, 'bitcoin')).toEqual({})
   })
 
   test('form splits file fields into files and keeps the other values as fields', () => {

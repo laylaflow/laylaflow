@@ -175,6 +175,27 @@ export function verifyTwilioWebhookSignatureWithBody(
 }
 
 /** Verify Razorpay's X-Razorpay-Signature header (HMAC-SHA256, hex). */
+/**
+ * Verify Paystack webhooks: x-paystack-signature is the hex HMAC-SHA512 of the raw body keyed with the
+ * account's secret key. Hex comparison is constant time.
+ */
+export function verifyPaystackWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!secret || !signatureHeader || !/^[a-f0-9]{128}$/i.test(signatureHeader)) return false
+  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest()
+  return timingSafeHexEqual(signatureHeader, expected)
+}
+
+/**
+ * Verify Flutterwave webhooks: the verif-hash header is the secret hash set in the Flutterwave dashboard,
+ * sent back verbatim. Compared in constant time.
+ */
+export function verifyFlutterwaveWebhookSignature(secret: string, verifHashHeader: string | null): boolean {
+  if (!secret || !verifHashHeader) return false
+  const candidate = Buffer.from(verifHashHeader, 'utf8')
+  const expected = Buffer.from(secret, 'utf8')
+  return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected)
+}
+
 export function verifyRazorpayWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
   if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
   const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()

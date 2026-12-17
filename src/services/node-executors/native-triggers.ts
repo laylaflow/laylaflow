@@ -5,6 +5,7 @@
 // so downstream steps and the variable picker see a stable contract.
 import type { NodeExecutor } from './types'
 import { readFormConfig } from '@/lib/form-trigger'
+import { normalizePaymentEvent } from '../payment-trigger-event'
 
 function readFormFileFieldNames(data: unknown): string[] {
   const config = readFormConfig((data && typeof data === 'object' ? data : {}) as Record<string, unknown>)
@@ -92,20 +93,25 @@ export function shapeWhatsappTrigger(triggerData: Json): Json {
   })
 }
 
-export const PAYMENT_PROVIDERS = ['stripe', 'paystack', 'flutterwave'] as const
-
-export function shapePaymentTrigger(triggerData: Json): Json {
-  const provider = typeof triggerData.provider === 'string' && (PAYMENT_PROVIDERS as readonly string[]).includes(triggerData.provider)
-    ? triggerData.provider : undefined
+/**
+ * The webhook delivers the provider's own signed body. The node's configured provider decides how it is
+ * read, so a Stripe, Paystack or Flutterwave event has one output shape. amountUnit says whether amount is
+ * in minor units (cents, kobo) or major units.
+ */
+export function shapePaymentTrigger(triggerData: Json, nodeProvider: string): Json {
+  const normalized = normalizePaymentEvent(nodeProvider, triggerData)
+  if (!normalized) return {}
   return compact({
-    provider,
-    eventType: str(triggerData.eventType, 200),
-    amount: num(triggerData.amount),
-    currency: str(triggerData.currency, 10)?.toUpperCase(),
-    customerEmail: str(triggerData.customerEmail, 320),
-    reference: str(triggerData.reference, 200),
-    metadata: maybeObject(triggerData.metadata),
-  })
+    provider: normalized.provider,
+    eventType: str(normalized.eventType, 200),
+    eventId: str(normalized.eventId, 200),
+    amount: num(normalized.amount),
+    amountUnit: normalized.amountUnit,
+    currency: str(normalized.currency, 10),
+    customerEmail: str(normalized.customerEmail, 320),
+    reference: str(normalized.reference, 200),
+    metadata: maybeObject(normalized.metadata),
+  }) as Json
 }
 
 /** Poller deliveries carry the feed item under `data` (with integration 'rss'); the feed field is publishedAt. */
@@ -154,7 +160,14 @@ export const formTriggerExecutor: NodeExecutor = {
 export const emailTriggerExecutor = triggerExecutor('email_trigger', shapeEmailTrigger)
 export const errorTriggerExecutor = triggerExecutor('error_trigger', shapeErrorTrigger)
 export const whatsappTriggerExecutor = triggerExecutor('whatsapp_trigger', shapeWhatsappTrigger)
-export const paymentTriggerExecutor = triggerExecutor('payment_trigger', shapePaymentTrigger)
+export const paymentTriggerExecutor: NodeExecutor = {
+  type: 'payment_trigger',
+  async execute({ node, context }) {
+    const triggerData = asObject(context.triggerData)
+    const nodeProvider = String(asObject(node.data).provider ?? '')
+    return { output: { trigger: triggerData, ...shapePaymentTrigger(triggerData, nodeProvider) }, durationMs: 0 }
+  },
+}
 export const rssTriggerExecutor = triggerExecutor('rss_trigger', shapeRssTrigger)
 export const subworkflowTriggerExecutor = triggerExecutor('subworkflow_trigger', shapeSubworkflowTrigger)
 

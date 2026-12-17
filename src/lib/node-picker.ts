@@ -51,7 +51,7 @@ export interface PickerGroup {
 }
 
 const GROUPS: PickerGroup[] = [
-  { id: 'trigger', label: 'Triggers', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'conversation_trigger', 'jarvis_trigger', 'error_trigger', 'form_trigger', 'email_trigger', 'subworkflow_trigger', 'rss_trigger'] },
+  { id: 'trigger', label: 'Triggers', description: 'What starts the workflow', nodeTypes: ['manual_trigger', 'schedule_trigger', 'webhook_trigger', 'event_trigger', 'conversation_trigger', 'jarvis_trigger', 'error_trigger', 'form_trigger', 'email_trigger', 'subworkflow_trigger', 'rss_trigger', 'whatsapp_trigger', 'payment_trigger'] },
   { id: 'apps', label: 'Apps', description: 'Connect an app, then choose a trigger or action', nodeTypes: [] },
   { id: 'webhook', label: 'Webhooks', description: 'Receive or react to web calls', nodeTypes: ['webhook_trigger'] },
   { id: 'http', label: 'HTTP', description: 'Call an external API', nodeTypes: ['http_request'] },

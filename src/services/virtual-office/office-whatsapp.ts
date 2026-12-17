@@ -10,6 +10,7 @@ import { normalizeMetaSocialEvents } from '@/services/social-event-normalizer'
 import { limitEmailSender, limitIntakeOffice } from './office-intake-limits'
 import { startIntakeRun } from './office-node-engine'
 import { channelNotReadyReason, isInboundForNumber, newVerifyToken, newWhatsappCode, WHATSAPP_CODE_PATTERN, whatsappPayload, type WhatsappSettings } from './office-whatsapp-rules'
+import { dispatchWhatsappTriggers } from '../whatsapp-trigger-dispatch'
 
 type Row = Record<string, unknown>
 export interface WhatsappChannel { code: string; verifyToken: string; enabled: boolean; phoneNumberId: string | null; hasSecret: boolean }
@@ -95,6 +96,12 @@ export async function receiveWhatsapp(code: string, rawBody: string, signature: 
     const limited = (await limitIntakeOffice(orgId)) ?? (await limitEmailSender(orgId, payload))
     if (limited) return limited
     const result = await startIntakeRun(orgId, payload, '/whatsapp', `field:${String(payload.event_id)}`)
+    // Best-effort fan-out to canvas WhatsApp Trigger workflows. It never changes the answer to Meta.
+    try {
+      await dispatchWhatsappTriggers({ orgId, phoneNumberId, event })
+    } catch (error) {
+      logger.error({ orgId, error }, 'WhatsApp trigger fan-out failed')
+    }
     if (result.ok) started += 1
     // A paused office or a full run cap answers 409. Meta would only repeat the message, so accept it and move on.
     else if (result.status !== 409) retry = true

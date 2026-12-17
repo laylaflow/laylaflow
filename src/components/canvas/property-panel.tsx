@@ -86,6 +86,80 @@ function EmailAddress({ path }: { path: string }) {
   )
 }
 
+/**
+ * Creates this payment trigger's own webhook endpoint. The provider's signing secret is sent once to the
+ * webhook API, which encrypts it; it is never written into the workflow definition.
+ */
+function PaymentEndpoint({ workflowId, projectId, provider, path, update }: {
+  workflowId: string | null
+  projectId: string | null
+  provider: string
+  path: string
+  update: (patch: Record<string, unknown>) => void
+}) {
+  const [secret, setSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const address = path ? `${window.location.origin}/api/webhooks/${path}` : ''
+  const providerLabel = provider === 'paystack' ? 'Paystack' : provider === 'flutterwave' ? 'Flutterwave' : 'Stripe'
+  const create = async () => {
+    if (!workflowId || !projectId || !secret.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const newPath = crypto.randomUUID().replace(/-/g, '')
+      const response = await api.post('/api/v1/webhooks', {
+        workflowId, projectId, path: newPath, provider, signingSecret: secret.trim(), eventTypes: [],
+      })
+      if (!response.success) {
+        setError('Could not create the endpoint. Check the signing secret and try again.')
+        return
+      }
+      setSecret('')
+      update({ path: newPath })
+    } catch {
+      setError('Could not create the endpoint. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (path) {
+    return (
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">{providerLabel} endpoint</Label>
+        <Input readOnly value={address} className="h-8 text-xs font-mono" />
+        <div className="text-[11px] text-slate-500">
+          Paste this URL into {providerLabel}&apos;s webhook settings. Runs start only for the events the provider sends here. To change provider, clear the address and create a new endpoint.
+        </div>
+        <button type="button" className="text-[11px] text-slate-500 underline" onClick={() => update({ path: '' })}>Clear address</button>
+      </FieldWrapper>
+    )
+  }
+  return (
+    <FieldWrapper>
+      <Label className="text-xs text-slate-500">{providerLabel} signing secret</Label>
+      <Input
+        type="password"
+        autoComplete="off"
+        value={secret}
+        onChange={e => setSecret(e.target.value)}
+        placeholder="Paste the signing secret from your provider"
+        className="h-8 text-xs font-mono"
+      />
+      <button
+        type="button"
+        disabled={busy || !secret.trim() || !workflowId || !projectId}
+        onClick={create}
+        className="h-8 rounded-md bg-slate-900 px-3 text-xs text-white disabled:opacity-50"
+      >
+        {busy ? 'Creating…' : 'Create endpoint'}
+      </button>
+      {error && <div className="text-[11px] text-red-600">{error}</div>}
+      <div className="text-[11px] text-slate-500">The secret is encrypted on save and is never shown again.</div>
+    </FieldWrapper>
+  )
+}
+
 function FormSettings({ data, path, update }: { data: Record<string, unknown>; path: string; update: (patch: Record<string, unknown>) => void }) {
   const raw = (data.form && typeof data.form === 'object' ? data.form : {}) as Record<string, unknown>
   const form = readFormConfig(data) ?? { enabled: false, title: '', description: '', successMessage: '', fields: [] as FormField[] }
@@ -399,6 +473,7 @@ function FileFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
 function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Record<string, unknown>; nodeType?: NodeType }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const effectiveNodeType = nodeType || (typeof data.__nodeType === 'string' ? data.__nodeType as NodeType : 'trigger')
   const label = String(data.label || '')
   const path = String(data.path || '')
@@ -709,8 +784,16 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               <SelectItem value="flutterwave">Flutterwave</SelectItem>
             </SelectContent>
           </Select>
-          <div className="text-[11px] text-slate-500 mt-1">Payment delivery is not connected yet. Runs will not start from this trigger until it is.</div>
         </FieldWrapper>
+      )}
+      {effectiveNodeType === 'payment_trigger' && (
+        <PaymentEndpoint
+          workflowId={selectedWorkflowId}
+          projectId={selectedProjectId}
+          provider={String(data.provider || 'stripe')}
+          path={path}
+          update={update}
+        />
       )}
       {effectiveNodeType === 'rss_trigger' && (
         <>
@@ -739,7 +822,20 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
         </>
       )}
       {effectiveNodeType === 'whatsapp_trigger' && (
-        <div className="text-[11px] text-slate-500">WhatsApp delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">WhatsApp phone number ID</Label>
+            <Input
+              value={String(data.phoneNumberId || '')}
+              onChange={e => update({ phoneNumberId: e.target.value.trim() })}
+              placeholder="e.g. 106540352242922"
+              className="h-8 text-xs font-mono"
+            />
+          </FieldWrapper>
+          <div className="text-[11px] text-slate-500">
+            Runs start for each inbound message sent to this WhatsApp number ID. The number must be connected to your office WhatsApp channel.
+          </div>
+        </>
       )}
       {effectiveNodeType === 'subworkflow_trigger' && (
         <div className="text-[11px] text-slate-500">Runs when another workflow calls this one with Execute Sub-Workflow.</div>

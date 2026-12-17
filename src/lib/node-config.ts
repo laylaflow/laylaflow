@@ -48,7 +48,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
       },
       {
         type: 'payment_trigger', editor: 'trigger', label: 'Payment & Billing Trigger', description: 'Start a workflow from a verified Stripe, Paystack, or Flutterwave payment event', icon: 'CreditCard', color: '#10b981',
-        defaultData: { label: 'Payment & Billing Trigger', provider: 'stripe' }, inputs: [], outputs: ['trigger', 'provider', 'eventType', 'amount', 'currency', 'customerEmail', 'reference', 'metadata'],
+        defaultData: { label: 'Payment & Billing Trigger', provider: 'stripe' }, inputs: [], outputs: ['trigger', 'provider', 'eventType', 'eventId', 'amount', 'amountUnit', 'currency', 'customerEmail', 'reference', 'metadata'],
       },
       {
         type: 'rss_trigger', editor: 'trigger', label: 'RSS Feed Trigger', description: 'Start a workflow when a new item appears in an RSS or Atom feed', icon: 'Rss', color: '#10b981',
