@@ -4,6 +4,23 @@ import path from 'node:path'
 const root = process.cwd()
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8')
 
+const nativeFormInspector = read('src/components/canvas/property-panel.tsx')
+const nativeFormHandler = read('src/services/form-handler.ts')
+const nativeFormDag = read('src/services/dag-validator.ts')
+const nativeFormTests = read('src/__tests__/164-form-trigger.test.ts')
+for (const marker of ["effectiveNodeType === 'form_trigger'", 'Public form path', '<FormSettings data={data} path={path} update={update} />']) {
+  if (!nativeFormInspector.includes(marker)) throw new Error('Native form trigger inspector is missing ' + marker)
+}
+for (const marker of ["n.type === 'form_trigger'", "loaded.nodeType === 'form_trigger'", 'triggerData.fields = submittedFields', 'triggerData.submissionId', 'triggerData.submittedAt']) {
+  if (!nativeFormHandler.includes(marker)) throw new Error('Native form trigger is not connected to public submission runtime: ' + marker)
+}
+if (!nativeFormDag.includes("node.type === 'form_trigger' && !hasText('path')") || !nativeFormDag.includes("node.type === 'webhook_trigger' || node.type === 'form_trigger'")) {
+  throw new Error('Native form trigger path/form validation is missing')
+}
+for (const marker of ["'form_trigger'", 'triggerData.fields', 'requires a public form path']) {
+  if (!nativeFormTests.includes(marker)) throw new Error('Native form trigger regression coverage is missing ' + marker)
+}
+
 const liveSmoke = read('scripts/live-smoke.mjs')
 const ciWorkflow = read('.github/workflows/ci.yml')
 const packageScripts = JSON.parse(read('package.json')).scripts
