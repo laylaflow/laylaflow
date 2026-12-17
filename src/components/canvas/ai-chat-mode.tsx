@@ -52,12 +52,14 @@ export function buildChatDescription(userMessages: string[]): string {
   return `Build one workflow. Start from the first request and apply every change in order.\n${kept.join('\n')}`
 }
 
-export function AiChatMode({ open, onClose, projectId, workflowId, onDraft }: {
+export function AiChatMode({ open, onClose, projectId, workflowId, onDraft, initialPrompt }: {
   open: boolean
   onClose: () => void
   projectId: string | null
   workflowId: string | null
   onDraft: (definition: WorkflowDefinition, review: ChatDraftReview) => void
+  /** Fills the box when the chat opens (from the Jarvis assistant). The person still presses Send. */
+  initialPrompt?: string
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
@@ -67,6 +69,10 @@ export function AiChatMode({ open, onClose, projectId, workflowId, onDraft }: {
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
   }, [messages, generating])
+
+  useEffect(() => {
+    if (open && initialPrompt) setInput(initialPrompt)
+  }, [open, initialPrompt])
 
   if (!open) return null
   const ready = Boolean(projectId && workflowId)

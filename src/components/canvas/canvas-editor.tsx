@@ -85,6 +85,7 @@ import { ImportLauncher } from './import-launcher'
 import { SimpleWorkflowWizard } from './simple-workflow-wizard'
 import { AiChatMode } from './ai-chat-mode'
 import { OPEN_AI_CHAT_EVENT } from '@/lib/canvas-events'
+import { takeJarvisHandoff } from '@/lib/jarvis-handoff'
 import { FailureSettingsDialog } from './failure-settings-dialog'
 import { NODE_CATEGORIES, getNodeTypeConfig } from '@/lib/node-config'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -476,6 +477,12 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const [draftReview, setDraftReview] = useState<DraftReview | null>(null)
   const pendingDraft = useRef<WorkflowDefinition | null>(null)
   const [chatOpen, setChatOpen] = useState(false)
+  const [chatPrefill, setChatPrefill] = useState('')
+  // The Jarvis assistant sends the person here with their request ready in the chat box.
+  useEffect(() => {
+    const handoff = takeJarvisHandoff(selectedProjectId, selectedWorkflowId)
+    if (handoff) { setChatPrefill(handoff.prompt); setChatOpen(true) }
+  }, [selectedProjectId, selectedWorkflowId])
   // The welcome screen offers "Describe it in words"; it asks the editor to open the chat.
   useEffect(() => {
     const open = () => { if (selectedProjectId && selectedWorkflowId) setChatOpen(true) }
@@ -783,11 +790,12 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
         workflowName={workflowName}
       />
       <AiChatMode
+        initialPrompt={chatPrefill}
         open={chatOpen}
-        onClose={() => setChatOpen(false)}
+        onClose={() => { setChatOpen(false); setChatPrefill('') }}
         projectId={selectedProjectId}
         workflowId={selectedWorkflowId}
-        onDraft={(definition, review) => { pendingDraft.current = definition; setDraftReview(review); setChatOpen(false) }}
+        onDraft={(definition, review) => { pendingDraft.current = definition; setDraftReview(review); setChatOpen(false); setChatPrefill('') }}
       />
       <GeneratePromptDialog open={promptOpen} busy={isGenerating} onClose={() => setPromptOpen(false)} onSubmit={description => { void submitGenerate(description) }} />
       <ReplaceDraftDialog

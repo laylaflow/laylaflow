@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 
+const JarvisDrawer = dynamic(() => import('@/components/jarvis/jarvis-drawer').then(m => m.JarvisDrawer), { ssr: false })
 const DocsChatbotWidget = dynamic(() => import('./docs-chatbot-widget').then(m => m.DocsChatbotWidget), { ssr: false })
 const LoginPage = dynamic(() => import('@/components/auth/login-page'), { ssr: false })
 const RegisterPage = dynamic(() => import('@/components/auth/register-page'), { ssr: false })
@@ -396,6 +397,7 @@ export default function AppShell() {
         </div>
       )}
       <DocsChatbotWidget />
+      <JarvisDrawer />
     </div>
   )
 }
