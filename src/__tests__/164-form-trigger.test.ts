@@ -67,7 +67,7 @@ describe('public form handler', () => {
   let POST: typeof GET
   const ctx = (path: string) => ({ params: Promise.resolve({ path }) })
   const req = (method: string, body?: unknown, ip = '203.0.113.9') => new NextRequest('http://localhost/api/forms/x', { method, headers: { 'content-type': 'application/json', 'x-forwarded-for': ip }, body: body === undefined ? undefined : JSON.stringify(body) })
-  const definition = (form: unknown) => ({ nodes: [{ id: 't', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { label: 't', path: 'contact', form } }], edges: [], variables: [] })
+  const definition = (form: unknown, type: 'webhook_trigger' | 'form_trigger' = 'webhook_trigger') => ({ nodes: [{ id: 't', type, position: { x: 0, y: 0 }, data: { label: 't', path: 'contact', form } }], edges: [], variables: [] })
   const liveForm = { enabled: true, title: 'Contact', fields: [{ name: 'name', label: 'Name', type: 'text', required: true }] }
 
   beforeAll(async () => {
@@ -115,6 +115,24 @@ describe('public form handler', () => {
     const res = await POST(req('POST', { values: { name: 'a' }, website: 'http://spam' }, '198.51.100.2'), ctx('contact'))
     expect(res.status).toBe(200)
     expect(tables.executions.length).toBe(0)
+  })
+
+  test('a native form_trigger uses the same public form route and starts with a structured field payload', async () => {
+    tables.workflows[0].definition = definition(liveForm, 'form_trigger')
+    const page = await GET(req('GET'), ctx('contact'))
+    expect(page.status).toBe(200)
+    const res = await POST(req('POST', { values: { name: ' Ada ', admin: true } }, '198.51.100.6'), ctx('contact'))
+    expect(res.status).toBe(200)
+    expect(tables.executions.length).toBe(1)
+    const row = tables.executions[0]
+    const triggerData = row.trigger_data as Record<string, unknown>
+    expect(row.triggered_by).toBe('form')
+    expect(triggerData.name).toBe('Ada')
+    expect(triggerData.fields).toEqual({ name: 'Ada' })
+    expect(typeof triggerData.submissionId).toBe('string')
+    expect(typeof triggerData.submittedAt).toBe('string')
+    expect(triggerData.fields).not.toHaveProperty('admin')
+    expect(triggerData.fields).not.toHaveProperty('submissionId')
   })
 
   test('a valid submission starts one run with only the declared values', async () => {
