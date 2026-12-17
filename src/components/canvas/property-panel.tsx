@@ -677,6 +677,48 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           </div>
         </>
       )}
+      {effectiveNodeType === 'payment_trigger' && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Payment provider</Label>
+          <Select value={String(data.provider || 'stripe')} onValueChange={value => update({ provider: value })}>
+            <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="stripe">Stripe</SelectItem>
+              <SelectItem value="paystack">Paystack</SelectItem>
+              <SelectItem value="flutterwave">Flutterwave</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="text-[11px] text-slate-500 mt-1">Payment delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+        </FieldWrapper>
+      )}
+      {effectiveNodeType === 'rss_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Feed URL</Label>
+            <Input className="text-xs" placeholder="https://example.com/feed.xml" value={String(data.feedUrl || '')} onChange={e => update({ feedUrl: e.target.value })} />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Check every (seconds)</Label>
+            <Input className="text-xs" type="number" min={60} max={3600} value={Number(data.pollIntervalSeconds) || 900} onChange={e => update({ pollIntervalSeconds: Number(e.target.value) })} />
+            <div className="text-[11px] text-slate-500 mt-1">RSS delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+          </FieldWrapper>
+        </>
+      )}
+      {effectiveNodeType === 'error_trigger' && (
+        <div className="text-[11px] text-slate-500">Runs when another workflow in your organization fails or times out. A run started by this trigger never starts another error workflow.</div>
+      )}
+      {effectiveNodeType === 'email_trigger' && (
+        <div className="text-[11px] text-slate-500">Email delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+      )}
+      {effectiveNodeType === 'whatsapp_trigger' && (
+        <div className="text-[11px] text-slate-500">WhatsApp delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+      )}
+      {effectiveNodeType === 'form_trigger' && (
+        <div className="text-[11px] text-slate-500">Form delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+      )}
+      {effectiveNodeType === 'subworkflow_trigger' && (
+        <div className="text-[11px] text-slate-500">Sub-workflow entry is not connected yet. Runs will not start from this trigger until it is.</div>
+      )}
       {effectiveNodeType === 'event_trigger' && (
         <>
           <FieldWrapper>

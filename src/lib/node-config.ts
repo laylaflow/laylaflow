@@ -31,6 +31,34 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'Conversation Trigger', channel: 'whatsapp', fastPathEnabled: true }, inputs: [], outputs: ['message', 'customerId', 'channel', 'conversationId', 'history', 'repliedInstantly', 'fastPathReply', 'replySent'],
       },
       {
+        type: 'form_trigger', editor: 'trigger', label: 'Form Submission Trigger', description: 'Start a workflow when someone submits a public form', icon: 'ClipboardList', color: '#10b981',
+        defaultData: { label: 'Form Submission Trigger' }, inputs: [], outputs: ['trigger', 'submissionId', 'submittedAt', 'fields', 'files'],
+      },
+      {
+        type: 'email_trigger', editor: 'trigger', label: 'Inbound Email Trigger', description: 'Start a workflow when an email arrives at this workflow address', icon: 'Mail', color: '#10b981',
+        defaultData: { label: 'Inbound Email Trigger' }, inputs: [], outputs: ['trigger', 'from', 'fromName', 'to', 'subject', 'text', 'html', 'attachments', 'messageId', 'receivedAt'],
+      },
+      {
+        type: 'error_trigger', editor: 'trigger', label: 'Workflow Error Trigger', description: 'Start a workflow when another workflow in your organization fails', icon: 'AlertTriangle', color: '#10b981',
+        defaultData: { label: 'Workflow Error Trigger', enabled: true }, inputs: [], outputs: ['trigger', 'failedWorkflowId', 'failedWorkflowName', 'executionId', 'failedNodeId', 'error', 'timestamp'],
+      },
+      {
+        type: 'whatsapp_trigger', editor: 'trigger', label: 'WhatsApp Trigger', description: 'Start a workflow when a WhatsApp message arrives', icon: 'MessageCircle', color: '#10b981',
+        defaultData: { label: 'WhatsApp Trigger' }, inputs: [], outputs: ['trigger', 'senderPhone', 'senderName', 'messageType', 'text', 'mediaId', 'buttonId', 'raw'],
+      },
+      {
+        type: 'payment_trigger', editor: 'trigger', label: 'Payment & Billing Trigger', description: 'Start a workflow from a verified Stripe, Paystack, or Flutterwave payment event', icon: 'CreditCard', color: '#10b981',
+        defaultData: { label: 'Payment & Billing Trigger', provider: 'stripe' }, inputs: [], outputs: ['trigger', 'provider', 'eventType', 'amount', 'currency', 'customerEmail', 'reference', 'metadata'],
+      },
+      {
+        type: 'rss_trigger', editor: 'trigger', label: 'RSS Feed Trigger', description: 'Start a workflow when a new item appears in an RSS or Atom feed', icon: 'Rss', color: '#10b981',
+        defaultData: { label: 'RSS Feed Trigger', feedUrl: '', pollIntervalSeconds: 900, enabled: true }, inputs: [], outputs: ['trigger', 'title', 'link', 'pubDate', 'author', 'summary', 'guid'],
+      },
+      {
+        type: 'subworkflow_trigger', editor: 'trigger', label: 'Sub-Workflow Trigger', description: 'Entry point for a workflow called by Execute Sub-Workflow or an AI Agent tool call', icon: 'Workflow', color: '#10b981',
+        defaultData: { label: 'Sub-Workflow Trigger' }, inputs: [], outputs: ['trigger', 'parentExecutionId', 'inputs'],
+      },
+      {
         type: 'jarvis_trigger', editor: 'trigger', label: 'Jarvis Trigger', description: 'Start a workflow from an authenticated Jarvis voice or chat command across enabled channels', icon: 'Sparkles', color: '#10b981',
         defaultData: { label: 'Jarvis Trigger', intentDescription: '', triggerKeywords: [], channels: ['web', 'whatsapp'], requireApprovalForExternal: true, phoneNumberId: '', authorizedSenders: [] }, inputs: [], outputs: ['trigger', 'command', 'intent', 'entities', 'channel', 'senderId', 'jarvisTriggered'],
       },
@@ -261,6 +289,13 @@ const NODE_RUNTIME_SUPPORT: Record<string, NodeRuntimeSupport> = {
   event_trigger: 'executor',
   conversation_trigger: 'executor',
   jarvis_trigger: 'executor',
+  form_trigger: 'executor',
+  email_trigger: 'executor',
+  error_trigger: 'executor',
+  whatsapp_trigger: 'executor',
+  payment_trigger: 'executor',
+  rss_trigger: 'executor',
+  subworkflow_trigger: 'executor',
   trigger: 'adapter',
   action: 'adapter',
   http_request: 'executor',

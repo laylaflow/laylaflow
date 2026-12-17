@@ -8,6 +8,7 @@ import { MAX_LOOP_MAX_ITERATIONS, MIN_LOOP_MAX_ITERATIONS, rejectedPortBlockReas
 import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { findMappingsToLaterSteps } from '@/lib/node-references'
+import { NATIVE_TRIGGER_TYPES } from '@/lib/native-trigger-types'
 
 interface DAGValidationResult {
   isValid: boolean
@@ -305,7 +306,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   }
 
   // Trigger nodes (type === 'trigger') must have no incoming edges
-  const isTriggerType = (type: string) => type === 'trigger' || type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger'
+  const isTriggerType = (type: string) => type === 'trigger' || type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger' || NATIVE_TRIGGER_TYPES.has(type)
   const triggerNodes = nodes.filter(n => isTriggerType(n.type))
   const targetsOfEdges = new Set(edges.map(e => e.target))
 

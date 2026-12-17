@@ -53,7 +53,7 @@ export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
   type: z.enum([
     'trigger', 'action', 'condition', 'loop', 'ai_agent',
     'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'javascript', 'python', 'delay', 'respond_to_webhook', 'file', 'convert',
-    'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger', 'jarvis_trigger', 'slack_message', 'openai_completion', 'rag_query', 'format_social', 'manual_handoff',
+    'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger', 'jarvis_trigger', 'form_trigger', 'email_trigger', 'error_trigger', 'whatsapp_trigger', 'payment_trigger', 'rss_trigger', 'subworkflow_trigger', 'slack_message', 'openai_completion', 'rag_query', 'format_social', 'manual_handoff',
     'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'chat_model', 'memory', 'whatsapp_message', 'tool', 'data_store', 'integration_action', 'data_compare',
     // Registered for legacy compatibility: renderable and saveable, but the
     // DAG validator refuses to activate them (no runtime executor).

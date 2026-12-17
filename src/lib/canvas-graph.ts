@@ -3,6 +3,7 @@ import { getNodeTypeConfig } from './node-config'
 import { isSubNodeType, validateAttachmentConnection } from './sub-nodes'
 import { isLoopSourceHandle, rejectedPortBlockReason } from './loop-edges'
 import { supportsErrorPort } from './error-edge'
+import { NATIVE_TRIGGER_TYPES } from './native-trigger-types'
 
 export interface CanvasConnectionCandidate {
   source: string | null
@@ -11,7 +12,7 @@ export interface CanvasConnectionCandidate {
   targetHandle?: string | null
 }
 
-const TRIGGER_TYPES = new Set(['trigger', 'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger'])
+const TRIGGER_TYPES = new Set(['trigger', 'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger', ...NATIVE_TRIGGER_TYPES])
 
 /** Triggers start a workflow, so nothing can connect into them. */
 export function isTriggerNodeType(type: string): boolean {

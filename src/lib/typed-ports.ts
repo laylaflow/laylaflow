@@ -81,6 +81,34 @@ export const PORT_REGISTRY: Record<string, { sources: PortSpec[]; targets: PortS
     sources: [{ handle: '*', types: ['event'] }],
     targets: [],
   },
+  form_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
+  email_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
+  error_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
+  whatsapp_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
+  payment_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
+  rss_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
+  subworkflow_trigger: {
+    sources: [{ handle: '*', types: ['event'] }],
+    targets: [],
+  },
   trigger: {
     sources: [{ handle: '*', types: ['event'] }],
     targets: [],

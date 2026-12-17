@@ -32,6 +32,12 @@ import {
   Globe,
   Mail,
   MessageSquare,
+  ClipboardList,
+  AlertTriangle,
+  MessageCircle,
+  CreditCard,
+  Rss,
+  Workflow,
   Database,
   FileEdit,
   Bot,
@@ -63,6 +69,12 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string; style?:
   Globe,
   Mail,
   MessageSquare,
+  ClipboardList,
+  AlertTriangle,
+  MessageCircle,
+  CreditCard,
+  Rss,
+  Workflow,
   Database,
   FileEdit,
   Brain,
@@ -639,6 +651,13 @@ const WebhookTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props}
 const ManualTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="manual_trigger" />)
 const ScheduleTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="schedule_trigger" />)
 const EventTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="event_trigger" />)
+const FormTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="form_trigger" />)
+const EmailTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="email_trigger" />)
+const ErrorTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="error_trigger" />)
+const WhatsappTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="whatsapp_trigger" />)
+const PaymentTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="payment_trigger" />)
+const RssTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="rss_trigger" />)
+const SubworkflowTriggerNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="subworkflow_trigger" />)
 const HttpRequestNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="http_request" />)
 const GmailSendNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="gmail_send" />)
 const SlackMessageNode = memo((props: NodeProps) => <BaseCustomNode {...props} type="slack_message" />)
@@ -678,6 +697,13 @@ export const nodeTypes: Record<NodeType, React.ComponentType<NodeProps>> = {
   manual_trigger: ManualTriggerNode,
   schedule_trigger: ScheduleTriggerNode,
   event_trigger: EventTriggerNode,
+  form_trigger: FormTriggerNode,
+  email_trigger: EmailTriggerNode,
+  error_trigger: ErrorTriggerNode,
+  whatsapp_trigger: WhatsappTriggerNode,
+  payment_trigger: PaymentTriggerNode,
+  rss_trigger: RssTriggerNode,
+  subworkflow_trigger: SubworkflowTriggerNode,
   slack_message: SlackMessageNode,
   whatsapp_message: WhatsappMessageNode,
   integration_action: IntegrationActionNode,
