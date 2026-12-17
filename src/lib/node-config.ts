@@ -32,7 +32,7 @@ export const NODE_CATEGORIES: NodeCategory[] = [
       },
       {
         type: 'form_trigger', editor: 'trigger', label: 'Form Submission Trigger', description: 'Start a workflow when someone submits a public form', icon: 'ClipboardList', color: '#10b981',
-        defaultData: { label: 'Form Submission Trigger' }, inputs: [], outputs: ['trigger', 'submissionId', 'submittedAt', 'fields', 'files'],
+        defaultData: { label: 'Form Submission Trigger', path: '', form: { enabled: true, title: 'Form submission', description: '', successMessage: '', fields: [{ name: 'name', label: 'Name', type: 'text', required: true }] } }, inputs: [], outputs: ['trigger', 'submissionId', 'submittedAt', 'fields', 'files'],
       },
       {
         type: 'email_trigger', editor: 'trigger', label: 'Inbound Email Trigger', description: 'Start a workflow when an email arrives at this workflow address', icon: 'Mail', color: '#10b981',
