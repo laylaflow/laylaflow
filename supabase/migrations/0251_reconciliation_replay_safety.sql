@@ -40,6 +40,7 @@ begin
   for update;
   if not found then return jsonb_build_object('error','node_execution_not_found'); end if;
   if node_row.status not in ('error','timeout')
+     or p_error_code is null
      or p_error_code not in ('PROVIDER_OUTCOME_UNKNOWN','EXECUTION_OUTCOME_UNKNOWN','WORKER_CRASH_DURING_NODE')
      or (jsonb_typeof(node_row.error)='object' and coalesce(node_row.error->>'code','') <> p_error_code) then
     return jsonb_build_object('error','node_outcome_not_ambiguous');
