@@ -11,6 +11,7 @@ import {
   definitionHasEnabledErrorTrigger, dispatchErrorTriggers, idempotencyKeyFor, mayDispatchErrorTriggers,
 } from '@/services/error-trigger-dispatch'
 import { fetchOfficeFeedItems } from '@/services/rss-feed'
+import { getPublicForm } from '@/services/form-handler'
 import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
 
 const NEW_TYPES = ['form_trigger', 'email_trigger', 'error_trigger', 'whatsapp_trigger', 'payment_trigger', 'rss_trigger', 'subworkflow_trigger']
@@ -32,9 +33,9 @@ describe('native trigger registration', () => {
     const run = (type: string, triggerData: Record<string, unknown>) => getNodeExecutor(type)!.execute({
       node: { id: 'n', type, data: {} }, context: { triggerData }, executionId: 'e',
     } as never)
-    const form = await run('form_trigger', { submissionId: 'form-1', submittedAt: '2026-12-17T08:00:00Z', fields: { name: 'Ada' }, files: [] })
-    expect(form.output.submissionId).toBe('form-1')
-    expect(form.output.submittedAt).toBe('2026-12-17T08:00:00Z')
+    const form = await run('form_trigger', { name: 'Ada' })
+    expect(form.output.submissionId).toBe('e')
+    expect(typeof form.output.submittedAt).toBe('string')
     expect(form.output.fields).toEqual({ name: 'Ada' })
     const out = await run('payment_trigger', { provider: 'paystack', amount: 5000, currency: 'ngn', reference: 'ref-1' })
     expect(out.output.trigger).toEqual({ provider: 'paystack', amount: 5000, currency: 'ngn', reference: 'ref-1' })
@@ -69,8 +70,9 @@ describe('trigger payload shaping', () => {
     expect(shapePaymentTrigger({ provider: 'flutterwave', amount: Number.NaN, customerEmail: 'c@x.io' })).toEqual({ provider: 'flutterwave', customerEmail: 'c@x.io' })
   })
 
-  test('form keeps only the declared shape and rejects non-object fields', () => {
-    expect(shapeFormTrigger({ submissionId: 's1', submittedAt: 't', fields: 'nope', files: [{ name: 'a' }] })).toEqual({ submissionId: 's1', submittedAt: 't', files: [{ name: 'a' }] })
+  test('form splits file fields into files and keeps the other values as fields', () => {
+    expect(shapeFormTrigger({ email: 'a@x.io', resume: { fileId: 'f1' } }, { submissionId: 's1', submittedAt: 't', fileFieldNames: ['resume'] }))
+      .toEqual({ submissionId: 's1', submittedAt: 't', fields: { email: 'a@x.io' }, files: [{ field: 'resume', file: { fileId: 'f1' } }] })
   })
 
   test('error payload carries the failure and bounds the text fields', () => {
@@ -170,5 +172,55 @@ describe('rss_trigger feed safety', () => {
     for (const url of ['http://example.com/feed.xml', 'https://127.0.0.1/feed.xml', 'https://10.0.0.5/feed.xml', 'https://169.254.169.254/latest/', 'https://[fd00::1]/feed.xml', 'https://service.railway.internal/feed.xml']) {
       await expect(fetchOfficeFeedItems(url, signal)).rejects.toThrow()
     }
+  })
+})
+
+describe('Batch A: form, email, and sub-workflow triggers', () => {
+  const formNodeData = {
+    path: 'lead-intake',
+    form: {
+      enabled: true, title: 'Lead', description: '', successMessage: 'Thanks',
+      fields: [
+        { name: 'email', label: 'Email', type: 'email', required: true },
+        { name: 'resume', label: 'Resume', type: 'file', required: false },
+      ],
+    },
+  }
+
+  test('form_trigger separates file fields and uses the execution id as the submission id', async () => {
+    const out = await getNodeExecutor('form_trigger')!.execute({
+      node: { id: 'f', type: 'form_trigger', data: formNodeData },
+      context: { triggerData: { email: 'a@example.com', resume: { fileId: 'file-1', name: 'cv.pdf' } } },
+      executionId: 'exec-form-1',
+    } as never)
+    expect(out.output.submissionId).toBe('exec-form-1')
+    expect(typeof out.output.submittedAt).toBe('string')
+    expect(out.output.fields).toEqual({ email: 'a@example.com' })
+    expect(out.output.files).toEqual([{ field: 'resume', file: { fileId: 'file-1', name: 'cv.pdf' } }])
+  })
+
+  test('a public form path resolves to a form_trigger node as well as a webhook_trigger node', async () => {
+    const rows: Record<string, FakeRow[]> = {
+      [TABLES.webhooks]: [{ id: 'wh-form', path: 'lead-intake', project_id: 'proj-form', workflow_id: 'wf-form', is_active: true }],
+      [TABLES.workflows]: [{
+        id: 'wf-form', project_id: 'proj-form', is_active: true, version: 1,
+        definition: { nodes: [{ id: 'f', type: 'form_trigger', position: { x: 0, y: 0 }, data: formNodeData }], edges: [] },
+      }],
+    }
+    const original = (supabaseAdmin as unknown as { from: unknown }).from
+    ;(supabaseAdmin as unknown as { from: unknown }).from = createFakeSupabaseFrom(rows) as never
+    try {
+      const result = await getPublicForm('lead-intake') as unknown as Record<string, unknown>
+      expect(result.ok).not.toBe(false)
+      expect(result.status).not.toBe(404)
+      expect(JSON.stringify(result)).toContain('Email')
+    } finally {
+      (supabaseAdmin as unknown as { from: unknown }).from = original
+    }
+  })
+
+  test('sub-workflow trigger reads the input the engine sends to a child run', () => {
+    expect(shapeSubworkflowTrigger({ parentExecutionId: 'parent-1', parentNodeId: 'n9', input: { amount: 12 }, __laylaflow_subflow_depth: 1 }))
+      .toEqual({ parentExecutionId: 'parent-1', inputs: { amount: 12 } })
   })
 })

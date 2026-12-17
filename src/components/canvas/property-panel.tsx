@@ -728,17 +728,21 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
       {effectiveNodeType === 'error_trigger' && (
         <div className="text-[11px] text-slate-500">Runs when another workflow in your organization fails or times out. A run started by this trigger never starts another error workflow.</div>
       )}
-      {effectiveNodeType === 'email_trigger' && (
-        <div className="text-[11px] text-slate-500">Email delivery is not connected yet. Runs will not start from this trigger until it is.</div>
+      {(effectiveNodeType === 'form_trigger' || effectiveNodeType === 'email_trigger') && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Webhook address ending</Label>
+            <Input value={path} onChange={e => update({ path: e.target.value })} className="h-8 text-xs font-mono" />
+          </FieldWrapper>
+          {effectiveNodeType === 'email_trigger' && <EmailAddress path={path} />}
+          {effectiveNodeType === 'form_trigger' && <FormSettings data={data} path={path} update={update} />}
+        </>
       )}
       {effectiveNodeType === 'whatsapp_trigger' && (
         <div className="text-[11px] text-slate-500">WhatsApp delivery is not connected yet. Runs will not start from this trigger until it is.</div>
       )}
-      {effectiveNodeType === 'form_trigger' && (
-        <div className="text-[11px] text-slate-500">Form delivery is not connected yet. Runs will not start from this trigger until it is.</div>
-      )}
       {effectiveNodeType === 'subworkflow_trigger' && (
-        <div className="text-[11px] text-slate-500">Sub-workflow entry is not connected yet. Runs will not start from this trigger until it is.</div>
+        <div className="text-[11px] text-slate-500">Runs when another workflow calls this one with Execute Sub-Workflow.</div>
       )}
       {effectiveNodeType === 'event_trigger' && (
         <>

@@ -4,6 +4,12 @@
 // executors shape that payload into the node's declared output, keeping only correctly typed fields,
 // so downstream steps and the variable picker see a stable contract.
 import type { NodeExecutor } from './types'
+import { readFormConfig } from '@/lib/form-trigger'
+
+function readFormFileFieldNames(data: unknown): string[] {
+  const config = readFormConfig((data && typeof data === 'object' ? data : {}) as Record<string, unknown>)
+  return config ? config.fields.filter(field => field.type === 'file').map(field => field.name) : []
+}
 
 type Json = Record<string, unknown>
 
@@ -19,12 +25,28 @@ function compact(out: Json): Json {
   return Object.fromEntries(Object.entries(out).filter(([, value]) => value !== undefined))
 }
 
-export function shapeFormTrigger(triggerData: Json): Json {
+/**
+ * A form submission arrives as flat field values, with each uploaded file stored under its field
+ * name. Existing webhook forms reference those flat values, so they stay as they are. This shapes
+ * the form_trigger output from the same values: file fields move to `files`, everything else goes
+ * to `fields`. The submission id is the execution id, and the time is the run's start.
+ */
+export function shapeFormTrigger(triggerData: Json, ids: { submissionId?: string; submittedAt?: string; fileFieldNames?: string[] } = {}): Json {
+  const fileNames = new Set(ids.fileFieldNames ?? [])
+  const fields: Json = {}
+  const files: Json[] = []
+  for (const [name, value] of Object.entries(triggerData)) {
+    if (fileNames.has(name)) {
+      if (value !== undefined && value !== null) files.push({ field: name, file: value })
+    } else {
+      fields[name] = value
+    }
+  }
   return compact({
-    submissionId: str(triggerData.submissionId, 200),
-    submittedAt: str(triggerData.submittedAt, 60),
-    fields: maybeObject(triggerData.fields),
-    files: list(triggerData.files),
+    submissionId: ids.submissionId,
+    submittedAt: ids.submittedAt,
+    fields,
+    files,
   })
 }
 
@@ -97,10 +119,11 @@ export function shapeRssTrigger(triggerData: Json): Json {
   })
 }
 
+/** The engine starts a child run with triggerData.input = the parent's context (see execution-engine). */
 export function shapeSubworkflowTrigger(triggerData: Json): Json {
   return compact({
     parentExecutionId: str(triggerData.parentExecutionId, 100),
-    inputs: maybeObject(triggerData.inputs),
+    inputs: maybeObject(triggerData.input) ?? maybeObject(triggerData.inputs),
   })
 }
 
@@ -114,7 +137,18 @@ function triggerExecutor(type: string, shape: (triggerData: Json) => Json): Node
   }
 }
 
-export const formTriggerExecutor = triggerExecutor('form_trigger', shapeFormTrigger)
+export const formTriggerExecutor: NodeExecutor = {
+  type: 'form_trigger',
+  async execute({ node, context, executionId }) {
+    const triggerData = asObject(context.triggerData)
+    const fileFieldNames = readFormFileFieldNames(node.data)
+    const submittedAt = new Date().toISOString()
+    return {
+      output: { trigger: triggerData, ...shapeFormTrigger(triggerData, { submissionId: executionId, submittedAt, fileFieldNames }) },
+      durationMs: 0,
+    }
+  },
+}
 export const emailTriggerExecutor = triggerExecutor('email_trigger', shapeEmailTrigger)
 export const errorTriggerExecutor = triggerExecutor('error_trigger', shapeErrorTrigger)
 export const whatsappTriggerExecutor = triggerExecutor('whatsapp_trigger', shapeWhatsappTrigger)

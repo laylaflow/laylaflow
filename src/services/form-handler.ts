@@ -58,7 +58,7 @@ async function loadForm(path: string): Promise<LoadedForm | FormResult> {
   const definition = (workflow.published_definition ?? workflow.definition) as WorkflowDefinition
   const node = (definition?.nodes ?? []).find(n => (n.type === 'webhook_trigger' || n.type === 'form_trigger') && (n.data as Record<string, unknown>)?.path === path && readFormConfig(n.data as Record<string, unknown>)?.enabled)
   const config = node ? readFormConfig(node.data as Record<string, unknown>) : null
-  if (!config || validateFormConfig(config).length > 0) return NOT_FOUND
+  if (!node || !config || validateFormConfig(config).length > 0) return NOT_FOUND
   return {
     config, definition, nodeType: node.type as 'webhook_trigger' | 'form_trigger',
     workflowId: String(workflow.id), projectId: String(workflow.project_id),
