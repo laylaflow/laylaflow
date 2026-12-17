@@ -723,6 +723,52 @@ export default function ExecutionDetailPage() {
     }
   }
 
+  /**
+   * Approve (if still pending), apply the reviewed repair as a new workflow version, then start a fresh run of
+   * the repaired workflow with the failed run's trigger data. This is deliberately NOT a replay of the failed
+   * run: a replay re-executes that run's saved snapshot, which is the broken definition, so the fix would never run.
+   * Nothing is started unless the repair was applied. Owner and admin only (the same gate as the buttons).
+   */
+  const handleApproveFixAndReplay = async (incident: AiIncident) => {
+    if (!execution || !incident.proposalSha256 || incidentActionPending) return
+    const canContinue = incident.status === 'pending_review' || incident.status === 'approved' || incident.status === 'applied'
+    if (!canContinue) return
+    const confirmed = window.confirm(
+      'Apply this repair to the workflow as a new version, then start a new run with the same trigger data?\n\n' +
+      'The new run uses the repaired workflow. Repeating the run can repeat external actions such as sending messages, emails, or API changes. Continue only if repeating them is safe.\n\n' +
+      'If the repair cannot be applied, no run starts.',
+    )
+    if (!confirmed) return
+    setIncidentActionPending(incident.id)
+    setIncidentError('')
+    try {
+      if (incident.status === 'pending_review') {
+        const approval = await api.patch(`/api/v1/ai/executions/incidents/${encodeURIComponent(incident.id)}`, {
+          status: 'approved',
+          proposalSha256: incident.proposalSha256,
+          note: 'Approved with Approve Fix & Replay',
+        })
+        if (!approval.success) throw new Error(approval.error || 'Could not record the repair approval. No run was started.')
+      }
+      if (incident.status !== 'applied') {
+        const applied = await api.post<{ version: number; status: string }>(
+          `/api/v1/ai/executions/incidents/${encodeURIComponent(incident.id)}/apply`,
+          { proposalSha256: incident.proposalSha256 },
+        )
+        if (!applied.success) throw new Error(applied.error || 'Could not apply the approved repair. No run was started.')
+      }
+      await refreshAiIncidents()
+      const { [TEST_MODELS_MARKER]: _marker, ...triggerData } = execution.triggerData ?? {}
+      const started = await useAppStore.getState().runWorkflow(execution.workflowId, triggerData)
+      if (!started) throw new Error('The repair was applied, but the new run could not start. Use Run to start it.')
+    } catch (error) {
+      setIncidentError(error instanceof Error ? error.message : 'Could not complete Approve Fix & Replay')
+      await refreshAiIncidents().catch(() => undefined)
+    } finally {
+      setIncidentActionPending(null)
+    }
+  }
+
   const handleCancelExecutionTree = async () => {
     const isReconciliation = execution.status === 'timeout' || execution.status === 'cancelled'
     const prompt = isReconciliation
@@ -1194,12 +1240,16 @@ export default function ExecutionDetailPage() {
                       )}
                       {canReviewAiIncidents && incident.status === 'pending_review' && (
                         <div className="flex flex-wrap gap-2 pt-1">
-                          <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'approved')}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />}Approve proposal</Button>
+                          <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApproveFixAndReplay(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Approve Fix & Replay</Button>
+                          <Button size="sm" variant="outline" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'approved')}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Approve proposal</Button>
                           <Button size="sm" variant="outline" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'rejected')}><XCircle className="mr-1.5 h-3.5 w-3.5" />Reject</Button>
                         </div>
                       )}
                       {canReviewAiIncidents && incident.status === 'approved' && (
-                        <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApplyAiIncident(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Apply approved repair</Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApproveFixAndReplay(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Apply Fix & Replay</Button>
+                          <Button size="sm" variant="outline" disabled={Boolean(incidentActionPending)} onClick={() => void handleApplyAiIncident(incident)}><Play className="mr-1.5 h-3.5 w-3.5" />Apply approved repair</Button>
+                        </div>
                       )}
                       {incident.status === 'stale' && <p className="text-xs text-amber-700">The workflow changed after diagnosis. This proposal cannot be applied; run a fresh diagnosis.</p>}
                       {incident.status === 'expired' && <p className="text-xs text-amber-700">The seven-day review window expired. Run a fresh diagnosis to create a current proposal.</p>}
