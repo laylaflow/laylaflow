@@ -37,6 +37,22 @@ describe('verifyLaylaFlowTimestampedHmac', () => {
   })
 })
 
+describe('verifyLaylaFlowTimestampedHmac tolerance boundary', () => {
+  const now = Date.UTC(2026, 10, 4, 12, 0, 0)
+  const ts = Math.floor(now / 1000)
+
+  it('accepts a timestamp exactly 5 minutes old or ahead, and rejects one second beyond', () => {
+    for (const skew of [-300, 300]) {
+      const t = ts + skew
+      expect(verifyLaylaFlowTimestampedHmac(secret, body, sign(t), String(t), now)).toBe(true)
+    }
+    for (const skew of [-301, 301]) {
+      const t = ts + skew
+      expect(verifyLaylaFlowTimestampedHmac(secret, body, sign(t), String(t), now)).toBe(false)
+    }
+  })
+})
+
 describe('handleIncomingWebhook replay protection', () => {
   const rows: Record<string, FakeRow[]> = {}
   const reserved = new Map<string, string>()
