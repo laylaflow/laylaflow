@@ -32,6 +32,10 @@ describe('native trigger registration', () => {
     const run = (type: string, triggerData: Record<string, unknown>) => getNodeExecutor(type)!.execute({
       node: { id: 'n', type, data: {} }, context: { triggerData }, executionId: 'e',
     } as never)
+    const form = await run('form_trigger', { submissionId: 'form-1', submittedAt: '2026-12-17T08:00:00Z', fields: { name: 'Ada' }, files: [] })
+    expect(form.output.submissionId).toBe('form-1')
+    expect(form.output.submittedAt).toBe('2026-12-17T08:00:00Z')
+    expect(form.output.fields).toEqual({ name: 'Ada' })
     const out = await run('payment_trigger', { provider: 'paystack', amount: 5000, currency: 'ngn', reference: 'ref-1' })
     expect(out.output.trigger).toEqual({ provider: 'paystack', amount: 5000, currency: 'ngn', reference: 'ref-1' })
     expect(out.output.provider).toBe('paystack')
