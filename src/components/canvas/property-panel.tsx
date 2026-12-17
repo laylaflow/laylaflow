@@ -408,7 +408,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
   const missedRunPolicy = String(data.missedRunPolicy || 'run_latest')
   const overlapPolicy = String(data.overlapPolicy || 'allow')
   const cronValid = cron === '' || validateCron(cron)
-  const pathError = effectiveNodeType === 'webhook_trigger' ? validateWebhookNodePath(path) : null
+  const pathError = effectiveNodeType === 'webhook_trigger' || effectiveNodeType === 'form_trigger' ? validateWebhookNodePath(path) : null
   const eventIntegrationRaw = String(data.integration || 'gmail')
   const eventIntegration = EVENT_TRIGGER_INTEGRATION_OPTIONS.some(option => option.id === eventIntegrationRaw) ? eventIntegrationRaw : 'gmail'
   const eventConfig = (data.config && typeof data.config === 'object' && !Array.isArray(data.config))
@@ -483,6 +483,27 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           <EmailAddress path={path} />
           <FormSettings data={data} path={path} update={update} />
           <ChatSettings data={data} path={path} update={update} />
+        </>
+      )}
+
+      {effectiveNodeType === 'form_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Public form path</Label>
+            <Input
+              value={path}
+              onChange={e => update({ path: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="lead-intake"
+              aria-invalid={Boolean(pathError)}
+            />
+            {pathError ? (
+              <p role="alert" className="text-[10px] text-rose-600">{pathError}</p>
+            ) : (
+              <p className="text-[10px] text-slate-500">Public form: <code>/f/{path || 'your-path'}</code>. Publish the workflow, then create/activate its webhook endpoint with this same path in Webhooks. The existing public form service will validate submissions and start this workflow.</p>
+            )}
+          </FieldWrapper>
+          <FormSettings data={data} path={path} update={update} />
         </>
       )}
 
