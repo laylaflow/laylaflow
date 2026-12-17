@@ -16,6 +16,7 @@
 
 import type { WorkflowDefinition, WorkflowNode } from '@/lib/types'
 import { isSafeNodeToReplay, type PriorNodeExecution } from './execution-retry-policy'
+import { computeUpstreamNodeIds } from './upstream-closure'
 
 export interface PriorStepRow {
   node_id?: unknown
@@ -73,23 +74,7 @@ export function findReconciledSuccessInReplayRange(
   fromNodeId: string,
   reconciledSucceededNodeIds: readonly string[],
 ): string | undefined {
-  const feeders = new Map<string, string[]>()
-  for (const edge of definition.edges) {
-    const list = feeders.get(edge.target) ?? []
-    list.push(edge.source)
-    feeders.set(edge.target, list)
-  }
-  const upstream = new Set<string>()
-  const visited = new Set<string>([fromNodeId])
-  const queue = [fromNodeId]
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    for (const source of feeders.get(queue[cursor]) ?? []) {
-      if (visited.has(source)) continue
-      visited.add(source)
-      upstream.add(source)
-      queue.push(source)
-    }
-  }
+  const upstream = new Set(computeUpstreamNodeIds(definition, fromNodeId))
   return reconciledSucceededNodeIds.find(nodeId => !upstream.has(nodeId))
 }
 

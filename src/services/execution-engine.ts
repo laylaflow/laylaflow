@@ -59,15 +59,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 async function getReconciledSucceededNodeIds(executionId: string, rows: readonly Record<string, unknown>[]): Promise<string[]> {
-  const ids = rows.map(row => typeof row.id === 'string' ? row.id : '').filter(Boolean)
-  if (ids.length === 0) return []
+  if (rows.length === 0) return []
   const { data, error } = await supabaseAdmin
     .from('provider_action_reconciliation_events')
     .select('node_execution_id')
     .eq('execution_id', executionId)
     .eq('decision', 'confirmed_succeeded')
-    .in('node_execution_id', ids)
-  if (error) throw new Error('Reconciled provider outcomes could not be verified')
+    .limit(2001)
+  if (error || (data?.length ?? 0) > 2000) throw new Error('Reconciled provider outcomes could not be verified')
   const nodeByExecutionId = new Map(rows.map(row => [String(row.id), String(row.node_id)]))
   return [...new Set((data ?? [])
     .map((event: Record<string, unknown>) => nodeByExecutionId.get(String(event.node_execution_id)))

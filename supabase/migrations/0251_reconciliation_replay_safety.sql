@@ -51,7 +51,10 @@ begin
       and decision in ('confirmed_succeeded','confirmed_not_performed')) into final_exists;
   if final_exists then return jsonb_build_object('error','already_reconciled'); end if;
 
-  -- A node may emit several independent writes (for example, a loop). One
+  create index if not exists idx_provider_action_reconciliation_execution_decision
+  on public.provider_action_reconciliation_events(execution_id, decision, node_execution_id);
+
+-- A node may emit several independent writes (for example, a loop). One
   -- provider reference cannot safely reconcile multiple ledger claims at once.
   select count(*) into ledger_count
   from public.external_write_ledger
