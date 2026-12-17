@@ -110,6 +110,8 @@ export default function ProjectPage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [renameValue, setRenameValue] = useState(project?.name ?? '')
   const [connectOpen, setConnectOpen] = useState(false)
+  // Connections are created through owner/admin-only token routes, so other members never see the entry point.
+  const canBuildWithAi = useAppStore(s => s.user?.role === 'owner' || s.user?.role === 'admin')
 
   const totalWorkflows = projectWorkflows.length
   const activeWorkflows = projectWorkflows.filter((w) => w.isActive).length
@@ -258,10 +260,10 @@ export default function ProjectPage() {
                   <p className="text-sm text-slate-400 mt-1">
                     Create your first workflow to get started.
                   </p>
-                  <Button variant="outline" size="sm" className="mt-4 gap-2" onClick={() => setConnectOpen(true)} data-testid="project-build-with-ai">
+                  {canBuildWithAi && <Button variant="outline" size="sm" className="mt-4 gap-2" onClick={() => setConnectOpen(true)} data-testid="project-build-with-ai">
                     <Sparkles className="h-4 w-4" aria-hidden="true" />
                     Build with AI
-                  </Button>
+                  </Button>}
                   <Dialog open={connectOpen} onOpenChange={setConnectOpen}>
                     <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
                       <DialogHeader><DialogTitle>Build with AI</DialogTitle></DialogHeader>

@@ -485,6 +485,8 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
   const [restoreVersion, setRestoreVersion] = useState<number | null>(null)
   const [failureSettingsOpen, setFailureSettingsOpen] = useState(false)
   const [connectOpen, setConnectOpen] = useState(false)
+  // Connections are created through owner/admin-only token routes, so other members never see the entry point.
+  const canBuildWithAi = useAppStore(s => s.user?.role === 'owner' || s.user?.role === 'admin')
 
   const handleExplain = async () => {
     if (!selectedProjectId || !selectedWorkflowId) return
@@ -722,7 +724,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_SIMPLE_WIZARD_EVENT))}><WandSparkles className="mr-2 h-4 w-4" />Simple wizard</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(TOGGLE_REVIEW_EVENT))}><GitCompare className="mr-2 h-4 w-4" />Review changes</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => window.dispatchEvent(new Event(OPEN_DOCTOR_EVENT))}><Stethoscope className="mr-2 h-4 w-4" />Doctor</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setConnectOpen(true)} data-testid="more-build-with-ai"><Sparkles className="mr-2 h-4 w-4" />Build with AI</DropdownMenuItem>
+            {canBuildWithAi && <DropdownMenuItem onSelect={() => setConnectOpen(true)} data-testid="more-build-with-ai"><Sparkles className="mr-2 h-4 w-4" />Build with AI</DropdownMenuItem>}
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-xs text-slate-500">Saved versions</DropdownMenuLabel>
             {(selectedWorkflowId ? (workflowVersions[selectedWorkflowId] || []) : []).length === 0 ? (
@@ -762,7 +764,7 @@ function TopBar({ isMobile = false }: { isMobile?: boolean }) {
           <span className="mx-0.5 h-5 w-px bg-slate-200" aria-hidden />
           <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(TOGGLE_REVIEW_EVENT))} title="Review changes" aria-label="Review changes" data-testid="action-review"><GitCompare className="h-4 w-4" /></button>
           <button type="button" className={BAR_BUTTON} disabled={!selectedWorkflowId} onClick={() => window.dispatchEvent(new Event(OPEN_DOCTOR_EVENT))} title="Doctor" aria-label="Doctor" data-testid="action-doctor"><Stethoscope className="h-4 w-4" /></button>
-          <button type="button" className={cn(BAR_BUTTON, "hidden min-[1920px]:inline-flex")} onClick={() => setConnectOpen(true)} title="Build with AI" aria-label="Build with AI" data-testid="action-build-with-ai"><Sparkles className="h-4 w-4" /></button>
+          {canBuildWithAi && <button type="button" className={cn(BAR_BUTTON, "hidden min-[1920px]:inline-flex")} onClick={() => setConnectOpen(true)} title="Build with AI" aria-label="Build with AI" data-testid="action-build-with-ai"><Sparkles className="h-4 w-4" /></button>}
         </div>
       </div>
 
