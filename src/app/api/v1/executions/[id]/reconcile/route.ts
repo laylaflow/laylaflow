@@ -78,6 +78,22 @@ const handlers = createHandlers({
     if (providerReference && (providerReference.length > 200 || /[\r\n]/.test(providerReference))) return badRequest('providerReference must be at most 200 characters and contain no line breaks')
     if (FINAL_DECISIONS.has(decision) && !providerReference) return badRequest('A provider reference is required for a final reconciliation decision')
 
+    const { data: node, error: nodeLookupError } = await supabaseAdmin
+      .from(TABLES.node_executions)
+      .select('id, status, error')
+      .eq('id', nodeExecutionId)
+      .eq('execution_id', params.id)
+      .maybeSingle()
+    if (nodeLookupError) return serverError('Failed to verify the ambiguous node execution')
+    if (!node) return notFound('Ambiguous provider action not found')
+    const decodedError = decodeSensitiveField('node_executions', 'error', node.error)
+    const errorCode = decodedError && typeof decodedError === 'object' && !Array.isArray(decodedError)
+      ? String((decodedError as Record<string, unknown>).code || '')
+      : ''
+    if (!['error', 'timeout'].includes(String(node.status)) || !AMBIGUOUS_CODES.has(errorCode)) {
+      return badRequest('This node does not have an ambiguous provider outcome')
+    }
+
     const { data: result, error } = await supabaseAdmin.rpc('record_provider_action_reconciliation', {
       p_execution_id: params.id,
       p_node_execution_id: nodeExecutionId,
@@ -85,6 +101,7 @@ const handlers = createHandlers({
       p_actor_id: ctx.userId,
       p_decision: decision,
       p_provider_reference: providerReference,
+      p_error_code: errorCode,
     })
     if (error) {
       logger.error({ error, executionId: params.id, nodeExecutionId, orgId: ctx.orgId }, 'Provider action reconciliation failed')
@@ -100,6 +117,8 @@ const handlers = createHandlers({
         case 'node_outcome_not_ambiguous': return badRequest('This node does not have an ambiguous provider outcome')
         case 'already_reconciled': return badRequest('A final reconciliation decision has already been recorded')
         case 'provider_reference_too_long': return badRequest('Provider reference is too long')
+        case 'multiple_external_writes': return badRequest('This node produced multiple independent external writes. They must be reconciled individually; no checkpoint was changed.')
+        case 'ledger_already_done': return badRequest('The external-write ledger already records this action as complete, so it cannot be marked as not performed.')
         default: return badRequest('Provider action could not be reconciled')
       }
     }

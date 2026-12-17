@@ -103,6 +103,8 @@ describe('operator reconciliation for ambiguous provider outcomes', () => {
     expect(replayReconciliationMigration).toContain("set status='success'")
     expect(replayReconciliationMigration).toContain("'OPERATOR_CONFIRMED_NOT_PERFORMED'")
     expect(replayReconciliationMigration).toContain("'multiple_external_writes'")
+    expect(replayReconciliationMigration).toContain('p_error_code text')
+    expect(reconciliationRoute).toContain("decodeSensitiveField('node_executions', 'error', node.error)")
   })
 
   test('final reconciliation decisions are append-only and never silently resume a workflow', () => {

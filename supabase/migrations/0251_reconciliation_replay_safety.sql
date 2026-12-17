@@ -2,9 +2,11 @@
 -- A confirmed success is carried into later resumes and blocked from replay ranges
 -- that would execute it again. A confirmed non-performance becomes a definitive
 -- failure so a resume may explicitly retry that node.
-create or replace function public.record_provider_action_reconciliation(
+drop function if exists public.record_provider_action_reconciliation(text,text,text,uuid,text,text);
+
+create function public.record_provider_action_reconciliation(
   p_execution_id text,p_node_execution_id text,p_org_id text,p_actor_id uuid,
-  p_decision text,p_provider_reference text default null
+  p_decision text,p_provider_reference text,p_error_code text
 ) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -14,7 +16,6 @@ declare
   safe_reference text;
   ledger_count integer := 0;
   ledger_status text;
-  ledger_result jsonb;
   ledger_rows_updated integer := 0;
   now_at timestamptz := clock_timestamp();
 begin
@@ -39,7 +40,8 @@ begin
   for update;
   if not found then return jsonb_build_object('error','node_execution_not_found'); end if;
   if node_row.status not in ('error','timeout')
-     or coalesce(node_row.error->>'code','') not in ('PROVIDER_OUTCOME_UNKNOWN','EXECUTION_OUTCOME_UNKNOWN','WORKER_CRASH_DURING_NODE') then
+     or p_error_code not in ('PROVIDER_OUTCOME_UNKNOWN','EXECUTION_OUTCOME_UNKNOWN','WORKER_CRASH_DURING_NODE')
+     or (jsonb_typeof(node_row.error)='object' and coalesce(node_row.error->>'code','') <> p_error_code) then
     return jsonb_build_object('error','node_outcome_not_ambiguous');
   end if;
 
@@ -55,7 +57,7 @@ begin
   where execution_id=p_execution_id and node_execution_id=p_node_execution_id;
   if ledger_count > 1 then return jsonb_build_object('error','multiple_external_writes'); end if;
   if ledger_count = 1 then
-    select status,result into ledger_status,ledger_result
+    select status into ledger_status
     from public.external_write_ledger
     where execution_id=p_execution_id and node_execution_id=p_node_execution_id
     for update;
@@ -84,7 +86,7 @@ begin
 
     update public.node_executions
       set status='success',
-          output=coalesce(ledger_result,nullif(node_row.output,'{}'::jsonb),
+          output=coalesce(nullif(node_row.output,'{}'::jsonb),
             jsonb_build_object('externalWriteReconciliation',jsonb_build_object(
               'decision','confirmed_succeeded','providerOutputUnavailable',true
             ))),
@@ -126,5 +128,5 @@ exception when unique_violation then
 end;
 $$;
 
-revoke all on function public.record_provider_action_reconciliation(text,text,text,uuid,text,text) from public,anon,authenticated;
-grant execute on function public.record_provider_action_reconciliation(text,text,text,uuid,text,text) to service_role;
+revoke all on function public.record_provider_action_reconciliation(text,text,text,uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.record_provider_action_reconciliation(text,text,text,uuid,text,text,text) to service_role;

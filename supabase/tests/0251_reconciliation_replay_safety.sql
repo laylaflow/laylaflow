@@ -23,7 +23,7 @@ begin
   insert into public.node_executions(id,execution_id,node_id,node_type,status,input,output,error,started_at,finished_at)
   values
     (success_node_id,execution_id,'success-step','slack_message','error','{}'::jsonb,null,'{"code":"PROVIDER_OUTCOME_UNKNOWN","retryable":false}'::jsonb,now(),now()),
-    (failed_node_id,execution_id,'failed-step','integration_action','error','{}'::jsonb,null,'{"code":"PROVIDER_OUTCOME_UNKNOWN","retryable":false}'::jsonb,now(),now()),
+    (failed_node_id,execution_id,'failed-step','integration_action','error','{}'::jsonb,null,'sealed-error-envelope'::jsonb,now(),now()),
     (multi_node_id,execution_id,'multi-step','integration_action','error','{}'::jsonb,null,'{"code":"PROVIDER_OUTCOME_UNKNOWN","retryable":false}'::jsonb,now(),now());
 
   insert into public.external_write_ledger(execution_id,node_id,node_execution_id,write_key,org_id,operation,status)
@@ -33,7 +33,7 @@ begin
     (execution_id,'multi-step',multi_node_id,'write-multi-1',org_id,'send_message','in_flight'),
     (execution_id,'multi-step',multi_node_id,'write-multi-2',org_id,'send_message','in_flight');
 
-  result := public.record_provider_action_reconciliation(execution_id,success_node_id,org_id,actor_id,'confirmed_succeeded','provider-msg-1');
+  result := public.record_provider_action_reconciliation(execution_id,success_node_id,org_id,actor_id,'confirmed_succeeded','provider-msg-1','PROVIDER_OUTCOME_UNKNOWN');
   if result->>'decision'<>'confirmed_succeeded' or (result->>'node_checkpoint_updated')::boolean is not true then
     raise exception 'confirmed success did not update checkpoint: %',result;
   end if;
@@ -44,7 +44,7 @@ begin
     raise exception 'confirmed success must close the matching ledger claim';
   end if;
 
-  result := public.record_provider_action_reconciliation(execution_id,failed_node_id,org_id,actor_id,'confirmed_not_performed','provider-lookup-2');
+  result := public.record_provider_action_reconciliation(execution_id,failed_node_id,org_id,actor_id,'confirmed_not_performed','provider-lookup-2','PROVIDER_OUTCOME_UNKNOWN');
   if result->>'decision'<>'confirmed_not_performed' then raise exception 'confirmed non-performance not recorded: %',result; end if;
   if (select status from public.node_executions where id=failed_node_id)<>'error'
      or (select error->>'code' from public.node_executions where id=failed_node_id)<>'OPERATOR_CONFIRMED_NOT_PERFORMED' then
@@ -54,7 +54,7 @@ begin
     raise exception 'confirmed non-performance must release only the matching claim for explicit retry';
   end if;
 
-  result := public.record_provider_action_reconciliation(execution_id,multi_node_id,org_id,actor_id,'confirmed_succeeded','one-reference-only');
+  result := public.record_provider_action_reconciliation(execution_id,multi_node_id,org_id,actor_id,'confirmed_succeeded','one-reference-only','PROVIDER_OUTCOME_UNKNOWN');
   if result->>'error'<>'multiple_external_writes' then raise exception 'multiple writes must not be bulk reconciled: %',result; end if;
   if (select status from public.node_executions where id=multi_node_id)<>'error' then
     raise exception 'multiple ambiguous writes must remain blocked';
