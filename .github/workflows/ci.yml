@@ -280,3 +280,10 @@ jobs:
           E2E_SECOND_EMAIL: ${{ secrets.E2E_SECOND_EMAIL }}
           E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
         run: NODE_PATH="$(npm root -g)" node scripts/e2e-browser.cjs
+
+      - name: Mandatory deployed web, database, Redis and worker smoke
+        env:
+          LIVE_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+          LIVE_EMAIL: ${{ secrets.E2E_EMAIL }}
+          LIVE_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: bun run smoke:live
