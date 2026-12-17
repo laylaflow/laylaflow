@@ -103,8 +103,8 @@ describe('resume wiring', () => {
     expect(engine).toContain("'resume_execution_from_node_checkpoints'")
     expect(engine).toContain('resumeNodeFilter')
     expect(engine).toContain('resumeFrom')
-    expect(engine).toContain(".select('node_id,node_type,input,status,error')")
-    expect(engine).toContain(".select('node_id, node_type, input, status, error')")
+    expect(engine).toContain(".select('id,node_id,node_type,input,status,error')")
+    expect(engine).toContain(".select('id, node_id, node_type, input, status, error')")
     // The pattern `input: decodeSensitiveField('node_executions', 'input', row.input)`
     // appears once per replay/resume entry point that does its own step-row
     // lookup: replayExecution, replayExecutionFromStep, and the
