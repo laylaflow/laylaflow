@@ -77,12 +77,17 @@ const handlers = createHandlers({
     if (parsed.data.variableOverrides !== undefined) {
       let runDefinition: unknown = workflow.definition
       if (!allowInactive) {
-        const { data: published } = await supabaseAdmin
+        const { data: published, error: publishedError } = await supabaseAdmin
           .from(TABLES.workflows)
           .select('published_definition')
           .eq('id', id)
           .eq('project_id', workflow.project_id as string)
           .maybeSingle()
+        // Do not validate production overrides against the draft if the
+        // published snapshot could not be read. The engine serves the
+        // published definition for API-token runs, so validation must use
+        // that exact source or fail closed.
+        if (publishedError) return serviceUnavailable('Published workflow definition is temporarily unavailable')
         runDefinition = published?.published_definition ?? workflow.definition
       }
       const declared = (runDefinition as { variables?: unknown } | null)?.variables
