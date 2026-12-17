@@ -35,11 +35,13 @@ describe('reconciled success replay boundaries', () => {
   it('computes the selected node and all downstream nodes once', () => {
     expect(downstreamNodeIds(graph,'b').sort()).toEqual(['b','c','d'])
   })
-  it('allows replay only after a confirmed-success action, never at or before it', () => {
+  it('allows replay only when every confirmed-success action is carried as an upstream checkpoint', () => {
     expect(findReconciledSuccessInReplayRange(graph,'a',['b'])).toBe('b')
     expect(findReconciledSuccessInReplayRange(graph,'b',['b'])).toBe('b')
     expect(findReconciledSuccessInReplayRange(graph,'c',['b'])).toBeUndefined()
-    expect(findReconciledSuccessInReplayRange(graph,'x',['b'])).toBeUndefined()
+    expect(findReconciledSuccessInReplayRange(graph,'c',['x'])).toBe('x')
+    expect(findReconciledSuccessInReplayRange(graph,'x',['b'])).toBe('b')
+    expect(findReconciledSuccessInReplayRange(graph,'d',['b','c'])).toBeUndefined()
   })
 })
 

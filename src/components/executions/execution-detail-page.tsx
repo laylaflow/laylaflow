@@ -620,7 +620,7 @@ export default function ExecutionDetailPage() {
       if (decision === 'still_unknown') {
         setReconciliationNotice('The outcome remains unknown. No ledger entry was released or marked complete. Do not retry this action.')
       } else if (response.data?.node_checkpoint_updated && decision === 'confirmed_succeeded') {
-        setReconciliationNotice('Confirmed succeeded. This node is now a completed checkpoint and will be carried forward by Resume. Full replay and replay from this step or earlier are blocked to prevent another send. The workflow was not resumed automatically.')
+        setReconciliationNotice('Confirmed succeeded. This node is now a completed checkpoint and will be carried forward by Resume. Full replay and any replay that would execute this action are blocked to prevent another send. The workflow was not resumed automatically.')
       } else if (response.data?.node_checkpoint_updated && decision === 'confirmed_not_performed') {
         setReconciliationNotice('Confirmed not performed. This node remains failed with a definitive outcome, so an explicit Resume can retry it. The workflow was not resumed automatically.')
       } else if (updatedRows > 0) {

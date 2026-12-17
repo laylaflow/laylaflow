@@ -67,14 +67,30 @@ export function downstreamNodeIds(definition: WorkflowDefinition, nodeId: string
   return [...seen]
 }
 
-/** A replay may start after a reconciled-success node, but never at/before it. */
+/** Returns a confirmed-success node that would be re-executed rather than carried upstream. */
 export function findReconciledSuccessInReplayRange(
   definition: WorkflowDefinition,
   fromNodeId: string,
   reconciledSucceededNodeIds: readonly string[],
 ): string | undefined {
-  const replayRange = new Set(downstreamNodeIds(definition, fromNodeId))
-  return reconciledSucceededNodeIds.find(nodeId => replayRange.has(nodeId))
+  const feeders = new Map<string, string[]>()
+  for (const edge of definition.edges) {
+    const list = feeders.get(edge.target) ?? []
+    list.push(edge.source)
+    feeders.set(edge.target, list)
+  }
+  const upstream = new Set<string>()
+  const visited = new Set<string>([fromNodeId])
+  const queue = [fromNodeId]
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    for (const source of feeders.get(queue[cursor]) ?? []) {
+      if (visited.has(source)) continue
+      visited.add(source)
+      upstream.add(source)
+      queue.push(source)
+    }
+  }
+  return reconciledSucceededNodeIds.find(nodeId => !upstream.has(nodeId))
 }
 
 export function carriedStepIds(rows: readonly PriorStepRow[]): string[] {

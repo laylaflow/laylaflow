@@ -23,7 +23,7 @@ begin
   insert into public.node_executions(id,execution_id,node_id,node_type,status,input,output,error,started_at,finished_at)
   values
     (success_node_id,execution_id,'success-step','slack_message','error','{}'::jsonb,null,'{"code":"PROVIDER_OUTCOME_UNKNOWN","retryable":false}'::jsonb,now(),now()),
-    (failed_node_id,execution_id,'failed-step','integration_action','error','{}'::jsonb,null,'sealed-error-envelope'::jsonb,now(),now()),
+    (failed_node_id,execution_id,'failed-step','integration_action','error','{}'::jsonb,null,'"sealed-error-envelope"'::jsonb,now(),now()),
     (multi_node_id,execution_id,'multi-step','integration_action','error','{}'::jsonb,null,'{"code":"PROVIDER_OUTCOME_UNKNOWN","retryable":false}'::jsonb,now(),now());
 
   insert into public.external_write_ledger(execution_id,node_id,node_execution_id,write_key,org_id,operation,status)
