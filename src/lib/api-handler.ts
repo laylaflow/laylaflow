@@ -301,6 +301,11 @@ export async function verifyOrgAccess(
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
     [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, wait_kind, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
     [TABLES.organization_members]: 'id, org_id, user_id, email, role, status, created_at, updated_at, invited_by',
+    // Marketplace: listings are gated on the SELLER organization; purchases on
+    // the BUYER organization (the seller-side view is checked in the studio
+    // route against seller_org_id explicitly, never through this buyer gate).
+    [TABLES.workflow_marketplace_listings]: 'id, seller_org_id, created_by, source_workflow_id, slug, title, tagline, description_md, category, tags, pricing_model, price_ngn_kobo, price_usd_cents, platform_fee_bps, status, published_version_id, install_count, rating_avg, created_at, updated_at',
+    [TABLES.marketplace_purchases]: 'id, listing_id, version_id, seller_org_id, buyer_org_id, buyer_user_id, payment_provider, provider_reference, provider_intent, gross_amount, currency, platform_fee_amount, creator_net_amount, status, installed_workflow_id, installed_project_id, installed_at, completed_at, refunded_at, created_at',
   }
 
   if (table === TABLES.organizations) {
@@ -340,6 +345,18 @@ export async function verifyOrgAccess(
     const selector = scopedSelectors[table]!
     return readScopedSingle(
       supabaseAdmin.from(table).select(selector).eq('id', id).eq('org_id', orgId),
+    )
+  }
+
+  if (table === TABLES.workflow_marketplace_listings) {
+    return readScopedSingle(
+      supabaseAdmin.from(table).select(scopedSelectors[table]!).eq('id', id).eq('seller_org_id', orgId),
+    )
+  }
+
+  if (table === TABLES.marketplace_purchases) {
+    return readScopedSingle(
+      supabaseAdmin.from(table).select(scopedSelectors[table]!).eq('id', id).eq('buyer_org_id', orgId),
     )
   }
 

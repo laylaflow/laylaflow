@@ -6,6 +6,8 @@ export type AppPage =
   | 'dashboard'
   | 'product-docs'
   | 'product-docs-management'
+  | 'marketplace'
+  | 'marketplace-studio'
   | 'office'
   | 'project'
   | 'canvas'

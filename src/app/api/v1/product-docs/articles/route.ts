@@ -6,6 +6,7 @@ import { writeAuditLog } from '@/services/audit-log'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { sanitizeSearchTerm } from '@/lib/postgrest-search'
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { ProductDocsArticleSchema } from '@/services/product-docs-schema'
 
 const SELECT = 'id,slug,title,category,summary,content_md,status,source_urls,reviewed_at,reviewed_by,created_by,updated_by,published_at,created_at,updated_at'

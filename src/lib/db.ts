@@ -88,6 +88,12 @@ export const TABLES = {
   workflow_iterator_items: 'workflow_iterator_items',
   builder_waitlist: 'builder_waitlist',
   investor_pipeline: 'investor_pipeline',
+  workflow_marketplace_listings: 'workflow_marketplace_listings',
+  marketplace_listing_versions: 'marketplace_listing_versions',
+  marketplace_purchases: 'marketplace_purchases',
+  creator_payout_accounts: 'creator_payout_accounts',
+  creator_earnings_ledger: 'creator_earnings_ledger',
+  creator_payouts: 'creator_payouts',
 } as const
 
 export type TableName = keyof typeof TABLES

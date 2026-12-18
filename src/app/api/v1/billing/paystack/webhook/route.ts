@@ -5,8 +5,9 @@ import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
+import { recordBillingPayment } from '@/services/billing-ledger'
 import { applyRefundEvent, parsePaystackRefundProcessed, realRefundDeps } from '@/services/billing-refunds'
+import { fulfillMarketplacePaystack, revokeMarketplaceByProviderRefs } from '@/services/marketplace-fulfillment'
 
 /**
  * POST /api/v1/billing/paystack/webhook
@@ -82,6 +83,19 @@ export async function POST(req: NextRequest) {
       const parsed = parsePaystackRefundProcessed(payload)
       if (!parsed) { logger.warn('Paystack webhook: refund.processed without a transaction reference; ignored'); return NextResponse.json({ success: true }) }
       if (parsed.problems.length) logger.warn({ problems: parsed.problems }, 'Paystack webhook: refund event had problems')
+      // A marketplace purchase refund revokes the license and claws the
+      // creator's earnings back through the ledger; it never becomes a plan
+      // credit note. No purchase match falls through to the plan flow below.
+      try {
+        const marketplace = await revokeMarketplaceByProviderRefs('paystack', parsed.lookupRefs)
+        if (marketplace.handled) {
+          return NextResponse.json({ success: true, marketplaceRevoked: marketplace.revoked === true })
+        }
+      } catch (marketplaceError) {
+        logger.error({ err: marketplaceError }, 'Paystack webhook: marketplace refund handler error')
+        await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
+        return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+      }
       const outcomes = await applyRefundEvent(parsed, realRefundDeps)
       for (const o of outcomes) {
         if (o.result === 'skipped' && o.skip !== 'nothing_new') logger.error({ refundRef: o.refundRef, skip: o.skip, detail: o.detail }, 'Paystack webhook: refund did not become a credit note; issue it by hand if needed')
@@ -94,13 +108,29 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Extract the org_id from the metadata. Paystack includes the
+  // The org_id from the metadata. Paystack includes the
   // metadata we set during initializeTransaction in the webhook payload.
   // We also check the customer email as a fallback.
   const orgId = (payload.data as Record<string, unknown> & { metadata?: { org_id?: string } }).metadata?.org_id
   if (!orgId || typeof orgId !== 'string') {
     logger.warn({ event: payload.event }, 'Paystack webhook: no org_id in metadata')
     return NextResponse.json({ success: false, error: 'No org_id in metadata' }, { status: 400 })
+  }
+
+  // A marketplace purchase names no org_id in metadata (the buyer org travels
+  // in the verified transaction's marketplace metadata), so route those
+  // deliveries to the marketplace fulfillment before the plan-grant logic.
+  if (payload.event === 'charge.success' &&
+      (payload.data as unknown as { metadata?: { type?: string } } | undefined)?.metadata?.type === 'marketplace_purchase') {
+    try {
+      const outcome = await fulfillMarketplacePaystack(payload as unknown as PaystackWebhookEvent)
+      if (!outcome.handled) return NextResponse.json({ success: true, granted: false, reason: outcome.reason })
+      return NextResponse.json({ success: true, granted: outcome.granted === true })
+    } catch (error) {
+      logger.error({ err: error }, 'Paystack webhook: marketplace fulfillment error')
+      await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
+      return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+    }
   }
 
   try {

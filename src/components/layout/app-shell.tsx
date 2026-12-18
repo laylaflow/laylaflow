@@ -53,6 +53,8 @@ const GitSyncPage = dynamic(() => import('@/components/settings/git-sync-page'),
 const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
 const ProductDocsManagementPage = dynamic(() => import('@/components/operator/product-docs-management-page'), { ssr: false })
 const ProductDocsPortal = dynamic(() => import('@/components/docs/product-docs-portal').then(m => m.ProductDocsPortal), { ssr: false })
+const MarketplaceStorefront = dynamic(() => import('@/components/marketplace/storefront'), { ssr: false })
+const MarketplaceStudio = dynamic(() => import('@/components/marketplace/studio'), { ssr: false })
 
 const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
 
@@ -87,6 +89,8 @@ function PageRenderer() {
     case 'forgot-password': return <ForgotPasswordPage />
     case 'product-docs': return <ProductDocsPortal />
     case 'product-docs-management': return <ProductDocsManagementPage />
+    case 'marketplace': return <WorkspaceErrorBoundary workspaceName="Marketplace" resetKey={currentPage}><MarketplaceStorefront /></WorkspaceErrorBoundary>
+    case 'marketplace-studio': return <WorkspaceErrorBoundary workspaceName="Creator Studio" resetKey={currentPage}><MarketplaceStudio /></WorkspaceErrorBoundary>
     case 'dashboard': return <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary>
     case 'office': return <OfficePage />
     case 'canvas': return <CanvasEditor />

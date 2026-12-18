@@ -70,6 +70,26 @@ const handlers = createHandlers({
       return badRequest('The saved workflow definition is malformed — re-save the workflow before publishing')
     }
     const definition = parsedDefinition.data as WorkflowDefinition
+
+    // A marketplace-installed workflow cannot be published until every node
+    // that arrived needing a credential actually has one bound: publishing
+    // would start runs that fail at the first credential spend.
+    const marketplaceSetup = (resource as { settings?: { marketplace?: { requiredCredentials?: Array<{ nodeRef: string; label?: string }> } } }).settings?.marketplace
+    if (marketplaceSetup?.requiredCredentials?.length) {
+      const nodes = Array.isArray(definition.nodes) ? definition.nodes as Array<{ id?: unknown; data?: Record<string, unknown> }> : []
+      const unbound = marketplaceSetup.requiredCredentials
+        .filter(required => {
+          const node = nodes.find(n => typeof n.id === 'string' && n.id === required.nodeRef)
+          const data = node?.data ?? {}
+          const bound = Boolean(data.credentialId ?? data.credential_id ?? data.vaultRef ?? data.vault_ref)
+          return !bound
+        })
+      if (unbound.length > 0) {
+        const label = unbound[0].label || unbound[0].nodeRef
+        return badRequest(`Setup required: ${unbound.length} credential node${unbound.length === 1 ? '' : 's'} still need${unbound.length === 1 ? 's' : ''} a connection (starting with "${label}"). Connect them in the setup checklist, then publish.`)
+      }
+    }
+
     const validation = validateWorkflowDAG(definition)
     if (!validation.isValid) {
       return badRequest(`Cannot publish an invalid workflow: ${validation.errors.slice(0, 5).join('; ')}`)

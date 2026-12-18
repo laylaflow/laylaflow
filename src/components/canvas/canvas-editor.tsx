@@ -150,6 +150,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import AiAssistantConnectHub from '@/components/mcp/ai-assistant-connect-hub'
 import { api } from '@/lib/api-client'
 import { CanvasLiveStats } from './canvas-live-stats'
+import { MarketplaceSetupDrawer } from './marketplace-setup-drawer'
 import { LaylaVariableDrawer } from '@/features/workflow-canvas/components/LaylaVariableDrawer'
 import { useCanvasSocket } from '@/hooks/use-canvas-socket'
 import type { WorkflowDefinition } from '@/lib/types'
@@ -1928,6 +1929,7 @@ function CanvasEditorInner() {
   return (
     <div className="h-screen w-full min-w-0 flex flex-col overflow-hidden bg-[#f7f8fc]">
       <LaylaVariableDrawer />
+      <MarketplaceSetupDrawer />
       {/* Top bar */}
       <TopBar isMobile={isMobile} />
 

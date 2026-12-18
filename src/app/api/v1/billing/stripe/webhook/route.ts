@@ -5,8 +5,9 @@ import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
+import { recordBillingPayment } from '@/services/billing-ledger'
 import { applyRefundEvent, linkPaymentRef, parseStripeChargeRefunded, realRefundDeps } from '@/services/billing-refunds'
+import { fulfillMarketplaceStripeSession, revokeMarketplaceByProviderRefs } from '@/services/marketplace-fulfillment'
 
 /**
  * POST /api/v1/billing/stripe/webhook
@@ -42,6 +43,19 @@ export async function POST(req: Request) {
       const parsed = parseStripeChargeRefunded(event)
       if (!parsed) { logger.warn({ eventId: event.id }, 'Stripe webhook: charge.refunded without a charge; ignored'); return NextResponse.json({ success: true }) }
       if (parsed.problems.length) logger.warn({ eventId: event.id, problems: parsed.problems }, 'Stripe webhook: refund event had problems')
+      // A marketplace purchase refund revokes the license and claws the
+      // creator's earnings back; it never becomes a plan credit note. No
+      // purchase match falls through to the plan refund flow below.
+      try {
+        const marketplace = await revokeMarketplaceByProviderRefs('stripe', parsed.lookupRefs)
+        if (marketplace.handled) {
+          return NextResponse.json({ success: true, marketplaceRevoked: marketplace.revoked === true })
+        }
+      } catch (marketplaceError) {
+        logger.error({ err: marketplaceError, eventId: event.id }, 'Stripe webhook: marketplace refund handler error')
+        await releaseWebhookReplayRecord(EVENTS_TABLE, eventHash, 'Stripe webhook')
+        return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+      }
       const outcomes = await applyRefundEvent(parsed, realRefundDeps)
       for (const o of outcomes) {
         if (o.result === 'skipped' && o.skip !== 'nothing_new') logger.error({ eventId: event.id, refundRef: o.refundRef, skip: o.skip, detail: o.detail }, 'Stripe webhook: refund did not become a credit note; issue it by hand if needed')
@@ -62,6 +76,14 @@ export async function POST(req: Request) {
   }
   try {
     const session = await retrieveCheckoutSession(sessionId)
+    // A marketplace purchase session is fulfilled by the marketplace rules
+    // (price == listing price, license + creator split). The plan grant below
+    // never sees it.
+    if (typeof session.metadata?.type === 'string' && session.metadata.type === 'marketplace_purchase') {
+      const outcome = await fulfillMarketplaceStripeSession(session)
+      if (!outcome.handled) return NextResponse.json({ success: true, granted: false, reason: outcome.reason })
+      return NextResponse.json({ success: true, granted: outcome.granted === true })
+    }
     const assessment = assessStripeSession(session, sessionId)
     if (!assessment.ok) {
       logger.error({ sessionId, reason: assessment.reason }, 'Stripe webhook: payment did not qualify for a plan; not granting')

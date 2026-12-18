@@ -37,6 +37,8 @@ const COVERAGE=[
 ]
 
 export default function ProductDocsManagementPage(){
+  const user = useAppStore(s => s.user)
+  const isOperator = usePlatformOperator(Boolean(user?.id))
   const [articles,setArticles]=useState<Article[]>([])
   const [draft,setDraft]=useState<Draft>(EMPTY)
   const [selected,setSelected]=useState<string|null>(null)
