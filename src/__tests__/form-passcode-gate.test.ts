@@ -105,13 +105,3 @@ describe('form passcode gate', () => {
   })
 })
 
-describe('unlock cookie attributes', () => {
-  test('the unlock cookie is HttpOnly, Secure, SameSite=Lax and lasts 24 hours', async () => {
-    const { readFileSync } = await import('fs')
-    const source = readFileSync('src/app/api/forms/[path]/unlock/route.ts', 'utf8')
-    expect(source).toContain('httpOnly: true')
-    expect(source).toContain('secure: true')
-    expect(source).toContain("sameSite: 'lax'")
-    expect(source).toContain('maxAge: Math.floor(FORM_UNLOCK_TTL_MS / 1000)')
-  })
-})

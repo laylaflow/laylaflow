@@ -90,11 +90,12 @@ function EmailAddress({ path }: { path: string }) {
  * Creates this payment trigger's own webhook endpoint. The provider's signing secret is sent once to the
  * webhook API, which encrypts it; it is never written into the workflow definition.
  */
-function PaymentEndpoint({ workflowId, projectId, provider, path, update }: {
+function PaymentEndpoint({ workflowId, projectId, provider, path, webhookId, update }: {
   workflowId: string | null
   projectId: string | null
   provider: string
   path: string
+  webhookId: string
   update: (patch: Record<string, unknown>) => void
 }) {
   const [secret, setSecret] = useState('')
@@ -116,9 +117,30 @@ function PaymentEndpoint({ workflowId, projectId, provider, path, update }: {
         return
       }
       setSecret('')
-      update({ path: newPath })
+      const createdRow = response.data as { id?: string } | undefined
+      update({ path: newPath, webhookId: createdRow?.id ?? '' })
     } catch {
       setError('Could not create the endpoint. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  // Deactivate the stored endpoint before forgetting its address, so the old URL cannot start runs.
+  // Nodes created before the id was stored are matched by their exact path.
+  const clear = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      let id = webhookId
+      if (!id) {
+        const lookup = await api.get<{ data?: Array<{ id?: string; path?: string }> }>(`/api/v1/webhooks?search=${encodeURIComponent(path)}&pageSize=100`)
+        if (!lookup.success || !lookup.data) throw new Error('Webhook lookup failed')
+        id = lookup.data.data?.find((row: { path?: string }) => row.path === path)?.id ?? ''
+      }
+      if (id) await api.patch(`/api/v1/webhooks/${id}`, { isActive: false })
+      update({ path: '', webhookId: '' })
+    } catch {
+      setError('Could not deactivate this endpoint, so its address was kept. Check your connection and try again.')
     } finally {
       setBusy(false)
     }
@@ -131,7 +153,8 @@ function PaymentEndpoint({ workflowId, projectId, provider, path, update }: {
         <div className="text-[11px] text-slate-500">
           Paste this URL into {providerLabel}&apos;s webhook settings. Runs start only for the events the provider sends here. To change provider, clear the address and create a new endpoint.
         </div>
-        <button type="button" className="text-[11px] text-slate-500 underline" onClick={() => update({ path: '' })}>Clear address</button>
+        <button type="button" disabled={busy} className="text-[11px] text-slate-500 underline disabled:opacity-50" onClick={clear}>Clear address</button>
+        {error && <div className="text-[11px] text-red-600">{error}</div>}
       </FieldWrapper>
     )
   }
@@ -864,6 +887,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           projectId={selectedProjectId}
           provider={String(data.provider || 'stripe')}
           path={path}
+          webhookId={String(data.webhookId || '')}
           update={update}
         />
       )}

@@ -51,6 +51,30 @@ export function formUnlockCookieName(path: string): string {
   return `lf_form_${crypto.createHash('sha256').update(path).digest('hex').slice(0, 24)}`
 }
 
+/**
+ * True when the browser reached the app over HTTPS, directly or through a proxy that sets x-forwarded-proto.
+ * Used only to choose cookie attributes; a wrong answer can at worst make the cookie unusable, never unlock a form.
+ */
+export function isSecureTransport(protocol: string, forwardedProto: string | null): boolean {
+  if (protocol === 'https:') return true
+  return (forwardedProto || '').split(',')[0]?.trim().toLowerCase() === 'https'
+}
+
+/**
+ * Attributes for the unlock cookie. SameSite=None lets a passcode-protected form embedded in an iframe on another
+ * site keep its unlock, but browsers accept SameSite=None only together with Secure. Plain-HTTP local development
+ * cannot set it, so it falls back to Lax there.
+ */
+export function formUnlockCookieOptions(secureTransport: boolean) {
+  return {
+    httpOnly: true,
+    secure: secureTransport,
+    sameSite: secureTransport ? 'none' as const : 'lax' as const,
+    path: '/',
+    maxAge: Math.floor(FORM_UNLOCK_TTL_MS / 1000),
+  }
+}
+
 /** Signing key derived from the server's credential key with a fixed label. The raw key is never used directly. */
 export function deriveUnlockSigningKey(credentialKeyHex: string): Buffer {
   if (!/^[0-9a-fA-F]{64}$/.test(credentialKeyHex)) throw new Error('Form unlock signing key is not configured')
