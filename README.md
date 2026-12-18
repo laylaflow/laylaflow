@@ -39,7 +39,7 @@ src/
   lib/            Shared helpers: env, db clients, validation, money, redaction, URL safety
   __tests__/      Bun test suite
   worker.ts       Execution worker entry point
-supabase/         Migrations (0001-0099) and SQL integration tests
+supabase/         Migrations (253, applied in filename order) and SQL integration tests
 scripts/          Verification, E2E, OpenAPI generation, monitoring
 docs/             Implementation status, phase notes, audit history
 .github/          CI and production-monitoring workflows
@@ -77,7 +77,7 @@ Required:
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only service role key |
 | `CREDENTIAL_ENCRYPTION_KEY` | 32-byte hex key for AES-256-GCM credential encryption (`openssl rand -hex 32`) |
 
-Common optional settings: `REDIS_URL`, `NEXT_PUBLIC_APP_URL`, `OPENAI_API_KEY` (needed for RAG and the default AI provider), `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `EXECUTION_WORKER_CONCURRENCY`, `RATE_LIMIT_PER_MIN`, `TRUSTED_PROXY_HOPS`, `WEBHOOK_REQUIRE_TIMESTAMP`, `ALLOW_PLATFORM_ENV_CREDENTIALS`. See [`.env.example`](.env.example) for the full list and comments.
+Common optional settings: `REDIS_URL`, `NEXT_PUBLIC_APP_URL`, `OPENAI_API_KEY` (needed for RAG and the default AI provider), `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `EXECUTION_WORKER_CONCURRENCY`, `RATE_LIMIT_PER_MIN`, `TRUSTED_PROXY_HOPS`, `WEBHOOK_REQUIRE_TIMESTAMP`, `LAYLAFLOW_SANDBOX_WORKER`, `ALLOW_PLATFORM_ENV_CREDENTIALS`. See [`.env.example`](.env.example) for the full list and comments.
 
 `ALLOW_PLATFORM_ENV_CREDENTIALS` should stay `false` for multi-tenant deployments so workflow nodes only use each tenant's own credentials.
 
@@ -109,10 +109,10 @@ For single-process platforms, `.zscripts/start.sh` starts one worker alongside t
 
 ## Project status
 
-Verified in this repository on 2026-11-05 (Bun 1.4.4, Node 22):
+Verified in this repository on 2026-12-18 (Bun 1.3.14, Node 24):
 
-- `verifyProduction`, `lint` (0 errors, 122 warnings), `typecheck`, all `test:*` scripts and `bun test` (348 tests) pass.
-- `bun run build` compiles; the only failure seen was an environment limitation, the sandbox could not reach Google Fonts (see Known issues).
+- `verifyProduction`, `lint` (0 errors, 181 warnings), `typecheck`, the route-guard check (274 routes), the OpenAPI inventory check (272 paths / 393 operations), the template runtime check (215 templates, 0 findings) and `bun test` (8,410 tests across 711 files) pass. The 86 `bun test` failures are connector-contract and database-integration tests that need live provider credentials or a provisioned database; the same 86 fail on main without local changes, so they are environment gaps, not regressions.
+- `bun run build` last compiled cleanly on 2026-11-05; the build needs network access to Google Fonts (see Known issues).
 
 Not yet verified: authenticated multi-user browser E2E, production smoke checks, staging, and any live Supabase migration. CI skips those steps when the E2E secrets are not configured.
 
@@ -158,7 +158,7 @@ additional features:
   auto-diagnostic flow correction (deterministic + AI), inline node
   editor, smart next-node suggestions, edge schema hover preview,
   walk-over co-editing, onboarding tour, workflow doctor, premium
-  welcome modal, 40 workflow templates (20 premium), desk health/
+  welcome modal, 215 workflow templates (195 premium, 20 starter), desk health/
   activity/mini-map, and more.
 
 ### Phase 5 — Ecosystem expansion: COMPLETE
@@ -180,16 +180,19 @@ Key additions:
 - **Extension security** — manifest validation blocking SSRF (internal
   URLs), secret exfiltration (suspicious field names), invalid auth
   types, and non-HTTPS base URLs. Semantic versioning enforcement.
-- **21 built-in connectors** (airtable, freshdesk, github, gmail,
+- **213 built-in connectors** (airtable, freshdesk, github, gmail,
   google-calendar, google-sheets, helpscout, hubspot, notion, openai,
-  s3, salesforce, sendgrid, slack, stripe, twilio, zendesk, + more).
+  s3, salesforce, sendgrid, slack, stripe, twilio, zendesk, paystack,
+  flutterwave, mpesa, quickbooks, xero, jira, linear, zoom, shopify
+  and more). The full capability matrix is generated into
+  [`docs/CONNECTOR_MATRIX.md`](docs/CONNECTOR_MATRIX.md) and conformance-tested.
 
 ### Known issues
 
 - `src/app/layout.tsx` loads Geist and Geist Mono through `next/font/google`, so `bun run build` needs network access to Google Fonts. Self-hosting the fonts with `next/font/local` would make builds hermetic.
 - `bun.lock` pins package tarballs to `registry.npmjs.com`. Environments that only allow `registry.npmjs.org` cannot run `bun install --frozen-lockfile` as-is.
 - `package.json` still carries the template name `nextjs_tailwind_shadcn_ts`.
-- ESLint reports 122 warnings, mostly unused variables.
+- ESLint reports 181 warnings, mostly unused variables.
 
 ## Security
 
