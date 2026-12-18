@@ -4,6 +4,7 @@ import { createAuthClient, supabaseAdmin } from '@/lib/db'
 import { validateInput, ChangePasswordSchema } from '@/lib/validations'
 import logger from '@/lib/logger'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { passwordBreachMessage } from '@/services/leaked-password'
 import { revokeOtherAuthSessions, markUserRevocationProviderConfirmed } from '@/services/auth-session-revocations'
 
 const handlers = createHandlers({
@@ -20,6 +21,12 @@ const handlers = createHandlers({
 
     const { currentPassword, newPassword } = parsed.data
     if (currentPassword === newPassword) return badRequest('New password must differ from current password')
+
+    // Same leaked-password gate as sign-up and reset: only the first five characters of the
+    // password's SHA-1 hash are sent to the breach corpus (k-anonymity); an unreachable corpus
+    // lets the change proceed rather than locking the person out of their own settings page.
+    const breach = await passwordBreachMessage(newPassword)
+    if (breach) return badRequest(breach)
 
     try {
       const profile = await getUserProfile(ctx.userId)

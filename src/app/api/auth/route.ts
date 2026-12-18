@@ -12,6 +12,7 @@ import { REFRESH_COOKIE, clearRefreshCookie, isDefinitivelyInvalidAuthSessionErr
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { clearRecoveryCodes, consumeRecoveryCode, mustStepUp, removeAllFactors, verifiedFactorIds, verifyTotp } from '@/lib/mfa'
 import { issueMfaTicket, openMfaTicket } from '@/services/mfa-ticket'
+import { passwordBreachMessage } from '@/services/leaked-password'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { revokeAuthSession, revokeAllAuthSessions, markUserRevocationProviderConfirmed, cancelUserSessionRevocation } from '@/services/auth-session-revocations'
 
@@ -228,6 +229,10 @@ export async function POST(req: NextRequest) {
       if (!accessToken) return badRequest('This reset link is not valid')
       if (!password.success) return badRequest(password.error.issues[0]?.message || 'Invalid password')
       if (!tokenCameFromOneTimeLink(accessToken)) return forbidden('This reset link is not valid. Please request a new one.')
+      // The new password must not be one the breach corpus already knows. Only the first five
+      // characters of its SHA-1 hash are sent (k-anonymity); an unreachable corpus lets it pass.
+      const resetBreach = await passwordBreachMessage(password.data)
+      if (resetBreach) return badRequest(resetBreach)
       const { data: userData, error: userError } = await supabase.auth.getUser(accessToken)
       if (userError || !userData.user) return forbidden('This reset link has expired. Please request a new one.')
       try {
@@ -306,6 +311,10 @@ export async function POST(req: NextRequest) {
     if (action === 'register') {
       const parsed = RegisterSchema.safeParse(body)
       if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid registration data')
+      // The same leaked-password gate as every other new-password path: a corpus hit is rejected
+      // before any account exists; an unreachable corpus never blocks the registration itself.
+      const registerBreach = await passwordBreachMessage(parsed.data.password)
+      if (registerBreach) return badRequest(registerBreach)
       try {
         const data = await signUp(parsed.data.email, parsed.data.password, parsed.data.orgName)
         const response = ok({ user: data.user, session: sessionPayload(data.session) }) as NextResponse

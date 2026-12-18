@@ -21,6 +21,9 @@ process.env.NEXT_PUBLIC_SUPABASE_URL ||= 'https://test-project.supabase.co'
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||= 'test-anon-key'
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'test-service-role-key'
 process.env.CREDENTIAL_ENCRYPTION_KEY ||= '0'.repeat(64) // 32 bytes hex, test-only
+// The leaked-password corpus check is on by default in production but must never make a real
+// outbound call from the suite: tests that exercise it stub fetch themselves and re-enable it.
+process.env.LEAKED_PASSWORD_CHECK = '0'
 
 // Bun keeps the first node:dns/promises mock registered in the process. Registering the shared provider
 // mapping here, before any test file loads, makes every provider-host lookup deterministic no matter which

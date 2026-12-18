@@ -111,7 +111,7 @@ For single-process platforms, `.zscripts/start.sh` starts one worker alongside t
 
 Verified in this repository on 2026-12-18 (Bun 1.3.14, Node 24):
 
-- `verifyProduction`, `lint` (0 errors, 182 warnings), `typecheck`, the route-guard check (276 routes), the OpenAPI inventory check (274 paths / 397 operations), the template runtime check (215 templates, 0 findings) and `bun test` (8,483 tests across 715 files) pass. The 86 `bun test` failures are connector-contract and database-integration tests that need live provider credentials or a provisioned database; the same 86 fail on main without local changes, so they are environment gaps, not regressions.
+- `verifyProduction`, `lint` (0 errors, 182 warnings), `typecheck`, the route-guard check (276 routes), the OpenAPI inventory check (274 paths / 397 operations), the template runtime check (215 templates, 0 findings) and `bun test` (8,509 tests across 716 files) pass. The 34 `bun test` failures in this sandbox are connector-contract and database-integration tests that need live provider credentials or a provisioned database; the same 34 fail on main without local changes, so they are environment gaps, not regressions.
 - `bun run build` last compiled cleanly on 2026-11-05; the build needs network access to Google Fonts (see Known issues).
 
 Not yet verified: authenticated multi-user browser E2E, production smoke checks, staging, and any live Supabase migration. CI skips those steps when the E2E secrets are not configured.
