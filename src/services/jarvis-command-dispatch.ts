@@ -10,7 +10,7 @@ import {
   type JarvisWorkflowMatch,
   readJarvisTriggerConfig,
   inspectJarvisApprovalRequirements,
-} from '@/lib/jarvis-trigger-router'
+} from '@/services/jarvis-trigger-router'
 
 export interface AuthenticatedJarvisCommand {
   orgId: string

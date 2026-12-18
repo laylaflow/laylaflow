@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { setVariableExecutor } from '@/services/node-executors/logic'
 
 const run = (data: Record<string, unknown>, context: Record<string, unknown> = { existing: 1 }) =>
@@ -35,7 +36,7 @@ describe('set_variable', () => {
   })
 
   it('the canvas edits the list of variables for a set-variable step', () => {
-    const panel = require('node:fs').readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+    const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
     expect(panel).toContain('More variables to set in this step')
     expect(panel).toContain("aria-label={`Variable ${index + 1} name`}")
   })

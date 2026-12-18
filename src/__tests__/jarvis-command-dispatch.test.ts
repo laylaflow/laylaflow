@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { inspectJarvisApprovalRequirements, readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/lib/jarvis-trigger-router'
+import { inspectJarvisApprovalRequirements, readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/services/jarvis-trigger-router'
 import { normalizeExecutionTriggerData } from '@/services/execution-queue-routing'
 
 describe('Jarvis command routing', () => {

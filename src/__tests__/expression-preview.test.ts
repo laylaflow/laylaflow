@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildPreviewContext, previewExpression, SECRET_PREVIEW } from '@/lib/expression-preview'
+import { buildPreviewContext, previewExpression, SECRET_PREVIEW } from '@/services/expression-preview'
 import type { WorkflowDefinition } from '@/lib/types'
 
 const definition = {
