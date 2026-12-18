@@ -30,12 +30,16 @@ const CATEGORIES = ['All topics', ...Array.from(new Set(ARTICLES.map(a => a.cate
 export function ProductDocsPortal() {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All topics')
-  const [published, setPublished] = useState<CmsArticle[]>([])
-  useEffect(() => {
-    api.get<CmsArticle[]>('/api/v1/product-docs/articles').then((r) => { if (r.success && r.data) setPublished(r.data) }).catch(() => {})
-  }, [])
-
   const articles = useMemo(() => ARTICLES.filter(a => (category === 'All topics' || a.category === category) && (query.trim() === '' || (a.title + ' ' + a.description + ' ' + a.tags).toLowerCase().includes(query.toLowerCase().trim()))), [query, category])
+  const [published, setPublished] = useState<PublishedArticle[]>([])
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/v1/product-docs/articles?published=true', { cache: 'no-store' })
+      .then(res => res.json())
+      .then(body => { if (!cancelled && body?.success && Array.isArray(body.data)) setPublished(body.data as PublishedArticle[]) })
+      .catch(() => { /* the static guides still render without CMS articles */ })
+    return () => { cancelled = true }
+  }, [])
   return <div className="mx-auto max-w-7xl space-y-8">
     <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-violet-950 to-indigo-950 p-8 text-white sm:p-12">
       <div className="flex items-center gap-2 text-sm font-semibold text-violet-200"><BookOpen className="size-4"/> LaylaFlow Documentation</div>
