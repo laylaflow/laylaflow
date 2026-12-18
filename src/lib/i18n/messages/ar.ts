@@ -18,6 +18,7 @@ export const ar: Messages = {
   'nav.product-docs': 'وثائق المنتج',
   'nav.marketplace': 'السوق',
   'nav.marketplace-studio': 'استوديو المبدعين',
+  'nav.product-docs-management': 'نظام إدارة الوثائق',
   'nav.git-sync': 'مزامنة Git',
   'nav.agent-playground': 'وكيل الذكاء الاصطناعي',
   'nav.ai-operations': 'عمليات الذكاء الاصطناعي',

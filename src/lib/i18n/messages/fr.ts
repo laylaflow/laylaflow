@@ -18,6 +18,7 @@ export const fr: Messages = {
   'nav.product-docs': 'Documentation produit',
   'nav.marketplace': 'Place de marché',
   'nav.marketplace-studio': 'Studio créateur',
+  'nav.product-docs-management': 'CMS de documentation',
   'nav.git-sync': 'Synchronisation Git',
   'nav.agent-playground': 'Agent IA',
   'nav.ai-operations': 'Opérations IA',

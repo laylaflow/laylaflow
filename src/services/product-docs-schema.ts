@@ -8,5 +8,8 @@ export const ProductDocsArticleSchema = z.object({
   summary: z.string().max(500).default(''),
   content_md: z.string().min(1).max(100_000),
   status: z.enum(['draft','published','archived']).default('draft'),
-  source_urls: z.array(z.string().url().max(2048)).max(20).default([]),
+  source_urls: z.array(z.string().url().max(2048)).max(20).default([])
+    .refine((urls) => urls.every((u) => {
+      try { const parsed = new URL(u); return parsed.protocol === 'https:' || parsed.protocol === 'http:' } catch { return false }
+    }), { message: 'Source references must be http(s) URLs' }),
 })

@@ -18,6 +18,7 @@ export const en = {
   'nav.product-docs': 'Product Docs',
   'nav.marketplace': 'Marketplace',
   'nav.marketplace-studio': 'Creator Studio',
+  'nav.product-docs-management': 'Docs CMS',
   'nav.git-sync': 'Git Sync',
   'nav.agent-playground': 'AI Agent',
   'nav.ai-operations': 'AI Operations',

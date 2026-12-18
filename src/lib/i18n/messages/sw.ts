@@ -18,6 +18,7 @@ export const sw: Messages = {
   'nav.product-docs': 'Nyaraka za Bidhaa',
   'nav.marketplace': 'Soko',
   'nav.marketplace-studio': 'Studio ya Waumbaji',
+  'nav.product-docs-management': 'CMS ya Nyaraka',
   'nav.git-sync': 'Usawazishaji wa Git',
   'nav.agent-playground': 'Wakala wa AI',
   'nav.ai-operations': 'Shughuli za AI',
