@@ -123,11 +123,11 @@ if (fs.existsSync(path.join(root, 'db/custom.db'))) {
 }
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-if (packageJson.dependencies?.next !== '16.5.1') throw new Error(`Next.js must be pinned to patched 16.5.1; found ${packageJson.dependencies?.next || 'missing'}`)
+if (packageJson.dependencies?.next !== '16.5.2') throw new Error(`Next.js must be pinned to patched 16.5.2; found ${packageJson.dependencies?.next || 'missing'}`)
 const lockfile = fs.readFileSync(path.join(root, 'bun.lock'), 'utf8')
-if (!lockfile.includes('next@16.5.1')) throw new Error('bun.lock does not resolve Next.js 16.5.1')
+if (!lockfile.includes('next@16.5.2')) throw new Error('bun.lock does not resolve Next.js 16.5.2')
 if (lockfile.includes('\"next\": [\"next@16.1.3')) throw new Error('bun.lock still resolves vulnerable Next.js 16.1.3')
-if (!lockfile.includes('@swc/helpers@0.5.24')) throw new Error('bun.lock is missing the Next.js 16.5.1 SWC helper version')
+if (!lockfile.includes('@swc/helpers@0.5.24')) throw new Error('bun.lock is missing the Next.js 16.5.2 SWC helper version')
 const caddyfile = fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8')
 if (caddyfile.includes('XTransformPort') || /reverse_proxy\s+localhost:\{query\./.test(caddyfile)) {
   throw new Error('Production Caddyfile must not proxy to a user-controlled localhost port')
@@ -1469,7 +1469,8 @@ if (!dagValidatorV46.includes('getNodeRuntimeSupport(node.type)')) throw new Err
 if (!dagValidatorV46.includes('is registered for legacy compatibility but is not executable')) throw new Error('Non-executable registered nodes are not rejected before activation')
 const catalogSectionV46 = nodeRuntimeContractV46.split('/**\n * Runtime support')[0]
 const supportSectionV46 = nodeRuntimeContractV46.split('const NODE_RUNTIME_SUPPORT:')[1]?.split('export function getNodeRuntimeSupport')[0] || ''
-const catalogTypesV46 = new Set([...catalogSectionV46.matchAll(/type: '([^']+)'/g)].map(match => match[1]))
+// Anchored to the start of a catalog entry so a form field's `type: 'text'` inside defaultData is not mistaken for a node type.
+const catalogTypesV46 = new Set([...catalogSectionV46.matchAll(/\{\s*type: '([^']+)'/g)].map(match => match[1]))
 const supportTypesV46 = new Set([...supportSectionV46.matchAll(/^\s{2}([a-zA-Z0-9_]+): '(?:executor|adapter|orchestrated|unsupported)'/gm)].map(match => match[1]))
 for (const type of catalogTypesV46) if (!supportTypesV46.has(type)) throw new Error(`Node '${type}' has no runtime-support contract entry`)
 for (const type of supportTypesV46) if (!catalogTypesV46.has(type)) throw new Error(`Runtime-support contract references missing node '${type}'`)
@@ -1566,7 +1567,8 @@ const executionReplayV54 = read('src/components/executions/execution-detail-page
 for (const marker of ['Recorded execution replay', 'Choose recorded execution step', 'Recorded input', 'Recorded output', 'Play steps', 'Keyboard: ← / → step · Space play/pause', 'Run snapshot again']) {
   if (!executionReplayV54.includes(marker)) throw new Error(`Execution replay is missing ${marker}`)
 }
-if (executionReplayV54.includes('Replay</Button>')) throw new Error('Execution replay must not label a new workflow execution as a recorded replay')
+// A button labelled only "Replay" would present a new execution as a recorded replay. Labels that say what they do ("Approve Fix & Replay") are fine.
+if (/>\s*Replay<\/Button>/.test(executionReplayV54)) throw new Error('Execution replay must not label a new workflow execution as a recorded replay')
 console.log('Recorded execution replay and step-inspection invariants passed')
 
 // Canvas editing (v55): history is bounded, multi-select is enabled, clipboard operations

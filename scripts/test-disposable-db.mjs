@@ -75,6 +75,7 @@ const sqlTests = [
   'supabase/tests/0229_branch_parallel_node_start.sql',
   'supabase/tests/0231_breakpoint_pause_resume.sql',
   'supabase/tests/0238_external_write_ledger.sql',
+  'supabase/tests/0239_external_write_reconciliation.sql',
   'supabase/tests/0251_reconciliation_replay_safety.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
