@@ -1801,13 +1801,20 @@ export async function runWorkflowExecution(
 
     if (Date.now() - start > effectiveTimeoutMs) {
       hasError = true
-      const { error: timeoutPersistError } = await updateExecution({
+      const { data: timedOut, error: timeoutPersistError } = await updateExecution({
         status: 'timeout',
         error: { message: 'Workflow execution timeout', code: 'WORKFLOW_TIMEOUT', retryable: true },
         finished_at: new Date().toISOString(),
         duration_ms: Date.now() - start,
-      })
+      }).eq('status', 'running').select('id').maybeSingle()
       if (timeoutPersistError) throw timeoutPersistError
+      // Cancellation may commit after the loop's status check but before this
+      // terminal write. Only a still-running execution may become timed out.
+      if (!timedOut?.id) {
+        const latestStatus = await getExecutionStatus(executionId)
+        if (latestStatus === 'cancelled') { clearExecutionCredentialCache(executionId); return }
+        if (latestStatus !== 'timeout') throw new Error('Execution timeout state changed unexpectedly')
+      }
       // Event subscriptions (native webhooks): fire-and-forget emission —
       // delivery failure never affects the execution, and the reconciliation
       // sweep backstops anything missed here.
@@ -2841,20 +2848,24 @@ export async function runWorkflowExecution(
       if (incompletePersistError) throw incompletePersistError
       void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
     } else {
-      const { error: completionPersistError } = await updateExecution({
+      const { data: completed, error: completionPersistError } = await updateExecution({
         status: 'completed',
         finished_at: new Date().toISOString(),
         duration_ms: Date.now() - start,
         current_node_id: null,
-      })
+      }).eq('status', 'running').select('id').maybeSingle()
       if (completionPersistError) throw completionPersistError
-      const finalStatus = await getExecutionStatus(executionId)
-      if (finalStatus === 'cancelled') {
-        clearExecutionCredentialCache(executionId)
-        return
-      }
-      if (finalStatus !== 'completed') {
-        throw new Error('Execution completion state changed unexpectedly')
+      // Do not let a worker overwrite a concurrent cancellation (or another
+      // terminal transition) after its final pre-completion status check.
+      if (!completed?.id) {
+        const finalStatus = await getExecutionStatus(executionId)
+        if (finalStatus === 'cancelled') {
+          clearExecutionCredentialCache(executionId)
+          return
+        }
+        if (finalStatus !== 'completed') {
+          throw new Error('Execution completion state changed unexpectedly')
+        }
       }
       // Event subscriptions: the run completed successfully.
       void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'completed' })
