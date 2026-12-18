@@ -94,6 +94,12 @@ export type EventTriggerIntegration =
   | 'airtable'
   | 'google_drive'
   | 'activecampaign'
+  | 'stripe'
+  | 'hubspot'
+  | 'twilio'
+  | 'brevo'
+  | 'squarespace'
+  | 'outlook'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -261,6 +267,12 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'airtable',
   'google_drive',
   'activecampaign',
+  'stripe',
+  'hubspot',
+  'twilio',
+  'brevo',
+  'squarespace',
+  'outlook',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -366,6 +378,12 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   airtable: 'new_record',
   google_drive: 'new_file',
   activecampaign: 'new_contact',
+  stripe: 'new_transaction',
+  hubspot: 'new_contact',
+  twilio: 'new_message',
+  brevo: 'new_contact',
+  squarespace: 'new_order',
+  outlook: 'new_email',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

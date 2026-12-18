@@ -88,6 +88,12 @@ import { typeformEventTriggerProvider } from './providers/typeform'
 import { airtableEventTriggerProvider } from './providers/airtable'
 import { googleDriveEventTriggerProvider } from './providers/google-drive'
 import { activeCampaignEventTriggerProvider } from './providers/activecampaign'
+import { stripeEventTriggerProvider } from './providers/stripe'
+import { hubspotEventTriggerProvider } from './providers/hubspot'
+import { twilioEventTriggerProvider } from './providers/twilio'
+import { brevoEventTriggerProvider } from './providers/brevo'
+import { squarespaceEventTriggerProvider } from './providers/squarespace'
+import { outlookEventTriggerProvider } from './providers/outlook'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -171,6 +177,12 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   airtable: airtableEventTriggerProvider,
   google_drive: googleDriveEventTriggerProvider,
   activecampaign: activeCampaignEventTriggerProvider,
+  stripe: stripeEventTriggerProvider,
+  hubspot: hubspotEventTriggerProvider,
+  twilio: twilioEventTriggerProvider,
+  brevo: brevoEventTriggerProvider,
+  squarespace: squarespaceEventTriggerProvider,
+  outlook: outlookEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */

@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **213** · Operations: **998** · Polling-trigger integrations: **78**
+Integrations: **213** · Operations: **998** · Polling-trigger integrations: **84**
 Verified against the real provider: **0 of 213**. Everything else is built from provider documentation and tested against recorded responses only; see `src/services/connector-live-verification.ts`.
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
@@ -48,9 +48,9 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Google Calendar (`google_calendar`) | communication | oauth2 | 6 (6/0) | new_event | — | yes |  | no |
 | Google Meet (`google_meet`) | communication | api_key, bearer_token | 2 (2/0) | — | — | yes |  | no |
 | Help Scout (`helpscout`) | communication | basic_auth | 2 (2/0) | — | — | yes |  | no |
-| Microsoft Outlook (`outlook`) | communication | oauth2 | 5 (5/0) | — | — | yes |  | no |
+| Microsoft Outlook (`outlook`) | communication | oauth2 | 5 (5/0) | new_email | — | yes |  | no |
 | RingCentral (`ringcentral`) | communication | bearer_token | 6 (6/0) | new_call | — | yes |  | no |
-| Twilio (`twilio`) | communication | api_key, basic_auth | 4 (4/0) | — | incoming_sms | yes |  | no |
+| Twilio (`twilio`) | communication | api_key, basic_auth | 4 (4/0) | new_message | incoming_sms | yes |  | no |
 | Twilio Extra (`twilio_extra`) | communication | api_key | 3 (3/0) | — | — | NO |  | no |
 | Twilio Voice (`twilio_voice`) | communication | basic_auth | 6 (6/0) | — | — | yes |  | no |
 | Zendesk (`zendesk`) | communication | basic_auth, api_key | 6 (6/0) | new_ticket | — | yes |  | no |
@@ -60,7 +60,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Close CRM Extra (`close_crm_extra`) | crm | api_key | 3 (3/0) | — | — | NO |  | no |
 | Copper CRM (`copper_crm`) | crm | basic_auth | 8 (8/0) | — | — | yes |  | no |
 | GoHighLevel (`gohighlevel`) | crm | api_key, bearer_token | 4 (4/0) | — | — | yes |  | no |
-| HubSpot (`hubspot`) | crm | api_key, oauth2 | 4 (4/0) | — | deal_stage_changed | yes | yes | no |
+| HubSpot (`hubspot`) | crm | api_key, oauth2 | 4 (4/0) | new_contact | deal_stage_changed | yes | yes | no |
 | HubSpot Deals (`hubspot_deals`) | crm | bearer_token | 7 (7/0) | new_deal | — | yes |  | no |
 | Insightly (`insightly`) | crm | api_key | 3 (3/0) | — | — | yes |  | no |
 | Intercom (`intercom`) | crm | oauth2, api_key | 6 (6/0) | new_conversation | — | yes |  | no |
@@ -110,14 +110,14 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | ShipStation (`shipstation`) | ecommerce | basic_auth | 3 (3/0) | — | — | yes |  | no |
 | Shopify (`shopify`) | ecommerce | api_key | 7 (7/0) | new_order | order_created | yes |  | no |
 | Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | — | — | yes |  | no |
-| Squarespace (`squarespace`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
+| Squarespace (`squarespace`) | ecommerce | api_key, bearer_token | 3 (3/0) | new_order | — | yes |  | no |
 | Stripe Billing (`stripe_billing`) | ecommerce | bearer_token | 8 (8/0) | new_subscription | — | yes |  | no |
 | Webflow (`webflow`) | ecommerce | bearer_token | 8 (8/0) | new_collection_item | — | yes |  | no |
 | WooCommerce (`woocommerce`) | ecommerce | basic_auth | 6 (6/0) | new_order | — | yes |  | no |
 | WooCommerce Extra (`woocommerce_extra`) | ecommerce | basic_auth | 3 (3/0) | — | — | NO |  | no |
 | Facebook Lead Ads (`facebook_lead_ads`) | lead_generation | oauth2, bearer_token, api_key | 4 (4/0) | new_lead | — | yes |  | no |
 | ActiveCampaign (`activecampaign`) | marketing | api_key | 5 (5/0) | new_contact | — | yes |  | no |
-| Brevo (`brevo`) | marketing | api_key | 6 (6/0) | — | — | yes |  | no |
+| Brevo (`brevo`) | marketing | api_key | 6 (6/0) | new_contact | — | yes |  | no |
 | Constant Contact (`constant_contact`) | marketing | oauth2 | 6 (6/0) | — | — | yes |  | no |
 | ConvertKit (`convertkit`) | marketing | api_key | 6 (6/0) | new_subscriber | — | yes |  | no |
 | Customer.io (`customer_io`) | marketing | basic_auth | 7 (7/0) | new_event | — | yes |  | no |
@@ -219,7 +219,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Notion (`notion`) | utility | oauth2, bearer_token, api_key | 4 (4/0) | new_page | page_updated | yes |  | no |
 | Paystack (`paystack`) | utility | api_key | 6 (6/0) | — | charge_success | yes |  | no |
 | RSS Feed (`rss`) | utility | bearer_token | 0 (0/0) | — | — | NO |  | no |
-| Stripe (`stripe`) | utility | api_key | 4 (4/0) | — | payment_succeeded | yes |  | no |
+| Stripe (`stripe`) | utility | api_key | 4 (4/0) | new_transaction | payment_succeeded | yes |  | no |
 | Todoist (`todoist`) | utility | api_key | 5 (5/0) | new_task | — | yes |  | no |
 | Typeform (`typeform`) | utility | api_key | 4 (4/0) | new_response | form_submitted | yes |  | no |
 | Webhook Sender (`webhook_sender`) | utility | none | 1 (1/0) | — | — | NO |  | no |

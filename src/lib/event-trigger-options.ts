@@ -70,4 +70,10 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'airtable', label: 'Airtable — new record', event: 'new_record', defaultConfig: { baseId: '', table: '', view: '' } },
   { id: 'google_drive', label: 'Google Drive — new file', event: 'new_file', defaultConfig: { folderId: '' } },
   { id: 'activecampaign', label: 'ActiveCampaign — new contact', event: 'new_contact', defaultConfig: {} },
+  { id: 'stripe', label: 'Stripe — new payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'hubspot', label: 'HubSpot — new contact', event: 'new_contact', defaultConfig: {} },
+  { id: 'twilio', label: 'Twilio — new incoming message', event: 'new_message', defaultConfig: {} },
+  { id: 'brevo', label: 'Brevo — new contact', event: 'new_contact', defaultConfig: {} },
+  { id: 'squarespace', label: 'Squarespace — new order', event: 'new_order', defaultConfig: {} },
+  { id: 'outlook', label: 'Outlook — new email', event: 'new_email', defaultConfig: {} },
 ] as const
