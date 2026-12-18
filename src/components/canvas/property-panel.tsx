@@ -160,6 +160,76 @@ function PaymentEndpoint({ workflowId, projectId, provider, path, update }: {
   )
 }
 
+/**
+ * Sets, rotates or removes the form's shared passcode. The passcode goes straight to the server and is
+ * stored only as a hash. It is never written into the workflow definition, so it never appears in exports.
+ */
+function FormPasscode({ path }: { path: string }) {
+  const [configured, setConfigured] = useState<boolean | null>(null)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!path) return
+    let cancelled = false
+    api.get<{ configured: boolean }>(`/api/v1/forms/passcode?path=${encodeURIComponent(path)}`)
+      .then(response => { if (!cancelled && response.success) setConfigured(Boolean(response.data?.configured)) })
+      .catch(() => { if (!cancelled) setConfigured(null) })
+    return () => { cancelled = true }
+  }, [path])
+
+  const save = async (passcode: string | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await api.put<{ configured: boolean }>('/api/v1/forms/passcode', { path, passcode })
+      if (!response.success) { setError(response.error || 'Could not save the passcode'); return }
+      setConfigured(Boolean(response.data?.configured))
+      setValue('')
+    } catch {
+      setError('Could not save the passcode. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!path) return null
+  return (
+    <FieldWrapper>
+      <Label className="text-xs text-slate-500">Passcode</Label>
+      <div className="text-[11px] text-slate-500">
+        {configured === null ? 'Passcode status unavailable.' : configured ? 'A passcode is set. Visitors must enter it before they see the form.' : 'No passcode. Anyone with the link can see the form.'}
+      </div>
+      <Input
+        type="password"
+        autoComplete="new-password"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        placeholder={configured ? 'New passcode (replaces the current one)' : 'At least 8 characters'}
+        className="h-8 text-xs font-mono"
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={busy || value.length < 8}
+          onClick={() => void save(value)}
+          className="h-8 rounded-md bg-slate-900 px-3 text-xs text-white disabled:opacity-50"
+        >
+          {busy ? 'Saving…' : configured ? 'Change passcode' : 'Set passcode'}
+        </button>
+        {configured && (
+          <button type="button" disabled={busy} onClick={() => void save(null)} className="h-8 rounded-md border px-3 text-xs disabled:opacity-50">
+            Remove passcode
+          </button>
+        )}
+      </div>
+      {error && <div className="text-[11px] text-red-600">{error}</div>}
+      <div className="text-[11px] text-slate-500">Changing or removing the passcode ends every visitor&apos;s current unlock.</div>
+    </FieldWrapper>
+  )
+}
+
 function FormSettings({ data, path, update }: { data: Record<string, unknown>; path: string; update: (patch: Record<string, unknown>) => void }) {
   const raw = (data.form && typeof data.form === 'object' ? data.form : {}) as Record<string, unknown>
   const form = readFormConfig(data) ?? { enabled: false, title: '', description: '', successMessage: '', fields: [] as FormField[] }
@@ -557,6 +627,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           </FieldWrapper>
           <EmailAddress path={path} />
           <FormSettings data={data} path={path} update={update} />
+          <FormPasscode path={path} />
           <ChatSettings data={data} path={path} update={update} />
         </>
       )}
@@ -579,6 +650,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             )}
           </FieldWrapper>
           <FormSettings data={data} path={path} update={update} />
+          <FormPasscode path={path} />
         </>
       )}
 
@@ -818,7 +890,12 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             <Input value={path} onChange={e => update({ path: e.target.value })} className="h-8 text-xs font-mono" />
           </FieldWrapper>
           {effectiveNodeType === 'email_trigger' && <EmailAddress path={path} />}
-          {effectiveNodeType === 'form_trigger' && <FormSettings data={data} path={path} update={update} />}
+          {effectiveNodeType === 'form_trigger' && (
+            <>
+              <FormSettings data={data} path={path} update={update} />
+              <FormPasscode path={path} />
+            </>
+          )}
         </>
       )}
       {effectiveNodeType === 'whatsapp_trigger' && (

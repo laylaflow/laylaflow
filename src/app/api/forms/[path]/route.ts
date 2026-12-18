@@ -3,6 +3,7 @@ import { rateLimitSubject } from '@/lib/rate-limit-subject'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { FORM_LIMITS } from '@/lib/form-trigger'
 import { checkFormRateLimits, getPublicForm, submitForm, type UploadedFile } from '@/services/form-handler'
+import { formUnlockCookieName } from '@/lib/form-passcode'
 
 /** Read a request body as bytes, refusing anything over the cap before it is all in memory. */
 async function readBoundedBytes(req: NextRequest, maxBytes: number): Promise<Uint8Array> {
@@ -34,7 +35,7 @@ type Ctx = { params: Promise<{ path: string }> }
 export async function GET(_req: NextRequest, ctx: Ctx) {
   const { path } = await ctx.params
   if (!PATH_PATTERN.test(path)) return NextResponse.json({ success: false, message: 'This form is not available' }, { status: 404, headers: NO_STORE })
-  const result = await getPublicForm(path)
+  const result = await getPublicForm(path, _req.cookies.get(formUnlockCookieName(path))?.value)
   if (!result.ok) return NextResponse.json({ success: false, message: result.message }, { status: result.status, headers: NO_STORE })
   return NextResponse.json({ success: true, form: result.form }, { headers: NO_STORE })
 }
@@ -76,7 +77,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     const tooLarge = err instanceof Error && err.message.includes('size limit')
     return NextResponse.json({ success: false, message: tooLarge ? 'Submission is too large' : 'Invalid submission' }, { status: tooLarge ? 413 : 400, headers: NO_STORE })
   }
-  const result = await submitForm(path, subject, body, uploads, isMultipart)
+  const result = await submitForm(path, subject, body, uploads, isMultipart, req.cookies.get(formUnlockCookieName(path))?.value)
   return NextResponse.json(
     result.ok ? { success: true, message: result.message } : { success: false, message: result.message, errors: result.errors },
     { status: result.status, headers: NO_STORE },

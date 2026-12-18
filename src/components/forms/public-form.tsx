@@ -5,7 +5,7 @@ import type { FormField } from '@/lib/form-trigger'
 
 interface Props {
   path: string
-  form: { title: string; description: string; fields: FormField[] }
+  form: { title: string; description: string; fields: FormField[]; locked?: boolean }
   embedded?: boolean
 }
 
@@ -19,6 +19,28 @@ export function PublicForm({ path, form, embedded = false }: Props) {
   const [files, setFiles] = useState<Record<string, File>>({})
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle')
   const [message, setMessage] = useState('')
+  const [passcode, setPasscode] = useState('')
+  const [unlocking, setUnlocking] = useState(false)
+  const [unlockError, setUnlockError] = useState('')
+
+  /** Unlocks with the passcode. The server sets a 24-hour cookie for this form, then the page reloads with the fields. */
+  async function unlock(e: FormEvent) {
+    e.preventDefault()
+    setUnlocking(true); setUnlockError('')
+    try {
+      const res = await fetch(`/api/forms/${encodeURIComponent(path)}/unlock`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode }),
+      })
+      const data = await res.json().catch(() => ({})) as { message?: string }
+      if (res.ok) { window.location.reload(); return }
+      setUnlockError(data.message ?? 'Could not unlock this form.')
+      setPasscode('')
+    } catch {
+      setUnlockError('Could not reach the server. Please try again.')
+    } finally {
+      setUnlocking(false)
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -46,6 +68,32 @@ export function PublicForm({ path, form, embedded = false }: Props) {
 
   const Wrapper = embedded ? 'div' : 'main'
   const wrapperClass = embedded ? 'w-full' : 'mx-auto max-w-xl px-4 py-12'
+
+  if (form.locked) {
+    return (
+      <Wrapper className={wrapperClass}>
+        {form.title && <h1 className="text-2xl font-semibold">{form.title}</h1>}
+        {form.description && <p className="mt-2 text-sm opacity-80">{form.description}</p>}
+        <form onSubmit={unlock} className="mt-6 space-y-4" noValidate>
+          <label className="block text-sm">
+            Passcode
+            <input
+              type="password"
+              autoComplete="off"
+              value={passcode}
+              onChange={e => setPasscode(e.target.value)}
+              className="mt-1 block w-full rounded border px-3 py-2"
+              required
+            />
+          </label>
+          {unlockError && <p role="alert" className="text-sm text-red-600">{unlockError}</p>}
+          <button type="submit" disabled={unlocking || passcode.length === 0} className="rounded bg-black px-4 py-2 text-white disabled:opacity-60">
+            {unlocking ? 'Checking...' : 'Unlock form'}
+          </button>
+        </form>
+      </Wrapper>
+    )
+  }
 
   if (state === 'done') {
     return (

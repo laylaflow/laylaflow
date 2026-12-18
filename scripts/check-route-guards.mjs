@@ -40,6 +40,7 @@ const ALLOWLIST = new Map([
   ['api/v1/oauth/callback/route.ts', 'state cookie + atomic state consume + membership revalidation'],
   ['api/v1/mcp-oauth/callback/route.ts', 'state cookie + single use; fail-closed redirect base'],
   ['api/forms/[path]/route.ts', 'public form renderer: only enabled form nodes on active workflows, rate limited'],
+  ['api/forms/[path]/unlock/route.ts', 'public passcode unlock for a form: only for live forms that have a passcode, 1KB body cap, attempts rate limited per visitor and per form (fail closed), passcode checked as a salted scrypt hash in constant time, success sets a signed 24h HttpOnly cookie scoped to that form'],
   ['api/chat/[path]/route.ts', 'public-by-design chat links: per-IP rate limits + bounded body; visitors only reach the chosen reply step'],
   ['api/handoff/[token]/route.ts', 'single-use manual hand-off: secret capability URL (apr-<uuid>), status + expiry re-checked server-side'],
   ['api/v1/live/route.ts', 'process liveness ping: fixed-shape payload, deliberately independent of Supabase/Redis, no tenant data'],
