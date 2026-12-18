@@ -100,6 +100,10 @@ export type EventTriggerIntegration =
   | 'brevo'
   | 'squarespace'
   | 'outlook'
+  | 'zoho_crm'
+  | 'constant_contact'
+  | 'square'
+  | 'google_forms'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -273,6 +277,10 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'brevo',
   'squarespace',
   'outlook',
+  'zoho_crm',
+  'constant_contact',
+  'square',
+  'google_forms',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -384,6 +392,10 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   brevo: 'new_contact',
   squarespace: 'new_order',
   outlook: 'new_email',
+  zoho_crm: 'new_lead',
+  constant_contact: 'new_contact',
+  square: 'new_transaction',
+  google_forms: 'new_response',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

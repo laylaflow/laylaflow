@@ -567,6 +567,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_responses', name: 'List Responses', description: 'List submitted responses for a Google Form (max 5000 per page)', inputs: [{ name: 'form_id', type: 'string', label: 'Form ID', required: true }, { name: 'page_size', type: 'number', label: 'Page size (max 5000)' }, { name: 'filter', type: 'string', label: 'Filter expression' }], outputs: { responses: 'array' } },
     ],
     triggers: [
+      { key: 'new_response', name: 'New Response', description: 'Checks the chosen form for new submissions every few minutes and starts the workflow once per response', outputs: { id: 'string', submittedAt: 'string', email: 'string', answers: 'array' } },
       { key: 'form_submitted', name: 'Form Submitted', description: 'On a new Google Forms submission (use a webhook_trigger node pointed at your Apps Script webhook)', outputs: { form_id: 'string', response: 'object' } },
     ],
     inputFields: [],
@@ -1407,7 +1408,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_customer', name: 'Create Customer', description: 'Create a Square customer. Writes data — put a Human Approval step before this.', inputs: [{ name: 'given_name', type: 'string', label: 'First name' }, { name: 'family_name', type: 'string', label: 'Last name' }, { name: 'email_address', type: 'string', label: 'Email' }, { name: 'phone_number', type: 'string', label: 'Phone' }], outputs: { customer: 'object' } },
       { key: 'refund_payment', name: 'Refund Payment', description: 'Refund a Square payment. Writes data — put a Human Approval step before this.', inputs: [{ name: 'payment_id', type: 'string', label: 'Payment ID', required: true }, { name: 'amount', type: 'number', label: 'Amount', required: true }, { name: 'currency', type: 'string', label: 'Currency (default USD)' }], outputs: { refund: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_transaction', name: 'New Payment', description: 'Checks for completed payments every few minutes and starts the workflow once per payment', outputs: { id: 'string', amount: 'number', currency: 'string', buyerEmail: 'string', receiptUrl: 'string', createdAt: 'string' } },
+    ],
     inputFields: [],
   },
   {
@@ -1469,7 +1472,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_deals', name: 'List Deals', description: 'List Zoho CRM deals', inputs: [{ name: 'per_page', type: 'number', label: 'Per page (max 200)' }], outputs: { deals: 'array' } },
       { key: 'update_lead', name: 'Update Lead', description: 'Update a Zoho CRM lead. Writes data — put a Human Approval step before this.', inputs: [{ name: 'lead_id', type: 'string', label: 'Lead ID', required: true }, { name: 'first_name', type: 'string', label: 'First Name' }, { name: 'last_name', type: 'string', label: 'Last Name' }, { name: 'email', type: 'string', label: 'Email' }, { name: 'phone', type: 'string', label: 'Phone' }, { name: 'company', type: 'string', label: 'Company' }], outputs: { lead: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_lead', name: 'New Lead', description: 'Checks for new leads every few minutes and starts the workflow once per lead', outputs: { id: 'string', firstName: 'string', lastName: 'string', email: 'string', company: 'string', source: 'string', createdAt: 'string' } },
+    ],
     inputFields: [{ name: 'region', type: 'select', label: 'Data Center', options: ['com', 'eu', 'in', 'au', 'sa'] }],
   },
   {
@@ -1591,7 +1596,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'update_contact', name: 'Update Contact', description: 'Update a Constant Contact contact. Writes data — put a Human Approval step before this.', inputs: [{ name: 'contact_id', type: 'string', label: 'Contact ID', required: true }, { name: 'first_name', type: 'string', label: 'First name' }, { name: 'last_name', type: 'string', label: 'Last name' }, { name: 'phone', type: 'string', label: 'Phone' }, { name: 'email', type: 'string', label: 'Email' }], outputs: { contact: 'object' } },
       { key: 'send_campaign', name: 'Send Campaign', description: 'Schedule a campaign for immediate send. Writes data — put a Human Approval step before this.', inputs: [{ name: 'campaign_id', type: 'string', label: 'Campaign ID', required: true }], outputs: { schedule: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_contact', name: 'New Contact', description: 'Checks for new contacts every few minutes and starts the workflow once per contact', outputs: { id: 'string', email: 'string', firstName: 'string', lastName: 'string', createdAt: 'string', listIds: 'array' } },
+    ],
     inputFields: [],
   },
   {

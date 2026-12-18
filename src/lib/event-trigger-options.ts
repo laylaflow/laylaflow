@@ -75,5 +75,9 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'twilio', label: 'Twilio — new incoming message', event: 'new_message', defaultConfig: {} },
   { id: 'brevo', label: 'Brevo — new contact', event: 'new_contact', defaultConfig: {} },
   { id: 'squarespace', label: 'Squarespace — new order', event: 'new_order', defaultConfig: {} },
+  { id: 'zoho_crm', label: 'Zoho CRM — new lead', event: 'new_lead', defaultConfig: {} },
+  { id: 'constant_contact', label: 'Constant Contact — new contact', event: 'new_contact', defaultConfig: {} },
+  { id: 'square', label: 'Square — new payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'google_forms', label: 'Google Forms — new response', event: 'new_response', defaultConfig: { formId: '' } },
   { id: 'outlook', label: 'Outlook — new email', event: 'new_email', defaultConfig: {} },
 ] as const

@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **213** · Operations: **998** · Polling-trigger integrations: **84**
+Integrations: **213** · Operations: **998** · Polling-trigger integrations: **88**
 Verified against the real provider: **0 of 213**. Everything else is built from provider documentation and tested against recorded responses only; see `src/services/connector-live-verification.ts`.
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
@@ -71,7 +71,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Pipedrive (`pipedrive`) | crm | api_key | 7 (7/0) | new_deal | — | yes |  | no |
 | Pipedrive Extra (`pipedrive_extra`) | crm | api_key | 4 (4/0) | — | — | NO |  | no |
 | Salesforce (`salesforce`) | crm | oauth2 | 4 (4/0) | — | record_created | yes | yes | no |
-| Zoho CRM (`zoho_crm`) | crm | oauth2 | 6 (6/0) | — | — | yes |  | no |
+| Zoho CRM (`zoho_crm`) | crm | oauth2 | 6 (6/0) | new_lead | — | yes |  | no |
 | Airtable (`airtable`) | database | api_key | 4 (4/0) | new_record | record_created | yes |  | no |
 | Baserow (`baserow`) | database | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Google Sheets (`google_sheets`) | database | oauth2 | 4 (4/0) | new_row | row_updated | yes |  | no |
@@ -109,7 +109,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Shippo (`shippo`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | ShipStation (`shipstation`) | ecommerce | basic_auth | 3 (3/0) | — | — | yes |  | no |
 | Shopify (`shopify`) | ecommerce | api_key | 7 (7/0) | new_order | order_created | yes |  | no |
-| Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | — | — | yes |  | no |
+| Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | new_transaction | — | yes |  | no |
 | Squarespace (`squarespace`) | ecommerce | api_key, bearer_token | 3 (3/0) | new_order | — | yes |  | no |
 | Stripe Billing (`stripe_billing`) | ecommerce | bearer_token | 8 (8/0) | new_subscription | — | yes |  | no |
 | Webflow (`webflow`) | ecommerce | bearer_token | 8 (8/0) | new_collection_item | — | yes |  | no |
@@ -118,7 +118,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Facebook Lead Ads (`facebook_lead_ads`) | lead_generation | oauth2, bearer_token, api_key | 4 (4/0) | new_lead | — | yes |  | no |
 | ActiveCampaign (`activecampaign`) | marketing | api_key | 5 (5/0) | new_contact | — | yes |  | no |
 | Brevo (`brevo`) | marketing | api_key | 6 (6/0) | new_contact | — | yes |  | no |
-| Constant Contact (`constant_contact`) | marketing | oauth2 | 6 (6/0) | — | — | yes |  | no |
+| Constant Contact (`constant_contact`) | marketing | oauth2 | 6 (6/0) | new_contact | — | yes |  | no |
 | ConvertKit (`convertkit`) | marketing | api_key | 6 (6/0) | new_subscriber | — | yes |  | no |
 | Customer.io (`customer_io`) | marketing | basic_auth | 7 (7/0) | new_event | — | yes |  | no |
 | GetResponse (`getresponse`) | marketing | api_key | 8 (8/0) | new_subscriber | — | yes |  | no |
@@ -210,7 +210,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Calendly (`calendly`) | utility | api_key | 6 (6/0) | new_invitee | invitee_created | yes |  | no |
 | Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | — | order_placed | yes |  | no |
 | Flutterwave (`flutterwave`) | utility | api_key | 6 (6/0) | — | charge_completed | yes |  | no |
-| Google Forms (`google_forms`) | utility | oauth2 | 3 (3/0) | — | form_submitted | yes |  | no |
+| Google Forms (`google_forms`) | utility | oauth2 | 3 (3/0) | new_response | form_submitted | yes |  | no |
 | HTTP Poller (`http_poller`) | utility | none | 1 (1/0) | — | — | NO |  | no |
 | HTTP Request (`http_request`) | utility | bearer_token, api_key, basic_auth | 1 (0/1: request) | — | webhook | NO |  | no |
 | IFTTT (`ifttt`) | utility | api_key, bearer_token | 1 (1/0) | — | — | NO |  | no |

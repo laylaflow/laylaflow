@@ -93,6 +93,10 @@ import { hubspotEventTriggerProvider } from './providers/hubspot'
 import { twilioEventTriggerProvider } from './providers/twilio'
 import { brevoEventTriggerProvider } from './providers/brevo'
 import { squarespaceEventTriggerProvider } from './providers/squarespace'
+import { zohoCrmEventTriggerProvider } from './providers/zoho-crm'
+import { constantContactEventTriggerProvider } from './providers/constant-contact'
+import { squareEventTriggerProvider } from './providers/square'
+import { googleFormsEventTriggerProvider, validateGoogleFormsConfig } from './providers/google-forms'
 import { outlookEventTriggerProvider } from './providers/outlook'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
@@ -182,6 +186,10 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   twilio: twilioEventTriggerProvider,
   brevo: brevoEventTriggerProvider,
   squarespace: squarespaceEventTriggerProvider,
+  zoho_crm: zohoCrmEventTriggerProvider,
+  constant_contact: constantContactEventTriggerProvider,
+  square: squareEventTriggerProvider,
+  google_forms: googleFormsEventTriggerProvider,
   outlook: outlookEventTriggerProvider,
 }
 
@@ -614,6 +622,7 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     return warnings
   }
   if (integration === 'typeform') return [...warnings, ...validateTypeformConfig(data)]
+  if (integration === 'google_forms') return [...warnings, ...validateGoogleFormsConfig(data)]
   if (integration === 'airtable') return [...warnings, ...validateAirtableConfig(data)]
   if (integration === 'google_drive') return [...warnings, ...validateDriveConfig(data)]
 
@@ -702,6 +711,7 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'freshdesk_tickets') return {}
   if (integration === 'rss') return { feedUrl: '' }
   if (integration === 'typeform') return { formId: '' }
+  if (integration === 'google_forms') return { formId: '' }
   if (integration === 'airtable') return { baseId: '', table: '', view: '' }
   if (integration === 'google_drive') return { folderId: '' }
   return {}
