@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { usePlatformOperator } from '@/lib/use-platform-operator'
+import { DocsMarkdown } from '@/components/docs/docs-markdown'
 import { BookOpen, Loader2, Plus, Save, Search, Eye, FileText } from 'lucide-react'
 
 type Article={id:string;slug:string;title:string;category:string;summary:string;content_md:string;status:'draft'|'published'|'archived';source_urls:string[];updated_at:string}
@@ -43,6 +44,7 @@ export default function ProductDocsManagementPage(){
   const [query,setQuery]=useState('')
   const [loading,setLoading]=useState(true)
   const [saving,setSaving]=useState(false)
+  const [previewMarkdown,setPreviewMarkdown]=useState(false)
   const [error,setError]=useState('')
   const load=useCallback(async()=>{setLoading(true);const res=await api.get<Article[]>('/api/v1/product-docs/articles');setLoading(false);if(res.success===false){setError(res.error);return}setArticles(res.data??[])},[])
   useEffect(()=>{void load()},[load])
@@ -70,7 +72,7 @@ export default function ProductDocsManagementPage(){
         <div className="mb-4 flex items-center justify-between"><h2 className="font-semibold">{selected?'Edit article':'Create article'}</h2><Button variant="outline" size="sm" onClick={()=>window.open('/docs','_blank')}><Eye className="mr-2 size-4"/>Preview portal</Button></div>
         {error&&<p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <div className="grid gap-4 sm:grid-cols-2"><label className="space-y-1 text-sm">Title<Input value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value,slug:selected?draft.slug:e.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')})} placeholder="How to configure a workflow"/></label><label className="space-y-1 text-sm">Slug<Input value={draft.slug} onChange={e=>setDraft({...draft,slug:e.target.value})} placeholder="workflow-setup"/></label><label className="space-y-1 text-sm">Category<Input value={draft.category} onChange={e=>setDraft({...draft,category:e.target.value})} placeholder="Workflow Canvas"/></label><label className="space-y-1 text-sm">Summary<Input value={draft.summary} onChange={e=>setDraft({...draft,summary:e.target.value})} placeholder="Short overview for search and listing"/></label></div>
-        <label className="mt-4 block space-y-1 text-sm">Article content (Markdown)<Textarea className="min-h-[320px] font-mono text-sm" value={draft.content_md} onChange={e=>setDraft({...draft,content_md:e.target.value})} placeholder="# Article title\n\nExplain feature, setup, workflow, pricing or policy. Include steps, examples, caveats and links."/></label>
+        <div className="mt-4 space-y-2"><div className="flex items-center justify-between"><label className="text-sm font-medium">Article content (Markdown)</label><Button type="button" variant="outline" size="sm" onClick={()=>setPreviewMarkdown(v=>!v)}>{previewMarkdown?"Edit Markdown":"Preview article"}</Button></div>{previewMarkdown?<div className="min-h-[320px] rounded-lg border p-4"><h1 className="mb-3 text-2xl font-bold">{draft.title||"Untitled documentation"}</h1><DocsMarkdown content={draft.content_md||"Write Markdown content to preview it here."}/></div>:<Textarea className="min-h-[320px] font-mono text-sm" value={draft.content_md} onChange={e=>setDraft({...draft,content_md:e.target.value})} placeholder="# Article title\n\nExplain feature, setup, workflow, pricing or policy. Include steps, examples, caveats and links."/>}</div>
         <label className="mt-4 block space-y-1 text-sm">Source URLs (one per line)<Textarea rows={3} value={sourceText} onChange={e=>setSourceText(e.target.value)} placeholder="https://official-product-docs.example/"/></label>
         <div className="mt-5 flex flex-wrap items-center gap-2"><Badge variant="outline">Current: {draft.status}</Badge><div className="ml-auto flex gap-2"><Button variant="outline" disabled={saving} onClick={()=>void save('draft')}><Save className="mr-2 size-4"/>Save draft</Button><Button disabled={saving} onClick={()=>void save('published')}>{saving?<Loader2 className="mr-2 size-4 animate-spin"/>:<BookOpen className="mr-2 size-4"/>}Publish article</Button></div></div>
       </section>
