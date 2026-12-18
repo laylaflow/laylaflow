@@ -5,18 +5,10 @@ import { isPlatformOperator } from '@/lib/operator'
 import { writeAuditLog } from '@/services/audit-log'
 import { readBoundedRequestJson } from '@/services/http-utils'\nimport { sanitizeSearchTerm } from '@/lib/postgrest-search'
 import { NextRequest, NextResponse } from 'next/server'
-import { z } from 'zod'
+import { ProductDocsArticleSchema } from '@/services/product-docs-schema'
 
 const SELECT = 'id,slug,title,category,summary,content_md,status,source_urls,reviewed_at,reviewed_by,created_by,updated_by,published_at,created_at,updated_at'
-const ArticleSchema = z.object({
-  slug: z.string().trim().min(3).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  title: z.string().trim().min(3).max(180),
-  category: z.string().trim().min(2).max(80),
-  summary: z.string().max(500).default(''),
-  content_md: z.string().min(1).max(100_000),
-  status: z.enum(['draft','published','archived']).default('draft'),
-  source_urls: z.array(z.string().url().max(2048)).max(20).default([]),
-})
+
 
 async function operatorContext(req: NextRequest) {
   const ctx = await tryGetSessionContext(req)
@@ -48,7 +40,7 @@ export const { POST, PATCH } = createHandlers({
     if(ctx.role!=='owner'&&ctx.role!=='admin') return forbidden('Organization owner/admin role required')
     let raw:unknown
     try{raw=await readBoundedRequestJson(req,120*1024)}catch{return badRequest('Invalid or oversized JSON body')}
-    const parsed=ArticleSchema.safeParse(raw)
+    const parsed=ProductDocsArticleSchema.safeParse(raw)
     if(!parsed.success)return badRequest(parsed.error.issues.map(i=>i.message).join('; '))
     const article=parsed.data
     const now=new Date().toISOString()
@@ -62,7 +54,7 @@ export const { POST, PATCH } = createHandlers({
     if(ctx.role!=='owner'&&ctx.role!=='admin')return forbidden('Organization owner/admin role required')
     let raw:unknown
     try{raw=await readBoundedRequestJson(req,120*1024)}catch{return badRequest('Invalid or oversized JSON body')}
-    const body=z.object({id:z.string().uuid(),article:ArticleSchema}).safeParse(raw)
+    const body=z.object({id:z.string().uuid(),article:ProductDocsArticleSchema}).safeParse(raw)
     if(!body.success)return badRequest(body.error.issues.map(i=>i.message).join('; '))
     const {id,article}=body.data
     const now=new Date().toISOString()
