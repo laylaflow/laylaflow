@@ -50,7 +50,9 @@ const AutomationHubPage = dynamic(() => import('@/components/automation/automati
 const DataStoresPage = dynamic(() => import('@/components/data-stores/data-stores-page'), { ssr: false })
 const VariablesPage = dynamic(() => import('@/components/settings/variables-page'), { ssr: false })
 const GitSyncPage = dynamic(() => import('@/components/settings/git-sync-page'), { ssr: false })
-const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })\nconst ProductDocsManagementPage = dynamic(() => import('@/components/operator/product-docs-management-page'), { ssr: false })\nconst ProductDocsPortal = dynamic(() => import('@/components/docs/product-docs-portal').then(m => m.ProductDocsPortal), { ssr: false })
+const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
+const ProductDocsManagementPage = dynamic(() => import('@/components/operator/product-docs-management-page'), { ssr: false })
+const ProductDocsPortal = dynamic(() => import('@/components/docs/product-docs-portal').then(m => m.ProductDocsPortal), { ssr: false })
 
 const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
 
@@ -83,7 +85,9 @@ function PageRenderer() {
     case 'login': return <LoginPage />
     case 'register': return <RegisterPage />
     case 'forgot-password': return <ForgotPasswordPage />
-    case 'product-docs': return <ProductDocsPortal />\n    case 'product-docs-management': return <ProductDocsManagementPage />\n    case 'dashboard': return <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary>
+    case 'product-docs': return <ProductDocsPortal />
+    case 'product-docs-management': return <ProductDocsManagementPage />
+    case 'dashboard': return <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary>
     case 'office': return <OfficePage />
     case 'canvas': return <CanvasEditor />
     case 'execution-history': return <ExecutionHistoryPage />
