@@ -23,14 +23,14 @@ type Claim = { state: 'claimed' } | { state: 'done'; result: Record<string, unkn
 
 function fakeLedger(claim: Claim | 'throw') {
   const claims: string[] = []
-  const finishes: Array<{ status: string; errorCode?: string }> = []
+  const finishes: Array<{ status: string; errorCode?: string; result?: Record<string, unknown> | null }> = []
   const ledger = {
     claim: async (ref: { operation: string }) => {
       claims.push(ref.operation)
       if (claim === 'throw') throw new Error('ledger unreachable')
       return claim
     },
-    finish: async (_ref: unknown, outcome: { status: string; errorCode?: string }) => {
+    finish: async (_ref: unknown, outcome: { status: string; errorCode?: string; result?: Record<string, unknown> | null }) => {
       finishes.push(outcome)
     },
   } as unknown as GuardLedger
@@ -89,7 +89,10 @@ describe('http_request writes go through the exactly-once guard', () => {
     const out = await executor.execute(nodeInput('POST', 'http://93.184.216.34/orders'))
     expect(out.error).toBeUndefined()
     expect(out.output).toMatchObject({ status: 200, data: 'accepted' })
-    expect(finishes).toEqual([{ status: 'done' }])
+    // The guard stores the provider's acknowledged result, so a later duplicate can return it instead of sending again.
+    expect(finishes).toHaveLength(1)
+    expect(finishes[0]).toMatchObject({ status: 'done' })
+    expect(finishes[0].result).toMatchObject({ status: 200, data: 'accepted' })
   })
 
   it('does not guard a read', async () => {

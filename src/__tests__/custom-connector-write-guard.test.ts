@@ -90,7 +90,7 @@ describe('custom_connector writes go through the exactly-once guard', () => {
       loadConnector: async () => connector({ base_url: 'https://93.184.216.34' }),
     })
     const out = await executor.execute(nodeInput('create'))
-    expect(out.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(out.error?.code).toBe('PROVIDER_OUTCOME_UNKNOWN')
     expect(out.error?.retryable).toBe(false)
     expect(finishes).toEqual([])
   })
