@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
-import { toast } from 'sonner'\nimport { useAppStore } from '@/lib/store'\nimport { usePlatformOperator } from '@/lib/use-platform-operator'
+import { toast } from 'sonner'
+import { useAppStore } from '@/lib/store'\nimport { usePlatformOperator } from '@/lib/use-platform-operator'
 import { BookOpen, Loader2, Plus, Save, Search, Eye, FileText } from 'lucide-react'
 
 type Article={id:string;slug:string;title:string;category:string;summary:string;content_md:string;status:'draft'|'published'|'archived';source_urls:string[];updated_at:string}
@@ -58,7 +59,8 @@ export default function ProductDocsManagementPage(){
     if(res.data&&typeof res.data==='object'&&'id'in res.data)edit(res.data as Article)
   }
   const filtered=articles.filter(a=>(a.title+' '+a.slug+' '+a.category).toLowerCase().includes(query.toLowerCase()))
-  if (!isOperator || (user?.role !== 'owner' && user?.role !== 'admin')) return <div className="mx-auto max-w-2xl rounded-xl border p-8 text-center"><BookOpen className="mx-auto size-8 text-muted-foreground"/><h1 className="mt-3 text-lg font-semibold">Documentation editor access required</h1><p className="mt-2 text-sm text-muted-foreground">This workspace is limited to named LaylaFlow platform operators who are organization owners or admins.</p></div>\n  return <div className="mx-auto max-w-7xl space-y-6">
+  if (!isOperator || (user?.role !== 'owner' && user?.role !== 'admin')) return <div className="mx-auto max-w-2xl rounded-xl border p-8 text-center"><BookOpen className="mx-auto size-8 text-muted-foreground"/><h1 className="mt-3 text-lg font-semibold">Documentation editor access required</h1><p className="mt-2 text-sm text-muted-foreground">This workspace is limited to named LaylaFlow platform operators who are organization owners or admins.</p></div>
+  return <div className="mx-auto max-w-7xl space-y-6">
     <header className="flex flex-wrap items-center gap-3"><div className="rounded-xl bg-violet-100 p-3 text-violet-700"><BookOpen className="size-6"/></div><div><h1 className="text-2xl font-bold">Documentation CMS</h1><p className="text-sm text-muted-foreground">Manage the public docs.laylaflow article library. Publishing is logged and updates the public portal.</p></div><Button className="ml-auto" onClick={fresh}><Plus className="mr-2 size-4"/>New article</Button></header>
     <section className="rounded-xl border bg-card p-5"><div className="flex items-center justify-between"><div><h2 className="font-semibold">Feature documentation coverage</h2><p className="text-sm text-muted-foreground">Track core product areas against a published article slug. Create missing guides from this inventory.</p></div><Badge>{COVERAGE.filter(t=>articles.some(a=>a.slug===t.slug&&a.status==='published')).length}/{COVERAGE.length} published</Badge></div><div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{COVERAGE.map(topic=>{const article=articles.find(a=>a.slug===topic.slug);return <div key={topic.slug} className="flex items-center gap-2 rounded-lg border p-3"><div className="min-w-0 flex-1"><p className="text-sm font-medium">{topic.title}</p><p className="text-xs text-muted-foreground">{topic.slug}</p></div><Badge variant="outline" className={article?.status==='published'?'border-emerald-200 bg-emerald-50 text-emerald-700':article?'border-amber-200 bg-amber-50 text-amber-700':'text-muted-foreground'}>{article?.status??'Missing'}</Badge><Button size="sm" variant="ghost" onClick={()=>article?edit(article):startTopic(topic)}>{article?'Edit':'Create'}</Button></div>})}</div></section>
     <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
