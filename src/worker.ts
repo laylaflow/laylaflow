@@ -11,6 +11,7 @@ import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/ser
 import { startOfficeRetentionSweep, stopOfficeRetentionSweep } from '@/services/virtual-office/office-retention-sweep'
 import { startOfficeCircuitBreaker, stopOfficeCircuitBreaker } from '@/services/virtual-office/office-circuit-breaker'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
+import { startGuardianKillSwitchSweep, stopGuardianKillSwitchSweep } from '@/services/guardian-kill-switch'
 import { startAutoDiagnosisSweep, stopAutoDiagnosisSweep } from '@/services/auto-diagnosis-sweep'
 import { startSocialPostLockSweep, stopSocialPostLockSweep } from '@/services/social-idempotency'
 import { startTokenHealthSweep, stopTokenHealthSweep } from '@/services/token-health-monitor'
@@ -43,6 +44,7 @@ startExecutionRetentionSweep()
 startOfficeRetentionSweep()
 startOfficeCircuitBreaker()
 startFailureAlertSweep()
+startGuardianKillSwitchSweep()
 startAutoDiagnosisSweep()
 startSocialPostLockSweep()
 startTokenHealthSweep()
@@ -91,6 +93,7 @@ const shutdown = (): Promise<void> => {
       stopOfficeRetentionSweep()
       stopOfficeCircuitBreaker()
       stopFailureAlertSweep()
+      stopGuardianKillSwitchSweep()
       stopAutoDiagnosisSweep()
       stopSocialPostLockSweep()
       stopTokenHealthSweep()

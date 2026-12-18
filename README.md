@@ -11,7 +11,7 @@ LaylaFlow is a multi-tenant, AI-native workflow automation platform. You build w
 - **Node types** — trigger (manual, webhook, schedule), action, condition, router, loop, iterator, aggregator, merge, wait/delay, sub-workflow, transform, mapper, formula, set variable, code (sandboxed evaluator), HTTP request, human approval, AI agent, OpenAI completion, RAG query, and custom connectors.
 - **Integrations** — Slack, Gmail, Google Sheets, GitHub, Notion, Airtable, HubSpot, Salesforce, Stripe, Twilio, SendGrid, S3 and a generic HTTP client, plus a connector SDK for custom connectors. OAuth flows and encrypted credential storage are built in.
 - **AI** — AI agents with a governed tool broker and proposal/approval lifecycle, workflow draft generation, workflow explanation and execution diagnosis, a knowledge base with embeddings, and AI cost accounting in exact integer micro-USD with budgets and invoice reconciliation.
-- **Enterprise controls** — organizations and roles, approval inbox, audit logs, API tokens with scopes, rate limiting, webhook signature verification with replay protection.
+- **Enterprise controls** — organizations and roles, approval inbox, audit logs, API tokens with scopes, rate limiting, webhook signature verification with replay protection, and a guardian kill switch that automatically pauses an organization's new executions on an AI cost spike or error burst (thresholds tunable per org, manual re-enable always wins and is audited).
 - **Automation Marketplace** — publish workflow listings (Free or one-time NGN/USD) with a deterministic secret sanitizer, SHA-256-stamped immutable version snapshots, idempotent Paystack/Stripe checkout, an append-only creator earnings ledger (15% platform fee) and 1-click install with a guided credential-setup checklist.
 - **Virtual Office** — organization-scoped realtime collaboration workspace.
 - **API** — REST API under `/api/v1`, with a generated OpenAPI document served at `/api/v1/docs`.
@@ -40,7 +40,7 @@ src/
   lib/            Shared helpers: env, db clients, validation, money, redaction, URL safety
   __tests__/      Bun test suite
   worker.ts       Execution worker entry point
-supabase/         Migrations (256, applied in filename order) and SQL integration tests
+supabase/         Migrations (261, applied in filename order) and SQL integration tests
 scripts/          Verification, E2E, OpenAPI generation, monitoring
 docs/             Implementation status, phase notes, audit history
 .github/          CI and production-monitoring workflows
@@ -112,7 +112,7 @@ For single-process platforms, `.zscripts/start.sh` starts one worker alongside t
 
 Verified in this repository on 2026-12-18 (Bun 1.3.14, Node 24):
 
-- `verifyProduction`, `lint` (0 errors, 181 warnings), `typecheck`, the route-guard check (286 routes), the OpenAPI inventory check (284 paths / 410 operations), the template runtime check (215 templates, 0 findings) and `bun test` (8,553 tests across 718 files) pass. The 34 `bun test` failures in this sandbox are connector-contract and database-integration tests that need live provider credentials or a provisioned database; the same 34 fail on main without local changes, so they are environment gaps, not regressions.
+- `verifyProduction`, `lint` (0 errors, 183 warnings), `typecheck`, the route-guard check (286 routes), the OpenAPI inventory check (284 paths / 410 operations), the template runtime check (215 templates, 0 findings) and `bun test` (8,632 tests across 722 files) pass. The 64 `bun test` failures in this sandbox are connector-contract and database-integration tests that need live provider credentials or a provisioned database; the same 64 fail on main without local changes, so they are environment gaps, not regressions.
 - `bun run build` last compiled cleanly on 2026-11-05; the build needs network access to Google Fonts (see Known issues).
 
 Not yet verified: authenticated multi-user browser E2E, production smoke checks, staging, and any live Supabase migration. CI skips those steps when the E2E secrets are not configured.

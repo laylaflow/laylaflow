@@ -1,5 +1,6 @@
 import { createHandlers, ok, badRequest, requireOrgRole } from '@/lib/api-handler'
 import { getFeatureFlags, setFeatureFlags, FEATURE_FLAGS, DEFAULT_FLAGS } from '@/lib/feature-flags'
+import { resolveActiveTripsForOrg } from '@/services/guardian-kill-switch'
 import { requestLogger } from '@/lib/logger'
 
 /**
@@ -59,6 +60,15 @@ const handlers = createHandlers({
 
     try {
       await setFeatureFlags(ctx.orgId, overrides)
+      if (overrides.execution_enabled === true) {
+        // Manual re-enable wins over the guardian: resolve any active
+        // kill-switch trips so the audit trail records who unpaused the org.
+        try {
+          await resolveActiveTripsForOrg(ctx.orgId, ctx.userId)
+        } catch (tripError) {
+          log.warn({ orgId: ctx.orgId, error: tripError }, 'Feature flags re-enabled but guardian trip resolution failed')
+        }
+      }
       log.info({ orgId: ctx.orgId, overrides }, 'Updated feature flags')
       const flags = await getFeatureFlags(ctx.orgId)
       return ok({ flags })
