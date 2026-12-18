@@ -89,6 +89,11 @@ export type EventTriggerIntegration =
   | 'monday_updates'
   | 'freshdesk_tickets'
   | 'rss'
+  | 'shopify'
+  | 'typeform'
+  | 'airtable'
+  | 'google_drive'
+  | 'activecampaign'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -131,6 +136,9 @@ export type EventTriggerEvent =
   | 'new_page'
   | 'new_deal'
   | 'new_update'
+  | 'new_response'
+  | 'new_record'
+  | 'new_contact'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -248,6 +256,11 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'monday_updates',
   'freshdesk_tickets',
   'rss',
+  'shopify',
+  'typeform',
+  'airtable',
+  'google_drive',
+  'activecampaign',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -265,7 +278,7 @@ const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_report_row', 'new_transaction', 'new_bounce',
   'new_subscription', 'new_destination', 'new_collection_item',
   'new_lead', 'new_prospect', 'new_list', 'new_call',
-  'new_page', 'new_deal', 'new_update',
+  'new_page', 'new_deal', 'new_update', 'new_response', 'new_record', 'new_contact',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
@@ -348,6 +361,11 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   monday_updates: 'new_update',
   freshdesk_tickets: 'new_event',
   rss: 'new_item',
+  shopify: 'new_order',
+  typeform: 'new_response',
+  airtable: 'new_record',
+  google_drive: 'new_file',
+  activecampaign: 'new_contact',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

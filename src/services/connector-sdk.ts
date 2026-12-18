@@ -155,6 +155,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'delete_record', name: 'Delete Record', description: 'Delete a record. Writes data — put a Human Approval step before this.', inputs: [{ name: 'base_id', type: 'string', label: 'Base ID', required: true }, { name: 'table', type: 'string', label: 'Table', required: true }, { name: 'record_id', type: 'string', label: 'Record ID', required: true }], outputs: { deleted: 'boolean', id: 'string' } },
     ],
     triggers: [
+      { key: 'new_record', name: 'New Record', description: 'Checks the table for new records every few minutes and starts the workflow once per record', outputs: { id: 'string', createdTime: 'string', fields: 'object' } },
       { key: 'record_created', name: 'Record Created', description: 'On new record', outputs: { record: 'object' } },
     ],
     inputFields: [{ name: 'base_id', type: 'string', label: 'Base ID', required: true }],
@@ -403,6 +404,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_fulfillment', name: 'Create Fulfillment', description: 'Create a fulfillment for a Shopify fulfillment order with tracking details. Writes data — put a Human Approval step before this.', inputs: [{ name: 'fulfillment_order_id', type: 'string', label: 'Fulfillment Order ID', required: true }, { name: 'tracking_number', type: 'string', label: 'Tracking number', required: true }, { name: 'tracking_url', type: 'string', label: 'Tracking URL' }, { name: 'tracking_company', type: 'string', label: 'Tracking company' }, { name: 'line_items', type: 'array', label: 'Fulfillment order line items (optional: objects with id and quantity)' }], outputs: { fulfillment: 'object' } },
     ],
     triggers: [
+      { key: 'new_order', name: 'New Order', description: 'Checks the shop for new orders every few minutes and starts the workflow once per order', outputs: { id: 'string', name: 'string', email: 'string', totalPrice: 'string', currency: 'string', financialStatus: 'string', items: 'array' } },
       { key: 'order_created', name: 'Order Created', description: 'On a new Shopify order (use a webhook_trigger node pointed at your Shopify webhook)', outputs: { order: 'object' } },
     ],
     inputFields: [{ name: 'shop', type: 'string', label: 'Shop domain (e.g. acme.myshopify.com)', required: true }],
@@ -543,6 +545,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_response', name: 'Get Response', description: 'Get a single Typeform response by token', inputs: [{ name: 'form_id', type: 'string', label: 'Form ID', required: true }, { name: 'response_id', type: 'string', label: 'Response token', required: true }], outputs: { response: 'object' } },
     ],
     triggers: [
+      { key: 'new_response', name: 'New Response', description: 'Checks the form for new responses every few minutes and starts the workflow once per response', outputs: { responseId: 'string', submittedAt: 'string', answers: 'array', hidden: 'object' } },
       { key: 'form_submitted', name: 'Form Submitted', description: 'On a new Typeform submission (use a webhook_trigger node pointed at your Typeform webhook)', outputs: { form_id: 'string', response: 'object' } },
     ],
     inputFields: [],
@@ -1274,7 +1277,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_folder', name: 'Create Folder', description: 'Create a folder. Writes data — put a Human Approval step before this.', inputs: [{ name: 'name', type: 'string', label: 'Folder name', required: true }, { name: 'parent_id', type: 'string', label: 'Parent folder ID (optional)' }], outputs: { id: 'string', file: 'object' } },
       { key: 'share_file', name: 'Share File', description: 'Create a permission (share) for a file. Writes data — put a Human Approval step before this.', inputs: [{ name: 'file_id', type: 'string', label: 'File ID', required: true }, { name: 'role', type: 'select', label: 'Role', options: ['reader', 'commenter', 'writer', 'owner'] }, { name: 'type', type: 'select', label: 'Permission type', options: ['user', 'group', 'domain', 'anyone'] }, { name: 'email_address', type: 'string', label: 'Email (for user/group)' }], outputs: { permission: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_file', name: 'New File', description: 'Checks for new files every few minutes (all folders, or one folder) and starts the workflow once per file', outputs: { id: 'string', name: 'string', mimeType: 'string', size: 'number', createdTime: 'string', webViewLink: 'string', folderId: 'string' } },
+    ],
     inputFields: [],
   },
   {
@@ -1314,7 +1319,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'add_contact_to_list', name: 'Add Contact to List', description: 'Subscribe a contact to a list. Writes data — put a Human Approval step before this.', inputs: [{ name: 'list_id', type: 'string', label: 'List ID', required: true }, { name: 'contact_id', type: 'string', label: 'Contact ID', required: true }], outputs: { subscription: 'object' } },
       { key: 'update_contact', name: 'Update Contact', description: 'Update a contact. Writes data — put a Human Approval step before this.', inputs: [{ name: 'contact_id', type: 'string', label: 'Contact ID', required: true }, { name: 'email', type: 'string', label: 'Email' }, { name: 'first_name', type: 'string', label: 'First name' }, { name: 'last_name', type: 'string', label: 'Last name' }, { name: 'phone', type: 'string', label: 'Phone' }], outputs: { contact: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_contact', name: 'New Contact', description: 'Checks for new contacts every few minutes and starts the workflow once per contact', outputs: { id: 'string', email: 'string', firstName: 'string', lastName: 'string', phone: 'string', createdAt: 'string' } },
+    ],
     inputFields: [{ name: 'account', type: 'string', label: 'Account name (subdomain)', required: true, description: 'Used to build the API URL https://<account>.api-us1.com' }],
   },
   {

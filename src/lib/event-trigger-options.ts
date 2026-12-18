@@ -65,4 +65,9 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'ringcentral', label: 'RingCentral — new call', event: 'new_call', defaultConfig: {} },
   { id: 'getresponse', label: 'GetResponse — new subscriber', event: 'new_subscriber', defaultConfig: {} },
   { id: 'rss', label: 'RSS feed — new item (no connection needed)', event: 'new_item', defaultConfig: { feedUrl: '' } },
+  { id: 'shopify', label: 'Shopify — new order', event: 'new_order', defaultConfig: {} },
+  { id: 'typeform', label: 'Typeform — new response', event: 'new_response', defaultConfig: { formId: '' } },
+  { id: 'airtable', label: 'Airtable — new record', event: 'new_record', defaultConfig: { baseId: '', table: '', view: '' } },
+  { id: 'google_drive', label: 'Google Drive — new file', event: 'new_file', defaultConfig: { folderId: '' } },
+  { id: 'activecampaign', label: 'ActiveCampaign — new contact', event: 'new_contact', defaultConfig: {} },
 ] as const

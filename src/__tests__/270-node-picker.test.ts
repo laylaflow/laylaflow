@@ -50,7 +50,7 @@ describe('node picker apps', () => {
   })
 
   it('lists only apps that have an event trigger in trigger mode', () => {
-    expect(pickerApps(apps, 'trigger').map(a => a.key)).toEqual(['slack'])
+    expect(pickerApps(apps, 'trigger').map(a => a.key)).toEqual(['shopify', 'slack'])
   })
 
   it('filters the app directory into starred, popular and category sections', () => {

@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **213** · Operations: **998** · Polling-trigger integrations: **73**
+Integrations: **213** · Operations: **998** · Polling-trigger integrations: **78**
 Verified against the real provider: **0 of 213**. Everything else is built from provider documentation and tested against recorded responses only; see `src/services/connector-live-verification.ts`.
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
@@ -72,7 +72,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Pipedrive Extra (`pipedrive_extra`) | crm | api_key | 4 (4/0) | — | — | NO |  | no |
 | Salesforce (`salesforce`) | crm | oauth2 | 4 (4/0) | — | record_created | yes | yes | no |
 | Zoho CRM (`zoho_crm`) | crm | oauth2 | 6 (6/0) | — | — | yes |  | no |
-| Airtable (`airtable`) | database | api_key | 4 (4/0) | — | record_created | yes |  | no |
+| Airtable (`airtable`) | database | api_key | 4 (4/0) | new_record | record_created | yes |  | no |
 | Baserow (`baserow`) | database | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Google Sheets (`google_sheets`) | database | oauth2 | 4 (4/0) | new_row | row_updated | yes |  | no |
 | MySQL (`mysql`) | database | api_key | 3 (3/0) | — | — | yes |  | no |
@@ -108,7 +108,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Razorpay (`razorpay`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  | no |
 | Shippo (`shippo`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | ShipStation (`shipstation`) | ecommerce | basic_auth | 3 (3/0) | — | — | yes |  | no |
-| Shopify (`shopify`) | ecommerce | api_key | 7 (7/0) | — | order_created | yes |  | no |
+| Shopify (`shopify`) | ecommerce | api_key | 7 (7/0) | new_order | order_created | yes |  | no |
 | Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | — | — | yes |  | no |
 | Squarespace (`squarespace`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Stripe Billing (`stripe_billing`) | ecommerce | bearer_token | 8 (8/0) | new_subscription | — | yes |  | no |
@@ -116,7 +116,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | WooCommerce (`woocommerce`) | ecommerce | basic_auth | 6 (6/0) | new_order | — | yes |  | no |
 | WooCommerce Extra (`woocommerce_extra`) | ecommerce | basic_auth | 3 (3/0) | — | — | NO |  | no |
 | Facebook Lead Ads (`facebook_lead_ads`) | lead_generation | oauth2, bearer_token, api_key | 4 (4/0) | new_lead | — | yes |  | no |
-| ActiveCampaign (`activecampaign`) | marketing | api_key | 5 (5/0) | — | — | yes |  | no |
+| ActiveCampaign (`activecampaign`) | marketing | api_key | 5 (5/0) | new_contact | — | yes |  | no |
 | Brevo (`brevo`) | marketing | api_key | 6 (6/0) | — | — | yes |  | no |
 | Constant Contact (`constant_contact`) | marketing | oauth2 | 6 (6/0) | — | — | yes |  | no |
 | ConvertKit (`convertkit`) | marketing | api_key | 6 (6/0) | new_subscriber | — | yes |  | no |
@@ -202,7 +202,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Box Extra (`box_extra`) | storage | api_key, bearer_token | 3 (3/0) | — | — | NO |  | no |
 | Cloudinary (`cloudinary`) | storage | basic_auth | 5 (5/0) | — | — | yes |  | no |
 | Dropbox (`dropbox`) | storage | oauth2 | 4 (4/0) | — | — | yes |  | no |
-| Google Drive (`google_drive`) | storage | oauth2 | 5 (5/0) | — | — | yes |  | no |
+| Google Drive (`google_drive`) | storage | oauth2 | 5 (5/0) | new_file | — | yes |  | no |
 | OneDrive (`onedrive`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | AWS S3 (`s3`) | storage | api_key | 4 (4/0) | — | — | yes |  | no |
 | Unsplash (`unsplash`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
@@ -221,6 +221,6 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | RSS Feed (`rss`) | utility | bearer_token | 0 (0/0) | — | — | NO |  | no |
 | Stripe (`stripe`) | utility | api_key | 4 (4/0) | — | payment_succeeded | yes |  | no |
 | Todoist (`todoist`) | utility | api_key | 5 (5/0) | new_task | — | yes |  | no |
-| Typeform (`typeform`) | utility | api_key | 4 (4/0) | — | form_submitted | yes |  | no |
+| Typeform (`typeform`) | utility | api_key | 4 (4/0) | new_response | form_submitted | yes |  | no |
 | Webhook Sender (`webhook_sender`) | utility | none | 1 (1/0) | — | — | NO |  | no |
 | Wufoo (`wufoo`) | utility | api_key | 3 (3/0) | — | — | yes |  | no |
