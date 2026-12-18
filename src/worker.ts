@@ -6,6 +6,7 @@ import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-swee
 import { startAgentOrchestrationReconciliation, stopAgentOrchestrationReconciliation } from '@/services/agent-orchestration-reconciler'
 import { startAgentOrchestrationExecutor, stopAgentOrchestrationExecutor } from '@/services/agent-orchestration-executor'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
+import { startApprovalExpiryAlertSweep, stopApprovalExpiryAlertSweep } from '@/services/approval-expiry-alerts'
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { startOfficeRetentionSweep, stopOfficeRetentionSweep } from '@/services/virtual-office/office-retention-sweep'
 import { startOfficeCircuitBreaker, stopOfficeCircuitBreaker } from '@/services/virtual-office/office-circuit-breaker'
@@ -37,6 +38,7 @@ startAgentRunSweep()
 startAgentOrchestrationReconciliation()
 startAgentOrchestrationExecutor()
 startReviewDigestSweep()
+startApprovalExpiryAlertSweep()
 startExecutionRetentionSweep()
 startOfficeRetentionSweep()
 startOfficeCircuitBreaker()
@@ -84,6 +86,7 @@ const shutdown = (): Promise<void> => {
       await stopAgentOrchestrationExecutor()
       await stopAgentOrchestrationReconciliation()
       stopReviewDigestSweep()
+      stopApprovalExpiryAlertSweep()
       stopExecutionRetentionSweep()
       stopOfficeRetentionSweep()
       stopOfficeCircuitBreaker()
