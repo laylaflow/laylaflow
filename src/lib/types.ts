@@ -3,7 +3,7 @@ export type AppPage =
   | 'login'
   | 'register'
   | 'forgot-password'
-  | 'dashboard'\n  | 'product-docs'
+  | 'dashboard'\n  | 'product-docs'\n  | 'product-docs-management'
   | 'office'
   | 'project'
   | 'canvas'
