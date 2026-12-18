@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
-import { useAppStore } from '@/lib/store'\nimport { usePlatformOperator } from '@/lib/use-platform-operator'
+import { useAppStore } from '@/lib/store'
+import { usePlatformOperator } from '@/lib/use-platform-operator'
 import { BookOpen, Loader2, Plus, Save, Search, Eye, FileText } from 'lucide-react'
 
 type Article={id:string;slug:string;title:string;category:string;summary:string;content_md:string;status:'draft'|'published'|'archived';source_urls:string[];updated_at:string}
