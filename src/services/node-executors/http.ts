@@ -250,6 +250,13 @@ async function executeSingle({ node, signal, executionId, context }: ExecuteArgs
 
     const shaped = shapeResponse(text, readResponseFormat((node.data as Record<string, unknown>).responseFormat))
     if (!shaped.ok) {
+      // A successful HTTP status is the provider's acknowledgement that the
+      // write was accepted. A non-JSON response body must not turn that
+      // acknowledged write into a failed ledger claim that can be sent again.
+      // Preserve the raw body for downstream inspection instead.
+      if (isWrite && response.status >= 200 && response.status < 300) {
+        return { output: { status: response.status, data: text }, durationMs: Date.now() - start }
+      }
       return { output: { status: response.status, data: text }, error: { message: shaped.message, code: 'RESPONSE_NOT_JSON', retryable: false }, durationMs: Date.now() - start }
     }
     const data: unknown = shaped.data

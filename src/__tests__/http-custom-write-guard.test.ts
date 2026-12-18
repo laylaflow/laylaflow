@@ -11,10 +11,13 @@
  *
  * Every case here returns before any network request, so no provider is contacted.
  */
-import { describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { runGuardedProviderWrite, type GuardLedger } from '@/services/node-executors/guarded-provider-write'
 import { createHttpRequestExecutor } from '@/services/node-executors/http'
 import type { NodeExecutorInput } from '@/services/node-executors/types'
+
+const realFetch = globalThis.fetch
+afterEach(() => { globalThis.fetch = realFetch })
 
 type Claim = { state: 'claimed' } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
 
@@ -77,6 +80,16 @@ describe('http_request writes go through the exactly-once guard', () => {
     expect(out.error?.code).toBe('UNSAFE_URL')
     expect(claims).toEqual(['DELETE'])
     expect(finishes).toEqual([{ status: 'failed', errorCode: 'UNSAFE_URL' }])
+  })
+
+  it('records a successful write as done when the provider returns a non-JSON 2xx body', async () => {
+    const { ledger, finishes } = fakeLedger({ state: 'claimed' })
+    globalThis.fetch = (async () => new Response('accepted', { status: 200, headers: { 'content-type': 'text/plain' } })) as unknown as typeof fetch
+    const executor = createHttpRequestExecutor({ ledger })
+    const out = await executor.execute(nodeInput('POST', 'http://93.184.216.34/orders'))
+    expect(out.error).toBeUndefined()
+    expect(out.output).toMatchObject({ status: 200, data: 'accepted' })
+    expect(finishes).toEqual([{ status: 'done' }])
   })
 
   it('does not guard a read', async () => {
