@@ -3,7 +3,7 @@ import { tryGetSessionContext } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { isPlatformOperator } from '@/lib/operator'
 import { writeAuditLog } from '@/services/audit-log'
-import { readBoundedRequestJson } from '@/services/http-utils'
+import { readBoundedRequestJson } from '@/services/http-utils'\nimport { sanitizeSearchTerm } from '@/lib/postgrest-search'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     if (!ctx || url.searchParams.get('published') === 'true') query = query.eq('status','published')
     const category = url.searchParams.get('category')
     if (category) query = query.eq('category',category)
-    const search = url.searchParams.get('q')?.trim().slice(0,100)
+    const search = sanitizeSearchTerm(url.searchParams.get('q')?.trim().slice(0,100) ?? '')
     if (search) query = query.or(`title.ilike.%${search}%,summary.ilike.%${search}%,content_md.ilike.%${search}%`)
     const {data,error}=await query
     if(error) return NextResponse.json({success:false,error:'Could not load documentation articles'},{status:500})
