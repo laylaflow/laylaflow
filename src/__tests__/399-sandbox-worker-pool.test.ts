@@ -83,7 +83,7 @@ describe('sandbox worker pool', () => {
   })
 
   it('returns null when the worker cannot start, and stays inline during the cooldown', async () => {
-    let t = 1_000
+    const t = 1_000
     const pool = new SandboxWorkerPool({ workerFile: join(dir, 'broken.cjs'), cooldownMs: 5_000 }, () => t)
     expect(await pool.run(job('x'))).toBeNull()
     const started = Date.now()
@@ -105,9 +105,11 @@ describe('sandbox worker pool', () => {
 })
 
 describe('sandbox worker switch', () => {
-  it('is off unless explicitly enabled', () => {
-    expect(sandboxWorkerEnabled({})).toBe(false)
+  it('is on unless explicitly disabled', () => {
+    expect(sandboxWorkerEnabled({})).toBe(true)
     expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: '0' })).toBe(false)
+    expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: 'false' })).toBe(false)
+    expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: 'off' })).toBe(false)
     expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: '1' })).toBe(true)
     expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: 'true' })).toBe(true)
   })

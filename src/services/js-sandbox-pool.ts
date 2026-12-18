@@ -7,7 +7,8 @@
  *
  * One persistent worker, jobs run one at a time in arrival order (a worker is a single thread anyway).
  * Everything here fails soft: if the worker file is missing or the worker cannot start, `run` returns
- * `null` and the caller runs the job inline, exactly as before. Off unless LAYLAFLOW_SANDBOX_WORKER=1.
+ * `null` and the caller runs the job inline, exactly as before. On by default (the production build
+ * bundles `js-sandbox-worker.js` next to `server.js`); set LAYLAFLOW_SANDBOX_WORKER=0 to run inline.
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -147,13 +148,14 @@ export class SandboxWorkerPool {
   }
 }
 
-// ─── Shared pool, switched on by environment ────────────────────────────────
+// ─── Shared pool, on by default, disabled by environment ──────────────────
 
 let shared: SandboxWorkerPool | null | undefined
 
 export function sandboxWorkerEnabled(env: Record<string, string | undefined> = process.env): boolean {
   const v = (env.LAYLAFLOW_SANDBOX_WORKER ?? '').trim().toLowerCase()
-  return v === '1' || v === 'true' || v === 'on'
+  if (v === '0' || v === 'false' || v === 'off') return false
+  return true
 }
 
 export function sharedSandboxPool(): SandboxWorkerPool | null {
