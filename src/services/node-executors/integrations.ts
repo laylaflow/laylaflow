@@ -749,7 +749,13 @@ async function customConnectorFetch(url: string, init: RequestInit, allowLocalAi
       if (err instanceof UnsafeUrlError) return { output: {}, error: { message: 'Custom connector target is not allowed', code: 'UNSAFE_URL', retryable: false }, durationMs: Date.now()-start }
       throw err
     }
-    if (response.status >= 300 && response.status < 400) return { output: {}, error: { message: 'Custom connector redirects are not followed for authenticated requests', code: 'CUSTOM_CONNECTOR_REDIRECT', retryable: false }, durationMs: Date.now()-start }
+    if (response.status >= 300 && response.status < 400) return {
+      output: {},
+      error: isWrite
+        ? { message: 'Custom connector write returned a redirect without a definitive action result; the external outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+        : { message: 'Custom connector redirects are not followed for authenticated requests', code: 'CUSTOM_CONNECTOR_REDIRECT', retryable: false },
+      durationMs: Date.now()-start,
+    }
     const data = await readBoundedData(response)
     if (!response.ok) {
       if (isWrite && response.status >= 500) return { output: {}, error: { message: 'Custom connector returned a server error for a write operation; provider outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }, durationMs: Date.now()-start }
