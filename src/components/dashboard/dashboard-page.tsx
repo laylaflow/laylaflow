@@ -39,6 +39,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useI18n } from '@/lib/i18n/provider'
+import { ImportN8nDialog } from './import-n8n-dialog'
+import { useState } from 'react'
 
 // ===== Animation Variants =====
 const containerVariants = {
@@ -179,6 +181,7 @@ export default function DashboardPage() {
     navigate('execution-detail', { id })
   }
 
+  const [importOpen, setImportOpen] = useState(false)
   const handleNewWorkflow = async () => {
     const projectId = selectedProjectId || projects[0]?.id
     if (!projectId) {
@@ -222,9 +225,20 @@ export default function DashboardPage() {
             {t('dashboard.welcome')}
           </p>
         </div>
-        <Button onClick={handleNewWorkflow} className="bg-emerald-600 text-white hover:bg-emerald-700">
-          <Plus className="mr-2 h-4 w-4" /> {t('dashboard.newWorkflow')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            Import from n8n
+          </Button>
+          <Button onClick={handleNewWorkflow} className="bg-emerald-600 text-white hover:bg-emerald-700">
+            <Plus className="mr-2 h-4 w-4" /> {t('dashboard.newWorkflow')}
+          </Button>
+        </div>
+        <ImportN8nDialog
+          open={importOpen}
+          projectId={selectedProjectId || projects[0]?.id || null}
+          onClose={() => setImportOpen(false)}
+          onSaved={(workflowId) => { setImportOpen(false); selectWorkflow(workflowId); navigate('canvas') }}
+        />
       </motion.div>
 
         {/* Guided onboarding: progress is derived from existing project/workflow/execution data. */}
