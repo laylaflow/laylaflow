@@ -2839,14 +2839,20 @@ export async function runWorkflowExecution(
     }
     const processedNodes = completedOrSkipped.size
     if (processedNodes !== nodes.length) {
-      const { error: incompletePersistError } = await updateExecution({
+      const { data: failed, error: incompletePersistError } = await updateExecution({
         status: 'failed',
         error: { message: 'Workflow graph could not be fully resolved', code: 'DAG_EXECUTION_INCOMPLETE' },
         finished_at: new Date().toISOString(),
         duration_ms: Date.now() - start,
-      }).eq('id', executionId).eq('status', 'running')
+      }).eq('status', 'running').select('id').maybeSingle()
       if (incompletePersistError) throw incompletePersistError
-      void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
+      if (!failed?.id) {
+        const latestStatus = await getExecutionStatus(executionId)
+        if (latestStatus === 'cancelled') { clearExecutionCredentialCache(executionId); return }
+        if (latestStatus !== 'failed') throw new Error('Execution failure state changed unexpectedly')
+      } else {
+        void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
+      }
     } else {
       const { data: completed, error: completionPersistError } = await updateExecution({
         status: 'completed',
