@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import Link from 'next/link'
 import { BookOpen, Workflow, Bot, Network, Building2, Plug, ShieldCheck, Code2, CreditCard, Search, ArrowRight, ExternalLink, FileText } from 'lucide-react'
 
@@ -18,7 +18,7 @@ const ARTICLES = [
   { category: 'Competitor research', title: 'Automation platform comparisons', description: 'Compare documented capabilities and official pricing sources without treating estimates as verified.', href: '#competitors', tags: 'competitors n8n zapier make power automate comparison' },
 ]
 
-const CATEGORIES = ['All topics', ...Array.from(new Set(ARTICLES.map(a => a.category)))]
+type PublishedArticle = { id:string; slug:string; title:string; category:string; summary:string; content_md:string; source_urls:string[]; updated_at:string }\n\nconst CATEGORIES = ['All topics', ...Array.from(new Set(ARTICLES.map(a => a.category)))]
 
 export function ProductDocsPortal() {
   const [query, setQuery] = useState('')
@@ -34,7 +34,7 @@ export function ProductDocsPortal() {
     <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {[{icon:Workflow,title:'Workflow Canvas',text:'Visual automation and durable execution'},{icon:Bot,title:'AI & Jarvis',text:'Agents, governed tools and approvals'},{icon:Network,title:'MCP',text:'Connect AI clients to LaylaFlow tools'},{icon:Building2,title:'Virtual Office',text:'Team workspace and realtime collaboration'}].map(x=><div key={x.title} className="rounded-2xl border bg-card p-5"><x.icon className="size-5 text-violet-600"/><h2 className="mt-3 font-semibold">{x.title}</h2><p className="mt-1 text-sm text-muted-foreground">{x.text}</p></div>)}
     </section>
-    <div className="flex flex-wrap gap-2">{CATEGORIES.map(c=><button key={c} onClick={()=>setCategory(c)} className={`rounded-full border px-3 py-1.5 text-sm ${category===c?'border-violet-600 bg-violet-600 text-white':'hover:bg-muted'}`}>{c}</button>)}</div>
+    <div className="flex flex-wrap gap-2">{categories.map(c=><button key={c} onClick={()=>setCategory(c)} className={`rounded-full border px-3 py-1.5 text-sm ${category===c?'border-violet-600 bg-violet-600 text-white':'hover:bg-muted'}`}>{c}</button>)}</div>
     <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       {articles.map(a=><article key={a.title} className="flex flex-col rounded-2xl border bg-card p-5"><p className="text-xs font-semibold uppercase tracking-wide text-violet-600">{a.category}</p><h2 className="mt-2 text-lg font-semibold">{a.title}</h2><p className="mt-2 flex-1 text-sm text-muted-foreground">{a.description}</p><Link href={a.href} className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-violet-700 hover:underline">{a.external?'Open reference':'Read guide'} {a.external?<ExternalLink className="size-3.5"/>:<ArrowRight className="size-3.5"/>}</Link></article>)}
       {articles.length===0&&<p className="col-span-full rounded-xl border p-8 text-center text-muted-foreground">No documentation topics match “{query}”. Try another search.</p>}
@@ -50,6 +50,6 @@ export function ProductDocsPortal() {
       <article id="troubleshooting" className="scroll-mt-6 rounded-2xl border p-6"><h2 className="flex items-center gap-2 text-xl font-semibold"><FileText className="size-5 text-violet-600"/>Troubleshooting workflow runs</h2><p className="mt-3 text-sm text-muted-foreground">Open execution history and select the failed run. Inspect the failed node's input, output, error code and retry status; review upstream data and credentials; use workflow diagnostics to find structural or type issues; correct the draft; then rerun or replay only when the workflow's side effects are safe. Check worker and Redis health for queued or stalled work.</p></article>
       <article id="competitors" className="scroll-mt-6 rounded-2xl border p-6"><h2 className="flex items-center gap-2 text-xl font-semibold"><Code2 className="size-5 text-violet-600"/>Competitor documentation & comparison</h2><p className="mt-3 text-sm text-muted-foreground">The comparison library will cover official product guides, setup instructions, plans, feature availability, MCP/agent capabilities, collaboration, governance and deployment models for platforms such as n8n, Zapier, Make and Microsoft Power Automate. Each entry should cite official source URLs, include a checked date and distinguish public facts from our analysis. Competitor pricing and product terms change frequently; consult their current source before making a purchasing decision.</p><p className="mt-3 text-xs text-muted-foreground">Research source directories: <a className="underline" href="https://docs.n8n.io/" target="_blank" rel="noreferrer">n8n docs</a> · <a className="underline" href="https://help.zapier.com/" target="_blank" rel="noreferrer">Zapier help</a> · <a className="underline" href="https://www.make.com/en/help" target="_blank" rel="noreferrer">Make help</a> · <a className="underline" href="https://learn.microsoft.com/en-us/power-automate/" target="_blank" rel="noreferrer">Power Automate docs</a></p></article>
     </section>
-    <p className="text-xs text-muted-foreground">Documentation is being expanded against the product repository. Confirm plan amounts and feature entitlements on the live pricing and billing pages; guides may not reflect unpublished or newly released changes.</p>
+    {published.map(a=><article key={a.id} id={'article-'+a.slug} className="scroll-mt-6 rounded-2xl border p-6"><h2 className="text-xl font-semibold">{a.title}</h2><p className="mt-2 text-sm text-muted-foreground">{a.summary}</p><pre className="mt-4 whitespace-pre-wrap break-words font-sans text-sm leading-6">{a.content_md}</pre>{a.source_urls?.length>0&&<p className="mt-4 flex flex-wrap gap-3 text-xs">{a.source_urls.map(url=><a key={url} href={url} target="_blank" rel="noreferrer" className="underline">Source reference</a>)}</p>}<p className="mt-3 text-xs text-muted-foreground">Updated {new Date(a.updated_at).toLocaleDateString()}</p></article>)}\n    <p className="text-xs text-muted-foreground">Documentation is being expanded against the product repository. Confirm plan amounts and feature entitlements on the live pricing and billing pages; guides may not reflect unpublished or newly released changes.</p>
   </div>
 }
