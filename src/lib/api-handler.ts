@@ -1,5 +1,5 @@
 import { viewerWriteBlocked } from '@/lib/viewer-role'
-import { MfaRequiredError, mustStepUp } from '@/lib/mfa'
+import { MfaRequiredError, mustEnrollForOrg, mustStepUp } from '@/lib/mfa'
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/client-ip'
 import { createHash } from 'node:crypto'
@@ -179,7 +179,7 @@ async function verifyToken(token: string): Promise<AuthContext> {
   const { data: membership, error: membershipError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.organization_members)
-      .select('org_id, role, status, email')
+      .select('org_id, role, status, email, organizations(require_mfa)')
       .eq('user_id', userId)
       .eq('org_id', profileOrgId)
       .eq('status', 'active'),
@@ -195,6 +195,12 @@ async function verifyToken(token: string): Promise<AuthContext> {
   const email = String((payload.email as string | undefined) || membership.email || (profile as Record<string, unknown> | null)?.email || '')
 
   if (!orgId || !email) throw new Error('Invalid authenticated organization membership')
+
+  // When the organization requires two-factor, a member with no verified factor and only a
+  // password-level token is blocked until they enroll. Someone who has enrolled is already
+  // forced through the second step by mustStepUp above, and an aal2 token always passes.
+  const orgRequireMfa = Boolean((membership as unknown as { organizations?: { require_mfa?: boolean | null } | null }).organizations?.require_mfa)
+  if (await mustEnrollForOrg(orgRequireMfa, userId, token)) throw new MfaRequiredError('MFA_ENROLLMENT_REQUIRED')
 
   return { userId, orgId, email, role }
 }
@@ -271,7 +277,7 @@ export async function verifyOrgAccess(
   // (credential ciphertext, webhook secrets, environment values, embeddings)
   // merely because a new column was added to a table.
   const scopedSelectors: Partial<Record<TableName, string>> = {
-    [TABLES.organizations]: 'id, name, slug, plan, settings, created_at, updated_at',
+    [TABLES.organizations]: 'id, name, slug, plan, settings, require_mfa, created_at, updated_at',
     [TABLES.projects]: 'id, name, description, org_id, settings, created_at, updated_at',
     [TABLES.workflows]: 'id, name, description, project_id, definition, version, is_active, is_valid, validation_errors, is_template, template_category, last_execution_at, created_at, updated_at',
     [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at, updated_at',
@@ -525,7 +531,7 @@ export function createHandlers(config: RouteConfig) {
       )
       if (authError instanceof MfaRequiredError) {
         return NextResponse.json(
-          { success: false, error: 'Two-factor sign-in required', code: 'MFA_REQUIRED' },
+          { success: false, error: 'Two-factor sign-in required', code: authError.code },
           { status: 401 },
         )
       }

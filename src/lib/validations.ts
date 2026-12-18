@@ -356,7 +356,8 @@ export const CreateKnowledgeBaseSchema = z.object({
 
 export const UpdateOrgSchema = z.object({
   name: z.string().min(1).max(200).optional(),
-  settings: z.record(z.string(), z.unknown()).optional().refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Organization settings exceed 64 KB' }),
+  settings: z.record(z.string(), z.unknown()).optional().refine((value) => JSON.stringify(value ?? null).length <= 64_000, { message: 'Organization settings exceed 64 KB' }),
+  require_mfa: z.boolean().optional(),
 })
 
 export const InviteMemberSchema = z.object({

@@ -1,6 +1,7 @@
 import { createHandlers, ok, notFound, badRequest, forbidden, serverError, safeSingle, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateOrgSchema } from '@/lib/validations'
+import { verifiedFactorIds } from '@/lib/mfa'
 import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
@@ -54,6 +55,18 @@ const handlers = createHandlers({
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (result.data.name !== undefined) updates.name = result.data.name
     if (result.data.settings !== undefined) updates.settings = result.data.settings
+    if (result.data.require_mfa !== undefined) updates.require_mfa = result.data.require_mfa
+
+    // Do not let the last person able to sign in lock themselves out: enabling two-factor for
+    // everyone is refused while the acting owner/admin has no verified factor of their own. If
+    // the factor lookup cannot answer, enabling is refused too (the safe direction).
+    if (result.data.require_mfa === true && existing.require_mfa !== true) {
+      let factorIds: string[] = []
+      try { factorIds = await verifiedFactorIds(ctx.userId) } catch { factorIds = [] }
+      if (factorIds.length === 0) {
+        return badRequest('Enroll in two-factor sign-in for your own account before requiring it for the whole organization')
+      }
+    }
 
     if (Object.keys(updates).length === 1) {
       log.info({ id }, 'No fields to update')
@@ -65,7 +78,7 @@ const handlers = createHandlers({
         .from(TABLES.organizations)
         .update(updates)
         .eq('id', id)
-        .select('id, name, slug, plan, settings, created_at, updated_at'),
+        .select('id, name, slug, plan, settings, require_mfa, created_at, updated_at'),
     )
 
     if (error || !data) {

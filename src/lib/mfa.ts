@@ -10,7 +10,12 @@ import { constantTimeEquals } from '@/lib/crypto'
 import { supabaseAdmin } from '@/lib/db'
 
 export class MfaRequiredError extends Error {
-  constructor() { super('Two-factor sign-in required') }
+  /** MFA_REQUIRED: the person has factors and must complete the second step. MFA_ENROLLMENT_REQUIRED: an organization requires two-factor and this person has none yet. */
+  code: 'MFA_REQUIRED' | 'MFA_ENROLLMENT_REQUIRED'
+  constructor(code: 'MFA_REQUIRED' | 'MFA_ENROLLMENT_REQUIRED' = 'MFA_REQUIRED') {
+    super('Two-factor sign-in required')
+    this.code = code
+  }
 }
 
 /** The assurance level claimed by an access token that has already been verified elsewhere. */
@@ -61,6 +66,18 @@ export async function mustStepUp(userId: string, token: string): Promise<boolean
   // from a Supabase Auth version that supports two-factor, so there is no second step to require.
   if (aal !== 'aal1') return false
   return (await verifiedFactorIds(userId)).length > 0
+}
+
+/**
+ * The organization-level counterpart: when the organization requires two-factor, a member with no
+ * verified factor and only a password-level token is blocked until they enroll. A person who has
+ * enrolled is already covered by mustStepUp, and an aal2 token always passes. Errors from the factor
+ * lookup propagate so callers fail closed, exactly like mustStepUp.
+ */
+export async function mustEnrollForOrg(requireMfa: boolean, userId: string, token: string): Promise<boolean> {
+  if (!requireMfa) return false
+  if (tokenAal(token) === 'aal2') return false
+  return (await verifiedFactorIds(userId)).length === 0
 }
 
 // ─── Supabase Auth calls made with the person's own token ──

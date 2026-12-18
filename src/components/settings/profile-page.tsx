@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { DataPrivacyCard } from '@/components/settings/data-privacy-card'
 import { TwoFactorCard } from '@/components/settings/two-factor-card'
+import { OrgMfaCard } from '@/components/settings/org-mfa-card'
 import { SystemCheckCard } from '@/components/settings/system-check-card'
 
 export default function ProfilePage() {
@@ -236,6 +237,8 @@ export default function ProfilePage() {
             </div>
           </CardContent>
         </Card>
+
+        <OrgMfaCard />
 
         <TwoFactorCard />
 
