@@ -7,7 +7,7 @@ import { describe, expect, it } from 'bun:test'
 import fs from 'node:fs'
 import {
   confirmJarvisAction, createProposalTools, JarvisActionError, signJarvisAction, verifyJarvisActionToken,
-  JARVIS_ACTION_TTL_MS, type JarvisDeps, type JarvisProposal, type JarvisWorkflowRow,
+  JARVIS_ACTION_TTL_MS, JARVIS_LIMITS, type JarvisDeps, type JarvisProposal, type JarvisWorkflowRow,
 } from '@/services/jarvis-assistant'
 import { runJarvisTurn, sanitizeHistory } from '@/services/jarvis-assistant-turn'
 import type { ReActResult } from '@/services/ai-orchestrator'
@@ -318,5 +318,22 @@ describe('where it is wired', () => {
     expect(drawer).toContain("user?.role !== 'viewer'")
     expect(header).toContain("user?.role !== 'viewer'")
     expect(header).toContain('OPEN_JARVIS_EVENT')
+  })
+  it('docs/JARVIS.md states the limits the code enforces', () => {
+    const docs = fs.readFileSync('docs/JARVIS.md', 'utf8')
+    expect(chat).toContain('TURN_BUDGET_TOKENS = 24_000')
+    expect(docs).toContain('24,000 tokens')
+    expect(chat).toContain("`jarvis-assistant:${ctx.userId}`, 12, 60_000")
+    expect(docs).toContain('12 per minute')
+    expect(confirmRoute).toContain("`jarvis-confirm:${ctx.userId}`, 20, 60_000")
+    expect(docs).toContain('20 per minute')
+    expect(JARVIS_ACTION_TTL_MS).toBe(10 * 60_000)
+    expect(docs).toContain('10 minutes')
+    expect(JARVIS_LIMITS.maxIterations).toBe(6)
+    expect(docs).toContain('6 reasoning steps')
+    expect(chat).toContain("process.env.LAYLAFLOW_JARVIS_MODEL || 'gpt-4o-mini'")
+    expect(docs).toContain('LAYLAFLOW_JARVIS_MODEL')
+    expect(fs.readFileSync('src/services/jarvis-assistant.ts', 'utf8')).toContain("'jarvis.assistant_run_confirmed'")
+    expect(docs).toContain('jarvis.assistant_run_confirmed')
   })
 })
