@@ -33,3 +33,34 @@ describe('Merge node', () => {
     expect(readFileSync('src/components/canvas/property-panel.tsx', 'utf8')).toContain('value="by_source"')
   })
 })
+
+describe('Merge node: join on a field', () => {
+  const join = (data: Record<string, unknown>, incoming: Array<{ nodeId: string; output: Record<string, unknown> }>) =>
+    mergeExecutor.execute({ node: { id: 'm', type: 'merge', data: { mode: 'join', ...data } }, context: {}, incoming } as never)
+  const people = { nodeId: 'a', output: { items: [{ email: 'a@x.test', name: 'Ada' }, { email: 'b@x.test', name: 'Bob' }, { email: null, name: 'Nobody' }] } }
+  const orders = { nodeId: 'b', output: { items: [{ email: 'a@x.test', total: 10 }, { email: 'a@x.test', total: 5 }, { email: 'z@x.test', total: 99 }] } }
+
+  test('inner keeps only matches, and one left row can match several right rows', async () => {
+    const result = await join({ joinKey: 'email' }, [people, orders])
+    expect(result.output.merged).toEqual([{ email: 'a@x.test', name: 'Ada', total: 10 }, { email: 'a@x.test', name: 'Ada', total: 5 }])
+    expect(result.output).toMatchObject({ matched: 2, leftOnly: 2, rightOnly: 1, count: 2 })
+  })
+  test('left keeps every left row, outer keeps both sides, left_only keeps the unmatched left rows', async () => {
+    expect(((await join({ joinKey: 'email', joinType: 'left' }, [people, orders])).output.merged as unknown[]).length).toBe(4)
+    expect(((await join({ joinKey: 'email', joinType: 'outer' }, [people, orders])).output.merged as unknown[]).length).toBe(5)
+    expect((await join({ joinKey: 'email', joinType: 'left_only' }, [people, orders])).output.merged).toEqual([{ email: 'b@x.test', name: 'Bob' }, { email: null, name: 'Nobody' }])
+  })
+  test('a different field name on the right side, and numbers match their text form', async () => {
+    const result = await join({ joinKey: 'id', joinKeyRight: 'customerId' }, [
+      { nodeId: 'a', output: { items: [{ id: 1, name: 'Ada' }] } },
+      { nodeId: 'b', output: { items: [{ customerId: '1', plan: 'pro' }] } },
+    ])
+    expect(result.output.merged).toEqual([{ id: 1, name: 'Ada', customerId: '1', plan: 'pro' }])
+  })
+  test('explains what is missing instead of producing a wrong result', async () => {
+    expect((await join({}, [people, orders])).error?.code).toBe('MERGE_JOIN_KEY')
+    expect((await join({ joinKey: 'email' }, [people])).error?.code).toBe('MERGE_JOIN_INPUTS')
+    const big = { nodeId: 'a', output: { items: Array.from({ length: 10_001 }, (_, i) => ({ email: String(i) })) } }
+    expect((await join({ joinKey: 'email' }, [big, orders])).error?.code).toBe('MERGE_JOIN_TOO_LARGE')
+  })
+})

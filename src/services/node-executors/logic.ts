@@ -232,6 +232,63 @@ function deepMergeValues(target: Record<string, unknown>, source: Record<string,
   return result
 }
 
+const JOIN_MAX_ROWS = 10_000
+
+function rowsOf(value: Record<string, unknown>): Record<string, unknown>[] {
+  const list = Array.isArray(value.items) ? value.items : Array.isArray(value.result) ? value.result : Array.isArray(value.merged) ? value.merged : []
+  return list.filter((row): row is Record<string, unknown> => !!row && typeof row === 'object' && !Array.isArray(row))
+}
+
+/**
+ * Join two lists on a matching field, like a spreadsheet lookup. The first connected branch is the left list and the
+ * second is the right list. A row with no value in the key field never matches. When both sides have the same
+ * field name, the right side's value wins (the key itself is the same on both).
+ */
+function joinInputs(data: Record<string, unknown>, inputs: { nodeId: string; output: Record<string, unknown> }[]) {
+  const fail = (message: string, code: string) => ({ output: {}, error: { message, code, retryable: false }, durationMs: 0 })
+  if (inputs.length < 2) return fail('Join needs two connected branches: the first is the left list and the second is the right list', 'MERGE_JOIN_INPUTS')
+  const leftKey = String(data.joinKey ?? '').trim()
+  const rightKey = String(data.joinKeyRight ?? '').trim() || leftKey
+  if (!leftKey) return fail('Join needs the name of the field to match on', 'MERGE_JOIN_KEY')
+  const type = ['inner', 'left', 'outer', 'left_only'].includes(String(data.joinType)) ? String(data.joinType) : 'inner'
+  const left = rowsOf(inputs[0].output)
+  const right = rowsOf(inputs[1].output)
+  if (left.length > JOIN_MAX_ROWS || right.length > JOIN_MAX_ROWS) return fail(`Join handles up to ${JOIN_MAX_ROWS} rows on each side`, 'MERGE_JOIN_TOO_LARGE')
+  const keyOf = (row: Record<string, unknown>, key: string): string | null => {
+    const value = row[key]
+    return value === undefined || value === null || typeof value === 'object' ? null : String(value)
+  }
+  const rightByKey = new Map<string, Record<string, unknown>[]>()
+  for (const row of right) {
+    const key = keyOf(row, rightKey)
+    if (key === null) continue
+    const list = rightByKey.get(key)
+    if (list) list.push(row)
+    else rightByKey.set(key, [row])
+  }
+  const matchedRight = new Set<Record<string, unknown>>()
+  const merged: Record<string, unknown>[] = []
+  let matched = 0
+  let leftOnly = 0
+  for (const row of left) {
+    const key = keyOf(row, leftKey)
+    const partners = key === null ? undefined : rightByKey.get(key)
+    if (partners && partners.length > 0) {
+      for (const partner of partners) {
+        matchedRight.add(partner)
+        matched += 1
+        if (type !== 'left_only') merged.push({ ...row, ...partner })
+      }
+    } else {
+      leftOnly += 1
+      if (type === 'left' || type === 'outer' || type === 'left_only') merged.push({ ...row })
+    }
+  }
+  const rightOnly = right.filter(row => !matchedRight.has(row))
+  if (type === 'outer') merged.push(...rightOnly.map(row => ({ ...row })))
+  return { output: { merged, sources: inputs.map(item => item.nodeId), matched, leftOnly, rightOnly: rightOnly.length, count: merged.length }, durationMs: 0 }
+}
+
 export const mergeExecutor: NodeExecutor = {
   type: 'merge',
   async execute({ node, incoming = [] }) {
@@ -261,6 +318,7 @@ export const mergeExecutor: NodeExecutor = {
       const zipped = Array.from({ length }, (_, index) => Object.fromEntries(arrays.map((items, sourceIndex) => [`source${sourceIndex + 1}`, items[index]] as const).filter(([, value]) => value !== undefined)))
       return { output: { merged: zipped, sources: inputs.map(item => item.nodeId) }, durationMs: 0 }
     }
+    if (mode === 'join') return joinInputs(node.data as Record<string, unknown>, inputs)
     const appended = values.flatMap(value => Array.isArray(value.items) ? value.items : [value])
     return { output: { merged: appended, sources: inputs.map(item => item.nodeId) }, durationMs: 0 }
   },

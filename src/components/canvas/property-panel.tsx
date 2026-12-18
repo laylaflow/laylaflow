@@ -2118,8 +2118,28 @@ function MergeFields({ nodeId, data }: { nodeId: string; data: Record<string, un
             <SelectItem value="by_source">By branch: results kept apart, named by step</SelectItem>
             <SelectItem value="merge">Merge (Deep): one object, later branches win</SelectItem>
             <SelectItem value="zip">Zip: line up lists side by side</SelectItem>
+            <SelectItem value="join">Join: match two lists on a field</SelectItem>
           </SelectContent>
         </Select>
+        {data.mode === 'join' && (
+          <div className="mt-2 space-y-2">
+            <p className="text-[10px] text-slate-500">The first connected branch is the left list and the second is the right list.</p>
+            <Label className="text-xs text-slate-500">Field to match on</Label>
+            <Input value={(data.joinKey as string) || ''} onChange={e => update({ joinKey: e.target.value })} className="h-8 text-xs" placeholder="email" />
+            <Label className="text-xs text-slate-500">Field name in the right list (if different)</Label>
+            <Input value={(data.joinKeyRight as string) || ''} onChange={e => update({ joinKeyRight: e.target.value })} className="h-8 text-xs" placeholder="same as above" />
+            <Label className="text-xs text-slate-500">Keep</Label>
+            <Select value={(data.joinType as string) || 'inner'} onValueChange={v => update({ joinType: v })}>
+              <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="inner">Matches only</SelectItem>
+                <SelectItem value="left">Every left row, plus matches</SelectItem>
+                <SelectItem value="outer">Every row from both lists</SelectItem>
+                <SelectItem value="left_only">Left rows with no match</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <p className="text-[10px] text-slate-500">Waits for every connected branch that ran. A branch that was not chosen (an If/Else that went the other way) is not waited for. Later steps read the result in &quot;merged&quot;.</p>
       </FieldWrapper>
     </>
