@@ -48,7 +48,7 @@ jobs:
         run: docker compose build
 
       - name: Scan the built production image for HIGH and CRITICAL vulnerabilities
-        uses: aquasecurity/trivy-action@0.31.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: image
           image-ref: laylaflow:local
