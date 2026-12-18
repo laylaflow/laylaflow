@@ -2,9 +2,9 @@
 
 import { useMemo, useState, useEffect } from 'react'
 import Link from 'next/link'
-import { BookOpen, Workflow, Bot, Network, Building2, Plug, ShieldCheck, Code2, CreditCard, Search, ArrowRight, ExternalLink, FileText } from 'lucide-react'
+import { BookOpen, Workflow, Bot, Network, Building2, Plug, ShieldCheck, Code2, Search, ArrowRight, ExternalLink, FileText } from 'lucide-react'
 
-const ARTICLES = [
+type DocsCardItem = {category:string;title:string;description:string;href:string;tags:string;external?:boolean}\n\nconst ARTICLES: DocsCardItem[] = [
   { category: 'Getting started', title: 'LaylaFlow overview', description: 'Understand the platform, create a workspace and build your first automation.', href: '#overview', tags: 'setup onboarding account workspace basics' },
   { category: 'Workflow Canvas', title: 'Build and run a workflow', description: 'Triggers, nodes, typed connections, tests, publishing and execution history.', href: '#canvas', tags: 'canvas nodes trigger run test publish workflow' },
   { category: 'AI & Jarvis', title: 'AI Agent setup and governance', description: 'Configure agent instructions, tools, memory, budgets and approval boundaries.', href: '#agents', tags: 'ai jarvis agent prompt tools memory permissions' },
