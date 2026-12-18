@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     const category = url.searchParams.get('category')
     if (category) query = query.eq('category',category)
     const search = sanitizeSearchTerm(url.searchParams.get('q')?.trim().slice(0,100) ?? '')
-    if (search) query = query.or(`title.ilike.%${search}%,summary.ilike.%${search}%,content_md.ilike.%${search}%`)
+    if (search) query = query.or(`title.ilike.%${search}%,summary.ilike.%${search}%`)
     const {data,error}=await query
     if(error) return NextResponse.json({success:false,error:'Could not load documentation articles'},{status:500})
     return NextResponse.json({success:true,data:data??[]})
