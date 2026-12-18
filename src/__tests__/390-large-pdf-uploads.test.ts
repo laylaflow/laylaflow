@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { supabaseAdmin } from '@/lib/db'
 import { readPdfPages, isUnclear, UNREADABLE, MAX_BACKGROUND_PAGES, type ReadPage } from '@/services/pdf-page-reader'
@@ -212,6 +213,12 @@ describe('starting an upload', () => {
     expect(u.path).toBe(`org-1/${u.id}.pdf`)
     expect(u.uploadUrl).toContain(u.path)
     expect(tables.knowledge_ingestion_log[0]).toMatchObject({ status: 'uploading', source_path: 'Annual Report.PDF', languages: ['eng', 'ara'], tags: ['finance'], org_id: 'org-1' })
+  })
+  test('claiming serves organizations with nothing being read before those with files in progress', () => {
+    const sql = readFileSync('supabase/migrations/20261218090000_fair_knowledge_upload_claim.sql', 'utf8')
+    expect(sql).toContain('for update skip locked')
+    expect(sql.indexOf("a.status in ('reading', 'embedding')")).toBeGreaterThan(sql.indexOf('order by'))
+    expect(sql.indexOf('created_at,\n') === -1 && sql.includes('           created_at\n')).toBe(true)
   })
   test('one organization cannot hold more than three large uploads at once, and others are unaffected', async () => {
     for (let i = 0; i < 3; i += 1) await createUpload({ orgId: 'org-cap', projectId: 'p', fileName: `a${i}.pdf`, fileSize: 1000 })
