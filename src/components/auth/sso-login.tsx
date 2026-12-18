@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react'
-import { Mail, Loader2 } from 'lucide-react'
+import { Mail, Loader2, Building2 } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,27 @@ export function SsoLogin() {
   const [sendingLink, setSendingLink] = useState(false)
   const [linkSent, setLinkSent] = useState(false)
   const [oauthLoading, setOauthLoading] = useState<string | null>(null)
+  const [ssoEmail, setSsoEmail] = useState('')
+  const [ssoLoading, setSsoLoading] = useState(false)
+
+  const handleSso = async () => {
+    if (!ssoEmail.trim()) return
+    setSsoLoading(true)
+    try {
+      const res = await api.post<{ url: string }>('/api/v1/auth/sso/start', { email: ssoEmail.trim() })
+      if (res.success && res.data?.url) {
+        window.location.assign(res.data.url)
+      } else {
+        toast.error('Single sign-on not available', {
+          description: res.success ? undefined : res.error,
+        })
+        setSsoLoading(false)
+      }
+    } catch {
+      toast.error('Single sign-on not available')
+      setSsoLoading(false)
+    }
+  }
 
   const handleMagicLink = async () => {
     if (!magicEmail.trim()) return
@@ -101,6 +122,30 @@ export function SsoLogin() {
           Check your email for the login link. <button onClick={() => setLinkSent(false)} className="underline">Resend</button>
         </p>
       )}
+
+      {/* Enterprise SSO */}
+      <div className="flex gap-2">
+        <Input
+          type="email"
+          placeholder="Work email for company sign-in"
+          value={ssoEmail}
+          onChange={(e) => setSsoEmail(e.target.value)}
+          className="h-9 text-xs"
+          disabled={ssoLoading}
+          data-testid="sso-email"
+        />
+        <Button
+          type="button"
+          onClick={() => void handleSso()}
+          disabled={ssoLoading || !ssoEmail.trim()}
+          className="h-9 shrink-0 text-xs"
+          variant="outline"
+          data-testid="sso-start"
+        >
+          {ssoLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Building2 className="h-3.5 w-3.5" />}
+          Company sign-in
+        </Button>
+      </div>
 
       {/* OAuth providers */}
       <div className="grid grid-cols-2 gap-2">

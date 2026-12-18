@@ -23,6 +23,7 @@ const API_ROOT = 'src/app/api'
 const ALLOWLIST = new Map([
   ['api/auth/route.ts', 'credential actions carry their own per-IP fail-closed rate limiting'],
   ['api/v1/auth/magic-link/route.ts', '5/min/IP fail-closed + anti-enumeration'],
+  ['api/v1/auth/sso/start/route.ts', '5/min/IP fail-closed + anti-enumeration; answers with an IdP sign-in URL only'],
   ['api/v1/auth/verify/route.ts', '30/min/IP fail-closed; token verified by GoTrue'],
   ['api/v1/auth/oauth/route.ts', '30/min/IP fail-closed; returns a provider consent URL only'],
   ['api/openapi.json/route.ts', 'static route description with no tenant data; bearer auth is still required on every listed route; CORS limited to OpenAI origins'],

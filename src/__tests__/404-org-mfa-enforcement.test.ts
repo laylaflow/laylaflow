@@ -78,13 +78,13 @@ describe('wiring', () => {
     expect(migration).toContain('comment on column public.organizations.require_mfa')
   })
   test('every API call resolves the org requirement and blocks unenrolled members', () => {
-    expect(apiHandler).toContain("organizations(require_mfa)")
-    expect(apiHandler).toContain("mustEnrollForOrg(orgRequireMfa, userId, token)")
+    expect(apiHandler).toContain('organizations(require_mfa, require_sso)')
+    expect(apiHandler).toContain('mustEnrollForOrg(orgRequireMfa, userId, token)')
     expect(apiHandler).toContain("new MfaRequiredError('MFA_ENROLLMENT_REQUIRED')")
     expect(apiHandler).toContain('code: authError.code')
   })
   test('the org lookup that gates routes exposes the flag to callers', () => {
-    expect(apiHandler).toContain("[TABLES.organizations]: 'id, name, slug, plan, settings, require_mfa, created_at, updated_at'")
+    expect(apiHandler).toContain("[TABLES.organizations]: 'id, name, slug, plan, settings, require_mfa, require_sso, created_at, updated_at'")
   })
   test('only owners and admins can flip the flag, and enabling requires the actor to have two-factor of their own', () => {
     expect(orgRoute).toContain("if (!['owner', 'admin'].includes(ctx.role))")

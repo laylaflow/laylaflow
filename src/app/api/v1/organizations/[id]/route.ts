@@ -2,6 +2,7 @@ import { createHandlers, ok, notFound, badRequest, forbidden, serverError, safeS
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { validateInput, UpdateOrgSchema } from '@/lib/validations'
 import { verifiedFactorIds } from '@/lib/mfa'
+import { countActiveOrgSamlConnections } from '@/lib/sso'
 import { requestLogger } from '@/lib/logger'
 
 const handlers = createHandlers({
@@ -56,6 +57,7 @@ const handlers = createHandlers({
     if (result.data.name !== undefined) updates.name = result.data.name
     if (result.data.settings !== undefined) updates.settings = result.data.settings
     if (result.data.require_mfa !== undefined) updates.require_mfa = result.data.require_mfa
+    if (result.data.require_sso !== undefined) updates.require_sso = result.data.require_sso
 
     // Do not let the last person able to sign in lock themselves out: enabling two-factor for
     // everyone is refused while the acting owner/admin has no verified factor of their own. If
@@ -65,6 +67,17 @@ const handlers = createHandlers({
       try { factorIds = await verifiedFactorIds(ctx.userId) } catch { factorIds = [] }
       if (factorIds.length === 0) {
         return badRequest('Enroll in two-factor sign-in for your own account before requiring it for the whole organization')
+      }
+    }
+
+    // Single sign-on is only turned on with something behind it: enabling is refused while the
+    // organization has no active identity-provider connection, because a requirement nobody can
+    // satisfy locks everyone out, including the people able to switch it off. If the connection
+    // lookup cannot answer, enabling is refused too (the safe direction).
+    if (result.data.require_sso === true && existing.require_sso !== true) {
+      const activeConnections = await countActiveOrgSamlConnections(id)
+      if (activeConnections === 0) {
+        return badRequest('Register a working single sign-on connection before requiring it for the whole organization')
       }
     }
 
@@ -78,7 +91,7 @@ const handlers = createHandlers({
         .from(TABLES.organizations)
         .update(updates)
         .eq('id', id)
-        .select('id, name, slug, plan, settings, require_mfa, created_at, updated_at'),
+        .select('id, name, slug, plan, settings, require_mfa, require_sso, created_at, updated_at'),
     )
 
     if (error || !data) {

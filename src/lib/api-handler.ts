@@ -1,5 +1,6 @@
 import { viewerWriteBlocked } from '@/lib/viewer-role'
 import { MfaRequiredError, mustEnrollForOrg, mustStepUp } from '@/lib/mfa'
+import { mustUseSso, SsoRequiredError } from '@/lib/sso'
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/client-ip'
 import { createHash } from 'node:crypto'
@@ -179,7 +180,7 @@ async function verifyToken(token: string): Promise<AuthContext> {
   const { data: membership, error: membershipError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.organization_members)
-      .select('org_id, role, status, email, organizations(require_mfa)')
+      .select('org_id, role, status, email, organizations(require_mfa, require_sso)')
       .eq('user_id', userId)
       .eq('org_id', profileOrgId)
       .eq('status', 'active'),
@@ -201,6 +202,12 @@ async function verifyToken(token: string): Promise<AuthContext> {
   // forced through the second step by mustStepUp above, and an aal2 token always passes.
   const orgRequireMfa = Boolean((membership as unknown as { organizations?: { require_mfa?: boolean | null } | null }).organizations?.require_mfa)
   if (await mustEnrollForOrg(orgRequireMfa, userId, token)) throw new MfaRequiredError('MFA_ENROLLMENT_REQUIRED')
+
+  // When the organization requires single sign-on, only a token whose authentication-method
+  // claim proves a single-sign-on session acts for it. Password, magic-link and social tokens
+  // are refused, and a token whose methods cannot be read is refused too (fail closed).
+  const orgRequireSso = Boolean((membership as unknown as { organizations?: { require_sso?: boolean | null } | null }).organizations?.require_sso)
+  if (mustUseSso(orgRequireSso, token)) throw new SsoRequiredError()
 
   return { userId, orgId, email, role }
 }
@@ -277,7 +284,7 @@ export async function verifyOrgAccess(
   // (credential ciphertext, webhook secrets, environment values, embeddings)
   // merely because a new column was added to a table.
   const scopedSelectors: Partial<Record<TableName, string>> = {
-    [TABLES.organizations]: 'id, name, slug, plan, settings, require_mfa, created_at, updated_at',
+    [TABLES.organizations]: 'id, name, slug, plan, settings, require_mfa, require_sso, created_at, updated_at',
     [TABLES.projects]: 'id, name, description, org_id, settings, created_at, updated_at',
     [TABLES.workflows]: 'id, name, description, project_id, definition, version, is_active, is_valid, validation_errors, is_template, template_category, last_execution_at, created_at, updated_at',
     [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at, updated_at',
@@ -529,9 +536,9 @@ export function createHandlers(config: RouteConfig) {
         },
         'Authentication context extraction failed',
       )
-      if (authError instanceof MfaRequiredError) {
+      if (authError instanceof MfaRequiredError || authError instanceof SsoRequiredError) {
         return NextResponse.json(
-          { success: false, error: 'Two-factor sign-in required', code: authError.code },
+          { success: false, error: authError.message, code: authError.code },
           { status: 401 },
         )
       }

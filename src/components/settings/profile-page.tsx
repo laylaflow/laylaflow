@@ -16,6 +16,7 @@ import { Separator } from '@/components/ui/separator'
 import { DataPrivacyCard } from '@/components/settings/data-privacy-card'
 import { TwoFactorCard } from '@/components/settings/two-factor-card'
 import { OrgMfaCard } from '@/components/settings/org-mfa-card'
+import { OrgSsoCard } from '@/components/settings/org-sso-card'
 import { SystemCheckCard } from '@/components/settings/system-check-card'
 
 export default function ProfilePage() {
@@ -239,6 +240,8 @@ export default function ProfilePage() {
         </Card>
 
         <OrgMfaCard />
+
+        <OrgSsoCard />
 
         <TwoFactorCard />
 
