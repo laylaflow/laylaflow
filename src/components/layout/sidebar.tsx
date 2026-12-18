@@ -308,7 +308,8 @@ export function Sidebar() {
           {isOperator && (
             <div className="space-y-1" data-testid="operator-nav">
               {sidebarOpen && <Separator className="bg-white/10" />}
-              <NavItemButton item={{ page: 'operator-app-requests', label: 'App requests', icon: Inbox }\n              <escape>{ page: 'product-docs-management', label: 'Docs CMS', icon: BookOpen }</escape>} collapsed={!sidebarOpen} />
+              <NavItemButton item={{ page: 'operator-app-requests', label: 'App requests', icon: Inbox }} collapsed={!sidebarOpen} />
+              <NavItemButton item={{ page: 'product-docs-management', label: 'Docs CMS', icon: BookOpen }} collapsed={!sidebarOpen} />
             </div>
           )}
         </div>
