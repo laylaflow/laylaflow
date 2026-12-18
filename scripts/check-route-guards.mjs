@@ -44,6 +44,7 @@ const ALLOWLIST = new Map([
   ['api/forms/[path]/unlock/route.ts', 'public passcode unlock for a form: only for live forms that have a passcode, 1KB body cap, attempts rate limited per visitor and per form (fail closed), passcode checked as a salted scrypt hash in constant time, success sets a signed 24h HttpOnly cookie scoped to that form'],
   ['api/chat/[path]/route.ts', 'public-by-design chat links: per-IP rate limits + bounded body; visitors only reach the chosen reply step'],
   ['api/handoff/[token]/route.ts', 'single-use manual hand-off: secret capability URL (apr-<uuid>), status + expiry re-checked server-side'],
+  ['api/client-approvals/[token]/route.ts', 'copy-link form approval: random 32-byte token stored only as SHA-256; per-IP and per-token limits; view shows only form answers and file names; one decision per approval; decision uses the same resolver as the owner route'],
   ['api/v1/live/route.ts', 'process liveness ping: fixed-shape payload, deliberately independent of Supabase/Redis, no tenant data'],
   ['api/v1/oauth-server/register/route.ts', 'RFC 7591 dynamic client registration: 20/min/IP; registration grants nothing until a person approves the app on the consent page'],
   ['api/v1/oauth-server/token/route.ts', 'OAuth 2.0 token endpoint: 60/min/IP; client authentication happens inside the grant itself'],
