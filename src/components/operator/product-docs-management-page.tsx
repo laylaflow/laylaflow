@@ -11,7 +11,26 @@ import { BookOpen, Loader2, Plus, Save, Search, Eye, FileText } from 'lucide-rea
 
 type Article={id:string;slug:string;title:string;category:string;summary:string;content_md:string;status:'draft'|'published'|'archived';source_urls:string[];updated_at:string}
 type Draft=Omit<Article,'id'|'updated_at'>
-const EMPTY:Draft={slug:'',title:'',category:'Getting started',summary:'',content_md:'',status:'draft',source_urls:[]}\nconst COVERAGE=[\n  {slug:'platform-overview',title:'Platform overview and first-time setup',category:'Getting started'},\n  {slug:'workflow-canvas',title:'Canvas, node catalog and workflow authoring',category:'Workflow Canvas'},\n  {slug:'trigger-types',title:'All trigger types and configuration',category:'Workflow Canvas'},\n  {slug:'execution-reliability',title:'Execution history, retries and recovery',category:'Workflow Canvas'},\n  {slug:'ai-agents-jarvis',title:'AI Agents and Jarvis task execution',category:'AI & Jarvis'},\n  {slug:'mcp-servers-tools',title:'MCP server setup, grants and client connection',category:'MCP'},\n  {slug:'virtual-office',title:'Virtual Office rooms, desks and collaboration',category:'Virtual Office'},\n  {slug:'integrations-credentials',title:'Integrations, OAuth and credential setup',category:'Integrations'},\n  {slug:'knowledge-rag',title:'Knowledge Base, ingestion and RAG',category:'AI & Knowledge'},\n  {slug:'data-stores-variables',title:'Data Stores and organization variables',category:'Data & Execution'},\n  {slug:'approvals-governance',title:'Approvals, agent policies and governance',category:'Security & policies'},\n  {slug:'api-webhooks',title:'REST API, webhooks and API tokens',category:'Developers'},\n  {slug:'pricing-billing',title:'Plans, pricing, usage limits and billing policy',category:'Pricing & billing'},\n  {slug:'security-privacy',title:'Security, privacy, retention and terms',category:'Security & policies'},\n  {slug:'git-sync',title:'Git Sync, versioning and deployment workflow',category:'Developers'},\n  {slug:'templates-marketplace',title:'Templates, marketplace and installation',category:'Getting started'},\n  {slug:'troubleshooting',title:'Troubleshooting, logs and diagnostics',category:'Troubleshooting'},\n  {slug:'competitor-research',title:'Competitor programs, docs and comparison guides',category:'Competitor research'},\n]
+const EMPTY:Draft={slug:'',title:'',category:'Getting started',summary:'',content_md:'',status:'draft',source_urls:[]}\nconst COVERAGE=[
+  {slug:'platform-overview',title:'Platform overview and first-time setup',category:'Getting started'},
+  {slug:'workflow-canvas',title:'Canvas, node catalog and workflow authoring',category:'Workflow Canvas'},
+  {slug:'trigger-types',title:'All trigger types and configuration',category:'Workflow Canvas'},
+  {slug:'execution-reliability',title:'Execution history, retries and recovery',category:'Workflow Canvas'},
+  {slug:'ai-agents-jarvis',title:'AI Agents and Jarvis task execution',category:'AI & Jarvis'},
+  {slug:'mcp-servers-tools',title:'MCP server setup, grants and client connection',category:'MCP'},
+  {slug:'virtual-office',title:'Virtual Office rooms, desks and collaboration',category:'Virtual Office'},
+  {slug:'integrations-credentials',title:'Integrations, OAuth and credential setup',category:'Integrations'},
+  {slug:'knowledge-rag',title:'Knowledge Base, ingestion and RAG',category:'AI & Knowledge'},
+  {slug:'data-stores-variables',title:'Data Stores and organization variables',category:'Data & Execution'},
+  {slug:'approvals-governance',title:'Approvals, agent policies and governance',category:'Security & policies'},
+  {slug:'api-webhooks',title:'REST API, webhooks and API tokens',category:'Developers'},
+  {slug:'pricing-billing',title:'Plans, pricing, usage limits and billing policy',category:'Pricing & billing'},
+  {slug:'security-privacy',title:'Security, privacy, retention and terms',category:'Security & policies'},
+  {slug:'git-sync',title:'Git Sync, versioning and deployment workflow',category:'Developers'},
+  {slug:'templates-marketplace',title:'Templates, marketplace and installation',category:'Getting started'},
+  {slug:'troubleshooting',title:'Troubleshooting, logs and diagnostics',category:'Troubleshooting'},
+  {slug:'competitor-research',title:'Competitor programs, docs and comparison guides',category:'Competitor research'},
+]
 
 export default function ProductDocsManagementPage(){
   const [articles,setArticles]=useState<Article[]>([])
