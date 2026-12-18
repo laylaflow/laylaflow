@@ -41,7 +41,8 @@ const COLLAPSED_GROUPS_KEY = 'laylaflow.sidebar.collapsedGroups'
 // stay scannable instead of one long flat list. Every destination appears in
 // exactly one group.
 const WORKSPACE_NAV: NavItem[] = [
-  { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },\n  { page: 'product-docs', label: 'Product Docs', icon: BookOpen },
+  { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { page: 'product-docs', label: 'Product Docs', icon: BookOpen },
   { page: 'office', label: 'Virtual Office', icon: Building2 },
   { page: 'project', label: 'Projects', icon: FolderOpen },
 ]
@@ -73,7 +74,8 @@ const SETTINGS_NAV: NavItem[] = [
 
 // Each destination has a stable brand colour so users can scan the sidebar by icon.
 const NAV_ICON_STYLES: Partial<Record<AppPage, string>> = {
-  dashboard: 'bg-violet-500/15 text-violet-300 ring-violet-400/20',\n  'product-docs': 'bg-indigo-500/15 text-indigo-300 ring-indigo-400/20',
+  dashboard: 'bg-violet-500/15 text-violet-300 ring-violet-400/20',
+  'product-docs': 'bg-indigo-500/15 text-indigo-300 ring-indigo-400/20',
   canvas: 'bg-sky-500/15 text-sky-300 ring-sky-400/20',
   office: 'bg-teal-500/15 text-teal-300 ring-teal-400/20',
   'execution-history': 'bg-amber-500/15 text-amber-300 ring-amber-400/20',
