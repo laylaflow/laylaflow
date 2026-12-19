@@ -510,7 +510,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_contacts', name: 'List Contacts', description: 'List recent Xero contacts (max 100 per page)', inputs: [{ name: 'limit', type: 'number', label: 'Page size (max 100)' }], outputs: { contacts: 'array' } },
       { key: 'create_payment', name: 'Create Payment', description: 'Record a Xero payment against an invoice. Writes data — put a Human Approval step before this.', inputs: [{ name: 'invoice_id', type: 'string', label: 'Invoice ID', required: true }, { name: 'Account', type: 'object', label: 'Account (with AccountID)', required: true }, { name: 'amount', type: 'number', label: 'Amount', required: true }, { name: 'reference', type: 'string', label: 'Reference' }], outputs: { payments: 'array' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_or_updated_invoice', name: 'New or Updated Invoice', description: 'Checks for created or changed invoices every few minutes and starts the workflow once per change. Xero does not record when an invoice was created, so edits, approvals and payments also start it; filter on status if you only want new ones', outputs: { id: 'string', number: 'string', type: 'string', status: 'string', reference: 'string', contactId: 'string', contactName: 'string', invoiceDate: 'string', dueDate: 'string', total: 'number', amountDue: 'number', amountPaid: 'number', currency: 'string', updatedAt: 'string' } },
+    ],
     inputFields: [{ name: 'clientId', type: 'string', label: 'Xero app Client ID', required: true }, { name: 'clientSecret', type: 'string', label: 'Xero app Client Secret', required: true }, { name: 'refreshToken', type: 'string', label: 'Refresh token', required: true }, { name: 'tenantId', type: 'string', label: 'Xero tenant id', required: true }],
   },
   {
@@ -588,7 +590,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_meeting', name: 'Get Meeting', description: 'Get a single Zoom meeting by id', inputs: [{ name: 'meeting_id', type: 'string', label: 'Meeting ID', required: true }], outputs: { meeting: 'object' } },
       { key: 'list_recordings', name: 'List Recordings', description: 'List cloud recordings for a Zoom user (max 300 per page)', inputs: [{ name: 'user_id', type: 'string', label: 'User id (use "me" for self)' }, { name: 'page_size', type: 'number', label: 'Page size (max 300)' }, { name: 'from', type: 'string', label: 'From (YYYY-MM-DD)' }, { name: 'to', type: 'string', label: 'To (YYYY-MM-DD)' }], outputs: { meetings: 'array', total_records: 'number' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_recording', name: 'New Cloud Recording', description: 'Checks for new cloud recordings every few minutes and starts the workflow once per recorded meeting. Needs the recording:read:admin scope, and user:read:admin unless you name one user', outputs: { uuid: 'string', meetingId: 'string', topic: 'string', hostId: 'string', hostEmail: 'string', startTime: 'string', durationMinutes: 'number', fileTypes: 'array', recordingCount: 'number', totalSizeBytes: 'number', shareUrl: 'string' } },
+    ],
     inputFields: [{ name: 'accountId', type: 'string', label: 'Zoom Server-to-Server OAuth Account ID', required: true }, { name: 'clientId', type: 'string', label: 'Zoom app Client ID', required: true }, { name: 'clientSecret', type: 'string', label: 'Zoom app Client Secret', required: true }],
   },
   {

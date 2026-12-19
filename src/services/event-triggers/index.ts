@@ -95,6 +95,8 @@ import { brevoEventTriggerProvider } from './providers/brevo'
 import { squarespaceEventTriggerProvider } from './providers/squarespace'
 import { outlookEventTriggerProvider } from './providers/outlook'
 import { quickbooksEventTriggerProvider } from './providers/quickbooks'
+import { xeroEventTriggerProvider } from './providers/xero'
+import { zoomEventTriggerProvider } from './providers/zoom'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -185,6 +187,8 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   squarespace: squarespaceEventTriggerProvider,
   outlook: outlookEventTriggerProvider,
   quickbooks: quickbooksEventTriggerProvider,
+  xero: xeroEventTriggerProvider,
+  zoom: zoomEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */

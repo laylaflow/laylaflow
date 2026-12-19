@@ -77,4 +77,6 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'squarespace', label: 'Squarespace — new order', event: 'new_order', defaultConfig: {} },
   { id: 'outlook', label: 'Outlook — new email', event: 'new_email', defaultConfig: {} },
   { id: 'quickbooks', label: 'QuickBooks — new invoice', event: 'new_invoice', defaultConfig: {} },
+  { id: 'xero', label: 'Xero — new or updated invoice', event: 'new_or_updated_invoice', defaultConfig: {} },
+  { id: 'zoom', label: 'Zoom — new cloud recording', event: 'new_recording', defaultConfig: { userId: '' } },
 ] as const
