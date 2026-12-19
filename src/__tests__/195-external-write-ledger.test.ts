@@ -263,16 +263,18 @@ describe('migration 0239 reconciliation binding', () => {
 })
 
 describe('migration 0238', () => {
-  const sql = fs.readFileSync('supabase/migrations/0238_external_write_ledger.sql', 'utf8')
+  const baseSql = fs.readFileSync('supabase/migrations/0238_external_write_ledger.sql', 'utf8')
+  const sql = fs.readFileSync('supabase/migrations/20261219130000_external_write_attempt_fencing.sql', 'utf8')
   test('is service-role only with a unique claim key and guarded finish', () => {
-    expect(sql).toContain('unique (execution_id, node_id, write_key)')
-    expect(sql).toContain('enable row level security')
-    expect(sql).toContain('revoke all on public.external_write_ledger from public, anon, authenticated')
+    expect(baseSql).toContain('unique (execution_id, node_id, write_key)')
+    expect(baseSql).toContain('enable row level security')
+    expect(baseSql).toContain('revoke all on public.external_write_ledger from public, anon, authenticated')
     expect(sql.match(/auth\.role\(\), ''\) <> 'service_role'/g)?.length).toBe(2)
     expect(sql).toContain("and status = 'in_flight'")
-    expect(sql).toContain('grant execute on function public.claim_external_write(text, text, text, text, text) to service_role')
+    expect(sql).toContain('grant execute on function public.claim_external_write(text,text,text,text,text) to service_role')
     expect(sql).toContain('claim_token uuid')
     expect(sql).toContain('p_claim_token uuid')
     expect(sql).toContain("and status='in_flight' and claim_token=p_claim_token")
+    expect(sql).toContain('new.claim_token := null')
   })
 })
