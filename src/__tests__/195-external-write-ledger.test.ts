@@ -218,6 +218,8 @@ describe('ledger service', () => {
 
     stub(() => ({ data: { state: 'claimed', claim_token: '00000000-0000-4000-8000-000000000002' }, error: null }))
     expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000002' })
+    stub(() => ({ data: { state: 'claimed' }, error: null }))
+    await expect(claimExternalWrite(ref)).rejects.toThrow('attempt identity')
     stub(() => ({ data: { state: 'in_flight' }, error: null }))
     expect(await claimExternalWrite(ref)).toEqual({ state: 'in_flight' })
     stub(() => ({ data: { state: 'done', result: { id: 1 } }, error: null }))
@@ -262,7 +264,7 @@ describe('migration 0239 reconciliation binding', () => {
   })
 })
 
-describe('migration 0238', () => {
+describe('external write attempt fencing migration', () => {
   const baseSql = fs.readFileSync('supabase/migrations/0238_external_write_ledger.sql', 'utf8')
   const sql = fs.readFileSync('supabase/migrations/20261219130000_external_write_attempt_fencing.sql', 'utf8')
   test('is service-role only with a unique claim key and guarded finish', () => {
