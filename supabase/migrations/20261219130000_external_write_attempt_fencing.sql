@@ -105,4 +105,5 @@ grant execute on function public.claim_external_write(text,text,text,text,text,t
 revoke all on function public.claim_external_write(text,text,text,text,text) from public,anon,authenticated;
 grant execute on function public.claim_external_write(text,text,text,text,text) to service_role;
 revoke all on function public.finish_external_write(text,text,text,uuid,text,jsonb,text) from public,anon,authenticated;
+revoke all on function public.invalidate_external_write_claim_token() from public,anon,authenticated;
 grant execute on function public.finish_external_write(text,text,text,uuid,text,jsonb,text) to service_role;
