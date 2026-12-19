@@ -82,7 +82,7 @@ export async function finishExternalWrite(ref: ExternalWriteAttemptRef, outcome:
       // Too large to keep: record that it was sent, without the body.
       result = Buffer.byteLength(JSON.stringify(redacted ?? {}), 'utf8') <= MAX_STORED_RESULT_BYTES ? redacted : null
     }
-    const { error } = await supabaseAdmin.rpc('finish_external_write', {
+    const { data, error } = await supabaseAdmin.rpc('finish_external_write', {
       p_execution_id: ref.executionId,
       p_node_id: ref.nodeId,
       p_write_key: ref.writeKey,
