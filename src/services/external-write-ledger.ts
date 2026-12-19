@@ -1,5 +1,5 @@
 /**
- * Exactly-once guard for app writes (migration 0238). See the migration for the states.
+ * Attempt-fenced idempotency guard for app writes (migration 0238). See the migration for the states.
  *
  * `claimExternalWrite` fails closed: when the ledger cannot be reached the write is blocked rather than
  * risked. `finishExternalWrite` never throws: the write already happened, and a lost record only means a
