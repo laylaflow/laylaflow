@@ -32,7 +32,7 @@ export interface GuardedProviderWrite {
 }
 
 /**
- * Exactly-once wrapper for a provider write from a provider step (spreadsheet, GitHub, calendar, tickets).
+ * Attempt-fenced wrapper for a provider write from a provider step (spreadsheet, GitHub, calendar, tickets). The database fence prevents stale workers from overwriting newer ledger attempts; it cannot cancel a provider request already dispatched.
  *
  * The claim is recorded before the call and the outcome after it, using the same ledger the
  * integration_action step uses. A repeat of the same write in the same run returns the recorded
