@@ -9,6 +9,7 @@ DECLARE
   v_write text := repeat('a', 64);
   v_state jsonb;
   v_finished boolean;
+  v_attempt_token uuid;
   v_rejected boolean := false;
 BEGIN
   IF to_regclass('public.external_write_ledger') IS NULL THEN
@@ -65,9 +66,10 @@ BEGIN
     RAISE EXCEPTION 'Ambiguous outcome must remain fenced, got %',v_state;
   END IF;
 
-  v_finished := public.finish_external_write(v_execution,v_node,v_write,'done','{"provider_id":"remote-1"}'::jsonb,NULL);
+  SELECT claim_token INTO v_attempt_token FROM public.external_write_ledger WHERE execution_id=v_execution AND node_id=v_node AND write_key=v_write;
+  v_finished := public.finish_external_write(v_execution,v_node,v_write,v_attempt_token,'done','{"provider_id":"remote-1"}'::jsonb,NULL);
   IF NOT v_finished THEN RAISE EXCEPTION 'Current in-flight write should accept its definitive result'; END IF;
-  v_finished := public.finish_external_write(v_execution,v_node,v_write,'failed',NULL,'LATE_FAILURE');
+  v_finished := public.finish_external_write(v_execution,v_node,v_write,v_attempt_token,'failed',NULL,'LATE_FAILURE');
   IF v_finished THEN RAISE EXCEPTION 'A stale/second finish must not overwrite a terminal result'; END IF;
 
   v_state := public.claim_external_write(v_execution,v_node,v_write,'org-test','create_charge');
@@ -77,8 +79,9 @@ BEGIN
 
   -- A definitive provider rejection is retryable: failed -> in_flight -> done.
   v_state := public.claim_external_write(v_execution,v_node,repeat('b',64),'org-test','send_message');
-  IF v_state->>'state' <> 'claimed' THEN RAISE EXCEPTION 'Second write must be claimable'; END IF;
-  v_finished := public.finish_external_write(v_execution,v_node,repeat('b',64),'failed',NULL,'RATE_LIMITED');
+  IF v_state->>'state' <> 'claimed' OR v_state->>'claim_token' IS NULL THEN RAISE EXCEPTION 'Second write must be claimable'; END IF;
+  SELECT claim_token INTO v_attempt_token FROM public.external_write_ledger WHERE execution_id=v_execution AND node_id=v_node AND write_key=repeat('b',64);
+  v_finished := public.finish_external_write(v_execution,v_node,repeat('b',64),v_attempt_token,'failed',NULL,'RATE_LIMITED');
   IF NOT v_finished THEN RAISE EXCEPTION 'Definitive provider error should be recorded'; END IF;
   v_state := public.claim_external_write(v_execution,v_node,repeat('b',64),'org-test','send_message');
   IF v_state->>'state' <> 'claimed' THEN
