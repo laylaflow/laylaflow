@@ -22,6 +22,10 @@ on:
       - 'docs/**'
       - '**/*.md'
 
+# Least privilege: no job here writes to the repo, so the token is read-only.
+permissions:
+  contents: read
+
 # Rapid successive pushes to main previously queued one full 3-job matrix per
 # push; each superseded run burned billable minutes for results nobody read.
 concurrency:
