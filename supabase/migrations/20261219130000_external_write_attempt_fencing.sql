@@ -4,6 +4,9 @@
 alter table public.external_write_ledger
   add column if not exists claim_token uuid default gen_random_uuid();
 
+-- Tokens on terminal rows from before this migration are not active ownership.
+update public.external_write_ledger set claim_token=null where status in ('done','failed');
+
 create or replace function public.claim_external_write(
   p_execution_id text, p_node_id text, p_write_key text, p_org_id text,
   p_operation text, p_node_execution_id text
