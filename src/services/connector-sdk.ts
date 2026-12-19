@@ -489,7 +489,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_customers', name: 'List Customers', description: 'List recent QuickBooks customers (max 1000 per page)', inputs: [{ name: 'limit', type: 'number', label: 'Page size (max 1000)' }], outputs: { customers: 'array' } },
       { key: 'create_payment', name: 'Create Payment', description: 'Record a QuickBooks payment against an invoice. Writes data — put a Human Approval step before this.', inputs: [{ name: 'customer_id', type: 'string', label: 'Customer ID', required: true }, { name: 'total', type: 'number', label: 'Total amount', required: true }, { name: 'currency', type: 'string', label: 'Currency' }], outputs: { payment: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_invoice', name: 'New Invoice', description: 'Checks for new invoices every few minutes and starts the workflow once per invoice', outputs: { id: 'string', number: 'string', customerId: 'string', customerName: 'string', email: 'string', invoiceDate: 'string', dueDate: 'string', total: 'number', balance: 'number', currency: 'string', createdAt: 'string' } },
+    ],
     inputFields: [{ name: 'clientId', type: 'string', label: 'QuickBooks app Client ID', required: true }, { name: 'clientSecret', type: 'string', label: 'QuickBooks app Client Secret', required: true }, { name: 'refreshToken', type: 'string', label: 'Refresh token', required: true }, { name: 'realmId', type: 'string', label: 'QuickBooks company realm id', required: true }],
   },
   {
