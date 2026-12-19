@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { inspectJarvisApprovalRequirements, readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/services/jarvis-trigger-router'
 import { normalizeExecutionTriggerData } from '@/services/execution-queue-routing'
 
-describe('Jarvis command routing', () => {
+describe('LayPilot command routing', () => {
   const event = {
     orgId: 'org-a',
     command: 'Please schedule a calendar meeting',
@@ -19,7 +19,7 @@ describe('Jarvis command routing', () => {
     expect(matches.map(match => match.workflowId)).toEqual(['wf-active'])
   })
 
-  it('respects channel restrictions on the Jarvis trigger', () => {
+  it('respects channel restrictions on the LayPilot trigger', () => {
     const matches = routeJarvisCommandToWorkflows(event, [
       { workflowId: 'wf-whatsapp-only', orgId: 'org-a', active: true, config: { triggerKeywords: ['schedule'], channels: ['whatsapp'] } },
     ])
@@ -27,7 +27,7 @@ describe('Jarvis command routing', () => {
   })
 })
 
-describe('Jarvis ingress trust boundary', () => {
+describe('LayPilot ingress trust boundary', () => {
   it('strips caller-supplied verification markers from ordinary API executions', () => {
     const normalized = normalizeExecutionTriggerData('api', {
       command: 'send a message',
@@ -36,7 +36,7 @@ describe('Jarvis ingress trust boundary', () => {
     expect(normalized.jarvisIngressVerified).toBeUndefined()
   })
 
-  it('preserves the marker only for the internal Jarvis execution type', () => {
+  it('preserves the marker only for the internal LayPilot execution type', () => {
     const normalized = normalizeExecutionTriggerData('jarvis', {
       command: 'send a message',
       jarvisIngressVerified: true,
@@ -44,15 +44,15 @@ describe('Jarvis ingress trust boundary', () => {
     expect(normalized.jarvisIngressVerified).toBe(true)
   })
 
-  it('rejects an internal Jarvis execution without verified ingress', () => {
+  it('rejects an internal LayPilot execution without verified ingress', () => {
     expect(() => normalizeExecutionTriggerData('jarvis', {
       command: 'send a message',
       jarvisIngressVerified: false,
-    })).toThrow('Jarvis execution requires verified ingress')
+    })).toThrow('LayPilot execution requires verified ingress')
   })
 })
 
-describe('Jarvis trigger saved canvas configuration', () => {
+describe('LayPilot trigger saved canvas configuration', () => {
   it('reads the nested node.data.config shape saved by the inspector', () => {
     expect(readJarvisTriggerConfig({
       label: 'LayPilot Trigger',
@@ -96,7 +96,7 @@ describe('Jarvis trigger saved canvas configuration', () => {
   })
 })
 
-describe('Jarvis WhatsApp sender authorization', () => {
+describe('LayPilot WhatsApp sender authorization', () => {
   const whatsappEvent = {
     orgId: 'org-a',
     command: 'schedule meeting',
@@ -134,7 +134,7 @@ describe('Jarvis WhatsApp sender authorization', () => {
   })
 })
 
-describe('Jarvis external-action approval gate', () => {
+describe('LayPilot external-action approval gate', () => {
   const workflow = (approval: boolean) => ({
     nodes: [
       { id: 'trigger', type: 'jarvis_trigger', data: {} },
@@ -208,12 +208,12 @@ describe('Jarvis external-action approval gate', () => {
     expect(inspectJarvisApprovalRequirements({ nodes: [], edges: null }, true).ok).toBe(false)
   })
 
-  it('honours an explicit opt-out from the Jarvis approval requirement', () => {
+  it('honours an explicit opt-out from the LayPilot approval requirement', () => {
     expect(inspectJarvisApprovalRequirements(workflow(false), false).ok).toBe(true)
   })
 })
 
-describe('Jarvis channel allowlist', () => {
+describe('LayPilot channel allowlist', () => {
   it('treats an explicitly empty channel list as deny-all', () => {
     expect(routeJarvisCommandToWorkflows({
       orgId: 'org-a',
@@ -229,8 +229,8 @@ describe('Jarvis channel allowlist', () => {
   })
 })
 
-describe('Jarvis channel defaults', () => {
-  it('does not enable channels that have no authenticated Jarvis ingress adapter', () => {
+describe('LayPilot channel defaults', () => {
+  it('does not enable channels that have no authenticated LayPilot ingress adapter', () => {
     expect(readJarvisTriggerConfig({ channels: ['web', 'whatsapp', 'telegram', 'slack', 'cron'] }).channels).toEqual(['web', 'whatsapp'])
   })
 

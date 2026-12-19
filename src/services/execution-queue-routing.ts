@@ -46,7 +46,7 @@ export function normalizeExecutionTriggerData(
   if (triggeredBy !== 'jarvis') {
     delete normalized.jarvisIngressVerified
   } else if (normalized.jarvisIngressVerified !== true) {
-    throw new Error('Jarvis execution requires verified ingress')
+    throw new Error('LayPilot execution requires verified ingress')
   }
   // The cheaper-model test marker is set by the execute route for an interactive manual run; no other trigger may carry it.
   if (triggeredBy !== 'manual') delete normalized.__laylaflow_test_models
