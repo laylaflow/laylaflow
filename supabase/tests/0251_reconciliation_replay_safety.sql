@@ -13,6 +13,9 @@ declare
   multi_node_id text := 'reconcile-multi-node-'||suffix;
   actor_id uuid := gen_random_uuid();
   result jsonb;
+  attempt_a uuid;
+  attempt_b uuid;
+  finish_result boolean;
 begin
   insert into public.organizations(id,name,slug) values(org_id,'Reconciliation checkpoint test',org_id);
   insert into public.projects(id,name,org_id) values(project_id,'Reconciliation checkpoint project',org_id);
@@ -44,15 +47,32 @@ begin
     raise exception 'confirmed success must close the matching ledger claim';
   end if;
 
+  select claim_token into attempt_a from public.external_write_ledger where node_execution_id=failed_node_id;
+  if attempt_a is null then raise exception 'initial attempt token must exist'; end if;
+
   result := public.record_provider_action_reconciliation(execution_id,failed_node_id,org_id,actor_id,'confirmed_not_performed','provider-lookup-2','PROVIDER_OUTCOME_UNKNOWN');
   if result->>'decision'<>'confirmed_not_performed' then raise exception 'confirmed non-performance not recorded: %',result; end if;
   if (select status from public.node_executions where id=failed_node_id)<>'error'
      or (select error->>'code' from public.node_executions where id=failed_node_id)<>'OPERATOR_CONFIRMED_NOT_PERFORMED' then
     raise exception 'confirmed non-performance must become a definitive failed checkpoint';
   end if;
-  if (select status from public.external_write_ledger where node_execution_id=failed_node_id)<>'failed' then
-    raise exception 'confirmed non-performance must release only the matching claim for explicit retry';
+  if (select status from public.external_write_ledger where node_execution_id=failed_node_id)<>'failed'
+     or (select claim_token from public.external_write_ledger where node_execution_id=failed_node_id) is not null then
+    raise exception 'confirmed non-performance must invalidate the previous attempt token';
   end if;
+
+  result := public.claim_external_write(execution_id,'failed-step','write-failed',org_id,'create_issue',failed_node_id);
+  if result->>'state'<>'claimed' then raise exception 'explicit retry must acquire a fresh attempt: %',result; end if;
+  attempt_b := (result->>'claim_token')::uuid;
+  if attempt_b is null or attempt_b=attempt_a then raise exception 'retry must receive a distinct attempt token'; end if;
+  finish_result := public.finish_external_write(execution_id,'failed-step','write-failed',attempt_a,'done','{}'::jsonb,null);
+  if finish_result then raise exception 'late completion from attempt A must be fenced'; end if;
+  if (select status from public.external_write_ledger where node_execution_id=failed_node_id)<>'in_flight'
+     or (select claim_token from public.external_write_ledger where node_execution_id=failed_node_id)<>attempt_b then
+    raise exception 'stale attempt A must not mutate attempt B';
+  end if;
+  finish_result := public.finish_external_write(execution_id,'failed-step','write-failed',attempt_b,'done','{"id":"provider-2"}'::jsonb,null);
+  if not finish_result then raise exception 'current attempt B must be allowed to finish'; end if;
 
   result := public.record_provider_action_reconciliation(execution_id,multi_node_id,org_id,actor_id,'confirmed_succeeded','one-reference-only','PROVIDER_OUTCOME_UNKNOWN');
   if result->>'error'<>'multiple_external_writes' then raise exception 'multiple writes must not be bulk reconciled: %',result; end if;
