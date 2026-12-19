@@ -42,7 +42,7 @@ function memoryLedger() {
       if (row.status === 'done') return { state: 'done', result: row.result }
       return { state: 'in_flight' }
     }) as never,
-    finishWrite: (async (ref: { executionId: string; nodeId: string; writeKey: string }, outcome: { status: 'done' | 'failed'; result?: Record<string, unknown> }) => {
+    finishWrite: (async (ref: { executionId: string; nodeId: string; writeKey: string; claimToken: string }, outcome: { status: 'done' | 'failed'; result?: Record<string, unknown> }) => {
       const row = rows.get(id(ref))
       if (row?.status === 'in_flight' && row.claimToken === ref.claimToken) { row.status = outcome.status; row.result = outcome.status === 'done' ? outcome.result ?? null : null; row.claimToken = null }
     }) as never,
