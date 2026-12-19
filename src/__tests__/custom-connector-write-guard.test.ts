@@ -20,7 +20,7 @@ import type { NodeExecutorInput } from '@/services/node-executors/types'
 const realFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = realFetch })
 
-type Claim = { state: 'claimed' } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
+type Claim = { state: 'claimed'; claimToken: string } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
 
 function fakeLedger(claim: Claim | 'throw') {
   const writeKeys: string[] = []
@@ -83,7 +83,7 @@ describe('custom_connector writes go through the exactly-once guard', () => {
   })
 
   it('keeps a redirected write in flight for reconciliation instead of reopening its claim', async () => {
-    const { ledger, finishes } = fakeLedger({ state: 'claimed' })
+    const { ledger, finishes } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     globalThis.fetch = (async () => new Response(null, { status: 307, headers: { location: 'https://93.184.216.34/orders' } })) as unknown as typeof fetch
     const executor = createCustomConnectorExecutor({
       ledger,
@@ -113,7 +113,7 @@ describe('custom_connector writes go through the exactly-once guard', () => {
 
   it('does not guard a GET', async () => {
     // A loopback base URL is refused before any request is made, so this case cannot reach the network.
-    const { ledger, writeKeys } = fakeLedger({ state: 'claimed' })
+    const { ledger, writeKeys } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     const executor = createCustomConnectorExecutor({ ledger, loadConnector: async () => connector({ base_url: 'http://127.0.0.1' }) })
     await executor.execute(nodeInput('read')).catch(() => undefined)
     expect(writeKeys).toEqual([])
@@ -129,7 +129,7 @@ describe('custom_connector writes go through the exactly-once guard', () => {
   })
 
   it('refuses an unpublished connector before any claim', async () => {
-    const { ledger, writeKeys } = fakeLedger({ state: 'claimed' })
+    const { ledger, writeKeys } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     const executor = createCustomConnectorExecutor({ ledger, loadConnector: async () => connector({ status: 'draft' }) })
     const out = await executor.execute(nodeInput('create'))
     expect(out.error?.code).toBe('CUSTOM_CONNECTOR_NOT_FOUND')
@@ -137,7 +137,7 @@ describe('custom_connector writes go through the exactly-once guard', () => {
   })
 
   it('refuses a missing connector before any claim', async () => {
-    const { ledger, writeKeys } = fakeLedger({ state: 'claimed' })
+    const { ledger, writeKeys } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     const executor = createCustomConnectorExecutor({ ledger, loadConnector: async () => null })
     const out = await executor.execute(nodeInput('create'))
     expect(out.error?.code).toBe('CUSTOM_CONNECTOR_NOT_FOUND')
