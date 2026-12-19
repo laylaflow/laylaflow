@@ -190,7 +190,7 @@ const zoomConnector: ConnectorDefinition = {
 }
 
 /** Exchanges the customer's Server-to-Server OAuth credentials for an access token. */
-async function refreshZoomToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
+export async function refreshZoomToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
   const accountId = String((ctx.auth as Record<string, unknown>).accountId || (ctx.auth as Record<string, unknown>).account_id || '')
   const clientId = String((ctx.auth as Record<string, unknown>).clientId || (ctx.auth as Record<string, unknown>).client_id || '')
   const clientSecret = String((ctx.auth as Record<string, unknown>).clientSecret || (ctx.auth as Record<string, unknown>).client_secret || '')

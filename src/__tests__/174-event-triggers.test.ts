@@ -18,7 +18,8 @@ import fs from 'node:fs'
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { clearFeatureFlagCache } from '@/lib/feature-flags'
-import { encryptCredential } from '@/services/credential-vault'
+import { decryptCredentialAsync, encryptCredential } from '@/services/credential-vault'
+import { SELF_MANAGED_TOKEN_MINTERS, classifyTokenMintFailure, mintSelfManagedAccessToken, type SelfManagedTokenMinter } from '@/services/event-triggers/self-managed-token'
 import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
 import { WorkflowNodeSchema } from '@/lib/validations'
 import { NODE_CATEGORIES, getNodeRuntimeSupport } from '@/lib/node-config'
@@ -1075,5 +1076,117 @@ describe('event trigger node extraction', () => {
     expect(extracted?.credentialId).toBe('cred-1')
     expect(extracted?.pollIntervalSeconds).toBe(3600)
     expect(extracted?.enabled).toBe(true)
+  })
+})
+
+// ── Bring-your-own-app credentials (Xero, QuickBooks, Zoom) ─────────────────
+// These store a client id and secret, not an access token. The poller exchanges them the way the connector does on
+// every call. The harness's gmail integration stands in with an injected exchange so no real service is involved.
+
+describe('event trigger poller: bring-your-own-app credentials', () => {
+  const APP = { clientId: 'app-id', clientSecret: 'app-secret', tenantId: 'tenant-1' }
+  afterEach(() => { restoreAllFakes() })
+
+  const run = (harness: PollerHarness, minter: SelfManagedTokenMinter | null) =>
+    runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn, tokenMinters: minter ? { gmail: minter } : {} })
+  const trigger = (harness: PollerHarness) => harness.tables[TABLES.workflow_event_triggers][0]
+
+  it('exchanges the credential for a fresh token and ignores a stale stored one', async () => {
+    const harness = installPollerHarness({ credentialData: APP })
+    const seen: Array<Record<string, unknown>> = []
+    await run(harness, async ctx => { seen.push(ctx.auth as unknown as Record<string, unknown>); return 'fresh-token' })
+
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ clientId: 'app-id', clientSecret: 'app-secret', tenantId: 'tenant-1', refresh_token: 'rt-1' })
+    expect(harness.providerCalls).toHaveLength(1)
+    expect(harness.providerCalls[0].ctx.auth.accessToken).toBe('fresh-token')
+    expect(harness.providerCalls[0].ctx.auth.tenantId).toBe('tenant-1')
+    expect(typeof (harness.providerCalls[0].ctx as unknown as { persistCredentialFields?: unknown }).persistCredentialFields).toBe('function')
+    expect(trigger(harness).enabled).toBe(true)
+  })
+
+  it('works when the credential stores no access token at all', async () => {
+    const harness = installPollerHarness({ credentialData: { ...APP, access_token: '' } })
+    await run(harness, async () => 'fresh-token')
+    expect(harness.providerCalls[0].ctx.auth.accessToken).toBe('fresh-token')
+    expect(trigger(harness).enabled).toBe(true)
+  })
+
+  it('still disables a credential with no access token when no exchange is registered for the integration', async () => {
+    const harness = installPollerHarness({ credentialData: { ...APP, access_token: '' } })
+    await run(harness, null)
+    expect(trigger(harness).enabled).toBe(false)
+    expect(trigger(harness).last_error).toContain('no access token')
+    expect(harness.providerCalls).toHaveLength(0)
+  })
+
+  it('leaves an ordinary credential alone: no exchange, the stored token is used', async () => {
+    const harness = installPollerHarness()
+    let calls = 0
+    await run(harness, async () => { calls++; return 'fresh-token' })
+    expect(calls).toBe(0)
+    expect(harness.providerCalls[0].ctx.auth.accessToken).toBe('test-token-123')
+  })
+
+  it('disables at once when the provider rejects the credential, without leaking secrets', async () => {
+    const harness = installPollerHarness({ credentialData: APP })
+    await run(harness, async () => ({ data: null, error: 'invalid_grant' }))
+    expect(trigger(harness).enabled).toBe(false)
+    expect(trigger(harness).last_error).toContain('Credential rejected by gmail')
+    expect(String(trigger(harness).last_error)).not.toContain('app-secret')
+    expect(harness.providerCalls).toHaveLength(0)
+  })
+
+  it('backs off and stays enabled on a transient failure, including a thrown one', async () => {
+    for (const minter of [
+      async () => ({ data: null, error: 'Xero OAuth request failed' }),
+      async () => { throw new Error('socket hang up') },
+    ] as SelfManagedTokenMinter[]) {
+      const harness = installPollerHarness({ credentialData: APP })
+      await run(harness, minter)
+      expect(trigger(harness).enabled).toBe(true)
+      expect(trigger(harness).consecutive_failures).toBe(1)
+      expect(String(trigger(harness).last_error)).toContain('token exchange failed')
+      expect(trigger(harness).next_poll_at).not.toBeNull()
+      expect(harness.providerCalls).toHaveLength(0)
+      restoreAllFakes()
+    }
+  })
+
+  it('counts a missing or malformed setting toward the failure limit instead of disabling at once', async () => {
+    const harness = installPollerHarness({ credentialData: APP })
+    await run(harness, async () => ({ data: null, error: 'Zoom Server-to-Server OAuth credentials are required (accountId, clientId, clientSecret)' }))
+    expect(trigger(harness).enabled).toBe(true)
+    expect(trigger(harness).consecutive_failures).toBe(1)
+    expect(String(trigger(harness).last_error)).toContain('incomplete or invalid')
+  })
+
+  it('saves a rotated refresh token and keeps every other stored value', async () => {
+    const harness = installPollerHarness({ credentialData: APP })
+    await run(harness, async ctx => {
+      await ctx.persistCredentialFields?.({ refresh_token: 'rt-rotated' })
+      return 'fresh-token'
+    })
+    const stored = await decryptCredentialAsync(String(harness.tables[TABLES.credentials][0].encrypted_data))
+    expect(stored.refresh_token).toBe('rt-rotated')
+    expect(stored).toMatchObject({ clientId: 'app-id', clientSecret: 'app-secret', tenantId: 'tenant-1', access_token: 'test-token-123' })
+    expect(harness.providerCalls[0].ctx.auth.accessToken).toBe('fresh-token')
+  })
+
+  it('registers the exchange for Xero, QuickBooks and Zoom only', () => {
+    expect(Object.keys(SELF_MANAGED_TOKEN_MINTERS).sort()).toEqual(['quickbooks', 'xero', 'zoom'])
+  })
+
+  it('classifies exchange failures by what the provider said', () => {
+    const kind = (error: string) => classifyTokenMintFailure('xero', { data: null, error }).kind
+    for (const error of ['invalid_grant', 'invalid_client', 'unauthorized_client', 'Xero OAuth error 401']) expect(kind(error)).toBe('auth')
+    for (const error of ['QuickBooks OAuth credentials are required (clientId, clientSecret, refreshToken)', 'invalid_request']) expect(kind(error)).toBe('permanent')
+    for (const error of ['Xero OAuth request failed', 'Xero OAuth error 500', 'The operation was aborted']) expect(kind(error)).toBe('server')
+  })
+
+  it('treats an empty token as a transient failure', async () => {
+    const result = await mintSelfManagedAccessToken('xero', async () => '', { auth: { type: 'oauth2' }, env: {} } as never)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error.kind).toBe('server')
   })
 })
