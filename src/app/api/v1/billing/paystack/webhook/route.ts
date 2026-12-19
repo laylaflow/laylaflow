@@ -108,18 +108,11 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // The org_id from the metadata. Paystack includes the
-  // metadata we set during initializeTransaction in the webhook payload.
-  // We also check the customer email as a fallback.
-  const orgId = (payload.data as Record<string, unknown> & { metadata?: { org_id?: string } }).metadata?.org_id
-  if (!orgId || typeof orgId !== 'string') {
-    logger.warn({ event: payload.event }, 'Paystack webhook: no org_id in metadata')
-    return NextResponse.json({ success: false, error: 'No org_id in metadata' }, { status: 400 })
-  }
-
   // A marketplace purchase names no org_id in metadata (the buyer org travels
   // in the verified transaction's marketplace metadata), so route those
-  // deliveries to the marketplace fulfillment before the plan-grant logic.
+  // deliveries to the marketplace fulfillment before the org_id check and the
+  // plan-grant logic. Fulfillment re-reads the payment from Paystack and does
+  // not depend on org_id.
   if (payload.event === 'charge.success' &&
       (payload.data as unknown as { metadata?: { type?: string } } | undefined)?.metadata?.type === 'marketplace_purchase') {
     try {
@@ -131,6 +124,15 @@ export async function POST(req: NextRequest) {
       await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
       return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
     }
+  }
+
+  // The org_id from the metadata. Paystack includes the
+  // metadata we set during initializeTransaction in the webhook payload.
+  // We also check the customer email as a fallback.
+  const orgId = (payload.data as Record<string, unknown> & { metadata?: { org_id?: string } }).metadata?.org_id
+  if (!orgId || typeof orgId !== 'string') {
+    logger.warn({ event: payload.event }, 'Paystack webhook: no org_id in metadata')
+    return NextResponse.json({ success: false, error: 'No org_id in metadata' }, { status: 400 })
   }
 
   try {
