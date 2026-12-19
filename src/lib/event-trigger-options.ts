@@ -76,4 +76,5 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'brevo', label: 'Brevo — new contact', event: 'new_contact', defaultConfig: {} },
   { id: 'squarespace', label: 'Squarespace — new order', event: 'new_order', defaultConfig: {} },
   { id: 'outlook', label: 'Outlook — new email', event: 'new_email', defaultConfig: {} },
+  { id: 'zoho_crm', label: 'Zoho CRM — new lead', event: 'new_lead', defaultConfig: {} },
 ] as const
