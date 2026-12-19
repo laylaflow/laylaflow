@@ -295,6 +295,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         )
       }
       let writeRef: { executionId: string; nodeId: string; nodeExecutionId: string; writeKey: string } | null = null
+      let writeAttemptRef: ({ executionId: string; nodeId: string; nodeExecutionId: string; writeKey: string; claimToken: string }) | null = null
       if (requiresWriteGuard && executionId && nodeExecutionId) {
         const loopIndex = typeof context.index === 'number' ? context.index : undefined
         writeRef = { executionId, nodeId: node.id, nodeExecutionId, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
@@ -304,6 +305,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         } catch (error) {
           return fail(error instanceof Error ? error.message : 'The write guard could not verify this change, so it was not sent.', 'EXTERNAL_WRITE_GUARD_UNAVAILABLE', started)
         }
+        if (claim.state === 'claimed') writeAttemptRef = { ...writeRef, claimToken: claim.claimToken }
         if (claim.state === 'done') {
           logger.info({ executionId, nodeId: node.id, operation }, 'App write already sent for this run; returning the recorded result')
           const stored = claim.result ?? {}
@@ -338,8 +340,8 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       if (result.error) {
         // A provider may explicitly report that dispatch outcome is unknown (for example, a
         // timeout after accepting a request). Keep the ledger in_flight so replay cannot resend.
-        if (writeRef && result.code !== 'PROVIDER_OUTCOME_UNKNOWN') {
-          await deps.finishWrite!(writeRef, { status: 'failed', errorCode: result.code })
+        if (writeAttemptRef && result.code !== 'PROVIDER_OUTCOME_UNKNOWN') {
+          await deps.finishWrite!(writeAttemptRef, { status: 'failed', errorCode: result.code })
         }
         // Only clearly read-shaped operations may be retried. Writes are never retryable, and neither is an
         // operation whose name does not say it only reads (publish_media, reply_to_comment, ...): repeating it
@@ -356,7 +358,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         ? result.data as Record<string, unknown>
         : { value: result.data }
 
-      if (writeRef) await deps.finishWrite!(writeRef, { status: 'done', result: data })
+      if (writeAttemptRef) await deps.finishWrite!(writeAttemptRef, { status: 'done', result: data })
 
       // Spread the data as top-level fields so `{{ node.field }}` works,
       // and also keep the full response under `data` for `{{ node.data }}`.
