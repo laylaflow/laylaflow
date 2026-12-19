@@ -15,7 +15,8 @@ const ECHO = `
 const { parentPort } = require('node:worker_threads')
 parentPort.on('message', async ({ id, params }) => {
   if (params.code === 'hang') { for (;;) {} }
-  if (params.code === 'crash') { process.exit(3) }
+  // return after exit: Bun 1.3.x keeps running the handler after process.exit() inside a worker, which would answer the job.
+  if (params.code === 'crash') { process.exit(3); return }
   if (params.code.startsWith('slow:')) await new Promise(r => setTimeout(r, Number(params.code.slice(5))))
   parentPort.postMessage({ id, result: { ok: true, result: params.code, logs: [], durationMs: 1 } })
 })`

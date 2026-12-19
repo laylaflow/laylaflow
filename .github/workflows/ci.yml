@@ -93,6 +93,9 @@ jobs:
       - name: bun run build
         if: always()
         run: bun run build
+        env:
+          # The Next.js TypeScript step exceeds Node's default ~2 GB heap and was killed (OOM) on the runner.
+          NODE_OPTIONS: --max-old-space-size=6144
       - name: Install Chromium for authenticated browser E2E
         if: ${{ env.E2E_BASE_URL != '' && env.E2E_EMAIL != '' && env.E2E_PASSWORD != '' && env.E2E_SECOND_EMAIL != '' && env.E2E_SECOND_PASSWORD != '' && env.E2E_SUPABASE_URL != '' && env.E2E_SUPABASE_ANON_KEY != '' }}
         run: npm install --global playwright@1.56.1 && playwright install --with-deps chromium
