@@ -551,6 +551,32 @@ describe('event trigger poller', () => {
   beforeEach(() => { harness = installPollerHarness() })
   afterEach(() => { restoreAllFakes() })
 
+  it('polls an API-key-only credential instead of disabling it for having no access token', async () => {
+    harness.tables[TABLES.credentials][0].auth_type = 'api_key'
+    harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential({ api_key: 'sk-only' })
+    harness.setProviderResult({ events: [], nextCursor: { at: 1, ids: [] } })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+    expect(harness.providerCalls).toHaveLength(1)
+    expect(harness.providerCalls[0].ctx.auth.apiKey).toBe('sk-only')
+    expect(harness.tables[TABLES.workflow_event_triggers][0].enabled).toBe(true)
+  })
+
+  it('polls bot-token and basic-auth credentials, but still disables a credential with no secret at all', async () => {
+    for (const data of [{ bot_token: 'b' }, { username: 'u', password: 'p' }]) {
+      harness = installPollerHarness()
+      harness.tables[TABLES.credentials][0].auth_type = 'api_key'
+      harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential(data)
+      await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+      expect(harness.providerCalls).toHaveLength(1)
+    }
+    harness = installPollerHarness()
+    harness.tables[TABLES.credentials][0].auth_type = 'api_key'
+    harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential({ note: 'nothing usable' })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+    expect(harness.providerCalls).toHaveLength(0)
+    expect(harness.tables[TABLES.workflow_event_triggers][0].enabled).toBe(false)
+  })
+
   it('forwards whitelisted provider credential metadata to the polling provider', async () => {
     harness = installPollerHarness({
       credentialData: {
