@@ -101,6 +101,7 @@ export type EventTriggerIntegration =
   | 'squarespace'
   | 'outlook'
   | 'zoho_crm'
+  | 'salesforce'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -275,6 +276,7 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'squarespace',
   'outlook',
   'zoho_crm',
+  'salesforce',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -387,6 +389,7 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   squarespace: 'new_order',
   outlook: 'new_email',
   zoho_crm: 'new_lead',
+  salesforce: 'new_lead',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

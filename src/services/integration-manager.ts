@@ -68,6 +68,7 @@ export const CONNECTOR_CREDENTIAL_FIELDS = [
   'database', // Odoo database name
   'sslMode', // Postgres TLS verification mode (verify | no-verify)
   'baseUrl', // User-hosted connector API base URL (validated before use)
+  'instance_url', 'instanceUrl', // Salesforce org URL returned with the OAuth token (host-checked before use)
 ] as const
 
 export function pickConnectorCredentialFields(data: Record<string, unknown>): Record<string, string> {
