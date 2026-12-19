@@ -680,7 +680,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
       {effectiveNodeType === 'jarvis_trigger' && (
         <section className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-3" data-testid="jarvis-trigger-rules">
           <div>
-            <Label className="text-xs font-semibold text-emerald-900">Jarvis Trigger Rules</Label>
+            <Label className="text-xs font-semibold text-emerald-900">LayPilot Trigger Rules</Label>
             <p className="mt-1 text-[10px] leading-relaxed text-slate-600">Choose which commands start this workflow. WhatsApp requires a verified Meta webhook, the matching business phone number ID and an explicit sender allowlist.</p>
           </div>
           <FieldWrapper>
@@ -689,7 +689,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               value={String(data.intentDescription ?? '')}
               onChange={event => update({ intentDescription: event.target.value })}
               className="min-h-[72px] text-xs"
-              placeholder="When should Jarvis wake this workflow?"
+              placeholder="When should LayPilot wake this workflow?"
             />
           </FieldWrapper>
           <FieldWrapper>

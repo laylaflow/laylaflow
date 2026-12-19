@@ -55,7 +55,7 @@ describe('Jarvis ingress trust boundary', () => {
 describe('Jarvis trigger saved canvas configuration', () => {
   it('reads the nested node.data.config shape saved by the inspector', () => {
     expect(readJarvisTriggerConfig({
-      label: 'Jarvis Trigger',
+      label: 'LayPilot Trigger',
       config: {
         intentDescription: 'Schedule executive meetings',
         triggerKeywords: ['schedule', 'calendar'],

@@ -99,7 +99,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
     .maybeSingle()
   if (memberError) {
     logger.error({ orgId: input.orgId, userId: input.userId, channel: input.channel, error: memberError }, 'Jarvis actor membership verification failed')
-    throw new JarvisDispatchError('Jarvis could not verify the command owner.')
+    throw new JarvisDispatchError('LayPilot could not verify the command owner.')
   }
   if (!member) {
     throw new JarvisDispatchError('The command owner is no longer an active organization member.', 'INVALID_INPUT')
@@ -110,7 +110,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
     plan = await checkPlanLimit(input.orgId)
   } catch (error) {
     logger.error({ orgId: input.orgId, error }, 'Jarvis plan limit lookup failed')
-    throw new JarvisDispatchError('Jarvis could not verify the organisation execution allowance.')
+    throw new JarvisDispatchError('LayPilot could not verify the organisation execution allowance.')
   }
   if (!plan.allowed) throw new JarvisDispatchError(plan.reason || 'Your organisation has reached its execution limit.', 'PLAN_LIMIT')
 
@@ -120,7 +120,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
     .eq('org_id', input.orgId)
   if (projectsError) {
     logger.error({ orgId: input.orgId, error: projectsError }, 'Jarvis project lookup failed')
-    throw new JarvisDispatchError('Jarvis could not load this organisation’s workflows.')
+    throw new JarvisDispatchError('LayPilot could not load this organisation’s workflows.')
   }
   const projectIds = (projects || []).map((project: Record<string, unknown>) => String(project.id)).filter(Boolean)
   if (projectIds.length === 0) return { status: 'no_match' }
@@ -135,7 +135,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
     .limit(500)
   if (workflowsError) {
     logger.error({ orgId: input.orgId, error: workflowsError }, 'Jarvis published workflow lookup failed')
-    throw new JarvisDispatchError('Jarvis could not load published workflows.')
+    throw new JarvisDispatchError('LayPilot could not load published workflows.')
   }
   if ((workflows || []).length >= 500) {
     throw new JarvisDispatchError('Too many active workflows to route this command safely.')
@@ -157,7 +157,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
   const selectedRow = (workflows || []).find((row: Record<string, unknown>) => String(row.id) === selected.workflowId) as Record<string, unknown> | undefined
   const selectedCandidates = candidates.filter(candidate => candidate.workflowId === selected.workflowId)
   if (!selectedRow || selectedCandidates.length === 0) {
-    throw new JarvisDispatchError('Jarvis could not resolve the selected published workflow.')
+    throw new JarvisDispatchError('LayPilot could not resolve the selected published workflow.')
   }
   const approval = inspectJarvisApprovalRequirements(
     selectedRow.published_definition,
@@ -165,7 +165,7 @@ export async function dispatchJarvisCommand(input: AuthenticatedJarvisCommand): 
   )
   if (!approval.ok) {
     logger.warn({ orgId: input.orgId, workflowId: selected.workflowId, unguardedNodeIds: approval.unguardedNodeIds }, 'Jarvis refused a workflow with unapproved external writes')
-    throw new JarvisDispatchError('This Jarvis workflow has external actions that are not protected by a Human Approval step. Add approval gates before publishing or disable this requirement explicitly.', 'INVALID_INPUT')
+    throw new JarvisDispatchError('This LayPilot workflow has external actions that are not protected by a Human Approval step. Add approval gates before publishing or disable this requirement explicitly.', 'INVALID_INPUT')
   }
 
   const digest = createHash('sha256')

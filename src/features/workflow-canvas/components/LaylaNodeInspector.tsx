@@ -152,12 +152,12 @@ export function LaylaNodeInspector() {
           <section className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5" data-testid="jarvis-trigger-rules">
             <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-500">
               <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-              <span>Jarvis Trigger Rules</span>
+              <span>LayPilot Trigger Rules</span>
             </div>
 
             <div>
               <label htmlFor="jarvis-intent-description" className="mb-1 block text-[11px] font-bold text-zinc-800">
-                When should Jarvis wake this workflow?
+                When should LayPilot wake this workflow?
               </label>
               <textarea
                 id="jarvis-intent-description"

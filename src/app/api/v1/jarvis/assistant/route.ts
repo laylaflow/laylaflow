@@ -32,7 +32,7 @@ const handlers = createHandlers({
       const limit = await checkRateLimit(`jarvis-assistant:${ctx.userId}`, 12, 60_000)
       if (!limit.allowed) return rateLimited(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000)))
     } catch {
-      return serviceUnavailable('Jarvis is temporarily unavailable')
+      return serviceUnavailable('LayPilot is temporarily unavailable')
     }
 
     let raw: unknown
@@ -41,7 +41,7 @@ const handlers = createHandlers({
       return badRequest('Invalid JSON request body')
     }
     const parsed = BodySchema.safeParse(raw)
-    if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid Jarvis message')
+    if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid LayPilot message')
     const { message, history, projectId } = parsed.data
 
     let credential: Awaited<ReturnType<typeof resolveProjectOpenAiCredential>>
@@ -53,9 +53,9 @@ const handlers = createHandlers({
     }
     if (!credential.ok) {
       if (credential.reason === 'project_not_found') return forbidden('Project not found in your organization')
-      if (credential.reason === 'ambiguous') return badRequest('Several OpenAI credentials are connected to this project. Keep one so Jarvis knows which to use.')
+      if (credential.reason === 'ambiguous') return badRequest('Several OpenAI credentials are connected to this project. Keep one so LayPilot knows which to use.')
       if (credential.reason === 'invalid_credential') return badRequest('The OpenAI credential on this project is not valid.')
-      return serviceUnavailable('Connect an OpenAI credential to this project, or configure a local AI endpoint, to use Jarvis.')
+      return serviceUnavailable('Connect an OpenAI credential to this project, or configure a local AI endpoint, to use LayPilot.')
     }
 
     const config = buildServerAiConfig(credential.apiKey, process.env.LAYLAFLOW_JARVIS_MODEL || 'gpt-4o-mini', { temperature: 0.2, maxTokens: JARVIS_LIMITS.maxOutputTokens })
@@ -65,7 +65,7 @@ const handlers = createHandlers({
       const gate = await gateAiModel({ orgId: ctx.orgId, provider: config.provider, model: config.model, estimatedInputTokens: Math.ceil(TURN_BUDGET_TOKENS / 2), maxOutputTokens: JARVIS_LIMITS.maxOutputTokens, task: 'agent' })
       if (!gate.ok) return NextResponse.json({ success: false, error: gate.message, code: gate.code }, { status: gate.status })
       const reservation = await reserveAiRunBudget(ctx.orgId, budgetRunId, TURN_BUDGET_TOKENS, { operation: 'jarvis_assistant', provider: config.provider, model: config.model })
-      if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved). Jarvis is paused until it resets.`)
+      if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved). LayPilot is paused until it resets.`)
       budgetOpen = true
 
       const result = await runJarvisTurn({ orgId: ctx.orgId, userId: ctx.userId, projectId, message, history, config, tokenCeiling: TURN_BUDGET_TOKENS, signal: req.signal })
@@ -84,7 +84,7 @@ const handlers = createHandlers({
       }
       if (error instanceof JarvisActionError) return serviceUnavailable(error.message)
       logger.error({ orgId: ctx.orgId, userId: ctx.userId, error }, 'Jarvis assistant turn failed')
-      return serverError('Jarvis could not answer right now. Please try again.')
+      return serverError('LayPilot could not answer right now. Please try again.')
     }
   },
 })

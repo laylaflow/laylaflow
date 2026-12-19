@@ -20,7 +20,7 @@ const handlers = createHandlers({
     try {
       rate = await checkRateLimit(`jarvis:${ctx.userId}`, 10, 60_000)
     } catch {
-      return serviceUnavailable('Jarvis rate limiter unavailable')
+      return serviceUnavailable('LayPilot rate limiter unavailable')
     }
     if (!rate.allowed) return rateLimited(Math.ceil((rate.resetAt - Date.now()) / 1000))
 
@@ -39,7 +39,7 @@ const handlers = createHandlers({
       return badRequest('Invalid JSON request body')
     }
     const parsed = CommandSchema.safeParse(body)
-    if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid Jarvis command')
+    if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid LayPilot command')
 
     try {
       const result = await dispatchJarvisCommand({
@@ -51,10 +51,10 @@ const handlers = createHandlers({
         idempotencyKey,
       })
       if (result.status === 'no_match') {
-        return NextResponse.json({ success: false, status: 'no_match', error: 'No active published Jarvis workflow matched this command.' }, { status: 404 })
+        return NextResponse.json({ success: false, status: 'no_match', error: 'No active published LayPilot workflow matched this command.' }, { status: 404 })
       }
       if (result.status === 'ambiguous') {
-        return NextResponse.json({ success: false, status: 'ambiguous', error: 'More than one published Jarvis workflow matched equally. Add more specific trigger keywords.' }, { status: 409 })
+        return NextResponse.json({ success: false, status: 'ambiguous', error: 'More than one published LayPilot workflow matched equally. Add more specific trigger keywords.' }, { status: 409 })
       }
       return NextResponse.json({ success: true, ...result, status: 'started' }, { status: 202, headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {
@@ -67,7 +67,7 @@ const handlers = createHandlers({
         return serviceUnavailable(error.message)
       }
       logger.error({ orgId: ctx.orgId, userId: ctx.userId, error }, 'Jarvis command request failed')
-      return serverError('Jarvis could not start the requested workflow')
+      return serverError('LayPilot could not start the requested workflow')
     }
   },
 })

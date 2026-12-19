@@ -186,14 +186,14 @@ export const jarvisTriggerExecutor: NodeExecutor = {
     if (value.jarvisIngressVerified !== true) {
       return {
         output: {},
-        error: { message: 'Jarvis command did not come from a verified ingress.', code: 'JARVIS_INGRESS_UNVERIFIED', retryable: false },
+        error: { message: 'LayPilot command did not come from a verified ingress.', code: 'JARVIS_INGRESS_UNVERIFIED', retryable: false },
         durationMs: Date.now() - started,
       }
     }
     if (!command || !senderId || !allowedChannels.has(channel)) {
       return {
         output: {},
-        error: { message: 'Jarvis command is missing a valid command, channel, or authenticated sender.', code: 'JARVIS_TRIGGER_INVALID', retryable: false },
+        error: { message: 'LayPilot command is missing a valid command, channel, or authenticated sender.', code: 'JARVIS_TRIGGER_INVALID', retryable: false },
         durationMs: Date.now() - started,
       }
     }

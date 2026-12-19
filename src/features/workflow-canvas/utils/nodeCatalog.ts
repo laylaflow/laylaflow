@@ -56,11 +56,11 @@ export const NODE_CATALOG: NodeCatalogItem[] = [
     templateId: 'jarvis_trigger',
     categoryLabel: 'Triggers',
     variant: 'trigger',
-    title: 'Jarvis Trigger',
+    title: 'LayPilot Trigger',
     subtitle: 'Voice, Chat & Multi-Agent Wake',
     iconKey: 'ai',
     accentColor: 'emerald',
-    badgeText: 'JARVIS',
+    badgeText: 'LAYPILOT',
     inputs: [],
     outputs: [{ id: 'out', label: 'Command', dataType: 'json' }],
     defaultConfig: {
