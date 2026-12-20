@@ -9,9 +9,10 @@ import { parseBrevoContacts } from '@/services/event-triggers/providers/brevo'
 import { parseTwilioMessages } from '@/services/event-triggers/providers/twilio'
 import { parseSquarespaceOrders } from '@/services/event-triggers/providers/squarespace'
 import { parseOutlookMessages } from '@/services/event-triggers/providers/outlook'
+import { parseZohoLeads } from '@/services/event-triggers/providers/zoho-crm'
 import type { ConnectorContext } from '@/services/connectors/types'
 
-const NEW = [['stripe', 'new_transaction'], ['hubspot', 'new_contact'], ['twilio', 'new_message'], ['brevo', 'new_contact'], ['squarespace', 'new_order'], ['outlook', 'new_email']] as const
+const NEW = [['stripe', 'new_transaction'], ['hubspot', 'new_contact'], ['twilio', 'new_message'], ['brevo', 'new_contact'], ['squarespace', 'new_order'], ['outlook', 'new_email'], ['zoho_crm', 'new_lead']] as const
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const T = (iso: string) => Date.parse(iso)
 
@@ -166,5 +167,89 @@ describe('provider requests', () => {
     for (const [id] of NEW) {
       await expect(EVENT_TRIGGER_PROVIDERS[id]!.poll(ctx({}), {}, null)).rejects.toMatchObject({ kind: expect.stringMatching(/auth|permanent/) })
     }
+  })
+})
+
+describe('Zoho CRM new lead', () => {
+  const original = globalThis.fetch
+  afterEach(() => { globalThis.fetch = original })
+  const ctx = (auth: Record<string, unknown>) => ({ auth: { type: 'oauth2', ...auth }, env: {} }) as unknown as ConnectorContext
+  const mock = (respond: () => Response) => {
+    const calls: { url: string; headers: Record<string, string> }[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), headers: (init?.headers ?? {}) as Record<string, string> })
+      return respond()
+    }) as unknown as typeof fetch
+    return calls
+  }
+  const provider = EVENT_TRIGGER_PROVIDERS.zoho_crm!
+
+  it('delivers leads created at or after the cursor, not old leads that were edited, oldest first', () => {
+    const events = parseZohoLeads({ data: [
+      { id: '30', First_Name: 'Cy', Last_Name: 'C', Email: 'c@x.test', Created_Time: '2026-01-03T10:00:00+01:00', Owner: { name: 'Sam', id: '9' }, Lead_Status: 'Not Contacted' },
+      { id: '20', Last_Name: 'B', Email: 'b@x.test', Created_Time: '2026-01-02T00:00:00+00:00', Company: 'Acme', Lead_Source: 'Web' },
+      { id: '10', Last_Name: 'Old', Created_Time: '2025-12-01T00:00:00+00:00' },
+      { id: 5, Last_Name: 'Numeric', Created_Time: '2026-01-02T12:00:00+00:00' },
+    ] }, { since: T('2026-01-01T00:00:00Z'), seen: [] })
+    expect(events.map(event => event.id)).toEqual(['20', '5', '30'])
+    expect(events[0].payload).toMatchObject({ lastName: 'B', email: 'b@x.test', company: 'Acme', leadSource: 'Web' })
+    expect(events[2].payload).toMatchObject({ firstName: 'Cy', owner: 'Sam', leadStatus: 'Not Contacted' })
+  })
+
+  it('tolerates an empty, missing or malformed data list', () => {
+    for (const body of [{}, { data: null }, { data: 'x' }, null, 'x']) expect(parseZohoLeads(body, { since: 0, seen: [] })).toEqual([])
+  })
+
+  it('does not call Zoho to baseline, then asks for the newest-created leads', async () => {
+    const calls = mock(() => json({ data: [] }))
+    const baseline = await provider.poll(ctx({ accessToken: 'zoho_secret' }), {}, null)
+    expect(calls).toHaveLength(0)
+    const since = T('2026-12-19T08:00:10Z')
+    await provider.poll(ctx({ accessToken: 'zoho_secret' }), {}, { since, seen: [] })
+    expect(baseline.events).toEqual([])
+    expect(calls[0].url.startsWith('https://www.zohoapis.com/crm/v2/Leads?')).toBe(true)
+    expect(decodeURIComponent(calls[0].url)).toContain('sort_by=Created_Time')
+    expect(decodeURIComponent(calls[0].url)).toContain('sort_order=desc')
+    expect(calls[0].url).not.toContain('zoho_secret')
+    expect(decodeURIComponent(calls[0].url)).toContain('per_page=200')
+    expect(calls[0].headers.Authorization).toBe('Zoho-oauthtoken zoho_secret')
+    expect(Object.keys(calls[0].headers)).not.toContain('If-Modified-Since')
+  })
+
+  it('uses the credential data centre', async () => {
+    const calls = mock(() => json({ data: [] }))
+    await provider.poll(ctx({ accessToken: 't', region: 'eu' }), {}, { since: 1, seen: [] })
+    await provider.poll(ctx({ accessToken: 't', dc: 'in' }), {}, { since: 1, seen: [] })
+    expect(calls.map(call => new URL(call.url).host)).toEqual(['www.zohoapis.eu', 'www.zohoapis.in'])
+  })
+
+  it('treats 204 (no leads at all) as no new leads and keeps the cursor', async () => {
+    const cursor = { since: T('2026-12-19T08:00:00Z'), seen: ['9'] }
+    mock(() => new Response(null, { status: 204 }))
+    const result = await provider.poll(ctx({ accessToken: 't' }), {}, cursor)
+    expect(result.events).toEqual([])
+    expect(result.nextCursor).toEqual(cursor)
+  })
+
+  it('returns the lead, advances the cursor and never leaks the token', async () => {
+    mock(() => json({ data: [{ id: '77', Last_Name: 'New', Created_Time: '2026-12-19T08:30:00+00:00' }] }))
+    const result = await provider.poll(ctx({ accessToken: 'zoho_secret' }), {}, { since: T('2026-12-19T08:00:00Z'), seen: [] })
+    expect(result.events.map(event => event.id)).toEqual(['77'])
+    expect(result.nextCursor).toEqual({ since: T('2026-12-19T08:30:00Z'), seen: ['77'] })
+    expect(JSON.stringify(result)).not.toContain('zoho_secret')
+  })
+
+  it('classifies a rejected token as an auth failure and an outage as a server failure', async () => {
+    mock(() => json({ code: 'INVALID_TOKEN' }, 401))
+    await expect(provider.poll(ctx({ accessToken: 't' }), {}, { since: 1, seen: [] })).rejects.toMatchObject({ kind: 'auth' })
+    mock(() => json({}, 503))
+    await expect(provider.poll(ctx({ accessToken: 't' }), {}, { since: 1, seen: [] })).rejects.toMatchObject({ kind: 'server' })
+  })
+
+  it('repairs a damaged cursor instead of crashing', async () => {
+    mock(() => json({ data: [] }))
+    const result = await provider.poll(ctx({ accessToken: 't' }), {}, { since: 'nope', seen: 7 })
+    expect(result.events).toEqual([])
+    expect(typeof (result.nextCursor as { since: number }).since).toBe('number')
   })
 })

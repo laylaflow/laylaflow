@@ -1469,7 +1469,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_deals', name: 'List Deals', description: 'List Zoho CRM deals', inputs: [{ name: 'per_page', type: 'number', label: 'Per page (max 200)' }], outputs: { deals: 'array' } },
       { key: 'update_lead', name: 'Update Lead', description: 'Update a Zoho CRM lead. Writes data — put a Human Approval step before this.', inputs: [{ name: 'lead_id', type: 'string', label: 'Lead ID', required: true }, { name: 'first_name', type: 'string', label: 'First Name' }, { name: 'last_name', type: 'string', label: 'Last Name' }, { name: 'email', type: 'string', label: 'Email' }, { name: 'phone', type: 'string', label: 'Phone' }, { name: 'company', type: 'string', label: 'Company' }], outputs: { lead: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_lead', name: 'New Lead', description: 'Checks for new leads every few minutes and starts the workflow once per lead', outputs: { id: 'string', firstName: 'string', lastName: 'string', email: 'string', phone: 'string', company: 'string', leadSource: 'string', leadStatus: 'string', owner: 'string', createdAt: 'string' } },
+    ],
     inputFields: [{ name: 'region', type: 'select', label: 'Data Center', options: ['com', 'eu', 'in', 'au', 'sa'] }],
   },
   {

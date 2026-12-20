@@ -12,7 +12,7 @@ import { recordProbeFailure } from './probe-diagnostics'
  * from the credential's `region` field; default is `.com`.
  * API: https://www.zoho.com/crm/developer/docs/api/
  */
-function zohoBase(ctx: ConnectorContext): string {
+export function zohoBase(ctx: ConnectorContext): string {
   const region = String((ctx.auth as Record<string, unknown>).region || (ctx.auth as Record<string, unknown>).dc || 'com')
   switch (region) {
     case 'eu': return 'https://www.zohoapis.eu'

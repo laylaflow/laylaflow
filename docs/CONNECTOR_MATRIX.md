@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **213** · Operations: **998** · Polling-trigger integrations: **84**
+Integrations: **213** · Operations: **998** · Polling-trigger integrations: **85**
 Verified against the real provider: **0 of 213**. Everything else is built from provider documentation and tested against recorded responses only; see `src/services/connector-live-verification.ts`.
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
@@ -71,7 +71,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Pipedrive (`pipedrive`) | crm | api_key | 7 (7/0) | new_deal | — | yes |  | no |
 | Pipedrive Extra (`pipedrive_extra`) | crm | api_key | 4 (4/0) | — | — | NO |  | no |
 | Salesforce (`salesforce`) | crm | oauth2 | 4 (4/0) | — | record_created | yes | yes | no |
-| Zoho CRM (`zoho_crm`) | crm | oauth2 | 6 (6/0) | — | — | yes |  | no |
+| Zoho CRM (`zoho_crm`) | crm | oauth2 | 6 (6/0) | new_lead | — | yes |  | no |
 | Airtable (`airtable`) | database | api_key | 4 (4/0) | new_record | record_created | yes |  | no |
 | Baserow (`baserow`) | database | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Google Sheets (`google_sheets`) | database | oauth2 | 4 (4/0) | new_row | row_updated | yes |  | no |
