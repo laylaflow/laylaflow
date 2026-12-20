@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **213** · Operations: **998** · Polling-trigger integrations: **84**
+Integrations: **213** · Operations: **998** · Polling-trigger integrations: **89**
 Verified against the real provider: **0 of 213**. Everything else is built from provider documentation and tested against recorded responses only; see `src/services/connector-live-verification.ts`.
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
@@ -13,7 +13,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 |---|---|---|---|---|---|---|---|---|
 | Avalara (`avalara`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Brex (`brex`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
-| Chargebee (`chargebee`) | accounting | basic_auth | 4 (4/0) | — | — | yes |  | no |
+| Chargebee (`chargebee`) | accounting | basic_auth | 4 (4/0) | new_subscription | — | yes |  | no |
 | Chargify (`chargify`) | accounting | api_key | 3 (3/0) | — | — | yes |  | no |
 | Plaid (`plaid`) | accounting | api_key | 8 (8/0) | new_transaction | — | yes |  | no |
 | QuickBooks (`quickbooks`) | accounting | oauth2 | 6 (6/0) | — | — | yes |  | no |
@@ -105,11 +105,11 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | PayPal (`paypal`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  | no |
 | Printful (`printful`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Printify (`printify`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
-| Razorpay (`razorpay`) | ecommerce | api_key | 6 (6/0) | — | — | yes |  | no |
+| Razorpay (`razorpay`) | ecommerce | api_key | 6 (6/0) | new_transaction | — | yes |  | no |
 | Shippo (`shippo`) | ecommerce | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | ShipStation (`shipstation`) | ecommerce | basic_auth | 3 (3/0) | — | — | yes |  | no |
 | Shopify (`shopify`) | ecommerce | api_key | 7 (7/0) | new_order | order_created | yes |  | no |
-| Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | — | — | yes |  | no |
+| Square (`square`) | ecommerce | oauth2, api_key | 7 (7/0) | new_transaction | — | yes |  | no |
 | Squarespace (`squarespace`) | ecommerce | api_key, bearer_token | 3 (3/0) | new_order | — | yes |  | no |
 | Stripe Billing (`stripe_billing`) | ecommerce | bearer_token | 8 (8/0) | new_subscription | — | yes |  | no |
 | Webflow (`webflow`) | ecommerce | bearer_token | 8 (8/0) | new_collection_item | — | yes |  | no |
@@ -208,7 +208,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Unsplash (`unsplash`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Vimeo (`vimeo`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Calendly (`calendly`) | utility | api_key | 6 (6/0) | new_invitee | invitee_created | yes |  | no |
-| Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | — | order_placed | yes |  | no |
+| Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | new_attendee | order_placed | yes |  | no |
 | Flutterwave (`flutterwave`) | utility | api_key | 6 (6/0) | — | charge_completed | yes |  | no |
 | Google Forms (`google_forms`) | utility | oauth2 | 3 (3/0) | — | form_submitted | yes |  | no |
 | HTTP Poller (`http_poller`) | utility | none | 1 (1/0) | — | — | NO |  | no |
@@ -223,4 +223,4 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Todoist (`todoist`) | utility | api_key | 5 (5/0) | new_task | — | yes |  | no |
 | Typeform (`typeform`) | utility | api_key | 4 (4/0) | new_response | form_submitted | yes |  | no |
 | Webhook Sender (`webhook_sender`) | utility | none | 1 (1/0) | — | — | NO |  | no |
-| Wufoo (`wufoo`) | utility | api_key | 3 (3/0) | — | — | yes |  | no |
+| Wufoo (`wufoo`) | utility | api_key | 3 (3/0) | new_response | — | yes |  | no |

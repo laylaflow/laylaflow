@@ -76,4 +76,9 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'brevo', label: 'Brevo — new contact', event: 'new_contact', defaultConfig: {} },
   { id: 'squarespace', label: 'Squarespace — new order', event: 'new_order', defaultConfig: {} },
   { id: 'outlook', label: 'Outlook — new email', event: 'new_email', defaultConfig: {} },
+  { id: 'square', label: 'Square — new payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'razorpay', label: 'Razorpay — new captured payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'chargebee', label: 'Chargebee — new subscription', event: 'new_subscription', defaultConfig: { site: '' } },
+  { id: 'wufoo', label: 'Wufoo — new form entry', event: 'new_response', defaultConfig: { formHash: '', subdomain: '' } },
+  { id: 'eventbrite', label: 'Eventbrite — new attendee', event: 'new_attendee', defaultConfig: { eventId: '' } },
 ] as const
