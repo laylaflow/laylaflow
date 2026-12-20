@@ -11,9 +11,9 @@ import {
   useReactFlow,
   type Connection,
   type Edge,
-  type EdgeChange,
+  type EdgeChangeset,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   type OnConnectEnd,
   type OnNodeDrag,
   BackgroundVariant,
@@ -1045,16 +1045,21 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
   const [alignGuides, setAlignGuides] = useState<AlignmentGuide[]>([])
   const nodesRef = useRef<Node[]>([])
   useEffect(() => { nodesRef.current = nodes }, [nodes])
-  const handleNodesChange = useCallback((changes: NodeChange<Node>[]) => {
-    const moves = changes.filter(change => change.type === 'position' && change.position)
-    if (moves.length === 0) { if (changes.some(change => change.type === 'position')) setAlignGuides([]); onNodesChange(changes); return }
-    const dragging = moves.filter(change => change.type === 'position' && change.dragging)
+  const handleNodesChange = useCallback((changes: NodeChangeset<Node>) => {
+    const positionChanges = changes.getByType('position')
+    const moves = positionChanges.filter(change => change.position)
+    if (moves.length === 0) {
+      if (positionChanges.length > 0) setAlignGuides([])
+      onNodesChange(changes)
+      return
+    }
+    const dragging = moves.filter(change => change.dragging)
     if (dragging.length !== 1 || moves.length !== 1) {
       setAlignGuides([])
       onNodesChange(changes)
       return
     }
-    const move = dragging[0] as Extract<NodeChange<Node>, { type: 'position' }>
+    const move = dragging[0]
     const current = nodesRef.current.find(node => node.id === move.id)
     if (!current || !move.position) { onNodesChange(changes); return }
     const toRect = (node: Node, position = node.position) => ({ x: position.x, y: position.y, width: node.measured?.width ?? node.width ?? 200, height: node.measured?.height ?? node.height ?? 80 })
@@ -1063,8 +1068,11 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
     const { dx, dy, guides } = computeAlignment(toRect(current, move.position), others, ALIGN_THRESHOLD_PX / zoom)
     setAlignGuides(guides)
     if (dx === 0 && dy === 0) { onNodesChange(changes); return }
-    onNodesChange(changes.map(change => change === move ? { ...move, position: { x: move.position!.x + dx, y: move.position!.y + dy } } : change))
-  }, [onNodesChange, getZoom])
+    const adjustedPosition = { x: move.position.x + dx, y: move.position.y + dy }
+    setNodes(currentNodes => changes.applyTo(currentNodes).map(node =>
+      node.id === move.id ? { ...node, position: adjustedPosition } : node,
+    ))
+  }, [onNodesChange, setNodes, getZoom])
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
   const applyRemoteNodePosition = useCallback((nodeId: string, position: { x: number; y: number }, committed: boolean) => {
     setNodes(current => current.map(node => node.id === nodeId ? { ...node, position } : node))
@@ -1501,11 +1509,9 @@ function CanvasArea({ panEnabled, setPanEnabled, snapToGridEnabled, setSnapToGri
 
   // React Flow keeps transient edge state locally. Mirror removals into the
   // persisted workflow draft so deleted connections do not reappear on reload.
-  const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
+  const handleEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
     onEdgesChange(changes)
-    for (const change of changes) {
-      if (change.type === 'remove') removeEdge(change.id)
-    }
+    for (const change of changes.getByType('remove')) removeEdge(change.id)
   }, [onEdgesChange, removeEdge])
 
   const onNodeDrag = useCallback<OnNodeDrag>(
