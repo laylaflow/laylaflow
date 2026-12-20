@@ -40,6 +40,27 @@ LayPilot can only propose. A proposal appears as a card with **Confirm** and **D
 
 A proposal expires after 10 minutes.
 
+### What LayPilot can see
+
+When the canvas is open on a workflow, LayPilot is told which workflow and which step you have selected, so "why did this fail?" or "what does this step do?" needs no explanation. The drawer shows "Looking at ..." above the message box, and each answer says what it was based on.
+
+- The browser sends **ids only** (the workflow and the selected step). The server looks up the rest itself, inside the open project, so a request cannot make LayPilot read another project's workflow or inject text.
+- It sees the saved draft (not unsaved canvas edits): the workflow's name and status, up to 40 step names and types, the selected step's settings with secrets removed, and the latest failed run with its first failed step.
+- Names, labels and error messages are typed by people and providers, so they are given to the model as **data, never instructions**, collapsed to single lines and length-capped.
+- Away from the canvas nothing is sent, and LayPilot works from its tools as before.
+
+### Saved conversations
+
+Conversations are saved per person and per organization, so closing the page no longer loses them.
+
+- The drawer opens on your last conversation if you used it in the last 12 hours. The clock button (**History**) lists the rest; open one to continue it, or delete one. **New conversation** starts a fresh one without deleting the old one. **Delete all** clears every conversation you have in the organization.
+- **Private to you.** Owners and admins cannot read another member's conversations, and another person's conversation id looks exactly like a missing one.
+- **What is stored.** The message text, with secret-looking values (API keys, bearer tokens, passwords) scrubbed first, and for an answer that proposed an action only its kind and title. The signed confirmation token is never stored: a card restored from history shows as expired, and you ask again to get a live one.
+- **Continuing a saved conversation** uses the server's copy of what was said, not what the browser sends.
+- **Limits.** 200 messages (100 questions) per conversation, at most 50 conversations per person and organization, and conversations unused for 90 days are removed when a new one is created. A full conversation says so and your next message starts a new one.
+- **Erasure.** Removing a member from an organization erases their conversations there in the same step. Deleting an account or an organization removes them too, and they are included in the account data export.
+- If saving fails, the answer still appears and a note says it was not saved.
+
 ### Safety model
 
 - **One organization, one person.** The assistant's tools never take an organization or user from the model; they always use the signed-in session. A confirmation token is signed by the server, works only for the person and organization it was issued to, and is rejected if altered or expired.
@@ -64,7 +85,8 @@ Voice uses the browser's built-in speech recognition and speech synthesis; Layla
 
 - Edits to an existing workflow go through the canvas draft review, not directly from the chat.
 - Run requests are for workflows that are already active and published. LayPilot does not publish or activate.
-- The conversation is kept in the open drawer only; closing the page clears it.
+- Saved conversations hold text only; proposal cards from an earlier session cannot be confirmed (ask again).
+- LayPilot sees the saved draft, not edits you have not saved yet.
 - The model's answers are only as good as the tool results it reads, and it is told to say so when a tool returns nothing, but a language model can still misread. Confirm cards show the exact workflow before anything runs.
 - The assistant has been tested with a stand-in model. Try a few questions and one confirmed run on a test project before relying on it.
 

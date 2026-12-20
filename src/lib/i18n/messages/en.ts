@@ -443,6 +443,20 @@ export const en = {
   'jarvis.newWorkflowName': 'New workflow from LayPilot',
   'jarvis.confirmFailed': 'That did not go through',
   'jarvis.clear': 'New conversation',
+  'jarvis.history': 'History',
+  'jarvis.historyEmpty': 'Your saved conversations will appear here.',
+  'jarvis.historyLoading': 'Loading…',
+  'jarvis.historyError': 'Could not load your conversations.',
+  'jarvis.deleteConversation': 'Delete conversation',
+  'jarvis.deleteAll': 'Delete all',
+  'jarvis.deleteAllConfirm': 'Delete all your saved LayPilot conversations in this organization? This cannot be undone.',
+  'jarvis.looking': 'Looking at {name}',
+  'jarvis.lookingStep': 'Looking at {name} · a step is selected',
+  'jarvis.basedOn': 'Based on {name}',
+  'jarvis.basedOnStep': 'Based on {name}, step {step}',
+  'jarvis.storedProposal': 'This confirmation expired. Ask again to get a new one.',
+  'jarvis.notSaved': 'This answer could not be saved to your history.',
+  'jarvis.conversationFull': 'This conversation reached its limit. Your next message starts a new one.',
 } as const
 
 export type MessageKey = keyof typeof en

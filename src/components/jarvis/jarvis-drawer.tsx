@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, Loader2, Mic, MicOff, Send, Sparkles, ShieldCheck, Volume2, X, RotateCcw, TriangleAlert } from 'lucide-react'
+import { Bot, Clock, Loader2, Mic, MicOff, Send, Sparkles, ShieldCheck, Trash2, Volume2, X, RotateCcw, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { useI18n } from '@/lib/i18n/provider'
@@ -26,6 +26,8 @@ export interface JarvisProposalView {
   workflowId?: string
   projectId?: string
   description?: string
+  /** A card restored from a saved conversation. Its signed token was never stored, so it can only be asked for again. */
+  stored?: boolean
 }
 
 type CardState = 'pending' | 'working' | 'done' | 'dismissed' | 'failed'
@@ -35,9 +37,25 @@ interface Message {
   role: 'user' | 'assistant'
   content: string
   proposals?: JarvisProposalView[]
+  /** Which workflow and step the answer was based on, shown under the answer. */
+  viewNote?: string
 }
 
-interface ChatData { reply: string; proposals: JarvisProposalView[]; truncated: boolean }
+interface ViewSummary { workflowId: string; workflowName: string; nodeId: string | null; nodeLabel: string | null }
+interface ChatData {
+  reply: string
+  proposals: JarvisProposalView[]
+  truncated: boolean
+  conversationId: string | null
+  saveProblem: 'full' | 'failed' | null
+  view: ViewSummary | null
+}
+interface ConversationListItem { id: string; title: string; updatedAt: string; messageCount: number }
+interface StoredMessageData { seq: number; role: 'user' | 'assistant'; content: string; proposals: Array<{ kind: 'run_workflow' | 'build_workflow'; title: string }> | null }
+interface ConversationData { id: string; title: string; messages: StoredMessageData[] }
+
+/** A conversation used within this long is picked up again when the drawer opens; older ones wait in History. */
+const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000
 type ConfirmData =
   | { kind: 'run_workflow'; executionId: string; workflowId: string }
   | { kind: 'build_workflow'; projectId: string; workflowId: string | null; description: string }
@@ -77,6 +95,19 @@ function ProposalCard({ proposal, onConfirm, onDismiss, state, error }: {
   onDismiss: () => void
 }) {
   const { t } = useI18n()
+  if (proposal.stored) {
+    return (
+      <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm" data-testid="jarvis-proposal-stored">
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="font-medium text-slate-700">{proposal.title}</p>
+            <p className="text-xs text-slate-500">{t('jarvis.storedProposal')}</p>
+          </div>
+        </div>
+      </div>
+    )
+  }
   const expired = state === 'pending' && minutesLeft(proposal.expiresAt) <= 0
   return (
     <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50/60 p-3 text-sm" data-testid="jarvis-proposal">
@@ -114,9 +145,20 @@ export function JarvisDrawer() {
   const user = useAppStore(s => s.user)
   const isAuthenticated = useAppStore(s => s.isAuthenticated)
   const selectedProjectId = useAppStore(s => s.selectedProjectId)
+  const currentPage = useAppStore(s => s.currentPage)
+  const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const selectedNodeId = useAppStore(s => s.selectedNodeId)
+  const workflows = useAppStore(s => s.workflows)
 
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
+  const [historyItems, setHistoryItems] = useState<ConversationListItem[]>([])
+  const [historyState, setHistoryState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const resumeTried = useRef(false)
+  const messagesRef = useRef<Message[]>([])
+  messagesRef.current = messages
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [cards, setCards] = useState<Record<string, { state: CardState; error?: string }>>({})
@@ -129,6 +171,73 @@ export function JarvisDrawer() {
   const voiceSupported = useMemo(() => speechCtor() !== null, [])
 
   const canUse = isAuthenticated && user?.role !== 'viewer'
+
+  // What LayPilot can see: only when the canvas is open on a workflow. Ids only; the server looks up the rest.
+  const viewing = currentPage === 'canvas' && selectedWorkflowId ? { workflowId: selectedWorkflowId, nodeId: selectedNodeId } : null
+  const viewingName = viewing ? workflows.find(w => w.id === viewing.workflowId)?.name : undefined
+
+  const restore = useCallback((data: ConversationData) => {
+    setConversationId(data.id)
+    setCards({})
+    setMessages(data.messages.map(m => ({
+      id: nextId.current++,
+      role: m.role,
+      content: m.content,
+      proposals: m.proposals?.map((p, i) => ({
+        token: `stored:${data.id}:${m.seq}:${i}`, kind: p.kind, title: p.title, summary: '', warnings: [], expiresAt: new Date(0).toISOString(), stored: true,
+      })),
+    })))
+  }, [])
+
+  const loadHistory = useCallback(async (): Promise<ConversationListItem[]> => {
+    setHistoryState('loading')
+    try {
+      const res = await api.get<{ conversations: ConversationListItem[] }>('/api/v1/jarvis/conversations')
+      if (res.success && res.data) { setHistoryItems(res.data.conversations); setHistoryState('ready'); return res.data.conversations }
+    } catch { /* shown below */ }
+    setHistoryState('error')
+    return []
+  }, [])
+
+  const openConversation = useCallback(async (id: string) => {
+    try {
+      const res = await api.get<{ conversation: ConversationData }>(`/api/v1/jarvis/conversations/${id}`)
+      if (res.success && res.data) { restore(res.data.conversation); setShowHistory(false); return }
+    } catch { /* fall through */ }
+    setHistoryState('error')
+  }, [restore])
+
+  const removeConversation = useCallback(async (id: string) => {
+    try {
+      const res = await api.delete<{ deleted: boolean }>(`/api/v1/jarvis/conversations/${id}`)
+      if (!res.success) return
+    } catch { return }
+    setHistoryItems(prev => prev.filter(item => item.id !== id))
+    if (id === conversationId) { setConversationId(null); setMessages([]); setCards({}) }
+  }, [conversationId])
+
+  const removeAllConversations = useCallback(async () => {
+    if (!window.confirm(t('jarvis.deleteAllConfirm'))) return
+    try {
+      const res = await api.delete<{ deleted: number }>('/api/v1/jarvis/conversations')
+      if (!res.success) return
+    } catch { return }
+    setHistoryItems([])
+    setConversationId(null)
+    setMessages([])
+    setCards({})
+  }, [t])
+
+  // First time the drawer opens: load the history list, and pick up a conversation used in the last 12 hours.
+  useEffect(() => {
+    if (!open || !canUse || resumeTried.current) return
+    resumeTried.current = true
+    void (async () => {
+      const items = await loadHistory()
+      const latest = items[0]
+      if (latest && Date.now() - Date.parse(latest.updatedAt) < RESUME_WITHIN_MS && messagesRef.current.length === 0) await openConversation(latest.id)
+    })()
+  }, [open, canUse, loadHistory, openConversation])
 
   useEffect(() => {
     const show = () => setOpen(true)
@@ -175,18 +284,33 @@ export function JarvisDrawer() {
     if (!text || busy) return
     if (listening) stopListening()
     if (!selectedProjectId) { setVoiceNote(t('jarvis.noProject')); return }
-    const history = messages.slice(-8).map(m => ({ role: m.role, content: m.content }))
+    // A saved conversation continues from the server's copy; the browser's history is sent only for a new one.
+    const history = conversationId ? [] : messages.slice(-8).map(m => ({ role: m.role, content: m.content }))
     setMessages(prev => [...prev, { id: nextId.current++, role: 'user', content: text }])
     setInput('')
     setVoiceNote('')
     setBusy(true)
     try {
-      const res = await api.post<ChatData>('/api/v1/jarvis/assistant', { message: text, history, projectId: selectedProjectId })
+      const res = await api.post<ChatData>('/api/v1/jarvis/assistant', {
+        message: text,
+        history,
+        projectId: selectedProjectId,
+        ...(conversationId ? { conversationId } : {}),
+        ...(viewing ? { context: { workflowId: viewing.workflowId, nodeId: viewing.nodeId } } : {}),
+      })
       if (res.success && res.data) {
         const data = res.data
-        setMessages(prev => [...prev, { id: nextId.current++, role: 'assistant', content: data.reply, proposals: data.proposals }])
+        const viewNote = data.view
+          ? (data.view.nodeLabel ? t('jarvis.basedOnStep', { name: data.view.workflowName, step: data.view.nodeLabel }) : t('jarvis.basedOn', { name: data.view.workflowName }))
+          : undefined
+        setMessages(prev => [...prev, { id: nextId.current++, role: 'assistant', content: data.reply, proposals: data.proposals, viewNote }])
         if (speakReplies) speak(data.reply)
+        if (data.saveProblem === 'full') { setConversationId(null); setVoiceNote(t('jarvis.conversationFull')) }
+        else if (data.saveProblem === 'failed') setVoiceNote(t('jarvis.notSaved'))
+        else if (data.conversationId) { setConversationId(data.conversationId); if (historyState !== 'idle') void loadHistory() }
       } else {
+        // A conversation that no longer exists (deleted in another tab) must not trap the next message.
+        if (conversationId && !res.success && res.error === 'Conversation not found') setConversationId(null)
         setMessages(prev => [...prev, { id: nextId.current++, role: 'assistant', content: !res.success && res.error ? res.error : t('jarvis.error') }])
       }
     } catch {
@@ -194,7 +318,7 @@ export function JarvisDrawer() {
     } finally {
       setBusy(false)
     }
-  }, [busy, input, listening, messages, selectedProjectId, speak, speakReplies, stopListening, t])
+  }, [busy, conversationId, historyState, input, listening, loadHistory, messages, selectedProjectId, speak, speakReplies, stopListening, t, viewing])
 
   const setCard = (token: string, value: { state: CardState; error?: string }) => setCards(prev => ({ ...prev, [token]: value }))
 
@@ -256,10 +380,31 @@ export function JarvisDrawer() {
           <h2 className="text-sm font-semibold text-slate-800">{t('jarvis.title')}</h2>
         </div>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => { setMessages([]); setCards({}); window.speechSynthesis?.cancel() }} aria-label={t('jarvis.clear')} title={t('jarvis.clear')} className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><RotateCcw className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { const next = !showHistory; setShowHistory(next); if (next) void loadHistory() }} aria-label={t('jarvis.history')} title={t('jarvis.history')} aria-pressed={showHistory} data-testid="jarvis-history" className={`rounded p-1.5 hover:bg-slate-100 hover:text-slate-600 ${showHistory ? 'bg-slate-100 text-slate-700' : 'text-slate-400'}`}><Clock className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { setMessages([]); setCards({}); setConversationId(null); setShowHistory(false); window.speechSynthesis?.cancel() }} aria-label={t('jarvis.clear')} title={t('jarvis.clear')} data-testid="jarvis-new" className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><RotateCcw className="h-4 w-4" /></button>
           <button type="button" onClick={() => { stopListening(); setOpen(false) }} aria-label={t('jarvis.close')} data-testid="jarvis-close" className="rounded p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><X className="h-4 w-4" /></button>
         </div>
       </div>
+
+      {showHistory && (
+        <div className="max-h-64 overflow-y-auto border-b border-slate-200 bg-white p-2" data-testid="jarvis-history-panel">
+          {historyState === 'loading' && <p className="p-2 text-xs text-slate-500">{t('jarvis.historyLoading')}</p>}
+          {historyState === 'error' && <p className="p-2 text-xs text-red-700" role="alert">{t('jarvis.historyError')}</p>}
+          {historyState === 'ready' && historyItems.length === 0 && <p className="p-2 text-xs text-slate-500">{t('jarvis.historyEmpty')}</p>}
+          {historyItems.map(item => (
+            <div key={item.id} className={`group flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-slate-50 ${item.id === conversationId ? 'bg-violet-50' : ''}`}>
+              <button type="button" onClick={() => { void openConversation(item.id) }} data-testid="jarvis-history-item" className="min-w-0 flex-1 text-start">
+                <p className="truncate text-xs font-medium text-slate-700">{item.title}</p>
+                <p className="text-[10px] text-slate-400">{new Date(item.updatedAt).toLocaleString(LOCALE_TAGS[locale] ?? 'en-US', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+              </button>
+              <button type="button" onClick={() => { void removeConversation(item.id) }} aria-label={t('jarvis.deleteConversation')} title={t('jarvis.deleteConversation')} data-testid="jarvis-history-delete" className="rounded p-1 text-slate-300 hover:bg-slate-100 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+            </div>
+          ))}
+          {historyItems.length > 0 && (
+            <button type="button" onClick={() => { void removeAllConversations() }} data-testid="jarvis-history-delete-all" className="mt-1 w-full rounded-md px-2 py-1.5 text-start text-[11px] text-slate-500 hover:bg-slate-50 hover:text-red-600">{t('jarvis.deleteAll')}</button>
+          )}
+        </div>
+      )}
 
       <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto bg-slate-50 p-4" aria-live="polite">
         {messages.length === 0 && (
@@ -277,6 +422,7 @@ export function JarvisDrawer() {
           <div key={message.id} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[88%] rounded-lg px-3 py-2 text-sm ${message.role === 'user' ? 'bg-violet-600 text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>
               <p className="whitespace-pre-wrap break-words">{message.content}</p>
+              {message.viewNote && <p className="mt-1 text-[10px] text-slate-400" data-testid="jarvis-view-note">{message.viewNote}</p>}
               {message.proposals?.map(proposal => (
                 <ProposalCard
                   key={proposal.token}
@@ -297,6 +443,11 @@ export function JarvisDrawer() {
 
       <div className="border-t border-slate-200 bg-white p-3">
         {voiceNote && <p className="mb-2 text-xs text-amber-700" role="status">{voiceNote}</p>}
+        {viewing && viewingName && (
+          <p className="mb-2 truncate text-[11px] text-slate-500" data-testid="jarvis-looking-at">
+            {viewing.nodeId ? t('jarvis.lookingStep', { name: viewingName }) : t('jarvis.looking', { name: viewingName })}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <input
             type="text"

@@ -21,6 +21,7 @@ describe('GDPR service — type contracts', () => {
       executions: [],
       apiTokens: [],
       agentMemories: [],
+      layPilotConversations: [],
       auditLogs: [],
     }
     expect(data.exportedAt).toBeDefined()
@@ -30,6 +31,7 @@ describe('GDPR service — type contracts', () => {
     expect(Array.isArray(data.executions)).toBe(true)
     expect(Array.isArray(data.apiTokens)).toBe(true)
     expect(Array.isArray(data.agentMemories)).toBe(true)
+    expect(Array.isArray(data.layPilotConversations)).toBe(true)
     expect(Array.isArray(data.auditLogs)).toBe(true)
   })
 
@@ -113,6 +115,7 @@ describe('GDPR erasure — safety guarantees', () => {
     const tablesDeletedByErasure = [
       'api_tokens',
       'agent_memories',
+      'laypilot_conversations',
       'agent_delegation_runs',
       'oauth_states',
       'organization_members',
