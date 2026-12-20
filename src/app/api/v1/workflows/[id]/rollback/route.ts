@@ -1,4 +1,5 @@
-import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, safeSingle, requireOrgRole } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, serverError, ok, notFound, badRequest, verifyOrgAccess, safeSingle, requireOrgRole, forbidden } from '@/lib/api-handler'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -8,6 +9,7 @@ const handlers = createHandlers({
     const denial = requireOrgRole(ctx, ['owner', 'admin']); if (denial) return denial
     const id = params.id
     const workflow = await verifyOrgAccess(TABLES.workflows, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, id))) return forbidden('This API token is not allowed to use this workflow')
     if (!workflow) return notFound('Workflow not found')
 
     let body: Record<string, unknown> = {}

@@ -63,11 +63,13 @@ function makeDb(tables: Record<string, Row[]>, opts: { updateError?: Row; insert
     let mode: 'select' | 'update' | 'insert' | 'delete' = 'select'
     let insertRow: Row | null = null
     let maybe = false
+    let returning = false
     const run = () => {
       if (mode === 'update' && patch) {
         const rows = tables[table] ?? (tables[table] = [])
-        tables[table] = rows.map(r => (filters.every(f => f(r)) ? { ...r, ...patch } : r))
-        return { data: null, error: opts.updateError ?? null }
+        const changed = rows.filter(r => filters.every(f => f(r))).map(r => ({ ...r, ...patch! }))
+        tables[table] = rows.map(r => (filters.every(f => f(r)) ? { ...r, ...patch! } : r))
+        return { data: returning ? (maybe ? (changed[0] ?? null) : changed) : null, error: opts.updateError ?? null }
       }
       if (mode === 'insert' && insertRow) {
         if (opts.insertError) return { data: null, error: opts.insertError }
@@ -88,8 +90,8 @@ function makeDb(tables: Record<string, Row[]>, opts: { updateError?: Row; insert
       return { data: hit, error: null }
     }
     const b: any = {
-      select(_c?: string) { mode = 'select'; return b },
-      maybeSingle() { maybe = true; return b },
+      select(_c?: string) { if (mode === 'update') returning = true; else mode = 'select'; return b },
+      maybeSingle() { maybe = true; return Promise.resolve(run()) },
       eq(f: string, v: unknown) { filters.push(r => r[f] === v); return b },
       lt(f: string, v: string) { filters.push(r => String(r[f]) < v); return b },
       update(p: Row) { patch = p; mode = 'update'; return b },
@@ -212,6 +214,14 @@ describe('flutterwave webhook route', () => {
     expect(new Date(updates.current_period_end).getTime()).toBeGreaterThan(Date.now())
   })
 
+  it('fails closed when the verified payment organization no longer exists', async () => {
+    const tables: Record<string, Row[]> = { organizations: [] }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    const res = await webhook(flwRequest(successfulCharge, 'test-secret-hash'))
+    expect(res.status).toBe(500)
+    expect(tables.flutterwave_webhook_events ?? []).toHaveLength(0)
+  })
+
   it('answers 401 without touching the database on a bad hash', async () => {
     const tables: Record<string, Row[]> = {}
     ;(supabaseAdmin as any).from = makeDb(tables)
@@ -258,13 +268,13 @@ describe('flutterwave webhook route', () => {
   })
 
   it('answers 500 when the plan grant fails to save', async () => {
-    ;(supabaseAdmin as any).from = makeDb({}, { updateError: { message: 'update failed' } })
+    ;(supabaseAdmin as any).from = makeDb({ organizations: [{ id: 'org1', plan: 'free' }] }, { updateError: { message: 'update failed' } })
     const res = await webhook(flwRequest(successfulCharge, 'test-secret-hash'))
     expect(res.status).toBe(500)
   })
 
   it('answers 413 over the body budget', async () => {
-    ;(supabaseAdmin as any).from = makeDb({})
+    ;(supabaseAdmin as any).from = makeDb({ organizations: [{ id: 'org1', plan: 'free' }] })
     const big = { event: 'payment.completed', data: { status: 'successful', meta: { org_id: 'org1', plan: 'pro' }, junk: 'x'.repeat(300 * 1024) } }
     const res = await webhook(flwRequest(big, 'test-secret-hash'))
     expect(res.status).toBe(413)

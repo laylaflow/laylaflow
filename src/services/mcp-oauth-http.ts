@@ -18,10 +18,10 @@ export function oauthErrorResponse(err: unknown) {
 }
 
 /** Per-address limit for the open endpoints. Returns a response when the caller is over it. */
-export async function limitByIp(req: Request, bucket: string, perMinute: number): Promise<NextResponse | null> {
+export async function limitByIp(req: Request, bucket: string, perWindow: number, windowMs = 60_000): Promise<NextResponse | null> {
   try {
     const ip = getClientIp(req.headers)
-    const result = await checkRateLimit(`${bucket}:${ip}`, perMinute, 60_000)
+    const result = await checkRateLimit(`${bucket}:${ip}`, perWindow, windowMs)
     if (!result.allowed) return oauthJson({ error: 'temporarily_unavailable', error_description: 'Too many requests' }, 429)
     return null
   } catch (err) {

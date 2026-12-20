@@ -10,7 +10,12 @@ import { constantTimeEquals } from '@/lib/crypto'
 import { supabaseAdmin } from '@/lib/db'
 
 export class MfaRequiredError extends Error {
-  constructor() { super('Two-factor sign-in required') }
+  /** MFA_REQUIRED: the person has factors and must complete the second step. MFA_ENROLLMENT_REQUIRED: an organization requires two-factor and this person has none yet. */
+  code: 'MFA_REQUIRED' | 'MFA_ENROLLMENT_REQUIRED'
+  constructor(code: 'MFA_REQUIRED' | 'MFA_ENROLLMENT_REQUIRED' = 'MFA_REQUIRED') {
+    super('Two-factor sign-in required')
+    this.code = code
+  }
 }
 
 /** The assurance level claimed by an access token that has already been verified elsewhere. */
@@ -63,6 +68,18 @@ export async function mustStepUp(userId: string, token: string): Promise<boolean
   return (await verifiedFactorIds(userId)).length > 0
 }
 
+/**
+ * The organization-level counterpart: when the organization requires two-factor, a member with no
+ * verified factor and only a password-level token is blocked until they enroll. A person who has
+ * enrolled is already covered by mustStepUp, and an aal2 token always passes. Errors from the factor
+ * lookup propagate so callers fail closed, exactly like mustStepUp.
+ */
+export async function mustEnrollForOrg(requireMfa: boolean, userId: string, token: string): Promise<boolean> {
+  if (!requireMfa) return false
+  if (tokenAal(token) === 'aal2') return false
+  return (await verifiedFactorIds(userId)).length === 0
+}
+
 // ─── Supabase Auth calls made with the person's own token ──
 
 function goTrue(path: string): string {
@@ -75,6 +92,7 @@ async function goTrueRequest<T>(method: string, path: string, token: string, bod
     headers: { 'Content-Type': 'application/json', apikey: String(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY), Authorization: `Bearer ${token}` },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
+    signal: AbortSignal.timeout(5_000),
   })
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>
   if (!res.ok) return { ok: false, status: res.status, message: String(json.msg || json.message || json.error_description || 'Request failed') }

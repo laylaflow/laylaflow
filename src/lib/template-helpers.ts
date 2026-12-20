@@ -5,6 +5,7 @@
  */
 
 import type { WorkflowDefinition, WorkflowNode, WorkflowEdge } from '@/lib/types'
+import { isLoopSourceHandle } from '@/lib/loop-edges'
 
 export interface WorkflowTemplate {
   /** Stable unique id. */
@@ -91,3 +92,123 @@ export const aiSays = (id: string, word: string) => `String($["${id}"].response)
  */
 export const aiJson = (id: string) =>
   `JSON.parse(String($["${id}"].response).replaceAll('\`\`\`json', '').replaceAll('\`\`\`', '').trim())`
+
+// ─── Runtime-truth repairs for approval branch wiring ───────────────────
+
+/** Longest-path depth of every node over the FORWARD skeleton (loop and error lines excluded). */
+function depthsFor(nodes: WorkflowNode[], edges: WorkflowDefinition['edges']): Map<string, number> {
+  const depth = new Map<string, number>()
+  const incoming = new Map<string, string[]>()
+  for (const edge of edges) {
+    if (isLoopSourceHandle(edge.sourceHandle) || edge.sourceHandle === 'error') continue
+    const list = incoming.get(edge.target) || []
+    list.push(edge.source)
+    incoming.set(edge.target, list)
+  }
+  const resolve = (id: string, seen: Set<string>): number => {
+    if (depth.has(id)) return depth.get(id)!
+    if (seen.has(id)) return 0
+    seen.add(id)
+    const parents = incoming.get(id) || []
+    const value = parents.length ? Math.max(...parents.map(parent => resolve(parent, seen))) + 1 : 0
+    depth.set(id, value)
+    return value
+  }
+  for (const node of nodes) resolve(node.id, new Set())
+  return depth
+}
+
+/**
+ * The step a declined approval sends its work back to: the deepest real work
+ * step before the approval, reached over the forward skeleton (loop and error
+ * lines excluded, other approvals walked past). The engine re-opens that step
+ * and its downstream closure, so the work is redone with the reviewer's
+ * feedback and the approval comes back — the revision loop, capped per node.
+ */
+export function rejectionRevisionTarget(def: WorkflowDefinition, approvalId: string): string | null {
+  const depth = depthsFor(def.nodes, def.edges)
+  const typeOf = new Map(def.nodes.map(node => [node.id, node.type]))
+  let best: { id: string; depth: number } | null = null
+  const walk = (nodeId: string, seen: Set<string>): void => {
+    for (const edge of def.edges) {
+      if (edge.target !== nodeId) continue
+      if (isLoopSourceHandle(edge.sourceHandle) || edge.sourceHandle === 'error') continue
+      if (seen.has(edge.source)) continue
+      seen.add(edge.source)
+      if (typeOf.get(edge.source) === 'human_approval') { walk(edge.source, seen); continue }
+      const own = depth.get(edge.source) ?? 0
+      if (!best || own > best.depth) best = { id: edge.source, depth: own }
+      walk(edge.source, seen)
+    }
+  }
+  walk(approvalId, new Set([approvalId]))
+  return best ? (best as { id: string }).id : null
+}
+
+/**
+ * Repairs an approval's branch wiring to what the runtime actually honors:
+ *
+ *  1. A handle-less line out of a Human Approval is the legacy "continue when
+ *     approved" continuation — the engine only activates the branch a decision
+ *     selects, so such a line is rewritten to the `approved` handle it meant.
+ *  2. A fresh step on a `rejected` line is a zero-predecessor node: the engine
+ *     runs those at the very start of every run (before anything is declined)
+ *     and the line itself never carries signal. Such a step is removed and the
+ *     `rejected` line is re-pointed BACK to the work the approval reviews — a
+ *     real revision loop.
+ *  3. A line into a merge names the input port it lands on, so nothing
+ *     anchors to thin air (the merge card draws `target-1` and `target-2`).
+ *
+ * Deterministic and idempotent: a repaired template repairs to itself.
+ */
+export function repairApprovalBranches(template: WorkflowTemplate): WorkflowTemplate {
+  const def = structuredClone(template.definition)
+  const approvalIds = new Set(def.nodes.filter(node => node.type === 'human_approval').map(node => node.id))
+
+  // 1. Legacy plain continuation out of an approval.
+  for (const edge of def.edges) {
+    if (approvalIds.has(edge.source) && (edge.sourceHandle === undefined || edge.sourceHandle === null)) {
+      edge.sourceHandle = 'approved'
+    }
+  }
+
+  // 2. Fresh decline steps become real revision loops.
+  const forwardIn = new Map<string, number>()
+  for (const edge of def.edges) {
+    if (isLoopSourceHandle(edge.sourceHandle) || edge.sourceHandle === 'error') continue
+    forwardIn.set(edge.target, (forwardIn.get(edge.target) || 0) + 1)
+  }
+  const removed = new Set<string>()
+  const revisionByApproval = new Map<string, string>()
+  let fixSeq = 0
+  for (const edge of [...def.edges]) {
+    if (edge.sourceHandle !== 'rejected') continue
+    if (!approvalIds.has(edge.source)) continue
+    if ((forwardIn.get(edge.target) || 0) > 0) continue // already a real backward loop
+    const target = revisionByApproval.get(edge.source) ?? rejectionRevisionTarget(def, edge.source)
+    if (target && target !== edge.target) revisionByApproval.set(edge.source, target)
+    removed.add(edge.target)
+    def.edges.splice(def.edges.indexOf(edge), 1)
+  }
+  if (removed.size) {
+    for (const [approvalId, target] of revisionByApproval) {
+      fixSeq += 1
+      def.edges.push({ id: `fix-rev-${fixSeq}`, source: approvalId, target, sourceHandle: 'rejected' })
+    }
+    def.nodes = def.nodes.filter(node => !removed.has(node.id))
+    def.edges = def.edges.filter(edge => !removed.has(edge.source) && !removed.has(edge.target))
+  }
+
+  // 3. Merge lines name the input port they land on.
+  const mergeIds = new Set(def.nodes.filter(node => node.type === 'merge').map(node => node.id))
+  const named = new Map<string, number>()
+  for (const edge of def.edges) {
+    if (!mergeIds.has(edge.target)) continue
+    if (edge.targetHandle === 'target-1' || edge.targetHandle === 'target-2') continue
+    const count = named.get(edge.target) || 0
+    edge.targetHandle = count % 2 === 0 ? 'target-1' : 'target-2'
+    named.set(edge.target, count + 1)
+  }
+
+  return { ...template, definition: def }
+}

@@ -41,8 +41,12 @@ describe('human approval lifecycle contracts', () => {
     const ui = fs.readFileSync(path.join(root, 'src/components/approvals/approval-inbox-page.tsx'), 'utf8')
     expect(route).toContain("requireOrgRole(ctx, isManualHandoff ? ['owner', 'admin', 'member'] : ['owner', 'admin'])")
     expect(list).toContain("requireOrgRole(ctx, ['owner', 'admin', 'member'])")
-    expect(ui).toContain('Approval inbox')
-    expect(ui).toContain('Decision history')
+    // The page shows its words through the translation catalog; the English text lives in en.ts.
+    const english = fs.readFileSync(path.join(root, 'src/lib/i18n/messages/en.ts'), 'utf8')
+    expect(ui).toContain("t('approvals.title')")
+    expect(ui).toContain("t('approvals.tabHistory')")
+    expect(english).toContain("'approvals.title': 'Approval inbox'")
+    expect(english).toContain("'approvals.tabHistory': 'Decision history'")
   })
 })
 

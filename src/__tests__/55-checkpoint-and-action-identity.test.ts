@@ -80,6 +80,7 @@ describe('integration write idempotency and ambiguous provider outcomes', () => 
 describe('operator reconciliation for ambiguous provider outcomes', () => {
   const reconciliationRoute = fs.readFileSync(path.join(root, 'src/app/api/v1/executions/[id]/reconcile/route.ts'), 'utf8')
   const reconciliationMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0049_provider_action_reconciliation.sql'), 'utf8')
+  const replayReconciliationMigration = fs.readFileSync(path.join(root, 'supabase/migrations/0251_reconciliation_replay_safety.sql'), 'utf8')
 
   test('only organization owners/admins can inspect or record reconciliation decisions', () => {
     expect(reconciliationRoute.match(/requireOrgRole\(ctx, \['owner', 'admin'\]\)/g)?.length).toBe(2)
@@ -91,6 +92,19 @@ describe('operator reconciliation for ambiguous provider outcomes', () => {
     expect(reconciliationMigration).toContain("node_row.status not in ('error','timeout')")
     expect(reconciliationMigration).toContain("'PROVIDER_OUTCOME_UNKNOWN','EXECUTION_OUTCOME_UNKNOWN','WORKER_CRASH_DURING_NODE'")
     expect(reconciliationMigration).toContain("execution_row.status <> 'failed'")
+  })
+
+  test('final reconciliation decisions update the exact ledger claim without resuming', () => {
+    const ledgerReconciliation = fs.readFileSync(path.join(root, 'supabase/migrations/0249_external_write_reconciliation.sql'), 'utf8')
+    expect(ledgerReconciliation).toContain('node_execution_id=p_node_execution_id and status=\'in_flight\'')
+    expect(ledgerReconciliation).toContain('OPERATOR_CONFIRMED_SUCCEEDED')
+    expect(ledgerReconciliation).toContain('OPERATOR_CONFIRMED_NOT_PERFORMED')
+    expect(reconciliationRoute).toContain('automaticResume: false')
+    expect(replayReconciliationMigration).toContain("set status='success'")
+    expect(replayReconciliationMigration).toContain("'OPERATOR_CONFIRMED_NOT_PERFORMED'")
+    expect(replayReconciliationMigration).toContain("'multiple_external_writes'")
+    expect(replayReconciliationMigration).toContain('p_error_code text')
+    expect(reconciliationRoute).toContain("decodeSensitiveField('node_executions', 'error', node.error)")
   })
 
   test('final reconciliation decisions are append-only and never silently resume a workflow', () => {
@@ -107,5 +121,7 @@ test('execution detail UI exposes explicit reconciliation controls without autom
   expect(executionDetail).toContain('Confirmed succeeded')
   expect(executionDetail).toContain('Confirmed not performed')
   expect(executionDetail).toContain('does not resume or replay this workflow')
+  expect(executionDetail).toContain('matching ledger entr')
+  expect(executionDetail).toContain('node_checkpoint_updated')
   expect(executionDetail).toContain('/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile')
 })

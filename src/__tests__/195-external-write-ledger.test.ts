@@ -24,7 +24,7 @@ beforeEach(() => {
 
 const input = (extra: Partial<NodeExecutorInput> = {}, data: Record<string, unknown> = { team_id: 't1', title: 'Bug' }, operation = 'create_issue'): NodeExecutorInput => ({
   node: { id: 'n1', type: 'integration_action', data: { label: 'x', integration: 'linear', operation, credentialId: 'cred-1', input: data } },
-  context: {}, orgId: 'org-a', projectId: 'p1', executionId: 'run-1', ...extra,
+  context: {}, orgId: 'org-a', projectId: 'p1', executionId: 'run-1', nodeExecutionId: 'node-exec-1', ...extra,
 })
 
 // In-memory ledger with the same state machine as the SQL function.
@@ -100,7 +100,7 @@ describe('executor hook', () => {
     expect(result.error?.retryable).toBe(false)
   })
 
-  test('an answered error allows another try, a thrown call too', async () => {
+  test('an answered provider error may be retried, but a thrown write stays outcome-unknown', async () => {
     const ledger = memoryLedger()
     let mode: 'error' | 'throw' | 'ok' = 'error'
     let calls = 0
@@ -113,11 +113,41 @@ describe('executor hook', () => {
     expect(failed.error?.code).toBe('RATE')
     expect(failed.error?.retryable).toBe(false) // writes are never auto-retried
     mode = 'throw'
-    await expect(exec.execute(input())).rejects.toThrow('socket closed')
+    const ambiguous = await exec.execute(input())
+    expect(ambiguous.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(ambiguous.error?.retryable).toBe(false)
     mode = 'ok'
-    const ok = await exec.execute(input())
-    expect(ok.output.id).toBe('ISS-9')
-    expect(calls).toBe(3)
+    const recovered = await exec.execute(input())
+    expect(recovered.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(recovered.error?.retryable).toBe(false)
+    expect(calls).toBe(2)
+  })
+
+  test('a provider-reported unknown outcome stays fenced across recovery', async () => {
+    const ledger = memoryLedger()
+    let calls = 0
+    const uncertain = createIntegrationActionExecutor({
+      run: (async () => {
+        calls += 1
+        return { data: null, error: 'The provider response was lost', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+      }) as never,
+      ...ledger,
+    })
+    const first = await uncertain.execute(input())
+    expect(first.error?.code).toBe('PROVIDER_OUTCOME_UNKNOWN')
+    expect(first.error?.retryable).toBe(false)
+
+    const recovered = createIntegrationActionExecutor({
+      run: (async () => {
+        calls += 1
+        return { data: { id: 'DUPLICATE' }, error: null }
+      }) as never,
+      ...ledger,
+    })
+    const second = await recovered.execute(input())
+    expect(second.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(second.error?.retryable).toBe(false)
+    expect(calls).toBe(1)
   })
 
   test('an unreachable ledger blocks the write', async () => {
@@ -132,31 +162,57 @@ describe('executor hook', () => {
     expect(result.error?.code).toBe('EXTERNAL_WRITE_GUARD_UNAVAILABLE')
   })
 
-  test('reads and runs without an execution id are not guarded', async () => {
+  test('read-only operations remain available without an execution id', async () => {
     let claims = 0
     const ledger = { claimWrite: (async () => { claims += 1; return { state: 'claimed' } }) as never, finishWrite: (async () => {}) as never }
     let calls = 0
     const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { teams: [] }, error: null } }) as never, ...ledger })
     await exec.execute(input({}, {}, 'list_teams'))
-    await exec.execute(input({ executionId: undefined }))
+    await exec.execute(input({ executionId: undefined }, {}, 'list_teams'))
     expect(claims).toBe(0)
     expect(calls).toBe(2)
   })
 
-  test('without ledger dependencies the executor behaves as before', async () => {
+  test('external writes fail closed when the execution id is missing', async () => {
+    let calls = 0
+    const ledger = { claimWrite: (async () => { throw new Error('must not claim') }) as never, finishWrite: (async () => {}) as never }
+    const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { id: 'x' }, error: null } }) as never, ...ledger })
+    const result = await exec.execute(input({ executionId: undefined }))
+    expect(calls).toBe(0)
+    expect(result.error?.code).toBe('EXTERNAL_WRITE_EXECUTION_ID_REQUIRED')
+    expect(result.error?.retryable).toBe(false)
+  })
+
+  test('external writes fail closed when node execution identity is missing', async () => {
+    let calls = 0
+    const ledger = { claimWrite: (async () => { throw new Error('must not claim') }) as never, finishWrite: (async () => {}) as never }
+    const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { id: 'x' }, error: null } }) as never, ...ledger })
+    const result = await exec.execute(input({ nodeExecutionId: undefined }))
+    expect(calls).toBe(0)
+    expect(result.error?.code).toBe('EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED')
+  })
+
+  test('external writes fail closed when ledger dependencies are missing', async () => {
     let calls = 0
     const exec = createIntegrationActionExecutor({ run: (async () => { calls += 1; return { data: { id: 'x' }, error: null } }) as never })
-    await exec.execute(input()); await exec.execute(input())
-    expect(calls).toBe(2)
+    const result = await exec.execute(input())
+    expect(calls).toBe(0)
+    expect(result.error?.code).toBe('EXTERNAL_WRITE_GUARD_UNAVAILABLE')
+    expect(result.error?.retryable).toBe(false)
   })
 })
 
 describe('ledger service', () => {
   afterEach(() => { ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = original.rpc })
   const stub = (impl: (name: string, args: Record<string, unknown>) => unknown) => { ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = async (name: string, args: Record<string, unknown>) => impl(name, args) }
-  const ref = { executionId: 'e', nodeId: 'n', writeKey: 'k', operation: 'op' }
+  const ref = { executionId: 'e', nodeId: 'n', nodeExecutionId: 'ne', writeKey: 'k', operation: 'op' }
 
-  test('claim maps the three states and fails closed on errors and unreadable answers', async () => {
+  test('claim maps states and sends the exact node execution ID', async () => {
+    let claimArgs: Record<string, unknown> | undefined
+    stub((_name, args) => { claimArgs = args; return { data: { state: 'claimed' }, error: null } })
+    expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed' })
+    expect(claimArgs?.p_node_execution_id).toBe('ne')
+
     stub(() => ({ data: { state: 'claimed' }, error: null }))
     expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed' })
     stub(() => ({ data: { state: 'in_flight' }, error: null }))
@@ -188,6 +244,17 @@ describe('ledger service', () => {
     await finishExternalWrite(ref, { status: 'failed' })
     stub(() => { throw new Error('network') })
     await finishExternalWrite(ref, { status: 'done', result: {} })
+  })
+})
+
+describe('migration 0239 reconciliation binding', () => {
+  const sql = fs.readFileSync('supabase/migrations/0249_external_write_reconciliation.sql', 'utf8')
+  test('reconciliation updates only ledger rows for the exact node execution', () => {
+    expect(sql).toContain('add column if not exists node_execution_id text')
+    expect(sql).toContain('where execution_id=p_execution_id and node_execution_id=p_node_execution_id and status=\'in_flight\'')
+    expect(sql).toContain('set status=\'done\',result=null,error_code=\'OPERATOR_CONFIRMED_SUCCEEDED\'')
+    expect(sql).toContain('set status=\'failed\',result=null,error_code=\'OPERATOR_CONFIRMED_NOT_PERFORMED\'')
+    expect(sql).toContain('ledger_rows_updated')
   })
 })
 

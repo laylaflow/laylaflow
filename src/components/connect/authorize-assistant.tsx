@@ -109,6 +109,9 @@ export function AuthorizeAssistant() {
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
               After you approve, you go back to <strong>{info.returnsTo}</strong>. Only approve if you started this from your assistant.
             </p>
+            <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+              LaylaFlow has not verified this app. The name “{info.clientName}” was chosen by the app itself, so check that the address above is the one you expect.
+            </p>
             {!info.canApprove ? (
               <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-400">Only an owner or admin of this workspace can connect an assistant. Ask one of them to do it.</p>
             ) : (

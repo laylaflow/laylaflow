@@ -1,3 +1,4 @@
+import { claimingLedger } from './external-write-fixture'
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test'
 import { extractPageItems, getByPath, parseLinkNext, planNextPage, readPaginationConfig, validatePaginationConfig } from '@/lib/http-request-options'
@@ -78,10 +79,10 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 afterAll(() => { globalThis.fetch = realFetch })
 
 async function run(data: Record<string, unknown>, executionId: string | null = 'exec-1') {
-  const { httpRequestExecutor } = await import('@/services/node-executors/http')
-  return httpRequestExecutor.execute({
+  const { createHttpRequestExecutor } = await import('@/services/node-executors/http')
+  return createHttpRequestExecutor({ ledger: claimingLedger }).execute({
     node: { id: 'http', type: 'http_request', position: { x: 0, y: 0 }, data: { url: 'https://93.184.216.34/items', method: 'GET', ...data } },
-    context: {}, executionId: executionId ?? undefined, projectId: 'p', orgId: 'o', signal: new AbortController().signal,
+    context: {}, executionId: executionId ?? undefined, nodeExecutionId: executionId ? 'node-exec-1' : undefined, projectId: 'p', orgId: 'o', signal: new AbortController().signal,
   } as never) as Promise<{ output: Record<string, unknown>; error?: { code: string } }>
 }
 
@@ -115,8 +116,7 @@ describe('paged HTTP requests', () => {
   })
   it('never pages a write', async () => {
     responder = () => ({ body: { ok: true } })
-    // No execution ID: the write guard is covered in http-custom-write-guard.test.ts, not here.
-    await run({ method: 'POST', body: '{}', pagination: { mode: 'page' } }, null)
+    await run({ method: 'POST', body: '{}', pagination: { mode: 'page' } })
     expect(calls).toHaveLength(1)
   })
   it('reports a page that has no list instead of guessing', async () => {

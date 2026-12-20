@@ -1,3 +1,4 @@
+import { claimingLedger } from './external-write-fixture'
 import { afterEach, describe, expect, it } from 'bun:test'
 import { buildDiffText, createGithubExecutor, parseRepository, readPullNumber, type GithubDeps } from '@/services/github-node'
 import githubConnector from '@/services/connectors/github'
@@ -46,9 +47,9 @@ describe('buildDiffText', () => {
 type Call = { credentialId: string; operation: string; input: Record<string, unknown>; scope?: Record<string, unknown> }
 function fake(result: { data?: unknown; error?: string; code?: string; retryable?: boolean }): { deps: GithubDeps; calls: Call[] } {
   const calls: Call[] = []
-  return { calls, deps: { run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
+  return { calls, deps: { ledger: claimingLedger, run: async (credentialId, operation, input, _s, scope) => { calls.push({ credentialId, operation, input, scope: scope as Record<string, unknown> }); return result as { data: unknown; error?: string; code?: string; retryable?: boolean } } } }
 }
-const run = (deps: GithubDeps, data: Record<string, unknown>) => createGithubExecutor(deps).execute({ node: { id: 'g', type: 'github', data }, context: {}, orgId: 'org1', projectId: 'p1' })
+const run = (deps: GithubDeps, data: Record<string, unknown>) => createGithubExecutor(deps).execute({ node: { id: 'g', type: 'github', data }, context: {}, orgId: 'org1', projectId: 'p1', executionId: 'run-test', nodeExecutionId: 'node-run-test' })
 const base = { credentialId: 'c1', repository: 'acme/website', pullNumber: '7' }
 
 describe('github step', () => {

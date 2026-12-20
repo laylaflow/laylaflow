@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { pythonSandboxAvailability, runPythonSandbox } from '@/services/python-sandbox'
 
+// The Python step is off unless an operator switches it on; these tests exercise it switched on.
+process.env.LAYLAFLOW_ENABLE_PYTHON_NODE = 'true'
+
 const available = (await pythonSandboxAvailability()).available
 const run = (code: string) => runPythonSandbox({ code, input: {} })
 const t = available ? test : test.skip

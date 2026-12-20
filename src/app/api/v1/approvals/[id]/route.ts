@@ -1,3 +1,4 @@
+import { tokenMayUseExecution } from '@/services/token-workflow-allowlist'
 import { createHandlers, ok, badRequest, notFound, serverError, requireOrgRole, forbidden } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { requeue } from '@/services/queue-manager'
@@ -12,9 +13,10 @@ const RUN_STARTER_MESSAGE = 'You started this run, so another owner or admin mus
 
 export const { PATCH } = createHandlers({
   async PATCH(req, ctx, params) {
-    const { data: approvalMeta, error: approvalMetaError } = await supabaseAdmin.from(TABLES.human_approvals).select('requested_by,request_data').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
+    const { data: approvalMeta, error: approvalMetaError } = await supabaseAdmin.from(TABLES.human_approvals).select('requested_by,request_data,execution_id').eq('id', params.id).eq('org_id', ctx.orgId).maybeSingle()
     if (approvalMetaError) return serverError('Failed to load approval')
     if (!approvalMeta) return notFound('Approval not found')
+    if (!(await tokenMayUseExecution(ctx, String(approvalMeta.execution_id)))) return forbidden('This API token is not allowed to decide approvals for this workflow')
     const requestDataMeta = approvalMeta.request_data && typeof approvalMeta.request_data === 'object' ? approvalMeta.request_data as Record<string, unknown> : {}
     const handoffMeta = requestDataMeta.manual_handoff && typeof requestDataMeta.manual_handoff === 'object' ? requestDataMeta.manual_handoff as Record<string, unknown> : {}
     const isManualHandoff = handoffMeta.type === 'social'

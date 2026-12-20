@@ -6,8 +6,8 @@
  *   - A repeat of a write already sent in the run returns the recorded result and never calls the provider.
  *   - A write whose earlier attempt never recorded an answer is refused, not sent again.
  *   - A provider error is recorded as failed, so a later try may send it.
- *   - A call that throws is recorded as failed and the error is rethrown.
- *   - Reads are never guarded, and runs without an execution ID are not guarded.
+ *   - A call that throws leaves the ledger in_flight and returns an outcome-unknown error.
+ *   - Reads are never guarded, and writes without an execution ID fail closed.
  *   - If the guard cannot verify the write, the provider is not called.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
@@ -49,6 +49,7 @@ function sheetInput(data: Record<string, unknown>, executionId?: string) {
     orgId: 'org-1',
     projectId: 'proj-1',
     executionId,
+    nodeExecutionId: executionId ? 'node-exec-1' : undefined,
   } as never
 }
 const appendData = { operation: 'append_row', values: ['Ada', 'ada@example.com'] }
@@ -101,10 +102,12 @@ describe('spreadsheet append is exactly once', () => {
     expect(ledger.finishes).toEqual([{ status: 'failed', errorCode: 'SHEETS_QUOTA' }])
   })
 
-  it('records a call that throws as failed and rethrows', async () => {
+  it('keeps a thrown provider call in flight because the write may already have been applied', async () => {
     const run: Run = async () => { throw new Error('socket reset') }
-    await expect(sheetExecutor(run).execute(sheetInput(appendData, 'exec-1'))).rejects.toThrow('socket reset')
-    expect(ledger.finishes).toEqual([{ status: 'failed', errorCode: 'EXCEPTION' }])
+    const out = await sheetExecutor(run).execute(sheetInput(appendData, 'exec-1'))
+    expect(out.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
+    expect(out.error?.retryable).toBe(false)
+    expect(ledger.finishes).toEqual([])
   })
 
   it('refuses the write when the guard cannot verify it', async () => {
@@ -122,10 +125,24 @@ describe('spreadsheet append is exactly once', () => {
     expect(ledger.claims).toHaveLength(0)
   })
 
-  it('does not guard a run without an execution ID', async () => {
-    const run: Run = async () => ({ data: { updatedRange: 'A1', updatedRows: 1 } })
-    await sheetExecutor(run).execute(sheetInput(appendData, undefined))
+  it('refuses a write without a node execution ID before calling the provider', async () => {
+    let called = false
+    const run: Run = async () => { called = true; return { data: {} } }
+    const input = sheetInput(appendData, 'exec-1') as Record<string, unknown>
+    const out = await sheetExecutor(run).execute({ ...input, nodeExecutionId: undefined } as never)
+    expect(called).toBe(false)
     expect(ledger.claims).toHaveLength(0)
+    expect(out.error?.code).toBe('EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED')
+  })
+
+  it('refuses a write without an execution ID before calling the provider', async () => {
+    let called = false
+    const run: Run = async () => { called = true; return { data: { updatedRange: 'A1', updatedRows: 1 } } }
+    const out = await sheetExecutor(run).execute(sheetInput(appendData, undefined))
+    expect(called).toBe(false)
+    expect(ledger.claims).toHaveLength(0)
+    expect(out.error?.code).toBe('EXTERNAL_WRITE_EXECUTION_ID_REQUIRED')
+    expect(out.error?.retryable).toBe(false)
   })
 })
 
@@ -140,6 +157,7 @@ describe('ticket replies are exactly once', () => {
       orgId: 'org-1',
       projectId: 'proj-1',
       executionId: 'exec-1',
+      nodeExecutionId: 'node-exec-1',
     } as never)
     expect(ledger.claims).toHaveLength(1)
     expect(called).toBe(false)

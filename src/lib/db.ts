@@ -41,6 +41,7 @@ export const TABLES = {
   ai_model_policies: 'ai_model_policies',
   ai_model_tiers: 'ai_model_tiers',
   agent_memories: 'agent_memories',
+  agent_skills: 'agent_skills',
   agent_runs: 'agent_runs',
   agent_tool_actions: 'agent_tool_actions',
   agent_action_proposals: 'agent_action_proposals',
@@ -64,6 +65,8 @@ export const TABLES = {
   scim_tokens: 'scim_tokens',
   organization_billing_profiles: 'organization_billing_profiles',
   billing_payments: 'billing_payments',
+  billing_credit_notes: 'billing_credit_notes',
+  billing_payment_refs: 'billing_payment_refs',
   virtual_office_departments: 'virtual_office_departments',
   virtual_office_rooms: 'virtual_office_rooms',
   virtual_office_desks: 'virtual_office_desks',
@@ -85,6 +88,12 @@ export const TABLES = {
   workflow_iterator_items: 'workflow_iterator_items',
   builder_waitlist: 'builder_waitlist',
   investor_pipeline: 'investor_pipeline',
+  workflow_marketplace_listings: 'workflow_marketplace_listings',
+  marketplace_listing_versions: 'marketplace_listing_versions',
+  marketplace_purchases: 'marketplace_purchases',
+  creator_payout_accounts: 'creator_payout_accounts',
+  creator_earnings_ledger: 'creator_earnings_ledger',
+  creator_payouts: 'creator_payouts',
 } as const
 
 export type TableName = keyof typeof TABLES
@@ -134,6 +143,28 @@ function createSupabaseClients() {
   })
 
   return { admin, anon }
+}
+
+type AuthClientFactory = () => SupabaseClient
+
+const newAuthClient: AuthClientFactory = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+})
+
+let authClientFactory = newAuthClient
+
+/**
+ * A throwaway anon client for calls that create or rotate a session (sign-in, sign-up, refresh).
+ * auth-js keeps the session and the in-flight refresh on the client instance, and a second refresh that
+ * arrives while one is running is handed the FIRST caller's session. Never run these on a shared client.
+ */
+export function createAuthClient(): SupabaseClient {
+  return authClientFactory()
+}
+
+/** Test seam: route sign-in calls to a stubbed client. Pass null to restore the real factory. */
+export function setAuthClientFactoryForTest(factory: AuthClientFactory | null): void {
+  authClientFactory = factory ?? newAuthClient
 }
 
 const { admin, anon } = createSupabaseClients()

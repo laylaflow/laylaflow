@@ -208,6 +208,20 @@ export async function emitExecutionTerminalEvent(input: ExecutionTerminalEventIn
         ...(completed ? {} : { errorMessage: sanitizeErrorMessage(context.errorMessage ?? 'Execution failed') }),
       },
     })
+    if ((status === 'failed' || status === 'timeout') && context.orgId) {
+      // Error triggers run after the failure is persisted. Their own failures are reported and never
+      // change the failed run's state.
+      void import('./error-trigger-dispatch')
+        .then(({ dispatchErrorTriggers }) => dispatchErrorTriggers({
+          orgId: context.orgId,
+          failedExecutionId: input.executionId,
+          failedWorkflowId: context.workflowId,
+          failedWorkflowName: context.workflowName,
+          errorMessage: sanitizeErrorMessage(context.errorMessage ?? 'Execution failed'),
+          failedAt: context.finishedAt,
+        }))
+        .catch(error => reportError(error instanceof Error ? error : new Error(String(error)), { service: 'event-emitter:error-trigger', executionId: input.executionId }))
+    }
   } catch (error) {
     reportError(error instanceof Error ? error : new Error(String(error)), {
       service: 'event-emitter:execution',

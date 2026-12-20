@@ -6,10 +6,18 @@ import { foldAttachments, readAttachments } from '@/lib/sub-nodes'
 import { estimateWorkflowAiNodeTokenEstimate } from '@/services/ai-budget'
 
 const read = (p: string) => readFileSync(join(import.meta.dir, '..', '..', p), 'utf8')
-const tpl = STARTER_TEMPLATES.find(t => t.id === 'multi-agent-research-briefing')!
+const base = STARTER_TEMPLATES.find(t => t.id === 'ops-research-assistant-all-plugins')!
+// The same free starter (a lead agent with two tools) with the helper-agents switch turned on.
+const tpl = {
+  ...base,
+  definition: {
+    ...base.definition,
+    nodes: base.definition.nodes.map(n => (n.id === 'ai' ? { ...n, data: { ...n.data, allowDelegation: true } } : n)),
+  },
+}
 
 describe('canvas helper agents', () => {
-  it('ships a free starter with a lead agent, two tools and helpers on', () => {
+  it('a free starter with a lead agent and two tools takes the helper switch', () => {
     expect(tpl).toBeDefined()
     expect(tpl.premium).toBeUndefined()
     expect(readAttachments(tpl.definition).issues).toEqual([])

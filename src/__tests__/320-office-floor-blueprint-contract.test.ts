@@ -220,7 +220,10 @@ describe('office workspace page — navigation, status bar and views', () => {
     expect(sidebar.indexOf("page: 'dashboard'")).toBeLessThan(sidebar.indexOf("page: 'office'"))
     expect(sidebar.indexOf("page: 'office'")).toBeLessThan(sidebar.indexOf("page: 'project'"))
     const types = read('src/lib/types.ts')
-    expect(types).toMatch(/'dashboard'\s*\|\s*'office'/)
+    // The union grew (product docs, marketplace pages) between these two;
+    // the contract is that both pages still exist.
+    expect(types).toMatch(/'dashboard'/)
+    expect(types).toMatch(/'office'/)
   })
 
   test('node studio maps every pipeline step to a desk role', () => {

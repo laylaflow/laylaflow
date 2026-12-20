@@ -17,6 +17,13 @@ const TRIGGER: Keys = { trigger: 'trigger' }
 
 export const CLOSED_OUTPUT_SCHEMAS: Readonly<Record<string, Keys>> = {
   webhook_trigger: { ...TRIGGER },
+  form_trigger: { ...TRIGGER, submissionId: 'text', submittedAt: 'text', fields: 'object', files: 'list' },
+  email_trigger: { ...TRIGGER, from: 'text', fromName: 'text', to: 'list', subject: 'text', text: 'text', html: 'text', attachments: 'list', messageId: 'text', receivedAt: 'text' },
+  error_trigger: { ...TRIGGER, failedWorkflowId: 'text', failedWorkflowName: 'text', executionId: 'text', failedNodeId: 'text', error: 'object', timestamp: 'text' },
+  whatsapp_trigger: { ...TRIGGER, senderPhone: 'text', senderName: 'text', messageType: 'text', text: 'text', mediaId: 'text', buttonId: 'text', raw: 'object' },
+  payment_trigger: { ...TRIGGER, provider: 'text', eventType: 'text', eventId: 'text', amount: 'number', amountUnit: 'text', currency: 'text', customerEmail: 'text', reference: 'text', metadata: 'object' },
+  rss_trigger: { ...TRIGGER, title: 'text', link: 'text', pubDate: 'text', author: 'text', summary: 'text', guid: 'text' },
+  subworkflow_trigger: { ...TRIGGER, parentExecutionId: 'text', inputs: 'object' },
   manual_trigger: { ...TRIGGER, startedManually: 'boolean' },
   schedule_trigger: { ...TRIGGER, scheduled: 'boolean', scheduleId: 'text', scheduledAt: 'text' },
   event_trigger: { ...TRIGGER, eventTriggered: 'boolean', eventTriggerId: 'text', integration: 'text', event: 'text', eventId: 'text', payload: 'object' },

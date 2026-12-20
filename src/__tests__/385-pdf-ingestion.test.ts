@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import fs from 'node:fs'
 import {
-  ExtractionError, MAX_FILE_BYTES, MAX_PDF_PAGES, extractPdfText, readUploadedDocument, uploadKindFromName,
+  ExtractionError, MAX_CONCURRENT_PDF_READS, MAX_FILE_BYTES, MAX_PDF_PAGES, extractPdfText, resetPdfReadSlotsForTest, readUploadedDocument, uploadKindFromName,
 } from '@/services/document-text-extraction'
 
 /** A small valid PDF, one text line per page, with a correct cross reference table. */
@@ -24,6 +24,21 @@ function makePdf(pages: string[]): Buffer {
   out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
   return Buffer.from(out, 'latin1')
 }
+
+describe('PDF reads at once', () => {
+  test('reads past the limit are refused while others are stuck', async () => {
+    const stuck = () => Promise.resolve({
+      getDocumentProxy: () => new Promise<never>(() => {}),
+      extractText: async () => ({ totalPages: 0, text: [] }),
+    })
+    const pdf = makePdf(['x'])
+    // Each stuck read gives up quickly through its own caller; here we only need them to occupy slots.
+    const running = Array.from({ length: MAX_CONCURRENT_PDF_READS }, () => { extractPdfText(pdf, stuck as never).catch(() => {}); return null })
+    expect(running.length).toBe(MAX_CONCURRENT_PDF_READS)
+    await expect(extractPdfText(pdf, stuck as never)).rejects.toThrow('busy reading other PDFs')
+    resetPdfReadSlotsForTest()
+  })
+})
 
 describe('PDF text', () => {
   test('a one page PDF returns its text', async () => {

@@ -5,7 +5,9 @@ import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
+import { recordBillingPayment } from '@/services/billing-ledger'
+import { applyRefundEvent, parsePaystackRefundProcessed, realRefundDeps } from '@/services/billing-refunds'
+import { fulfillMarketplacePaystack, revokeMarketplaceByProviderRefs } from '@/services/marketplace-fulfillment'
 
 /**
  * POST /api/v1/billing/paystack/webhook
@@ -74,7 +76,57 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 })
   }
 
-  // Extract the org_id from the metadata. Paystack includes the
+  // A refund event carries no metadata of ours, so it is handled before the org_id check below. A database
+  // failure answers 500 so Paystack retries; anything else is final.
+  if (payload.event === 'refund.processed') {
+    try {
+      const parsed = parsePaystackRefundProcessed(payload)
+      if (!parsed) { logger.warn('Paystack webhook: refund.processed without a transaction reference; ignored'); return NextResponse.json({ success: true }) }
+      if (parsed.problems.length) logger.warn({ problems: parsed.problems }, 'Paystack webhook: refund event had problems')
+      // A marketplace purchase refund revokes the license and claws the
+      // creator's earnings back through the ledger; it never becomes a plan
+      // credit note. No purchase match falls through to the plan flow below.
+      try {
+        const marketplace = await revokeMarketplaceByProviderRefs('paystack', parsed.lookupRefs)
+        if (marketplace.handled) {
+          return NextResponse.json({ success: true, marketplaceRevoked: marketplace.revoked === true })
+        }
+      } catch (marketplaceError) {
+        logger.error({ err: marketplaceError }, 'Paystack webhook: marketplace refund handler error')
+        await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
+        return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+      }
+      const outcomes = await applyRefundEvent(parsed, realRefundDeps)
+      for (const o of outcomes) {
+        if (o.result === 'skipped' && o.skip !== 'nothing_new') logger.error({ refundRef: o.refundRef, skip: o.skip, detail: o.detail }, 'Paystack webhook: refund did not become a credit note; issue it by hand if needed')
+      }
+      return NextResponse.json({ success: true, creditNotes: outcomes.filter(o => o.result === 'recorded').length })
+    } catch (error) {
+      logger.error({ error }, 'Paystack webhook: refund handler error')
+      await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
+      return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+    }
+  }
+
+  // A marketplace purchase names no org_id in metadata (the buyer org travels
+  // in the verified transaction's marketplace metadata), so route those
+  // deliveries to the marketplace fulfillment before the org_id check and the
+  // plan-grant logic. Fulfillment re-reads the payment from Paystack and does
+  // not depend on org_id.
+  if (payload.event === 'charge.success' &&
+      (payload.data as unknown as { metadata?: { type?: string } } | undefined)?.metadata?.type === 'marketplace_purchase') {
+    try {
+      const outcome = await fulfillMarketplacePaystack(payload as unknown as PaystackWebhookEvent)
+      if (!outcome.handled) return NextResponse.json({ success: true, granted: false, reason: outcome.reason })
+      return NextResponse.json({ success: true, granted: outcome.granted === true })
+    } catch (error) {
+      logger.error({ err: error }, 'Paystack webhook: marketplace fulfillment error')
+      await releaseWebhookReplayRecord(PAYSTACK_WEBHOOK_EVENTS_TABLE, eventHash, 'Paystack webhook')
+      return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+    }
+  }
+
+  // The org_id from the metadata. Paystack includes the
   // metadata we set during initializeTransaction in the webhook payload.
   // We also check the customer email as a fallback.
   const orgId = (payload.data as Record<string, unknown> & { metadata?: { org_id?: string } }).metadata?.org_id
@@ -102,7 +154,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ success: true, granted: false })
         }
         const planCode = (payload.data as { plan?: { plan_code: string } | null }).plan?.plan_code ?? null
-        const { error } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             plan: assessment.plan,
@@ -111,8 +163,11 @@ export async function POST(req: NextRequest) {
             current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
           .eq('id', assessment.orgId)
-        // A failed save must not be answered with success, or Paystack would not retry and a paid plan would be lost.
+          .select('id')
+          .maybeSingle()
+        // A failed save or missing organization must not be acknowledged as successful.
         if (error) throw error
+        if (!data) throw new Error('Paystack payment organization does not exist')
         await restorePlanPausedWorkflows(assessment.orgId, assessment.plan as 'pro' | 'enterprise')
         // Paystack reports minor units. A failed receipt answers 500 so Paystack retries; recording is once per reference.
         await recordBillingPayment({ orgId: assessment.orgId, provider: 'paystack', providerRef: reference, plan: assessment.plan as 'pro' | 'enterprise', currency: PAYSTACK_CURRENCY, amountMinor: Number(verified.data?.amount) })
@@ -128,7 +183,7 @@ export async function POST(req: NextRequest) {
           logger.warn({ orgId, planCode }, 'Paystack webhook: subscription.create with an unknown plan code; not granting')
           break
         }
-        const { error } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             plan,
@@ -137,20 +192,26 @@ export async function POST(req: NextRequest) {
             current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
           })
           .eq('id', orgId)
+          .select('id')
+          .maybeSingle()
         if (error) throw error
+        if (!data) throw new Error('Paystack subscription organization does not exist')
         await restorePlanPausedWorkflows(orgId, plan as 'pro' | 'enterprise')
         break
       }
 
       case 'subscription.disable':
       case 'invoice.payment_failed': {
-        const { error } = await supabaseAdmin
+        const { data, error } = await supabaseAdmin
           .from(TABLES.organizations)
           .update({
             subscription_status: payload.event === 'subscription.disable' ? 'cancelled' : 'past_due',
           })
           .eq('id', orgId)
+          .select('id')
+          .maybeSingle()
         if (error) throw error
+        if (!data) throw new Error('Paystack subscription organization does not exist')
         break
       }
 

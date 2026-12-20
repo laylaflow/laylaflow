@@ -1,10 +1,13 @@
-import { createHandlers, badRequest, created, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { checkPlanLimit } from '@/lib/plan-limits'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, badRequest, created, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable, forbidden } from '@/lib/api-handler'
 import { supabaseAdmin } from '@/lib/db'
 import { startExecution } from '@/services/execution-engine'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { redactSensitive } from '@/lib/redaction'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { decodeSensitiveField } from '@/services/data-encryption'
+import { stepsBlockingTestRun } from '@/services/workflow-test-policy'
 
 const operators = new Set(['exists', 'equals', 'not_equals', 'contains', 'greater_than', 'less_than'])
 function readPath(value: unknown, path: string): unknown {
@@ -33,6 +36,7 @@ const handlers = createHandlers({
       return serviceUnavailable('Test runner rate limiter unavailable')
     }
     const workflow = await verifyOrgAccess('workflows', params.id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, params.id))) return forbidden('This API token is not allowed to use this workflow')
     if (!workflow) return notFound('Workflow not found')
     let body: unknown
     try { body = await readBoundedRequestJson(req, 4 * 1024 * 1024) } catch { return badRequest('Invalid or oversized JSON body') }
@@ -48,6 +52,15 @@ const handlers = createHandlers({
       if (assertion.operator !== 'exists' && !Object.prototype.hasOwnProperty.call(assertion, 'expected')) return badRequest('Assertion expected value is required for this operator')
     }
     if (!workflow.is_valid) return badRequest('The saved workflow definition is invalid and cannot be tested')
+    const definition = workflow.definition as { nodes?: Array<{ id: string; type: string; data?: Record<string, unknown> }> } | null
+    const nodes = Array.isArray(definition?.nodes) ? definition.nodes : []
+    const blockers = stepsBlockingTestRun(nodes)
+    if (blockers.length > 0) {
+      return badRequest(`This test would perform real actions, so it was not started: ${blockers.map(blocker => `step "${blocker.nodeId}" (${blocker.type}): ${blocker.why}`).join(' | ')}. Remove these steps or test them individually.`)
+    }
+    // A test run is a real execution, so it is held to the same monthly run limit.
+    const plan = await checkPlanLimit(ctx.orgId)
+    if (!plan.allowed) return badRequest(plan.reason ?? 'Plan run limit reached')
     let executionId: string
     try {
       executionId = await startExecution({ workflowId: params.id, projectId: String(workflow.project_id), userId: ctx.userId, triggeredBy: 'test', triggerData: input as Record<string, unknown>, requireActive: false })

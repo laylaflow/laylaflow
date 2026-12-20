@@ -453,14 +453,18 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const resolved: Result['resolved'] = {}
   const errors: string[] = []
   const done = new Set<string>()
-  // Nodes in dependency order; a node runs once every incoming edge has been decided.
+  // Loop lines (`rejected` / `retry` decision ports) travel BACKWARD across a
+  // resume; like the engine's forward skeleton, they never gate a predecessor
+  // count here.
+  const isLoopLine = (handle: string | null | undefined) => handle === 'rejected' || handle === 'retry'
+  // Nodes in dependency order; a node runs once every forward edge has been decided.
   const order: string[] = []
-  const indegree = new Map(nodes.map(n => [n.id, edges.filter(e => e.target === n.id).length]))
+  const indegree = new Map(nodes.map(n => [n.id, edges.filter(e => e.target === n.id && !isLoopLine(e.sourceHandle)).length]))
   const queue = nodes.filter(n => indegree.get(n.id) === 0).map(n => n.id)
   while (queue.length) {
     const id = queue.shift()!
     order.push(id)
-    for (const edge of edges.filter(e => e.source === id)) {
+    for (const edge of edges.filter(e => e.source === id && !isLoopLine(e.sourceHandle))) {
       indegree.set(edge.target, (indegree.get(edge.target) || 0) - 1)
       if (indegree.get(edge.target) === 0) queue.push(edge.target)
     }
@@ -468,7 +472,7 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
   const taken = new Map<string, string | null>() // node -> chosen handle (null = all)
   for (const id of order) {
     const node = nodes.find(n => n.id === id)!
-    const incoming = edges.filter(e => e.target === id)
+    const incoming = edges.filter(e => e.target === id && !isLoopLine(e.sourceHandle))
     if (id !== trigger.id) {
       const live = incoming.some(e => done.has(e.source) && (taken.get(e.source) == null || taken.get(e.source) === e.sourceHandle))
       if (!live) continue
@@ -493,7 +497,15 @@ async function simulate(t: WorkflowTemplate, scenario: Scenario): Promise<Result
       output = result.output
       if (node.type === 'router') taken.set(id, String(output.branch))
       if (node.type === 'condition') taken.set(id, String(output.branch))
-    } else if (node.type === 'ai_agent') output = { response: replies[id] ?? 'Sample reply' }
+    }
+    // A Human Approval branches on the decision, exactly like a run resumes:
+    // only the approved branch's lines carry signal here (a decline is a
+    // backward revision loop, which the scenario runs never settle on).
+    else if (node.type === 'human_approval' || node.type === 'manual_handoff') {
+      output = { status: 'approved', response: { decision: 'approved', feedback: '', iteration: 0 } }
+      taken.set(id, 'approved')
+    }
+    else if (node.type === 'ai_agent') output = { response: replies[id] ?? 'Sample reply' }
     else if (node.type === 'http_request') output = { status: 200, data: { sample: true } }
     else if (node.type === 'spreadsheet') output = data.operation === 'read_rows'
       ? { rows: [['key', 'value'], ['a', '1']], headers: ['key', 'value'], records: [{ key: 'a', value: '1' }], count: 1, truncated: false, range: String(data.range) }
@@ -575,7 +587,11 @@ describe('built-in templates are wired', () => {
       // Internal log rows in the user's own sheet that record a decision already made (a skipped, cold, minor or normal case). Nothing is sent or posted.
       const OWN_SHEET_LOGS = ['knowledge-base-answer-desk/handoff', 'lead-score-and-alert/log-cold', 'customer-feedback-sentiment-router/log-neutral', 'low-stock-restock-alert/log', 'error-alert-triage/log', 'expense-receipt-logger/log', 'lead-research-outreach-sequence/log-skip', 'support-escalation-war-room/log', 'contract-renewal-watch/log', 'candidate-screening-pipeline/log', 'expense-policy-approval-chain/log']
       const AUTOMATIC_LOG = new Set(['order-fraud-preflight/cleared', 'transfer-whitelist-gate/ledger', 'multi-channel-content-atomization/fail-alert', ...OWN_SHEET_LOGS])
-      for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id))) {
+      // The run's own audit trail: the production line appends one row per run
+      // to the template's Audit log sheet recording what the run produced and
+      // decided — the module rule explicitly sanctions that row.
+      const auditRow = (w: { id: string }) => w.id === 'xp-audit-log'
+      for (const node of nodes.filter(writes).filter(w => !AUTOMATIC_LOG.has(t.id + '/' + w.id) && !auditRow(w))) {
         expect(unguarded(node.id), `${t.id}/${node.id} can run without approval`).toBe(false)
       }
     }

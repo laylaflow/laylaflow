@@ -90,6 +90,7 @@ export default function AgentPlaygroundPage() {
   const [cancelledProposals, setCancelledProposals] = useState<AgentProposal[]>([])
   const [proposalsLoading, setProposalsLoading] = useState(false)
   const [reviewingProposalId, setReviewingProposalId] = useState<string | null>(null)
+  const [editingProposal, setEditingProposal] = useState<{ id: string; text: string } | null>(null)
 
   useEffect(() => { if (projects.length === 0) void fetchProjects() }, [fetchProjects, projects.length])
   useEffect(() => {
@@ -251,6 +252,27 @@ export default function AgentPlaygroundPage() {
       toast.success(response.data?.message || 'Approved proposal revoked.')
       await loadProposals()
     } catch (error) { toast.error(errorMessage(error)); await loadProposals().catch(() => undefined) } finally { setReviewingProposalId(null) }
+  }
+
+  const startProposalEdit = (proposal: AgentProposal) => {
+    const preview = proposal.action_preview as { arguments?: unknown } | null
+    setEditingProposal({ id: proposal.id, text: JSON.stringify(preview?.arguments ?? {}, null, 2) })
+  }
+
+  // Sensitive values appear as [REDACTED]; the server keeps the stored value wherever that placeholder is left in place.
+  const saveProposalEdit = async (proposal: AgentProposal) => {
+    if (!editingProposal || reviewingProposalId) return
+    let args: unknown
+    try { args = JSON.parse(editingProposal.text) } catch { toast.error('The arguments must be valid JSON.'); return }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) { toast.error('The arguments must be a JSON object.'); return }
+    setReviewingProposalId(proposal.id)
+    try {
+      const response = await api.post<{ message: string }>(`/api/v1/ai/agent/proposals/${encodeURIComponent(proposal.id)}/edit`, { payloadSha256: proposal.payload_sha256, arguments: args })
+      if (!response.success) throw new Error(response.error || 'Could not save the edit')
+      toast.success(response.data?.message || 'Edited. Approve the updated version to run it.')
+      setEditingProposal(null)
+      await loadProposals()
+    } catch (error) { toast.error(errorMessage(error)) } finally { setReviewingProposalId(null) }
   }
 
   const executeApprovedProposal = async (proposal: AgentProposal) => {
@@ -509,7 +531,7 @@ export default function AgentPlaygroundPage() {
         <CardContent className="space-y-3"><p className="text-xs text-amber-700">Execution is an explicit second step. Each approved proposal is claimed once; ambiguous outcomes are never retried automatically and must be reconciled with the provider.</p>
           {proposalsLoading && proposals.length === 0 ? <div className="flex items-center gap-2 py-5 text-sm text-slate-500"><Loader2 className="size-4 animate-spin" />Loading proposals…</div>
             : proposals.length === 0 ? <div className="rounded-md border border-dashed p-5 text-center text-sm text-slate-500">No pending agent action proposals.</div>
-              : proposals.map(proposal => <div key={proposal.id} className="space-y-3 rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div><div className="font-medium text-slate-800">{proposal.title}</div><div className="mt-1 text-xs text-slate-500">{proposal.integration_id.replaceAll('_', ' ')} · {proposal.operation} · {new Date(proposal.created_at).toLocaleString()}</div>{user?.id && proposal.requested_by === user.id && <div className="mt-1 text-xs text-amber-700" data-testid="own-proposal-hint">Your agent run proposed this. Another owner or admin must approve it (you can still reject it).</div>}</div><Badge variant="secondary">pending</Badge></div><p className="whitespace-pre-wrap break-words text-sm text-slate-600">{proposal.summary}</p><details className="rounded-md bg-slate-50 p-3"><summary className="cursor-pointer text-xs font-medium text-slate-700">Inspect redacted action arguments</summary><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-600">{JSON.stringify(proposal.action_preview, null, 2)}</pre></details><div className="flex flex-wrap gap-2"><Button type="button" size="sm" onClick={() => void reviewProposal(proposal, 'approved')} disabled={Boolean(reviewingProposalId)}>{reviewingProposalId === proposal.id ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : <Check className="mr-2 size-3.5" />}Approve</Button><Button type="button" size="sm" variant="outline" onClick={() => void reviewProposal(proposal, 'rejected')} disabled={Boolean(reviewingProposalId)}>Reject</Button></div></div>)}
+              : proposals.map(proposal => <div key={proposal.id} className="space-y-3 rounded-lg border p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div><div className="font-medium text-slate-800">{proposal.title}</div><div className="mt-1 text-xs text-slate-500">{proposal.integration_id.replaceAll('_', ' ')} · {proposal.operation} · {new Date(proposal.created_at).toLocaleString()}</div>{user?.id && proposal.requested_by === user.id && <div className="mt-1 text-xs text-amber-700" data-testid="own-proposal-hint">Your agent run proposed this. Another owner or admin must approve it (you can still reject it).</div>}</div><Badge variant="secondary">pending</Badge></div><p className="whitespace-pre-wrap break-words text-sm text-slate-600">{proposal.summary}</p><details className="rounded-md bg-slate-50 p-3"><summary className="cursor-pointer text-xs font-medium text-slate-700">Inspect redacted action arguments</summary><pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-600">{JSON.stringify(proposal.action_preview, null, 2)}</pre></details>{editingProposal?.id === proposal.id && <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3" data-testid="proposal-edit-panel"><p className="text-xs text-amber-800">Edit the arguments. Leave a [REDACTED] value as it is to keep the stored value. Saving returns the proposal to pending, so it must be approved again before it can run.</p><textarea aria-label="Edited arguments" className="h-40 w-full rounded-md border bg-white p-2 font-mono text-xs" value={editingProposal.text} onChange={event => setEditingProposal({ id: proposal.id, text: event.target.value })} /><div className="flex flex-wrap gap-2"><Button type="button" size="sm" onClick={() => void saveProposalEdit(proposal)} disabled={Boolean(reviewingProposalId)}>Save edit</Button><Button type="button" size="sm" variant="outline" onClick={() => setEditingProposal(null)} disabled={Boolean(reviewingProposalId)}>Cancel</Button></div></div>}<div className="flex flex-wrap gap-2"><Button type="button" size="sm" onClick={() => void reviewProposal(proposal, 'approved')} disabled={Boolean(reviewingProposalId) || editingProposal?.id === proposal.id}>{reviewingProposalId === proposal.id ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : <Check className="mr-2 size-3.5" />}Approve</Button><Button type="button" size="sm" variant="outline" onClick={() => startProposalEdit(proposal)} disabled={Boolean(reviewingProposalId)}>Edit</Button><Button type="button" size="sm" variant="outline" onClick={() => void reviewProposal(proposal, 'rejected')} disabled={Boolean(reviewingProposalId)}>Reject</Button></div></div>)}
         </CardContent>
       </Card>}
 

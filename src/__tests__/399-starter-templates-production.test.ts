@@ -10,6 +10,7 @@ import { STARTER_TEMPLATES } from '@/lib/starter-templates'
 import type { WorkflowTemplate } from '@/lib/template-helpers'
 import type { WorkflowNode, WorkflowEdge } from '@/lib/types'
 import { supportsErrorPort } from '@/lib/error-edge'
+import { checkTemplateRuntimeWiring } from '@/lib/template-runtime-wiring'
 
 /** Nodes a rejection must protect: anything that carries a message to a person outside the org sheet. */
 const MESSAGING = new Set(['gmail_send', 'slack_message', 'whatsapp_message', 'custom_connector'])
@@ -75,6 +76,13 @@ describe('starter templates are production-complete', () => {
       for (const node of t.definition.nodes.filter(n => n.type === 'schedule_trigger')) {
         expect(node.data.enabled, `${t.id}/${node.id} schedule is on`).toBe(false)
       }
+    }
+  })
+
+  test('every step runs and every line carries signal on a real run', () => {
+    for (const t of STARTER_TEMPLATES) {
+      const findings = checkTemplateRuntimeWiring(t.definition)
+      expect(findings, `${t.id}: ${findings.join(' | ')}`).toEqual([])
     }
   })
 })

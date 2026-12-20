@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CHAT_LIMITS, extractReplyText, readChatConfig, validateChatConfig, validateChatMessage } from '@/lib/chat-trigger'
 import { builtInChoices } from '@/lib/node-picker'
-import { STARTER_TEMPLATES } from '@/lib/starter-templates'
 import { readAttachments } from '@/lib/sub-nodes'
 
 const read = (p: string) => readFileSync(join(import.meta.dir, '..', '..', p), 'utf8')
@@ -56,12 +55,20 @@ describe('wiring', () => {
     const choice = builtInChoices('trigger').find(c => c.label === 'Chat message')!
     expect(readChatConfig(choice.dataPatch)!.enabled).toBe(true)
   })
-  it('ships a website chat starter whose reply step exists', () => {
-    const t = STARTER_TEMPLATES.find(x => x.id === 'website-chat-assistant')!
-    expect(readAttachments(t.definition).issues).toEqual([])
-    const trigger = t.definition.nodes.find(n => n.type === 'webhook_trigger')!
+  it('a chat workflow built from the quick start validates once its reply step exists', () => {
+    const choice = builtInChoices('trigger').find(c => c.label === 'Chat message')!
+    const definition = {
+      nodes: [
+        { id: 'chat', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { ...choice.dataPatch, chat: { ...readChatConfig(choice.dataPatch)!, replyFrom: 'ai' } } },
+        { id: 'ai', type: 'ai_agent', position: { x: 200, y: 0 }, data: { label: 'Answer' } },
+      ],
+      edges: [{ id: 'e1', source: 'chat', target: 'ai' }],
+      variables: [],
+    }
+    expect(readAttachments(definition as never).issues).toEqual([])
+    const trigger = definition.nodes.find(n => n.type === 'webhook_trigger')!
     const cfg = readChatConfig(trigger.data)!
-    expect(validateChatConfig(cfg, t.definition.nodes.map(n => n.id))).toEqual([])
+    expect(validateChatConfig(cfg, definition.nodes.map(n => n.id))).toEqual([])
   })
   it('only ever hands visitors the reply text of the chosen step', () => {
     const handler = read('src/services/chat-handler.ts')

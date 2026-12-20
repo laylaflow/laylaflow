@@ -1,9 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
 import { get as getNodeExecutor } from '@/services/node-executor-registry'
 
 const ENV_KEYS = ['SLACK_BOT_TOKEN', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'ALLOW_PLATFORM_ENV_CREDENTIALS'] as const
 const saved: Record<string, string | undefined> = {}
 const realFetch = globalThis.fetch
+const originalRpc = (supabaseAdmin as unknown as Record<string, unknown>).rpc
+// The Slack send claim is a database RPC; answer it as a new claim so the send reaches the provider.
+beforeAll(() => {
+  ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = async (name: string) => (name === 'claim_messaging_send' ? { data: true, error: null } : { data: null, error: null })
+})
+afterAll(() => {
+  ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = originalRpc
+})
 let fetchCalls: string[] = []
 
 beforeEach(() => {
@@ -55,9 +64,8 @@ describe('workflow nodes do not use platform provider keys by default', () => {
 
   it('the operator can opt in for single-company installs', async () => {
     process.env.ALLOW_PLATFORM_ENV_CREDENTIALS = 'true'
-    // No execution ID here: this test covers where the token comes from. The
-    // duplicate-send guard needs the database and is covered in messaging-send-claim.test.ts.
-    await getNodeExecutor('slack_message')!.execute({ node: { id: 'n1', type: 'slack_message', data: { channel: '#general', text: 'hi' } }, context: {} } as never)
+    // This test covers where the token comes from. The send claim is answered by the RPC stub above.
+    await getNodeExecutor('slack_message')!.execute({ executionId: 'run-platform-fallback', node: { id: 'n1', type: 'slack_message', data: { channel: '#general', text: 'hi' } }, context: {} } as never)
     expect(fetchCalls.some((u) => u.includes('slack.com'))).toBe(true)
   })
 })

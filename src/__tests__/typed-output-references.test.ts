@@ -92,10 +92,15 @@ describe('catalog and executor outputs', () => {
 
   it('Slack emits messageTs as an alias of messageId', async () => {
     const originalFetch = globalThis.fetch
+    const { supabaseAdmin } = await import('@/lib/db')
+    const originalRpc = (supabaseAdmin as unknown as Record<string, unknown>).rpc
+    // The send claim is a database RPC; answer it as a new claim so the send reaches the provider.
+    ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = async (name: string) => (name === 'claim_messaging_send' ? { data: true, error: null } : { data: null, error: null })
     globalThis.fetch = (async () => new Response(JSON.stringify({ ok: true, ts: '1697000000.000100', channel: 'C1' }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch
     try {
       const { get } = await import('@/services/node-executor-registry')
       const result = await get('slack_message')!.execute({
+        executionId: 'run-typed-output',
         node: { id: 's', type: 'slack_message', data: { channel: 'C1', text: 'hi', credentialId: 'c' } },
         context: {},
         credentialVault: { __integrationId: 'slack', __authType: 'oauth2', bot_token: 'xoxb-test' },
@@ -103,6 +108,7 @@ describe('catalog and executor outputs', () => {
       expect(result.output.messageTs).toBe('1697000000.000100')
       expect(result.output.messageId).toBe('1697000000.000100')
     } finally {
+      ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = originalRpc
       globalThis.fetch = originalFetch
     }
   })

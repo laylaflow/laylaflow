@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { badRequest, createHandlers, ok, requireOrgRole, serverError } from '@/lib/api-handler'
+import { badRequest, createHandlers, forbidden, ok, requireOrgRole, serverError } from '@/lib/api-handler'
 import { OfficeRunError, createNode, readOfficeGraph, type CreateNodeInput } from '@/services/virtual-office/office-node-engine'
+import { configHasApp } from '@/services/virtual-office/office-role-rules'
 import type { WorkflowNodeType } from '@/lib/office-types'
 
 function nodeErrorStatus(error: OfficeRunError): number {
@@ -32,6 +33,9 @@ export const { POST } = createHandlers({
       body = (await req.json()) as Record<string, unknown>
     } catch {
       return badRequest('Invalid JSON body')
+    }
+    if (configHasApp(body.config) && ctx.role !== 'owner' && ctx.role !== 'admin') {
+      return forbidden('Only owners and admins can add a step that acts in a connected app.')
     }
     const type = String(body.type || '') as WorkflowNodeType
     const position = (body.position && typeof body.position === 'object' ? body.position : {}) as Record<string, unknown>

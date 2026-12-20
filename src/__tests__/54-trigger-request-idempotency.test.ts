@@ -12,6 +12,8 @@ function resetFixtures() {
     id: 'wf-idempotency', project_id: 'project-idempotency', is_active: true, is_valid: true,
     definition, version: 1,
   }]
+  rowsByTable[TABLES.organizations] = [{ id: 'org-idempotency', settings: {} }]
+  rowsByTable[TABLES.projects] = [{ id: 'project-idempotency', org_id: 'org-idempotency' }]
   rowsByTable[TABLES.executions] = []
   ;(supabaseAdmin as unknown as { from: (table: string) => unknown }).from = createFakeSupabaseFrom(rowsByTable) as never
 }

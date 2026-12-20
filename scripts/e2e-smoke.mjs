@@ -160,7 +160,20 @@ async function startFakeLocalLlm() {
       const delayMs = userText.includes('cancellation verification') ? 30000 : 6000
       await new Promise(resolve => {
         const timer = setTimeout(resolve, delayMs)
-        req.once('close', () => { clearTimeout(timer); resolve() })
+        // IncomingMessage 'close' also fires after a normally completed request
+        // body, so listening there accidentally short-circuits the delay and
+        // makes the timeout fixture return a successful provider response.
+        // Detect an actual client disconnect on the response instead.
+        res.once('close', () => {
+          if (!res.writableEnded) {
+            clearTimeout(timer)
+            resolve()
+          }
+        })
+        req.once('aborted', () => {
+          clearTimeout(timer)
+          resolve()
+        })
       })
       if (res.destroyed) return
     }
@@ -2064,14 +2077,16 @@ try {
         .from('executions')
         .select('id,status,trigger_data')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: parentId, parentNodeId: 'child' })
+        .eq('parent_execution_id', parentId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
       if (childError) throw new Error(`Could not inspect depth-${depth} nested execution: ${childError.message}`)
       if (!child?.id) return null
+      // trigger_data is sealed at rest when DATA_ENCRYPTION_KEY is set (as in CI), so the marker is only
+      // readable in plaintext mode. The parent_* columns above already prove the chain position.
       const triggerData = child.trigger_data && typeof child.trigger_data === 'object' ? child.trigger_data : {}
-      if (triggerData.__laylaflow_subflow_depth !== depth) {
+      if (triggerData.__laylaflow_subflow_depth !== undefined && triggerData.__laylaflow_subflow_depth !== depth) {
         throw new Error(`Nested child was persisted with incorrect queue depth marker (expected ${depth}, received ${triggerData.__laylaflow_subflow_depth})`)
       }
       observedDepths.push(depth)
@@ -2113,7 +2128,7 @@ try {
         const { data: child } = await localAdmin.from('executions')
           .select('id, status, trigger_data')
           .eq('project_id', project.id)
-          .contains('trigger_data', { parentExecutionId: parentId })
+          .eq('parent_execution_id', parentId)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
@@ -2230,7 +2245,7 @@ try {
         .from('executions')
         .select('id,status')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: cancellingExecutionId, parentNodeId: 'child' })
+        .eq('parent_execution_id', cancellingExecutionId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -2289,7 +2304,7 @@ try {
         .from('executions')
         .select('id,status')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: waitingParentExecutionId, parentNodeId: 'child' })
+        .eq('parent_execution_id', waitingParentExecutionId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -2395,7 +2410,7 @@ try {
       const { data: childRecord, error: childLookupError } = await localAdmin.from('executions')
         .select('id,status')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: restartParentExecutionId, parentNodeId: 'child' })
+        .eq('parent_execution_id', restartParentExecutionId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -2407,7 +2422,7 @@ try {
       const { data: childDiag } = await localAdmin.from('executions')
         .select('id,status,error,current_node_id')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: restartParentExecutionId })
+        .eq('parent_execution_id', restartParentExecutionId)
       const { data: parentDiag } = await localAdmin.from('executions').select('id,status,error').eq('id', restartParentExecutionId)
       throw new Error(`Worker restart test did not observe its persisted running child (llmCalls=${fakeLlmCalls}) child=${JSON.stringify(childDiag)} parent=${JSON.stringify(parentDiag)}`)
     }
@@ -2469,7 +2484,7 @@ try {
     const { count: recoveredChildCount, error: recoveredChildCountError } = await localAdmin.from('executions')
       .select('id', { count: 'exact', head: true })
       .eq('project_id', project.id)
-      .contains('trigger_data', { parentExecutionId: restartParentExecutionId, parentNodeId: 'child' })
+      .eq('parent_execution_id', restartParentExecutionId).eq('parent_node_id', 'child')
     if (recoveredChildCountError || recoveredChildCount !== 1) {
       throw new Error('Worker restart created a duplicate nested child execution instead of reattaching to the persisted child')
     }
@@ -2490,7 +2505,7 @@ try {
     const { data: childExec } = await localAdmin.from('executions')
       .select('id')
       .eq('project_id', project.id)
-      .contains('trigger_data', { parentExecutionId: overflowLevelId })
+      .eq('parent_execution_id', overflowLevelId)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()

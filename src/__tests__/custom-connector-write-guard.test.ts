@@ -12,10 +12,13 @@
  * The connector is supplied through the loader dependency, so no database is needed. Every case here
  * returns before any network request, so no provider is contacted.
  */
-import { describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { createCustomConnectorExecutor, type CustomConnectorRow } from '@/services/node-executors/integrations'
 import type { GuardLedger } from '@/services/node-executors/guarded-provider-write'
 import type { NodeExecutorInput } from '@/services/node-executors/types'
+
+const realFetch = globalThis.fetch
+afterEach(() => { globalThis.fetch = realFetch })
 
 type Claim = { state: 'claimed' } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
 
@@ -56,6 +59,7 @@ function nodeInput(operation: string, context: Record<string, unknown> = {}): No
     node: { id: 'cc1', type: 'custom_connector', data: { connectorId: 'c1', operation, input: { sku: 'A' } } },
     context,
     executionId: 'exec-1',
+    nodeExecutionId: 'node-exec-1',
     orgId: 'org-1',
   }
 }
@@ -76,6 +80,19 @@ describe('custom_connector writes go through the exactly-once guard', () => {
     const out = await executor.execute(nodeInput('create'))
     expect(out.error?.code).toBe('EXTERNAL_WRITE_OUTCOME_UNKNOWN')
     expect(out.error?.retryable).toBe(false)
+  })
+
+  it('keeps a redirected write in flight for reconciliation instead of reopening its claim', async () => {
+    const { ledger, finishes } = fakeLedger({ state: 'claimed' })
+    globalThis.fetch = (async () => new Response(null, { status: 307, headers: { location: 'https://93.184.216.34/orders' } })) as unknown as typeof fetch
+    const executor = createCustomConnectorExecutor({
+      ledger,
+      loadConnector: async () => connector({ base_url: 'https://93.184.216.34' }),
+    })
+    const out = await executor.execute(nodeInput('create'))
+    expect(out.error?.code).toBe('PROVIDER_OUTCOME_UNKNOWN')
+    expect(out.error?.retryable).toBe(false)
+    expect(finishes).toEqual([])
   })
 
   it('does not send when the ledger cannot verify the write', async () => {

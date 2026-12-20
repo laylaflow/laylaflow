@@ -25,8 +25,22 @@ async function guardMessagingSend(
   provider: string,
   start: number,
 ): Promise<{ actionKey?: string; refusal?: NodeExecutorOutput }> {
+  // Messaging writes must never bypass the send-once guard. Without a durable
+  // execution identity there is no stable action key, so fail before dispatch.
   const actionKey = stableActionKey(executionId, nodeId, provider)
-  if (!executionId || !actionKey) return {}
+  if (!executionId || !actionKey) {
+    return {
+      refusal: {
+        output: {},
+        error: {
+          message: 'A workflow run ID is required before this message can be sent.',
+          code: 'MESSAGING_EXECUTION_ID_REQUIRED',
+          retryable: false,
+        },
+        durationMs: Date.now() - start,
+      },
+    }
+  }
   const claim = await claimMessagingSend({ actionKey, provider, executionId, nodeId })
   if (claim.status === 'claimed') return { actionKey }
   if (claim.status === 'duplicate') {
@@ -93,12 +107,29 @@ export const slackMessageExecutor: NodeExecutor = {
         signal: signal ?? AbortSignal.timeout(15000),
       })
 
+      // Classify HTTP-level provider verdicts before parsing the body. A 429 is
+      // an explicit rejection and may safely release the send claim; a 5xx can
+      // happen after Slack accepted the message, so it must remain ambiguous.
+      if (response.status === 429) {
+        if (guard.actionKey) await releaseMessagingSend(guard.actionKey, 'slack.chat.postMessage')
+        return {
+          output: {},
+          error: { message: 'Slack is rate limiting this channel. Wait a moment and try again.', code: 'PROVIDER_RATE_LIMITED', retryable: true },
+          durationMs: Date.now() - start,
+        }
+      }
+      if (response.status >= 500) {
+        return {
+          output: {},
+          error: { message: 'Slack returned a server error after the send request; the message may have been posted. Reconcile the channel before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false },
+          durationMs: Date.now() - start,
+        }
+      }
+
       const data = await readBoundedJson(response)
 
       if (!data.ok) {
-        // Slack's in-band `ratelimited` verdict means the message was refused before
-        // processing — the same proof an HTTP 429 carries — so it carries the shared
-        // rejected code and the runner's automatic retry layer covers it.
+        // Slack's in-band `ratelimited` verdict is also an explicit rejection.
         const rateLimited = data.error === 'ratelimited' || data.error === 'rate_limited'
         if (rateLimited && guard.actionKey) await releaseMessagingSend(guard.actionKey, 'slack.chat.postMessage')
         return {
@@ -220,7 +251,9 @@ export const whatsappMessageExecutor: NodeExecutor = {
         }
         return {
           output: {},
-          error: { message: msg || `Twilio WhatsApp API error ${response.status}`, code: `TWILIO_WHATSAPP_${code || response.status}`, retryable: response.status >= 500 },
+          error: response.status >= 500
+            ? { message: 'Twilio returned a server error after the send request; the message may already be queued. Reconcile in Twilio before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+            : { message: msg || `Twilio WhatsApp API error ${response.status}`, code: `TWILIO_WHATSAPP_${code || response.status}`, retryable: false },
           durationMs: Date.now() - start,
         }
       }
@@ -716,7 +749,13 @@ async function customConnectorFetch(url: string, init: RequestInit, allowLocalAi
       if (err instanceof UnsafeUrlError) return { output: {}, error: { message: 'Custom connector target is not allowed', code: 'UNSAFE_URL', retryable: false }, durationMs: Date.now()-start }
       throw err
     }
-    if (response.status >= 300 && response.status < 400) return { output: {}, error: { message: 'Custom connector redirects are not followed for authenticated requests', code: 'CUSTOM_CONNECTOR_REDIRECT', retryable: false }, durationMs: Date.now()-start }
+    if (response.status >= 300 && response.status < 400) return {
+      output: {},
+      error: isWrite
+        ? { message: 'Custom connector write returned a redirect without a definitive action result; the external outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+        : { message: 'Custom connector redirects are not followed for authenticated requests', code: 'CUSTOM_CONNECTOR_REDIRECT', retryable: false },
+      durationMs: Date.now()-start,
+    }
     const data = await readBoundedData(response)
     if (!response.ok) {
       if (isWrite && response.status >= 500) return { output: {}, error: { message: 'Custom connector returned a server error for a write operation; provider outcome may be unknown. Reconcile the target system before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }, durationMs: Date.now()-start }

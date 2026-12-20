@@ -29,7 +29,13 @@ const { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd } = loadTypeScript('s
 // src/lib/sub-nodes.ts is dependency-free (type-only imports), so the real
 // module is loaded and the real readToolBindings/constants are exercised.
 const subNodes = loadTypeScript('src/lib/sub-nodes.ts')
+const agentTraining = loadTypeScript('src/lib/agent-training.ts')
+const agentSkillUtils = loadTypeScript('src/lib/agent-skill-utils.ts')
+const agentProfile = loadTypeScript('src/lib/agent-profile.ts')
 const aiBudget = loadTypeScript('src/services/ai-budget.ts', {
+  '@/lib/agent-training': agentTraining,
+  '@/lib/agent-skill-utils': agentSkillUtils,
+  '@/lib/agent-profile': agentProfile,
   '@/lib/db': { supabaseAdmin: {} },
   '@/lib/logger': { default: { error() {}, warn() {}, info() {} } },
   './ai-pricing': { AI_PRICING_CATALOG_VERSION, estimateAiCostMicrousd },

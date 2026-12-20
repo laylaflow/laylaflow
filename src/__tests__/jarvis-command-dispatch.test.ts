@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { inspectJarvisApprovalRequirements, readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/lib/jarvis-trigger-router'
+import { inspectJarvisApprovalRequirements, readJarvisTriggerConfig, routeJarvisCommandToWorkflows } from '@/services/jarvis-trigger-router'
 import { normalizeExecutionTriggerData } from '@/services/execution-queue-routing'
 
 describe('Jarvis command routing', () => {
@@ -178,6 +178,32 @@ describe('Jarvis external-action approval gate', () => {
     })
   })
 
+  it('fails closed when node IDs are duplicated', () => {
+    const definition = {
+      nodes: [
+        { id: 'approval', type: 'human_approval', data: {} },
+        { id: 'approval', type: 'set_variable', data: {} },
+        { id: 'send', type: 'whatsapp_message', data: {} },
+      ],
+      edges: [{ id: 'e', source: 'approval', target: 'send', sourceHandle: 'approved' }],
+    }
+    expect(inspectJarvisApprovalRequirements(definition, true)).toEqual({
+      ok: false,
+      unguardedNodeIds: ['invalid-node'],
+    })
+  })
+
+  it('fails closed when an approval edge references a missing node', () => {
+    const definition = {
+      nodes: [{ id: 'send', type: 'whatsapp_message', data: {} }],
+      edges: [{ id: 'e', source: 'missing-approval', target: 'send', sourceHandle: 'approved' }],
+    }
+    expect(inspectJarvisApprovalRequirements(definition, true)).toEqual({
+      ok: false,
+      unguardedNodeIds: ['invalid-edge'],
+    })
+  })
+
   it('fails closed on malformed published definitions when approval is required', () => {
     expect(inspectJarvisApprovalRequirements({ nodes: [], edges: null }, true).ok).toBe(false)
   })
@@ -204,7 +230,11 @@ describe('Jarvis channel allowlist', () => {
 })
 
 describe('Jarvis channel defaults', () => {
+  it('does not enable channels that have no authenticated Jarvis ingress adapter', () => {
+    expect(readJarvisTriggerConfig({ channels: ['web', 'whatsapp', 'telegram', 'slack', 'cron'] }).channels).toEqual(['web', 'whatsapp'])
+  })
+
   it('keeps legacy triggers usable when their channel list was never saved', () => {
-    expect(readJarvisTriggerConfig({ triggerKeywords: ['schedule'] }).channels).toEqual(['web', 'whatsapp', 'telegram', 'slack'])
+    expect(readJarvisTriggerConfig({ triggerKeywords: ['schedule'] }).channels).toEqual(['web', 'whatsapp'])
   })
 })

@@ -83,6 +83,20 @@ import { splitEventTriggerProvider } from './providers/split'
 import { linearProjectsEventTriggerProvider } from './providers/linear-projects'
 import { mondayUpdatesEventTriggerProvider } from './providers/monday-updates'
 import { freshdeskTicketsEventTriggerProvider } from './providers/freshdesk-tickets'
+import { shopifyEventTriggerProvider } from './providers/shopify'
+import { typeformEventTriggerProvider } from './providers/typeform'
+import { airtableEventTriggerProvider } from './providers/airtable'
+import { googleDriveEventTriggerProvider } from './providers/google-drive'
+import { activeCampaignEventTriggerProvider } from './providers/activecampaign'
+import { stripeEventTriggerProvider } from './providers/stripe'
+import { hubspotEventTriggerProvider } from './providers/hubspot'
+import { twilioEventTriggerProvider } from './providers/twilio'
+import { brevoEventTriggerProvider } from './providers/brevo'
+import { squarespaceEventTriggerProvider } from './providers/squarespace'
+import { outlookEventTriggerProvider } from './providers/outlook'
+import { validateTypeformConfig } from './providers/typeform'
+import { validateAirtableConfig } from './providers/airtable'
+import { validateDriveConfig } from './providers/google-drive'
 
 export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   gmail: gmailEventTriggerProvider,
@@ -158,6 +172,17 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   linear_projects: linearProjectsEventTriggerProvider,
   monday_updates: mondayUpdatesEventTriggerProvider,
   freshdesk_tickets: freshdeskTicketsEventTriggerProvider,
+  shopify: shopifyEventTriggerProvider,
+  typeform: typeformEventTriggerProvider,
+  airtable: airtableEventTriggerProvider,
+  google_drive: googleDriveEventTriggerProvider,
+  activecampaign: activeCampaignEventTriggerProvider,
+  stripe: stripeEventTriggerProvider,
+  hubspot: hubspotEventTriggerProvider,
+  twilio: twilioEventTriggerProvider,
+  brevo: brevoEventTriggerProvider,
+  squarespace: squarespaceEventTriggerProvider,
+  outlook: outlookEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */
@@ -588,6 +613,9 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     if (typeof site !== 'string' || !site.trim()) warnings.push('Freshdesk Tickets trigger needs the subdomain on the credential (site field).')
     return warnings
   }
+  if (integration === 'typeform') return [...warnings, ...validateTypeformConfig(data)]
+  if (integration === 'airtable') return [...warnings, ...validateAirtableConfig(data)]
+  if (integration === 'google_drive') return [...warnings, ...validateDriveConfig(data)]
 
   return warnings
 }
@@ -673,6 +701,9 @@ export function defaultConfigForIntegration(integration: EventTriggerIntegration
   if (integration === 'monday_updates') return {}
   if (integration === 'freshdesk_tickets') return {}
   if (integration === 'rss') return { feedUrl: '' }
+  if (integration === 'typeform') return { formId: '' }
+  if (integration === 'airtable') return { baseId: '', table: '', view: '' }
+  if (integration === 'google_drive') return { folderId: '' }
   return {}
 }
 

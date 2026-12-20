@@ -1,4 +1,5 @@
-import { createHandlers, badRequest, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, badRequest, notFound, ok, verifyOrgAccess, rateLimited, serviceUnavailable, forbidden } from '@/lib/api-handler'
 import { runNodeTest } from '@/services/node-test-runner'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { parseNodeTestRequest } from '@/lib/node-test'
@@ -28,6 +29,7 @@ const handlers = createHandlers({
       return serviceUnavailable('Node test rate limiter unavailable')
     }
     const workflow = await verifyOrgAccess('workflows', params.id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, params.id))) return forbidden('This API token is not allowed to use this workflow')
     if (!workflow) return notFound('Workflow not found')
 
     let body: unknown

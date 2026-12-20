@@ -3,7 +3,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/lib/store'
 import { maskEmail } from '@/lib/utils'
-import { Bell, Search, Plus, ArrowLeft, Menu } from 'lucide-react'
+import { Bell, Search, Plus, ArrowLeft, Menu, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { LocaleSwitcher } from '@/components/layout/locale-switcher'
+import { OPEN_JARVIS_EVENT } from '@/lib/jarvis-handoff'
+import { useI18n } from '@/lib/i18n/provider'
 import {
   Tooltip, TooltipContent, TooltipTrigger
 } from '@/components/ui/tooltip'
@@ -39,6 +41,7 @@ export function Header() {
   const currentPage = useAppStore(s => s.currentPage)
   const navigate = useAppStore(s => s.navigate)
   const goBack = useAppStore(s => s.goBack)
+  const { t } = useI18n()
   const user = useAppStore(s => s.user)
   const org = useAppStore(s => s.org)
   const logout = useAppStore(s => s.logout)
@@ -94,6 +97,8 @@ export function Header() {
       </div>
 
       {/* Quick actions */}
+      {/* View-only members cannot create anything, so the button is not offered to them. */}
+      {user?.role !== 'viewer' && (
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -115,6 +120,15 @@ export function Header() {
         </TooltipTrigger>
         <TooltipContent>Create new workflow</TooltipContent>
       </Tooltip>
+      )}
+
+      {/* Jarvis answers questions and proposes actions; view-only members cannot use it. */}
+      {user?.role !== 'viewer' && (
+        <Button variant="ghost" size="sm" className="shrink-0 gap-1.5 text-violet-700 hover:bg-violet-50" data-testid="open-jarvis" onClick={() => window.dispatchEvent(new Event(OPEN_JARVIS_EVENT))}>
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden md:inline">{t('jarvis.open')}</span>
+        </Button>
+      )}
 
       <LocaleSwitcher />
 

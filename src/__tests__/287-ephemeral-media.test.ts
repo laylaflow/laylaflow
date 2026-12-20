@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { stageEphemeralMediaSource, _resetEphemeralMediaLifecycleForTesting } from '@/services/ephemeral-media'
 import { createIntegrationActionExecutor } from '@/services/node-executors/integration-action'
+import { claimingLedger } from './external-write-fixture'
 import type { NodeExecutorInput } from '@/services/node-executors/types'
 
 const envKeys = ['R2_ENDPOINT', 'R2_ACCESS_KEY', 'R2_SECRET_KEY', 'R2_BUCKET_NAME', 'R2_PUBLIC_BASE_URL'] as const
@@ -76,6 +77,8 @@ describe('24-hour ephemeral social media hosting', () => {
         captured = input
         return { data: { creation_id: 'container-1' }, error: null, retryable: false }
       }) as never,
+      claimWrite: claimingLedger.claim,
+      finishWrite: claimingLedger.finish,
     })
     const input: NodeExecutorInput = {
       node: {
@@ -92,7 +95,7 @@ describe('24-hour ephemeral social media hosting', () => {
       context: {},
       orgId: 'org-1',
       projectId: 'project-1',
-      executionId: 'run_123',
+      executionId: 'run_123', nodeExecutionId: 'node-run_123',
     }
     const result = await executor.execute(input)
     expect(result.error).toBeUndefined()

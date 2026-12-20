@@ -37,6 +37,8 @@ export interface ReadPdfOptions {
   load?: () => Promise<PdfModule>
   maxPages?: number
   pageTimeoutMs?: number
+  /** Overall deadline for opening the file and reading its text layer. */
+  textLayerTimeoutMs?: number
 }
 
 const tidy = (text: string) => text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
@@ -46,8 +48,20 @@ export function isUnclear(page: { body: string; confidence: number | null }): bo
   return page.confidence !== null && page.confidence >= 0 && page.confidence < MIN_PAGE_CONFIDENCE && page.body.trim().length >= 10
 }
 
+/** Longest the text layer of one PDF may take to open and read before the file is given up on. */
+export const PDF_TEXT_LAYER_TIMEOUT_MS = 5 * 60_000
+
+/** Rejects with an ExtractionError when the work outlasts the deadline. The work itself cannot be cancelled. */
+async function withinDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  work.catch(() => {})
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ExtractionError('This PDF took too long to read. Try a smaller or simpler file')), ms) })])
+  } finally { if (timer) clearTimeout(timer) }
+}
+
 export async function readPdfPages(buf: Buffer, options: ReadPdfOptions): Promise<{ totalPages: number; stopped: boolean }> {
-  const { languages, skip = new Set<number>(), onOpen, onPage, shouldStop = () => false, maxPages = MAX_BACKGROUND_PAGES, pageTimeoutMs = PAGE_OCR_TIMEOUT_MS } = options
+  const { languages, skip = new Set<number>(), onOpen, onPage, shouldStop = () => false, maxPages = MAX_BACKGROUND_PAGES, pageTimeoutMs = PAGE_OCR_TIMEOUT_MS, textLayerTimeoutMs = PDF_TEXT_LAYER_TIMEOUT_MS } = options
   const factory = options.engine ?? tesseractEngineFor(languages)
   if (buf.length < 8 || buf.toString('latin1', 0, 1024).indexOf('%PDF-') < 0) throw new ExtractionError('This file is not a valid PDF')
   let mod: PdfModule
@@ -56,12 +70,12 @@ export async function readPdfPages(buf: Buffer, options: ReadPdfOptions): Promis
   let pdf: Awaited<ReturnType<PdfModule['getDocumentProxy']>> | undefined
   let engine: OcrEngine | undefined
   try {
-    try { pdf = await mod.getDocumentProxy(new Uint8Array(buf), { isEvalSupported: false, useSystemFonts: false }) }
-    catch { throw new ExtractionError('This PDF could not be opened. It may be damaged or password protected') }
+    try { pdf = await withinDeadline(mod.getDocumentProxy(new Uint8Array(buf), { isEvalSupported: false, useSystemFonts: false }), textLayerTimeoutMs) }
+    catch (error) { throw error instanceof ExtractionError ? error : new ExtractionError('This PDF could not be opened. It may be damaged or password protected') }
     const total = pdf.numPages
     if (total > maxPages) throw new ExtractionError(`This PDF has ${total} pages. The limit is ${maxPages.toLocaleString()}. Split it into smaller files`)
     await onOpen?.(total)
-    const layer = (await mod.extractText(pdf, { mergePages: false })).text
+    const layer = (await withinDeadline(mod.extractText(pdf, { mergePages: false }), textLayerTimeoutMs)).text
 
     const ensureEngine = async (): Promise<OcrEngine> => {
       if (!engine) {

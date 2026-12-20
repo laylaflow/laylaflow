@@ -45,8 +45,6 @@ export function buildCsp(nonce: string): string {
       // Never fail a request over CSP construction; skip malformed env values.
     }
   }
-  // Reserved for future client-side AI usage; harmless today.
-  connectSrc.push('https://api.openai.com', 'https://api.anthropic.com')
 
   return [
     "default-src 'self'",

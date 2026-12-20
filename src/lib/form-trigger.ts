@@ -200,7 +200,25 @@ export function validateFormSubmission(config: FormConfig, input: unknown): Form
 }
 
 
-export interface UploadedFileInput { name: string; size: number }
+export interface UploadedFileInput { name: string; size: number; /** The first bytes of the file, checked against its extension when present. */ head?: Uint8Array }
+
+/** Whether the first bytes of a file fit its extension. Plain text formats must hold no NUL bytes. */
+export function headMatchesExtension(ext: string, head: Uint8Array): boolean {
+  const at = (sig: number[], offset = 0) => sig.every((byte, i) => head[offset + i] === byte)
+  const ascii = (text: string) => Array.from(text, char => char.charCodeAt(0))
+  switch (ext) {
+    case 'pdf': return at(ascii('%PDF-'))
+    case 'png': return at([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    case 'jpg':
+    case 'jpeg': return at([0xff, 0xd8, 0xff])
+    case 'gif': return at(ascii('GIF87a')) || at(ascii('GIF89a'))
+    case 'webp': return at(ascii('RIFF')) && at(ascii('WEBP'), 8)
+    case 'docx':
+    case 'xlsx':
+    case 'pptx': return at([0x50, 0x4b, 0x03, 0x04])
+    default: return !head.includes(0)
+  }
+}
 
 export type FormFilesResult = { ok: true; mimeTypes: Record<string, string> } | { ok: false; errors: Record<string, string> }
 
@@ -219,6 +237,7 @@ export function validateFormFiles(config: FormConfig, files: Record<string, Uplo
     const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : ''
     const mime = Object.prototype.hasOwnProperty.call(FORM_FILE_TYPES, ext) ? FORM_FILE_TYPES[ext] : undefined
     if (!mime) { errors[field.name] = `${label}: this kind of file is not accepted (use ${Object.keys(FORM_FILE_TYPES).join(', ')})`; continue }
+    if (file.head && !headMatchesExtension(ext, file.head)) { errors[field.name] = `${label}: the file contents do not match its .${ext} type`; continue }
     mimeTypes[field.name] = mime
   }
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, mimeTypes }

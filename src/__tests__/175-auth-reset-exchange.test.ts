@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { NextRequest } from 'next/server'
-import { supabase, supabaseAdmin } from '@/lib/db'
+import { supabase, supabaseAdmin, setAuthClientFactoryForTest } from '@/lib/db'
+// Sign-in calls use a per-request client in production; here they go to the stubbed shared one.
+beforeAll(() => setAuthClientFactoryForTest(() => supabase))
+afterAll(() => setAuthClientFactoryForTest(null))
 import { POST } from '@/app/api/auth/route'
 import { isDefinitivelyInvalidAuthSessionError } from '@/lib/auth-session'
 

@@ -1,5 +1,6 @@
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole, forbidden } from '@/lib/api-handler'
 import { replayExecutionFromStep } from '@/services/execution-engine'
 import { TABLES } from '@/lib/db'
 import { readBoundedRequestJson } from '@/services/http-utils'
@@ -25,6 +26,7 @@ const handlers = createHandlers({
     const denial = requireOrgRole(ctx, ['owner', 'admin', 'member']); if (denial) return denial
     const id = params.id
     const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, String(execution?.workflow_id ?? '')))) return forbidden('This API token is not allowed to use this workflow')
     if (!execution) return notFound('Execution not found')
 
     let record: Record<string, unknown>
@@ -45,6 +47,9 @@ const handlers = createHandlers({
       // server-side and give the client a fixed message (info-leak allowlist
       // pattern, see workflows/[id]/resume/route.ts).
       const message = error instanceof Error ? error.message : ''
+      if (message.includes('would repeat an external action already confirmed successful')) {
+        return NextResponse.json({ success: false, error: message, code: 'REPLAY_RECONCILED_SIDE_EFFECT' }, { status: 409 })
+      }
       if (message.includes('outcome is unknown')) {
         return NextResponse.json({ success: false, error: message, code: 'REPLAY_OUTCOME_UNKNOWN' }, { status: 409 })
       }

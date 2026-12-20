@@ -44,11 +44,13 @@ import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import { ModelTierField } from './model-tier-field'
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
-import { NodeLastRun } from './node-last-run'
+import { AgentCompletionReview, NodeLastRun } from './node-last-run'
 import { LeadFormPicker } from './lead-form-picker'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_DURABLE_BATCH_DEFAULT, FOR_EACH_DURABLE_BATCH_MAX, FOR_EACH_DURABLE_SAMPLE_SIZE, FOR_EACH_DURABLE_THRESHOLD, forEachLimits } from '@/services/for-each'
 import { readChatConfig, validateChatConfig } from '@/lib/chat-trigger'
 import { FORM_FIELD_TYPES, readFormConfig, validateFormConfig, type FormField, type FormFieldType } from '@/lib/form-trigger'
+import { AGENT_TRAINING_INPUT_MAX_CHARS, AGENT_TRAINING_MAX_EXAMPLES, AGENT_TRAINING_OUTPUT_MAX_CHARS } from '@/lib/agent-training'
+import { AgentSkillsPanel } from './agent-skills-panel'
 
 interface PropertyPanelProps {
   className?: string
@@ -81,6 +83,173 @@ function EmailAddress({ path }: { path: string }) {
         </>
       ) : <p>{state.reason || 'No address yet.'}</p>}
     </div>
+  )
+}
+
+/**
+ * Creates this payment trigger's own webhook endpoint. The provider's signing secret is sent once to the
+ * webhook API, which encrypts it; it is never written into the workflow definition.
+ */
+function PaymentEndpoint({ workflowId, projectId, provider, path, webhookId, update }: {
+  workflowId: string | null
+  projectId: string | null
+  provider: string
+  path: string
+  webhookId: string
+  update: (patch: Record<string, unknown>) => void
+}) {
+  const [secret, setSecret] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const address = path ? `${window.location.origin}/api/webhooks/${path}` : ''
+  const providerLabel = provider === 'paystack' ? 'Paystack' : provider === 'flutterwave' ? 'Flutterwave' : 'Stripe'
+  const create = async () => {
+    if (!workflowId || !projectId || !secret.trim()) return
+    setBusy(true)
+    setError(null)
+    try {
+      const newPath = crypto.randomUUID().replace(/-/g, '')
+      const response = await api.post('/api/v1/webhooks', {
+        workflowId, projectId, path: newPath, provider, signingSecret: secret.trim(), eventTypes: [],
+      })
+      if (!response.success) {
+        setError('Could not create the endpoint. Check the signing secret and try again.')
+        return
+      }
+      setSecret('')
+      const createdRow = response.data as { id?: string } | undefined
+      update({ path: newPath, webhookId: createdRow?.id ?? '' })
+    } catch {
+      setError('Could not create the endpoint. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  // Deactivate the stored endpoint before forgetting its address, so the old URL cannot start runs.
+  // Nodes created before the id was stored are matched by their exact path.
+  const clear = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      let id = webhookId
+      if (!id) {
+        const lookup = await api.get<{ data?: Array<{ id?: string; path?: string }> }>(`/api/v1/webhooks?search=${encodeURIComponent(path)}&pageSize=100`)
+        if (!lookup.success || !lookup.data) throw new Error('Webhook lookup failed')
+        id = lookup.data.data?.find((row: { path?: string }) => row.path === path)?.id ?? ''
+      }
+      if (id) await api.patch(`/api/v1/webhooks/${id}`, { isActive: false })
+      update({ path: '', webhookId: '' })
+    } catch {
+      setError('Could not deactivate this endpoint, so its address was kept. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (path) {
+    return (
+      <FieldWrapper>
+        <Label className="text-xs text-slate-500">{providerLabel} endpoint</Label>
+        <Input readOnly value={address} className="h-8 text-xs font-mono" />
+        <div className="text-[11px] text-slate-500">
+          Paste this URL into {providerLabel}&apos;s webhook settings. Runs start only for the events the provider sends here. To change provider, clear the address and create a new endpoint.
+        </div>
+        <button type="button" disabled={busy} className="text-[11px] text-slate-500 underline disabled:opacity-50" onClick={clear}>Clear address</button>
+        {error && <div className="text-[11px] text-red-600">{error}</div>}
+      </FieldWrapper>
+    )
+  }
+  return (
+    <FieldWrapper>
+      <Label className="text-xs text-slate-500">{providerLabel} signing secret</Label>
+      <Input
+        type="password"
+        autoComplete="off"
+        value={secret}
+        onChange={e => setSecret(e.target.value)}
+        placeholder="Paste the signing secret from your provider"
+        className="h-8 text-xs font-mono"
+      />
+      <button
+        type="button"
+        disabled={busy || !secret.trim() || !workflowId || !projectId}
+        onClick={create}
+        className="h-8 rounded-md bg-slate-900 px-3 text-xs text-white disabled:opacity-50"
+      >
+        {busy ? 'Creating…' : 'Create endpoint'}
+      </button>
+      {error && <div className="text-[11px] text-red-600">{error}</div>}
+      <div className="text-[11px] text-slate-500">The secret is encrypted on save and is never shown again.</div>
+    </FieldWrapper>
+  )
+}
+
+/**
+ * Sets, rotates or removes the form's shared passcode. The passcode goes straight to the server and is
+ * stored only as a hash. It is never written into the workflow definition, so it never appears in exports.
+ */
+function FormPasscode({ path }: { path: string }) {
+  const [configured, setConfigured] = useState<boolean | null>(null)
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!path) return
+    let cancelled = false
+    api.get<{ configured: boolean }>(`/api/v1/forms/passcode?path=${encodeURIComponent(path)}`)
+      .then(response => { if (!cancelled && response.success) setConfigured(Boolean(response.data?.configured)) })
+      .catch(() => { if (!cancelled) setConfigured(null) })
+    return () => { cancelled = true }
+  }, [path])
+
+  const save = async (passcode: string | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await api.put<{ configured: boolean }>('/api/v1/forms/passcode', { path, passcode })
+      if (!response.success) { setError(response.error || 'Could not save the passcode'); return }
+      setConfigured(Boolean(response.data?.configured))
+      setValue('')
+    } catch {
+      setError('Could not save the passcode. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!path) return null
+  return (
+    <FieldWrapper>
+      <Label className="text-xs text-slate-500">Passcode</Label>
+      <div className="text-[11px] text-slate-500">
+        {configured === null ? 'Passcode status unavailable.' : configured ? 'A passcode is set. Visitors must enter it before they see the form.' : 'No passcode. Anyone with the link can see the form.'}
+      </div>
+      <Input
+        type="password"
+        autoComplete="new-password"
+        value={value}
+        onChange={e => setValue(e.target.value)}
+        placeholder={configured ? 'New passcode (replaces the current one)' : 'At least 8 characters'}
+        className="h-8 text-xs font-mono"
+      />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          disabled={busy || value.length < 8}
+          onClick={() => void save(value)}
+          className="h-8 rounded-md bg-slate-900 px-3 text-xs text-white disabled:opacity-50"
+        >
+          {busy ? 'Saving…' : configured ? 'Change passcode' : 'Set passcode'}
+        </button>
+        {configured && (
+          <button type="button" disabled={busy} onClick={() => void save(null)} className="h-8 rounded-md border px-3 text-xs disabled:opacity-50">
+            Remove passcode
+          </button>
+        )}
+      </div>
+      {error && <div className="text-[11px] text-red-600">{error}</div>}
+      <div className="text-[11px] text-slate-500">Changing or removing the passcode ends every visitor&apos;s current unlock.</div>
+    </FieldWrapper>
   )
 }
 
@@ -397,6 +566,7 @@ function FileFields({ nodeId, data }: { nodeId: string; data: Record<string, unk
 function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Record<string, unknown>; nodeType?: NodeType }) {
   const updateNodeData = useAppStore(s => s.updateNodeData)
   const selectedWorkflowId = useAppStore(s => s.selectedWorkflowId)
+  const selectedProjectId = useAppStore(s => s.selectedProjectId)
   const effectiveNodeType = nodeType || (typeof data.__nodeType === 'string' ? data.__nodeType as NodeType : 'trigger')
   const label = String(data.label || '')
   const path = String(data.path || '')
@@ -406,7 +576,7 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
   const missedRunPolicy = String(data.missedRunPolicy || 'run_latest')
   const overlapPolicy = String(data.overlapPolicy || 'allow')
   const cronValid = cron === '' || validateCron(cron)
-  const pathError = effectiveNodeType === 'webhook_trigger' ? validateWebhookNodePath(path) : null
+  const pathError = effectiveNodeType === 'webhook_trigger' || effectiveNodeType === 'form_trigger' ? validateWebhookNodePath(path) : null
   const eventIntegrationRaw = String(data.integration || 'gmail')
   const eventIntegration = EVENT_TRIGGER_INTEGRATION_OPTIONS.some(option => option.id === eventIntegrationRaw) ? eventIntegrationRaw : 'gmail'
   const eventConfig = (data.config && typeof data.config === 'object' && !Array.isArray(data.config))
@@ -480,7 +650,30 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
           </FieldWrapper>
           <EmailAddress path={path} />
           <FormSettings data={data} path={path} update={update} />
+          <FormPasscode path={path} />
           <ChatSettings data={data} path={path} update={update} />
+        </>
+      )}
+
+      {effectiveNodeType === 'form_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Public form path</Label>
+            <Input
+              value={path}
+              onChange={e => update({ path: e.target.value })}
+              className="h-8 text-xs font-mono"
+              placeholder="lead-intake"
+              aria-invalid={Boolean(pathError)}
+            />
+            {pathError ? (
+              <p role="alert" className="text-[10px] text-rose-600">{pathError}</p>
+            ) : (
+              <p className="text-[10px] text-slate-500">Public form: <code>/f/{path || 'your-path'}</code>. Publish the workflow, then create/activate its webhook endpoint with this same path in Webhooks. The existing public form service will validate submissions and start this workflow.</p>
+            )}
+          </FieldWrapper>
+          <FormSettings data={data} path={path} update={update} />
+          <FormPasscode path={path} />
         </>
       )}
 
@@ -512,19 +705,20 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             <Label className="text-xs text-slate-600">Allowed channels</Label>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { value: 'web', label: 'Web' },
-                { value: 'whatsapp', label: 'WhatsApp' },
-                { value: 'telegram', label: 'Telegram' },
-                { value: 'slack', label: 'Slack' },
+                { value: 'web', label: 'Web', available: true },
+                { value: 'whatsapp', label: 'WhatsApp', available: true },
+                { value: 'telegram', label: 'Telegram (not connected)', available: false },
+                { value: 'slack', label: 'Slack (not connected)', available: false },
               ].map(channel => {
                 const selected = Array.isArray(data.channels)
-                  ? data.channels.filter((value): value is string => typeof value === 'string')
-                  : ['web', 'whatsapp', 'telegram', 'slack']
+                  ? data.channels.filter((value): value is string => typeof value === 'string' && ['web', 'whatsapp'].includes(value))
+                  : ['web', 'whatsapp']
                 return (
                   <label key={channel.value} className="flex items-center gap-2 text-xs text-slate-700">
                     <input
                       type="checkbox"
-                      checked={selected.includes(channel.value)}
+                      disabled={!channel.available}
+                      checked={channel.available && selected.includes(channel.value)}
                       onChange={event => update({ channels: event.target.checked ? [...selected, channel.value] : selected.filter(value => value !== channel.value) })}
                     />
                     {channel.label}
@@ -673,6 +867,79 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
             Runs on this schedule once the workflow is validated and activated. The schedule is synced from this node during workflow validation.
           </div>
         </>
+      )}
+      {effectiveNodeType === 'payment_trigger' && (
+        <FieldWrapper>
+          <Label className="text-xs text-slate-500">Payment provider</Label>
+          <Select value={String(data.provider || 'stripe')} onValueChange={value => update({ provider: value })}>
+            <SelectTrigger size="sm" className="w-full text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="stripe">Stripe</SelectItem>
+              <SelectItem value="paystack">Paystack</SelectItem>
+              <SelectItem value="flutterwave">Flutterwave</SelectItem>
+            </SelectContent>
+          </Select>
+        </FieldWrapper>
+      )}
+      {effectiveNodeType === 'payment_trigger' && (
+        <PaymentEndpoint
+          workflowId={selectedWorkflowId}
+          projectId={selectedProjectId}
+          provider={String(data.provider || 'stripe')}
+          path={path}
+          webhookId={String(data.webhookId || '')}
+          update={update}
+        />
+      )}
+      {effectiveNodeType === 'rss_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Feed URL</Label>
+            <Input className="text-xs" placeholder="https://example.com/feed.xml" value={String(data.feedUrl || '')} onChange={e => update({ feedUrl: e.target.value })} />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Check every (seconds)</Label>
+            <Input className="text-xs" type="number" min={300} max={86400} value={Number(data.pollIntervalSeconds) || 900} onChange={e => update({ pollIntervalSeconds: Number(e.target.value) })} />
+            <div className="text-[11px] text-slate-500 mt-1">The first check records items already in the feed. Later checks start runs only for new items. Minimum 300 seconds.</div>
+          </FieldWrapper>
+        </>
+      )}
+      {effectiveNodeType === 'error_trigger' && (
+        <div className="text-[11px] text-slate-500">Runs when another workflow in your organization fails or times out. A run started by this trigger never starts another error workflow.</div>
+      )}
+      {(effectiveNodeType === 'form_trigger' || effectiveNodeType === 'email_trigger') && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">Webhook address ending</Label>
+            <Input value={path} onChange={e => update({ path: e.target.value })} className="h-8 text-xs font-mono" />
+          </FieldWrapper>
+          {effectiveNodeType === 'email_trigger' && <EmailAddress path={path} />}
+          {effectiveNodeType === 'form_trigger' && (
+            <>
+              <FormSettings data={data} path={path} update={update} />
+              <FormPasscode path={path} />
+            </>
+          )}
+        </>
+      )}
+      {effectiveNodeType === 'whatsapp_trigger' && (
+        <>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-500">WhatsApp phone number ID</Label>
+            <Input
+              value={String(data.phoneNumberId || '')}
+              onChange={e => update({ phoneNumberId: e.target.value.trim() })}
+              placeholder="e.g. 106540352242922"
+              className="h-8 text-xs font-mono"
+            />
+          </FieldWrapper>
+          <div className="text-[11px] text-slate-500">
+            Runs start for each inbound message sent to this WhatsApp number ID. The number must be connected to your office WhatsApp channel.
+          </div>
+        </>
+      )}
+      {effectiveNodeType === 'subworkflow_trigger' && (
+        <div className="text-[11px] text-slate-500">Runs when another workflow calls this one with Execute Sub-Workflow.</div>
       )}
       {effectiveNodeType === 'event_trigger' && (
         <>
@@ -1262,6 +1529,14 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
   // A step with a Chat Model plugged in takes its model from that sub-node (src/lib/sub-nodes.ts), so the step hides its own.
   const modelFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'model'))
   const isChatModel = nodeType === 'chat_model'
+  const trainingExamples = (Array.isArray(data.agentTrainingExamples) ? data.agentTrainingExamples : [])
+    .slice(0, AGENT_TRAINING_MAX_EXAMPLES)
+    .map(item => item && typeof item === 'object' && !Array.isArray(item) ? item as Record<string, unknown> : {})
+  const updateTrainingExample = (index: number, field: 'input' | 'expectedOutput', value: string) => {
+    const next = [...trainingExamples]
+    next[index] = { ...next[index], [field]: value }
+    update({ agentTrainingExamples: next })
+  }
   const toolsFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'tools'))
   const memoryFromSubNode = useAppStore(state => nodeType === 'ai_agent' && state.workflowDefinition.edges.some(edge => edge.target === nodeId && edge.targetHandle === 'memory'))
 
@@ -1382,6 +1657,66 @@ function AIAgentFields({ nodeId, data }: { nodeId: string; data: Record<string, 
       {(nodeType === 'ai_agent' || nodeType === 'chat_model') && !modelFromSubNode && <CredentialSelect nodeId={nodeId} data={data} label={`${provider === 'anthropic' ? 'Anthropic' : provider === 'gemini' ? 'Gemini' : provider === 'openrouter' ? 'OpenRouter' : 'OpenAI'} API credential`} integrationIds={[provider]} authTypes={['api_key']} serverDefault={provider !== 'openrouter'} />}
       {nodeType === 'rag_query' && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
       {(nodeType === 'openai_completion' || nodeType === 'format_social') && <CredentialSelect nodeId={nodeId} data={data} label="OpenAI API credential" integrationIds={['openai']} authTypes={['api_key']} serverDefault />}
+
+      {nodeType === 'ai_agent' && (
+        <section className="space-y-3 rounded-lg border border-violet-200 bg-violet-50/40 p-3" data-testid="agent-identity-profile">
+          <div>
+            <Label className="text-xs font-semibold text-violet-900">Agent identity & operating profile</Label>
+            <p className="mt-0.5 text-[10px] leading-relaxed text-violet-800">Define the role and working standards this agent must follow on every run. These settings are combined with the main instructions below.</p>
+          </div>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Role</Label>
+            <Textarea value={String(data.agentRole ?? '')} onChange={e => update({ agentRole: e.target.value.slice(0, 500) })} className="min-h-[56px] text-xs" maxLength={500} placeholder="e.g. Senior operations analyst and workflow coordinator" />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Mission</Label>
+            <Textarea value={String(data.agentObjective ?? '')} onChange={e => update({ agentObjective: e.target.value.slice(0, 1500) })} className="min-h-[72px] text-xs" maxLength={1500} placeholder="Describe the outcomes this agent is responsible for delivering." />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Operating rules</Label>
+            <Textarea value={String(data.agentGuidelines ?? '')} onChange={e => update({ agentGuidelines: e.target.value.slice(0, 3000) })} className="min-h-[88px] text-xs" maxLength={3000} placeholder="List procedures, boundaries, and standards the agent must observe." />
+          </FieldWrapper>
+          <FieldWrapper>
+            <Label className="text-xs text-slate-600">Definition of success</Label>
+            <Textarea value={String(data.agentSuccessCriteria ?? '')} onChange={e => update({ agentSuccessCriteria: e.target.value.slice(0, 1500) })} className="min-h-[72px] text-xs" maxLength={1500} placeholder="How should the agent verify that its work is complete and correct?" />
+          </FieldWrapper>
+        </section>
+      )}
+
+      {nodeType === 'ai_agent' && (
+        <section className="space-y-3 rounded-lg border border-sky-200 bg-sky-50/40 p-3" data-testid="agent-training-examples">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <Label className="text-xs font-semibold text-sky-900">Training examples</Label>
+              <p className="mt-0.5 text-[10px] leading-relaxed text-sky-800">Show the agent examples of the input it may receive and the output you expect. Complete examples are applied during execution. Up to 5 examples.</p>
+            </div>
+            <span className="shrink-0 text-[10px] text-sky-800">{trainingExamples.length}/{AGENT_TRAINING_MAX_EXAMPLES}</span>
+          </div>
+          {trainingExamples.map((example, index) => (
+            <div key={index} className="space-y-2 rounded-md border border-sky-100 bg-white p-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-[10px] font-medium text-slate-600">Example {index + 1}</Label>
+                <Button type="button" size="icon" variant="ghost" className="h-6 w-6 text-slate-500" aria-label={`Remove training example ${index + 1}`} onClick={() => update({ agentTrainingExamples: trainingExamples.filter((_, i) => i !== index) })}>
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+              </div>
+              <FieldWrapper>
+                <Label className="text-[10px] text-slate-500">Example input</Label>
+                <Textarea value={String(example.input ?? '')} onChange={e => updateTrainingExample(index, 'input', e.target.value.slice(0, AGENT_TRAINING_INPUT_MAX_CHARS))} maxLength={AGENT_TRAINING_INPUT_MAX_CHARS} rows={2} className="min-h-[52px] text-xs" placeholder="A representative request or workflow input..." />
+              </FieldWrapper>
+              <FieldWrapper>
+                <Label className="text-[10px] text-slate-500">Expected output</Label>
+                <Textarea value={String(example.expectedOutput ?? '')} onChange={e => updateTrainingExample(index, 'expectedOutput', e.target.value.slice(0, AGENT_TRAINING_OUTPUT_MAX_CHARS))} maxLength={AGENT_TRAINING_OUTPUT_MAX_CHARS} rows={2} className="min-h-[52px] text-xs" placeholder="The ideal answer, decision, or output format..." />
+              </FieldWrapper>
+            </div>
+          ))}
+          <Button type="button" size="sm" variant="outline" className="h-7 w-full text-xs" disabled={trainingExamples.length >= AGENT_TRAINING_MAX_EXAMPLES} onClick={() => update({ agentTrainingExamples: [...trainingExamples, { input: '', expectedOutput: '' }] })}>
+            <Plus className="mr-1.5 h-3 w-3" /> Add training example
+          </Button>
+        </section>
+      )}
+
+      {nodeType === 'ai_agent' && <AgentSkillsPanel value={data.agentSkillIds} onChange={ids => update({ agentSkillIds: ids })} />}
 
       {isAgent && (
         <FieldWrapper>
@@ -1783,8 +2118,28 @@ function MergeFields({ nodeId, data }: { nodeId: string; data: Record<string, un
             <SelectItem value="by_source">By branch: results kept apart, named by step</SelectItem>
             <SelectItem value="merge">Merge (Deep): one object, later branches win</SelectItem>
             <SelectItem value="zip">Zip: line up lists side by side</SelectItem>
+            <SelectItem value="join">Join: match two lists on a field</SelectItem>
           </SelectContent>
         </Select>
+        {data.mode === 'join' && (
+          <div className="mt-2 space-y-2">
+            <p className="text-[10px] text-slate-500">The first connected branch is the left list and the second is the right list.</p>
+            <Label className="text-xs text-slate-500">Field to match on</Label>
+            <Input value={(data.joinKey as string) || ''} onChange={e => update({ joinKey: e.target.value })} className="h-8 text-xs" placeholder="email" />
+            <Label className="text-xs text-slate-500">Field name in the right list (if different)</Label>
+            <Input value={(data.joinKeyRight as string) || ''} onChange={e => update({ joinKeyRight: e.target.value })} className="h-8 text-xs" placeholder="same as above" />
+            <Label className="text-xs text-slate-500">Keep</Label>
+            <Select value={(data.joinType as string) || 'inner'} onValueChange={v => update({ joinType: v })}>
+              <SelectTrigger size="sm" className="text-xs w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="inner">Matches only</SelectItem>
+                <SelectItem value="left">Every left row, plus matches</SelectItem>
+                <SelectItem value="outer">Every row from both lists</SelectItem>
+                <SelectItem value="left_only">Left rows with no match</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <p className="text-[10px] text-slate-500">Waits for every connected branch that ran. A branch that was not chosen (an If/Else that went the other way) is not waited for. Later steps read the result in &quot;merged&quot;.</p>
       </FieldWrapper>
     </>
@@ -2773,6 +3128,7 @@ export function PropertyPanel({ className }: PropertyPanelProps) {
       <ScrollArea className="flex-1 px-4">
         <div className="py-3 space-y-4" onFocusCapture={event => { if (isInsertTarget(event.target)) lastField.current = event.target }}>
           <NodeLastRun nodeId={selectedNode.id} />
+          {selectedNode.type === 'ai_agent' && <AgentCompletionReview nodeId={selectedNode.id} successCriteria={selectedNode.data.agentSuccessCriteria} />}
           <section className="space-y-3 rounded-lg border border-slate-200 p-3" data-testid="circuit-node-inspector-fields">
             <div>
               <Label className="text-[10px] font-mono uppercase tracking-[.12em] text-slate-500">Name</Label>

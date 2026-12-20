@@ -39,6 +39,22 @@ describe('normalizeProviderResponse classification from transported status', () 
     const response: ConnectorResponse = { data: { ok: false }, error: 'Slack API error: channel_not_found', status: 200 }
     expect(normalizeProviderResponse(response)).toBe(response)
   })
+  it('converts server errors on mutations to an ambiguous non-retryable outcome', () => {
+    for (const status of [500, 502, 503, 504]) {
+      const result = normalizeProviderResponse({
+        data: null, error: `Provider API error ${status}`, status, retryable: true,
+      }, true)
+      expect(result.code).toBe('PROVIDER_OUTCOME_UNKNOWN')
+      expect(result.retryable).toBe(false)
+    }
+  })
+  it('keeps the existing read retry classification for transient server responses', () => {
+    const result = normalizeProviderResponse({
+      data: null, error: 'Provider API error 503', status: 503,
+    }, false)
+    expect(result.code).toBe(PROVIDER_ERROR_CODES.UNAVAILABLE)
+    expect(result.retryable).toBe(true)
+  })
   it('a connector-set code still wins outright even when the status is transported', () => {
     const response: ConnectorResponse = { data: null, error: 'Stripe API error 402', code: 'card_error', status: 402 }
     expect(normalizeProviderResponse(response)).toBe(response)
@@ -69,6 +85,12 @@ describe('connector module adoption contract', () => {
       const sites = src.match(/(?:\.\.\.|\bstatus: )providerStatusFields\(/g) ?? []
       expect(sites.length).toBeGreaterThanOrEqual(MINIMUM_SITES[name])
     }
+  })
+  it('registry fences ambiguous mutations and connector throws', () => {
+    const registry = fs.readFileSync('src/services/connectors/registry.ts', 'utf8')
+    expect(registry).toContain('const mayMutate = !isReadOperationKey(operation)')
+    expect(registry).toContain('normalizeProviderResponse(await entry.execute(operationContext, input), mayMutate)')
+    expect(registry).toContain("code: 'PROVIDER_OUTCOME_UNKNOWN'")
   })
   it('new connector modules must adopt the transport too', () => {
     const exclusions = new Set(['registry.ts', 'types.ts', 'provider-error.ts', 'pagination.ts', 'http-client.ts', 'oauth-providers.ts', 'probe-diagnostics.ts', 'host-safety.ts'])

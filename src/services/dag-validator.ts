@@ -8,6 +8,7 @@ import { MAX_LOOP_MAX_ITERATIONS, MIN_LOOP_MAX_ITERATIONS, rejectedPortBlockReas
 import { WORKFLOW_AI_PROVIDERS } from './ai-models'
 import { readFormConfig, validateFormConfig } from '@/lib/form-trigger'
 import { findMappingsToLaterSteps } from '@/lib/node-references'
+import { NATIVE_TRIGGER_TYPES } from '@/lib/native-trigger-types'
 
 interface DAGValidationResult {
   isValid: boolean
@@ -237,9 +238,10 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
     if (node.type === 'rag_query' && !hasText('query')) addConfigIssue(`Knowledge Base Query node '${node.id}' requires a query.`)
     if (node.type === 'sub_workflow' && !hasText('workflowId')) addConfigIssue(`Sub-workflow node '${node.id}' requires a workflow to run.`)
     if (node.type === 'webhook_trigger' && !hasText('path')) addConfigIssue(`Webhook Trigger node '${node.id}' requires a path.`)
-    if (node.type === 'webhook_trigger') {
+    if (node.type === 'form_trigger' && !hasText('path')) addConfigIssue(`Form Submission Trigger node '${node.id}' requires a public form path.`)
+    if (node.type === 'webhook_trigger' || node.type === 'form_trigger') {
       const form = readFormConfig(data)
-      if (form?.enabled) for (const problem of validateFormConfig(form)) addConfigIssue(`Webhook Trigger node '${node.id}' form: ${problem}.`)
+      if (form?.enabled) for (const problem of validateFormConfig(form)) addConfigIssue(`${node.type === 'form_trigger' ? 'Form Submission Trigger' : 'Webhook Trigger'} node '${node.id}' form: ${problem}.`)
     }
     if (node.type === 'aggregator' && !hasText('source')) addConfigIssue(`Aggregator node '${node.id}' requires a source expression.`)
     if (node.type === 'iterator' && !hasText('items')) addConfigIssue(`Iterator '${String(data.label || node.id)}' needs a list to go through. Open it and fill "List to go through" (for example: {{ fetch.body.orders }}).`)
@@ -305,7 +307,7 @@ export function validateWorkflowDAG(definition: WorkflowDefinition, options: { a
   }
 
   // Trigger nodes (type === 'trigger') must have no incoming edges
-  const isTriggerType = (type: string) => type === 'trigger' || type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger'
+  const isTriggerType = (type: string) => type === 'trigger' || type === 'webhook_trigger' || type === 'manual_trigger' || type === 'schedule_trigger' || type === 'event_trigger' || type === 'conversation_trigger' || NATIVE_TRIGGER_TYPES.has(type)
   const triggerNodes = nodes.filter(n => isTriggerType(n.type))
   const targetsOfEdges = new Set(edges.map(e => e.target))
 

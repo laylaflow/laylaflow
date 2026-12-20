@@ -359,3 +359,79 @@ export function routeCrossesCards(route: number[][], obstacles: readonly TypedOb
   const boxes = obstacleBoxes(obstacles.filter(node => !skip.has(node.id)))
   return route.some((point, index) => index > 0 && boxes.some(box => segmentHitsBox(route[index - 1][0], route[index - 1][1], point[0], point[1], { left: box.left - margin, right: box.right + margin, top: box.top - margin, bottom: box.bottom + margin })))
 }
+
+/** A user's bend for one connection: added to both control points of its curve. (0, 0) is the default curve. */
+export interface CurveOffset { x: number; y: number }
+
+export interface CurveGeometry {
+  /** SVG path: one cubic Bezier from the source port to the target port. */
+  path: string
+  /** Midpoint of the curve (t = 0.5), where its label and handle sit. */
+  labelX: number
+  labelY: number
+  /** Source, first control, second control, target, in flow coordinates. */
+  points: [number[], number[], number[], number[]]
+}
+
+const CURVE_CURVATURE = 0.25
+
+/** Same control distance as xyflow's getBezierPath, so a default connection looks the same as before. */
+function curveReach(distance: number) {
+  return distance >= 0 ? 0.5 * distance : CURVE_CURVATURE * 25 * Math.sqrt(-distance)
+}
+
+/** The control point that leaves a port in the direction of its side. */
+function curveControl(side: string, x1: number, y1: number, x2: number, y2: number): [number, number] {
+  if (side === 'left') return [x1 - curveReach(x1 - x2), y1]
+  if (side === 'top') return [x1, y1 - curveReach(y1 - y2)]
+  if (side === 'bottom') return [x1, y1 + curveReach(y2 - y1)]
+  return [x1 + curveReach(x2 - x1), y1]
+}
+
+/**
+ * The smooth connection curve. The user's offset moves both control points, which bends the whole curve in that
+ * direction. The midpoint moves by 0.75 of the offset, so `curveMidpointDelta` converts a drag back into an offset.
+ */
+export function curveGeometry(
+  sourceX: number,
+  sourceY: number,
+  sourceSide: string,
+  targetX: number,
+  targetY: number,
+  targetSide: string,
+  offset: CurveOffset = { x: 0, y: 0 },
+): CurveGeometry {
+  const [c1x, c1y] = curveControl(sourceSide, sourceX, sourceY, targetX, targetY)
+  const [c2x, c2y] = curveControl(targetSide, targetX, targetY, sourceX, sourceY)
+  const p0 = [sourceX, sourceY]
+  const p1 = [c1x + offset.x, c1y + offset.y]
+  const p2 = [c2x + offset.x, c2y + offset.y]
+  const p3 = [targetX, targetY]
+  const mid = [0, 1].map(i => (p0[i] + 3 * p1[i] + 3 * p2[i] + p3[i]) / 8)
+  return {
+    path: `M${p0[0]},${p0[1]} C${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${p3[0]},${p3[1]}`,
+    labelX: mid[0],
+    labelY: mid[1],
+    points: [p0, p1, p2, p3],
+  }
+}
+
+/** Offset change that moves the curve's midpoint by the given flow-space distance. */
+export const CURVE_MIDPOINT_RATIO = 0.75
+
+/** True when the curve passes through any card other than the connection's own two ends. */
+export function curveCrossesCards(curve: CurveGeometry, obstacles: readonly TypedObstacle[], endpointIds: readonly string[] = [], margin = 6): boolean {
+  const skip = new Set(endpointIds)
+  const boxes = obstacleBoxes(obstacles.filter(node => !skip.has(node.id)))
+  if (boxes.length === 0) return false
+  const [p0, p1, p2, p3] = curve.points
+  const samples = 40
+  for (let i = 1; i < samples; i++) {
+    const t = i / samples, u = 1 - t
+    const a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
+    const x = a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0]
+    const y = a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]
+    if (boxes.some(box => x > box.left - margin && x < box.right + margin && y > box.top - margin && y < box.bottom + margin)) return true
+  }
+  return false
+}

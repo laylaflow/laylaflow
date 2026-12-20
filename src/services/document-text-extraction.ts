@@ -16,6 +16,8 @@ export class ExtractionError extends Error {}
 export const MAX_FILE_BYTES = 2 * 1024 * 1024
 /** Largest single XML part after inflating. */
 export const MAX_PART_BYTES = 12 * 1024 * 1024
+/** Total uncompressed text one Word or Excel file may produce across all of its parts (zip-bomb guard). */
+export const MAX_ARCHIVE_INFLATE_BYTES = 50 * 1024 * 1024
 /** Most entries read from the archive index. */
 const MAX_ENTRIES = 5_000
 /** Most spreadsheet rows read in total, so a huge sheet cannot run away. */
@@ -58,7 +60,7 @@ function readZipIndex(buf: Buffer): Map<string, ZipEntry> {
   return entries
 }
 
-function readPart(buf: Buffer, entries: Map<string, ZipEntry>, name: string): string | null {
+function readPart(buf: Buffer, entries: Map<string, ZipEntry>, name: string, budget: { remaining: number }): string | null {
   const entry = entries.get(name)
   if (!entry) return null
   if (entry.flags & 1) throw new ExtractionError('Password protected files are not supported')
@@ -69,13 +71,18 @@ function readPart(buf: Buffer, entries: Map<string, ZipEntry>, name: string): st
   const end = start + entry.compressedSize
   if (end > buf.length) throw new ExtractionError('This file looks damaged or incomplete')
   const raw = buf.subarray(start, end)
+  let text: string
   try {
-    if (entry.method === 0) return raw.toString('utf8')
-    if (entry.method === 8) return inflateRawSync(raw, { maxOutputLength: MAX_PART_BYTES }).toString('utf8')
-  } catch {
+    if (entry.method === 0) text = raw.toString('utf8')
+    else if (entry.method === 8) text = inflateRawSync(raw, { maxOutputLength: MAX_PART_BYTES }).toString('utf8')
+    else throw new ExtractionError('This file uses a compression method that is not supported')
+  } catch (error) {
+    if (error instanceof ExtractionError) throw error
     throw new ExtractionError('This file looks damaged or is too large to read')
   }
-  throw new ExtractionError('This file uses a compression method that is not supported')
+  budget.remaining -= Buffer.byteLength(text, 'utf8')
+  if (budget.remaining < 0) throw new ExtractionError('This file is too large to read')
+  return text
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
@@ -92,6 +99,78 @@ function safeCodePoint(code: number, fallback: string): string {
   return Number.isInteger(code) && code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : fallback
 }
 
+// ─── Linear XML scanning ─────────────────────────────────
+// Regexes like /<tag>[\s\S]*?<\/tag>/ rescan to the end of the part for every opening tag that has no closer,
+// so cost grows with the square of the part size, and a small zip can inflate to 12 MB. These scanners only ever
+// move forward: a missing `>` or closing tag ends the scan instead of restarting it.
+
+interface XmlElement { attrs: string; inner: string; start: number; end: number }
+
+function isTagBoundary(ch: string | undefined): boolean {
+  return ch === undefined || ch === '>' || ch === '/' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r'
+}
+
+/** The next `<tag ...>` at or after `from`: where it starts, the end of its opening tag, and its attributes. */
+function nextOpenTag(xml: string, tag: string, from: number): { start: number; gt: number; attrs: string; selfClosing: boolean } | null {
+  const needle = `<${tag}`
+  let at = from
+  while (at < xml.length) {
+    const start = xml.indexOf(needle, at)
+    if (start === -1) return null
+    if (!isTagBoundary(xml[start + needle.length])) { at = start + needle.length; continue }
+    const gt = xml.indexOf('>', start + needle.length)
+    if (gt === -1) return null
+    const selfClosing = xml[gt - 1] === '/'
+    const attrs = xml.slice(start + needle.length, selfClosing ? gt - 1 : gt)
+    return { start, gt, attrs, selfClosing }
+  }
+  return null
+}
+
+/** Every `<tag>` element in order (self-closing ones have an empty inner). Stops at the first one with no closing tag. */
+function* elements(xml: string, tag: string): Generator<XmlElement> {
+  const closer = `</${tag}>`
+  let pos = 0
+  while (pos < xml.length) {
+    const open = nextOpenTag(xml, tag, pos)
+    if (!open) return
+    if (open.selfClosing) { yield { attrs: open.attrs, inner: '', start: open.start, end: open.gt + 1 }; pos = open.gt + 1; continue }
+    const close = xml.indexOf(closer, open.gt + 1)
+    if (close === -1) return
+    yield { attrs: open.attrs, inner: xml.slice(open.gt + 1, close), start: open.start, end: close + closer.length }
+    pos = close + closer.length
+  }
+}
+
+/** The attributes of every opening `<tag ...>`, whether or not it has a closing tag. */
+function* openTags(xml: string, tag: string): Generator<string> {
+  let pos = 0
+  while (pos < xml.length) {
+    const open = nextOpenTag(xml, tag, pos)
+    if (!open) return
+    yield open.attrs
+    pos = open.gt + 1
+  }
+}
+
+/** Replace each `<tag>` element (outer text) with fn(outer); text between elements is kept as it is. */
+function replaceElements(xml: string, tag: string, fn: (outer: string) => string): string {
+  let out = ''
+  let last = 0
+  for (const el of elements(xml, tag)) {
+    out += xml.slice(last, el.start) + fn(xml.slice(el.start, el.end))
+    last = el.end
+  }
+  return out + xml.slice(last)
+}
+
+/** The text of every `<tag>` element, concatenated and decoded. */
+function elementText(xml: string, tag: string): string {
+  let text = ''
+  for (const el of elements(xml, tag)) text += decodeXml(el.inner)
+  return text
+}
+
 function tidy(text: string): string {
   return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
@@ -99,18 +178,29 @@ function tidy(text: string): string {
 /** Text of a Word document: paragraphs on their own lines, table cells separated by " | ". */
 export function extractDocxText(buf: Buffer): string {
   const entries = readZipIndex(buf)
-  const xml = readPart(buf, entries, 'word/document.xml')
+  const budget = { remaining: MAX_ARCHIVE_INFLATE_BYTES }
+  const xml = readPart(buf, entries, 'word/document.xml', budget)
   if (xml === null) throw new ExtractionError('This file is not a Word document')
-  const prepared = xml
+  const prepared = replaceElements(xml, 'w:tc', (cell) => cell.replace(/<\/w:p>/g, ' ') + '\u0001')
     // A table cell is one unit: its paragraphs run together and the cell ends with a separator.
-    .replace(/<w:tc\b[\s\S]*?<\/w:tc>/g, (cell) => cell.replace(/<\/w:p>/g, ' ') + '\u0001')
     .replace(/<w:tab\s*\/>/g, '\t')
-    .replace(/<w:(?:br|cr)\b[^>]*\/>/g, '\n')
+    .replace(/<w:(?:br|cr)\b[^>]{0,200}\/>/g, '\n')
     .replace(/<\/w:tr>/g, '\n')
     .replace(/<\/w:p>/g, '\n')
   let text = ''
-  for (const match of prepared.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>|[\t\n\u0001]/g)) {
-    text += match[1] !== undefined ? decodeXml(match[1]) : match[0] === '\u0001' ? ' | ' : match[0]
+  const addMarkers = (segment: string) => {
+    for (const ch of segment) if (ch === '\t' || ch === '\n') text += ch; else if (ch === '\u0001') text += ' | '
+  }
+  let at = 0
+  while (at < prepared.length) {
+    const open = nextOpenTag(prepared, 'w:t', at)
+    if (!open) { addMarkers(prepared.slice(at)); break }
+    addMarkers(prepared.slice(at, open.start))
+    if (open.selfClosing) { at = open.gt + 1; continue }
+    const close = prepared.indexOf('</w:t>', open.gt + 1)
+    if (close === -1) break
+    text += decodeXml(prepared.slice(open.gt + 1, close))
+    at = close + '</w:t>'.length
   }
   return tidy(text.replace(/ \| \n/g, '\n').replace(/ \| $/g, ''))
 }
@@ -118,12 +208,9 @@ export function extractDocxText(buf: Buffer): string {
 function sharedStrings(xml: string | null): string[] {
   if (!xml) return []
   const items: string[] = []
-  for (const si of xml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) {
+  for (const si of elements(xml, 'si')) {
     // Skip phonetic runs (<rPh>) so East Asian text is not doubled.
-    const clean = si[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')
-    let text = ''
-    for (const t of clean.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)) text += decodeXml(t[1])
-    items.push(text)
+    items.push(elementText(replaceElements(si.inner, 'rPh', () => ''), 't'))
   }
   return items
 }
@@ -136,37 +223,38 @@ function attr(attributes: string, name: string): string | null {
 /** Text of an Excel workbook: one block per sheet, one line per row, cells separated by tabs. */
 export function extractXlsxText(buf: Buffer): string {
   const entries = readZipIndex(buf)
-  const workbook = readPart(buf, entries, 'xl/workbook.xml')
+  const budget = { remaining: MAX_ARCHIVE_INFLATE_BYTES }
+  const workbook = readPart(buf, entries, 'xl/workbook.xml', budget)
   if (workbook === null) throw new ExtractionError('This file is not an Excel workbook')
-  const rels = readPart(buf, entries, 'xl/_rels/workbook.xml.rels') ?? ''
+  const rels = readPart(buf, entries, 'xl/_rels/workbook.xml.rels', budget) ?? ''
   const targets = new Map<string, string>()
-  for (const rel of rels.matchAll(/<Relationship\b([^>]*?)\/?>/g)) {
-    const id = attr(rel[1], 'Id'); const target = attr(rel[1], 'Target')
+  for (const relAttrs of openTags(rels, 'Relationship')) {
+    const id = attr(relAttrs, 'Id'); const target = attr(relAttrs, 'Target')
     if (id && target) targets.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target}`)
   }
-  const strings = sharedStrings(readPart(buf, entries, 'xl/sharedStrings.xml'))
+  const strings = sharedStrings(readPart(buf, entries, 'xl/sharedStrings.xml', budget))
 
   const blocks: string[] = []
   let rowsSeen = 0
-  for (const sheet of workbook.matchAll(/<sheet\b([^>]*?)\/?>/g)) {
-    const name = attr(sheet[1], 'name') ?? 'Sheet'
-    const relId = attr(sheet[1], 'r:id')
+  for (const sheetAttrs of openTags(workbook, 'sheet')) {
+    const name = attr(sheetAttrs, 'name') ?? 'Sheet'
+    const relId = attr(sheetAttrs, 'r:id')
     const path = relId ? targets.get(relId) : undefined
-    const sheetXml = path ? readPart(buf, entries, path) : null
+    const sheetXml = path ? readPart(buf, entries, path, budget) : null
     if (!sheetXml) continue
     const lines: string[] = []
-    for (const row of sheetXml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    for (const row of elements(sheetXml, 'row')) {
       if (++rowsSeen > MAX_ROWS) throw new ExtractionError('This workbook has too many rows to read. Split it into smaller files')
       const cells: string[] = []
-      for (const cell of row[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-        const type = attr(cell[1], 't')
-        const body = cell[2] ?? ''
+      for (const cell of elements(row.inner, 'c')) {
+        const type = attr(cell.attrs, 't')
+        const body = cell.inner
         let value = ''
         if (type === 'inlineStr') {
-          for (const t of body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)) value += decodeXml(t[1])
+          value = elementText(body, 't')
         } else {
-          const v = /<v>([\s\S]*?)<\/v>/.exec(body)
-          if (v) value = type === 's' ? (strings[Number(v[1])] ?? '') : type === 'b' ? (v[1] === '1' ? 'TRUE' : 'FALSE') : decodeXml(v[1])
+          const v = elements(body, 'v').next().value
+          if (v) value = type === 's' ? (strings[Number(v.inner)] ?? '') : type === 'b' ? (v.inner === '1' ? 'TRUE' : 'FALSE') : decodeXml(v.inner)
         }
         cells.push(value.replace(/[\t\r\n]+/g, ' ').trim())
       }
@@ -206,6 +294,16 @@ export const MAX_PDF_PAGES = 200
 /** Longest a PDF may take to read before it is given up on. */
 export const PDF_TIMEOUT_MS = 20_000
 
+/**
+ * PDF reads running at once on this server. A slot is held until the read really ends, not just until the timeout
+ * gives up waiting, so a file that stalls the reader cannot pile up unlimited work behind it.
+ */
+export const MAX_CONCURRENT_PDF_READS = 3
+export const PDF_SLOT_CEILING_MS = 5 * PDF_TIMEOUT_MS
+let activePdfReads = 0
+/** Test seam: forget reads that a test left running. */
+export function resetPdfReadSlotsForTest(): void { activePdfReads = 0 }
+
 export type PdfModule = {
   getDocumentProxy(data: Uint8Array, options?: Record<string, unknown>): Promise<{ numPages: number; destroy?: () => Promise<void> | void }>
   extractText(pdf: unknown, options: { mergePages: false }): Promise<{ totalPages: number; text: string[] }>
@@ -226,11 +324,17 @@ export async function extractPdfText(
   let mod: PdfModule
   try { mod = await load() } catch { throw new ExtractionError('PDF reading is not available right now. Try a Word or text file instead') }
 
+  if (activePdfReads >= MAX_CONCURRENT_PDF_READS) throw new ExtractionError('The server is busy reading other PDFs. Try again in a minute')
+  activePdfReads += 1
+  let slotReleased = false
+  const releaseSlot = () => { if (!slotReleased) { slotReleased = true; activePdfReads -= 1 } }
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new ExtractionError('This PDF took too long to read. Try a smaller file')), PDF_TIMEOUT_MS) })
   // Held in an object so the cleanup below sees the document even though it is opened inside the closure.
   const opened: { pdf?: Awaited<ReturnType<PdfModule['getDocumentProxy']>> } = {}
+  let workStarted = false
   try {
+    workStarted = true
     const work = (async () => {
       // A copy: the reader takes ownership of the bytes it is given.
       const pdf = await mod.getDocumentProxy(new Uint8Array(buf), { isEvalSupported: false, useSystemFonts: false })
@@ -239,6 +343,9 @@ export async function extractPdfText(
       const { text } = await mod.extractText(pdf, { mergePages: false })
       return text
     })()
+    work.then(releaseSlot, releaseSlot)
+    // A read that never ends must not lock the server out of PDFs for good: free its slot after a hard ceiling.
+    setTimeout(releaseSlot, PDF_SLOT_CEILING_MS).unref?.()
     work.catch(() => {}) // when the timeout wins, a late failure must not become an unhandled rejection
     const pages = await Promise.race([work, timeout])
     if (timer) clearTimeout(timer)
@@ -263,7 +370,10 @@ export async function extractPdfText(
     throw new ExtractionError('This PDF could not be read. It may be damaged')
   } finally {
     if (timer) clearTimeout(timer)
+    // Closing the document also stops a read that is still running after the timeout gave up on it.
     try { await opened.pdf?.destroy?.() } catch { /* nothing to free */ }
+    // The read never started (it failed before `work` existed), so nothing else will free the slot.
+    if (!workStarted) releaseSlot()
   }
 }
 

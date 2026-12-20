@@ -66,8 +66,13 @@ export async function putFile(input: {
   ttlDays?: number
 }): Promise<FileRef> {
   if (input.bytes.byteLength > FILE_MAX_BYTES) throw new WorkflowFileError('too_large', `Files can be at most ${FILE_MAX_BYTES / 1024 / 1024} MB.`)
-  const { data: usage } = await supabaseAdmin.rpc('workflow_files_usage', { p_org_id: input.orgId })
-  if (typeof usage === 'number' && usage + input.bytes.byteLength > FILE_ORG_QUOTA_BYTES) {
+  const { data: usage, error: usageError } = await supabaseAdmin.rpc('workflow_files_usage', { p_org_id: input.orgId })
+  // If the usage cannot be read, refuse rather than let storage grow past the quota unchecked.
+  if (usageError || typeof usage !== 'number') {
+    logger.error({ error: usageError, orgId: input.orgId }, 'Workflow file storage usage could not be read')
+    throw new WorkflowFileError('storage', 'The file could not be saved. Try again.')
+  }
+  if (usage + input.bytes.byteLength > FILE_ORG_QUOTA_BYTES) {
     throw new WorkflowFileError('quota', 'This organization has used its file storage. Files are removed after they expire, or delete some now.')
   }
   const id = `file-${crypto.randomUUID()}`

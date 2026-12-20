@@ -49,7 +49,7 @@ export interface ExtractedEventTriggerNode {
 }
 
 /**
- * Find the first `event_trigger` node in a workflow definition and normalize
+ * Find the first `event_trigger` or `rss_trigger` node in a workflow definition and normalize
  * its data. Returns null when the definition has none.
  */
 export function extractEventTriggerNode(definition: unknown): ExtractedEventTriggerNode | null {
@@ -59,10 +59,22 @@ export function extractEventTriggerNode(definition: unknown): ExtractedEventTrig
   for (const node of nodes) {
     if (!node || typeof node !== 'object') continue
     const typed = node as { id?: unknown; type?: unknown; data?: unknown }
-    if (typed.type !== 'event_trigger') continue
+    if (typed.type !== 'event_trigger' && typed.type !== 'rss_trigger') continue
     const data = (typed.data && typeof typed.data === 'object')
       ? typed.data as Record<string, unknown>
       : {}
+    if (typed.type === 'rss_trigger') {
+      // rss_trigger is the RSS integration of the event trigger framework: a public feed, no credential.
+      return {
+        nodeId: String(typed.id || ''),
+        integration: 'rss',
+        event: 'new_item',
+        credentialId: '',
+        config: { feedUrl: typeof data.feedUrl === 'string' ? data.feedUrl.trim() : '' },
+        pollIntervalSeconds: clampPollIntervalSeconds(data.pollIntervalSeconds),
+        enabled: data.enabled !== false,
+      }
+    }
     const integration = data.integration
     return {
       nodeId: String(typed.id || ''),

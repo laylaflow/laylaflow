@@ -15,6 +15,8 @@ export interface JarvisInboundEvent {
   rawPayload?: Record<string, unknown>;
 }
 
+const SUPPORTED_JARVIS_CHANNELS = ['web', 'whatsapp'] as const
+
 export interface JarvisTriggerConfig {
   intentDescription?: string;
   triggerKeywords?: string[];
@@ -53,8 +55,8 @@ export function readJarvisTriggerConfig(data: Record<string, unknown>): JarvisTr
       ? source.triggerKeywords.filter((value): value is string => typeof value === 'string').slice(0, 50)
       : [],
     channels: Array.isArray(source.channels)
-      ? source.channels.filter((value): value is string => typeof value === 'string').slice(0, 10)
-      : ['web', 'whatsapp', 'telegram', 'slack'],
+      ? source.channels.filter((value): value is string => typeof value === 'string' && (SUPPORTED_JARVIS_CHANNELS as readonly string[]).includes(value))
+      : [...SUPPORTED_JARVIS_CHANNELS],
     requireApprovalForExternal: source.requireApprovalForExternal !== false,
     phoneNumberId: typeof source.phoneNumberId === 'string' && /^\d{5,30}$/.test(source.phoneNumberId) ? source.phoneNumberId : '',
     authorizedSenders: Array.isArray(source.authorizedSenders)
@@ -78,27 +80,34 @@ export function inspectJarvisApprovalRequirements(
     return { ok: false, unguardedNodeIds: ['invalid-definition'] }
   }
   const nodes: MinimalWorkflowNode[] = []
+  const nodeIds = new Set<string>()
   for (const raw of record.nodes) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return { ok: false, unguardedNodeIds: ['invalid-node'] }
     }
     const node = raw as Record<string, unknown>
-    if (typeof node.id !== 'string' || typeof node.type !== 'string'
+    if (typeof node.id !== 'string' || !node.id.trim() || nodeIds.has(node.id)
+      || typeof node.type !== 'string' || !node.type.trim()
       || !node.data || typeof node.data !== 'object' || Array.isArray(node.data)) {
       return { ok: false, unguardedNodeIds: ['invalid-node'] }
     }
+    nodeIds.add(node.id)
     nodes.push({ id: node.id, type: node.type, data: node.data as Record<string, unknown> })
   }
   const edges: MinimalEdge[] = []
+  const edgeIds = new Set<string>()
   for (const raw of record.edges) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return { ok: false, unguardedNodeIds: ['invalid-edge'] }
     }
     const edge = raw as Record<string, unknown>
-    if (typeof edge.id !== 'string' || typeof edge.source !== 'string' || typeof edge.target !== 'string'
+    if (typeof edge.id !== 'string' || !edge.id.trim() || edgeIds.has(edge.id)
+      || typeof edge.source !== 'string' || !nodeIds.has(edge.source)
+      || typeof edge.target !== 'string' || !nodeIds.has(edge.target)
       || (edge.sourceHandle !== undefined && typeof edge.sourceHandle !== 'string')) {
       return { ok: false, unguardedNodeIds: ['invalid-edge'] }
     }
+    edgeIds.add(edge.id)
     edges.push({ id: edge.id, source: edge.source, target: edge.target,
       ...(typeof edge.sourceHandle === 'string' ? { sourceHandle: edge.sourceHandle } : {}) })
   }
@@ -122,7 +131,7 @@ export function matchJarvisTriggerNode(
   event: JarvisInboundEvent,
   config: JarvisTriggerConfig
 ): { matched: boolean; score: number; matchedKeyword?: string } {
-  const allowedChannels = config.channels ?? ['web', 'whatsapp', 'telegram', 'slack'];
+  const allowedChannels = config.channels ?? [...SUPPORTED_JARVIS_CHANNELS];
   if (!allowedChannels.includes(event.channel)) {
     return { matched: false, score: 0 };
   }

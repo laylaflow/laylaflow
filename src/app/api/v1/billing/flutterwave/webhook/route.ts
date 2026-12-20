@@ -83,7 +83,7 @@ export async function POST(req: Request) {
       logger.error({ orgId, txRef, reason: assessment.reason }, 'Flutterwave webhook: payment did not qualify for a plan; not granting')
       return NextResponse.json({ success: true, granted: false })
     }
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from(TABLES.organizations)
       .update({
         plan: assessment.plan,
@@ -91,9 +91,11 @@ export async function POST(req: Request) {
         current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
       })
       .eq('id', assessment.orgId)
-    // A failed save must not be answered with success, or Flutterwave would
-    // not retry and a paid plan would be lost.
+    .select('id')
+    .maybeSingle()
+    // A failed save or missing organization must not be acknowledged as paid.
     if (error) throw error
+    if (!data) throw new Error('Flutterwave payment organization does not exist')
     await restorePlanPausedWorkflows(assessment.orgId, assessment.plan as 'pro' | 'enterprise')
     // Flutterwave reports whole units. A failed receipt answers 500 so Flutterwave retries; recording is once per reference.
     await recordBillingPayment({ orgId: assessment.orgId, provider: 'flutterwave', providerRef: txRef, plan: assessment.plan as 'pro' | 'enterprise', currency: FLUTTERWAVE_CURRENCY, amountMinor: toMinor(Number(verified.data?.amount)) })

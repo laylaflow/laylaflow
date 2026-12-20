@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 interface Profile { legalName: string | null; billingEmail: string | null; addressLine: string | null; city: string | null; postalCode: string | null; country: string | null; taxId: string | null }
+interface CreditNote { id: string; payment_id: string; credit_note_number: string; currency: string; amount_minor: number; tax_minor: number; reason: string | null; issued_at: string }
 interface Payment { id: string; invoice_number: string; provider: string; plan: string; currency: string; amount_minor: number; tax_minor: number; tax_label: string | null; paid_at: string }
 
 const FIELDS: Array<{ key: keyof Profile; label: string; placeholder?: string; maxLength: number }> = [
@@ -30,12 +31,14 @@ const money = (minor: number, currency: string) => {
 export function BillingDetailsCard() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [payments, setPayments] = useState<Payment[] | null>(null)
+  const [creditNotes, setCreditNotes] = useState<CreditNote[]>([])
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
-    const [p, pay] = await Promise.all([api.get<Profile>('/api/v1/billing/profile'), api.get<Payment[]>('/api/v1/billing/payments')])
+    const [p, pay, notes] = await Promise.all([api.get<Profile>('/api/v1/billing/profile'), api.get<Payment[]>('/api/v1/billing/payments'), api.get<CreditNote[]>('/api/v1/billing/credit-notes')])
     if (p.success && p.data) setProfile(p.data)
     if (pay.success && pay.data) setPayments(pay.data)
+    if (notes.success && notes.data) setCreditNotes(notes.data)
   }, [])
   useEffect(() => { void load().catch(() => {}) }, [load])
 
@@ -51,15 +54,19 @@ export function BillingDetailsCard() {
   }
 
   // The receipt route needs the sign-in token, so a plain link would be refused. Fetch it, then show it in a new tab.
-  async function openReceipt(id: string) {
+  async function openDocument(path: string, failure: string) {
     try {
-      const res = await fetchWithTimeout(`/api/v1/billing/payments/${encodeURIComponent(id)}/receipt`, { headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` } })
-      if (!res.ok) throw new Error('The receipt could not be loaded')
+      const res = await fetchWithTimeout(path, { headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` } })
+      if (!res.ok) throw new Error(failure)
       const url = URL.createObjectURL(new Blob([await res.text()], { type: 'text/html' }))
       window.open(url, '_blank', 'noopener')
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not open the receipt') }
+    } catch (error) { toast.error(error instanceof Error ? error.message : failure) }
   }
+  const openReceipt = (id: string) => openDocument(`/api/v1/billing/payments/${encodeURIComponent(id)}/receipt`, 'The receipt could not be loaded')
+  const openCreditNote = (id: string) => openDocument(`/api/v1/billing/credit-notes/${encodeURIComponent(id)}`, 'The credit note could not be loaded')
+
+  const receiptNumbers = new Map((payments ?? []).map(p => [p.id, p.invoice_number] as const))
 
   return (
     <Card>
@@ -102,6 +109,25 @@ export function BillingDetailsCard() {
             </ul>
           )}
         </div>
+        {creditNotes.length > 0 && (
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800 mb-2">Refunds</h3>
+            <ul className="divide-y divide-slate-100 text-sm" data-testid="credit-notes-list">
+              {creditNotes.map(n => (
+                <li key={n.id} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0">
+                    <span className="font-medium text-slate-800">{n.credit_note_number}</span>
+                    <span className="ml-2 text-slate-500">{new Date(n.issued_at).toLocaleDateString()}{receiptNumbers.get(n.payment_id) ? ` · for ${receiptNumbers.get(n.payment_id)}` : ''}</span>
+                  </span>
+                  <span className="flex items-center gap-3 shrink-0">
+                    <span className="tabular-nums">−{money(n.amount_minor, n.currency)}</span>
+                    <Button size="sm" variant="outline" onClick={() => openCreditNote(n.id)}>Credit note</Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

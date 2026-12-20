@@ -2,7 +2,7 @@
 /**
  * Live smoke test: proves a signed-in user can run a workflow on a deployed site.
  *
- *   LIVE_BASE_URL=https://laylaflow.up.railway.app \
+ *   LIVE_BASE_URL=https://laylaflow.onrender.com \
  *   LIVE_EMAIL=you@example.com LIVE_PASSWORD='...' node scripts/live-smoke.mjs
  *
  * It signs in, creates one harmless workflow (a trigger and a small calculation, nothing is sent
@@ -62,6 +62,20 @@ try {
   await step('site is up', async () => {
     const live = await fetch(`${baseUrl}/api/v1/live`)
     if (!live.ok) throw new Error(`liveness answered ${live.status}`)
+  })
+
+  await step('database, Redis and execution worker are healthy', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/health`, { signal: AbortSignal.timeout(15000) })
+    const health = await response.json().catch(() => null)
+    if (!response.ok || health?.status !== 'healthy') {
+      const checks = health?.checks && typeof health.checks === 'object'
+        ? Object.entries(health.checks).filter(([, check]) => check?.status !== 'ok').map(([name]) => name)
+        : []
+      throw new Error(`health answered ${response.status} with status ${String(health?.status || 'unknown')}${checks.length ? `; failing checks: ${checks.join(', ')}` : ''}`)
+    }
+    for (const name of ['env', 'database', 'redis', 'worker']) {
+      if (health.checks?.[name]?.status !== 'ok') throw new Error(`health check ${name} is not ok`)
+    }
   })
 
   await step('sign in', async () => {

@@ -15,7 +15,8 @@ const ECHO = `
 const { parentPort } = require('node:worker_threads')
 parentPort.on('message', async ({ id, params }) => {
   if (params.code === 'hang') { for (;;) {} }
-  if (params.code === 'crash') { process.exit(3) }
+  // return after exit: Bun 1.3.x keeps running the handler after process.exit() inside a worker, which would answer the job.
+  if (params.code === 'crash') { process.exit(3); return }
   if (params.code.startsWith('slow:')) await new Promise(r => setTimeout(r, Number(params.code.slice(5))))
   parentPort.postMessage({ id, result: { ok: true, result: params.code, logs: [], durationMs: 1 } })
 })`
@@ -83,7 +84,7 @@ describe('sandbox worker pool', () => {
   })
 
   it('returns null when the worker cannot start, and stays inline during the cooldown', async () => {
-    let t = 1_000
+    const t = 1_000
     const pool = new SandboxWorkerPool({ workerFile: join(dir, 'broken.cjs'), cooldownMs: 5_000 }, () => t)
     expect(await pool.run(job('x'))).toBeNull()
     const started = Date.now()
@@ -105,9 +106,11 @@ describe('sandbox worker pool', () => {
 })
 
 describe('sandbox worker switch', () => {
-  it('is off unless explicitly enabled', () => {
-    expect(sandboxWorkerEnabled({})).toBe(false)
+  it('is on unless explicitly disabled', () => {
+    expect(sandboxWorkerEnabled({})).toBe(true)
     expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: '0' })).toBe(false)
+    expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: 'false' })).toBe(false)
+    expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: 'off' })).toBe(false)
     expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: '1' })).toBe(true)
     expect(sandboxWorkerEnabled({ LAYLAFLOW_SANDBOX_WORKER: 'true' })).toBe(true)
   })
@@ -146,5 +149,11 @@ describe('sandbox worker switch', () => {
     expect(readFileSync('src/services/js-sandbox-worker.ts', 'utf8')).toContain('runJsSandboxInline(msg.params)')
     const build = JSON.parse(readFileSync('package.json', 'utf8')).scripts.build as string
     expect(build).toContain('js-sandbox-worker.js || echo')
+  })
+  it('the Docker image fails to build when the sandbox worker bundle or QuickJS files are missing', () => {
+    const dockerfile = readFileSync('Dockerfile', 'utf8')
+    expect(dockerfile).toContain('test -s .next/standalone/js-sandbox-worker.js')
+    expect(dockerfile).toContain('quickjs-emscripten-core/dist')
+    expect(dockerfile).toContain('@jitl/quickjs-singlefile-cjs-release-sync/dist')
   })
 })

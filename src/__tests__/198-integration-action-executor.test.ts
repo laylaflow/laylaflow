@@ -14,12 +14,14 @@ import { supabaseAdmin } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import { executeIntegrationOperation } from '@/services/integration-manager'
 import { createIntegrationActionExecutor } from '@/services/node-executors/integration-action'
+import { claimExternalWrite, finishExternalWrite } from '@/services/external-write-ledger'
 import { loadIntegrationManifest } from '@/services/connector-sdk'
 import type { NodeExecutorInput, NodeExecutorOutput } from '@/services/node-executors/types'
 import { createFakeDb, type Row, type Tables } from './session-route-fixture'
+import { externalWriteRpc } from './external-write-fixture'
 
 const tables: Tables = {}
-const fake = createFakeDb(tables, { rpc: () => undefined })
+const fake = createFakeDb(tables, { rpc: externalWriteRpc })
 const original = { from: (supabaseAdmin as unknown as Record<string, unknown>).from, rpc: (supabaseAdmin as unknown as Record<string, unknown>).rpc, fetch: globalThis.fetch }
 let providerCalls: Array<{ url: string; body: string }> = []
 
@@ -61,7 +63,7 @@ beforeEach(() => {
 const store = (integration: string, authType: string, data: Row) =>
   tables.credentials.push({ id: 'cred-1', integration_id: integration, auth_type: authType, project_id: 'p1', is_valid: true, projects: { org_id: 'org-a' }, encrypted_data: encryptCredential(data) })
 
-const executor = createIntegrationActionExecutor({ run: executeIntegrationOperation })
+const executor = createIntegrationActionExecutor({ run: executeIntegrationOperation, claimWrite: claimExternalWrite, finishWrite: finishExternalWrite })
 
 const makeInput = (integration: string, operation: string, input: Record<string, unknown> = {}, credentialId = 'cred-1'): NodeExecutorInput => ({
   node: { id: 'n1', type: 'integration_action', data: { label: 'Test', integration, operation, credentialId, input } },
@@ -95,7 +97,7 @@ describe('integration_action executor with real executeIntegrationOperation', ()
 
   test('Linear create_issue (write operation) — output has the issue data', async () => {
     store('linear', 'api_key', { api_key: 'lin_api_key_123' })
-    const result: NodeExecutorOutput = await executor.execute(makeInput('linear', 'create_issue', { team_id: 't1', title: 'Test bug' }))
+    const result: NodeExecutorOutput = await executor.execute({ ...makeInput('linear', 'create_issue', { team_id: 't1', title: 'Test bug' }), executionId: 'run-linear-create', nodeExecutionId: 'node-run-linear-create' })
     expect(result.error).toBeUndefined()
     expect(result.output.id).toBe('i1')
     expect(result.output.identifier).toBe('ENG-1')
@@ -205,7 +207,7 @@ describe('integration_action write operations are never retryable', () => {
       run: (async () => { providerCalled = true; return { data: { id: 'post-1' }, error: null, retryable: false } }) as never,
       claimSocialPost: (async (input: Record<string, unknown>) => { claimInput = input; return { allowed: false, contentHash: 'a'.repeat(64) } }) as never,
     })
-    const result = await guardedExecutor.execute({ ...makeInput('linkedin', 'post_share', { text: 'Duplicate caption', author_urn: 'urn:li:person:abc' }), executionId: 'run-1' })
+    const result = await guardedExecutor.execute({ ...makeInput('linkedin', 'post_share', { text: 'Duplicate caption', author_urn: 'urn:li:person:abc' }), executionId: 'run-1', nodeExecutionId: 'node-run-1' })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true, reason: 'Skipped: Duplicate content detected' })
     expect(providerCalled).toBe(false)
@@ -222,7 +224,7 @@ describe('integration_action write operations are never retryable', () => {
     })
     const result = await guardedExecutor.execute({
       ...makeInput('x', 'post_tweet', { text: 'A new LaylaFlow update' }),
-      executionId: 'run-x-post-1',
+      executionId: 'run-x-post-1', nodeExecutionId: 'node-run-x-post-1',
     })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
@@ -240,7 +242,7 @@ describe('integration_action write operations are never retryable', () => {
     })
     const result = await guardedExecutor.execute({
       ...makeInput('x', 'reply_to_tweet', { tweet_id: 'tweet-200', text: 'Thanks for reaching out' }),
-      executionId: 'run-x-1',
+      executionId: 'run-x-1', nodeExecutionId: 'node-run-x-1',
     })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
@@ -258,7 +260,7 @@ describe('integration_action write operations are never retryable', () => {
     })
     const result = await guardedExecutor.execute({
       ...makeInput('mastodon', 'create_status', { status: 'Thanks for the mention', in_reply_to_id: 'status-200' }),
-      executionId: 'run-mastodon-1',
+      executionId: 'run-mastodon-1', nodeExecutionId: 'node-run-mastodon-1',
     })
     expect(result.error).toBeUndefined()
     expect(result.output.duplicateGuard).toMatchObject({ skipped: true })
@@ -276,7 +278,7 @@ describe('integration_action write operations are never retryable', () => {
       ['instagram', 'reply_to_comment', { comment_id: '1', message: 'Thanks' }],
       ['instagram', 'publish_media_container', { creation_id: '99' }],
     ] as const) {
-      const result = await retryingProvider.execute({ ...makeInput(integration, operation, { ...input }), executionId: 'run-1' })
+      const result = await retryingProvider.execute({ ...makeInput(integration, operation, { ...input }), executionId: 'run-1', nodeExecutionId: 'node-run-1' })
       expect(result.error?.retryable).toBe(false)
     }
   })

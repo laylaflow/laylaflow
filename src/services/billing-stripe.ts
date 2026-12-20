@@ -113,6 +113,8 @@ export interface StripeCheckoutSession {
   status?: string
   currency?: string
   amount_total?: number
+  /** The payment intent id. Refund events carry this id, not the session id, so it is saved with the receipt. */
+  payment_intent?: string | { id?: string } | null
   client_reference_id?: string | null
   metadata?: Record<string, string> | null
 }
@@ -170,7 +172,7 @@ export function assessStripeSession(session: StripeCheckoutSession, expectedId: 
 export interface StripeWebhookEvent {
   id?: string
   type?: string
-  data?: { object?: StripeCheckoutSession }
+  data?: { object?: StripeCheckoutSession | Record<string, unknown> }
 }
 
 /** Events that may carry a paid session. Assessment still decides whether it is actually paid. */

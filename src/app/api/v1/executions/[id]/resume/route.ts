@@ -1,6 +1,8 @@
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
 import { NextResponse } from 'next/server'
-import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole } from '@/lib/api-handler'
+import { createHandlers, ok, notFound, badRequest, serverError, verifyOrgAccess, requireOrgRole, forbidden } from '@/lib/api-handler'
 import { startExecution } from '@/services/execution-engine'
+import { readRunVariableOverrides } from '@/lib/workflow-variable-overrides'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep } from '@/services/execution-resume'
 import { decodeSensitiveField } from '@/services/data-encryption'
@@ -20,6 +22,7 @@ const handlers = createHandlers({
     const denial = requireOrgRole(ctx, ['owner', 'admin', 'member']); if (denial) return denial
     const id = params.id
     const execution = await verifyOrgAccess(TABLES.executions, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, String(execution?.workflow_id ?? '')))) return forbidden('This API token is not allowed to use this workflow')
     if (!execution) return notFound('Execution not found')
     if (execution.status !== 'failed') return badRequest('Only failed executions can be resumed')
 
@@ -80,6 +83,7 @@ const handlers = createHandlers({
         userId: ctx.userId,
         triggeredBy: 'retry',
         triggerData: (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) as Record<string, unknown>) || {},
+        variableOverrides: readRunVariableOverrides((resumeDefinition as import('@/lib/types').WorkflowDefinition).variables, (decodeSensitiveField('executions', 'trigger_data', execution.trigger_data) as Record<string, unknown>) || {}),
         workflowDefinition: resumeDefinition as import('@/lib/types').WorkflowDefinition,
         workflowVersion: typeof (workflow.published_version ?? workflow.version) === 'number' ? Number(workflow.published_version ?? workflow.version) : undefined,
         timeoutMs: typeof execution.timeout_ms === 'number' ? execution.timeout_ms : undefined,

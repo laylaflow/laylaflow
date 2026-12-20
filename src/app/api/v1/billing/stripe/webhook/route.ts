@@ -5,7 +5,9 @@ import { readRawBodyWithLimit } from '@/services/http-utils'
 import { acquireWebhookReplayGuard, releaseWebhookReplayRecord } from '@/services/webhook-replay-guard'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
-import { recordBillingPayment, toMinor } from '@/services/billing-ledger'
+import { recordBillingPayment } from '@/services/billing-ledger'
+import { applyRefundEvent, linkPaymentRef, parseStripeChargeRefunded, realRefundDeps } from '@/services/billing-refunds'
+import { fulfillMarketplaceStripeSession, revokeMarketplaceByProviderRefs } from '@/services/marketplace-fulfillment'
 
 /**
  * POST /api/v1/billing/stripe/webhook
@@ -35,6 +37,36 @@ export async function POST(req: Request) {
   try { event = JSON.parse(rawBody) as StripeWebhookEvent } catch {
     return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 })
   }
+  if (event.type === 'charge.refunded') {
+    // A refund becomes a credit note. A database failure answers 500 so Stripe retries; anything else is final.
+    try {
+      const parsed = parseStripeChargeRefunded(event)
+      if (!parsed) { logger.warn({ eventId: event.id }, 'Stripe webhook: charge.refunded without a charge; ignored'); return NextResponse.json({ success: true }) }
+      if (parsed.problems.length) logger.warn({ eventId: event.id, problems: parsed.problems }, 'Stripe webhook: refund event had problems')
+      // A marketplace purchase refund revokes the license and claws the
+      // creator's earnings back; it never becomes a plan credit note. No
+      // purchase match falls through to the plan refund flow below.
+      try {
+        const marketplace = await revokeMarketplaceByProviderRefs('stripe', parsed.lookupRefs)
+        if (marketplace.handled) {
+          return NextResponse.json({ success: true, marketplaceRevoked: marketplace.revoked === true })
+        }
+      } catch (marketplaceError) {
+        logger.error({ err: marketplaceError, eventId: event.id }, 'Stripe webhook: marketplace refund handler error')
+        await releaseWebhookReplayRecord(EVENTS_TABLE, eventHash, 'Stripe webhook')
+        return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+      }
+      const outcomes = await applyRefundEvent(parsed, realRefundDeps)
+      for (const o of outcomes) {
+        if (o.result === 'skipped' && o.skip !== 'nothing_new') logger.error({ eventId: event.id, refundRef: o.refundRef, skip: o.skip, detail: o.detail }, 'Stripe webhook: refund did not become a credit note; issue it by hand if needed')
+      }
+      return NextResponse.json({ success: true, creditNotes: outcomes.filter(o => o.result === 'recorded').length })
+    } catch (error) {
+      logger.error({ error, type: event.type }, 'Stripe webhook: refund handler error')
+      await releaseWebhookReplayRecord(EVENTS_TABLE, eventHash, 'Stripe webhook')
+      return NextResponse.json({ success: false, error: 'Handler error' }, { status: 500 })
+    }
+  }
   if (!isCheckoutPaidEvent(event)) return NextResponse.json({ success: true })
 
   const sessionId = event.data?.object?.id
@@ -44,19 +76,33 @@ export async function POST(req: Request) {
   }
   try {
     const session = await retrieveCheckoutSession(sessionId)
+    // A marketplace purchase session is fulfilled by the marketplace rules
+    // (price == listing price, license + creator split). The plan grant below
+    // never sees it.
+    if (typeof session.metadata?.type === 'string' && session.metadata.type === 'marketplace_purchase') {
+      const outcome = await fulfillMarketplaceStripeSession(session)
+      if (!outcome.handled) return NextResponse.json({ success: true, granted: false, reason: outcome.reason })
+      return NextResponse.json({ success: true, granted: outcome.granted === true })
+    }
     const assessment = assessStripeSession(session, sessionId)
     if (!assessment.ok) {
       logger.error({ sessionId, reason: assessment.reason }, 'Stripe webhook: payment did not qualify for a plan; not granting')
       return NextResponse.json({ success: true, granted: false })
     }
-    const { error } = await supabaseAdmin
+    const { data, error } = await supabaseAdmin
       .from(TABLES.organizations)
       .update({ plan: assessment.plan, subscription_status: 'active', current_period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() })
       .eq('id', assessment.orgId)
+      .select('id')
+      .maybeSingle()
     if (error) throw error
+    if (!data) throw new Error('Stripe payment organization does not exist')
     await restorePlanPausedWorkflows(assessment.orgId, assessment.plan)
     // A failed receipt answers 500 so Stripe retries; recording is once per session, so a retry never doubles it.
-    await recordBillingPayment({ orgId: assessment.orgId, provider: 'stripe', providerRef: sessionId, plan: assessment.plan, currency: String(session.currency), amountMinor: Number(session.amount_total) })
+    const payment = await recordBillingPayment({ orgId: assessment.orgId, provider: 'stripe', providerRef: sessionId, plan: assessment.plan, currency: String(session.currency), amountMinor: Number(session.amount_total) })
+    // Save the payment intent so a later refund event can be matched to this receipt. A failure answers 500 and the retry saves it.
+    const intent = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id
+    if (intent) await linkPaymentRef(payment.id, 'stripe', intent)
   } catch (error) {
     logger.error({ error, type: event.type }, 'Stripe webhook: handler error')
     await releaseWebhookReplayRecord(EVENTS_TABLE, eventHash, 'Stripe webhook')

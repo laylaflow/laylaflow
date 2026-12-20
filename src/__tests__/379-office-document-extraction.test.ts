@@ -137,3 +137,52 @@ describe('upload entry point', () => {
     expect(() => extractUploadedText('a.docx', zip({ 'word/document.xml': w('') }).toString('base64'))).toThrow('No readable text')
   })
 })
+
+describe('office zip total inflation budget', () => {
+  /** A workbook whose sheets each inflate to 10 MB: every part is under the per-part cap, the archive is not. */
+  function workbookOfSheets(count: number): Buffer {
+    const sheets = Array.from({ length: count }, (_, i) => `<sheet name="S${i + 1}" r:id="rId${i + 1}"/>`).join('')
+    const rels = Array.from({ length: count }, (_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+    const parts: Record<string, string> = {
+      'xl/workbook.xml': `<workbook xmlns:r="x"><sheets>${sheets}</sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': `<Relationships>${rels}</Relationships>`,
+    }
+    for (let i = 1; i <= count; i++) parts[`xl/worksheets/sheet${i}.xml`] = 'a'.repeat(10 * 1024 * 1024)
+    return zip(parts)
+  }
+
+  it('refuses a workbook whose sheets together inflate past the 50 MB budget', () => {
+    expect(() => extractXlsxText(workbookOfSheets(6))).toThrow('This file is too large to read')
+  })
+  it('reads a workbook that stays within the budget', () => {
+    expect(() => extractXlsxText(workbookOfSheets(4))).not.toThrow()
+  })
+})
+
+describe('crafted files cannot stall the reader', () => {
+  // A part of a few MB inflates from a few KB. Tags with no closer used to make the scan quadratic.
+  const MB4 = 4 * 1024 * 1024
+  const took = (fn: () => unknown) => { const t = Date.now(); try { fn() } catch { /* an error is fine; a stall is not */ } return Date.now() - t }
+
+  it('reads a Word file full of unclosed cells and runs quickly', () => {
+    for (const piece of ['<w:tc>', '<w:t>', '<w:t ', '<w:br ']) {
+      const doc = zip({ 'word/document.xml': w(piece.repeat(MB4 / piece.length)) })
+      expect(took(() => extractDocxText(doc))).toBeLessThan(1500)
+    }
+  })
+  it('reads a workbook full of unclosed rows, cells and strings quickly', () => {
+    for (const piece of ['<row>', '<c>', '<c ', '<t>', '<sheet ']) {
+      const sheet = piece.repeat(MB4 / piece.length)
+      const book = zip({
+        'xl/workbook.xml': `<workbook xmlns:r="r"><sheets>${'<sheet name="A" r:id="rId1"/>'}${piece.repeat(1000)}</sheets></workbook>`,
+        'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+        'xl/worksheets/sheet1.xml': `<worksheet><sheetData>${sheet}</sheetData></worksheet>`,
+        'xl/sharedStrings.xml': `<sst>${piece.repeat(MB4 / piece.length)}</sst>`,
+      })
+      expect(took(() => extractXlsxText(book))).toBeLessThan(1500)
+    }
+  })
+  it('still reads a self-closing run and an empty cell correctly', () => {
+    expect(extractDocxText(zip({ 'word/document.xml': w('<w:p><w:r><w:t/></w:r><w:r><w:t>kept</w:t></w:r></w:p>') }))).toBe('kept')
+  })
+})

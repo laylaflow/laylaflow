@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test'
 import fs from 'node:fs'
-import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep } from '@/services/execution-resume'
+import { carriedStepIds, findChangedCarriedSteps, findUnknownOutcomeStep, downstreamNodeIds, findReconciledSuccessInReplayRange } from '@/services/execution-resume'
 import type { WorkflowDefinition } from '@/lib/types'
 
 const n = (id: string, type: string, data: Record<string, unknown> = {}) => ({ id, type: type as never, position: { x: 0, y: 0 }, data })
@@ -27,6 +27,21 @@ describe('findUnknownOutcomeStep', () => {
     expect(findUnknownOutcomeStep([{ status: 'error', error: { code: 'HTTP_401', message: 'nope' } }])).toBeUndefined()
     expect(findUnknownOutcomeStep([{ status: 'success', error: null }, { status: 'skipped', error: { code: 'UPSTREAM_NODE_SKIPPED' } }])).toBeUndefined()
     expect(findUnknownOutcomeStep([])).toBeUndefined()
+  })
+})
+
+describe('reconciled success replay boundaries', () => {
+  const graph = def([n('a','trigger'),n('b','slack_message'),n('c','formula'),n('d','http_request'),n('x','formula')],[['a','b'],['b','c'],['c','d']])
+  it('computes the selected node and all downstream nodes once', () => {
+    expect(downstreamNodeIds(graph,'b').sort()).toEqual(['b','c','d'])
+  })
+  it('allows replay only when every confirmed-success action is carried as an upstream checkpoint', () => {
+    expect(findReconciledSuccessInReplayRange(graph,'a',['b'])).toBe('b')
+    expect(findReconciledSuccessInReplayRange(graph,'b',['b'])).toBe('b')
+    expect(findReconciledSuccessInReplayRange(graph,'c',['b'])).toBeUndefined()
+    expect(findReconciledSuccessInReplayRange(graph,'c',['x'])).toBe('x')
+    expect(findReconciledSuccessInReplayRange(graph,'x',['b'])).toBe('b')
+    expect(findReconciledSuccessInReplayRange(graph,'d',['b','c'])).toBeUndefined()
   })
 })
 
@@ -88,8 +103,8 @@ describe('resume wiring', () => {
     expect(engine).toContain("'resume_execution_from_node_checkpoints'")
     expect(engine).toContain('resumeNodeFilter')
     expect(engine).toContain('resumeFrom')
-    expect(engine).toContain(".select('node_id,node_type,input,status,error')")
-    expect(engine).toContain(".select('node_id, node_type, input, status, error')")
+    expect(engine).toContain(".select('id,node_id,node_type,input,status,error')")
+    expect(engine).toContain(".select('id, node_id, node_type, input, status, error')")
     // The pattern `input: decodeSensitiveField('node_executions', 'input', row.input)`
     // appears once per replay/resume entry point that does its own step-row
     // lookup: replayExecution, replayExecutionFromStep, and the

@@ -15,7 +15,7 @@ import { DESK_SELECT_FULL, EVENT_SELECT_FULL, RUN_SELECT_FULL, mapDesk, mapEvent
 
 // ─── Typed errors (routes map them to status codes) ──────
 
-export type OfficeRunErrorCode = 'paused' | 'run_cap' | 'guardrail' | 'not_found' | 'conflict' | 'invalid' | 'confirm_required'
+export type OfficeRunErrorCode = 'paused' | 'run_cap' | 'guardrail' | 'not_found' | 'conflict' | 'invalid' | 'confirm_required' | 'unavailable'
 
 export class OfficeRunError extends Error {
   readonly code: OfficeRunErrorCode
@@ -148,24 +148,44 @@ export async function pulseKnowledgeStation(
 
 /** Refuse runs when the office is paused or the per-workflow cap is hit. */
 export async function assertOfficeRunAllowed(orgId: string, workflowId?: string | null): Promise<void> {
-  const { data: stateRow } = await supabaseAdmin
+  if (typeof orgId !== 'string' || !orgId.trim()) {
+    throw new OfficeRunError('unavailable', 'The office ownership context could not be verified. No run was started.')
+  }
+  const { data: stateRow, error: stateError } = await supabaseAdmin
     .from(TABLES.virtual_office_state)
     .select('paused,max_runs_per_workflow')
     .eq('org_id', orgId)
     .maybeSingle()
+  if (stateError) {
+    logger.error({ orgId, error: stateError }, 'Office run admission could not read the office controls')
+    throw new OfficeRunError('unavailable', 'The office controls could not be checked. No run was started.')
+  }
+  if (stateRow && typeof stateRow.paused !== 'boolean') {
+    logger.error({ orgId }, 'Office run admission found an invalid pause setting')
+    throw new OfficeRunError('unavailable', 'The office pause setting could not be verified. No run was started.')
+  }
   if (stateRow?.paused === true) {
     throw new OfficeRunError('paused', 'The office is paused. Resume it from the top bar to accept new runs.')
   }
-  const maxRunsPerWorkflow = Number(stateRow?.max_runs_per_workflow ?? 50) || 50
+  const configuredCap = stateRow?.max_runs_per_workflow
+  const maxRunsPerWorkflow = configuredCap == null ? 50 : Number(configuredCap)
+  if (!Number.isSafeInteger(maxRunsPerWorkflow) || maxRunsPerWorkflow < 1) {
+    logger.error({ orgId, configuredCap }, 'Office run admission found an invalid per-workflow run cap')
+    throw new OfficeRunError('unavailable', 'The office run limit could not be verified. No run was started.')
+  }
   if (workflowId) {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-    const { count } = await supabaseAdmin
+    const { count, error: countError } = await supabaseAdmin
       .from(TABLES.virtual_office_runs)
       .select('id', { count: 'exact', head: true })
       .eq('org_id', orgId)
       .eq('workflow_id', String(workflowId))
       .gte('started_at', since)
-    if ((count ?? 0) >= maxRunsPerWorkflow) {
+    if (countError || !Number.isSafeInteger(count) || (count as number) < 0) {
+      logger.error({ orgId, workflowId, error: countError, count }, 'Office run admission could not verify the workflow run count')
+      throw new OfficeRunError('unavailable', 'The workflow run limit could not be checked. No run was started.')
+    }
+    if ((count as number) >= maxRunsPerWorkflow) {
       throw new OfficeRunError(
         'run_cap',
         `This workflow hit the office limit of ${maxRunsPerWorkflow} runs per 24h. Raise the cap from the top bar.`,
@@ -396,6 +416,12 @@ export async function decideApproval(orgId: string, userId: string, runId: strin
   const desk04 = desks.find(desk => desk.deskCode === 'DESK-04')
   const desk05 = desks.find(desk => desk.deskCode === 'DESK-05')
   if (!desk04 || !desk05) throw new OfficeRunError('conflict', 'The dispatch or executive desk is missing from the floor.')
+
+  // Fixed-pipeline runs do not have graph step traces, so claim the approval
+  // here before any dispatch/reject side effects. The conditional update is
+  // the single-winner boundary for concurrent Approve/Reject requests.
+  const claimed = await claimWaitingApproval(orgId, runId)
+  if (!claimed) throw new OfficeRunError('conflict', 'This run has already been decided.')
 
   const decision = input.decision
   if (decision === 'reject') {

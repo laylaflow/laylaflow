@@ -118,6 +118,11 @@ function pythonBin(): string {
  * confusing spawn failure, and the UI can use it to disable the node.
  */
 export function pythonSandboxAvailability(): Promise<{ available: boolean; version: string; problem?: string }> {
+  // Fail closed: Python audit hooks are not a security boundary, so the step stays off unless an operator
+  // has deliberately provisioned an isolated runner (no network, no shared filesystem) and switched it on.
+  if (process.env.LAYLAFLOW_ENABLE_PYTHON_NODE !== 'true') {
+    return Promise.resolve({ available: false, version: '', problem: 'The Python step is switched off on this server' })
+  }
   if (!availabilityPromise) {
     availabilityPromise = new Promise((resolve) => {
       const child = spawn(/*turbopackIgnore: true*/pythonBin(), ['-I', '-S', '-c', 'import sys; print("%d.%d" % (sys.version_info[0], sys.version_info[1]))'], {

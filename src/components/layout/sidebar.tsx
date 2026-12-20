@@ -6,7 +6,7 @@ import { useAppStore } from '@/lib/store'
 import { AppPage } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { 
-  LayoutDashboard, Workflow, Puzzle, Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, ShieldCheck, Bot, Gauge, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2, Zap, Database
+  LayoutDashboard, Workflow, Puzzle, Settings, User, ChevronLeft, ChevronRight, ChevronDown, FolderOpen, Rocket, ShieldCheck, Bot, Gauge, Brain, Route, ShieldHalf, GitBranch, Activity, ScanSearch, Building2, Zap, Database, BookOpen, Store, BadgeDollarSign
 } from 'lucide-react'
 import { Inbox } from 'lucide-react'
 import { usePlatformOperator } from '@/lib/use-platform-operator'
@@ -42,6 +42,9 @@ const COLLAPSED_GROUPS_KEY = 'laylaflow.sidebar.collapsedGroups'
 // exactly one group.
 const WORKSPACE_NAV: NavItem[] = [
   { page: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { page: 'product-docs', label: 'Product Docs', icon: BookOpen },
+  { page: 'marketplace', label: 'Marketplace', icon: Store },
+  { page: 'marketplace-studio', label: 'Creator Studio', icon: BadgeDollarSign },
   { page: 'office', label: 'Virtual Office', icon: Building2 },
   { page: 'project', label: 'Projects', icon: FolderOpen },
 ]
@@ -74,6 +77,9 @@ const SETTINGS_NAV: NavItem[] = [
 // Each destination has a stable brand colour so users can scan the sidebar by icon.
 const NAV_ICON_STYLES: Partial<Record<AppPage, string>> = {
   dashboard: 'bg-violet-500/15 text-violet-300 ring-violet-400/20',
+  'product-docs': 'bg-indigo-500/15 text-indigo-300 ring-indigo-400/20',
+  marketplace: 'bg-emerald-500/15 text-emerald-300 ring-emerald-400/20',
+  'marketplace-studio': 'bg-amber-500/15 text-amber-300 ring-amber-400/20',
   canvas: 'bg-sky-500/15 text-sky-300 ring-sky-400/20',
   office: 'bg-teal-500/15 text-teal-300 ring-teal-400/20',
   'execution-history': 'bg-amber-500/15 text-amber-300 ring-amber-400/20',
@@ -309,6 +315,7 @@ export function Sidebar() {
             <div className="space-y-1" data-testid="operator-nav">
               {sidebarOpen && <Separator className="bg-white/10" />}
               <NavItemButton item={{ page: 'operator-app-requests', label: 'App requests', icon: Inbox }} collapsed={!sidebarOpen} />
+              <NavItemButton item={{ page: 'product-docs-management', label: 'Docs CMS', icon: BookOpen }} collapsed={!sidebarOpen} />
             </div>
           )}
         </div>

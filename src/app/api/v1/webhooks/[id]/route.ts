@@ -16,11 +16,24 @@ const handlers = createHandlers({
     const resource = await verifyOrgAccess(TABLES.webhooks, id, ctx.orgId)
     if (!resource) return notFound('Webhook not found')
     const signatureType = String(resource.signature_type || resource.integration_id || 'hmac_sha256')
-    if (!['stripe', 'github', 'shopify', 'telegram'].includes(signatureType)) return badRequest('Only provider-managed webhook endpoints can be updated here')
     let body: unknown
     try { body = await req.json() } catch { return badRequest('Invalid JSON body') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return badRequest('Invalid JSON body')
     const input = body as Record<string, unknown>
+
+    if (!['stripe', 'github', 'shopify', 'telegram'].includes(signatureType)) {
+      // Endpoints without a provider-side registration (payment, generic signed) only support the local on/off switch.
+      const keys = Object.keys(input)
+      if (keys.length !== 1 || keys[0] !== 'isActive' || typeof input.isActive !== 'boolean') {
+        return badRequest('Only provider-managed webhook endpoints can be updated here')
+      }
+      const { data: persisted, error } = await supabaseAdmin.from(TABLES.webhooks)
+        .update({ is_active: input.isActive })
+        .eq('id', id).eq('project_id', String(resource.project_id))
+        .select('id').maybeSingle()
+      if (error || !persisted) return serverError('LaylaFlow could not update this endpoint')
+      return ok({ updated: true })
+    }
 
     if (signatureType === 'stripe' && (input.eventTypes !== undefined || input.isActive !== undefined)) {
       if (!resource.stripe_endpoint_id || !resource.stripe_credential_id) return serverError('Stripe endpoint management metadata is missing')

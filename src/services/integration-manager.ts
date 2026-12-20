@@ -642,7 +642,15 @@ async function executeInline(
       const data = await readBoundedJson(response) as Record<string, unknown>
       if (!data.ok) {
         const reason = typeof data.error === 'string' ? data.error : ''
-        return { data: null, error: reason ? `Slack API error: ${reason}` : 'Slack API error', code: 'SLACK_API_ERROR', retryable: response.status === 429 || response.status >= 500 || reason === 'ratelimited' }
+        if (response.status >= 500) {
+          return {
+            data: null,
+            error: 'Slack did not return a definitive send result. The message may have been accepted; reconcile the channel before retrying.',
+            code: 'PROVIDER_OUTCOME_UNKNOWN',
+            retryable: false,
+          }
+        }
+        return { data: null, error: reason ? `Slack API error: ${reason}` : 'Slack API error', code: 'SLACK_API_ERROR', retryable: response.status === 429 || reason === 'ratelimited' }
       }
       return { data: { messageId: data.ts, channelId: data.channel, sent: true } }
     }
@@ -671,7 +679,10 @@ async function executeInline(
       })
       const data = await readBoundedJson(response) as Record<string, unknown>
       if (!response.ok) {
-        return { data: null, error: 'OpenAI API request failed', code: 'OPENAI_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
+        if (response.status >= 500) {
+          return { data: null, error: 'OpenAI did not return a definitive completion result; reconcile provider usage before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+        }
+        return { data: null, error: 'OpenAI API request failed', code: 'OPENAI_API_ERROR', retryable: response.status === 429 }
       }
       const choice = (data.choices as unknown[])?.[0] as Record<string, unknown> | undefined
       const msg = choice?.message as Record<string, unknown> | undefined
@@ -691,7 +702,10 @@ async function executeInline(
       })
       const data = await readBoundedJson(response) as Record<string, unknown>
       if (!response.ok) {
-        return { data: null, error: 'Anthropic API request failed', code: 'ANTHROPIC_API_ERROR', retryable: response.status === 429 || response.status >= 500 }
+        if (response.status >= 500) {
+          return { data: null, error: 'Anthropic did not return a definitive message result; reconcile provider usage before retrying.', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false }
+        }
+        return { data: null, error: 'Anthropic API request failed', code: 'ANTHROPIC_API_ERROR', retryable: response.status === 429 }
       }
       const content = data.content as Array<Record<string, unknown>> || []
       return { data: { text: content.map(c => c.text || '').join(''), usage: data.usage } }
@@ -699,7 +713,14 @@ async function executeInline(
 
     return { data: null, error: `No implementation for ${integrationKey}.${operation}` }
   } catch (err) {
-    return { data: null, error: err instanceof Error ? err.message : 'Operation failed', retryable: true }
+    // All inline provider calls above are POSTs. A transport exception cannot
+    // prove whether the provider accepted the request or incurred usage.
+    return {
+      data: null,
+      error: 'The provider request ended without a definitive result. Reconcile provider state or usage before retrying.',
+      code: 'PROVIDER_OUTCOME_UNKNOWN',
+      retryable: false,
+    }
   }
 }
 

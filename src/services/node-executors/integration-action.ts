@@ -135,7 +135,7 @@ export interface IntegrationActionDeps {
   run: typeof executeIntegrationOperation
   claimSocialPost?: typeof claimSocialPostLock
   reserveDailyPost?: typeof reserveSocialDailyPost
-  /** Exactly-once guard for app writes. Left out, writes are not guarded (unit tests); the live executor passes both. */
+  /** Exactly-once guard for app writes. Both must be supplied for a write to be sent. Left out, a write is refused (EXTERNAL_WRITE_GUARD_UNAVAILABLE); the live executor passes both. */
   claimWrite?: typeof claimExternalWrite
   finishWrite?: typeof finishExternalWrite
 }
@@ -145,7 +145,7 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
     type: 'integration_action',
     async execute(input: NodeExecutorInput): Promise<NodeExecutorOutput> {
       const started = Date.now()
-      const { node, context, orgId, projectId, executionId, signal } = input
+      const { node, context, orgId, projectId, executionId, nodeExecutionId, signal } = input
 
       const integration = String(node.data.integration || '')
       if (!integration) return fail('Select an app for this step', 'INTEGRATION_ACTION_CONFIG', started)
@@ -279,14 +279,25 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
         : undefined
 
       const scope = { projectId, integrationId: integration, requireValid: true, orgId }
-      // Exactly-once for app writes: claim before the call, record after. A crash between the two leaves the
-      // claim open, so a recovered run stops with "outcome unknown" instead of sending the change again.
-      // Reads, and runs without an id, are not guarded.
-      const guardsWrite = Boolean(deps.claimWrite && deps.finishWrite && executionId) && (isWriteOperation(operation) || !isReadOperationKey(operation))
-      let writeRef: { executionId: string; nodeId: string; writeKey: string } | null = null
-      if (guardsWrite && executionId) {
+      // Fail closed for every operation that is not explicitly classified as read-only.
+      // A missing execution ID or ledger dependency must never silently disable the
+      // exactly-once fence for an external mutation.
+      const requiresWriteGuard = isWriteOperation(operation) || !isReadOperationKey(operation)
+      if (requiresWriteGuard && (!executionId || !nodeExecutionId || !deps.claimWrite || !deps.finishWrite)) {
+        return fail(
+          !executionId
+            ? 'A workflow run ID is required before this external write can be sent.'
+            : !nodeExecutionId
+              ? 'A node execution ID is required to reconcile this external write safely.'
+              : 'The external-write ledger is unavailable; this change was not sent.',
+          !executionId ? 'EXTERNAL_WRITE_EXECUTION_ID_REQUIRED' : !nodeExecutionId ? 'EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED' : 'EXTERNAL_WRITE_GUARD_UNAVAILABLE',
+          started,
+        )
+      }
+      let writeRef: { executionId: string; nodeId: string; nodeExecutionId: string; writeKey: string } | null = null
+      if (requiresWriteGuard && executionId && nodeExecutionId) {
         const loopIndex = typeof context.index === 'number' ? context.index : undefined
-        writeRef = { executionId, nodeId: node.id, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
+        writeRef = { executionId, nodeId: node.id, nodeExecutionId, writeKey: externalWriteKey({ integration, operation, credentialId, input: opInput, loopIndex }) }
         let claim: Awaited<ReturnType<typeof claimExternalWrite>>
         try {
           claim = await deps.claimWrite!({ ...writeRef, orgId, operation })
@@ -307,13 +318,29 @@ export function createIntegrationActionExecutor(deps: IntegrationActionDeps): No
       try {
         result = await deps.run(credentialId, operation, opInput, signal, scope)
       } catch (error) {
-        // The call itself blew up before any answer; it is not known to have reached the app, so allow a later try.
-        if (writeRef) await deps.finishWrite!(writeRef, { status: 'failed', errorCode: 'EXCEPTION' })
-        throw error
+        if (!writeRef) throw error
+
+        // A transport exception after dispatch is ambiguous: the provider may have committed
+        // the mutation before the connection failed. Preserve in_flight so recovery cannot resend it.
+        logger.error({
+          executionId,
+          nodeId: node.id,
+          operation,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        }, 'App write threw before a definitive outcome; preserving the in-flight guard')
+        return fail(
+          'The provider call failed before a definitive result was received. The change may already have been applied; check the target app before attempting it again.',
+          'EXTERNAL_WRITE_OUTCOME_UNKNOWN',
+          started,
+        )
       }
 
       if (result.error) {
-        if (writeRef) await deps.finishWrite!(writeRef, { status: 'failed', errorCode: result.code })
+        // A provider may explicitly report that dispatch outcome is unknown (for example, a
+        // timeout after accepting a request). Keep the ledger in_flight so replay cannot resend.
+        if (writeRef && result.code !== 'PROVIDER_OUTCOME_UNKNOWN') {
+          await deps.finishWrite!(writeRef, { status: 'failed', errorCode: result.code })
+        }
         // Only clearly read-shaped operations may be retried. Writes are never retryable, and neither is an
         // operation whose name does not say it only reads (publish_media, reply_to_comment, ...): repeating it
         // could post twice, so the provider's own "retryable" hint is ignored for those.

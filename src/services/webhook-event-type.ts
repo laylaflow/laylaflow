@@ -12,6 +12,12 @@ export function resolveWebhookEventType(
   if (provider === 'github') return headers.get('x-github-event')?.trim() || null
   if (provider === 'shopify') return headers.get('x-shopify-topic')?.trim() || null
 
+  // Paystack and Flutterwave name the event in the signed JSON body (`event`).
+  if ((provider === 'paystack' || provider === 'flutterwave') && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const event = (payload as Record<string, unknown>).event
+    if (typeof event === 'string' && event.trim()) return event.trim()
+  }
+
   // Webflow identifies webhook events with triggerType in the signed body.
   if (provider === 'webflow' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
     const triggerType = (payload as Record<string, unknown>).triggerType

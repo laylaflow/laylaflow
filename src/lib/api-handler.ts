@@ -1,5 +1,6 @@
 import { viewerWriteBlocked } from '@/lib/viewer-role'
-import { MfaRequiredError, mustStepUp } from '@/lib/mfa'
+import { MfaRequiredError, mustEnrollForOrg, mustStepUp } from '@/lib/mfa'
+import { mustUseSso, SsoRequiredError } from '@/lib/sso'
 import { NextRequest, NextResponse } from 'next/server'
 import { getClientIp } from '@/lib/client-ip'
 import { createHash } from 'node:crypto'
@@ -78,7 +79,7 @@ const jwkCache = new Map<string, { jwks: ReturnType<typeof createRemoteJWKSet>; 
 
 function getJWKS(): ReturnType<typeof createRemoteJWKSet> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
-  const jwksUrl = `${supabaseUrl}/auth/v1/jwks.json`
+  const jwksUrl = `${supabaseUrl}/auth/v1/.well-known/jwks.json`
 
   const cached = jwkCache.get(jwksUrl)
   if (cached) return cached.jwks
@@ -109,6 +110,7 @@ async function verifyViaGoTrue(token: string, primaryError: unknown): Promise<JW
     response = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
       headers: { Authorization: `Bearer ${token}`, apikey: anonKey },
       cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
     })
   } catch {
     throw primaryError
@@ -178,7 +180,7 @@ async function verifyToken(token: string): Promise<AuthContext> {
   const { data: membership, error: membershipError } = await safeSingle(
     supabaseAdmin
       .from(TABLES.organization_members)
-      .select('org_id, role, status, email')
+      .select('org_id, role, status, email, organizations(require_mfa, require_sso)')
       .eq('user_id', userId)
       .eq('org_id', profileOrgId)
       .eq('status', 'active'),
@@ -194,6 +196,18 @@ async function verifyToken(token: string): Promise<AuthContext> {
   const email = String((payload.email as string | undefined) || membership.email || (profile as Record<string, unknown> | null)?.email || '')
 
   if (!orgId || !email) throw new Error('Invalid authenticated organization membership')
+
+  // When the organization requires two-factor, a member with no verified factor and only a
+  // password-level token is blocked until they enroll. Someone who has enrolled is already
+  // forced through the second step by mustStepUp above, and an aal2 token always passes.
+  const orgRequireMfa = Boolean((membership as unknown as { organizations?: { require_mfa?: boolean | null } | null }).organizations?.require_mfa)
+  if (await mustEnrollForOrg(orgRequireMfa, userId, token)) throw new MfaRequiredError('MFA_ENROLLMENT_REQUIRED')
+
+  // When the organization requires single sign-on, only a token whose authentication-method
+  // claim proves a single-sign-on session acts for it. Password, magic-link and social tokens
+  // are refused, and a token whose methods cannot be read is refused too (fail closed).
+  const orgRequireSso = Boolean((membership as unknown as { organizations?: { require_sso?: boolean | null } | null }).organizations?.require_sso)
+  if (mustUseSso(orgRequireSso, token)) throw new SsoRequiredError()
 
   return { userId, orgId, email, role }
 }
@@ -270,7 +284,7 @@ export async function verifyOrgAccess(
   // (credential ciphertext, webhook secrets, environment values, embeddings)
   // merely because a new column was added to a table.
   const scopedSelectors: Partial<Record<TableName, string>> = {
-    [TABLES.organizations]: 'id, name, slug, plan, settings, created_at, updated_at',
+    [TABLES.organizations]: 'id, name, slug, plan, settings, require_mfa, require_sso, created_at, updated_at',
     [TABLES.projects]: 'id, name, description, org_id, settings, created_at, updated_at',
     [TABLES.workflows]: 'id, name, description, project_id, definition, version, is_active, is_valid, validation_errors, is_template, template_category, last_execution_at, created_at, updated_at',
     [TABLES.credentials]: 'id, project_id, integration_id, name, auth_type, is_valid, last_tested_at, last_error, external_store_id, external_secret_path, created_at, updated_at',
@@ -287,6 +301,11 @@ export async function verifyOrgAccess(
     [TABLES.environments]: 'id, project_id, name, key, is_secret, created_at, updated_at',
     [TABLES.executions]: 'id, workflow_id, project_id, workflow_version, workflow_definition, timeout_ms, triggered_by, trigger_data, status, context, current_node_id, wait_kind, finished_at, started_at, duration_ms, replay_of, created_by, error, created_at',
     [TABLES.organization_members]: 'id, org_id, user_id, email, role, status, created_at, updated_at, invited_by',
+    // Marketplace: listings are gated on the SELLER organization; purchases on
+    // the BUYER organization (the seller-side view is checked in the studio
+    // route against seller_org_id explicitly, never through this buyer gate).
+    [TABLES.workflow_marketplace_listings]: 'id, seller_org_id, created_by, source_workflow_id, slug, title, tagline, description_md, category, tags, pricing_model, price_ngn_kobo, price_usd_cents, platform_fee_bps, status, published_version_id, install_count, rating_avg, created_at, updated_at',
+    [TABLES.marketplace_purchases]: 'id, listing_id, version_id, seller_org_id, buyer_org_id, buyer_user_id, payment_provider, provider_reference, provider_intent, gross_amount, currency, platform_fee_amount, creator_net_amount, status, installed_workflow_id, installed_project_id, installed_at, completed_at, refunded_at, created_at',
   }
 
   if (table === TABLES.organizations) {
@@ -326,6 +345,18 @@ export async function verifyOrgAccess(
     const selector = scopedSelectors[table]!
     return readScopedSingle(
       supabaseAdmin.from(table).select(selector).eq('id', id).eq('org_id', orgId),
+    )
+  }
+
+  if (table === TABLES.workflow_marketplace_listings) {
+    return readScopedSingle(
+      supabaseAdmin.from(table).select(scopedSelectors[table]!).eq('id', id).eq('seller_org_id', orgId),
+    )
+  }
+
+  if (table === TABLES.marketplace_purchases) {
+    return readScopedSingle(
+      supabaseAdmin.from(table).select(scopedSelectors[table]!).eq('id', id).eq('buyer_org_id', orgId),
     )
   }
 
@@ -522,9 +553,9 @@ export function createHandlers(config: RouteConfig) {
         },
         'Authentication context extraction failed',
       )
-      if (authError instanceof MfaRequiredError) {
+      if (authError instanceof MfaRequiredError || authError instanceof SsoRequiredError) {
         return NextResponse.json(
-          { success: false, error: 'Two-factor sign-in required', code: 'MFA_REQUIRED' },
+          { success: false, error: authError.message, code: authError.code },
           { status: 401 },
         )
       }

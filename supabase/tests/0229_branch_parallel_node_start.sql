@@ -35,8 +35,9 @@ begin
   end if;
 
   -- A wrong lease must never start a wave or leave partial node records.
+  -- (worker_id holds the lease of the other execution; wrong_worker_id is this execution's own lease.)
   started := public.begin_branch_node_executions(
-    v_wrong_execution_id, wrong_worker_id,
+    v_wrong_execution_id, worker_id,
     array['branch-c','branch-d'],
     array['nodeexec-c-' || suffix,'nodeexec-d-' || suffix],
     array['http_request','spreadsheet'],

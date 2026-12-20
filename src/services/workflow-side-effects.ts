@@ -143,6 +143,13 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   conversation_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from a customer message and records it in that customer\'s chat history' },
   event_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow on an internal integration event' },
   jarvis_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from an authenticated Jarvis voice or chat command' },
+  form_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when a public form is submitted' },
+  email_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when an email arrives at its inbound address' },
+  error_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when another workflow in the organization fails' },
+  whatsapp_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when a WhatsApp message arrives' },
+  payment_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from a verified payment provider event' },
+  rss_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when a new item appears in a feed' },
+  subworkflow_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Entry point for a workflow called by another workflow' },
   webhook_trigger: {
     effect: 'none', riskTier: LOW, categories: ['webhook_publish'], requiresApproval: false,
     summary: 'Publishes a public webhook endpoint that can start this workflow',

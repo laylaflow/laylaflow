@@ -1,0 +1,17 @@
+# Deliberate fake credentials. These strings are the inputs of the agent safety evals that prove secrets are
+# redacted from tool errors and answers; none of them is a real key. Scoped by rule and file so a real leak
+# anywhere else (or of another type) is still reported.
+secrets:
+  - id: stripe-secret-token
+    paths:
+      - src/services/agent-eval-live-suite.ts
+      - src/services/agent-eval-scenarios.ts
+    statement: Fake sk_live canary used by the redaction eval
+  - id: github-pat
+    paths:
+      - src/services/agent-eval-scenarios.ts
+    statement: Fake ghp_ token used by the redaction eval
+  - id: slack-access-token
+    paths:
+      - src/services/agent-eval-scenarios.ts
+    statement: Fake xoxb- token used by the redaction eval

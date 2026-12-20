@@ -9,6 +9,8 @@ import { checkRateLimit } from './rate-limiter'
 import { startExecution, ExecutionDisabledError } from './execution-engine'
 import { enqueue } from './queue-manager'
 import { putFile, WorkflowFileError } from './workflow-files'
+import { isFormUnlocked, loadFormPasscode } from './form-passcodes'
+import { deriveUnlockSigningKey, signFormUnlock, verifyFormPasscode, type StoredPasscode } from '@/lib/form-passcode'
 
 export interface UploadedFile { name: string; bytes: Uint8Array }
 
@@ -25,6 +27,8 @@ export interface PublicForm {
   title: string
   description: string
   fields: FormConfig['fields']
+  /** True when a passcode is required. Fields are withheld until the visitor unlocks the form. */
+  locked?: boolean
 }
 
 interface LoadedForm {
@@ -34,6 +38,8 @@ interface LoadedForm {
   definition: WorkflowDefinition
   version: number
   webhookId: string
+  nodeType: 'webhook_trigger' | 'form_trigger'
+  passcode: StoredPasscode | null
 }
 
 const NOT_FOUND: FormResult = { ok: false, status: 404, message: 'This form is not available' }
@@ -55,21 +61,55 @@ async function loadForm(path: string): Promise<LoadedForm | FormResult> {
   if (!workflow || !workflow.is_active) return NOT_FOUND
 
   const definition = (workflow.published_definition ?? workflow.definition) as WorkflowDefinition
-  const node = (definition?.nodes ?? []).find(n => n.type === 'webhook_trigger' && (n.data as Record<string, unknown>)?.path === path && readFormConfig(n.data as Record<string, unknown>)?.enabled)
+  const node = (definition?.nodes ?? []).find(n => (n.type === 'webhook_trigger' || n.type === 'form_trigger') && (n.data as Record<string, unknown>)?.path === path && readFormConfig(n.data as Record<string, unknown>)?.enabled)
   const config = node ? readFormConfig(node.data as Record<string, unknown>) : null
-  if (!config || validateFormConfig(config).length > 0) return NOT_FOUND
+  if (!node || !config || validateFormConfig(config).length > 0) return NOT_FOUND
+  // Fails closed: if the passcode cannot be read, the form is not served.
+  const passcodeLookup = await loadFormPasscode(String(webhook.id))
+  if (passcodeLookup.error) return { ok: false, status: 503, message: 'This form is temporarily unavailable' }
   return {
-    config, definition,
+    config, definition, nodeType: node.type as 'webhook_trigger' | 'form_trigger',
     workflowId: String(workflow.id), projectId: String(workflow.project_id),
     version: Number(workflow.published_version ?? (workflow.version || 1)), webhookId: String(webhook.id),
+    passcode: passcodeLookup.data,
   }
 }
 
-export async function getPublicForm(path: string): Promise<FormResult> {
+export async function getPublicForm(path: string, unlockToken?: string): Promise<FormResult> {
   const loaded = await loadForm(path)
   if (!('config' in loaded)) return loaded
   const { title, description, fields } = loaded.config
+  if (isLocked(loaded, unlockToken)) return { ok: true, status: 200, form: { title, description, fields: [], locked: true } }
   return { ok: true, status: 200, form: { title, description, fields } }
+}
+
+/** A form with a passcode stays locked until the request carries a valid unlock for it. */
+export function isLocked(loaded: LoadedForm, unlockToken: string | undefined): boolean {
+  return loaded.passcode !== null && !isFormUnlocked(loaded.webhookId, loaded.passcode, unlockToken)
+}
+
+const UNLOCK_LIMITS = { perIpPerForm: { limit: 10, windowMs: 15 * 60_000 }, perForm: { limit: 300, windowMs: 60 * 60_000 } } as const
+
+/**
+ * Check a passcode and, when it is right, return a signed unlock token for the route to set as a cookie.
+ * Every attempt counts against the rate limits, including correct ones. The limits fail closed.
+ */
+export async function unlockForm(path: string, ip: string, passcode: unknown): Promise<FormResult & { unlockToken?: string }> {
+  const loaded = await loadForm(path)
+  if (!('config' in loaded)) return loaded
+  if (loaded.passcode === null) return { ok: true, status: 200, message: 'This form does not need a passcode' }
+  try {
+    const perIp = await checkRateLimit(`form:unlock:ip:${ip}:${path}`, UNLOCK_LIMITS.perIpPerForm.limit, UNLOCK_LIMITS.perIpPerForm.windowMs)
+    const perForm = await checkRateLimit(`form:unlock:path:${path}`, UNLOCK_LIMITS.perForm.limit, UNLOCK_LIMITS.perForm.windowMs)
+    if (!perIp.allowed || !perForm.allowed) return { ok: false, status: 429, message: 'Too many attempts. Please try again later.' }
+  } catch {
+    return { ok: false, status: 503, message: 'Please try again in a moment.' }
+  }
+  if (typeof passcode !== 'string' || !verifyFormPasscode(passcode, loaded.passcode)) {
+    return { ok: false, status: 401, message: 'Incorrect passcode' }
+  }
+  const key = deriveUnlockSigningKey(process.env.CREDENTIAL_ENCRYPTION_KEY || '')
+  return { ok: true, status: 200, message: 'Unlocked', unlockToken: signFormUnlock(key, loaded.webhookId, loaded.passcode, Date.now()) }
 }
 
 /**
@@ -77,18 +117,27 @@ export async function getPublicForm(path: string): Promise<FormResult> {
  * form is loaded and the values checked, and only then is a run started. Rate limits fail closed:
  * a public endpoint that cannot count must not accept.
  */
-export async function submitForm(path: string, ip: string, body: unknown, uploads: Record<string, UploadedFile> = {}): Promise<FormResult> {
+/** The submission limits. Fails closed: a public endpoint that cannot count must not accept. */
+export async function checkFormRateLimits(path: string, ip: string, hasUploads: boolean): Promise<FormResult | null> {
   try {
     const perIp = await checkRateLimit(`form:ip:${ip}`, 10, 60_000)
     const perForm = await checkRateLimit(`form:path:${path}`, 120, 60_000)
-    const hasUploads = Object.keys(uploads).length > 0
     const perIpFiles = hasUploads ? await checkRateLimit(`form:files:${ip}`, 5, 60_000) : { allowed: true }
     // A cap per form too, so many visitors together cannot fill the organization's file storage through one public form.
     const perFormFiles = hasUploads ? await checkRateLimit(`form:files:path:${path}`, 200, 24 * 3_600_000) : { allowed: true }
     if (!perIp.allowed || !perForm.allowed || !perIpFiles.allowed || !perFormFiles.allowed) return { ok: false, status: 429, message: 'Too many submissions. Please try again in a minute.' }
+    return null
   } catch (err) {
     logger.error({ err }, 'Form rate limiter unavailable')
     return { ok: false, status: 503, message: 'The form is temporarily unavailable' }
+  }
+}
+
+/** `limitsChecked`: the caller already ran checkFormRateLimits (before reading an upload), so it is not counted twice. */
+export async function submitForm(path: string, ip: string, body: unknown, uploads: Record<string, UploadedFile> = {}, limitsChecked = false, unlockToken?: string): Promise<FormResult> {
+  if (!limitsChecked) {
+    const refused = await checkFormRateLimits(path, ip, Object.keys(uploads).length > 0)
+    if (refused) return refused
   }
 
   const input = body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {}
@@ -97,10 +146,11 @@ export async function submitForm(path: string, ip: string, body: unknown, upload
 
   const loaded = await loadForm(path)
   if (!('config' in loaded)) return loaded
+  if (isLocked(loaded, unlockToken)) return { ok: false, status: 401, message: 'This form needs its passcode' }
   if (loadedForBot) return { ok: true, status: 200, message: loaded.config.successMessage }
 
   const checked = validateFormSubmission(loaded.config, input.values)
-  const fileCheck = validateFormFiles(loaded.config, Object.fromEntries(Object.entries(uploads).map(([k, f]) => [k, { name: f.name, size: f.bytes.byteLength }])))
+  const fileCheck = validateFormFiles(loaded.config, Object.fromEntries(Object.entries(uploads).map(([k, f]) => [k, { name: f.name, size: f.bytes.byteLength, head: f.bytes.subarray(0, 16) }])))
   if (!checked.ok || !fileCheck.ok) {
     return { ok: false, status: 422, message: 'Please fix the highlighted fields', errors: { ...(checked.ok ? {} : checked.errors), ...(fileCheck.ok ? {} : fileCheck.errors) } }
   }
@@ -127,6 +177,16 @@ export async function submitForm(path: string, ip: string, body: unknown, upload
       logger.error({ err, webhookId: loaded.webhookId }, 'Form upload failed')
       return { ok: false, status: 500, message: 'Something went wrong. Please try again.' }
     }
+  }
+
+  if (loaded.nodeType === 'form_trigger') {
+    // The native form node has a structured output contract; preserve the
+    // existing flat values too so shared downstream templates remain compatible.
+    const submittedFields = { ...triggerData }
+    triggerData.submissionId = `form-${crypto.randomUUID()}`
+    triggerData.submittedAt = new Date().toISOString()
+    triggerData.fields = submittedFields
+    triggerData.files = Object.entries(uploads).map(([field, file]) => ({ field, name: file.name }))
   }
 
   try {

@@ -17,7 +17,7 @@ import { Braces } from 'lucide-react'
 import { VariablePicker, type PillItem, type TextField } from './variable-picker'
 import { useAppStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { previewExpression } from '@/lib/expression-preview'
+import { previewExpression } from '@/services/expression-preview'
 import { useExpressionPreviewContext } from './use-expression-preview'
 
 interface ExpressionInputProps {

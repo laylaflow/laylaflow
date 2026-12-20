@@ -6,10 +6,12 @@ import { startAgentRunSweep, stopAgentRunSweep } from '@/services/agent-run-swee
 import { startAgentOrchestrationReconciliation, stopAgentOrchestrationReconciliation } from '@/services/agent-orchestration-reconciler'
 import { startAgentOrchestrationExecutor, stopAgentOrchestrationExecutor } from '@/services/agent-orchestration-executor'
 import { startReviewDigestSweep, stopReviewDigestSweep } from '@/services/review-digest'
+import { startApprovalExpiryAlertSweep, stopApprovalExpiryAlertSweep } from '@/services/approval-expiry-alerts'
 import { startExecutionRetentionSweep, stopExecutionRetentionSweep } from '@/services/execution-retention-sweep'
 import { startOfficeRetentionSweep, stopOfficeRetentionSweep } from '@/services/virtual-office/office-retention-sweep'
 import { startOfficeCircuitBreaker, stopOfficeCircuitBreaker } from '@/services/virtual-office/office-circuit-breaker'
 import { startFailureAlertSweep, stopFailureAlertSweep } from '@/services/failure-alert-sweep'
+import { startGuardianKillSwitchSweep, stopGuardianKillSwitchSweep } from '@/services/guardian-kill-switch'
 import { startAutoDiagnosisSweep, stopAutoDiagnosisSweep } from '@/services/auto-diagnosis-sweep'
 import { startSocialPostLockSweep, stopSocialPostLockSweep } from '@/services/social-idempotency'
 import { startTokenHealthSweep, stopTokenHealthSweep } from '@/services/token-health-monitor'
@@ -37,10 +39,12 @@ startAgentRunSweep()
 startAgentOrchestrationReconciliation()
 startAgentOrchestrationExecutor()
 startReviewDigestSweep()
+startApprovalExpiryAlertSweep()
 startExecutionRetentionSweep()
 startOfficeRetentionSweep()
 startOfficeCircuitBreaker()
 startFailureAlertSweep()
+startGuardianKillSwitchSweep()
 startAutoDiagnosisSweep()
 startSocialPostLockSweep()
 startTokenHealthSweep()
@@ -84,10 +88,12 @@ const shutdown = (): Promise<void> => {
       await stopAgentOrchestrationExecutor()
       await stopAgentOrchestrationReconciliation()
       stopReviewDigestSweep()
+      stopApprovalExpiryAlertSweep()
       stopExecutionRetentionSweep()
       stopOfficeRetentionSweep()
       stopOfficeCircuitBreaker()
       stopFailureAlertSweep()
+      stopGuardianKillSwitchSweep()
       stopAutoDiagnosisSweep()
       stopSocialPostLockSweep()
       stopTokenHealthSweep()

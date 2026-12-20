@@ -467,6 +467,7 @@ export default function ExecutionDetailPage() {
   type AmbiguousAction = { nodeExecutionId: string; nodeId: string; nodeType: string; errorCode: string; message: string; reconciliationStatus: string; history: ReconciliationEvent[] }
   const [ambiguousActions, setAmbiguousActions] = useState<AmbiguousAction[]>([])
   const [reconciliationError, setReconciliationError] = useState('')
+  const [reconciliationNotice, setReconciliationNotice] = useState('')
   const [reconcilingNode, setReconcilingNode] = useState<string | null>(null)
 
   const execution = executions.find((e) => e.id === selectedExecutionId)
@@ -607,13 +608,26 @@ export default function ExecutionDetailPage() {
     }
     setReconcilingNode(node.nodeExecutionId)
     setReconciliationError('')
+    setReconciliationNotice('')
     try {
-      const response = await api.post<{ decision: string }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`, {
+      const response = await api.post<{ decision: string; ledger_rows_updated?: number; node_checkpoint_updated?: boolean }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`, {
         nodeExecutionId: node.nodeExecutionId,
         decision,
         ...(providerReference ? { providerReference } : {}),
       })
       if (!response.success) throw new Error(response.error || 'Unable to record reconciliation')
+      const updatedRows = Number.isSafeInteger(response.data?.ledger_rows_updated) ? Number(response.data?.ledger_rows_updated) : 0
+      if (decision === 'still_unknown') {
+        setReconciliationNotice('The outcome remains unknown. No ledger entry was released or marked complete. Do not retry this action.')
+      } else if (response.data?.node_checkpoint_updated && decision === 'confirmed_succeeded') {
+        setReconciliationNotice('Confirmed succeeded. This node is now a completed checkpoint and will be carried forward by Resume. Full replay and any replay that would execute this action are blocked to prevent another send. The workflow was not resumed automatically.')
+      } else if (response.data?.node_checkpoint_updated && decision === 'confirmed_not_performed') {
+        setReconciliationNotice('Confirmed not performed. This node remains failed with a definitive outcome, so an explicit Resume can retry it. The workflow was not resumed automatically.')
+      } else if (updatedRows > 0) {
+        setReconciliationNotice(`Confirmed. ${updatedRows} matching ledger entr${updatedRows === 1 ? 'y was' : 'ies were'} updated. The workflow was not resumed.`)
+      } else {
+        setReconciliationNotice('The decision was recorded, but the node checkpoint was not updated. Keep the workflow stopped and investigate before retrying.')
+      }
       const refreshed = await api.get<{ actions: AmbiguousAction[] }>(`/api/v1/executions/${encodeURIComponent(execution.id)}/reconcile`)
       if (refreshed.success) setAmbiguousActions(refreshed.data?.actions || [])
     } catch (error) {
@@ -703,6 +717,52 @@ export default function ExecutionDetailPage() {
       await fetchExecutionById(execution.id)
     } catch (error) {
       setIncidentError(error instanceof Error ? error.message : 'Could not apply the approved repair')
+      await refreshAiIncidents().catch(() => undefined)
+    } finally {
+      setIncidentActionPending(null)
+    }
+  }
+
+  /**
+   * Approve (if still pending), apply the reviewed repair as a new workflow version, then start a fresh run of
+   * the repaired workflow with the failed run's trigger data. This is deliberately NOT a replay of the failed
+   * run: a replay re-executes that run's saved snapshot, which is the broken definition, so the fix would never run.
+   * Nothing is started unless the repair was applied. Owner and admin only (the same gate as the buttons).
+   */
+  const handleApproveFixAndReplay = async (incident: AiIncident) => {
+    if (!execution || !incident.proposalSha256 || incidentActionPending) return
+    const canContinue = incident.status === 'pending_review' || incident.status === 'approved' || incident.status === 'applied'
+    if (!canContinue) return
+    const confirmed = window.confirm(
+      'Apply this repair to the workflow as a new version, then start a new run with the same trigger data?\n\n' +
+      'The new run uses the repaired workflow. Repeating the run can repeat external actions such as sending messages, emails, or API changes. Continue only if repeating them is safe.\n\n' +
+      'If the repair cannot be applied, no run starts.',
+    )
+    if (!confirmed) return
+    setIncidentActionPending(incident.id)
+    setIncidentError('')
+    try {
+      if (incident.status === 'pending_review') {
+        const approval = await api.patch(`/api/v1/ai/executions/incidents/${encodeURIComponent(incident.id)}`, {
+          status: 'approved',
+          proposalSha256: incident.proposalSha256,
+          note: 'Approved with Approve Fix & Replay',
+        })
+        if (!approval.success) throw new Error(approval.error || 'Could not record the repair approval. No run was started.')
+      }
+      if (incident.status !== 'applied') {
+        const applied = await api.post<{ version: number; status: string }>(
+          `/api/v1/ai/executions/incidents/${encodeURIComponent(incident.id)}/apply`,
+          { proposalSha256: incident.proposalSha256 },
+        )
+        if (!applied.success) throw new Error(applied.error || 'Could not apply the approved repair. No run was started.')
+      }
+      await refreshAiIncidents()
+      const { [TEST_MODELS_MARKER]: _marker, ...triggerData } = execution.triggerData ?? {}
+      const started = await useAppStore.getState().runWorkflow(execution.workflowId, triggerData)
+      if (!started) throw new Error('The repair was applied, but the new run could not start. Use Run to start it.')
+    } catch (error) {
+      setIncidentError(error instanceof Error ? error.message : 'Could not complete Approve Fix & Replay')
       await refreshAiIncidents().catch(() => undefined)
     } finally {
       setIncidentActionPending(null)
@@ -1042,6 +1102,7 @@ export default function ExecutionDetailPage() {
             <CardContent className="space-y-4 text-sm">
               <p className="text-amber-900">An external action may have succeeded even though LaylaFlow did not receive a definitive response. Verify the provider's own records before making a final decision. Recording a decision does not resume or replay this workflow.</p>
               {reconciliationError && <p role="alert" className="text-rose-700">{reconciliationError}</p>}
+              {reconciliationNotice && <p role="status" className="rounded-md border border-amber-200 bg-white px-3 py-2 text-xs text-amber-900">{reconciliationNotice}</p>}
               {ambiguousActions.map((action) => {
                 const finalized = ['confirmed_succeeded', 'confirmed_not_performed'].includes(action.reconciliationStatus)
                 return (
@@ -1179,12 +1240,16 @@ export default function ExecutionDetailPage() {
                       )}
                       {canReviewAiIncidents && incident.status === 'pending_review' && (
                         <div className="flex flex-wrap gap-2 pt-1">
-                          <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'approved')}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />}Approve proposal</Button>
+                          <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApproveFixAndReplay(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Approve Fix & Replay</Button>
+                          <Button size="sm" variant="outline" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'approved')}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Approve proposal</Button>
                           <Button size="sm" variant="outline" disabled={Boolean(incidentActionPending)} onClick={() => void handleAiIncidentReview(incident, 'rejected')}><XCircle className="mr-1.5 h-3.5 w-3.5" />Reject</Button>
                         </div>
                       )}
                       {canReviewAiIncidents && incident.status === 'approved' && (
-                        <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApplyAiIncident(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Apply approved repair</Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" disabled={Boolean(incidentActionPending)} onClick={() => void handleApproveFixAndReplay(incident)}>{incidentActionPending === incident.id ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}Apply Fix & Replay</Button>
+                          <Button size="sm" variant="outline" disabled={Boolean(incidentActionPending)} onClick={() => void handleApplyAiIncident(incident)}><Play className="mr-1.5 h-3.5 w-3.5" />Apply approved repair</Button>
+                        </div>
                       )}
                       {incident.status === 'stale' && <p className="text-xs text-amber-700">The workflow changed after diagnosis. This proposal cannot be applied; run a fresh diagnosis.</p>}
                       {incident.status === 'expired' && <p className="text-xs text-amber-700">The seven-day review window expired. Run a fresh diagnosis to create a current proposal.</p>}

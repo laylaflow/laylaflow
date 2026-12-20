@@ -1,4 +1,4 @@
-import { supabase, supabaseAdmin, TABLES } from './db'
+import { createAuthClient, supabase, supabaseAdmin, TABLES } from './db'
 import type { OrgMember } from './types'
 
 /**
@@ -16,13 +16,13 @@ function escapeLike(value: string): string {
 // ─── Auth ────────────────────────────────────────────────
 
 export async function signInWithEmail(email: string, password: string) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  const { data, error } = await createAuthClient().auth.signInWithPassword({ email, password })
   if (error) throw error
   return data
 }
 
 export async function signUp(email: string, password: string, orgName: string) {
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await createAuthClient().auth.signUp({
     email,
     password,
     options: {

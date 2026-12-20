@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { latestStepRecord } from '@/lib/node-last-run'
-import { buildPreviewContext, type PreviewVariable } from '@/lib/expression-preview'
+import { buildPreviewContext, type PreviewVariable } from '@/services/expression-preview'
 
 let variablesRequest: Promise<PreviewVariable[]> | null = null
 

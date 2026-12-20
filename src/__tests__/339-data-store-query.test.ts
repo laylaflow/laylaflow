@@ -7,7 +7,6 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { WORKFLOW_TEMPLATES } from '@/lib/workflow-templates'
 import { get } from '@/services/node-executor-registry'
 import {
   DATA_STORE_QUERY_OPS,
@@ -114,22 +113,5 @@ describe('query executor and wiring', () => {
     expect(source).toContain("'get', 'set', 'delete', 'list', 'increment', 'add', 'update', 'find', 'query'")
     expect(source).toContain("operation === 'query'")
     expect(get('data_store')).not.toBeNull()
-  })
-
-  test('the ready-row starter queries rows due for publishing (schedule trigger → query → publish → update)', () => {
-    const template = WORKFLOW_TEMPLATES.find(item => item.id === 'social-content-calendar')
-    expect(template).toBeDefined()
-    const query = template!.definition.nodes.find(node => node.id === 'find')
-    expect(query?.type).toBe('data_store')
-    expect(query?.data.operation).toBe('query')
-    expect(query?.data.conditions).toEqual([
-      { column: 'Status', op: 'eq', value: 'Ready' },
-      { column: 'Scheduled at', op: 'lte', value: 'now()' },
-    ])
-    const update = template!.definition.nodes.find(node => node.id === 'mark')
-    expect(update?.data.operation).toBe('update')
-    expect((update?.data.value as Record<string, unknown>).Status).toBe('Posted')
-    const start = template!.definition.nodes.find(node => node.id === 'start')
-    expect(start?.type).toBe('schedule_trigger')
   })
 })

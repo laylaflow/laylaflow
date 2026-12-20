@@ -155,6 +155,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'delete_record', name: 'Delete Record', description: 'Delete a record. Writes data — put a Human Approval step before this.', inputs: [{ name: 'base_id', type: 'string', label: 'Base ID', required: true }, { name: 'table', type: 'string', label: 'Table', required: true }, { name: 'record_id', type: 'string', label: 'Record ID', required: true }], outputs: { deleted: 'boolean', id: 'string' } },
     ],
     triggers: [
+      { key: 'new_record', name: 'New Record', description: 'Checks the table for new records every few minutes and starts the workflow once per record', outputs: { id: 'string', createdTime: 'string', fields: 'object' } },
       { key: 'record_created', name: 'Record Created', description: 'On new record', outputs: { record: 'object' } },
     ],
     inputFields: [{ name: 'base_id', type: 'string', label: 'Base ID', required: true }],
@@ -174,6 +175,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_payment_intent', name: 'Create Payment Intent', description: 'Create a payment intent for checkout. Writes data — put a Human Approval step before this.', inputs: [{ name: 'amount', type: 'number', label: 'Amount (cents)', required: true }, { name: 'currency', type: 'string', label: 'Currency' }, { name: 'customer_id', type: 'string', label: 'Customer ID' }, { name: 'payment_method_types', type: 'array', label: 'Payment method types' }, { name: 'metadata', type: 'object', label: 'Metadata' }], outputs: { paymentIntent: 'object' } },
     ],
     triggers: [
+      { key: 'new_transaction', name: 'New Payment', description: 'Checks for successful payments every few minutes and starts the workflow once per payment', outputs: { id: 'string', amount: 'number', amountDecimal: 'string', currency: 'string', email: 'string', customerId: 'string', paidAt: 'string' } },
       { key: 'payment_succeeded', name: 'Payment Succeeded', description: 'On payment', outputs: { amount: 'number', customerId: 'string' } },
     ],
     inputFields: [],
@@ -193,6 +195,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_deals', name: 'List Deals', description: 'List deals with optional filters', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 100)' }, { name: 'after', type: 'string', label: 'Pagination cursor' }, { name: 'properties', type: 'array', label: 'Properties to include' }], outputs: { deals: 'array' } },
     ],
     triggers: [
+      { key: 'new_contact', name: 'New Contact', description: 'Checks for new contacts every few minutes and starts the workflow once per contact', outputs: { id: 'string', email: 'string', firstName: 'string', lastName: 'string', company: 'string', createdAt: 'string' } },
       { key: 'deal_stage_changed', name: 'Deal Stage Changed', description: 'On deal stage change', outputs: { dealId: 'string', oldStage: 'string', newStage: 'string' } },
     ],
     inputFields: [],
@@ -381,6 +384,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_messages', name: 'List Messages', description: 'List recent messages', inputs: [{ name: 'to', type: 'string', label: 'To filter' }, { name: 'from', type: 'string', label: 'From filter' }, { name: 'limit', type: 'number', label: 'Limit (max 100)' }], outputs: { messages: 'array' } },
     ],
     triggers: [
+      { key: 'new_message', name: 'New Incoming Message', description: 'Checks for new incoming SMS or WhatsApp messages every few minutes and starts the workflow once per message', outputs: { sid: 'string', from: 'string', to: 'string', body: 'string', mediaCount: 'number', sentAt: 'string' } },
       { key: 'incoming_sms', name: 'Incoming SMS', description: 'On incoming SMS', outputs: { from: 'string', body: 'string' } },
     ],
     inputFields: [],
@@ -403,6 +407,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_fulfillment', name: 'Create Fulfillment', description: 'Create a fulfillment for a Shopify fulfillment order with tracking details. Writes data — put a Human Approval step before this.', inputs: [{ name: 'fulfillment_order_id', type: 'string', label: 'Fulfillment Order ID', required: true }, { name: 'tracking_number', type: 'string', label: 'Tracking number', required: true }, { name: 'tracking_url', type: 'string', label: 'Tracking URL' }, { name: 'tracking_company', type: 'string', label: 'Tracking company' }, { name: 'line_items', type: 'array', label: 'Fulfillment order line items (optional: objects with id and quantity)' }], outputs: { fulfillment: 'object' } },
     ],
     triggers: [
+      { key: 'new_order', name: 'New Order', description: 'Checks the shop for new orders every few minutes and starts the workflow once per order', outputs: { id: 'string', name: 'string', email: 'string', totalPrice: 'string', currency: 'string', financialStatus: 'string', items: 'array' } },
       { key: 'order_created', name: 'Order Created', description: 'On a new Shopify order (use a webhook_trigger node pointed at your Shopify webhook)', outputs: { order: 'object' } },
     ],
     inputFields: [{ name: 'shop', type: 'string', label: 'Shop domain (e.g. acme.myshopify.com)', required: true }],
@@ -543,6 +548,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_response', name: 'Get Response', description: 'Get a single Typeform response by token', inputs: [{ name: 'form_id', type: 'string', label: 'Form ID', required: true }, { name: 'response_id', type: 'string', label: 'Response token', required: true }], outputs: { response: 'object' } },
     ],
     triggers: [
+      { key: 'new_response', name: 'New Response', description: 'Checks the form for new responses every few minutes and starts the workflow once per response', outputs: { responseId: 'string', submittedAt: 'string', answers: 'array', hidden: 'object' } },
       { key: 'form_submitted', name: 'Form Submitted', description: 'On a new Typeform submission (use a webhook_trigger node pointed at your Typeform webhook)', outputs: { form_id: 'string', response: 'object' } },
     ],
     inputFields: [],
@@ -1274,7 +1280,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_folder', name: 'Create Folder', description: 'Create a folder. Writes data — put a Human Approval step before this.', inputs: [{ name: 'name', type: 'string', label: 'Folder name', required: true }, { name: 'parent_id', type: 'string', label: 'Parent folder ID (optional)' }], outputs: { id: 'string', file: 'object' } },
       { key: 'share_file', name: 'Share File', description: 'Create a permission (share) for a file. Writes data — put a Human Approval step before this.', inputs: [{ name: 'file_id', type: 'string', label: 'File ID', required: true }, { name: 'role', type: 'select', label: 'Role', options: ['reader', 'commenter', 'writer', 'owner'] }, { name: 'type', type: 'select', label: 'Permission type', options: ['user', 'group', 'domain', 'anyone'] }, { name: 'email_address', type: 'string', label: 'Email (for user/group)' }], outputs: { permission: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_file', name: 'New File', description: 'Checks for new files every few minutes (all folders, or one folder) and starts the workflow once per file', outputs: { id: 'string', name: 'string', mimeType: 'string', size: 'number', createdTime: 'string', webViewLink: 'string', folderId: 'string' } },
+    ],
     inputFields: [],
   },
   {
@@ -1314,7 +1322,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'add_contact_to_list', name: 'Add Contact to List', description: 'Subscribe a contact to a list. Writes data — put a Human Approval step before this.', inputs: [{ name: 'list_id', type: 'string', label: 'List ID', required: true }, { name: 'contact_id', type: 'string', label: 'Contact ID', required: true }], outputs: { subscription: 'object' } },
       { key: 'update_contact', name: 'Update Contact', description: 'Update a contact. Writes data — put a Human Approval step before this.', inputs: [{ name: 'contact_id', type: 'string', label: 'Contact ID', required: true }, { name: 'email', type: 'string', label: 'Email' }, { name: 'first_name', type: 'string', label: 'First name' }, { name: 'last_name', type: 'string', label: 'Last name' }, { name: 'phone', type: 'string', label: 'Phone' }], outputs: { contact: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_contact', name: 'New Contact', description: 'Checks for new contacts every few minutes and starts the workflow once per contact', outputs: { id: 'string', email: 'string', firstName: 'string', lastName: 'string', phone: 'string', createdAt: 'string' } },
+    ],
     inputFields: [{ name: 'account', type: 'string', label: 'Account name (subdomain)', required: true, description: 'Used to build the API URL https://<account>.api-us1.com' }],
   },
   {
@@ -1560,7 +1570,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'send_sms', name: 'Send SMS', description: 'Send a transactional SMS. Writes data — put a Human Approval step before this.', inputs: [{ name: 'recipient', type: 'string', label: 'Recipient (E.164)', required: true }, { name: 'sender', type: 'string', label: 'Sender name', required: true }, { name: 'content', type: 'string', label: 'Content', required: true }], outputs: { message: 'object' } },
       { key: 'add_contact_to_list', name: 'Add Contact to List', description: 'Add contacts to a list. Writes data — put a Human Approval step before this.', inputs: [{ name: 'list_id', type: 'number', label: 'List ID', required: true }, { name: 'emails', type: 'array', label: 'Emails array', required: true }], outputs: { list_id: 'number', added: 'number' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_contact', name: 'New Contact', description: 'Checks for new contacts every few minutes and starts the workflow once per contact', outputs: { id: 'string', email: 'string', firstName: 'string', lastName: 'string', listIds: 'array', createdAt: 'string' } },
+    ],
     inputFields: [],
   },
   {
@@ -2358,7 +2370,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'list_events', name: 'List Events', description: 'List upcoming calendar events', inputs: [{ name: 'limit', type: 'number', label: 'Limit (max 50)' }], outputs: { events: 'array' } },
       { key: 'create_event', name: 'Create Event', description: 'Create a calendar event, optionally inviting attendees and adding a Teams meeting. Writes data — put a Human Approval step before this.', inputs: [{ name: 'subject', type: 'string', label: 'Title', required: true }, { name: 'start', type: 'string', label: 'Start (ISO 8601)', required: true }, { name: 'end', type: 'string', label: 'End (ISO 8601)', required: true }, { name: 'timezone', type: 'string', label: 'Time zone' }, { name: 'attendees', type: 'array', label: 'Attendee emails' }, { name: 'location', type: 'string', label: 'Location' }, { name: 'body', type: 'string', label: 'Description' }, { name: 'teams_meeting', type: 'boolean', label: 'Add Teams meeting' }], outputs: { eventId: 'string', onlineMeeting: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_email', name: 'New Email', description: 'Checks the inbox for new mail every few minutes and starts the workflow once per message', outputs: { id: 'string', subject: 'string', from: 'string', to: 'array', receivedAt: 'string', preview: 'string', hasAttachments: 'boolean' } },
+    ],
     inputFields: [],
   },
   {
@@ -2717,7 +2731,9 @@ function buildRuntimeManifests(): IntegrationManifest[] {
       isPremium: false,
       authTypes: runtimeAuthTypes(connector.key),
       operations,
-      triggers: ['mastodon', 'bluesky'].includes(connector.key)
+      triggers: connector.key === 'squarespace'
+        ? [{ key: 'new_order', name: 'New Order', description: 'Checks for new orders every few minutes and starts the workflow once per order', outputs: { id: 'string', orderNumber: 'string', email: 'string', total: 'string', currency: 'string', items: 'array' } }]
+        : ['mastodon', 'bluesky'].includes(connector.key)
         ? [{
             key: 'new_mention',
             name: 'New Mention',

@@ -69,30 +69,71 @@ export function stopBackupSweep(): void {
 export async function runBackup(): Promise<number> {
   const destination = process.env.BACKUP_DESTINATION ?? 's3'
 
-  // Fetch all workflows with their org IDs.
-  const { data: workflows, error } = await supabaseAdmin
-    .from(TABLES.workflows)
-    .select('id, name, description, definition, version, published_definition, published_version, is_active, project_id, updated_at')
-    .order('updated_at', { ascending: false })
+  // Fetch every workflow in bounded pages. PostgREST's default row cap
+  // must not silently truncate a large organization's backup.
+  const workflows: Array<Record<string, unknown>> = []
+  const WORKFLOW_LOOKUP_BATCH_SIZE = 500
+  for (let offset = 0; ; offset += WORKFLOW_LOOKUP_BATCH_SIZE) {
+    const { data: batch, error } = await supabaseAdmin
+      .from(TABLES.workflows)
+      .select('id, name, description, definition, version, published_definition, published_version, is_active, project_id, updated_at')
+      .order('updated_at', { ascending: false })
+      .range(offset, offset + WORKFLOW_LOOKUP_BATCH_SIZE - 1)
 
-  if (error || !workflows || workflows.length === 0) {
-    logger.warn('Backup sweep: no workflows found or query failed')
+    if (error || !batch) {
+      logger.error({ offset, error }, 'Backup sweep: workflow lookup failed; refusing to write incomplete backups')
+      return 0
+    }
+    workflows.push(...batch)
+    if (batch.length < WORKFLOW_LOOKUP_BATCH_SIZE) break
+  }
+
+  if (workflows.length === 0) {
+    logger.info('Backup sweep: no workflows to back up')
     return 0
   }
 
-  // Group by org via project.
-  const { data: projects } = await supabaseAdmin
-    .from(TABLES.projects)
-    .select('id, org_id')
+  // Resolve every workflow's tenant before writing any backup. A failed or
+  // incomplete project lookup must never merge unrelated tenants into an
+  // "unknown" backup object.
+  const projectIds = [...new Set(workflows.map(wf => wf.project_id).filter((id): id is string => typeof id === 'string' && id.length > 0))]
+  if (projectIds.length === 0 || projectIds.length !== new Set(workflows.map(wf => wf.project_id)).size) {
+    logger.error({ workflowCount: workflows.length }, 'Backup sweep: one or more workflows have no valid project reference; refusing to write backups')
+    return 0
+  }
+
+  // Keep each PostgREST IN query bounded; large organizations can have
+  // thousands of projects and a single unbounded URL can exceed proxy limits.
+  const projects: Array<{ id?: unknown; org_id?: unknown }> = []
+  const PROJECT_LOOKUP_BATCH_SIZE = 500
+  for (let offset = 0; offset < projectIds.length; offset += PROJECT_LOOKUP_BATCH_SIZE) {
+    const { data: batch, error: projectLookupError } = await supabaseAdmin
+      .from(TABLES.projects)
+      .select('id, org_id')
+      .in('id', projectIds.slice(offset, offset + PROJECT_LOOKUP_BATCH_SIZE))
+
+    if (projectLookupError || !batch) {
+      logger.error({ projectCount: projectIds.length, offset, error: projectLookupError }, 'Backup sweep: project ownership lookup failed; refusing to write backups')
+      return 0
+    }
+    projects.push(...batch)
+  }
 
   const projectToOrg = new Map<string, string>()
-  for (const p of (projects ?? [])) {
-    projectToOrg.set(p.id as string, p.org_id as string)
+  for (const project of projects) {
+    if (typeof project.id === 'string' && project.id && typeof project.org_id === 'string' && project.org_id) {
+      projectToOrg.set(project.id, project.org_id)
+    }
   }
 
   const orgWorkflows = new Map<string, unknown[]>()
   for (const wf of workflows) {
-    const orgId = projectToOrg.get(wf.project_id as string) ?? 'unknown'
+    const projectId = typeof wf.project_id === 'string' ? wf.project_id : ''
+    const orgId = projectToOrg.get(projectId)
+    if (!orgId) {
+      logger.error({ workflowId: wf.id, projectId }, 'Backup sweep: workflow tenant could not be verified; refusing to write backups')
+      return 0
+    }
     if (!orgWorkflows.has(orgId)) orgWorkflows.set(orgId, [])
     orgWorkflows.get(orgId)!.push({
       id: wf.id,

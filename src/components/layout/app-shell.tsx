@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 
+const JarvisDrawer = dynamic(() => import('@/components/jarvis/jarvis-drawer').then(m => m.JarvisDrawer), { ssr: false })
 const DocsChatbotWidget = dynamic(() => import('./docs-chatbot-widget').then(m => m.DocsChatbotWidget), { ssr: false })
 const LoginPage = dynamic(() => import('@/components/auth/login-page'), { ssr: false })
 const RegisterPage = dynamic(() => import('@/components/auth/register-page'), { ssr: false })
@@ -50,6 +51,10 @@ const DataStoresPage = dynamic(() => import('@/components/data-stores/data-store
 const VariablesPage = dynamic(() => import('@/components/settings/variables-page'), { ssr: false })
 const GitSyncPage = dynamic(() => import('@/components/settings/git-sync-page'), { ssr: false })
 const ConversationsPage = dynamic(() => import('@/components/conversations/conversations-page'), { ssr: false })
+const ProductDocsManagementPage = dynamic(() => import('@/components/operator/product-docs-management-page'), { ssr: false })
+const ProductDocsPortal = dynamic(() => import('@/components/docs/product-docs-portal').then(m => m.ProductDocsPortal), { ssr: false })
+const MarketplaceStorefront = dynamic(() => import('@/components/marketplace/storefront'), { ssr: false })
+const MarketplaceStudio = dynamic(() => import('@/components/marketplace/studio'), { ssr: false })
 
 const AUTH_PAGES: AppPage[] = ['login', 'register', 'forgot-password']
 
@@ -82,6 +87,10 @@ function PageRenderer() {
     case 'login': return <LoginPage />
     case 'register': return <RegisterPage />
     case 'forgot-password': return <ForgotPasswordPage />
+    case 'product-docs': return <ProductDocsPortal />
+    case 'product-docs-management': return <ProductDocsManagementPage />
+    case 'marketplace': return <WorkspaceErrorBoundary workspaceName="Marketplace" resetKey={currentPage}><MarketplaceStorefront /></WorkspaceErrorBoundary>
+    case 'marketplace-studio': return <WorkspaceErrorBoundary workspaceName="Creator Studio" resetKey={currentPage}><MarketplaceStudio /></WorkspaceErrorBoundary>
     case 'dashboard': return <WorkspaceErrorBoundary workspaceName="Dashboard" resetKey={currentPage}><DashboardPage /></WorkspaceErrorBoundary>
     case 'office': return <OfficePage />
     case 'canvas': return <CanvasEditor />
@@ -396,6 +405,7 @@ export default function AppShell() {
         </div>
       )}
       <DocsChatbotWidget />
+      <JarvisDrawer />
     </div>
   )
 }

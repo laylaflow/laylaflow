@@ -45,12 +45,30 @@ export async function runGuardedProviderWrite<R extends ProviderWriteCall>(
   const { input, integration, operation, credentialId, payload, started } = options
   const ledger = options.ledger ?? realLedger
   const executionId = input.executionId
-  if (!options.guarded || !executionId) return { result: await call() }
+  if (!options.guarded) return { result: await call() }
+  if (!executionId) {
+    return {
+      refused: {
+        output: {},
+        error: {
+          message: 'A workflow run ID is required before this provider write can be sent.',
+          code: 'EXTERNAL_WRITE_EXECUTION_ID_REQUIRED',
+          retryable: false,
+        },
+        durationMs: Date.now() - started,
+      },
+    }
+  }
+
+  if (!input.nodeExecutionId) {
+    return { refused: { output: {}, error: { message: 'A node execution ID is required to reconcile this external write safely.', code: 'EXTERNAL_WRITE_NODE_EXECUTION_ID_REQUIRED', retryable: false }, durationMs: Date.now() - started } }
+  }
 
   const loopIndex = typeof input.context.index === 'number' ? input.context.index : undefined
   const ref = {
     executionId,
     nodeId: input.node.id,
+    nodeExecutionId: input.nodeExecutionId,
     writeKey: externalWriteKey({ integration, operation, credentialId, input: payload, loopIndex }),
   }
 
@@ -86,9 +104,26 @@ export async function runGuardedProviderWrite<R extends ProviderWriteCall>(
   try {
     result = await call()
   } catch (error) {
-    // No answer came back, so the change is not known to have reached the provider: allow a later try.
-    await ledger.finish(ref, { status: 'failed', errorCode: 'EXCEPTION' })
-    throw error
+    // Once the provider call has started, a thrown transport error is ambiguous:
+    // the remote system may have committed the write before the connection failed.
+    // Keep the ledger row in_flight so a replay cannot send the same mutation again.
+    logger.error({
+      executionId,
+      nodeId: input.node.id,
+      operation,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    }, 'Provider write threw before a definitive outcome; preserving the in-flight guard')
+    return {
+      refused: {
+        output: {},
+        error: {
+          message: 'The provider call failed before a definitive result was received. The change may already have been applied; check the target system before attempting it again.',
+          code: 'EXTERNAL_WRITE_OUTCOME_UNKNOWN',
+          retryable: false,
+        },
+        durationMs: Date.now() - started,
+      },
+    }
   }
 
   if (result.error) {

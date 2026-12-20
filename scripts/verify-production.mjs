@@ -3,6 +3,34 @@ import path from 'node:path'
 
 const root = process.cwd()
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8')
+
+const nativeFormInspector = read('src/components/canvas/property-panel.tsx')
+const nativeFormHandler = read('src/services/form-handler.ts')
+const nativeFormDag = read('src/services/dag-validator.ts')
+const nativeFormTests = read('src/__tests__/164-form-trigger.test.ts')
+for (const marker of ["effectiveNodeType === 'form_trigger'", 'Public form path', '<FormSettings data={data} path={path} update={update} />']) {
+  if (!nativeFormInspector.includes(marker)) throw new Error('Native form trigger inspector is missing ' + marker)
+}
+for (const marker of ["n.type === 'form_trigger'", "loaded.nodeType === 'form_trigger'", 'triggerData.fields = submittedFields', 'triggerData.submissionId', 'triggerData.submittedAt']) {
+  if (!nativeFormHandler.includes(marker)) throw new Error('Native form trigger is not connected to public submission runtime: ' + marker)
+}
+if (!nativeFormDag.includes("node.type === 'form_trigger' && !hasText('path')") || !nativeFormDag.includes("node.type === 'webhook_trigger' || node.type === 'form_trigger'")) {
+  throw new Error('Native form trigger path/form validation is missing')
+}
+for (const marker of ["'form_trigger'", 'triggerData.fields', 'requires a public form path']) {
+  if (!nativeFormTests.includes(marker)) throw new Error('Native form trigger regression coverage is missing ' + marker)
+}
+
+const liveSmoke = read('scripts/live-smoke.mjs')
+const ciWorkflow = read('.github/workflows/ci.yml')
+const packageScripts = JSON.parse(read('package.json')).scripts
+for (const marker of ['/api/v1/live', '/api/v1/health', "health?.status !== 'healthy'", "['env', 'database', 'redis', 'worker']", 'worker runs it to completion', 'async function cleanup()']) {
+  if (!liveSmoke.includes(marker)) throw new Error('Live production smoke test is missing ' + marker)
+}
+if (packageScripts['smoke:live'] !== 'node scripts/live-smoke.mjs') throw new Error('Live production smoke command is missing from package scripts')
+if (!ciWorkflow.includes('name: Mandatory deployed web, database, Redis and worker smoke') || !ciWorkflow.includes('run: bun run smoke:live') || !ciWorkflow.includes('LIVE_BASE_URL: ${{ secrets.E2E_BASE_URL }}') || !ciWorkflow.includes('LIVE_EMAIL: ${{ secrets.E2E_EMAIL }}') || !ciWorkflow.includes('LIVE_PASSWORD: ${{ secrets.E2E_PASSWORD }}')) {
+  throw new Error('Release readiness must run the authenticated live smoke test against the deployed environment')
+}
 // Keep the disposable database suite in lockstep with every SQL regression file.
 // This catches newly added migration tests that would otherwise silently never run.
 const disposableDbRunner = read('scripts/test-disposable-db.mjs')
@@ -95,11 +123,11 @@ if (fs.existsSync(path.join(root, 'db/custom.db'))) {
 }
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-if (packageJson.dependencies?.next !== '16.5.1') throw new Error(`Next.js must be pinned to patched 16.5.1; found ${packageJson.dependencies?.next || 'missing'}`)
+if (packageJson.dependencies?.next !== '16.5.2') throw new Error(`Next.js must be pinned to patched 16.5.2; found ${packageJson.dependencies?.next || 'missing'}`)
 const lockfile = fs.readFileSync(path.join(root, 'bun.lock'), 'utf8')
-if (!lockfile.includes('next@16.5.1')) throw new Error('bun.lock does not resolve Next.js 16.5.1')
+if (!lockfile.includes('next@16.5.2')) throw new Error('bun.lock does not resolve Next.js 16.5.2')
 if (lockfile.includes('\"next\": [\"next@16.1.3')) throw new Error('bun.lock still resolves vulnerable Next.js 16.1.3')
-if (!lockfile.includes('@swc/helpers@0.5.24')) throw new Error('bun.lock is missing the Next.js 16.5.1 SWC helper version')
+if (!lockfile.includes('@swc/helpers@0.5.24')) throw new Error('bun.lock is missing the Next.js 16.5.2 SWC helper version')
 const caddyfile = fs.readFileSync(path.join(root, 'Caddyfile'), 'utf8')
 if (caddyfile.includes('XTransformPort') || /reverse_proxy\s+localhost:\{query\./.test(caddyfile)) {
   throw new Error('Production Caddyfile must not proxy to a user-controlled localhost port')
@@ -879,7 +907,8 @@ if (!approvalRoute.includes("rpc('resolve_human_approval'") || !approvalRoute.in
 // rejection resumes the run instead of cancelling it.
 for (const required of ['p_max_iterations', 'p_allow_rejected_loop', 'rejected_loop']) if (!approvalRoute.includes(required)) throw new Error(`Approval revision-loop contract missing ${required}`)
 const approvalUi = read('src/components/approvals/approval-inbox-page.tsx')
-if (!approvalUi.includes('Approve & resume') || !approvalUi.includes('Reject & stop') || !approvalUi.includes('/api/v1/approvals')) throw new Error('Approval inbox is not wired to the real API')
+// The inbox shows its words through the translation catalog; the English text lives in en.ts.
+if (!approvalUi.includes("approvals.btn.approve") || !approvalUi.includes("approvals.btn.rejectStop") || !englishMessages.includes("'approvals.btn.approve': 'Approve & resume'") || !englishMessages.includes("'approvals.btn.rejectStop': 'Reject & stop'") || !approvalUi.includes('/api/v1/approvals')) throw new Error('Approval inbox is not wired to the real API')
 const queueSource = read('src/services/queue-manager.ts')
 if (!queueSource.includes('await existing.remove()')) throw new Error('Queue recovery must replace completed BullMQ jobs')
 if (!read('src/services/stuck-execution-cleanup.ts').includes("rpc('expire_human_approvals'")) throw new Error('Overdue human approvals must be reconciled by the worker')
@@ -1042,7 +1071,7 @@ if (!apiTokenRevoke.includes("requireOrgRole(ctx, ['owner', 'admin'])") || !apiT
 const tokenScopes = read('src/lib/api-token-scopes.ts')
 if (!tokenScopes.includes('Unknown endpoints are denied for service tokens by default.') || !tokenScopes.includes("return required !== null && scopes.includes(required)")) throw new Error('Service API tokens must deny unmapped endpoints and missing scopes')
 const tokenUi = read('src/components/settings/api-tokens-page.tsx')
-for (const required of ['Service API tokens', 'Create service token', 'Copy token', 'Revoke service token', 'owner', 'admin']) if (!tokenUi.includes(required)) throw new Error(`Service token UI is missing ${required}`)
+for (const required of ['Service API tokens', 'Create service token', 'Copy token', 'Revoke service token', 'owner', 'admin']) if (!(tokenUi + englishMessages).includes(required)) throw new Error(`Service token UI is missing ${required}`)
 if (!read('src/components/layout/app-shell.tsx').includes("case 'api-tokens': return <ApiTokensPage />") || !read('src/components/canvas/canvas-sidebar.tsx').includes("page: 'api-tokens'")) throw new Error('Service API token UI is not reachable from application navigation')
 if (!fs.existsSync(path.join(root, 'src/__tests__/42-api-token-scopes.test.ts'))) throw new Error('Service API token scope regression tests are missing')
 console.log('Scoped service API token lifecycle invariants passed.')
@@ -1440,7 +1469,8 @@ if (!dagValidatorV46.includes('getNodeRuntimeSupport(node.type)')) throw new Err
 if (!dagValidatorV46.includes('is registered for legacy compatibility but is not executable')) throw new Error('Non-executable registered nodes are not rejected before activation')
 const catalogSectionV46 = nodeRuntimeContractV46.split('/**\n * Runtime support')[0]
 const supportSectionV46 = nodeRuntimeContractV46.split('const NODE_RUNTIME_SUPPORT:')[1]?.split('export function getNodeRuntimeSupport')[0] || ''
-const catalogTypesV46 = new Set([...catalogSectionV46.matchAll(/type: '([^']+)'/g)].map(match => match[1]))
+// Anchored to the start of a catalog entry so a form field's `type: 'text'` inside defaultData is not mistaken for a node type.
+const catalogTypesV46 = new Set([...catalogSectionV46.matchAll(/\{\s*type: '([^']+)'/g)].map(match => match[1]))
 const supportTypesV46 = new Set([...supportSectionV46.matchAll(/^\s{2}([a-zA-Z0-9_]+): '(?:executor|adapter|orchestrated|unsupported)'/gm)].map(match => match[1]))
 for (const type of catalogTypesV46) if (!supportTypesV46.has(type)) throw new Error(`Node '${type}' has no runtime-support contract entry`)
 for (const type of supportTypesV46) if (!catalogTypesV46.has(type)) throw new Error(`Runtime-support contract references missing node '${type}'`)
@@ -1537,7 +1567,8 @@ const executionReplayV54 = read('src/components/executions/execution-detail-page
 for (const marker of ['Recorded execution replay', 'Choose recorded execution step', 'Recorded input', 'Recorded output', 'Play steps', 'Keyboard: ← / → step · Space play/pause', 'Run snapshot again']) {
   if (!executionReplayV54.includes(marker)) throw new Error(`Execution replay is missing ${marker}`)
 }
-if (executionReplayV54.includes('Replay</Button>')) throw new Error('Execution replay must not label a new workflow execution as a recorded replay')
+// A button labelled only "Replay" would present a new execution as a recorded replay. Labels that say what they do ("Approve Fix & Replay") are fine.
+if (/>\s*Replay<\/Button>/.test(executionReplayV54)) throw new Error('Execution replay must not label a new workflow execution as a recorded replay')
 console.log('Recorded execution replay and step-inspection invariants passed')
 
 // Canvas editing (v55): history is bounded, multi-select is enabled, clipboard operations

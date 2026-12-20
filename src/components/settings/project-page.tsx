@@ -12,11 +12,13 @@ import {
   Play,
   Clock,
   Pencil,
+  Sparkles,
 } from 'lucide-react'
 import { useAppStore } from '@/lib/store'
 import type { ProjectSummary } from '@/lib/types'
 import { toast } from 'sonner'
 
+import AiAssistantConnectHub from '@/components/mcp/ai-assistant-connect-hub'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -107,6 +109,9 @@ export default function ProjectPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [renameValue, setRenameValue] = useState(project?.name ?? '')
+  const [connectOpen, setConnectOpen] = useState(false)
+  // Connections are created through owner/admin-only token routes, so other members never see the entry point.
+  const canBuildWithAi = useAppStore(s => s.user?.role === 'owner' || s.user?.role === 'admin')
 
   const totalWorkflows = projectWorkflows.length
   const activeWorkflows = projectWorkflows.filter((w) => w.isActive).length
@@ -255,6 +260,16 @@ export default function ProjectPage() {
                   <p className="text-sm text-slate-400 mt-1">
                     Create your first workflow to get started.
                   </p>
+                  {canBuildWithAi && <Button variant="outline" size="sm" className="mt-4 gap-2" onClick={() => setConnectOpen(true)} data-testid="project-build-with-ai">
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    Build with AI
+                  </Button>}
+                  <Dialog open={connectOpen} onOpenChange={setConnectOpen}>
+                    <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+                      <DialogHeader><DialogTitle>Build with AI</DialogTitle></DialogHeader>
+                      {connectOpen && <AiAssistantConnectHub />}
+                    </DialogContent>
+                  </Dialog>
                 </div>
               ) : (
                 <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">

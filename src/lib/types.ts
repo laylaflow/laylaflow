@@ -4,6 +4,10 @@ export type AppPage =
   | 'register'
   | 'forgot-password'
   | 'dashboard'
+  | 'product-docs'
+  | 'product-docs-management'
+  | 'marketplace'
+  | 'marketplace-studio'
   | 'office'
   | 'project'
   | 'canvas'
@@ -62,6 +66,13 @@ export type NodeType =
   | 'manual_trigger'
   | 'schedule_trigger'
   | 'event_trigger'
+  | 'form_trigger'
+  | 'email_trigger'
+  | 'error_trigger'
+  | 'whatsapp_trigger'
+  | 'payment_trigger'
+  | 'rss_trigger'
+  | 'subworkflow_trigger'
   | 'conversation_trigger'
   | 'slack_message'
   | 'openai_completion'
@@ -105,6 +116,8 @@ export interface WorkflowEdge {
   sourceHandle?: string
   targetHandle?: string
   label?: string
+  /** How the user bent this connection's curve on the canvas. Absent or (0, 0) means the default curve. */
+  controlOffset?: { x: number; y: number }
 }
 
 export interface WorkflowDefinition {

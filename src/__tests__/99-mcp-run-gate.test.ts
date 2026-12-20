@@ -32,6 +32,7 @@ function runDeps(gate: RunGateStore | undefined) {
     loadAllowedWorkflowIds: async () => ['w-a'],
     findWorkflow: async (id) => (id === 'w-a' ? { projectId: 'p-a' } : null),
     checkRate: async () => true,
+    checkPlan: async () => ({ allowed: true }),
     start: async (p) => { started.push(p as unknown as Record<string, unknown>); return 'exec-1' },
     audit: async () => {},
   }

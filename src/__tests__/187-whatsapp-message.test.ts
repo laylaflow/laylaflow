@@ -18,7 +18,8 @@
  *
  * No real Twilio call is made: globalThis.fetch is stubbed per-test.
  */
-import { describe, expect, it, beforeEach, afterEach } from 'bun:test'
+import { describe, expect, it, beforeAll, beforeEach, afterAll, afterEach } from 'bun:test'
+import { supabaseAdmin } from '@/lib/db'
 import { readFileSync } from 'node:fs'
 import { get, list as listNodeExecutors } from '@/services/node-executor-registry'
 import { NODE_CATEGORIES } from '@/lib/node-config'
@@ -27,6 +28,14 @@ import { runDoctorChecks } from '@/lib/workflow-doctor'
 import type { WorkflowDefinition } from '@/lib/types'
 
 const originalFetch = globalThis.fetch
+const originalRpc = (supabaseAdmin as unknown as Record<string, unknown>).rpc
+// The send claim is a database RPC. Answer it as a new claim so each send reaches the provider.
+beforeAll(() => {
+  ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = async (name: string) => (name === 'claim_messaging_send' ? { data: true, error: null } : { data: null, error: null })
+})
+afterAll(() => {
+  ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = originalRpc
+})
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
@@ -149,6 +158,7 @@ describe('whatsapp_message node executor', () => {
   it('returns MISSING_CREDENTIALS when no Twilio credential is attached', async () => {
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi' } },
       credentialVault: undefined,
     } as never)
@@ -159,6 +169,7 @@ describe('whatsapp_message node executor', () => {
   it('returns INVALID_TWILIO_CREDENTIAL when a non-Twilio credential is selected', async () => {
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'slack', __authType: 'oauth2', bot_token: 'xoxb-1' },
     } as never)
@@ -168,6 +179,7 @@ describe('whatsapp_message node executor', () => {
   it('returns WHATSAPP_CONFIG when to/from/body are blank', async () => {
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '', from: '', body: '', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)
@@ -186,6 +198,7 @@ describe('whatsapp_message node executor', () => {
     })
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hello from LaylaFlow', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)
@@ -208,6 +221,7 @@ describe('whatsapp_message node executor', () => {
     stubFetch(() => ({ status: 200, json: { sid: 'SM-exec-2', status: 'queued', date_created: '2026-11-19T10:00:00Z' } }))
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'api_key', api_key: 'ACxxx:secret' },
     } as never)
@@ -215,23 +229,35 @@ describe('whatsapp_message node executor', () => {
     expect(result.output.messageSid).toBe('SM-exec-2')
   })
 
-  it('marks Twilio 429 and 5xx errors as retryable, all others as not', async () => {
+  it('retries only definitive Twilio 429 rejections; 5xx outcomes remain unknown', async () => {
     const executor = get('whatsapp_message')!
     for (const status of [400, 401, 403, 404, 422]) {
       stubFetch(() => ({ status, json: { message: `bad ${status}`, code: String(status) } }))
       const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
         node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
         credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
       } as never)
       expect(result.error?.retryable, `status ${status} should not be retryable`).toBe(false)
     }
-    for (const status of [429, 500, 502, 503, 504]) {
-      stubFetch(() => ({ status, json: { message: `transient ${status}`, code: String(status) } }))
+    stubFetch(() => ({ status: 429, json: { message: 'rate limited', code: '20429' } }))
+    const rateLimited = await executor.execute({
+      executionId: 'run-whatsapp-test',
+      node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
+      credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
+    } as never)
+    expect(rateLimited.error?.code).toBe('PROVIDER_RATE_LIMITED')
+    expect(rateLimited.error?.retryable).toBe(true)
+
+    for (const status of [500, 502, 503, 504]) {
+      stubFetch(() => ({ status, json: { message: `server error ${status}`, code: String(status) } }))
       const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
         node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
         credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
       } as never)
-      expect(result.error?.retryable, `status ${status} should be retryable`).toBe(true)
+      expect(result.error?.code, `status ${status} must be outcome-unknown`).toBe('PROVIDER_OUTCOME_UNKNOWN')
+      expect(result.error?.retryable, `status ${status} must not be retryable`).toBe(false)
     }
   })
 
@@ -239,6 +265,7 @@ describe('whatsapp_message node executor', () => {
     globalThis.fetch = (async () => { throw new Error('network down') }) as unknown as typeof fetch
     const executor = get('whatsapp_message')!
     const result = await executor.execute({
+      executionId: 'run-whatsapp-test',
       node: { id: 'n1', type: 'whatsapp_message', data: { to: '+15551234567', from: '+15557654321', body: 'Hi', credentialId: 'cred-1' } },
       credentialVault: { __integrationId: 'twilio', __authType: 'basic_auth', username: 'ACxxx', password: 'secret' },
     } as never)

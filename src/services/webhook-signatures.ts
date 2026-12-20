@@ -74,6 +74,15 @@ export function verifyMetaWebhookSignature(secret: string, rawBody: string, sign
   return verifyGitHubWebhookSignature(secret, rawBody, signatureHeader)
 }
 
+/**
+ * The verify token for one Meta endpoint's subscription handshake. It is derived from the app secret and
+ * the endpoint id, so the app secret itself is never typed into Meta's "Verify token" field (Meta sends it
+ * in the handshake URL, where server and proxy logs can record it) and one endpoint's token is useless on another.
+ */
+export function metaEndpointVerifyToken(secret: string, webhookId: string): string {
+  return crypto.createHmac('sha256', secret).update(`laylaflow:meta-verify:${webhookId}`).digest('hex')
+}
+
 /** Constant-time check of the verify token Meta sends in its GET subscription handshake. */
 export function verifyMetaVerifyToken(secret: string, token: string | null): boolean {
   if (!token || !secret || token.length > 512) return false
@@ -166,6 +175,27 @@ export function verifyTwilioWebhookSignatureWithBody(
 }
 
 /** Verify Razorpay's X-Razorpay-Signature header (HMAC-SHA256, hex). */
+/**
+ * Verify Paystack webhooks: x-paystack-signature is the hex HMAC-SHA512 of the raw body keyed with the
+ * account's secret key. Hex comparison is constant time.
+ */
+export function verifyPaystackWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
+  if (!secret || !signatureHeader || !/^[a-f0-9]{128}$/i.test(signatureHeader)) return false
+  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest()
+  return timingSafeHexEqual(signatureHeader, expected)
+}
+
+/**
+ * Verify Flutterwave webhooks: the verif-hash header is the secret hash set in the Flutterwave dashboard,
+ * sent back verbatim. Compared in constant time.
+ */
+export function verifyFlutterwaveWebhookSignature(secret: string, verifHashHeader: string | null): boolean {
+  if (!secret || !verifHashHeader) return false
+  const candidate = Buffer.from(verifHashHeader, 'utf8')
+  const expected = Buffer.from(secret, 'utf8')
+  return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected)
+}
+
 export function verifyRazorpayWebhookSignature(secret: string, rawBody: string, signatureHeader: string | null): boolean {
   if (!signatureHeader || !/^[a-f0-9]{64}$/i.test(signatureHeader)) return false
   const expected = crypto.createHmac('sha256', secret).update(rawBody).digest()

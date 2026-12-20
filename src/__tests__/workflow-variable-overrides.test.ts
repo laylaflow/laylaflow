@@ -91,6 +91,8 @@ describe('overrides cannot be forged by a caller', () => {
     expect(engine).toContain('[VARIABLE_OVERRIDES_MARKER]: params.variableOverrides')
     const route = readSource('src/app/api/v1/workflows/[id]/execute/route.ts')
     expect(route).toContain('validateVariableOverrides(declared, parsed.data.variableOverrides)')
+    expect(route).toContain('error: publishedError')
+    expect(route).toContain("if (publishedError) return serviceUnavailable('Published workflow definition is temporarily unavailable')")
     expect(route).toContain('variableOverrides,')
     expect(readSource('src/lib/validations.ts')).toContain('variableOverrides: z.record(z.string(), z.unknown()).optional()')
   })

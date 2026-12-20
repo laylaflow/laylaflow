@@ -2,8 +2,10 @@
  * Password rules for NEW passwords (sign-up, reset, change). Not applied at login, so people with an
  * older, weaker password can still sign in and change it.
  *
- * This is a local check against the most common passwords and obvious patterns. It is not the
- * HaveIBeenPwned leaked-password check, which Supabase offers only on paid plans.
+ * This local check runs first, against the most common passwords and obvious patterns. The server
+ * routes then consult the Pwned Passwords breach corpus on top of it (see services/leaked-password.ts):
+ * only the first five characters of the password's SHA-1 hash are sent, and an unreachable corpus
+ * fails open so signup never depends on a third party.
  */
 export const PASSWORD_MIN_LENGTH = 12
 export const PASSWORD_MAX_LENGTH = 128

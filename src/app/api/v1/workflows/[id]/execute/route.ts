@@ -1,4 +1,5 @@
-import { createHandlers, notFound, badRequest, created, verifyOrgAccess, rateLimited, serviceUnavailable } from '@/lib/api-handler'
+import { tokenMayUseWorkflow } from '@/services/token-workflow-allowlist'
+import { createHandlers, notFound, badRequest, created, verifyOrgAccess, rateLimited, serviceUnavailable, forbidden } from '@/lib/api-handler'
 import { startExecution, IdempotencyConflictError, ExecutionDisabledError } from '@/services/execution-engine'
 import { NextResponse } from 'next/server'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -41,6 +42,7 @@ const handlers = createHandlers({
 
     const id = params.id
     const workflow = await verifyOrgAccess('workflows' as import('@/lib/db').TableName, id, ctx.orgId)
+    if (!(await tokenMayUseWorkflow(ctx, id))) return forbidden('This API token is not allowed to use this workflow')
     if (!workflow) return notFound('Workflow not found')
 
     const suppliedKey = _req.headers.get('idempotency-key')?.trim()
@@ -75,12 +77,17 @@ const handlers = createHandlers({
     if (parsed.data.variableOverrides !== undefined) {
       let runDefinition: unknown = workflow.definition
       if (!allowInactive) {
-        const { data: published } = await supabaseAdmin
+        const { data: published, error: publishedError } = await supabaseAdmin
           .from(TABLES.workflows)
           .select('published_definition')
           .eq('id', id)
           .eq('project_id', workflow.project_id as string)
           .maybeSingle()
+        // Do not validate production overrides against the draft if the
+        // published snapshot could not be read. The engine serves the
+        // published definition for API-token runs, so validation must use
+        // that exact source or fail closed.
+        if (publishedError) return serviceUnavailable('Published workflow definition is temporarily unavailable')
         runDefinition = published?.published_definition ?? workflow.definition
       }
       const declared = (runDefinition as { variables?: unknown } | null)?.variables

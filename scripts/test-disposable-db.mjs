@@ -10,6 +10,7 @@ const sqlTests = [
   'supabase/tests/0064_ai_organization_pricing_profiles.sql',
   'supabase/tests/0075_ai_budget_atomic_attribution.sql',
   'supabase/tests/0248_ai_monthly_budget_atomic.sql',
+  'supabase/tests/0250_agent_skills.sql',
   'supabase/tests/0076_ai_budget_pending_settlement.sql',
   'supabase/tests/0077_execution_timeout_snapshot.sql',
   'supabase/tests/0087_workflow_snippets.sql',
@@ -73,6 +74,9 @@ const sqlTests = [
   'supabase/tests/0226_workflow_draft_publish.sql',
   'supabase/tests/0229_branch_parallel_node_start.sql',
   'supabase/tests/0231_breakpoint_pause_resume.sql',
+  'supabase/tests/0238_external_write_ledger.sql',
+  'supabase/tests/0239_external_write_reconciliation.sql',
+  'supabase/tests/0251_reconciliation_replay_safety.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {
@@ -170,9 +174,11 @@ try {
     await run('psql', [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-f', file])
   }
   await run('bash', ['scripts/test-execution-lease-concurrency.sh'])
+  await run('bash', ['scripts/test-external-write-ledger-concurrency.sh'])
   await run('bash', ['scripts/test-ai-monthly-budget-concurrency.sh'])
+  await run('bash', ['scripts/test-agent-skill-capacity-concurrency.sh'])
   await run('bash', ['scripts/test-sql-ci.sh'])
-  console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease and AI-budget concurrency checks.')
+  console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease, AI-budget, and agent-skill capacity concurrency checks.')
 } catch (error) {
   testFailure = error
 } finally {

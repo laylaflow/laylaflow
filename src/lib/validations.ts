@@ -53,7 +53,7 @@ export const WorkflowNodeSchema: z.ZodTypeAny = z.lazy(() => z.object({
   type: z.enum([
     'trigger', 'action', 'condition', 'loop', 'ai_agent',
     'wait', 'merge', 'sub_workflow', 'transform', 'set_variable', 'http_request', 'code', 'javascript', 'python', 'delay', 'respond_to_webhook', 'file', 'convert',
-    'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger', 'jarvis_trigger', 'slack_message', 'openai_completion', 'rag_query', 'format_social', 'manual_handoff',
+    'webhook_trigger', 'manual_trigger', 'schedule_trigger', 'event_trigger', 'conversation_trigger', 'jarvis_trigger', 'form_trigger', 'email_trigger', 'error_trigger', 'whatsapp_trigger', 'payment_trigger', 'rss_trigger', 'subworkflow_trigger', 'slack_message', 'openai_completion', 'rag_query', 'format_social', 'manual_handoff',
     'gmail_send', 'router', 'iterator', 'aggregator', 'formula', 'mapper', 'human_approval', 'custom_connector', 'mcp_tool', 'spreadsheet', 'github', 'calendar_event', 'zendesk_ticket', 'freshdesk_ticket', 'helpscout_conversation', 'chat_model', 'memory', 'whatsapp_message', 'tool', 'data_store', 'integration_action', 'data_compare',
     // Registered for legacy compatibility: renderable and saveable, but the
     // DAG validator refuses to activate them (no runtime executor).
@@ -70,6 +70,10 @@ export const WorkflowEdgeSchema: z.ZodTypeAny = z.lazy(() => z.object({
   sourceHandle: z.string().optional(),
   targetHandle: z.string().optional(),
   label: z.string().max(200).optional(),
+  controlOffset: z.object({
+    x: z.number().finite().min(-5000).max(5000),
+    y: z.number().finite().min(-5000).max(5000),
+  }).optional(),
 }))
 
 export const WorkflowVariableSchema = z.object({
@@ -219,7 +223,7 @@ export const CreateWebhookSchema = z.object({
     .min(1, 'Path is required')
     .max(200, 'Path too long')
     .regex(/^[a-zA-Z0-9_-]+$/, 'Path must contain only letters, numbers, hyphens, underscores'),
-  provider: z.enum(['generic', 'stripe', 'github', 'shopify', 'telegram', 'paypal', 'meta']).default('generic'),
+  provider: z.enum(['generic', 'stripe', 'github', 'shopify', 'telegram', 'paypal', 'meta', 'paystack', 'flutterwave']).default('generic'),
   signingSecret: z.string().min(1).max(500).optional(),
   stripeCredentialId: IdSchema.optional(),
   shopifyCredentialId: IdSchema.optional(),
@@ -352,12 +356,65 @@ export const CreateKnowledgeBaseSchema = z.object({
 
 export const UpdateOrgSchema = z.object({
   name: z.string().min(1).max(200).optional(),
-  settings: z.record(z.string(), z.unknown()).optional().refine((value) => JSON.stringify(value).length <= 64_000, { message: 'Organization settings exceed 64 KB' }),
+  settings: z.record(z.string(), z.unknown()).optional().refine((value) => JSON.stringify(value ?? null).length <= 64_000, { message: 'Organization settings exceed 64 KB' }),
+  require_mfa: z.boolean().optional(),
+  require_sso: z.boolean().optional(),
 })
 
 export const InviteMemberSchema = z.object({
   email: z.string().email('Invalid email address'),
   role: z.enum(['admin', 'member', 'viewer']),
+})
+
+// ─── Workflow marketplace ──────────────────────────────────────────────────
+// The schema names use the workflow-marketplace prefix to stay distinct from
+// the connector marketplace schemas.
+
+const MarketplaceSlugSchema = z.string()
+  .regex(/^[a-z0-9][a-z0-9-]{2,60}$/, 'Use 3-61 lowercase letters, numbers or dashes, starting with a letter or number')
+
+export const CreateMarketplaceListingSchema = z.object({
+  sourceWorkflowId: z.string().min(1).max(100),
+  slug: MarketplaceSlugSchema.optional(),
+  title: z.string().trim().min(1).max(120),
+  tagline: z.string().trim().max(200).default(''),
+  descriptionMd: z.string().max(20000).default(''),
+  category: z.string().trim().min(1).max(60).default('Automation'),
+  tags: z.array(z.string().trim().min(1).max(30)).max(12).default([]),
+  pricingModel: z.enum(['free', 'one_time']).default('free'),
+  priceNgnKobo: z.number().int().positive().max(100_000_000_000).optional(),
+  priceUsdCents: z.number().int().positive().max(10_000_000_000).optional(),
+})
+
+export const CreateMarketplaceVersionSchema = z.object({
+  sourceWorkflowId: z.string().min(1).max(100),
+  changelog: z.string().max(2000).default(''),
+})
+
+export const PublishMarketplaceVersionSchema = z.object({
+  listingId: z.string().min(1).max(100),
+  versionId: z.string().min(1).max(100),
+  approve: z.boolean(),
+  notes: z.string().max(2000).optional(),
+})
+
+export const MarketplaceCheckoutSchema = z.object({
+  currency: z.enum(['NGN', 'USD']).default('NGN'),
+})
+
+export const InstallMarketplacePurchaseSchema = z.object({
+  projectId: z.string().min(1).max(100),
+  name: z.string().trim().max(120).optional(),
+})
+
+export const MarketplacePayoutAccountSchema = z.object({
+  paystackRecipientCode: z.string().trim().regex(/^[A-Za-z0-9_-]{3,100}$/, 'That does not look like a Paystack recipient code').optional(),
+  paystackBankName: z.string().trim().max(120).optional(),
+  stripeConnectAccountId: z.string().trim().regex(/^acct_[A-Za-z0-9]{8,60}$/, 'That does not look like a Stripe Connect account id').optional(),
+})
+
+export const RequestCreatorPayoutSchema = z.object({
+  currency: z.enum(['NGN', 'USD']),
 })
 
 export const UpdateMemberRoleSchema = z.object({

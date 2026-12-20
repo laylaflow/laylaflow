@@ -6,6 +6,10 @@ import { defaultAiModelId, normalizeAiModelId, OPENROUTER_MODEL_PATTERN, WORKFLO
 import { recallForWorkflowStep } from '../workflow-memory'
 import { runWorkflowToolLoop } from '../workflow-tools'
 import { readToolBindings, TOOL_BUDGET_CHARS_EACH, TOOL_DEFAULT_ITERATIONS } from '@/lib/sub-nodes'
+import { buildAgentTrainingPrompt } from '@/lib/agent-training'
+import { buildAgentVerificationPrompt } from '@/lib/agent-profile'
+import { loadAgentSkills } from '@/lib/agent-skills'
+import { buildAgentSkillsPrompt } from '@/lib/agent-skill-utils'
 import { assertLoopbackHttpUrl, assertSafeOutboundUrl, UnsafeUrlError } from '@/lib/url-safety'
 import { safeFetch } from '@/lib/safe-fetch'
 import { runRAGPipeline } from '@/services/ai-orchestrator'
@@ -319,6 +323,25 @@ export const aiAgentExecutor: NodeExecutor = {
       temperature = 0.7,
     } = node.data as Record<string, unknown>
     const start = Date.now()
+    const profileText = (value: unknown, maxLength: number): string =>
+      typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
+    const successCriteria = profileText(node.data.agentSuccessCriteria, 1500)
+    const profileSections = [
+      profileText(node.data.agentRole, 500) ? `ROLE\n${profileText(node.data.agentRole, 500)}` : '',
+      profileText(node.data.agentObjective, 1500) ? `MISSION\n${profileText(node.data.agentObjective, 1500)}` : '',
+      profileText(node.data.agentGuidelines, 3000) ? `OPERATING RULES\n${profileText(node.data.agentGuidelines, 3000)}` : '',
+      successCriteria ? `DEFINITION OF SUCCESS\n${successCriteria}` : '',
+    ].filter(Boolean).join('\n\n')
+    const verificationPrompt = buildAgentVerificationPrompt(successCriteria)
+    const baseInstructions = typeof ownSystemPrompt === 'string' ? ownSystemPrompt.trim() : ''
+    const trainingPrompt = buildAgentTrainingPrompt(node.data.agentTrainingExamples)
+    let skillsPrompt = ''
+    try {
+      skillsPrompt = buildAgentSkillsPrompt(await loadAgentSkills(orgId, node.data.agentSkillIds))
+    } catch {
+      return { output: {}, error: { message: 'Assigned agent skills are temporarily unavailable. The workflow step was stopped before the model call.', code: 'AGENT_SKILLS_UNAVAILABLE', retryable: true }, durationMs: Date.now() - start }
+    }
+    const agentSystemPrompt = [baseInstructions, trainingPrompt, skillsPrompt, profileSections, verificationPrompt].filter(Boolean).join('\n\n')
 
     // Resolve API key from credential vault or context or env
     let apiKey = ''
@@ -374,7 +397,7 @@ export const aiAgentExecutor: NodeExecutor = {
 
     // Build messages
     const messages: Array<Record<string, unknown>> = []
-    let systemPrompt: unknown = ownSystemPrompt
+    let systemPrompt: unknown = agentSystemPrompt
     // Use explicit userMessage or infer from context
     let msgContent = userMessage || prompt ||
       (context.triggerData as Record<string, unknown> | undefined)?.body ||
@@ -387,7 +410,7 @@ export const aiAgentExecutor: NodeExecutor = {
       if (!recall.ok) return { output: {}, error: { message: recall.message, code: recall.code, retryable: recall.code === 'MEMORY_UNAVAILABLE' }, durationMs: Date.now() - start }
       if (recall.entries.length > 0) {
         recalledMemoryIds = recall.entries.map(entry => entry.id)
-        systemPrompt = [String(ownSystemPrompt), recall.systemNote].filter(Boolean).join('\n\n')
+        systemPrompt = [String(systemPrompt), recall.systemNote].filter(Boolean).join('\n\n')
         msgContent = `${String(msgContent)}\n\n${JSON.stringify(recall.context)}`
       }
     }

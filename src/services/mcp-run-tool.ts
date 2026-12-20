@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { safeSingle, verifyOrgAccess } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { checkPlanLimit, checkPlanLimitForProject } from '@/lib/plan-limits'
 import { writeAuditLog } from '@/services/audit-log'
 import { IdempotencyConflictError, startExecution } from '@/services/execution-engine'
 import { checkRateLimit } from '@/services/rate-limiter'
@@ -19,6 +20,8 @@ export interface RunWorkflowDeps {
   loadAllowedWorkflowIds(tokenId: string, orgId: string): Promise<string[] | null>
   findWorkflow(workflowId: string, orgId: string): Promise<{ projectId: string } | null>
   checkRate(userId: string): Promise<boolean>
+  /** Monthly plan cap, the same check the REST execute route makes. Must run before any run or approval request is created. */
+  checkPlan(orgId: string): Promise<{ allowed: boolean; reason?: string }>
   start(params: { workflowId: string; projectId: string; userId: string; triggerData: Record<string, unknown>; idempotencyKey: string }): Promise<string>
   /** Approval gate. Left out only by tests that predate it; the default always has it. */
   gate?: RunGateStore
@@ -43,7 +46,13 @@ export const defaultRunWorkflowDeps: RunWorkflowDeps = {
   async checkRate(userId) {
     return (await checkRateLimit(`exec:${userId}`, EXEC_LIMIT, EXEC_WINDOW_MS)).allowed
   },
+  async checkPlan(orgId) {
+    const result = await checkPlanLimit(orgId)
+    return { allowed: result.allowed, reason: result.reason }
+  },
   async start(params) {
+    const plan = await checkPlanLimitForProject(params.projectId)
+    if (!plan.allowed) throw new McpToolError(plan.reason ?? 'Plan run limit reached')
     return startExecution({
       workflowId: params.workflowId,
       projectId: params.projectId,
@@ -112,6 +121,11 @@ export function createRunWorkflowTool(deps: RunWorkflowDeps = defaultRunWorkflow
       try { withinLimit = await deps.checkRate(ctx.userId) } catch { throw new McpToolError('Execution rate limiter unavailable. Try again later.') }
       if (!withinLimit) throw new McpToolError('Execution rate limit reached. Try again in a minute.')
 
+      // Plan cap, same as REST. Fail closed: if it cannot be verified, nothing is queued or started.
+      let plan: { allowed: boolean; reason?: string }
+      try { plan = await deps.checkPlan(ctx.orgId) } catch { throw new McpToolError('Plan limits could not be verified. Try again later.') }
+      if (!plan.allowed) throw new McpToolError(plan.reason ?? 'Plan limit reached')
+
       if (deps.gate) {
         let needsApproval: boolean | null
         try { needsApproval = await deps.gate.needsApproval(ctx.apiTokenId, ctx.orgId) } catch { needsApproval = null }
@@ -148,6 +162,7 @@ export function createRunWorkflowTool(deps: RunWorkflowDeps = defaultRunWorkflow
         })
       } catch (error) {
         if (error instanceof IdempotencyConflictError) throw new McpToolError(error.message)
+        if (error instanceof McpToolError) throw error
         // Inactive or invalid workflows and bad trigger data are expected, user-fixable failures.
         const message = error instanceof Error ? error.message : ''
         if (/not active|inactive|invalid|not valid|Invalid trigger data/i.test(message)) throw new McpToolError(message.slice(0, 300))

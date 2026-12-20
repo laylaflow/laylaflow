@@ -6,6 +6,9 @@ import { get as getNodeExecutor } from '@/services/node-executor-registry'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import type { WorkflowDefinition } from '@/lib/types'
 
+// The Python step is off unless an operator switches it on; these tests exercise it switched on.
+process.env.LAYLAFLOW_ENABLE_PYTHON_NODE = 'true'
+
 const hasPython = (() => {
   try {
     const out = execSync('python3 -I -S -c \'import sys; print("%d.%d" % sys.version_info[:2])\'', { timeout: 10_000 }).toString()
@@ -302,5 +305,19 @@ describe.skipIf(!hasPython)('python node executor + registration contract', () =
     expect(limits.timeoutMs).toBeLessThanOrEqual(10_000)
     expect(limits.memoryLimitBytes).toBeLessThanOrEqual(512 * 1024 * 1024)
     expect(limits.maxOutputBytes).toBeLessThanOrEqual(4 * 1024 * 1024)
+  })
+})
+
+describe('python step is off by default', () => {
+  it('reports unavailable unless the operator switches it on', async () => {
+    const previous = process.env.LAYLAFLOW_ENABLE_PYTHON_NODE
+    delete process.env.LAYLAFLOW_ENABLE_PYTHON_NODE
+    try {
+      const status = await pythonSandboxAvailability()
+      expect(status.available).toBe(false)
+      expect(status.problem).toContain('switched off')
+    } finally {
+      if (previous !== undefined) process.env.LAYLAFLOW_ENABLE_PYTHON_NODE = previous
+    }
   })
 })

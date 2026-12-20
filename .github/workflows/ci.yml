@@ -22,6 +22,14 @@ on:
       - 'docs/**'
       - '**/*.md'
 
+# Least privilege: no job here writes to the repo, so the token is read-only.
+permissions:
+  contents: read
+
+# tsc and the Next.js build exceed Node's default ~2 GB heap on the runner and were killed (out of memory).
+env:
+  NODE_OPTIONS: --max-old-space-size=5120
+
 # Rapid successive pushes to main previously queued one full 3-job matrix per
 # push; each superseded run burned billable minutes for results nobody read.
 concurrency:
@@ -178,6 +186,9 @@ jobs:
             # 429 mid-suite). Keep the limiter active but raise the ceiling
             # for this suite only; production keeps the default.
             echo "RATE_LIMIT_PER_MIN=100000"
+            # The E2E drives every request from one IP and one organization, so lift those buckets too (defaults 200/600 per minute).
+            echo "RATE_LIMIT_IP_PER_MIN=100000"
+            echo "RATE_LIMIT_ORG_PER_MIN=100000"
             echo "REDIS_URL=redis://127.0.0.1:6379"
             echo "NEXT_PUBLIC_APP_URL=https://localhost"
             echo "LOCAL_LLM_BASE_URL=http://127.0.0.1:4010/v1"
@@ -280,3 +291,10 @@ jobs:
           E2E_SECOND_EMAIL: ${{ secrets.E2E_SECOND_EMAIL }}
           E2E_SECOND_PASSWORD: ${{ secrets.E2E_SECOND_PASSWORD }}
         run: NODE_PATH="$(npm root -g)" node scripts/e2e-browser.cjs
+
+      - name: Mandatory deployed web, database, Redis and worker smoke
+        env:
+          LIVE_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+          LIVE_EMAIL: ${{ secrets.E2E_EMAIL }}
+          LIVE_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+        run: bun run smoke:live

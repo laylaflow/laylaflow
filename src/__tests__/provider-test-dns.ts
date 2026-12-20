@@ -16,7 +16,7 @@ import { mock } from 'bun:test'
  *     exactly as it did before, so this mock is safe to leave registered.
  */
 export const PROVIDER_TEST_IP = '93.184.216.34'
-export const PROVIDER_HOSTS = ['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'openrouter.ai', 'api.flutterwave.com', 'api.stripe.com', 'api.github.com']
+export const PROVIDER_HOSTS = ['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'openrouter.ai', 'api.flutterwave.com', 'api.stripe.com', 'api.github.com', 'gitlab.com', 'gitlab.internal.example.com']
 
 export function mockProviderDns(): void {
   mock.module('node:dns/promises', () => ({
@@ -41,4 +41,15 @@ export function isProviderApiPath(url: unknown, path: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * The URL a mocked fetch should match on. A pinned provider request reaches a mocked fetch as
+ * https://<pinned ip>/path with the real hostname in the Host header; this puts the hostname back.
+ */
+export function unpinnedProviderUrl(input: RequestInfo | URL, init?: RequestInit): string {
+  const url = new URL(String(input))
+  const host = new Headers(init?.headers).get('host')
+  if (url.hostname === PROVIDER_TEST_IP && host) url.host = host
+  return url.toString()
 }

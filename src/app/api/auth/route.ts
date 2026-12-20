@@ -3,7 +3,7 @@ import { getClientIp as resolveClientIp } from '@/lib/client-ip'
 import { rateLimitSubject, UNRESOLVED_CLIENT_CEILING_PER_MIN } from '@/lib/rate-limit-subject'
 import logger from '@/lib/logger'
 import { signInWithEmail, signUp } from '@/lib/supabase-service'
-import { supabase, supabaseAdmin } from '@/lib/db'
+import { createAuthClient, supabase, supabaseAdmin } from '@/lib/db'
 import { ok, badRequest, forbidden, serviceUnavailable } from '@/lib/api-handler'
 import { LoginSchema, RegisterSchema, ChangePasswordSchema } from '@/lib/validations'
 import { checkAuthRateLimit } from '@/services/rate-limiter'
@@ -12,6 +12,7 @@ import { REFRESH_COOKIE, clearRefreshCookie, isDefinitivelyInvalidAuthSessionErr
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { clearRecoveryCodes, consumeRecoveryCode, mustStepUp, removeAllFactors, verifiedFactorIds, verifyTotp } from '@/lib/mfa'
 import { issueMfaTicket, openMfaTicket } from '@/services/mfa-ticket'
+import { passwordBreachMessage } from '@/services/leaked-password'
 import { checkRateLimit } from '@/services/rate-limiter'
 import { revokeAuthSession, revokeAllAuthSessions, markUserRevocationProviderConfirmed, cancelUserSessionRevocation } from '@/services/auth-session-revocations'
 
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
 
       if (refreshToken) {
         try {
-          const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+          const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
           if (error && !isDefinitivelyInvalidAuthSessionError(error)) {
             logger.error({ err: error }, 'Could not exchange the session token during logout')
             const response = serviceUnavailable('Could not confirm logout. Please retry.') as NextResponse
@@ -159,7 +160,7 @@ export async function POST(req: NextRequest) {
     if (action === 'refresh') {
       const refreshToken = req.cookies.get(REFRESH_COOKIE)?.value
       if (!refreshToken) return forbidden('Session expired. Please log in again.')
-      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+      const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
       if (error || !data.session?.access_token || !data.session.refresh_token) {
         const response = forbidden('Session expired. Please log in again.') as NextResponse
         response.headers.set('Cache-Control', 'no-store, private')
@@ -185,7 +186,7 @@ export async function POST(req: NextRequest) {
     if (action === 'exchange-session') {
       const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken.trim() : ''
       if (!refreshToken || refreshToken.length > 2048) return badRequest('This sign-in link is not valid')
-      const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken })
+      const { data, error } = await createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
       if (error || !data.session?.access_token || !data.session.refresh_token || !data.user) return forbidden('This sign-in link has expired. Please sign in again.')
       const held = await secondStepResponse(data.session as FreshSession, data.user.id)
       if (held) return held
@@ -228,6 +229,10 @@ export async function POST(req: NextRequest) {
       if (!accessToken) return badRequest('This reset link is not valid')
       if (!password.success) return badRequest(password.error.issues[0]?.message || 'Invalid password')
       if (!tokenCameFromOneTimeLink(accessToken)) return forbidden('This reset link is not valid. Please request a new one.')
+      // The new password must not be one the breach corpus already knows. Only the first five
+      // characters of its SHA-1 hash are sent (k-anonymity); an unreachable corpus lets it pass.
+      const resetBreach = await passwordBreachMessage(password.data)
+      if (resetBreach) return badRequest(resetBreach)
       const { data: userData, error: userError } = await supabase.auth.getUser(accessToken)
       if (userError || !userData.user) return forbidden('This reset link has expired. Please request a new one.')
       try {
@@ -306,6 +311,10 @@ export async function POST(req: NextRequest) {
     if (action === 'register') {
       const parsed = RegisterSchema.safeParse(body)
       if (!parsed.success) return badRequest(parsed.error.issues[0]?.message || 'Invalid registration data')
+      // The same leaked-password gate as every other new-password path: a corpus hit is rejected
+      // before any account exists; an unreachable corpus never blocks the registration itself.
+      const registerBreach = await passwordBreachMessage(parsed.data.password)
+      if (registerBreach) return badRequest(registerBreach)
       try {
         const data = await signUp(parsed.data.email, parsed.data.password, parsed.data.orgName)
         const response = ok({ user: data.user, session: sessionPayload(data.session) }) as NextResponse

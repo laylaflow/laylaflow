@@ -241,7 +241,7 @@ describe('initiateStkPush and queryStkStatus (injected fetch)', () => {
     const fakeFetch = fakeFetchFactory([
       { match: u => u.includes('/oauth/v1/generate'), respond: () => Response.json({ access_token: 't', expires_in: '3600' }) },
       { match: u => u.includes('/mpesa/stkpushquery/v1/query'), respond: () => Response.json({
-        ResponseCode: '0', ResponseDescription: 'Success', ResultCode: '0', ResultDesc: 'The service request is processed successfully.',
+        ResponseCode: '0', ResponseDescription: 'Success', CheckoutRequestID: 'ws_CO_1', ResultCode: '0', ResultDesc: 'The service request is processed successfully.',
       }) },
     ])
     const result = await queryStkStatus('ws_CO_1', fakeFetch)
@@ -272,11 +272,11 @@ describe('mpesa callback route', () => {
 
   it('grants the plan after binding and verifying server-side', async () => {
     const tables: Record<string, Row[]> = {
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0', ResultDesc: 'paid' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0', ResultDesc: 'paid' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(200)
@@ -285,6 +285,63 @@ describe('mpesa callback route', () => {
     expect(tables.mpesa_stk_requests[0].status).toBe('succeeded')
     expect(receipts).toHaveLength(1)
     expect(receipts[0]).toMatchObject({ provider: 'mpesa', provider_ref: 'ws_CO_1', currency: 'KES', amount_minor: 260000 })
+  })
+
+
+  it('rejects a callback whose amount differs from the issued STK amount', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', status: 'pending', checkout_request_id: 'ws_CO_1', merchant_request_id: 'm1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
+    const forged = structuredClone(successCallback)
+    forged.Body.stkCallback.CallbackMetadata.Item[0].Value = 1
+    const res = await callback(mpesaRequest(forged))
+    expect(res.status).toBe(400)
+    expect(tables.organizations[0].plan).toBe('free')
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
+  })
+
+
+  it('does not trust a Daraja response that is not a successful status query', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '1', ResponseDescription: 'query failed', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
+    const res = await callback(mpesaRequest(successCallback))
+    expect(res.status).toBe(500)
+    expect(tables.organizations[0].plan).toBe('free')
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
+    expect(tables.mpesa_callback_events ?? []).toHaveLength(0)
+  })
+
+  it('does not grant a payment when its issued organization no longer exists', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'deleted-org', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      organizations: [],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
+    const res = await callback(mpesaRequest(successCallback))
+    expect(res.status).toBe(500)
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
+    expect(tables.mpesa_callback_events ?? []).toHaveLength(0)
+  })
+
+  it('rejects a status response for a different checkout request', async () => {
+    const tables: Record<string, Row[]> = {
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', status: 'pending', checkout_request_id: 'ws_CO_1', merchant_request_id: 'm1' }],
+      organizations: [{ id: 'org1', plan: 'free' }],
+    }
+    ;(supabaseAdmin as any).from = makeDb(tables)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_OTHER', ResultCode: '0' })) as never)
+    const res = await callback(mpesaRequest(successCallback))
+    expect(res.status).toBe(500)
+    expect(tables.organizations[0].plan).toBe('free')
+    expect(tables.mpesa_stk_requests[0].status).toBe('pending')
   })
 
   it('drops a callback for an unknown checkout request', async () => {
@@ -306,11 +363,11 @@ describe('mpesa callback route', () => {
 
   it('does not grant when the status query says not paid', async () => {
     const tables: Record<string, Row[]> = {
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '1032', ResultDesc: 'cancelled' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '1032', ResultDesc: 'cancelled' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(200)
@@ -320,7 +377,7 @@ describe('mpesa callback route', () => {
 
   it('fails closed when the status verification is unavailable', async () => {
     ;(supabaseAdmin as any).from = makeDb({
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     })
     setStatusQueryForTest((async () => { throw new Error('daraja down') }) as never)
@@ -332,12 +389,12 @@ describe('mpesa callback route', () => {
   it('answers a duplicate delivery with 200 and no reprocessing', async () => {
     const bodyHash = createHash('sha256').update(JSON.stringify(successCallback)).digest('hex')
     const tables: Record<string, Row[]> = {
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       mpesa_callback_events: [{ event_hash: bodyHash }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(200)
@@ -348,11 +405,11 @@ describe('mpesa callback route', () => {
 
   it('does not extend the subscription again when the same paid payment is re-sent with a different body hash', async () => {
     const tables: Record<string, Row[]> = {
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const first = await callback(mpesaRequest(successCallback))
     expect(first.status).toBe(200)
@@ -374,14 +431,14 @@ describe('mpesa callback route', () => {
 
   it('releases the replay record when activation fails so Daraja can retry the same body', async () => {
     const tables: Record<string, Row[]> = {
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     let failOrgUpdate = true
     ;(supabaseAdmin as any).from = makeDb(tables, {
       updateError: (table, patch) => failOrgUpdate && table === 'organizations' && patch.subscription_status === 'active',
     })
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const failed = await callback(mpesaRequest(successCallback))
     expect(failed.status).toBe(500)
@@ -399,7 +456,7 @@ describe('mpesa callback route', () => {
 
   it('releases the replay record when status verification is unavailable', async () => {
     const tables: Record<string, Row[]> = {
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }
     ;(supabaseAdmin as any).from = makeDb(tables)
@@ -412,10 +469,10 @@ describe('mpesa callback route', () => {
 
   it('fails closed when the replay guard cannot record the event', async () => {
     ;(supabaseAdmin as any).from = makeDb({
-      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, status: 'pending', checkout_request_id: 'ws_CO_1' }],
+      mpesa_stk_requests: [{ id: 'req1', org_id: 'org1', plan: 'pro', amount: 2600, currency: 'KES', merchant_request_id: 'm1', status: 'pending', checkout_request_id: 'ws_CO_1' }],
       organizations: [{ id: 'org1', plan: 'free' }],
     }, { insertError: { code: '42P01', message: 'relation does not exist' } })
-    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', ResultCode: '0' })) as never)
+    setStatusQueryForTest((async () => ({ ResponseCode: '0', ResponseDescription: 'ok', CheckoutRequestID: 'ws_CO_1', ResultCode: '0' })) as never)
 
     const res = await callback(mpesaRequest(successCallback))
     expect(res.status).toBe(500)

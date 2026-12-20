@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { toolsVisibleTo, type McpToolContext } from '@/services/mcp-protocol'
 import { LAYLAFLOW_MCP_TOOLS } from '@/services/mcp-tools'
 import { createBuildWriteTools, type BuildWriteDeps, type WorkflowRow } from '@/services/mcp-build-write-tools'
-import { STARTER_TEMPLATES } from '@/lib/starter-templates'
 
 const unguarded = {
   nodes: [
@@ -12,7 +11,15 @@ const unguarded = {
   edges: [{ id: 'e1', source: 'trigger', target: 'slack' }],
   variables: [],
 }
-const guarded = STARTER_TEMPLATES.find(x => x.id === 'webhook-to-slack')!.definition as unknown as Record<string, unknown>
+const guarded: Record<string, unknown> = {
+  nodes: [
+    { id: 'trigger', type: 'webhook_trigger', position: { x: 0, y: 0 }, data: { label: 'Alert received', path: 'alerts' } },
+    { id: 'approval', type: 'human_approval', position: { x: 200, y: 0 }, data: { label: 'Approve post', message: 'Post this alert?' } },
+    { id: 'slack', type: 'slack_message', position: { x: 400, y: 0 }, data: { label: 'Post', channel: '#alerts', text: 'New alert', credentialId: 'c-a' } },
+  ],
+  edges: [{ id: 'e1', source: 'trigger', target: 'approval' }, { id: 'e2', source: 'approval', target: 'slack', sourceHandle: 'approved' }],
+  variables: [],
+}
 
 function makeDeps(opts: { role?: string | null; workflows?: WorkflowRow[]; limitOk?: boolean } = {}) {
   const calls: string[] = []

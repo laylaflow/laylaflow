@@ -295,6 +295,58 @@ function EmailDigestSwitch() {
   </div>
 }
 
+/**
+ * Creates a copy-link for a form approval. The client opens it to approve or reject without signing in.
+ * The link is shown once; creating another one stops the earlier link from working.
+ */
+function ClientLinkButton({ approvalId }: { approvalId: string }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const create = async () => {
+    setBusy(true)
+    setMessage(null)
+    try {
+      const response = await api.post<{ url: string; expiresAt: string | null }>(`/api/v1/approvals/${encodeURIComponent(approvalId)}/client-link`, {})
+      if (!response.success) {
+        setMessage(response.error || 'Could not create the client link')
+        return
+      }
+      if (!response.data) {
+        setMessage('Could not create the client link')
+        return
+      }
+      setUrl(response.data.url)
+    } catch {
+      setMessage('Could not create the client link. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const copy = () => {
+    if (!url) return
+    if (!navigator.clipboard) { toast.error('Clipboard is not available'); return }
+    void navigator.clipboard.writeText(url).then(() => toast.success('Client link copied')).catch(() => toast.error('Could not copy the link'))
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg border border-dashed p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" disabled={busy} onClick={create}>
+          {busy ? <Loader2 className="mr-2 size-3.5 animate-spin" /> : <ExternalLink className="mr-2 size-3.5" />}
+          Create client link
+        </Button>
+        {url && <Button size="sm" variant="outline" onClick={copy}><Copy className="mr-2 size-3.5" />Copy link</Button>}
+      </div>
+      {url && <p className="break-all font-mono text-xs text-slate-700">{url}</p>}
+      {url && <p className="text-xs text-slate-500">Copy this now. It is not shown again. Anyone with it can approve or reject once. Creating a new link stops this one.</p>}
+      {message && <p className="text-xs text-red-600">{message}</p>}
+    </div>
+  )
+}
+
 function ApprovalCard({ approval, onDecision }: { approval: Approval; onDecision?: (approval: Approval, decision: Decision) => void }) {
   const { t, formatRelative } = useI18n()
   const rel = (value: string | null | undefined) => relativeTime(value, formatRelative)
@@ -338,6 +390,7 @@ function ApprovalCard({ approval, onDecision }: { approval: Approval; onDecision
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span>{t('approvals.requested', { when: rel(approval.created_at) })}</span><span>{t('approvals.expires', { when: rel(approval.expires_at) })}</span><span>{t('approvals.triggeredBy', { name: approval.execution.triggeredBy })}</span></div>
         {pending && approval.requestedByYou && <p className={approval.soleReviewer ? 'text-xs text-amber-700' : 'text-xs text-slate-600'}>{approval.soleReviewer ? t('approvals.selfStarted') : t('approvals.selfStartedOther')}</p>}
         {!pending && approval.self_approved && <p className="text-xs text-amber-700">{t('approvals.selfApproved')}</p>}
+        {pending && !expired && onDecision && !isManualHandoff && <ClientLinkButton approvalId={approval.id} />}
         {pending && !expired && onDecision && <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={() => onDecision(approval, 'rejected')}><XCircle className="mr-2 size-4" />{t('approvals.reject')}</Button><Button variant="outline" onClick={() => onDecision(approval, 'needs_review')}>{t('approvals.needsReview')}</Button><Button onClick={() => onDecision(approval, 'approved')} disabled={Boolean(approval.requestedByYou && !approval.soleReviewer)} title={approval.requestedByYou && !approval.soleReviewer ? t('approvals.otherMustApprove') : undefined}><CheckCircle2 className="mr-2 size-4" />{isManualHandoff ? t('approvals.markPosted') : t('approvals.approve')}</Button></div>}
       </CardContent>
     </Card>

@@ -8,6 +8,8 @@ import { autoLayoutWorkflow } from '@/lib/auto-layout'
 import { SAFE_AGENT_READ_OPERATIONS, SAFE_AGENT_PROPOSAL_OPERATIONS } from '@/services/agent-tool-broker'
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { estimateWorkflowAiNodeBudget } from '@/services/ai-budget'
+import { buildAgentTrainingPrompt, readAgentTrainingExamples } from '@/lib/agent-training'
+import { buildAgentVerificationPrompt } from '@/lib/agent-profile'
 import { executeNode } from '@/services/execution-engine'
 import type { Row, Tables } from './session-route-fixture'
 import { isProviderApiPath, mockProviderDns } from './provider-test-dns'
@@ -128,6 +130,86 @@ describe('the budget', () => {
     const twoRounds = estimateWorkflowAiNodeBudget('ai_agent', { ...data, maxIterations: 2, toolBindings: [{ credentialId: 'c', proposals: false }] }, {})
     expect(twoRounds).toBeLessThan(looped)
     expect(estimateWorkflowAiNodeBudget('ai_agent', { ...data, maxIterations: 999, toolBindings: [{ credentialId: 'c', proposals: false }] }, {})).toBe(estimateWorkflowAiNodeBudget('ai_agent', { ...data, maxIterations: 10, toolBindings: [{ credentialId: 'c', proposals: false }] }, {}))
+  })
+
+  test('agent identity and operating profile are included in the workflow AI token reservation', () => {
+    const base = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'review this request', maxTokens: 500 }, {})
+    const profiled = estimateWorkflowAiNodeBudget('ai_agent', {
+      userMessage: 'review this request',
+      maxTokens: 500,
+      agentRole: 'Operations analyst',
+      agentObjective: 'Review incoming requests and recommend the correct next action.',
+      agentGuidelines: 'Verify evidence, follow approved procedures, and never invent missing facts.',
+      agentSuccessCriteria: 'Return a recommendation with evidence and unresolved questions.',
+    }, {})
+    expect(profiled).toBeGreaterThan(base)
+  })
+
+  test('agent success criteria require evidence-based completion verification and reserve its prompt cost', () => {
+    const criteria = 'Confirm the customer record was updated and the confirmation was returned.'
+    const prompt = buildAgentVerificationPrompt(criteria)
+    expect(prompt).toContain('required acceptance checks')
+    expect(prompt).toContain('observable evidence')
+    expect(prompt).toContain('approval proposal as proof of completion')
+    expect(prompt).toContain('Never fabricate evidence')
+    expect(buildAgentVerificationPrompt('   ')).toBe('')
+    const base = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'complete the task', maxTokens: 500 }, {})
+    const verified = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'complete the task', maxTokens: 500, agentSuccessCriteria: criteria }, {})
+    expect(verified).toBeGreaterThan(base)
+    const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
+    expect(executor).toContain('buildAgentVerificationPrompt(successCriteria)')
+    const promptOrder = executor.indexOf('const agentSystemPrompt = [baseInstructions, trainingPrompt, skillsPrompt, profileSections, verificationPrompt]')
+    expect(promptOrder).toBeGreaterThan(-1)
+  })
+
+  test('agent profile fields are wired from the canvas inspector into workflow execution', () => {
+    const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+    const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
+    for (const field of ['agentRole', 'agentObjective', 'agentGuidelines', 'agentSuccessCriteria']) {
+      expect(panel).toContain(field)
+      expect(executor).toContain(field)
+    }
+    expect(executor).toContain('const agentSystemPrompt')
+    expect(executor).toContain('systemPrompt = [String(systemPrompt), recall.systemNote]')
+  })
+
+  test('agent training examples are bounded, validated and applied as reference prompt guidance', () => {
+    const examples = [
+      { input: '  Refund request  ', expectedOutput: '  Ask for the order ID first.  ' },
+      { input: 'incomplete example', expectedOutput: '' },
+      null,
+      ...Array.from({ length: 7 }, (_, index) => ({ input: `input ${index}`, expectedOutput: `output ${index}` })),
+    ]
+    const normalized = readAgentTrainingExamples(examples)
+    expect(normalized).toHaveLength(5)
+    expect(normalized[0]).toEqual({ input: 'Refund request', expectedOutput: 'Ask for the order ID first.' })
+    const bounded = readAgentTrainingExamples([{ input: 'i'.repeat(2000), expectedOutput: 'o'.repeat(2000) }])
+    expect(bounded[0].input).toHaveLength(1600)
+    expect(bounded[0].expectedOutput).toHaveLength(1800)
+    expect(buildAgentTrainingPrompt(examples)).toContain('TRAINING EXAMPLES')
+    expect(buildAgentTrainingPrompt([{ input: 'x', expectedOutput: '' }])).toBe('')
+  })
+
+  test('agent training examples increase the reserved prompt budget and are wired through inspector and executor', () => {
+    const base = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'classify this request', maxTokens: 500 }, {})
+    const trained = estimateWorkflowAiNodeBudget('ai_agent', {
+      userMessage: 'classify this request',
+      maxTokens: 500,
+      agentTrainingExamples: [{ input: 'Customer asks for a refund', expectedOutput: 'Check order status before advising next steps.' }],
+    }, {})
+    expect(trained).toBeGreaterThan(base)
+    const knowledgeLinked = estimateWorkflowAiNodeBudget('ai_agent', {
+      userMessage: 'classify this request',
+      knowledgeBaseId: 'kb-existing',
+      agentTrainingExamples: [{ input: 'Customer asks for a refund', expectedOutput: 'Check order status before advising next steps.' }],
+    }, {})
+    const knowledgeLinkedBase = estimateWorkflowAiNodeBudget('ai_agent', { userMessage: 'classify this request', knowledgeBaseId: 'kb-existing' }, {})
+    expect(knowledgeLinked).toBeGreaterThan(knowledgeLinkedBase)
+    const panel = readFileSync('src/components/canvas/property-panel.tsx', 'utf8')
+    const executor = readFileSync('src/services/node-executors/ai.ts', 'utf8')
+    expect(panel).toContain('data-testid="agent-training-examples"')
+    expect(panel).toContain('agentTrainingExamples')
+    expect(executor).toContain('buildAgentTrainingPrompt(node.data.agentTrainingExamples)')
   })
 })
 
@@ -443,6 +525,45 @@ describe('wiring', () => {
     expect(code).toContain('assertModelStillAllowed'); expect(code).toContain('tokenCeiling')
     expect(code).not.toContain('executeIntegrationOperation'); expect(code).not.toContain('create_agent_action_proposal')
     expect(code).toContain('budgetReserved: false')
+  })
+
+  test('the canvas completion review displays only recorded tool names and outcomes, never tool arguments', () => {
+    const review = read('src/components/canvas/node-last-run.tsx')
+    expect(review).toContain("Array.isArray(record.output?.toolsUsed)")
+    expect(review).toContain("typeof action.tool === 'string'")
+    expect(review).toContain("action.ok === true")
+    expect(review).toContain('data-testid="agent-tool-action-summary"')
+    expect(review).toContain('record.output.toolsUsed.length > toolActions.length')
+    expect(review).toContain('record.output?.proposalsCreated')
+    expect(review).not.toContain('action.arguments')
+    expect(review).not.toContain('action.input')
+  })
+  test('the canvas can save a reviewed successful agent run as an explicit workflow-scoped training example', () => {
+    const review = read('src/components/canvas/node-last-run.tsx')
+    expect(review).toContain('record.input')
+    expect(review).toContain('recordedInput.userMessage ?? recordedInput.prompt')
+    expect(review).toContain("record.status === 'success'")
+    expect(review).toContain('Use this run as a training example')
+    expect(review).toContain('data-testid="agent-training-example-input"')
+    expect(review).toContain('data-testid="agent-training-example-output"')
+    expect(review).toContain('data-testid="agent-confirm-training-example"')
+    expect(review).toContain('updateNodeData(nodeId, { agentTrainingExamples: next })')
+    expect(review).toContain('AGENT_TRAINING_MAX_EXAMPLES')
+    expect(review).toContain('Nothing is learned automatically')
+    expect(read('src/services/execution-engine.ts')).toContain("encodeSensitiveField('node_executions', 'input', resolvedNode.data)")
+  })
+  test('the canvas creates reusable skills only from an explicit user-authored procedure', () => {
+    const review = read('src/components/canvas/node-last-run.tsx')
+    expect(review).toContain("record.status === 'success' && response && agentNode")
+    expect(review).toContain('Turn this run into a reusable skill')
+    expect(review).toContain('Author and review the procedure')
+    expect(review).toContain('data-testid="agent-skill-draft-instructions"')
+    expect(review).toContain('data-testid="agent-confirm-reusable-skill"')
+    expect(review).toContain("api.post<{ id: string; name: string }>('/api/v1/ai/skills'")
+    expect(review).toContain("updateNodeData(nodeId, { agentSkillIds: [...attachedSkillIds, response.data.id] })")
+    expect(review).toContain('AGENT_SKILL_MAX_PER_AGENT')
+    expect(review).toContain('Skill instructions cannot grant tools or bypass approvals')
+    expect(review).toContain('organization-wide reusable skill')
   })
   test('the canvas offers the node and its settings', () => {
     expect(read('src/components/canvas/custom-nodes.tsx')).toContain('tool: ToolNode')

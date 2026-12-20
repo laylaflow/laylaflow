@@ -17,6 +17,7 @@ import { convertExecutor } from './convert-node'
 import { dataCompareExecutor } from './data-compare-node'
 
 import { webhookTriggerExecutor, manualTriggerExecutor, scheduleTriggerExecutor, eventTriggerExecutor, conversationTriggerExecutor, jarvisTriggerExecutor } from './node-executors/triggers'
+import { NATIVE_TRIGGER_EXECUTORS } from './node-executors/native-triggers'
 import { conditionExecutor, setVariableExecutor, codeExecutor, javascriptExecutor, pythonExecutor, delayExecutor, transformExecutor, mergeExecutor, routerExecutor, iteratorExecutor, aggregatorExecutor, formulaExecutor, mapperExecutor, noopExecutor, debugExecutor } from './node-executors/logic'
 import { httpRequestExecutor } from './node-executors/http'
 import { openaiCompletionExecutor, aiAgentExecutor, ragQueryExecutor } from './node-executors/ai'
@@ -52,6 +53,7 @@ const builtInExecutors: NodeExecutor[] = [
   eventTriggerExecutor,
   conversationTriggerExecutor,
   jarvisTriggerExecutor,
+  ...NATIVE_TRIGGER_EXECUTORS,
   httpRequestExecutor,
   conditionExecutor,
   setVariableExecutor,
