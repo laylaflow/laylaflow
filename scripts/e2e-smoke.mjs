@@ -1189,11 +1189,11 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   // The worker persists the execution's terminal state before its final budget
   // settlement completes. Poll both records so this E2E does not race that
   // deliberately separate durable settlement step.
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 80; i += 1) {
     const detail = await request(`/api/v1/executions/${timeoutExecutionId}`)
     timeoutExecutionStatus = detail?.data?.status
     const reservation = await localAdmin.from('ai_budget_reservations')
-      .select('status,actual_tokens,reserved_tokens,pending_status,provider_outcome,error_code')
+      .select('status,actual_tokens,reserved_tokens,pending_status')
       .eq('org_id', localOrgId)
       .like('run_id', `${timeoutExecutionId}:%`)
       .maybeSingle()
