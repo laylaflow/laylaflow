@@ -38,7 +38,9 @@ begin
   end if;
 
   v_result := public.record_provider_action_reconciliation(v_exec, v_node_exec, v_org, v_actor, 'confirmed_not_performed', 'lookup-confirmation', 'PROVIDER_OUTCOME_UNKNOWN');
-  if v_result ->> 'error' <> 'already_reconciled' then raise exception 'a second final decision must be rejected: %', v_result; end if;
+  -- Once the first decision checkpoints the node as a success, the node is no longer ambiguous, so the duplicate
+  -- is refused as node_outcome_not_ambiguous (or already_reconciled when the node was left unchanged).
+  if coalesce(v_result ->> 'error', '') not in ('already_reconciled', 'node_outcome_not_ambiguous') then raise exception 'a second final decision must be rejected: %', v_result; end if;
 
   if (select count(*) from public.provider_action_reconciliation_events where node_execution_id = v_node_exec) <> 1 then
     raise exception 'exactly one final reconciliation event should be persisted';

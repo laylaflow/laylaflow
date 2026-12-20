@@ -55,6 +55,9 @@ resolve() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select pub
 resolve_as() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select public.resolve_agent_action_proposal('$1','A','$2','$3','$(HASH $1)') as r) q"; }
 revoke() { $SVC -c "select coalesce(r->>'error', r->>'status') from (select public.revoke_agent_action_proposal('$1','${2:-A}','$U2','${3:-$(HASH $1)}') as r) q"; }
 claim() { $SVC -c "select coalesce(r->>'error', 'claimed') from (select public.claim_agent_action_proposal_execution('$1','${2:-A}','${3:-$U2}','${4:-$(HASH $1)}') as r) q"; }
+# Migration 0239: a claim needs the approving reviewer (U2 here) to still be an active owner or admin, so the
+# execution tests give U2 that membership. The member-rule blocks further down build their own memberships.
+seed_approver() { $SVC_STRICT -c "insert into public.organization_members (org_id, user_id, email, role, status) values ('A','$U2','u2@x.test','admin','active')" >/dev/null || { echo "FIXTURE FAILED: approver membership"; exit 1; }; }
 finish() { $SVC -c "select coalesce(r->>'error', r->>'execution_status') from (select public.finish_agent_action_proposal_execution('$1','A','${2:-$U2}','$3','CODE',5) as r) q"; }
 events() { $SVC -c "select string_agg(event_type, ',' order by created_at, event_type) from public.agent_action_execution_events where proposal_id='$1'"; }
 
@@ -90,6 +93,7 @@ check "12 parallel conflicting decisions: exactly one wins" "$(cat "$OUT"/a*.txt
 check "and the other 11 are told it is no longer pending" "$(cat "$OUT"/a*.txt "$OUT"/r*.txt | grep -c proposal_not_pending)" 11
 
 reset
+seed_approver
 P=$(propose); resolve "$P" A approved >/dev/null; H=$(HASH "$P")
 slow "public.claim_agent_action_proposal_execution('$P','A','$U2','$H')" > "$OUT/s1.txt" &
 sleep 0.5
@@ -99,6 +103,7 @@ check "a second claim made while the first is still open waits and is then refus
 check "only one claim event was written" "$(events "$P")" "claimed"
 
 reset
+seed_approver
 P=$(propose)
 check "an unapproved proposal cannot be claimed" "$(claim "$P")" "proposal_not_approved"
 resolve "$P" A approved >/dev/null
@@ -115,6 +120,7 @@ check "an executed proposal cannot be claimed again" "$(claim "$P")" "execution_
 check "the ledger shows claimed then succeeded" "$(events "$P")" "claimed,succeeded"
 
 reset
+seed_approver
 P=$(propose)
 resolve "$P" A approved >/dev/null
 $SVC -c "update public.agent_action_proposals set expires_at = now() - interval '1 minute' where id='$P'" >/dev/null
@@ -125,6 +131,7 @@ check "a pending proposal that expired cannot be approved" "$(resolve "$P2" A ap
 check "and is recorded as expired" "$(status "$P2")" "expired:not_started"
 
 reset
+seed_approver
 P=$(propose)
 resolve "$P" A approved >/dev/null
 check "the approved payload cannot be changed" "$($SVC -c "update public.agent_action_proposals set action_payload='{\"arguments\":{\"title\":\"evil\"}}' where id='$P'" 2>&1 | grep -c immutable)" 1
@@ -133,6 +140,7 @@ $SVC -c "set session_replication_role = replica; update public.agent_action_prop
 check "a payload altered behind the trigger is caught at claim time by the stored hash" "$(claim "$P" A "$U2" "$(HASH $P)")" "payload_integrity_failure"
 
 reset
+seed_approver
 P=$(propose); resolve "$P" A approved >/dev/null; claim "$P" >/dev/null
 check "a fresh claim is not reconciled" "$($SVC -c "select public.reconcile_stale_agent_action_proposal_executions('A')")" 0
 $SVC -c "update public.agent_action_proposals set execution_attempted_at = now() - interval '5 minutes' where id='$P'" >/dev/null
@@ -144,6 +152,7 @@ check "an unknown outcome cannot be claimed again" "$(claim "$P")" "execution_al
 check "the ledger records the interruption" "$(events "$P")" "claimed,interrupted"
 
 reset
+seed_approver
 P=$(propose); resolve "$P" A approved >/dev/null; claim "$P" >/dev/null
 check "ledger rows cannot be updated" "$($SVC -c "update public.agent_action_execution_events set event_type='failed'" 2>&1 | grep -c append-only)" 1
 check "ledger rows cannot be deleted" "$($SVC -c "delete from public.agent_action_execution_events" 2>&1 | grep -c append-only)" 1
@@ -201,6 +210,7 @@ reset
 EXP() { $SVC -c "select public.expire_agent_action_proposals(${1:-500})::text"; }
 PAST() { $SVC -c "update public.agent_action_proposals set expires_at = now() - interval '1 minute' where id='$1'" >/dev/null; }
 reset
+seed_approver
 PP=$(propose A pA runA credA pend); PA=$(propose A pA runA credA appr); PF=$(propose A pA runA credA fresh); PR=$(propose A pA runA credA rej); PX=$(propose A pA runA credA ran)
 resolve "$PA" A approved >/dev/null; resolve "$PR" A rejected >/dev/null; resolve "$PX" A approved >/dev/null; claim "$PX" >/dev/null
 for id in "$PP" "$PA" "$PR" "$PX"; do PAST "$id"; done
@@ -248,6 +258,7 @@ check "expired approved proposal is reconciled instead of revoked" "$(revoke "$P
 check "expired approval is recorded as expired" "$(status "$P")" "expired:not_started"
 
 reset
+seed_approver
 P=$(propose); resolve "$P" A approved >/dev/null; claim "$P" >/dev/null
 check "claimed proposal cannot be revoked" "$(revoke "$P")" "execution_already_claimed"
 check "failed revocation leaves claimed execution unchanged" "$(status "$P")" "approved:running"
@@ -265,6 +276,7 @@ check "a claim racing a committed revocation is refused" "$(cat "$OUT/s1.txt")/$
 check "revocation race leaves one revoked event and no claim" "$(status "$P")/$(events "$P")" "cancelled:not_started/revoked"
 
 reset
+seed_approver
 P=$(propose); resolve "$P" A approved >/dev/null; H=$(HASH "$P")
 slow "public.claim_agent_action_proposal_execution('$P','A','$U2','$H')" > "$OUT/s1.txt" &
 sleep 0.5

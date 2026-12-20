@@ -1,8 +1,17 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 const sends: Array<{ credentialId: string; operation: string; input: Record<string, unknown>; scope: Record<string, unknown> }> = []
 let sendError: string | undefined
 let fastReply: string | null = 'Hello! How can we help?'
+
+// Bun's mock.module is process-wide. Keep the real modules so they can be put back once this file is done,
+// otherwise later files (362-managed-connections) would run against these stubs when the order shifts.
+const realConversationSession = await import('@/services/conversation-session')
+const realIntegrationManager = await import('@/services/integration-manager')
+afterAll(() => {
+  mock.module('@/services/conversation-session', () => realConversationSession)
+  mock.module('@/services/integration-manager', () => realIntegrationManager)
+})
 
 mock.module('@/services/conversation-session', () => ({
   processInboundMessage: async (params: { sendReply?: (text: string) => Promise<boolean> }) => {
