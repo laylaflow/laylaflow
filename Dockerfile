@@ -49,7 +49,8 @@ ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
 
 # The Next CLI resolves its Node shebang here; this avoids Bun's unsupported
 # CommonJS wrapper path while retaining Bun for the worker bundle.
-RUN bun run build
+# The Next.js TypeScript step needs more than Node's default ~2 GB heap and was killed (out of memory) in the image build.
+RUN NODE_OPTIONS=--max-old-space-size=5120 bun run build
 
 # Scanned-PDF reading loads its worker, WebAssembly and language data by path at runtime. If the traced output ever
 # stops holding them, fail the build here, before an image that cannot read scans is shipped.
