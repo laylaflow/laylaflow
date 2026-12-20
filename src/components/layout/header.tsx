@@ -122,7 +122,7 @@ export function Header() {
       </Tooltip>
       )}
 
-      {/* Jarvis answers questions and proposes actions; view-only members cannot use it. */}
+      {/* LayPilot answers questions and proposes actions; view-only members cannot use it. */}
       {user?.role !== 'viewer' && (
         <Button variant="ghost" size="sm" className="shrink-0 gap-1.5 text-violet-700 hover:bg-violet-50" data-testid="open-jarvis" onClick={() => window.dispatchEvent(new Event(OPEN_JARVIS_EVENT))}>
           <Sparkles className="h-4 w-4" aria-hidden="true" />

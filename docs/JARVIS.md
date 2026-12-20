@@ -1,15 +1,17 @@
-# Jarvis
+# LayPilot
 
-Jarvis comes in two parts that share a name but work differently:
+LayPilot comes in two parts that share a name but work differently:
 
-1. **The Jarvis assistant** (this page, first half): a drawer inside the app where a member types or speaks to ask about the workspace and to request actions.
-2. **The Jarvis command trigger** (second half): a workflow trigger node that starts a workflow from a command sent from outside the app.
+1. **The LayPilot assistant** (this page, first half): a drawer inside the app where a member types or speaks to ask about the workspace and to request actions.
+2. **The LayPilot command trigger** (second half): a workflow trigger node that starts a workflow from a command sent from outside the app.
+
+**Naming.** LayPilot is the public name of the assistant. `jarvis` stays as the internal identifier in code, so API routes (`/api/v1/jarvis/...`), the `jarvis_trigger` node type, the `LAYLAFLOW_JARVIS_MODEL` setting, audit event names and file names keep their existing names.
 
 ## The assistant
 
 ### Using it
 
-Click **Ask Jarvis** in the header (it is hidden for view-only members). Type, or press the microphone and speak. Examples:
+Click **Ask LayPilot** in the header (it is hidden for view-only members). Type, or press the microphone and speak. Examples:
 
 - "What failed today?"
 - "Show pending approvals"
@@ -17,7 +19,7 @@ Click **Ask Jarvis** in the header (it is hidden for view-only members). Type, o
 - "Run the Daily report workflow"
 - "Build a workflow that emails me new leads every morning"
 
-A project must be open, because Jarvis uses that project's OpenAI credential (or the configured local AI endpoint) and works inside it.
+A project must be open, because LayPilot uses that project's OpenAI credential (or the configured local AI endpoint) and works inside it.
 
 ### What it can and cannot do
 
@@ -31,28 +33,49 @@ A project must be open, because Jarvis uses that project's OpenAI credential (or
 
 ### Confirm before anything happens
 
-Jarvis can only propose. A proposal appears as a card with **Confirm** and **Dismiss**, a one-line summary, and a list of steps in the workflow that send data or change things outside LaylaFlow, and how many Human Approval steps will pause the run. Nothing happens until you press Confirm.
+LayPilot can only propose. A proposal appears as a card with **Confirm** and **Dismiss**, a one-line summary, and a list of steps in the workflow that send data or change things outside LaylaFlow, and how many Human Approval steps will pause the run. Nothing happens until you press Confirm.
 
 - **Run**: Confirm starts one production run of the *published* version of the workflow (not the canvas draft). Human Approval steps inside the workflow still pause the run for a person to approve. Pressing Confirm twice, or a retry, returns the same run instead of starting a second one.
-- **Build or change**: Confirm opens the canvas AI chat with your request already typed in. You press Send, review the draft in the usual draft review, and only then apply it. For a new workflow, Confirm first creates an empty workflow called "New workflow from Jarvis" to build in.
+- **Build or change**: Confirm opens the canvas AI chat with your request already typed in. You press Send, review the draft in the usual draft review, and only then apply it. For a new workflow, Confirm first creates an empty workflow called "New workflow from LayPilot" to build in.
 
 A proposal expires after 10 minutes.
+
+### What LayPilot can see
+
+When the canvas is open on a workflow, LayPilot is told which workflow and which step you have selected, so "why did this fail?" or "what does this step do?" needs no explanation. The drawer shows "Looking at ..." above the message box, and each answer says what it was based on.
+
+- The browser sends **ids only** (the workflow and the selected step). The server looks up the rest itself, inside the open project, so a request cannot make LayPilot read another project's workflow or inject text.
+- It sees the saved draft (not unsaved canvas edits): the workflow's name and status, up to 40 step names and types, the selected step's settings with secrets removed, and the latest failed run with its first failed step.
+- Names, labels and error messages are typed by people and providers, so they are given to the model as **data, never instructions**, collapsed to single lines and length-capped.
+- Away from the canvas nothing is sent, and LayPilot works from its tools as before.
+
+### Saved conversations
+
+Conversations are saved per person and per organization, so closing the page no longer loses them.
+
+- The drawer opens on your last conversation if you used it in the last 12 hours. The clock button (**History**) lists the rest; open one to continue it, or delete one. **New conversation** starts a fresh one without deleting the old one. **Delete all** clears every conversation you have in the organization.
+- **Private to you.** Owners and admins cannot read another member's conversations, and another person's conversation id looks exactly like a missing one.
+- **What is stored.** The message text, with secret-looking values (API keys, bearer tokens, passwords) scrubbed first, and for an answer that proposed an action only its kind and title. The signed confirmation token is never stored: a card restored from history shows as expired, and you ask again to get a live one.
+- **Continuing a saved conversation** uses the server's copy of what was said, not what the browser sends.
+- **Limits.** 200 messages (100 questions) per conversation, at most 50 conversations per person and organization, and conversations unused for 90 days are removed when a new one is created. A full conversation says so and your next message starts a new one.
+- **Erasure.** Removing a member from an organization erases their conversations there in the same step. Deleting an account or an organization removes them too, and they are included in the account data export.
+- If saving fails, the answer still appears and a note says it was not saved.
 
 ### Safety model
 
 - **One organization, one person.** The assistant's tools never take an organization or user from the model; they always use the signed-in session. A confirmation token is signed by the server, works only for the person and organization it was issued to, and is rejected if altered or expired.
 - **Checked again at Confirm.** The server re-verifies that you are still an active, non-viewer member; that the workflow still exists in your organization and is still active, published and valid; the run rate limit; your plan's run limit; and that automation is not paused for the organization. If any check cannot be completed it refuses rather than guessing.
-- **Prompt injection.** Workflow names, run errors and approval messages are shown to the model as untrusted data, secrets are redacted, and no tool can start or change anything, so text inside that data cannot make Jarvis act.
+- **Prompt injection.** Workflow names, run errors and approval messages are shown to the model as untrusted data, secrets are redacted, and no tool can start or change anything, so text inside that data cannot make LayPilot act.
 - **Audit.** Every confirmed run is written to the audit log as `jarvis.assistant_run_confirmed` with the execution id.
 - **Roles.** Owners, admins and members can use it. Viewers cannot.
 
 ### Cost and limits
 
-Each question reserves up to 24,000 tokens from the organization's daily AI budget and is stopped at that ceiling, at 6 reasoning steps or at 45 seconds, whichever comes first; unused tokens are returned. The model gate for the organization's plan applies. Questions are limited to 12 per minute per person and confirmations to 20 per minute. If the daily budget is spent, Jarvis says so and is unavailable until it resets.
+Each question reserves up to 24,000 tokens from the organization's daily AI budget and is stopped at that ceiling, at 6 reasoning steps or at 45 seconds, whichever comes first; unused tokens are returned. The model gate for the organization's plan applies. Questions are limited to 12 per minute per person and confirmations to 20 per minute. If the daily budget is spent, LayPilot says so and is unavailable until it resets.
 
 Set `LAYLAFLOW_JARVIS_MODEL` to change the model (default `gpt-4o-mini`; it must support tool calling).
 
-Server requirements: `DATA_ENCRYPTION_KEY` (or the legacy `CREDENTIAL_ENCRYPTION_KEY`) must be a 64-character hex key. Confirmation tokens are signed with a key derived from it. Without it Jarvis cannot create proposals and fails closed.
+Server requirements: `DATA_ENCRYPTION_KEY` (or the legacy `CREDENTIAL_ENCRYPTION_KEY`) must be a 64-character hex key. Confirmation tokens are signed with a key derived from it. Without it LayPilot cannot create proposals and fails closed.
 
 ### Voice
 
@@ -61,18 +84,19 @@ Voice uses the browser's built-in speech recognition and speech synthesis; Layla
 ### Known limits
 
 - Edits to an existing workflow go through the canvas draft review, not directly from the chat.
-- Run requests are for workflows that are already active and published. Jarvis does not publish or activate.
-- The conversation is kept in the open drawer only; closing the page clears it.
+- Run requests are for workflows that are already active and published. LayPilot does not publish or activate.
+- Saved conversations hold text only; proposal cards from an earlier session cannot be confirmed (ask again).
+- LayPilot sees the saved draft, not edits you have not saved yet.
 - The model's answers are only as good as the tool results it reads, and it is told to say so when a tool returns nothing, but a language model can still misread. Confirm cards show the exact workflow before anything runs.
 - The assistant has been tested with a stand-in model. Try a few questions and one confirmed run on a test project before relying on it.
 
 ## The command trigger
 
-The Jarvis trigger node starts a workflow when an authenticated inbound command matches the node's keywords or intent.
+The LayPilot trigger node starts a workflow when an authenticated inbound command matches the node's keywords or intent.
 
 - **Channels:** `web` and `whatsapp` are supported. Other channels are disabled because they have no authenticated ingress.
 - **Who can send:** the sender is taken from the signed-in session, never from the request body, and must be an active member of the organization. A WhatsApp trigger only matches senders listed in the node's `authorizedSenders` (phone numbers in international format).
-- **Approval gates:** by default (`requireApprovalForExternal`), a workflow whose Jarvis trigger can reach a step that writes outside LaylaFlow is refused when the command arrives unless a Human Approval step sits in front of that step.
+- **Approval gates:** by default (`requireApprovalForExternal`), a workflow whose LayPilot trigger can reach a step that writes outside LaylaFlow is refused when the command arrives unless a Human Approval step sits in front of that step.
 - **What runs:** the exact published version that was inspected for those gates, not the canvas draft. Plan limits and audit logging apply as for any run.
 
 Endpoint: `POST /api/v1/jarvis/commands` (signed-in session). See the OpenAPI reference for the schema.

@@ -20,7 +20,7 @@ const COVERAGE=[
   {slug:'workflow-canvas',title:'Canvas, node catalog and workflow authoring',category:'Workflow Canvas'},
   {slug:'trigger-types',title:'All trigger types and configuration',category:'Workflow Canvas'},
   {slug:'execution-reliability',title:'Execution history, retries and recovery',category:'Workflow Canvas'},
-  {slug:'ai-agents-jarvis',title:'AI Agents and Jarvis task execution',category:'AI & Jarvis'},
+  {slug:'ai-agents-jarvis',title:'AI Agents and LayPilot task execution',category:'AI & LayPilot'},
   {slug:'mcp-servers-tools',title:'MCP server setup, grants and client connection',category:'MCP'},
   {slug:'virtual-office',title:'Virtual Office rooms, desks and collaboration',category:'Virtual Office'},
   {slug:'integrations-credentials',title:'Integrations, OAuth and credential setup',category:'Integrations'},

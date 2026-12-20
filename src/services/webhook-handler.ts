@@ -459,12 +459,12 @@ export async function handleIncomingWebhook(
         .maybeSingle()
       if (projectError || typeof project?.org_id !== 'string' || !project.org_id) {
         logger.error({ projectError, webhookId: webhook.id, projectId }, 'Jarvis WhatsApp organization lookup failed')
-        return { success: false, message: 'Jarvis WhatsApp organization lookup temporarily unavailable', statusCode: 503 }
+        return { success: false, message: 'LayPilot WhatsApp organization lookup temporarily unavailable', statusCode: 503 }
       }
       const actorUserId = typeof workflow.published_by === 'string' ? workflow.published_by : ''
       if (!actorUserId) {
         logger.warn({ webhookId: webhook.id, workflowId }, 'Jarvis WhatsApp ingress has no published workflow owner')
-        return { success: true, message: 'Jarvis WhatsApp ingress is not configured by an active workflow publisher', statusCode: 202 }
+        return { success: true, message: 'LayPilot WhatsApp ingress is not configured by an active workflow publisher', statusCode: 202 }
       }
 
       const started: string[] = []
@@ -494,10 +494,10 @@ export async function handleIncomingWebhook(
             continue
           }
           logger.error({ webhookId: webhook.id, messageId: event.id, error }, 'Jarvis WhatsApp command dispatch failed')
-          return { success: false, message: 'Jarvis WhatsApp dispatch temporarily unavailable', statusCode: 503 }
+          return { success: false, message: 'LayPilot WhatsApp dispatch temporarily unavailable', statusCode: 503 }
         }
       }
-      return { success: true, message: 'Jarvis WhatsApp commands accepted', executionId: started[0], statusCode: 202 }
+      return { success: true, message: 'LayPilot WhatsApp commands accepted', executionId: started[0], statusCode: 202 }
     }
 
     // Optional payload check set on the trigger: refuse a body that does not match before anything is reserved or run.

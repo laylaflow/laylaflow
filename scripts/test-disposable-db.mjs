@@ -77,6 +77,7 @@ const sqlTests = [
   'supabase/tests/0238_external_write_ledger.sql',
   'supabase/tests/0239_external_write_reconciliation.sql',
   'supabase/tests/0251_reconciliation_replay_safety.sql',
+  'supabase/tests/0253_laypilot_conversations.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {

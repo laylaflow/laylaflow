@@ -18,7 +18,7 @@ const handlers = createHandlers({
       const limit = await checkRateLimit(`jarvis-confirm:${ctx.userId}`, 20, 60_000)
       if (!limit.allowed) return rateLimited(Math.max(1, Math.ceil((limit.resetAt - Date.now()) / 1000)))
     } catch {
-      return serviceUnavailable('Jarvis is temporarily unavailable')
+      return serviceUnavailable('LayPilot is temporarily unavailable')
     }
 
     let raw: unknown
@@ -45,7 +45,7 @@ const handlers = createHandlers({
         }
       }
       logger.error({ orgId: ctx.orgId, userId: ctx.userId, error }, 'Jarvis confirmation failed')
-      return serverError('Jarvis could not complete that action')
+      return serverError('LayPilot could not complete that action')
     }
   },
 })

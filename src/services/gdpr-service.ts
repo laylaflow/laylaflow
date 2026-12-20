@@ -28,6 +28,7 @@
  *  - organization_members
  *  - api_tokens
  *  - agent_memories (where user_id matches)
+ *  - laypilot_conversations (where user_id matches; their messages go with them)
  *  - agent_delegation_runs (where user_id matches)
  *  - oauth_states
  *  - audit logs (where user_id matches)
@@ -52,6 +53,8 @@ export interface UserDataExport {
   executions: Record<string, unknown>[]
   apiTokens: Record<string, unknown>[]
   agentMemories: Record<string, unknown>[]
+  /** Saved LayPilot assistant conversations, each with its messages in order. */
+  layPilotConversations: Record<string, unknown>[]
   auditLogs: Record<string, unknown>[]
 }
 
@@ -111,6 +114,22 @@ export async function exportUserData(userId: string): Promise<UserDataExport> {
     .select('id, scope, key, value, created_at')
     .eq('user_id', userId)
 
+  // Saved LayPilot conversations, with their messages in order
+  const { data: conversationRows } = await supabaseAdmin
+    .from(TABLES.laypilot_conversations)
+    .select('id, org_id, project_id, title, message_count, created_at, updated_at')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+  const layPilotConversations: Record<string, unknown>[] = []
+  for (const conversation of (conversationRows ?? []) as Record<string, unknown>[]) {
+    const { data: messageRows } = await supabaseAdmin
+      .from(TABLES.laypilot_messages)
+      .select('seq, role, content, proposals, created_at')
+      .eq('conversation_id', String(conversation.id))
+      .order('seq', { ascending: true })
+    layPilotConversations.push({ ...conversation, messages: messageRows ?? [] })
+  }
+
   // Audit logs — check if audit_logs table exists in TABLES
   let auditLogs: Record<string, unknown>[] = []
   try {
@@ -135,6 +154,7 @@ export async function exportUserData(userId: string): Promise<UserDataExport> {
     executions,
     apiTokens: (tokens ?? []) as Record<string, unknown>[],
     agentMemories: (memories ?? []) as Record<string, unknown>[],
+    layPilotConversations,
     auditLogs,
   }
 }
@@ -159,6 +179,7 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
   const tablesToDelete: Array<{ table: string; column: string }> = [
     { table: TABLES.api_tokens, column: 'user_id' },
     { table: TABLES.agent_memories, column: 'user_id' },
+    { table: TABLES.laypilot_conversations, column: 'user_id' },
     { table: TABLES.agent_delegation_runs, column: 'user_id' },
     { table: TABLES.oauth_states, column: 'user_id' },
     { table: TABLES.organization_members, column: 'user_id' },

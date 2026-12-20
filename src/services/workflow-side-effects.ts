@@ -142,7 +142,7 @@ const NODE_PROFILES: Record<string, StaticProfile> = {
   schedule_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow on a schedule' },
   conversation_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from a customer message and records it in that customer\'s chat history' },
   event_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow on an internal integration event' },
-  jarvis_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from an authenticated Jarvis voice or chat command' },
+  jarvis_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow from an authenticated LayPilot voice or chat command' },
   form_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when a public form is submitted' },
   email_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when an email arrives at its inbound address' },
   error_trigger: { effect: 'none', riskTier: NONE, categories: [], requiresApproval: false, summary: 'Starts the workflow when another workflow in the organization fails' },

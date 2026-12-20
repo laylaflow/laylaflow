@@ -1,11 +1,11 @@
 // Canvas expression picker: real canvas page, mocked API. Covers the Data Store condition row layout, the 32px
-// single-line expression input, the live preview (variables resolved, secrets shown as [Secret]) and the Jarvis
+// single-line expression input, the live preview (variables resolved, secrets shown as [Secret]) and the LayPilot
 // Trigger in the Triggers palette and its inspector.
 const { chromium } = require('playwright')
 const { BASE, ok, install, makeState, main } = require('./lib.cjs')
 
 const DEF = { nodes: [
-  { id: 'jv', type: 'jarvis_trigger', position: { x: 0, y: 100 }, data: { label: 'Jarvis Trigger', triggerKeywords: ['status'], channels: ['web'] } },
+  { id: 'jv', type: 'jarvis_trigger', position: { x: 0, y: 100 }, data: { label: 'LayPilot Trigger', triggerKeywords: ['status'], channels: ['web'] } },
   { id: 'ds', type: 'data_store', position: { x: 320, y: 100 }, data: {
     label: 'Find leads', operation: 'search_rows', storeName: 'Leads',
     conditions: [{ column: 'status', op: 'eq', value: 'Approved' }],
@@ -42,11 +42,11 @@ main('canvas-expression-picker', async r => {
   await page.locator('.react-flow__node').first().waitFor({ timeout: 15000 })
   await page.keyboard.press('Escape')
 
-  // Jarvis Trigger in the palette and the inspector.
-  r.check('Jarvis Trigger is listed in the palette', await page.getByTestId('step-palette-item-jarvis_trigger').count() === 1)
+  // LayPilot Trigger in the palette and the inspector.
+  r.check('LayPilot Trigger is listed in the palette', await page.getByTestId('step-palette-item-jarvis_trigger').count() === 1)
   await page.locator('.react-flow__node[data-id="jv"]').click({ position: { x: 20, y: 10 } })
   await page.waitForTimeout(300)
-  r.check('Jarvis Trigger opens its inspector', (await page.locator('body').innerText()).includes('Jarvis Trigger'))
+  r.check('LayPilot Trigger opens its inspector', (await page.locator('body').innerText()).includes('LayPilot Trigger'))
 
   // Data Store: open the step.
   await page.locator('.react-flow__node[data-id="ds"]').click({ position: { x: 20, y: 10 } })
