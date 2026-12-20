@@ -41,6 +41,7 @@ import { PAGINATION_LIMITS, objectFromPairs, pairsFromObject, readBodyType, read
 import { cn } from '@/lib/utils'
 import { MEMORY_RECALL_MAX_LIMIT, normalizeMemoryRecall, readToolIntegration, TOOL_INTEGRATIONS } from '@/lib/sub-nodes'
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
+import { EVENT_TRIGGER_SETTING_FIELDS } from '@/lib/event-trigger-settings'
 import { ModelTierField } from './model-tier-field'
 import { validateCron } from '@/services/cron'
 import { NodeTestPanel } from './node-test-panel'
@@ -987,6 +988,19 @@ function TriggerFields({ nodeId, data, nodeType }: { nodeId: string; data: Recor
               integrationIds={[eventIntegration]}
             />
           )}
+          {(EVENT_TRIGGER_SETTING_FIELDS[eventIntegration] ?? []).map(field => (
+            <FieldWrapper key={field.key}>
+              <Label className="text-xs text-slate-500">{field.label}</Label>
+              <Input
+                value={String(eventConfig[field.key] ?? '')}
+                onChange={e => updateConfig({ [field.key]: e.target.value })}
+                className="h-8 text-xs font-mono"
+                placeholder={field.placeholder}
+                aria-invalid={field.required ? !String(eventConfig[field.key] ?? '').trim() : undefined}
+              />
+              {field.help && <p className="text-[10px] text-slate-500">{field.help}</p>}
+            </FieldWrapper>
+          ))}
           {eventIntegration === 'gmail' && (
             <FieldWrapper>
               <Label className="text-xs text-slate-500">Gmail search (optional)</Label>
