@@ -109,6 +109,11 @@ export type EventTriggerIntegration =
   | 'flutterwave'
   | 'dropbox'
   | 'google_forms'
+  | 'square'
+  | 'razorpay'
+  | 'chargebee'
+  | 'wufoo'
+  | 'eventbrite'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -140,6 +145,7 @@ export type EventTriggerEvent =
   | 'new_transfer'
   | 'new_report_row'
   | 'new_transaction'
+  | 'new_attendee'
   | 'new_bounce'
   | 'new_subscription'
   | 'new_destination'
@@ -295,6 +301,11 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'flutterwave',
   'dropbox',
   'google_forms',
+  'square',
+  'razorpay',
+  'chargebee',
+  'wufoo',
+  'eventbrite',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -306,7 +317,7 @@ export function isEventTriggerIntegration(value: unknown): value is EventTrigger
 const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_email', 'new_row', 'new_issue', 'new_message', 'new_unresolved_issue',
   'new_item', 'new_event', 'new_deal', 'new_order', 'new_task', 'new_page',
-  'new_card', 'new_subscriber', 'new_profile', 'new_conversation', 'new_comment', 'new_mention', 'new_ticket', 'new_file',
+  'new_attendee', 'new_card', 'new_subscriber', 'new_profile', 'new_conversation', 'new_comment', 'new_mention', 'new_ticket', 'new_file',
   'new_todo', 'new_candidate', 'new_employee', 'new_invitee',
   'new_envelope', 'new_merge_request', 'new_deployment', 'new_transfer',
   'new_report_row', 'new_transaction', 'new_bounce',
@@ -415,6 +426,11 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   flutterwave: 'new_transaction',
   dropbox: 'new_or_updated_file',
   google_forms: 'new_response',
+  square: 'new_transaction',
+  razorpay: 'new_transaction',
+  chargebee: 'new_subscription',
+  wufoo: 'new_response',
+  eventbrite: 'new_attendee',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

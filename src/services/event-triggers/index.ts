@@ -103,6 +103,11 @@ import { paystackEventTriggerProvider } from './providers/paystack'
 import { flutterwaveEventTriggerProvider } from './providers/flutterwave'
 import { dropboxEventTriggerProvider } from './providers/dropbox'
 import { googleFormsEventTriggerProvider, GOOGLE_FORM_ID_PATTERN } from './providers/google-forms'
+import { squareEventTriggerProvider } from './providers/square'
+import { razorpayEventTriggerProvider } from './providers/razorpay'
+import { chargebeeEventTriggerProvider, CHARGEBEE_SITE_PATTERN } from './providers/chargebee'
+import { wufooEventTriggerProvider, WUFOO_FORM_PATTERN, WUFOO_SUBDOMAIN_PATTERN } from './providers/wufoo'
+import { eventbriteEventTriggerProvider, EVENTBRITE_EVENT_ID_PATTERN } from './providers/eventbrite'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -201,6 +206,11 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   flutterwave: flutterwaveEventTriggerProvider,
   dropbox: dropboxEventTriggerProvider,
   google_forms: googleFormsEventTriggerProvider,
+  square: squareEventTriggerProvider,
+  razorpay: razorpayEventTriggerProvider,
+  chargebee: chargebeeEventTriggerProvider,
+  wufoo: wufooEventTriggerProvider,
+  eventbrite: eventbriteEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */
@@ -282,6 +292,22 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     const path = data.path
     if (path !== undefined && typeof path !== 'string') warnings.push('Dropbox folder path must be text, for example "/Clients/Invoices" (leave empty for the whole Dropbox).')
     else if (badString(path)) warnings.push('Dropbox folder path is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'chargebee') {
+    if (data.site !== undefined && data.site !== '' && (typeof data.site !== 'string' || !CHARGEBEE_SITE_PATTERN.test(data.site.trim()))) warnings.push('Chargebee site must be your site name, for example "acme" for acme.chargebee.com (leave empty to use the connection\'s base URL).')
+    return warnings
+  }
+
+  if (integration === 'wufoo') {
+    if (typeof data.formHash !== 'string' || !WUFOO_FORM_PATTERN.test(data.formHash.trim())) warnings.push('Wufoo trigger needs a formHash (the form identifier from its API information page).')
+    if (data.subdomain !== undefined && data.subdomain !== '' && (typeof data.subdomain !== 'string' || !WUFOO_SUBDOMAIN_PATTERN.test(data.subdomain.trim()))) warnings.push('Wufoo subdomain must be your account name, for example "acme" for acme.wufoo.com.')
+    return warnings
+  }
+
+  if (integration === 'eventbrite') {
+    if (typeof data.eventId !== 'string' || !EVENTBRITE_EVENT_ID_PATTERN.test(data.eventId.trim())) warnings.push('Eventbrite trigger needs an eventId (the number in the event\'s URL).')
     return warnings
   }
 

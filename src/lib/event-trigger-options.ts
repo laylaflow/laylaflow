@@ -85,4 +85,9 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'zoom', label: 'Zoom — new cloud recording', event: 'new_recording', defaultConfig: { userId: '' } },
   { id: 'paystack', label: 'Paystack — new successful payment', event: 'new_transaction', defaultConfig: {} },
   { id: 'flutterwave', label: 'Flutterwave — new successful payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'square', label: 'Square — new payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'razorpay', label: 'Razorpay — new captured payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'chargebee', label: 'Chargebee — new subscription', event: 'new_subscription', defaultConfig: { site: '' } },
+  { id: 'wufoo', label: 'Wufoo — new form entry', event: 'new_response', defaultConfig: { formHash: '', subdomain: '' } },
+  { id: 'eventbrite', label: 'Eventbrite — new attendee', event: 'new_attendee', defaultConfig: { eventId: '' } },
 ] as const
