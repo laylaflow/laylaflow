@@ -2,7 +2,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { supabaseAdmin } from '@/lib/db'
-import { executeIntegrationOperation } from '@/services/integration-manager'
 import { resolveNodeCredential } from '@/services/execution-engine'
 import { clearExecutionCredentialCache } from '@/services/execution-cancel'
 import {
@@ -22,6 +21,12 @@ import { createFakeDb, type Row, type Tables } from './session-route-fixture'
  * (executeIntegrationOperation and resolveNodeCredential), the publish-time
  * projection in draft review, and the publish-gate refusal.
  */
+
+// Load a private copy of the executor. Bun's mock.module is process-wide and other files stub
+// '@/services/integration-manager'; a cache-busting query gives this file the real implementation
+// regardless of file order (tsc cannot see through the variable specifier, hence the cast).
+const realManagerSpecifier = '@/services/integration-manager?real'
+const { executeIntegrationOperation } = (await import(realManagerSpecifier)) as typeof import('@/services/integration-manager')
 
 const tables: Tables = {}
 const fake = createFakeDb(tables)

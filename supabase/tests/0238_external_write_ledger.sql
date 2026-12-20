@@ -42,7 +42,9 @@ BEGIN
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   BEGIN
     PERFORM public.claim_external_write(v_execution,v_node,v_write,'org-test','create_charge');
-  EXCEPTION WHEN insufficient_privilege THEN
+  EXCEPTION WHEN insufficient_privilege OR raise_exception THEN
+    -- The RPC raises a plain exception ('service_role required') for non-service roles.
+    IF SQLERRM <> 'service_role required' THEN RAISE; END IF;
     v_rejected := true;
   END;
   IF NOT v_rejected THEN RAISE EXCEPTION 'Non-service role unexpectedly claimed an external write'; END IF;

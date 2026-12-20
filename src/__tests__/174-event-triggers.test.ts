@@ -561,8 +561,8 @@ describe('event trigger poller', () => {
     expect(harness.tables[TABLES.workflow_event_triggers][0].enabled).toBe(true)
   })
 
-  it('polls bot-token and basic-auth credentials, but still disables a credential with no secret at all', async () => {
-    for (const data of [{ bot_token: 'b' }, { username: 'u', password: 'p' }]) {
+  it('polls bot-token and basic-auth credentials (including a key stored as the username alone), but still disables a credential with no secret at all', async () => {
+    for (const data of [{ bot_token: 'b' }, { username: 'u', password: 'p' }, { username: 'api-key-as-username' }]) {
       harness = installPollerHarness()
       harness.tables[TABLES.credentials][0].auth_type = 'api_key'
       harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential(data)
