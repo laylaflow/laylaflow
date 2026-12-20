@@ -27,11 +27,11 @@ import { mergeWorkflowNodeOutput } from './workflow-context'
 import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, FOR_EACH_DURABLE_THRESHOLD, itemContext, readForEachSetting, resolveForEachList, runForEachStep, withoutForEach } from './for-each'
 import { createSupabaseIteratorStore, runDurableForEachStep, type IteratorRunStore } from './iterator-run'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
-import { resolveRunWorkflowVariables, VARIABLE_OVERRIDES_MARKER } from '@/lib/workflow-variable-overrides'
+import { readRunVariableOverrides, resolveRunWorkflowVariables, VARIABLE_OVERRIDES_MARKER } from '@/lib/workflow-variable-overrides'
 import { FEATURE_FLAGS, isFeatureEnabledStrict } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
-import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps } from './execution-resume'
+import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps, findReconciledSuccessInReplayRange } from './execution-resume'
 import { executionGate } from '@/lib/workflow-run-gate'
 import { executionCredentialCache, executionAbortControllers, clearExecutionCredentialCache, requestExecutionAbort } from './execution-cancel'
 import { DEFAULT_TIMEOUT_MS, executeNodeWithSafeRetries } from './execution-node-runner'
@@ -56,6 +56,21 @@ export { executeNode, executeNodeWithSafeRetries } from './execution-node-runner
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+async function getReconciledSucceededNodeIds(executionId: string, rows: readonly Record<string, unknown>[]): Promise<string[]> {
+  if (rows.length === 0) return []
+  const { data, error } = await supabaseAdmin
+    .from('provider_action_reconciliation_events')
+    .select('node_execution_id')
+    .eq('execution_id', executionId)
+    .eq('decision', 'confirmed_succeeded')
+    .limit(1000)
+  if (error || (data?.length ?? 0) >= 1000) throw new Error('Reconciled provider outcomes could not be verified')
+  const nodeByExecutionId = new Map(rows.map(row => [String(row.id), String(row.node_id)]))
+  return [...new Set((data ?? [])
+    .map((event: Record<string, unknown>) => nodeByExecutionId.get(String(event.node_execution_id)))
+    .filter((nodeId): nodeId is string => Boolean(nodeId)))]
 }
 
 function isWorkflowDefinition(value: unknown): value is WorkflowDefinition {
@@ -117,6 +132,7 @@ export type ExecutionReplayErrorCode =
   | 'source_not_terminal'
   | 'preflight_unavailable'
   | 'outcome_unknown'
+  | 'reconciled_side_effect'
   | 'snapshot_invalid'
 
 export class ExecutionReplayError extends Error {
@@ -632,7 +648,7 @@ export async function replayExecution(
 
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id,node_type,input,status,error')
+    .select('id,node_id,node_type,input,status,error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Execution replay preflight failed')
@@ -645,6 +661,16 @@ export async function replayExecution(
   }))
   if (findUnknownOutcomeStep(steps)) {
     throw new ExecutionReplayError('outcome_unknown', 'A step in this run has an unknown provider outcome. Reconcile that step before replaying the workflow.')
+  }
+  let reconciledSuccessNodes: string[]
+  try {
+    reconciledSuccessNodes = await getReconciledSucceededNodeIds(executionId, (stepRows || []) as Record<string, unknown>[])
+  } catch (error) {
+    logger.error({ executionId, error }, 'Execution replay reconciliation preflight failed')
+    throw new ExecutionReplayError('preflight_unavailable', 'Execution replay reconciliation preflight is temporarily unavailable')
+  }
+  if (reconciledSuccessNodes.length > 0) {
+    throw new ExecutionReplayError('reconciled_side_effect', 'Full replay is blocked because an external action in this run was confirmed successful. Resume from a checkpoint or replay from a later step to avoid repeating it.')
   }
 
   const workflowSnapshot = exec.workflow_definition
@@ -663,12 +689,21 @@ export async function replayExecution(
     userId,
     triggeredBy: 'replay',
     triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
+    variableOverrides: carriedVariableOverrides(workflowSnapshot.variables, replayTriggerData),
     workflowDefinition: workflowSnapshot,
     workflowVersion: snapshotVersion,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
     replayOf: executionId,
     retryRequestKey,
   })
+}
+
+/**
+ * Per-run variable overrides stored on a run, read back for a run that continues it (replay, retry,
+ * resume). Validated against the definition the new run will use, so a changed variable fails loudly.
+ */
+function carriedVariableOverrides(variables: unknown, triggerData: unknown): Record<string, unknown> {
+  return readRunVariableOverrides(variables, triggerData && typeof triggerData === 'object' ? triggerData as Record<string, unknown> : {})
 }
 
 /**
@@ -756,7 +791,7 @@ export async function replayExecutionFromStep(
   const upstreamIds = computeUpstreamNodeIds(snapshot, fromNodeId)
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id, node_type, input, status, error')
+    .select('id, node_id, node_type, input, status, error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Step replay prior-steps lookup failed')
@@ -769,6 +804,11 @@ export async function replayExecutionFromStep(
   }))
   if (findUnknownOutcomeStep(steps)) {
     throw new Error('A step in this run may already have acted on an outside service and its outcome is unknown. Check the result with the provider first.')
+  }
+  const reconciledSuccessNodes = await getReconciledSucceededNodeIds(executionId, (stepRows || []) as Record<string, unknown>[])
+  const repeatedConfirmedAction = findReconciledSuccessInReplayRange(snapshot, fromNodeId, reconciledSuccessNodes)
+  if (repeatedConfirmedAction) {
+    throw new Error(`Replay would repeat an external action already confirmed successful at step ${repeatedConfirmedAction}; choose a step after that action.`)
   }
   const checkpointedCarried = carriedStepIds(steps).filter((nodeId) => upstreamIds.includes(nodeId))
   if (checkpointedCarried.length < 1) {
@@ -786,6 +826,7 @@ export async function replayExecutionFromStep(
     userId,
     triggeredBy: 'replay',
     triggerData: (replayTriggerData && typeof replayTriggerData === 'object' ? replayTriggerData as Record<string, unknown> : {}),
+    variableOverrides: carriedVariableOverrides(currentDefinition.variables, replayTriggerData),
     workflowDefinition: currentDefinition,
     workflowVersion: typeof (workflow.published_version ?? workflow.version) === 'number' ? Number(workflow.published_version ?? workflow.version) : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
@@ -1073,7 +1114,7 @@ export async function replayExecutionFromStepWithOverrides(
   const upstreamIds = computeUpstreamNodeIds(snapshot, fromNodeId)
   const { data: stepRows, error: stepRowsError } = await supabaseAdmin
     .from(TABLES.node_executions)
-    .select('node_id, node_type, input, status, error')
+    .select('id, node_id, node_type, input, status, error')
     .eq('execution_id', executionId)
   if (stepRowsError) {
     logger.error({ executionId, error: stepRowsError }, 'Debug replay prior-steps lookup failed')
@@ -1086,6 +1127,11 @@ export async function replayExecutionFromStepWithOverrides(
   }))
   if (findUnknownOutcomeStep(steps)) {
     throw new Error('A step in this run may already have acted on an outside service and its outcome is unknown. Check the result with the provider first.')
+  }
+  const reconciledSuccessNodes = await getReconciledSucceededNodeIds(executionId, (stepRows || []) as Record<string, unknown>[])
+  const repeatedConfirmedAction = findReconciledSuccessInReplayRange(snapshot, fromNodeId, reconciledSuccessNodes)
+  if (repeatedConfirmedAction) {
+    throw new Error(`Replay would repeat an external action already confirmed successful at step ${repeatedConfirmedAction}; choose a step after that action.`)
   }
   const checkpointedCarried = carriedStepIds(steps).filter((nodeId) => upstreamIds.includes(nodeId))
   if (checkpointedCarried.length < 1) {
@@ -1114,6 +1160,7 @@ export async function replayExecutionFromStepWithOverrides(
       __laylaflow_debug_replay_overrides: appliedOverrides.map(o => ({ nodeId: o.nodeId, type: o.type, fields: o.fields })),
       __laylaflow_debug_replay_from: fromNodeId,
     },
+    variableOverrides: carriedVariableOverrides(patchedDefinition.variables, replayTriggerData),
     workflowDefinition: patchedDefinition,
     workflowVersion: typeof workflow.version === 'number' ? workflow.version : undefined,
     timeoutMs: Number.isSafeInteger(Number(exec.timeout_ms)) ? Number(exec.timeout_ms) : undefined,
@@ -1492,10 +1539,17 @@ export async function runWorkflowExecution(
   const runWorkflowVariables = resolveRunWorkflowVariables(definition.variables, triggerData)
   const { visibleTriggerData } = runWorkflowVariables
   const persistedContextValue = persistedExecution ? decodeSensitiveField('executions', 'context', persistedExecution.context) : undefined
-  let context: Record<string, unknown> =
-    persistedContextValue && typeof persistedContextValue === 'object'
-      ? persistedContextValue as Record<string, unknown>
-      : { triggerData: visibleTriggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
+  // executions.context defaults to '{}' (migration 0001), so a brand-new run reads back an empty object. That is
+  // not a checkpoint: only a context that already holds keys continues a previous run. Treating '{}' as a
+  // checkpoint dropped the trigger payload and every node saw an empty triggerData.
+  const persistedContextIsCheckpoint = Boolean(persistedContextValue)
+    && typeof persistedContextValue === 'object'
+    && !Array.isArray(persistedContextValue)
+    && Object.keys(persistedContextValue as Record<string, unknown>).length > 0
+  let context: Record<string, unknown> = persistedContextIsCheckpoint
+    ? { ...(persistedContextValue as Record<string, unknown>) }
+    : { triggerData: visibleTriggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
+  if (context.triggerData === undefined) context = { ...context, triggerData: visibleTriggerData }
   // Organization variables ({{vars.NAME}}) are read fresh each time a run starts or resumes.
   // Test runs read test values; real triggers read production values. {{system.NAME}} are built-in values.
   const runEnvironment = environmentForTrigger(typeof persistedExecution?.triggered_by === 'string' ? persistedExecution.triggered_by : undefined)
@@ -1743,13 +1797,20 @@ export async function runWorkflowExecution(
 
     if (Date.now() - start > effectiveTimeoutMs) {
       hasError = true
-      const { error: timeoutPersistError } = await updateExecution({
+      const { data: timedOut, error: timeoutPersistError } = await updateExecution({
         status: 'timeout',
         error: { message: 'Workflow execution timeout', code: 'WORKFLOW_TIMEOUT', retryable: true },
         finished_at: new Date().toISOString(),
         duration_ms: Date.now() - start,
-      })
+      }).eq('status', 'running').select('id').maybeSingle()
       if (timeoutPersistError) throw timeoutPersistError
+      // Cancellation may commit after the loop's status check but before this
+      // terminal write. Only a still-running execution may become timed out.
+      if (!timedOut?.id) {
+        const latestStatus = await getExecutionStatus(executionId)
+        if (latestStatus === 'cancelled') { clearExecutionCredentialCache(executionId); return }
+        if (latestStatus !== 'timeout') throw new Error('Execution timeout state changed unexpectedly')
+      }
       // Event subscriptions (native webhooks): fire-and-forget emission —
       // delivery failure never affects the execution, and the reconciliation
       // sweep backstops anything missed here.
@@ -2774,29 +2835,39 @@ export async function runWorkflowExecution(
     }
     const processedNodes = completedOrSkipped.size
     if (processedNodes !== nodes.length) {
-      const { error: incompletePersistError } = await updateExecution({
+      const { data: failed, error: incompletePersistError } = await updateExecution({
         status: 'failed',
         error: { message: 'Workflow graph could not be fully resolved', code: 'DAG_EXECUTION_INCOMPLETE' },
         finished_at: new Date().toISOString(),
         duration_ms: Date.now() - start,
-      }).eq('id', executionId).eq('status', 'running')
+      }).eq('status', 'running').select('id').maybeSingle()
       if (incompletePersistError) throw incompletePersistError
-      void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
+      if (!failed?.id) {
+        const latestStatus = await getExecutionStatus(executionId)
+        if (latestStatus === 'cancelled') { clearExecutionCredentialCache(executionId); return }
+        if (latestStatus !== 'failed') throw new Error('Execution failure state changed unexpectedly')
+      } else {
+        void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'failed' })
+      }
     } else {
-      const { error: completionPersistError } = await updateExecution({
+      const { data: completed, error: completionPersistError } = await updateExecution({
         status: 'completed',
         finished_at: new Date().toISOString(),
         duration_ms: Date.now() - start,
         current_node_id: null,
-      })
+      }).eq('status', 'running').select('id').maybeSingle()
       if (completionPersistError) throw completionPersistError
-      const finalStatus = await getExecutionStatus(executionId)
-      if (finalStatus === 'cancelled') {
-        clearExecutionCredentialCache(executionId)
-        return
-      }
-      if (finalStatus !== 'completed') {
-        throw new Error('Execution completion state changed unexpectedly')
+      // Do not let a worker overwrite a concurrent cancellation (or another
+      // terminal transition) after its final pre-completion status check.
+      if (!completed?.id) {
+        const finalStatus = await getExecutionStatus(executionId)
+        if (finalStatus === 'cancelled') {
+          clearExecutionCredentialCache(executionId)
+          return
+        }
+        if (finalStatus !== 'completed') {
+          throw new Error('Execution completion state changed unexpectedly')
+        }
       }
       // Event subscriptions: the run completed successfully.
       void emitExecutionTerminalEvent({ executionId, orgId: executionOrgId, projectId, status: 'completed' })

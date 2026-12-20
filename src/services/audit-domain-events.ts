@@ -34,6 +34,9 @@ export const AUDIT_ACTIONS = {
   API_TOKEN_CREATED: 'api_token.created',
   API_TOKEN_REVOKED: 'api_token.revoked',
   APPROVAL_DECIDED: 'approval.decided',
+  AGENT_SKILL_CREATED: 'agent_skill.created',
+  AGENT_SKILL_UPDATED: 'agent_skill.updated',
+  AGENT_SKILL_DELETED: 'agent_skill.deleted',
   STRIPE_WEBHOOK_RECONCILIATION_CHECKED: 'stripe_webhook.reconciliation_checked',
   STRIPE_WEBHOOK_RECONCILIATION_MISSING: 'stripe_webhook.reconciliation_missing',
   STRIPE_WEBHOOK_RECONCILIATION_IMPORTED: 'stripe_webhook.reconciliation_imported',
@@ -59,6 +62,7 @@ export const AUDIT_RESOURCES = {
   API_TOKEN: 'api_token',
   APPROVAL: 'approval',
   EXECUTION: 'execution',
+  AGENT_SKILL: 'agent_skill',
 } as const
 
 /**
@@ -74,15 +78,17 @@ const DOMAIN_AUDITED_ROUTES = new Set([
   '/api/v1/organizations/members/invites',
   '/api/v1/organizations/members/status',
   '/api/v1/api-tokens',
+  '/api/v1/ai/skills',
 ])
 
 export function isDomainAuditedRoute(pathname: string): boolean {
   if (DOMAIN_AUDITED_ROUTES.has(pathname)) return true
   // Dynamic segment: /api/v1/api-tokens/[id] (service-token revoke).
   if (pathname.startsWith('/api/v1/api-tokens/')) return true
+  if (/^\/api\/v1\/ai\/skills\/[^/]+$/.test(pathname)) return true
+  if (/^\/api\/v1\/approvals\/[^/]+$/.test(pathname)) return true
   if (/^\/api\/v1\/webhooks\/[^/]+\/sync$/.test(pathname)) return true
   if (/^\/api\/v1\/webhooks\/[^/]+\/deliveries$/.test(pathname)) return true
-  if (/^\/api\/v1\/approvals\/[^/]+$/.test(pathname)) return true
   return /^\/api\/v1\/executions\/[^/]+\/retry$/.test(pathname)
 }
 
