@@ -293,8 +293,7 @@ const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_report_row', 'new_transaction', 'new_bounce',
   'new_subscription', 'new_destination', 'new_collection_item',
   'new_lead', 'new_prospect', 'new_list', 'new_call',
-  'new_page', 'new_deal', 'new_update', 'new_response', 'new_record', 'new_contact',
-  'new_invoice',
+  'new_page', 'new_deal', 'new_update', 'new_response', 'new_record', 'new_contact', 'new_invoice',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {

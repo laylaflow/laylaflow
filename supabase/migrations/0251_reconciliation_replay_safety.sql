@@ -108,7 +108,7 @@ begin
 
     update public.node_executions
       set status='error',
-          output=null,
+          output='{}'::jsonb,
           error=jsonb_build_object(
             'message','An administrator verified that the provider did not perform this action. Review the workflow before explicitly resuming.',
             'code','OPERATOR_CONFIRMED_NOT_PERFORMED',

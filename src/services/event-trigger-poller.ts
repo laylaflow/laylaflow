@@ -103,7 +103,7 @@ export interface RunDueEventTriggersOptions {
   limit?: number
   /** Execution starter override (tests); defaults to the real startExecution. */
   startExecutionFn?: typeof startExecution
-  /** Injectable access-token exchanges for bring-your-own-app credentials (tests); defaults to Xero, QuickBooks and Zoom. */
+  /** Injectable access-token exchanges for bring-your-own-app credentials (tests); defaults to the registered minters. */
   tokenMinters?: SelfManagedTokenMinterMap
 }
 
@@ -304,24 +304,12 @@ async function processClaimedTrigger(
     decrypted = fresh.data
     const minter = tokenMinters[trigger.integration]
     if (minter && hasSelfManagedOAuth(decrypted)) {
-      // Bring-your-own-app credential (Xero, QuickBooks, Zoom): it stores a client id and secret, not an access token.
-      // Exchange it exactly as the connector does on every call, and save a rotated refresh token the same way, so a
-      // trigger poll and a workflow step leave the credential in the same state.
       persistCredentialFields = credentialFieldPersister(credentialId, decrypted)
       const minted = await mintSelfManagedAccessToken(trigger.integration, minter, {
-        auth: {
-          type: String(credentialRow.auth_type || 'oauth2') as ConnectorContext['auth']['type'],
-          accessToken: '', apiKey: '', botToken: '', username: '', password: '',
-          ...pickConnectorCredentialFields(decrypted),
-        },
-        env: {},
-        signal: AbortSignal.timeout(EVENT_TRIGGER_POLL_TIMEOUT_MS),
-        persistCredentialFields,
+        auth: { type: String(credentialRow.auth_type || 'oauth2') as ConnectorContext['auth']['type'], accessToken: '', apiKey: '', botToken: '', username: '', password: '', ...pickConnectorCredentialFields(decrypted) },
+        env: {}, signal: AbortSignal.timeout(EVENT_TRIGGER_POLL_TIMEOUT_MS), persistCredentialFields,
       })
-      if (!minted.ok) {
-        await handlePollFailure(trigger, minted.error)
-        return
-      }
+      if (!minted.ok) { await handlePollFailure(trigger, minted.error); return }
       accessToken = minted.accessToken
     } else {
       accessToken = typeof decrypted.access_token === 'string' && decrypted.access_token
@@ -332,8 +320,14 @@ async function processClaimedTrigger(
             ? decrypted.accessToken
             : ''
     }
-    if (!accessToken) {
-      await disableTrigger(trigger, 'Disabled automatically: the credential has no access token.')
+    // API-key, bot-token and basic-auth credentials carry no access token by design; each provider reads the
+    // secret it needs and reports a missing one as an auth failure. Only a credential with no secret at all is dead.
+    const hasSecret = Boolean(accessToken)
+      || Boolean(decrypted.api_key || decrypted.apiKey)
+      || Boolean(decrypted.bot_token || decrypted.botToken)
+      || Boolean(decrypted.username || decrypted.password)
+    if (!hasSecret) {
+      await disableTrigger(trigger, 'Disabled automatically: the credential has no access token or key.')
       return
     }
   }

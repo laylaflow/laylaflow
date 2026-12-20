@@ -19,17 +19,27 @@ declare
   v_def_b jsonb := '{"nodes":[],"edges":[],"variables":[],"name":"b"}'::jsonb;
   v_row public.workflows%rowtype;
   v_rejected boolean;
+  v_history_before integer;
 begin
   insert into public.organizations(id,name,slug) values(v_org,'Publish test',v_org);
-  insert into public.organization_members(org_id,user_id,role,status) values
-    (v_org,v_owner,'owner','active'),
-    (v_org,v_member,'member','active');
+  insert into auth.users(id,email) values (v_owner,'owner-' || v_owner || '@example.test'),(v_member,'member-' || v_member || '@example.test');
+  -- Creating an auth user bootstraps a personal organization membership; the test places them in its own org instead.
+  delete from public.organization_members where user_id in (v_owner, v_member);
+  insert into public.organization_members(org_id,user_id,email,role,status) values
+    (v_org,v_owner,'owner-' || v_owner || '@example.test','owner','active'),
+    (v_org,v_member,'member-' || v_member || '@example.test','member','active');
   insert into public.projects(id,name,org_id) values(v_project,'Publish test',v_org);
   insert into public.workflows(id,name,project_id,definition,version,is_active,is_valid)
   values(v_workflow,'Publish test',v_project,v_def_a,1,false,true);
 
-  -- Backfill shape: a workflow created before the migration (or without a
-  -- publish) still resolves a published snapshot equal to its draft.
+  -- Backfill shape: a workflow created before the migration still resolves a published snapshot equal to its
+  -- draft. The migration's backfill runs once, at migration time, so replay that exact statement for this
+  -- pre-existing row (rows inserted afterwards are intentionally unpublished until publish_workflow).
+  update public.workflows
+    set published_definition = definition,
+        published_version = version,
+        published_at = updated_at
+    where id = v_workflow and published_definition is null;
   if (select published_definition from public.workflows where id = v_workflow) is distinct from v_def_a then
     raise exception 'published snapshot was not backfilled from the draft';
   end if;
@@ -39,6 +49,7 @@ begin
 
   -- Draft save: bumps version and appends history, never touches is_active
   -- or the published snapshot.
+  select count(*) into v_history_before from public.workflow_versions where workflow_id = v_workflow;
   v_row := public.save_workflow_revision(v_workflow, v_def_b, 2, v_owner, v_owner, true, true, '[]'::jsonb, null, null);
   if v_row.version <> 2 or v_row.is_active is not false then
     raise exception 'draft revision did not bump the version or disturbed is_active';
@@ -46,8 +57,8 @@ begin
   if v_row.published_definition is distinct from v_def_a or v_row.published_version <> 1 then
     raise exception 'draft revision must not republish';
   end if;
-  if (select count(*) from public.workflow_versions where workflow_id = v_workflow) <> 2 then
-    raise exception 'draft revision did not append a history row';
+  if (select count(*) from public.workflow_versions where workflow_id = v_workflow) <> v_history_before + 1 then
+    raise exception 'draft revision did not append exactly one history row';
   end if;
 
   -- A member cannot save a revision.
