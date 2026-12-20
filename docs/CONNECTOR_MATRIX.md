@@ -4,7 +4,7 @@ Generated from the production modules by `scripts/generate-connector-matrix.ts` 
 The conformance harness (`src/__tests__/215-connector-conformance.test.ts`) fails CI when this file
 no longer matches the code, so the matrix cannot rot.
 
-Integrations: **213** · Operations: **998** · Polling-trigger integrations: **86**
+Integrations: **213** · Operations: **998** · Polling-trigger integrations: **98**
 Verified against the real provider: **0 of 213**. Everything else is built from provider documentation and tested against recorded responses only; see `src/services/connector-live-verification.ts`.
 
 Legend: **ops** = catalog operations (runtime = executed by the connector registry, inline = adapter in `integration-manager.ts` or engine-native); **polling** = canonical event-trigger event; **webhook** = additional webhook-delivered triggers; **probe** = credential test-connection probe.
@@ -208,9 +208,9 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Unsplash (`unsplash`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Vimeo (`vimeo`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Calendly (`calendly`) | utility | api_key | 6 (6/0) | new_invitee | invitee_created | yes |  | no |
-| Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | — | order_placed | yes |  | no |
+| Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | new_attendee | order_placed | yes |  | no |
 | Flutterwave (`flutterwave`) | utility | api_key | 6 (6/0) | new_transaction | charge_completed | yes |  | no |
-| Google Forms (`google_forms`) | utility | oauth2 | 3 (3/0) | — | form_submitted | yes |  | no |
+| Google Forms (`google_forms`) | utility | oauth2 | 3 (3/0) | new_response | form_submitted | yes |  | no |
 | HTTP Poller (`http_poller`) | utility | none | 1 (1/0) | — | — | NO |  | no |
 | HTTP Request (`http_request`) | utility | bearer_token, api_key, basic_auth | 1 (0/1: request) | — | webhook | NO |  | no |
 | IFTTT (`ifttt`) | utility | api_key, bearer_token | 1 (1/0) | — | — | NO |  | no |
