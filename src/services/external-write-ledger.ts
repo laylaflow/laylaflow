@@ -1,5 +1,5 @@
 /**
- * Exactly-once guard for app writes (migration 0238). See the migration for the states.
+ * Attempt-fenced idempotency guard for app writes (migration 0238). See the migration for the states.
  *
  * `claimExternalWrite` fails closed: when the ledger cannot be reached the write is blocked rather than
  * risked. `finishExternalWrite` never throws: the write already happened, and a lost record only means a
@@ -13,7 +13,7 @@ import { redactSensitive } from '@/lib/redaction'
 export const MAX_STORED_RESULT_BYTES = 64 * 1024
 
 export type ExternalWriteClaim =
-  | { state: 'claimed' }
+  | { state: 'claimed'; claimToken: string }
   | { state: 'done'; result: Record<string, unknown> | null }
   | { state: 'in_flight' }
 
@@ -22,6 +22,10 @@ export interface ExternalWriteRef {
   nodeId: string
   writeKey: string
   nodeExecutionId?: string
+}
+
+export interface ExternalWriteAttemptRef extends ExternalWriteRef {
+  claimToken: string
 }
 
 function canonical(value: unknown): unknown {
@@ -55,7 +59,13 @@ export async function claimExternalWrite(ref: ExternalWriteRef & { orgId?: strin
     throw new Error('The write guard could not verify this change, so it was not sent.')
   }
   const state = (data as { state?: unknown } | null)?.state
-  if (state === 'claimed') return { state }
+  if (state === 'claimed') {
+    const claimToken = (data as { claim_token?: unknown }).claim_token
+    if (typeof claimToken !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claimToken)) {
+      throw new Error('The write guard returned no valid attempt identity, so the change was not sent.')
+    }
+    return { state, claimToken }
+  }
   if (state === 'in_flight') return { state }
   if (state === 'done') {
     const result = (data as { result?: unknown }).result
@@ -64,7 +74,7 @@ export async function claimExternalWrite(ref: ExternalWriteRef & { orgId?: strin
   throw new Error('The write guard returned an unreadable answer, so the change was not sent.')
 }
 
-export async function finishExternalWrite(ref: ExternalWriteRef, outcome: { status: 'done'; result: Record<string, unknown> } | { status: 'failed'; errorCode?: string }): Promise<void> {
+export async function finishExternalWrite(ref: ExternalWriteAttemptRef, outcome: { status: 'done'; result: Record<string, unknown> } | { status: 'failed'; errorCode?: string }): Promise<void> {
   try {
     let result: Record<string, unknown> | null = null
     if (outcome.status === 'done') {
@@ -72,15 +82,17 @@ export async function finishExternalWrite(ref: ExternalWriteRef, outcome: { stat
       // Too large to keep: record that it was sent, without the body.
       result = Buffer.byteLength(JSON.stringify(redacted ?? {}), 'utf8') <= MAX_STORED_RESULT_BYTES ? redacted : null
     }
-    const { error } = await supabaseAdmin.rpc('finish_external_write', {
+    const { data, error } = await supabaseAdmin.rpc('finish_external_write', {
       p_execution_id: ref.executionId,
       p_node_id: ref.nodeId,
       p_write_key: ref.writeKey,
+      p_claim_token: ref.claimToken,
       p_status: outcome.status,
       p_result: result,
       p_error_code: outcome.status === 'failed' ? (outcome.errorCode ?? null) : null,
     })
     if (error) logger.error({ executionId: ref.executionId, nodeId: ref.nodeId, error: error.message }, 'External write ledger could not record the outcome')
+    else if (data === false) logger.warn({ executionId: ref.executionId, nodeId: ref.nodeId }, 'Ignored stale external write completion from a superseded attempt')
   } catch (error) {
     logger.error({ executionId: ref.executionId, nodeId: ref.nodeId, error: error instanceof Error ? error.message : String(error) }, 'External write ledger threw while recording the outcome')
   }

@@ -29,20 +29,22 @@ const input = (extra: Partial<NodeExecutorInput> = {}, data: Record<string, unkn
 
 // In-memory ledger with the same state machine as the SQL function.
 function memoryLedger() {
-  const rows = new Map<string, { status: 'in_flight' | 'done' | 'failed'; result: Record<string, unknown> | null }>()
+  const rows = new Map<string, { status: 'in_flight' | 'done' | 'failed'; result: Record<string, unknown> | null; claimToken: string | null }>()
+  let generation = 0
+  const token = () => `00000000-0000-4000-8000-${String(++generation).padStart(12, '0')}`
   const id = (r: { executionId: string; nodeId: string; writeKey: string }) => `${r.executionId}|${r.nodeId}|${r.writeKey}`
   return {
     rows,
     claimWrite: (async (ref: { executionId: string; nodeId: string; writeKey: string }): Promise<ExternalWriteClaim> => {
       const row = rows.get(id(ref))
-      if (!row) { rows.set(id(ref), { status: 'in_flight', result: null }); return { state: 'claimed' } }
-      if (row.status === 'failed') { row.status = 'in_flight'; return { state: 'claimed' } }
+      if (!row) { const claimToken = token(); rows.set(id(ref), { status: 'in_flight', result: null, claimToken }); return { state: 'claimed', claimToken } }
+      if (row.status === 'failed') { row.status = 'in_flight'; row.claimToken = token(); return { state: 'claimed', claimToken: row.claimToken } }
       if (row.status === 'done') return { state: 'done', result: row.result }
       return { state: 'in_flight' }
     }) as never,
-    finishWrite: (async (ref: { executionId: string; nodeId: string; writeKey: string }, outcome: { status: 'done' | 'failed'; result?: Record<string, unknown> }) => {
+    finishWrite: (async (ref: { executionId: string; nodeId: string; writeKey: string; claimToken: string }, outcome: { status: 'done' | 'failed'; result?: Record<string, unknown> }) => {
       const row = rows.get(id(ref))
-      if (row?.status === 'in_flight') { row.status = outcome.status; row.result = outcome.status === 'done' ? outcome.result ?? null : null }
+      if (row?.status === 'in_flight' && row.claimToken === ref.claimToken) { row.status = outcome.status; row.result = outcome.status === 'done' ? outcome.result ?? null : null; row.claimToken = null }
     }) as never,
   }
 }
@@ -206,15 +208,18 @@ describe('ledger service', () => {
   afterEach(() => { ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = original.rpc })
   const stub = (impl: (name: string, args: Record<string, unknown>) => unknown) => { ;(supabaseAdmin as unknown as Record<string, unknown>).rpc = async (name: string, args: Record<string, unknown>) => impl(name, args) }
   const ref = { executionId: 'e', nodeId: 'n', nodeExecutionId: 'ne', writeKey: 'k', operation: 'op' }
+  const attemptRef = { ...ref, claimToken: '00000000-0000-4000-8000-000000000001' }
 
   test('claim maps states and sends the exact node execution ID', async () => {
     let claimArgs: Record<string, unknown> | undefined
-    stub((_name, args) => { claimArgs = args; return { data: { state: 'claimed' }, error: null } })
-    expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed' })
+    stub((_name, args) => { claimArgs = args; return { data: { state: 'claimed', claim_token: '00000000-0000-4000-8000-000000000001' }, error: null } })
+    expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     expect(claimArgs?.p_node_execution_id).toBe('ne')
 
+    stub(() => ({ data: { state: 'claimed', claim_token: '00000000-0000-4000-8000-000000000002' }, error: null }))
+    expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000002' })
     stub(() => ({ data: { state: 'claimed' }, error: null }))
-    expect(await claimExternalWrite(ref)).toEqual({ state: 'claimed' })
+    await expect(claimExternalWrite(ref)).rejects.toThrow('attempt identity')
     stub(() => ({ data: { state: 'in_flight' }, error: null }))
     expect(await claimExternalWrite(ref)).toEqual({ state: 'in_flight' })
     stub(() => ({ data: { state: 'done', result: { id: 1 } }, error: null }))
@@ -232,18 +237,19 @@ describe('ledger service', () => {
   test('finish records a redacted result, drops oversized ones, and never throws', async () => {
     let sent: Record<string, unknown> | undefined
     stub((_n, args) => { sent = args; return { data: true, error: null } })
-    await finishExternalWrite(ref, { status: 'done', result: { id: 'ch_1', access_token: 'secret-token-value' } })
+    await finishExternalWrite(attemptRef, { status: 'done', result: { id: 'ch_1', access_token: 'secret-token-value' } })
     expect(sent?.p_status).toBe('done')
+    expect(sent?.p_claim_token).toBe(attemptRef.claimToken)
     expect(JSON.stringify(sent?.p_result)).toContain('ch_1')
     expect(JSON.stringify(sent?.p_result)).not.toContain('secret-token-value')
-    await finishExternalWrite(ref, { status: 'done', result: { blob: 'x'.repeat(MAX_STORED_RESULT_BYTES + 10) } })
+    await finishExternalWrite(attemptRef, { status: 'done', result: { blob: 'x'.repeat(MAX_STORED_RESULT_BYTES + 10) } })
     expect(sent?.p_result).toBeNull()
-    await finishExternalWrite(ref, { status: 'failed', errorCode: 'RATE' })
+    await finishExternalWrite(attemptRef, { status: 'failed', errorCode: 'RATE' })
     expect(sent).toMatchObject({ p_status: 'failed', p_result: null, p_error_code: 'RATE' })
     stub(() => ({ data: null, error: { message: 'down' } }))
-    await finishExternalWrite(ref, { status: 'failed' })
+    await finishExternalWrite(attemptRef, { status: 'failed' })
     stub(() => { throw new Error('network') })
-    await finishExternalWrite(ref, { status: 'done', result: {} })
+    await finishExternalWrite(attemptRef, { status: 'done', result: {} })
   })
 })
 
@@ -258,15 +264,19 @@ describe('migration 0239 reconciliation binding', () => {
   })
 })
 
-describe('migration 0238', () => {
-  const sql = fs.readFileSync('supabase/migrations/0238_external_write_ledger.sql', 'utf8')
+describe('external write attempt fencing migration', () => {
+  const baseSql = fs.readFileSync('supabase/migrations/0238_external_write_ledger.sql', 'utf8')
+  const sql = fs.readFileSync('supabase/migrations/20261219130000_external_write_attempt_fencing.sql', 'utf8')
   test('is service-role only with a unique claim key and guarded finish', () => {
-    expect(sql).toContain('unique (execution_id, node_id, write_key)')
-    expect(sql).toContain('enable row level security')
-    expect(sql).toContain('revoke all on public.external_write_ledger from public, anon, authenticated')
+    expect(baseSql).toContain('unique (execution_id, node_id, write_key)')
+    expect(baseSql).toContain('enable row level security')
+    expect(baseSql).toContain('revoke all on public.external_write_ledger from public, anon, authenticated')
     expect(sql.match(/auth\.role\(\), ''\) <> 'service_role'/g)?.length).toBe(2)
-    expect(sql).toContain("and status = 'in_flight'")
-    expect(sql).toContain('grant execute on function public.claim_external_write(text, text, text, text, text) to service_role')
-    expect(sql).toContain('grant execute on function public.finish_external_write(text, text, text, text, jsonb, text) to service_role')
+    expect(sql).toContain("and status='in_flight'")
+    expect(sql).toContain('grant execute on function public.claim_external_write(text,text,text,text,text) to service_role')
+    expect(sql).toContain('claim_token uuid')
+    expect(sql).toContain('p_claim_token uuid')
+    expect(sql).toContain("and status='in_flight' and claim_token=p_claim_token")
+    expect(sql).toContain('new.claim_token := null')
   })
 })

@@ -19,7 +19,7 @@ import type { NodeExecutorInput } from '@/services/node-executors/types'
 const realFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = realFetch })
 
-type Claim = { state: 'claimed' } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
+type Claim = { state: 'claimed'; claimToken: string } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
 
 function fakeLedger(claim: Claim | 'throw') {
   const claims: string[] = []
@@ -74,7 +74,7 @@ describe('http_request writes go through the exactly-once guard', () => {
   })
 
   it('records a blocked target as failed, so a later try is allowed', async () => {
-    const { ledger, claims, finishes } = fakeLedger({ state: 'claimed' })
+    const { ledger, claims, finishes } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     const executor = createHttpRequestExecutor({ ledger })
     const out = await executor.execute(nodeInput('DELETE', 'http://127.0.0.1/orders/1'))
     expect(out.error?.code).toBe('UNSAFE_URL')
@@ -83,7 +83,7 @@ describe('http_request writes go through the exactly-once guard', () => {
   })
 
   it('records a successful write as done when the provider returns a non-JSON 2xx body', async () => {
-    const { ledger, finishes } = fakeLedger({ state: 'claimed' })
+    const { ledger, finishes } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     globalThis.fetch = (async () => new Response('accepted', { status: 200, headers: { 'content-type': 'text/plain' } })) as unknown as typeof fetch
     const executor = createHttpRequestExecutor({ ledger })
     const out = await executor.execute(nodeInput('POST', 'http://93.184.216.34/orders'))
@@ -96,7 +96,7 @@ describe('http_request writes go through the exactly-once guard', () => {
   })
 
   it('does not guard a read', async () => {
-    const { ledger, claims } = fakeLedger({ state: 'claimed' })
+    const { ledger, claims } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     const executor = createHttpRequestExecutor({ ledger })
     const out = await executor.execute(nodeInput('GET', 'http://127.0.0.1/orders'))
     expect(out.error?.code).toBe('UNSAFE_URL')
@@ -115,7 +115,7 @@ describe('shared write guard: outcome-unknown errors', () => {
   }
 
   it('leaves an outcome-unknown write in flight instead of recording it as failed', async () => {
-    const { ledger, finishes } = fakeLedger({ state: 'claimed' })
+    const { ledger, finishes } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     const out = await runGuardedProviderWrite({ ...base, ledger, started: Date.now() }, async () => ({
       error: 'unknown', code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false,
     }))
@@ -124,7 +124,7 @@ describe('shared write guard: outcome-unknown errors', () => {
   })
 
   it('still records an ordinary provider error as failed', async () => {
-    const { ledger, finishes } = fakeLedger({ state: 'claimed' })
+    const { ledger, finishes } = fakeLedger({ state: 'claimed', claimToken: '00000000-0000-4000-8000-000000000001' })
     await runGuardedProviderWrite({ ...base, ledger, started: Date.now() }, async () => ({
       error: 'limited', code: 'PROVIDER_RATE_LIMITED', retryable: true,
     }))

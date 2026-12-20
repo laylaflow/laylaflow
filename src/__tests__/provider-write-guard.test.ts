@@ -12,7 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 
-type Claim = { state: 'claimed' } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
+type Claim = { state: 'claimed'; claimToken: string } | { state: 'done'; result: Record<string, unknown> | null } | { state: 'in_flight' }
 const ledger = {
   claimNext: null as Claim | null,
   claimThrows: false,
@@ -25,7 +25,7 @@ const fakeLedger = {
   claim: async (ref: { nodeId: string; writeKey: string; operation: string }) => {
     ledger.claims.push({ operation: ref.operation, nodeId: ref.nodeId, writeKey: ref.writeKey })
     if (ledger.claimThrows) throw new Error('ledger down')
-    return ledger.claimNext ?? { state: 'claimed' as const }
+    return ledger.claimNext ?? { state: 'claimed' as const, claimToken: '00000000-0000-4000-8000-000000000001' }
   },
   finish: async (_ref: unknown, outcome: { status: string; errorCode?: string; result?: unknown }) => {
     ledger.finishes.push(outcome)
