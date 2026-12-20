@@ -72,19 +72,19 @@ describe('execution_enabled kill switch', () => {
 
   test('a missing project organization blocks new runs', async () => {
     tables.projects = []
-    await expect(run()).rejects.toThrow('Execution policy could not be verified')
+    await expect(run()).rejects.toThrow('Execution policy is temporarily unavailable; no new run was started')
     expect(tables.executions.length).toBe(0)
   })
 
   test('a project lookup error blocks new runs', async () => {
     failProjectRead = true
-    await expect(run()).rejects.toThrow('Execution policy could not be verified')
+    await expect(run()).rejects.toThrow('Execution policy is temporarily unavailable; no new run was started')
     expect(tables.executions.length).toBe(0)
   })
 
   test('an organization lookup error blocks new runs and is not cached as enabled', async () => {
     failOrganizationRead = true
-    await expect(run()).rejects.toThrow('Execution policy could not be verified')
+    await expect(run()).rejects.toThrow('Execution policy is temporarily unavailable; no new run was started')
     expect(tables.executions.length).toBe(0)
     failOrganizationRead = false
     await run()
