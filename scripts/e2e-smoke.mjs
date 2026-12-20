@@ -1184,17 +1184,29 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
   if (fakeLlmCalls !== timeoutCallsBefore + 1) throw new Error('AI timeout fixture never reached the instrumented provider')
   let timeoutExecutionStatus = null
-  for (let i = 0; i < 30; i += 1) {
+  let timeoutReservation = null
+  let timeoutReservationError = null
+  // The worker persists the execution's terminal state before its final budget
+  // settlement completes. Poll both records so this E2E does not race that
+  // deliberately separate durable settlement step.
+  for (let i = 0; i < 40; i += 1) {
     const detail = await request(`/api/v1/executions/${timeoutExecutionId}`)
     timeoutExecutionStatus = detail?.data?.status
-    if (['failed', 'timeout', 'cancelled', 'completed'].includes(timeoutExecutionStatus)) break
+    const reservation = await localAdmin.from('ai_budget_reservations')
+      .select('status,actual_tokens,reserved_tokens,pending_status')
+      .eq('org_id', localOrgId)
+      .like('run_id', `${timeoutExecutionId}:%`)
+      .maybeSingle()
+    timeoutReservation = reservation.data
+    timeoutReservationError = reservation.error
+    const retainedTimeoutReservation = timeoutReservation
+      && (timeoutReservation.status === 'failed' || timeoutReservation.status === 'reserved')
+      && timeoutReservation.actual_tokens === null
+      && timeoutReservation.pending_status === 'failed'
+      && Number(timeoutReservation.reserved_tokens) >= 1
+    if (timeoutExecutionStatus === 'failed' && !timeoutReservationError && retainedTimeoutReservation) break
     await new Promise(resolve => setTimeout(resolve, 250))
   }
-  const { data: timeoutReservation, error: timeoutReservationError } = await localAdmin.from('ai_budget_reservations')
-    .select('status,actual_tokens,reserved_tokens,pending_status')
-    .eq('org_id', localOrgId)
-    .like('run_id', `${timeoutExecutionId}:%`)
-    .maybeSingle()
   if (timeoutExecutionStatus !== 'failed' || timeoutReservationError
     || timeoutReservation?.status !== 'failed' || timeoutReservation.actual_tokens !== null
     || timeoutReservation.pending_status !== 'failed' || Number(timeoutReservation.reserved_tokens) < 1) {
@@ -1233,11 +1245,20 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       .maybeSingle()
     if (error) throw new Error(`Could not inspect cancelled AI budget reservation: ${error.message}`)
     cancellationReservation = data
-    if (cancellationReservation?.status === 'failed') break
+    const retainedCancellationReservation = cancellationReservation
+      && (cancellationReservation.status === 'failed' || cancellationReservation.status === 'reserved')
+      && cancellationReservation.actual_tokens === null
+      && cancellationReservation.pending_status === 'failed'
+      && Number(cancellationReservation.reserved_tokens) >= 1
+    if (retainedCancellationReservation) break
     await new Promise(resolve => setTimeout(resolve, 250))
   }
-  if (cancellationReservation?.status !== 'failed' || cancellationReservation.actual_tokens !== null
-    || cancellationReservation.pending_status !== 'failed' || Number(cancellationReservation.reserved_tokens) < 1) {
+  const cancellationReservationRetained = cancellationReservation
+    && (cancellationReservation.status === 'failed' || cancellationReservation.status === 'reserved')
+    && cancellationReservation.actual_tokens === null
+    && cancellationReservation.pending_status === 'failed'
+    && Number(cancellationReservation.reserved_tokens) >= 1
+  if (!cancellationReservationRetained) {
     throw new Error('Cancelled in-flight AI provider request did not retain its full conservative budget reservation: ' + JSON.stringify(cancellationReservation))
   }
 
