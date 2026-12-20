@@ -683,6 +683,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     ],
     triggers: [
       { key: 'order_placed', name: 'Order Placed', description: 'On a new Eventbrite ticket order (use a webhook_trigger node pointed at your Eventbrite webhook)', outputs: { event: 'object', attendee: 'object' } },
+      { key: 'new_attendee', name: 'New Attendee', description: 'Checks an event for new attendees every few minutes and starts the workflow once per attendee. Set the event id on the trigger', outputs: { id: 'string', orderId: 'string', eventId: 'string', status: 'string', ticketClass: 'string', email: 'string', name: 'string', firstName: 'string', lastName: 'string', createdAt: 'string' } },
     ],
     inputFields: [],
   },
@@ -1364,7 +1365,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_order', name: 'Create Order', description: 'Create a Razorpay order. Writes data — put a Human Approval step before this.', inputs: [{ name: 'amount', type: 'number', label: 'Amount (in paise)', required: true }, { name: 'currency', type: 'string', label: 'Currency (default INR)' }, { name: 'receipt', type: 'string', label: 'Receipt (optional)' }], outputs: { order: 'object' } },
       { key: 'create_contact', name: 'Create Contact', description: 'Create a contact for payouts. Writes data — put a Human Approval step before this.', inputs: [{ name: 'name', type: 'string', label: 'Name', required: true }, { name: 'email', type: 'string', label: 'Email', required: true }, { name: 'type', type: 'select', label: 'Type', options: ['employee', 'vendor', 'self'] }, { name: 'contact', type: 'string', label: 'Phone number' }], outputs: { contact: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_transaction', name: 'New Captured Payment', description: 'Checks for captured payments every few minutes and starts the workflow once per payment. Payments authorised first and captured by hand later are not picked up', outputs: { id: 'string', amount: 'number', amountDecimal: 'string', currency: 'string', method: 'string', orderId: 'string', email: 'string', contact: 'string', description: 'string', notes: 'object', paidAt: 'string' } },
+    ],
     inputFields: [{ name: 'key_secret', type: 'string', label: 'Razorpay Key Secret', required: true }],
   },
   {
@@ -1407,7 +1410,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'create_customer', name: 'Create Customer', description: 'Create a Square customer. Writes data — put a Human Approval step before this.', inputs: [{ name: 'given_name', type: 'string', label: 'First name' }, { name: 'family_name', type: 'string', label: 'Last name' }, { name: 'email_address', type: 'string', label: 'Email' }, { name: 'phone_number', type: 'string', label: 'Phone' }], outputs: { customer: 'object' } },
       { key: 'refund_payment', name: 'Refund Payment', description: 'Refund a Square payment. Writes data — put a Human Approval step before this.', inputs: [{ name: 'payment_id', type: 'string', label: 'Payment ID', required: true }, { name: 'amount', type: 'number', label: 'Amount', required: true }, { name: 'currency', type: 'string', label: 'Currency (default USD)' }], outputs: { refund: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_transaction', name: 'New Payment', description: 'Checks for completed payments every few minutes and starts the workflow once per payment. Payments that are authorised first and completed later are not picked up', outputs: { id: 'string', amount: 'number', amountDecimal: 'string', currency: 'string', status: 'string', sourceType: 'string', orderId: 'string', locationId: 'string', customerId: 'string', buyerEmail: 'string', receiptUrl: 'string', createdAt: 'string' } },
+    ],
     inputFields: [],
   },
   {
@@ -2603,6 +2608,12 @@ function withRuntimeCapabilities(manifest: IntegrationManifest): IntegrationMani
 // editor preserves each connector's native input contract until a richer,
 // typed form is added for that provider.
 const NO_AUTH_CONNECTORS = new Set(['webhook_sender', 'http_poller'])
+/** Polling triggers for connectors whose manifest is generated rather than written out above. */
+const GENERATED_POLLING_TRIGGERS: Record<string, TriggerDef[]> = {
+  chargebee: [{ key: 'new_subscription', name: 'New Subscription', description: 'Checks for new subscriptions every few minutes and starts the workflow once per subscription. The site name is read from the connection\'s base URL unless you set it on the trigger', outputs: { id: 'string', status: 'string', customerId: 'string', customerEmail: 'string', customerName: 'string', planId: 'string', currency: 'string', createdAt: 'string' } }],
+  wufoo: [{ key: 'new_response', name: 'New Form Entry', description: 'Checks a Wufoo form for new entries every few minutes and starts the workflow once per entry. Set the form hash on the trigger', outputs: { entryId: 'number', dateCreated: 'string', createdBy: 'string', fields: 'object' } }],
+}
+
 const BASIC_AUTH_CONNECTORS = new Set(['jenkins', 'chargebee', 'shipstation', 'woocommerce_extra', 'wordpress', 'odoo'])
 const API_KEY_ONLY_CONNECTORS = new Set([
   'etsy', 'insightly', 'circle_ci', 'recurly', 'chargify', 'ontraport',
@@ -2740,7 +2751,7 @@ function buildRuntimeManifests(): IntegrationManifest[] {
             description: connector.key === 'bluesky' ? 'Triggered when the connected Bluesky account is mentioned, replied to or quoted. Requires a valid session token or handle and app password.' : 'Triggered when someone mentions the connected Mastodon account. Requires a user token with read:notifications.',
             outputs: { id: 'string', text: 'string', senderId: 'string', username: 'string', createdAt: 'string', statusId: 'string', url: 'string' },
           }]
-        : [],
+        : (GENERATED_POLLING_TRIGGERS[connector.key] ?? []),
       inputFields: CONNECTOR_CREDENTIAL_FIELDS[connector.key] || [],
     })
   }

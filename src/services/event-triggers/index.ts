@@ -94,6 +94,11 @@ import { twilioEventTriggerProvider } from './providers/twilio'
 import { brevoEventTriggerProvider } from './providers/brevo'
 import { squarespaceEventTriggerProvider } from './providers/squarespace'
 import { outlookEventTriggerProvider } from './providers/outlook'
+import { squareEventTriggerProvider } from './providers/square'
+import { razorpayEventTriggerProvider } from './providers/razorpay'
+import { chargebeeEventTriggerProvider, CHARGEBEE_SITE_PATTERN } from './providers/chargebee'
+import { wufooEventTriggerProvider, WUFOO_FORM_PATTERN, WUFOO_SUBDOMAIN_PATTERN } from './providers/wufoo'
+import { eventbriteEventTriggerProvider, EVENTBRITE_EVENT_ID_PATTERN } from './providers/eventbrite'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -183,6 +188,11 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   brevo: brevoEventTriggerProvider,
   squarespace: squarespaceEventTriggerProvider,
   outlook: outlookEventTriggerProvider,
+  square: squareEventTriggerProvider,
+  razorpay: razorpayEventTriggerProvider,
+  chargebee: chargebeeEventTriggerProvider,
+  wufoo: wufooEventTriggerProvider,
+  eventbrite: eventbriteEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */
@@ -251,6 +261,22 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     const chatIds = data.chatIds
     if (chatIds !== undefined && typeof chatIds !== 'string') warnings.push('Telegram chatIds filter must be text (comma-separated).')
     else if (badString(chatIds)) warnings.push('Telegram chatIds filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'chargebee') {
+    if (data.site !== undefined && data.site !== '' && (typeof data.site !== 'string' || !CHARGEBEE_SITE_PATTERN.test(data.site.trim()))) warnings.push('Chargebee site must be your site name, for example "acme" for acme.chargebee.com (leave empty to use the connection\'s base URL).')
+    return warnings
+  }
+
+  if (integration === 'wufoo') {
+    if (typeof data.formHash !== 'string' || !WUFOO_FORM_PATTERN.test(data.formHash.trim())) warnings.push('Wufoo trigger needs a formHash (the form identifier from its API information page).')
+    if (data.subdomain !== undefined && data.subdomain !== '' && (typeof data.subdomain !== 'string' || !WUFOO_SUBDOMAIN_PATTERN.test(data.subdomain.trim()))) warnings.push('Wufoo subdomain must be your account name, for example "acme" for acme.wufoo.com.')
+    return warnings
+  }
+
+  if (integration === 'eventbrite') {
+    if (typeof data.eventId !== 'string' || !EVENTBRITE_EVENT_ID_PATTERN.test(data.eventId.trim())) warnings.push('Eventbrite trigger needs an eventId (the number in the event\'s URL).')
     return warnings
   }
 
