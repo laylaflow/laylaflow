@@ -8,7 +8,14 @@ import { readBoundedJson } from '@/services/http-utils'
 /**
  * Wufoo forms connector. Uses an API key. API: https://wufoo.com/docs/api/
  */
-const BASE = 'https://{subdomain}.wufoo.com/api/v3'
+const SUBDOMAIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/
+
+/** The account's own API address; the subdomain is the first part of the Wufoo account URL (yourname.wufoo.com). */
+function wufoo_base(ctx: ConnectorContext): string | null {
+  const raw = String((ctx.auth as Record<string, unknown>).subdomain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\.wufoo\.com.*$/, '')
+  return SUBDOMAIN.test(raw) ? `https://${raw}.wufoo.com/api/v3` : null
+}
+const NO_SUBDOMAIN = 'Wufoo needs the account subdomain (the part before .wufoo.com) stored on the credential'
 
 function wufoo_token(ctx: ConnectorContext): string {
   return String(ctx.auth.apiKey || '')
@@ -16,7 +23,8 @@ function wufoo_token(ctx: ConnectorContext): string {
 
 function wufoo_headers(token: string, json = false): Record<string, string> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (token) headers['X-API-Key'] = token
+  // Wufoo uses HTTP Basic: the API key is the username and the password is ignored (any value works).
+  if (token) headers.Authorization = `Basic ${Buffer.from(`${token}:footastic`).toString('base64')}`
   if (json) headers['Content-Type'] = 'application/json'
   return headers
 }
@@ -36,7 +44,9 @@ const wufooConnector: ConnectorDefinition = {
       name: 'List Forms',
       description: 'List forms in Wufoo',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const url = `${BASE}/forms.json`
+        const base = wufoo_base(ctx)
+        if (!base) return { data: null, error: NO_SUBDOMAIN }
+        const url = `${base}/forms.json`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -55,7 +65,9 @@ const wufooConnector: ConnectorDefinition = {
       name: 'Get Form',
       description: 'Get a form by id',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const url = `${BASE}/forms/${String(input.form_id)}.json`
+        const base = wufoo_base(ctx)
+        if (!base) return { data: null, error: NO_SUBDOMAIN }
+        const url = `${base}/forms/${encodeURIComponent(String(input.form_id))}.json`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
@@ -74,7 +86,9 @@ const wufooConnector: ConnectorDefinition = {
       name: 'List Entries',
       description: 'List entries for a form',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
-        const url = `${BASE}/forms/${String(input.form_id)}/entries.json`
+        const base = wufoo_base(ctx)
+        if (!base) return { data: null, error: NO_SUBDOMAIN }
+        const url = `${base}/forms/${encodeURIComponent(String(input.form_id))}/entries.json`
         try {
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
