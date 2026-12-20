@@ -4,6 +4,32 @@ import { providerStatusFields } from './provider-error'
 
 import { readBoundedJson } from '@/services/http-utils'
 import { recordProbeFailure } from './probe-diagnostics'
+
+const SALESFORCE_HOST = /(^|\.)(salesforce\.com|force\.com|cloudforce\.com|salesforce\.mil|force\.mil)$/i
+
+/**
+ * The customer's own org URL, saved on the credential when they connect (Salesforce returns `instance_url` with the
+ * token). Only an https Salesforce-owned host is accepted, because the access token is sent to it. Null when the
+ * credential has none or it is not a Salesforce host.
+ */
+export function salesforceCredentialInstanceUrl(ctx: ConnectorContext): string | null {
+  const auth = ctx.auth as Record<string, unknown>
+  const raw = auth.instance_url ?? auth.instanceUrl
+  if (typeof raw !== 'string' || !raw.trim()) return null
+  try {
+    const url = new URL(raw.trim())
+    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') || !SALESFORCE_HOST.test(url.hostname)) return null
+    return url.origin
+  } catch {
+    return null
+  }
+}
+
+/** Org URL for REST calls: the credential's own, then the single-org env var, then the login host. */
+export function salesforceInstanceUrl(ctx: ConnectorContext): string {
+  return salesforceCredentialInstanceUrl(ctx) || ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+}
+
 /**
  * Salesforce connector — OAuth2 required (JWT bearer or authorization code flow).
  * REST API: https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/intro_what_is_rest_api.htm
@@ -17,7 +43,7 @@ const salesforceConnector: ConnectorDefinition = {
       description: 'Execute a SOQL query',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
-        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        const instanceUrl = salesforceInstanceUrl(ctx)
         if (!token) return { data: null, error: 'Salesforce access token is required' }
 
         const { query, next_records_url } = input
@@ -78,7 +104,7 @@ const salesforceConnector: ConnectorDefinition = {
       description: 'Update a Salesforce record. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
-        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        const instanceUrl = salesforceInstanceUrl(ctx)
         if (!token) return { data: null, error: 'Salesforce access token is required' }
 
         const { object_type, record_id, fields } = input
@@ -115,7 +141,7 @@ const salesforceConnector: ConnectorDefinition = {
       description: 'Create a new Salesforce record. Writes data — put a Human Approval step before this.',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
-        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        const instanceUrl = salesforceInstanceUrl(ctx)
         if (!token) return { data: null, error: 'Salesforce access token is required' }
 
         const { object_type, fields } = input
@@ -149,7 +175,7 @@ const salesforceConnector: ConnectorDefinition = {
       description: 'Get metadata about a Salesforce object',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = ctx.auth.accessToken
-        const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+        const instanceUrl = salesforceInstanceUrl(ctx)
         if (!token) return { data: null, error: 'Salesforce access token is required' }
 
         const { object_type } = input
@@ -187,7 +213,7 @@ const salesforceConnector: ConnectorDefinition = {
   },
   async testConnection(ctx: ConnectorContext): Promise<boolean> {
     if (!ctx.auth.accessToken) return false
-    const instanceUrl = ctx.env.SALESFORCE_INSTANCE_URL || 'https://login.salesforce.com'
+    const instanceUrl = salesforceInstanceUrl(ctx)
     try {
       const response = await fetchWithoutRedirects(
         `${instanceUrl}/services/data/v59.0/sobjects/Account/describe`,

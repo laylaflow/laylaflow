@@ -1186,6 +1186,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'describe_object', name: 'Describe Object', description: 'Get metadata about a Salesforce object', inputs: [{ name: 'object_type', type: 'string', label: 'Object Type', required: true }], outputs: { metadata: 'object' } },
     ],
     triggers: [
+      { key: 'new_lead', name: 'New Lead', description: 'Checks for new leads every few minutes and starts the workflow once per lead', outputs: { id: 'string', firstName: 'string', lastName: 'string', email: 'string', phone: 'string', company: 'string', leadSource: 'string', status: 'string', createdAt: 'string' } },
       { key: 'record_created', name: 'Record Created', description: 'On new record', outputs: { objectType: 'string', record: 'object' } },
     ],
     inputFields: [],

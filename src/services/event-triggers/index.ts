@@ -95,6 +95,7 @@ import { brevoEventTriggerProvider } from './providers/brevo'
 import { squarespaceEventTriggerProvider } from './providers/squarespace'
 import { outlookEventTriggerProvider } from './providers/outlook'
 import { zohoCrmEventTriggerProvider } from './providers/zoho-crm'
+import { salesforceEventTriggerProvider } from './providers/salesforce'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -185,6 +186,7 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   squarespace: squarespaceEventTriggerProvider,
   outlook: outlookEventTriggerProvider,
   zoho_crm: zohoCrmEventTriggerProvider,
+  salesforce: salesforceEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */
