@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { avoidingConnectorPath, CURVE_MIDPOINT_RATIO, curveCrossesCards, curveGeometry, type CurveOffset } from './flow-geometry'
-import { BaseEdge, EdgeLabelRenderer, useReactFlow, useStore, type EdgeProps } from '@xyflow/react'
+import { BaseEdge, EdgeLabelRenderer, useReactFlow, useNodesStore, type EdgeProps } from '@xyflow/react'
 import { Braces, Copy, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { edgePayload, edgeRunState, isTerminalExecution, previewJson } from '@/lib/run-flow'
@@ -114,8 +114,8 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const flowing = runState === 'flowing'
   const failed = runState === 'failed'
   const skipped = runState === 'skipped'
-  const sourceType = useStore(state => state.nodeLookup.get(source)?.type)
-  const targetType = useStore(state => state.nodeLookup.get(target)?.type)
+  const sourceType = useNodesStore(state => state.nodeLookup.get(source)?.type)
+  const targetType = useNodesStore(state => state.nodeLookup.get(target)?.type)
   const from = CONNECTOR_FROM
   const branchColor = sourceHandleId === 'true' ? CONNECTOR_TRUE
     : sourceHandleId === 'false' ? CONNECTOR_FALSE
@@ -137,7 +137,7 @@ export function FlowEdge({ id, source, target, sourceX, sourceY, targetX, target
   const to = branchColor || CONNECTOR_TO
   // A smooth curve, bent by the user when they drag its handle. An unbent curve that would cross a card falls back
   // to the rounded right-angle route around the cards, so a connection never runs across a card.
-  const canvasNodes = useStore(state => state.nodes)
+  const canvasNodes = useNodesStore(state => state.nodes)
   const handle = useCurveHandle(id, offsetFromData(data))
   const bentX = handle.offset.x
   const bentY = handle.offset.y
