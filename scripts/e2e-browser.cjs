@@ -68,6 +68,15 @@ async function verifyCanvasEditing(page) {
   const nodes = page.locator('.react-flow__node')
   await waitForCount(nodes, 2, 10000, 'two canvas nodes after palette insertion')
 
+  // The first selected workflow can trigger the onboarding spotlight. Dismiss
+  // it explicitly so the tour tooltip cannot intercept canvas pointer events.
+  const tour = page.getByTestId('onboarding-tour-tooltip')
+  const tourVisible = await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true).catch(() => false)
+  if (tourVisible) {
+    await page.getByRole('button', { name: 'Skip tour', exact: true }).click()
+    await tour.waitFor({ state: 'hidden', timeout: 3000 })
+  }
+
   // Exercise the actual editor history and clipboard controls, not just the
   // pure helper functions. Copy/paste must add a new node; undo/redo must
   // restore the previous graph without losing its node data.
