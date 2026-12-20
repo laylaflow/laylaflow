@@ -76,6 +76,9 @@ ENV HOSTNAME=0.0.0.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
+ # The app runs with `node server.js` or `bun`; npm and npx are never used at runtime. The npm bundled in the base image
+ # carries its own vendored packages (brace-expansion, cross-spawn, ip-address) that fail the HIGH/CRITICAL image scan.
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
  && groupadd --system --gid 1001 laylaflow \
  && useradd --system --uid 1001 --gid laylaflow --home-dir /app --shell /usr/sbin/nologin laylaflow
 
