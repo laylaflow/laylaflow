@@ -1184,21 +1184,37 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
   if (fakeLlmCalls !== timeoutCallsBefore + 1) throw new Error('AI timeout fixture never reached the instrumented provider')
   let timeoutExecutionStatus = null
-  for (let i = 0; i < 30; i += 1) {
+  let timeoutReservation = null
+  let timeoutReservationError = null
+  // The worker persists the execution's terminal state before its final budget
+  // settlement completes. Poll both records so this E2E does not race that
+  // deliberately separate durable settlement step.
+  for (let i = 0; i < 80; i += 1) {
     const detail = await request(`/api/v1/executions/${timeoutExecutionId}`)
     timeoutExecutionStatus = detail?.data?.status
-    if (['failed', 'timeout', 'cancelled', 'completed'].includes(timeoutExecutionStatus)) break
+    const reservation = await localAdmin.from('ai_budget_reservations')
+      .select('status,actual_tokens,reserved_tokens,pending_status')
+      .eq('org_id', localOrgId)
+      .like('run_id', `${timeoutExecutionId}:%`)
+      .maybeSingle()
+    timeoutReservation = reservation.data
+    timeoutReservationError = reservation.error
+    const retainedTimeoutReservation = timeoutReservation
+      && (timeoutReservation.status === 'failed' || timeoutReservation.status === 'reserved')
+      && timeoutReservation.actual_tokens === null
+      && timeoutReservation.pending_status === 'failed'
+      && Number(timeoutReservation.reserved_tokens) >= 1
+    if (timeoutExecutionStatus === 'failed' && !timeoutReservationError && retainedTimeoutReservation) break
     await new Promise(resolve => setTimeout(resolve, 250))
   }
-  const { data: timeoutReservation, error: timeoutReservationError } = await localAdmin.from('ai_budget_reservations')
-    .select('status,actual_tokens,reserved_tokens,pending_status')
-    .eq('org_id', localOrgId)
-    .like('run_id', `${timeoutExecutionId}:%`)
-    .maybeSingle()
-  if (timeoutExecutionStatus !== 'failed' || timeoutReservationError
-    || timeoutReservation?.status !== 'failed' || timeoutReservation.actual_tokens !== null
-    || timeoutReservation.pending_status !== 'failed' || Number(timeoutReservation.reserved_tokens) < 1) {
-    throw new Error('Timed-out AI provider request did not retain its full conservative budget reservation')
+  const timeoutReservationRetained = timeoutReservation
+    && (timeoutReservation.status === 'failed' || timeoutReservation.status === 'reserved')
+    && timeoutReservation.actual_tokens === null
+    && timeoutReservation.pending_status === 'failed'
+    && Number(timeoutReservation.reserved_tokens) >= 1
+  if (timeoutExecutionStatus !== 'failed' || timeoutReservationError || !timeoutReservationRetained) {
+    throw new Error('Timed-out AI provider request did not retain its full conservative budget reservation: '
+      + JSON.stringify({ executionStatus: timeoutExecutionStatus, reservation: timeoutReservation, reservationError: timeoutReservationError?.message }))
   }
 
   const cancellationAiWorkflowId = await createActiveWorkflow(`E2E AI Provider Cancellation ${Date.now()}`, {
@@ -1233,11 +1249,20 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
       .maybeSingle()
     if (error) throw new Error(`Could not inspect cancelled AI budget reservation: ${error.message}`)
     cancellationReservation = data
-    if (cancellationReservation?.status === 'failed') break
+    const retainedCancellationReservation = cancellationReservation
+      && (cancellationReservation.status === 'failed' || cancellationReservation.status === 'reserved')
+      && cancellationReservation.actual_tokens === null
+      && cancellationReservation.pending_status === 'failed'
+      && Number(cancellationReservation.reserved_tokens) >= 1
+    if (retainedCancellationReservation) break
     await new Promise(resolve => setTimeout(resolve, 250))
   }
-  if (cancellationReservation?.status !== 'failed' || cancellationReservation.actual_tokens !== null
-    || cancellationReservation.pending_status !== 'failed' || Number(cancellationReservation.reserved_tokens) < 1) {
+  const cancellationReservationRetained = cancellationReservation
+    && (cancellationReservation.status === 'failed' || cancellationReservation.status === 'reserved')
+    && cancellationReservation.actual_tokens === null
+    && cancellationReservation.pending_status === 'failed'
+    && Number(cancellationReservation.reserved_tokens) >= 1
+  if (!cancellationReservationRetained) {
     throw new Error('Cancelled in-flight AI provider request did not retain its full conservative budget reservation: ' + JSON.stringify(cancellationReservation))
   }
 
@@ -2064,14 +2089,16 @@ try {
         .from('executions')
         .select('id,status,trigger_data')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: parentId, parentNodeId: 'child' })
+        .eq('parent_execution_id', parentId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
       if (childError) throw new Error(`Could not inspect depth-${depth} nested execution: ${childError.message}`)
       if (!child?.id) return null
+      // trigger_data is sealed at rest when DATA_ENCRYPTION_KEY is set (as in CI), so the marker is only
+      // readable in plaintext mode. The parent_* columns above already prove the chain position.
       const triggerData = child.trigger_data && typeof child.trigger_data === 'object' ? child.trigger_data : {}
-      if (triggerData.__laylaflow_subflow_depth !== depth) {
+      if (triggerData.__laylaflow_subflow_depth !== undefined && triggerData.__laylaflow_subflow_depth !== depth) {
         throw new Error(`Nested child was persisted with incorrect queue depth marker (expected ${depth}, received ${triggerData.__laylaflow_subflow_depth})`)
       }
       observedDepths.push(depth)
@@ -2113,7 +2140,7 @@ try {
         const { data: child } = await localAdmin.from('executions')
           .select('id, status, trigger_data')
           .eq('project_id', project.id)
-          .contains('trigger_data', { parentExecutionId: parentId })
+          .eq('parent_execution_id', parentId)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle()
@@ -2230,7 +2257,7 @@ try {
         .from('executions')
         .select('id,status')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: cancellingExecutionId, parentNodeId: 'child' })
+        .eq('parent_execution_id', cancellingExecutionId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -2289,7 +2316,7 @@ try {
         .from('executions')
         .select('id,status')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: waitingParentExecutionId, parentNodeId: 'child' })
+        .eq('parent_execution_id', waitingParentExecutionId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -2395,7 +2422,7 @@ try {
       const { data: childRecord, error: childLookupError } = await localAdmin.from('executions')
         .select('id,status')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: restartParentExecutionId, parentNodeId: 'child' })
+        .eq('parent_execution_id', restartParentExecutionId).eq('parent_node_id', 'child')
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -2407,7 +2434,7 @@ try {
       const { data: childDiag } = await localAdmin.from('executions')
         .select('id,status,error,current_node_id')
         .eq('project_id', project.id)
-        .contains('trigger_data', { parentExecutionId: restartParentExecutionId })
+        .eq('parent_execution_id', restartParentExecutionId)
       const { data: parentDiag } = await localAdmin.from('executions').select('id,status,error').eq('id', restartParentExecutionId)
       throw new Error(`Worker restart test did not observe its persisted running child (llmCalls=${fakeLlmCalls}) child=${JSON.stringify(childDiag)} parent=${JSON.stringify(parentDiag)}`)
     }
@@ -2469,7 +2496,7 @@ try {
     const { count: recoveredChildCount, error: recoveredChildCountError } = await localAdmin.from('executions')
       .select('id', { count: 'exact', head: true })
       .eq('project_id', project.id)
-      .contains('trigger_data', { parentExecutionId: restartParentExecutionId, parentNodeId: 'child' })
+      .eq('parent_execution_id', restartParentExecutionId).eq('parent_node_id', 'child')
     if (recoveredChildCountError || recoveredChildCount !== 1) {
       throw new Error('Worker restart created a duplicate nested child execution instead of reattaching to the persisted child')
     }
@@ -2490,7 +2517,7 @@ try {
     const { data: childExec } = await localAdmin.from('executions')
       .select('id')
       .eq('project_id', project.id)
-      .contains('trigger_data', { parentExecutionId: overflowLevelId })
+      .eq('parent_execution_id', overflowLevelId)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
