@@ -126,5 +126,9 @@
     "tw-animate-css": "^1.3.5",
     "typescript": "^5"
   },
-  "packageManager": "bun@1.3.4"
+  "packageManager": "bun@1.3.4",
+  "overrides": {
+    "semver": "^7.8.6",
+    "typescript-eslint": "8.76.0"
+  }
 }

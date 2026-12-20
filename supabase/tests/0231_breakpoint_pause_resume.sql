@@ -1,5 +1,7 @@
 -- Breakpoint pause + release regression. All fixtures are rolled back.
 begin;
+-- These RPCs are service-role only; the test acts as the service role.
+select set_config('request.jwt.claim.role', 'service_role', true);
 do $$
 declare
   suffix text := replace(gen_random_uuid()::text, '-', '');
