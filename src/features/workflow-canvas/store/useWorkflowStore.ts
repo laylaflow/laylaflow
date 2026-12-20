@@ -7,8 +7,6 @@ import {
   type OnNodesChange,
   type OnEdgesChange,
   type Connection,
-  applyNodeChanges,
-  applyEdgeChanges,
 } from '@xyflow/react';
 import type { UniversalNodeData } from '../types/workflow-node';
 import { createNodeFromTemplate, type NodeCatalogItem } from '../utils/nodeCatalog';
@@ -507,22 +505,22 @@ export const useWorkflowStore = create<WorkflowState>()(
       }),
 
     onNodesChange: (changes) => {
-      const structural = changes.some((c) => c.type === 'remove' || c.type === 'add');
+      const structural = changes.getByType('remove').length > 0 || changes.getByType('add').length > 0;
       const shouldRecord = structural && claimHistoryTick();
       const { nodes, edges } = get();
       set((state) => {
         if (shouldRecord) recordPast(state, { nodes, edges });
-        state.nodes = applyNodeChanges(changes, state.nodes);
+        state.nodes = changes.applyTo(state.nodes);
       });
     },
 
     onEdgesChange: (changes) => {
-      const structural = changes.some((c) => c.type === 'remove' || c.type === 'add');
+      const structural = changes.getByType('remove').length > 0 || changes.getByType('add').length > 0;
       const shouldRecord = structural && claimHistoryTick();
       const { nodes, edges } = get();
       set((state) => {
         if (shouldRecord) recordPast(state, { nodes, edges });
-        state.edges = applyEdgeChanges(changes, state.edges);
+        state.edges = changes.applyTo(state.edges);
       });
     },
 
