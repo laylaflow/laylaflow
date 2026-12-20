@@ -40,7 +40,8 @@ import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { isFeatureEnabledStrict, FEATURE_FLAGS } from '@/lib/feature-flags'
 import { checkPlanLimit } from '@/lib/plan-limits'
-import { loadFreshCredentialData, pickConnectorCredentialFields } from './integration-manager'
+import { credentialFieldPersister, hasSelfManagedOAuth, loadFreshCredentialData, pickConnectorCredentialFields } from './integration-manager'
+import { SELF_MANAGED_TOKEN_MINTERS, mintSelfManagedAccessToken, type SelfManagedTokenMinterMap } from './event-triggers/self-managed-token'
 import { startExecution, IdempotencyConflictError } from './execution-engine'
 import type { WorkflowDefinition } from '@/lib/types'
 import type { ConnectorContext } from './connectors/types'
@@ -102,6 +103,8 @@ export interface RunDueEventTriggersOptions {
   limit?: number
   /** Execution starter override (tests); defaults to the real startExecution. */
   startExecutionFn?: typeof startExecution
+  /** Injectable access-token exchanges for bring-your-own-app credentials (tests); defaults to the registered minters. */
+  tokenMinters?: SelfManagedTokenMinterMap
 }
 
 /**
@@ -112,6 +115,7 @@ export interface RunDueEventTriggersOptions {
 export async function runDueEventTriggers(options: RunDueEventTriggersOptions = {}): Promise<void> {
   const providers = options.providers ?? EVENT_TRIGGER_PROVIDERS
   const startExecutionFn = options.startExecutionFn ?? startExecution
+  const tokenMinters = options.tokenMinters ?? SELF_MANAGED_TOKEN_MINTERS
   const { data, error } = await supabaseAdmin.rpc('claim_due_event_triggers', { p_limit: options.limit ?? EVENT_TRIGGER_CLAIM_BATCH })
   if (error) {
     logger.error({ error }, 'Event trigger claim failed')
@@ -120,7 +124,7 @@ export async function runDueEventTriggers(options: RunDueEventTriggersOptions = 
   for (const raw of data || []) {
     const trigger = raw as unknown as ClaimedTrigger
     try {
-      await processClaimedTrigger(trigger, providers, startExecutionFn)
+      await processClaimedTrigger(trigger, providers, startExecutionFn, tokenMinters)
     } catch (pollError) {
       // Transient infrastructure failure while delivering: keep the claim
       // intact so the recovery path re-claims it after five minutes. Nothing
@@ -183,6 +187,7 @@ async function processClaimedTrigger(
   trigger: ClaimedTrigger,
   providers: EventTriggerProviderMap,
   startExecutionFn: typeof startExecution,
+  tokenMinters: SelfManagedTokenMinterMap,
 ): Promise<void> {
   // ── Tenant safety: workflow + project + org, verified on every poll ──────
   const { data: wf, error: workflowLookupError } = await supabaseAdmin
@@ -258,6 +263,7 @@ async function processClaimedTrigger(
   let credentialRow: Record<string, unknown> = {}
   let decrypted: Record<string, unknown> = {}
   let accessToken = ''
+  let persistCredentialFields: ConnectorContext['persistCredentialFields']
   if (!credentialless) {
     const credentialId = trigger.credential_id ? String(trigger.credential_id) : ''
     if (!credentialId) {
@@ -297,13 +303,24 @@ async function processClaimedTrigger(
       return
     }
     decrypted = fresh.data
-    accessToken = typeof decrypted.access_token === 'string' && decrypted.access_token
-      ? decrypted.access_token
-      : typeof decrypted.token === 'string' && decrypted.token
-        ? decrypted.token
-        : typeof decrypted.accessToken === 'string'
-          ? decrypted.accessToken
-          : ''
+    const minter = tokenMinters[trigger.integration]
+    if (minter && hasSelfManagedOAuth(decrypted)) {
+      persistCredentialFields = credentialFieldPersister(credentialId, decrypted)
+      const minted = await mintSelfManagedAccessToken(trigger.integration, minter, {
+        auth: { type: String(credentialRow.auth_type || 'oauth2') as ConnectorContext['auth']['type'], accessToken: '', apiKey: '', botToken: '', username: '', password: '', ...pickConnectorCredentialFields(decrypted) },
+        env: {}, signal: AbortSignal.timeout(EVENT_TRIGGER_POLL_TIMEOUT_MS), persistCredentialFields,
+      })
+      if (!minted.ok) { await handlePollFailure(trigger, minted.error); return }
+      accessToken = minted.accessToken
+    } else {
+      accessToken = typeof decrypted.access_token === 'string' && decrypted.access_token
+        ? decrypted.access_token
+        : typeof decrypted.token === 'string' && decrypted.token
+          ? decrypted.token
+          : typeof decrypted.accessToken === 'string'
+            ? decrypted.accessToken
+            : ''
+    }
     // API-key, bot-token and basic-auth credentials carry no access token by design; each provider reads the
     // secret it needs and reports a missing one as an auth failure. Only a credential with no secret at all is dead.
     const hasSecret = Boolean(accessToken)
@@ -342,6 +359,7 @@ async function processClaimedTrigger(
     },
     env: {},
     signal: AbortSignal.timeout(EVENT_TRIGGER_POLL_TIMEOUT_MS),
+    persistCredentialFields,
   }
 
   let result

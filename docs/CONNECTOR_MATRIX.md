@@ -16,7 +16,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Chargebee (`chargebee`) | accounting | basic_auth | 4 (4/0) | — | — | yes |  | no |
 | Chargify (`chargify`) | accounting | api_key | 3 (3/0) | — | — | yes |  | no |
 | Plaid (`plaid`) | accounting | api_key | 8 (8/0) | new_transaction | — | yes |  | no |
-| QuickBooks (`quickbooks`) | accounting | oauth2 | 6 (6/0) | — | — | yes |  | no |
+| QuickBooks (`quickbooks`) | accounting | oauth2 | 6 (6/0) | new_invoice | — | yes |  | no |
 | QuickBooks Extra (`quickbooks_extra`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | NO |  | no |
 | Ramp (`ramp`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Recurly (`recurly`) | accounting | api_key | 4 (4/0) | — | — | yes |  | no |

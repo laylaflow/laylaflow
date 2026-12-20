@@ -78,4 +78,5 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'outlook', label: 'Outlook — new email', event: 'new_email', defaultConfig: {} },
   { id: 'zoho_crm', label: 'Zoho CRM — new lead', event: 'new_lead', defaultConfig: {} },
   { id: 'salesforce', label: 'Salesforce — new lead', event: 'new_lead', defaultConfig: {} },
+  { id: 'quickbooks', label: 'QuickBooks — new invoice', event: 'new_invoice', defaultConfig: {} },
 ] as const
