@@ -78,5 +78,7 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'outlook', label: 'Outlook — new email', event: 'new_email', defaultConfig: {} },
   { id: 'quickbooks', label: 'QuickBooks — new invoice', event: 'new_invoice', defaultConfig: {} },
   { id: 'xero', label: 'Xero — new or updated invoice', event: 'new_or_updated_invoice', defaultConfig: {} },
+  { id: 'dropbox', label: 'Dropbox — new or updated file', event: 'new_or_updated_file', defaultConfig: { path: '' } },
+  { id: 'google_forms', label: 'Google Forms — new response', event: 'new_response', defaultConfig: { formId: '' } },
   { id: 'zoom', label: 'Zoom — new cloud recording', event: 'new_recording', defaultConfig: { userId: '' } },
 ] as const

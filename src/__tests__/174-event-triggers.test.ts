@@ -1173,8 +1173,8 @@ describe('event trigger poller: bring-your-own-app credentials', () => {
     expect(harness.providerCalls[0].ctx.auth.accessToken).toBe('fresh-token')
   })
 
-  it('registers the exchange for Xero, QuickBooks and Zoom only', () => {
-    expect(Object.keys(SELF_MANAGED_TOKEN_MINTERS).sort()).toEqual(['quickbooks', 'xero', 'zoom'])
+  it('registers the exchange only for integrations whose credentials carry their own OAuth app', () => {
+    expect(Object.keys(SELF_MANAGED_TOKEN_MINTERS).sort()).toEqual(['dropbox', 'google_forms', 'quickbooks', 'xero', 'zoom'])
   })
 
   it('classifies exchange failures by what the provider said', () => {

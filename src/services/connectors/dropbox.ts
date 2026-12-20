@@ -152,7 +152,7 @@ const dropboxConnector: ConnectorDefinition = {
   },
 }
 
-async function refreshDropboxToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
+export async function refreshDropboxToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
   const clientId = String((ctx.auth as Record<string, unknown>).clientId || (ctx.auth as Record<string, unknown>).client_id || '')
   const clientSecret = String((ctx.auth as Record<string, unknown>).clientSecret || (ctx.auth as Record<string, unknown>).client_secret || '')
   const refreshToken = String((ctx.auth as Record<string, unknown>).refreshToken || (ctx.auth as Record<string, unknown>).refresh_token || '')

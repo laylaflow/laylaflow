@@ -97,6 +97,8 @@ import { outlookEventTriggerProvider } from './providers/outlook'
 import { quickbooksEventTriggerProvider } from './providers/quickbooks'
 import { xeroEventTriggerProvider } from './providers/xero'
 import { zoomEventTriggerProvider } from './providers/zoom'
+import { dropboxEventTriggerProvider } from './providers/dropbox'
+import { googleFormsEventTriggerProvider, GOOGLE_FORM_ID_PATTERN } from './providers/google-forms'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -189,6 +191,8 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   quickbooks: quickbooksEventTriggerProvider,
   xero: xeroEventTriggerProvider,
   zoom: zoomEventTriggerProvider,
+  dropbox: dropboxEventTriggerProvider,
+  google_forms: googleFormsEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */
@@ -257,6 +261,19 @@ export function validateEventTriggerConfig(integration: EventTriggerIntegration,
     const chatIds = data.chatIds
     if (chatIds !== undefined && typeof chatIds !== 'string') warnings.push('Telegram chatIds filter must be text (comma-separated).')
     else if (badString(chatIds)) warnings.push('Telegram chatIds filter is too long (500 characters maximum).')
+    return warnings
+  }
+
+  if (integration === 'google_forms') {
+    const formId = data.formId
+    if (typeof formId !== 'string' || !GOOGLE_FORM_ID_PATTERN.test(formId.trim())) warnings.push('Google Forms trigger needs a valid formId (the long id in the form\'s edit URL).')
+    return warnings
+  }
+
+  if (integration === 'dropbox') {
+    const path = data.path
+    if (path !== undefined && typeof path !== 'string') warnings.push('Dropbox folder path must be text, for example "/Clients/Invoices" (leave empty for the whole Dropbox).')
+    else if (badString(path)) warnings.push('Dropbox folder path is too long (500 characters maximum).')
     return warnings
   }
 
