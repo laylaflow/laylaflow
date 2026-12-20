@@ -2,7 +2,7 @@
 # Next.js is built and served by Node; Bun remains available for installs and
 # the separately bundled worker entrypoint.
 ARG BUN_VERSION=1.3.4
-FROM node:22-slim AS bun-base
+FROM node:25-slim AS bun-base
 ARG BUN_VERSION
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH=/usr/local/bun/bin:$PATH
@@ -63,7 +63,7 @@ RUN test -s .next/standalone/js-sandbox-worker.js \
  && test -d .next/standalone/node_modules/quickjs-emscripten-core/dist \
  && test -d .next/standalone/node_modules/@jitl/quickjs-singlefile-cjs-release-sync/dist
 
-FROM node:22-slim AS runtime
+FROM node:25-slim AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production
