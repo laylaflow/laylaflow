@@ -135,7 +135,10 @@ export async function loadFreshCredentialData(
     const expiresAt = decryptedData.expires_at ? Number(decryptedData.expires_at) : null
     if (isTokenExpiringSoon(expiresAt, 300)) {
       const provider = getOAuthProvider(providerKey)
-      if (!provider && hasSelfManagedOAuth(decryptedData)) {
+      const storesAccessToken = Boolean(decryptedData.access_token || decryptedData.token)
+      // A credential with its own client id/secret and no access token is bring-your-own-app even where the
+      // platform also has a provider for that service (Google, say): the platform's client cannot refresh it.
+      if ((!provider || !storesAccessToken) && hasSelfManagedOAuth(decryptedData)) {
         // Bring-your-own-app credential (client id/secret stored on the credential): the connector
         // exchanges its refresh token or client credentials on every call, so there is no platform
         // provider to ask and nothing for the platform to refresh.
