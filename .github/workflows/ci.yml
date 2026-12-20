@@ -186,6 +186,9 @@ jobs:
             # 429 mid-suite). Keep the limiter active but raise the ceiling
             # for this suite only; production keeps the default.
             echo "RATE_LIMIT_PER_MIN=100000"
+            # The E2E drives every request from one IP and one organization, so lift those buckets too (defaults 200/600 per minute).
+            echo "RATE_LIMIT_IP_PER_MIN=100000"
+            echo "RATE_LIMIT_ORG_PER_MIN=100000"
             echo "REDIS_URL=redis://127.0.0.1:6379"
             echo "NEXT_PUBLIC_APP_URL=https://localhost"
             echo "LOCAL_LLM_BASE_URL=http://127.0.0.1:4010/v1"
