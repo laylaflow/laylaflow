@@ -9,11 +9,11 @@
 // A stored access token, if any, is ignored for these integrations: the connectors never use one.
 
 import type { ConnectorContext, ConnectorResponse } from '@/services/connectors/types'
-import { refreshDropboxToken } from '@/services/connectors/dropbox'
-import { resolveGoogleAccessToken } from '@/services/connectors/google-forms'
 import { refreshQuickBooksToken } from '@/services/connectors/quickbooks'
 import { refreshXeroToken } from '@/services/connectors/xero'
 import { refreshZoomToken } from '@/services/connectors/zoom'
+import { refreshDropboxToken } from '@/services/connectors/dropbox'
+import { resolveGoogleAccessToken } from '@/services/connectors/google-forms'
 import { EventTriggerPollError } from './types'
 
 export type SelfManagedTokenMinter = (ctx: ConnectorContext) => Promise<string | ConnectorResponse>

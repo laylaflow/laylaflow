@@ -1550,10 +1550,17 @@ export async function runWorkflowExecution(
   const runWorkflowVariables = resolveRunWorkflowVariables(definition.variables, triggerData)
   const { visibleTriggerData } = runWorkflowVariables
   const persistedContextValue = persistedExecution ? decodeSensitiveField('executions', 'context', persistedExecution.context) : undefined
-  let context: Record<string, unknown> =
-    persistedContextValue && typeof persistedContextValue === 'object'
-      ? persistedContextValue as Record<string, unknown>
-      : { triggerData: visibleTriggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
+  // executions.context defaults to '{}' (migration 0001), so a brand-new run reads back an empty object. That is
+  // not a checkpoint: only a context that already holds keys continues a previous run. Treating '{}' as a
+  // checkpoint dropped the trigger payload and every node saw an empty triggerData.
+  const persistedContextIsCheckpoint = Boolean(persistedContextValue)
+    && typeof persistedContextValue === 'object'
+    && !Array.isArray(persistedContextValue)
+    && Object.keys(persistedContextValue as Record<string, unknown>).length > 0
+  let context: Record<string, unknown> = persistedContextIsCheckpoint
+    ? { ...(persistedContextValue as Record<string, unknown>) }
+    : { triggerData: visibleTriggerData, __laylaflow_subflow_depth: inheritedSubworkflowDepth }
+  if (context.triggerData === undefined) context = { ...context, triggerData: visibleTriggerData }
   // Organization variables ({{vars.NAME}}) are read fresh each time a run starts or resumes.
   // Test runs read test values; real triggers read production values. {{system.NAME}} are built-in values.
   const runEnvironment = environmentForTrigger(typeof persistedExecution?.triggered_by === 'string' ? persistedExecution.triggered_by : undefined)
