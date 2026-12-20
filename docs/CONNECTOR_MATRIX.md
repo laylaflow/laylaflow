@@ -201,7 +201,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Box (`box`) | storage | oauth2 | 6 (6/0) | new_file | — | yes |  | no |
 | Box Extra (`box_extra`) | storage | api_key, bearer_token | 3 (3/0) | — | — | NO |  | no |
 | Cloudinary (`cloudinary`) | storage | basic_auth | 5 (5/0) | — | — | yes |  | no |
-| Dropbox (`dropbox`) | storage | oauth2 | 4 (4/0) | — | — | yes |  | no |
+| Dropbox (`dropbox`) | storage | oauth2 | 4 (4/0) | new_or_updated_file | — | yes |  | no |
 | Google Drive (`google_drive`) | storage | oauth2 | 5 (5/0) | new_file | — | yes |  | no |
 | OneDrive (`onedrive`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | AWS S3 (`s3`) | storage | api_key | 4 (4/0) | — | — | yes |  | no |

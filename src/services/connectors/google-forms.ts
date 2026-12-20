@@ -138,7 +138,7 @@ const googleFormsConnector: ConnectorDefinition = {
 }
 
 /** Resolve a Google access token. If the credential has a refresh_token, exchange it; otherwise use the stored access token. */
-async function resolveGoogleAccessToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
+export async function resolveGoogleAccessToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
   const accessToken = String((ctx.auth as Record<string, unknown>).accessToken || (ctx.auth as Record<string, unknown>).access_token || (ctx.auth as Record<string, unknown>).apiKey || '')
   const refreshToken = String((ctx.auth as Record<string, unknown>).refreshToken || (ctx.auth as Record<string, unknown>).refresh_token || '')
   if (refreshToken) {

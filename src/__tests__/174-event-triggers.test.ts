@@ -1234,7 +1234,7 @@ describe('event trigger poller: bring-your-own-app credentials', () => {
   })
 
   it('registers the exchange for Xero, QuickBooks and Zoom only', () => {
-    expect(Object.keys(SELF_MANAGED_TOKEN_MINTERS).sort()).toEqual(['quickbooks', 'xero', 'zoom'])
+    expect(Object.keys(SELF_MANAGED_TOKEN_MINTERS).sort()).toEqual(['dropbox', 'google_forms', 'quickbooks', 'xero', 'zoom'])
   })
 
   it('classifies exchange failures by what the provider said', () => {

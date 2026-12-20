@@ -1,4 +1,4 @@
-// Access tokens for credentials that carry their own OAuth app (Xero, QuickBooks, Zoom).
+// Access tokens for credentials that carry their own OAuth app (Xero, QuickBooks, Zoom, Dropbox, Google Forms).
 //
 // These credentials store a client id and secret (plus a refresh token, or an account id for Zoom's
 // server-to-server flow) and NO access token: each connector exchanges them for a short-lived token on every call.
@@ -12,6 +12,8 @@ import type { ConnectorContext, ConnectorResponse } from '@/services/connectors/
 import { refreshQuickBooksToken } from '@/services/connectors/quickbooks'
 import { refreshXeroToken } from '@/services/connectors/xero'
 import { refreshZoomToken } from '@/services/connectors/zoom'
+import { refreshDropboxToken } from '@/services/connectors/dropbox'
+import { resolveGoogleAccessToken } from '@/services/connectors/google-forms'
 import { EventTriggerPollError } from './types'
 
 export type SelfManagedTokenMinter = (ctx: ConnectorContext) => Promise<string | ConnectorResponse>
@@ -22,6 +24,8 @@ export const SELF_MANAGED_TOKEN_MINTERS: SelfManagedTokenMinterMap = {
   xero: refreshXeroToken,
   quickbooks: refreshQuickBooksToken,
   zoom: refreshZoomToken,
+  dropbox: refreshDropboxToken,
+  google_forms: resolveGoogleAccessToken,
 }
 
 const REJECTED = /invalid_grant|invalid_client|unauthorized_client|invalid_token|access_denied|OAuth error (?:400|401|403)\b/i

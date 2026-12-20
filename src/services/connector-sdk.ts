@@ -574,6 +574,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     ],
     triggers: [
       { key: 'form_submitted', name: 'Form Submitted', description: 'On a new Google Forms submission (use a webhook_trigger node pointed at your Apps Script webhook)', outputs: { form_id: 'string', response: 'object' } },
+      { key: 'new_response', name: 'New Form Response', description: 'Checks a form for new responses every few minutes and starts the workflow once per response, with no Apps Script needed. Answers are keyed by Google question id', outputs: { responseId: 'string', createTime: 'string', lastSubmittedTime: 'string', respondentEmail: 'string', answers: 'object' } },
     ],
     inputFields: [],
   },
@@ -671,7 +672,9 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
       { key: 'get_file_metadata', name: 'Get File Metadata', description: 'Get metadata for a single Dropbox file or folder', inputs: [{ name: 'path', type: 'string', label: 'File or folder path', required: true }], outputs: { metadata: 'object' } },
       { key: 'create_shared_link', name: 'Create Shared Link', description: 'Create a shared link for a Dropbox file or folder. Writes data — put a Human Approval step before this.', inputs: [{ name: 'path', type: 'string', label: 'File or folder path', required: true }, { name: 'short_url', type: 'boolean', label: 'Short URL' }], outputs: { link: 'object' } },
     ],
-    triggers: [],
+    triggers: [
+      { key: 'new_or_updated_file', name: 'New or Updated File', description: 'Watches a folder (and its subfolders) every few minutes and starts the workflow once per added or changed file. Dropbox does not say which, so edits also start it; use the revision and modified times to filter', outputs: { id: 'string', name: 'string', pathDisplay: 'string', size: 'number', rev: 'string', serverModified: 'string', clientModified: 'string', contentHash: 'string' } },
+    ],
     inputFields: [{ name: 'clientId', type: 'string', label: 'Dropbox app Client ID', required: true }, { name: 'clientSecret', type: 'string', label: 'Dropbox app Client Secret', required: true }, { name: 'refreshToken', type: 'string', label: 'Refresh token', required: true }],
   },
   {
