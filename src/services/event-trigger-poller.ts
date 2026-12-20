@@ -308,7 +308,7 @@ async function processClaimedTrigger(
     const hasSecret = Boolean(accessToken)
       || Boolean(decrypted.api_key || decrypted.apiKey)
       || Boolean(decrypted.bot_token || decrypted.botToken)
-      || Boolean(decrypted.password && decrypted.username)
+      || Boolean(decrypted.username || decrypted.password)
     if (!hasSecret) {
       await disableTrigger(trigger, 'Disabled automatically: the credential has no access token or key.')
       return
