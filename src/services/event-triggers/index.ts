@@ -97,6 +97,8 @@ import { outlookEventTriggerProvider } from './providers/outlook'
 import { zohoCrmEventTriggerProvider } from './providers/zoho-crm'
 import { salesforceEventTriggerProvider } from './providers/salesforce'
 import { quickbooksEventTriggerProvider } from './providers/quickbooks'
+import { xeroEventTriggerProvider } from './providers/xero'
+import { zoomEventTriggerProvider } from './providers/zoom'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -189,6 +191,8 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   zoho_crm: zohoCrmEventTriggerProvider,
   salesforce: salesforceEventTriggerProvider,
   quickbooks: quickbooksEventTriggerProvider,
+  xero: xeroEventTriggerProvider,
+  zoom: zoomEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */

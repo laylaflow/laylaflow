@@ -103,6 +103,8 @@ export type EventTriggerIntegration =
   | 'zoho_crm'
   | 'salesforce'
   | 'quickbooks'
+  | 'xero'
+  | 'zoom'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -149,6 +151,8 @@ export type EventTriggerEvent =
   | 'new_record'
   | 'new_contact'
   | 'new_invoice'
+  | 'new_or_updated_invoice'
+  | 'new_recording'
 
 /** One new provider event. `cursor` is the trigger's resume position AFTER this event, used for one-at-a-time advancement. */
 export interface EventTriggerPollEvent {
@@ -280,6 +284,8 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'zoho_crm',
   'salesforce',
   'quickbooks',
+  'xero',
+  'zoom',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -297,7 +303,7 @@ const EVENT_TRIGGER_EVENT_SET = new Set<EventTriggerEvent>([
   'new_report_row', 'new_transaction', 'new_bounce',
   'new_subscription', 'new_destination', 'new_collection_item',
   'new_lead', 'new_prospect', 'new_list', 'new_call',
-  'new_page', 'new_deal', 'new_update', 'new_response', 'new_record', 'new_contact', 'new_invoice',
+  'new_page', 'new_deal', 'new_update', 'new_response', 'new_record', 'new_contact', 'new_invoice', 'new_or_updated_invoice', 'new_recording',
 ])
 
 export function isEventTriggerEvent(value: unknown): value is EventTriggerEvent {
@@ -394,6 +400,8 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   zoho_crm: 'new_lead',
   salesforce: 'new_lead',
   quickbooks: 'new_invoice',
+  xero: 'new_or_updated_invoice',
+  zoom: 'new_recording',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

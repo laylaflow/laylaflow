@@ -23,7 +23,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Splitwise (`splitwise`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | TaxJar (`taxjar`) | accounting | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Wise (`wise`) | accounting | api_key | 7 (7/0) | new_transfer | — | yes |  | no |
-| Xero (`xero`) | accounting | oauth2 | 6 (6/0) | — | — | yes |  | no |
+| Xero (`xero`) | accounting | oauth2 | 6 (6/0) | new_or_updated_invoice | — | yes |  | no |
 | Zoho Books (`zoho_books`) | accounting | bearer_token | 4 (4/0) | — | — | yes |  | no |
 | Anthropic Claude (`anthropic`) | ai | api_key | 1 (0/1: message) | — | — | NO |  | no |
 | OpenAI (`openai`) | ai | api_key | 4 (3/1: chat_completion) | — | — | yes |  | no |
@@ -54,7 +54,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Twilio Extra (`twilio_extra`) | communication | api_key | 3 (3/0) | — | — | NO |  | no |
 | Twilio Voice (`twilio_voice`) | communication | basic_auth | 6 (6/0) | — | — | yes |  | no |
 | Zendesk (`zendesk`) | communication | basic_auth, api_key | 6 (6/0) | new_ticket | — | yes |  | no |
-| Zoom (`zoom`) | communication | oauth2 | 5 (5/0) | — | — | yes |  | no |
+| Zoom (`zoom`) | communication | oauth2 | 5 (5/0) | new_recording | — | yes |  | no |
 | Capsule CRM (`capsule_crm`) | crm | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Close CRM (`close_crm`) | crm | api_key | 8 (8/0) | new_lead | — | yes |  | no |
 | Close CRM Extra (`close_crm_extra`) | crm | api_key | 3 (3/0) | — | — | NO |  | no |
