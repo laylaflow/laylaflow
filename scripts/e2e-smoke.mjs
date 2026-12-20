@@ -160,7 +160,20 @@ async function startFakeLocalLlm() {
       const delayMs = userText.includes('cancellation verification') ? 30000 : 6000
       await new Promise(resolve => {
         const timer = setTimeout(resolve, delayMs)
-        req.once('close', () => { clearTimeout(timer); resolve() })
+        // IncomingMessage 'close' also fires after a normally completed request
+        // body, so listening there accidentally short-circuits the delay and
+        // makes the timeout fixture return a successful provider response.
+        // Detect an actual client disconnect on the response instead.
+        res.once('close', () => {
+          if (!res.writableEnded) {
+            clearTimeout(timer)
+            resolve()
+          }
+        })
+        req.once('aborted', () => {
+          clearTimeout(timer)
+          resolve()
+        })
       })
       if (res.destroyed) return
     }
