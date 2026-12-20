@@ -37,7 +37,7 @@ import {
   EVENT_TRIGGER_MAX_PAYLOAD_BYTES,
 } from '@/services/event-triggers/helpers'
 import { EventTriggerPollError, type EventTriggerProviderMap, type EventTriggerPollResult } from '@/services/event-triggers/types'
-import { validateEventTriggerConfig } from '@/services/event-triggers'
+import { validateEventTriggerConfig, EVENT_TRIGGER_PROVIDERS } from '@/services/event-triggers'
 import { parseGmailListResponse } from '@/services/event-triggers/providers/gmail'
 import { parseSheetsValuesResponse } from '@/services/event-triggers/providers/google-sheets'
 import { parseGitHubIssuesResponse, parseRepoName } from '@/services/event-triggers/providers/github'
@@ -559,6 +559,40 @@ describe('event trigger poller', () => {
     expect(harness.providerCalls).toHaveLength(1)
     expect(harness.providerCalls[0].ctx.auth.apiKey).toBe('sk-only')
     expect(harness.tables[TABLES.workflow_event_triggers][0].enabled).toBe(true)
+  })
+
+  it('end to end: a real Paystack trigger with an API-key-only connection starts one run per new payment, then none on the next poll', async () => {
+    const since = Date.parse('2026-12-19T10:00:00Z')
+    harness.tables[TABLES.credentials][0].integration_id = 'paystack'
+    harness.tables[TABLES.credentials][0].auth_type = 'api_key'
+    harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential({ api_key: 'sk_live_secret' })
+    harness.seedTrigger({ integration: 'paystack', event: 'new_transaction', config: {}, cursor: { since, seen: [] } })
+    const original = globalThis.fetch
+    const requests: string[] = []
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      requests.push(String(input))
+      return new Response(JSON.stringify({ status: true, data: [{ id: 77, reference: 'ref-77', amount: 250000, currency: 'NGN', status: 'success', channel: 'card', paid_at: '2026-12-19T11:00:00.000Z', customer: { email: 'buyer@x.test' } }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }) as unknown as typeof fetch
+    const started: Record<string, unknown>[] = []
+    const startExecutionFn = async (params: Record<string, unknown>) => { started.push(params); return `exec-${started.length}` }
+    try {
+      await runDueEventTriggers({ providers: EVENT_TRIGGER_PROVIDERS, startExecutionFn })
+      expect(requests[0]).toContain('https://api.paystack.co/transaction')
+      expect(started).toHaveLength(1)
+      expect(started[0].triggeredBy).toBe('event')
+      expect(started[0].triggerData).toMatchObject({ integration: 'paystack', event: 'new_transaction', eventId: '77', data: { reference: 'ref-77', amount: 250000, amountDecimal: '2500.00', currency: 'NGN', email: 'buyer@x.test' } })
+      expect(JSON.stringify(started[0])).not.toContain('sk_live_secret')
+      const row = harness.tables[TABLES.workflow_event_triggers][0]
+      expect(row.enabled).toBe(true)
+      expect(row.consecutive_failures).toBe(0)
+
+      harness.seedTrigger({ claim_token: TOKEN, enabled: true })
+      await runDueEventTriggers({ providers: EVENT_TRIGGER_PROVIDERS, startExecutionFn })
+      expect(requests).toHaveLength(2)
+      expect(started).toHaveLength(1)
+    } finally {
+      globalThis.fetch = original
+    }
   })
 
   it('polls bot-token and basic-auth credentials (including a key stored as the username alone), but still disables a credential with no secret at all', async () => {
