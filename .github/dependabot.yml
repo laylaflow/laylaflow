@@ -6,7 +6,27 @@ updates:
       interval: weekly
       day: monday
       time: '05:00'
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 3
+    groups:
+      radix-ui:
+        patterns:
+          - '@radix-ui/*'
+      tailwind:
+        patterns:
+          - 'tailwindcss'
+          - '@tailwindcss/*'
+      logging:
+        patterns:
+          - 'pino'
+          - 'pino-*'
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Major bump breaks the canvas editor. See docs/XYFLOW_13_MIGRATION.md.
+      - dependency-name: '@xyflow/react'
+        update-types: ['version-update:semver-major']
     labels:
       - dependencies
       - security
@@ -17,7 +37,7 @@ updates:
       interval: weekly
       day: monday
       time: '05:20'
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     labels:
       - containers
       - security
@@ -28,7 +48,7 @@ updates:
       interval: weekly
       day: monday
       time: '05:40'
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     labels:
       - containers
       - security
@@ -39,7 +59,7 @@ updates:
       interval: weekly
       day: monday
       time: '06:00'
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     labels:
       - ci
       - security
