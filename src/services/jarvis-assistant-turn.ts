@@ -16,6 +16,8 @@ export interface JarvisTurnInput {
   projectId?: string | null
   message: string
   history: JarvisHistoryTurn[]
+  /** What the person is looking at (built by the server from ids, see jarvis-context.ts). Given to the model as untrusted data. */
+  viewContext?: string | null
   config: LLMConfig
   /** Most tokens the whole turn may spend (what was reserved against the daily AI budget). */
   tokenCeiling: number
@@ -56,8 +58,10 @@ export async function runJarvisTurn(input: JarvisTurnInput): Promise<JarvisTurnR
     input.deps ?? realJarvisDeps,
     proposals,
   )
+  // One system message: some providers read only the first. The view block comes last so the rules above it win.
+  const systemPrompt = input.viewContext ? `${JARVIS_SYSTEM_PROMPT}\n\n${input.viewContext.slice(0, 6_000)}` : JARVIS_SYSTEM_PROMPT
   const initialMessages: ChatMessage[] = [
-    { role: 'system', content: JARVIS_SYSTEM_PROMPT },
+    { role: 'system', content: systemPrompt },
     ...sanitizeHistory(input.history).map(turn => ({ role: turn.role, content: turn.content })),
     { role: 'user', content: input.message },
   ]
@@ -66,7 +70,7 @@ export async function runJarvisTurn(input: JarvisTurnInput): Promise<JarvisTurnR
   try {
     const result = await run({
       config: { ...input.config, temperature: 0.2, maxTokens: JARVIS_LIMITS.maxOutputTokens },
-      systemPrompt: JARVIS_SYSTEM_PROMPT,
+      systemPrompt,
       userMessage: input.message,
       initialMessages,
       tools,

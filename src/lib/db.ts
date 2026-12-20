@@ -41,6 +41,8 @@ export const TABLES = {
   ai_model_policies: 'ai_model_policies',
   ai_model_tiers: 'ai_model_tiers',
   agent_memories: 'agent_memories',
+  laypilot_conversations: 'laypilot_conversations',
+  laypilot_messages: 'laypilot_messages',
   agent_skills: 'agent_skills',
   agent_runs: 'agent_runs',
   agent_tool_actions: 'agent_tool_actions',
