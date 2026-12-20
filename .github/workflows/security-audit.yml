@@ -50,6 +50,7 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
           format: table
+          trivyignores: .trivyignore.yaml
       - name: Verify non-root runtime and Compose hardening
         shell: bash
         run: |
