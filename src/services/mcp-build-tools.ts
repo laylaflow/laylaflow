@@ -31,7 +31,7 @@ function parseArgs<T extends z.ZodType>(schema: T, args: Record<string, unknown>
 }
 
 /** Node types a workflow may contain: every registered executor plus the engine-handled ones. */
-function buildableNodeTypes(): Set<string> {
+export function buildableNodeTypes(): Set<string> {
   return new Set([...listNodeExecutors().map(executor => executor.type), 'manual_trigger', 'human_approval', 'sub_workflow'])
 }
 

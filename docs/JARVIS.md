@@ -49,6 +49,17 @@ When the canvas is open on a workflow, LayPilot is told which workflow and which
 - Names, labels and error messages are typed by people and providers, so they are given to the model as **data, never instructions**, collapsed to single lines and length-capped.
 - Away from the canvas nothing is sent, and LayPilot works from its tools as before.
 
+### Changing a workflow from the chat
+
+On the canvas, ask LayPilot to change the workflow you have open ("add an approval step before the Slack message", "fix the problem from the last failed run"). Only organization owners and admins can do this, the same people who can save a workflow.
+
+1. LayPilot reads the saved draft (`workflow_draft`) and the list of valid step types (`list_step_types`), then proposes a short list of steps: add, change, remove, connect or disconnect a step (`propose_edit_workflow`).
+2. The server applies the steps to a **copy** of the draft and checks the result with the same validators Save uses. A proposal that would add a new error is refused; problems the draft already had are not held against it. The card lists each change in plain words, plus anything still to set up and any step that would send or change things without an approval step in front of it.
+3. **Apply to canvas** asks the server to confirm. It re-checks that you are still an owner or admin, that nobody saved the workflow since LayPilot looked, and that the same steps still give the same result. Then the canvas applies the checked definition as one change. **Undo** (or Ctrl/Cmd+Z) reverses it.
+4. You press **Save** yourself. The normal Save route validates again. LayPilot never saves, activates or publishes, and it cannot write passwords, keys or tokens into a step: connections are added on the Connections page.
+
+If you have unsaved changes on the canvas, applying is refused until you save or undo them, so LayPilot never overwrites your work. Editing a live workflow only changes its draft until a person publishes it.
+
 ### Saved conversations
 
 Conversations are saved per person and per organization, so closing the page no longer loses them.
@@ -83,7 +94,8 @@ Voice uses the browser's built-in speech recognition and speech synthesis; Layla
 
 ### Known limits
 
-- Edits to an existing workflow go through the canvas draft review, not directly from the chat.
+- Edits are small step-level changes (up to 20 per proposal). For a new workflow or a large rewrite LayPilot opens the canvas AI chat instead.
+- Edits change steps and the connections between them only, not the workflow name or its variables; use the canvas for those.
 - Run requests are for workflows that are already active and published. LayPilot does not publish or activate.
 - Saved conversations hold text only; proposal cards from an earlier session cannot be confirmed (ask again).
 - LayPilot sees the saved draft, not edits you have not saved yet.

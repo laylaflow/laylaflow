@@ -92,7 +92,7 @@ export function conversationTitle(firstUserMessage: string): string {
 export function summarizeProposals(proposals: ReadonlyArray<Pick<JarvisProposal, 'kind' | 'title'>>): ProposalSummary[] | null {
   const out: ProposalSummary[] = []
   for (const proposal of proposals.slice(0, 5)) {
-    if (proposal.kind !== 'run_workflow' && proposal.kind !== 'build_workflow') continue
+    if (proposal.kind !== 'run_workflow' && proposal.kind !== 'build_workflow' && proposal.kind !== 'edit_workflow') continue
     out.push({ kind: proposal.kind, title: scrubMessageText(proposal.title).slice(0, 200) || 'Action' })
   }
   return out.length ? out : null
@@ -205,7 +205,7 @@ function toProposals(value: unknown): ProposalSummary[] | null {
   const out: ProposalSummary[] = []
   for (const item of value) {
     if (!isRecord(item)) continue
-    if (item.kind !== 'run_workflow' && item.kind !== 'build_workflow') continue
+    if (item.kind !== 'run_workflow' && item.kind !== 'build_workflow' && item.kind !== 'edit_workflow') continue
     out.push({ kind: item.kind, title: typeof item.title === 'string' ? item.title.slice(0, 200) : 'Action' })
   }
   return out.length ? out : null

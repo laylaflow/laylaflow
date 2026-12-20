@@ -15,10 +15,11 @@ import { api } from '@/lib/api-client'
 import { useAppStore } from '@/lib/store'
 import { useI18n } from '@/lib/i18n/provider'
 import { OPEN_JARVIS_EVENT, setJarvisHandoff } from '@/lib/jarvis-handoff'
+import type { WorkflowDefinition } from '@/lib/types'
 
 export interface JarvisProposalView {
   token: string
-  kind: 'run_workflow' | 'build_workflow'
+  kind: 'run_workflow' | 'build_workflow' | 'edit_workflow'
   title: string
   summary: string
   warnings: string[]
@@ -26,6 +27,8 @@ export interface JarvisProposalView {
   workflowId?: string
   projectId?: string
   description?: string
+  /** edit_workflow: what would change, in plain words. */
+  steps?: string[]
   /** A card restored from a saved conversation. Its signed token was never stored, so it can only be asked for again. */
   stored?: boolean
 }
@@ -51,12 +54,13 @@ interface ChatData {
   view: ViewSummary | null
 }
 interface ConversationListItem { id: string; title: string; updatedAt: string; messageCount: number }
-interface StoredMessageData { seq: number; role: 'user' | 'assistant'; content: string; proposals: Array<{ kind: 'run_workflow' | 'build_workflow'; title: string }> | null }
+interface StoredMessageData { seq: number; role: 'user' | 'assistant'; content: string; proposals: Array<{ kind: 'run_workflow' | 'build_workflow' | 'edit_workflow'; title: string }> | null }
 interface ConversationData { id: string; title: string; messages: StoredMessageData[] }
 
 /** A conversation used within this long is picked up again when the drawer opens; older ones wait in History. */
 const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000
 type ConfirmData =
+  | { kind: 'edit_workflow'; workflowId: string; projectId: string; baseVersion: number; definition: WorkflowDefinition; steps: string[]; warnings: string[] }
   | { kind: 'run_workflow'; executionId: string; workflowId: string }
   | { kind: 'build_workflow'; projectId: string; workflowId: string | null; description: string }
 
@@ -118,6 +122,12 @@ function ProposalCard({ proposal, onConfirm, onDismiss, state, error }: {
           <p className="text-xs text-slate-600">{proposal.summary}</p>
         </div>
       </div>
+      {proposal.kind === 'edit_workflow' && proposal.steps && proposal.steps.length > 0 && (
+        <div className="mt-2 rounded-md border border-violet-200 bg-white p-2 text-xs text-slate-700" data-testid="jarvis-edit-steps">
+          <p className="mb-1 font-medium text-slate-800">{t('jarvis.editSteps')}</p>
+          <ul className="list-disc space-y-0.5 ps-4">{proposal.steps.map((step, i) => <li key={i}>{step}</li>)}</ul>
+        </div>
+      )}
       {proposal.warnings.length > 0 && (
         <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
           <p className="mb-1 flex items-center gap-1 font-medium"><TriangleAlert className="h-3 w-3" aria-hidden="true" />{t('jarvis.beforeConfirm')}</p>
@@ -126,15 +136,21 @@ function ProposalCard({ proposal, onConfirm, onDismiss, state, error }: {
       )}
       {state === 'pending' && (
         <div className="mt-3 flex items-center gap-2">
-          <button type="button" onClick={onConfirm} disabled={expired} data-testid="jarvis-confirm" className="rounded-md bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-700 disabled:opacity-50">{t('jarvis.confirm')}</button>
+          <button type="button" onClick={onConfirm} disabled={expired} data-testid="jarvis-confirm" className="rounded-md bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-700 disabled:opacity-50">{proposal.kind === 'edit_workflow' ? t('jarvis.applyEdit') : t('jarvis.confirm')}</button>
           <button type="button" onClick={onDismiss} data-testid="jarvis-dismiss" className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50">{t('jarvis.dismiss')}</button>
           <span className="ml-auto text-[10px] text-slate-400">{expired ? t('jarvis.expired') : t('jarvis.expires', { minutes: String(minutesLeft(proposal.expiresAt)) })}</span>
         </div>
       )}
-      {state === 'pending' && <p className="mt-1 text-[10px] text-slate-400">{t('jarvis.nothingRuns')}</p>}
+      {state === 'pending' && <p className="mt-1 text-[10px] text-slate-400">{proposal.kind === 'edit_workflow' ? t('jarvis.editNote') : t('jarvis.nothingRuns')}</p>}
       {state === 'working' && <p className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-3 w-3 animate-spin" />{t('jarvis.thinking')}</p>}
       {state === 'dismissed' && <p className="mt-3 text-xs text-slate-500">{t('jarvis.dismissed')}</p>}
-      {state === 'done' && <p className="mt-3 text-xs text-emerald-700" role="status">{proposal.kind === 'run_workflow' ? t('jarvis.started') : t('jarvis.openingCanvas')}</p>}
+      {state === 'done' && proposal.kind === 'edit_workflow' && (
+        <div className="mt-3 flex items-center gap-2 text-xs text-emerald-700" role="status" data-testid="jarvis-edit-applied">
+          <span>{t('jarvis.editApplied')}</span>
+          <button type="button" onClick={() => window.dispatchEvent(new Event('laylaflow:canvas-undo'))} data-testid="jarvis-edit-undo" className="ms-auto inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-slate-50"><RotateCcw className="h-3 w-3" aria-hidden="true" />{t('jarvis.undo')}</button>
+        </div>
+      )}
+      {state === 'done' && proposal.kind !== 'edit_workflow' && <p className="mt-3 text-xs text-emerald-700" role="status">{proposal.kind === 'run_workflow' ? t('jarvis.started') : t('jarvis.openingCanvas')}</p>}
       {state === 'failed' && <p className="mt-3 text-xs text-red-700" role="alert">{t('jarvis.confirmFailed')}{error ? `: ${error}` : ''}</p>}
     </div>
   )
@@ -328,6 +344,23 @@ export function JarvisDrawer() {
       const res = await api.post<ConfirmData>('/api/v1/jarvis/assistant/confirm', { token: proposal.token })
       if (!res.success || !res.data) { setCard(proposal.token, { state: 'failed', error: !res.success ? res.error : undefined }); return }
       const data = res.data
+      if (data.kind === 'edit_workflow') {
+        // The server only checked the edit. The canvas applies it as one undoable change; the person still presses Save.
+        let store = useAppStore.getState()
+        if (store.isDirty) { setCard(proposal.token, { state: 'failed', error: t('jarvis.editUnsaved') }); return }
+        if (store.selectedProjectId !== data.projectId) store.selectProject(data.projectId)
+        if (useAppStore.getState().selectedWorkflowId !== data.workflowId) useAppStore.getState().selectWorkflow(data.workflowId)
+        await useAppStore.getState().fetchWorkflowDefinition(data.workflowId)
+        store = useAppStore.getState()
+        if (store.selectedWorkflowId !== data.workflowId || store.isDirty || store.workflowBaseVersion !== data.baseVersion) {
+          setCard(proposal.token, { state: 'failed', error: t('jarvis.editStale') })
+          return
+        }
+        store.applyWorkflowDraft(data.definition)
+        store.navigate('canvas')
+        setCard(proposal.token, { state: 'done' })
+        return
+      }
       setCard(proposal.token, { state: 'done' })
       if (data.kind === 'run_workflow') {
         // The detail page reads the run from the store's list for the selected workflow.
@@ -364,7 +397,10 @@ export function JarvisDrawer() {
   if (!canUse) return null
   if (!open) return null
 
-  const examples = [t('jarvis.example1'), t('jarvis.example2'), t('jarvis.example3')]
+  // On the canvas the first things worth asking are about the workflow in front of the person, and changing it.
+  const examples = viewing
+    ? [t('jarvis.canvasExample1'), viewing.nodeId ? t('jarvis.canvasExample2Step') : t('jarvis.canvasExample2'), t('jarvis.canvasExample3')]
+    : [t('jarvis.example1'), t('jarvis.example2'), t('jarvis.example3')]
 
   return (
     <aside
