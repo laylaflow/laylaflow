@@ -34,6 +34,8 @@ scripts
 # The image build runs this one to prove the scanned-PDF files were packaged (see Dockerfile).
 !scripts/check-standalone-ocr.mjs
 !scripts/release-gate.mjs
+# src/__tests__/66-worker-process-tree.test.ts imports this and next build type-checks the tests in the image.
+!scripts/worker-process-tree.mjs
 supabase/tests
 docs
 README.md

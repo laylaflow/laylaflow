@@ -303,8 +303,14 @@ async function processClaimedTrigger(
         : typeof decrypted.accessToken === 'string'
           ? decrypted.accessToken
           : ''
-    if (!accessToken) {
-      await disableTrigger(trigger, 'Disabled automatically: the credential has no access token.')
+    // API-key, bot-token and basic-auth credentials carry no access token by design; each provider reads the
+    // secret it needs and reports a missing one as an auth failure. Only a credential with no secret at all is dead.
+    const hasSecret = Boolean(accessToken)
+      || Boolean(decrypted.api_key || decrypted.apiKey)
+      || Boolean(decrypted.bot_token || decrypted.botToken)
+      || Boolean(decrypted.username || decrypted.password)
+    if (!hasSecret) {
+      await disableTrigger(trigger, 'Disabled automatically: the credential has no access token or key.')
       return
     }
   }
