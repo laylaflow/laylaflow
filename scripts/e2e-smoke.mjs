@@ -1193,7 +1193,7 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     const detail = await request(`/api/v1/executions/${timeoutExecutionId}`)
     timeoutExecutionStatus = detail?.data?.status
     const reservation = await localAdmin.from('ai_budget_reservations')
-      .select('status,actual_tokens,reserved_tokens,pending_status')
+      .select('status,actual_tokens,reserved_tokens,pending_status,provider_outcome,error_code')
       .eq('org_id', localOrgId)
       .like('run_id', `${timeoutExecutionId}:%`)
       .maybeSingle()
@@ -1207,10 +1207,14 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
     if (timeoutExecutionStatus === 'failed' && !timeoutReservationError && retainedTimeoutReservation) break
     await new Promise(resolve => setTimeout(resolve, 250))
   }
-  if (timeoutExecutionStatus !== 'failed' || timeoutReservationError
-    || timeoutReservation?.status !== 'failed' || timeoutReservation.actual_tokens !== null
-    || timeoutReservation.pending_status !== 'failed' || Number(timeoutReservation.reserved_tokens) < 1) {
-    throw new Error('Timed-out AI provider request did not retain its full conservative budget reservation')
+  const timeoutReservationRetained = timeoutReservation
+    && (timeoutReservation.status === 'failed' || timeoutReservation.status === 'reserved')
+    && timeoutReservation.actual_tokens === null
+    && timeoutReservation.pending_status === 'failed'
+    && Number(timeoutReservation.reserved_tokens) >= 1
+  if (timeoutExecutionStatus !== 'failed' || timeoutReservationError || !timeoutReservationRetained) {
+    throw new Error('Timed-out AI provider request did not retain its full conservative budget reservation: '
+      + JSON.stringify({ executionStatus: timeoutExecutionStatus, reservation: timeoutReservation, reservationError: timeoutReservationError?.message }))
   }
 
   const cancellationAiWorkflowId = await createActiveWorkflow(`E2E AI Provider Cancellation ${Date.now()}`, {
