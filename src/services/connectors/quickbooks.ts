@@ -270,7 +270,7 @@ const quickbooksConnector: ConnectorDefinition = {
 }
 
 /** Exchanges the refresh token for a fresh access token. Returns the token string on success, or a ConnectorResponse-shaped error on failure. */
-async function refreshQuickBooksToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
+export async function refreshQuickBooksToken(ctx: ConnectorContext): Promise<string | ConnectorResponse> {
   const clientId = String((ctx.auth as Record<string, unknown>).clientId || (ctx.auth as Record<string, unknown>).client_id || '')
   const clientSecret = String((ctx.auth as Record<string, unknown>).clientSecret || (ctx.auth as Record<string, unknown>).client_secret || '')
   const refreshToken = String((ctx.auth as Record<string, unknown>).refreshToken || (ctx.auth as Record<string, unknown>).refresh_token || '')
