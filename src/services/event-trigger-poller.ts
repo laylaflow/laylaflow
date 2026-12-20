@@ -103,7 +103,7 @@ export interface RunDueEventTriggersOptions {
   limit?: number
   /** Execution starter override (tests); defaults to the real startExecution. */
   startExecutionFn?: typeof startExecution
-  /** Injectable access-token exchanges for bring-your-own-app credentials (tests); defaults to Xero, QuickBooks and Zoom. */
+  /** Injectable access-token exchanges for bring-your-own-app credentials (tests); defaults to the registered minters. */
   tokenMinters?: SelfManagedTokenMinterMap
 }
 
@@ -304,9 +304,8 @@ async function processClaimedTrigger(
     decrypted = fresh.data
     const minter = tokenMinters[trigger.integration]
     if (minter && hasSelfManagedOAuth(decrypted)) {
-      // Bring-your-own-app credential (Xero, QuickBooks, Zoom): it stores a client id and secret, not an access token.
-      // Exchange it exactly as the connector does on every call, and save a rotated refresh token the same way, so a
-      // trigger poll and a workflow step leave the credential in the same state.
+      // Exchange customer-managed OAuth credentials through the connector's canonical token flow.
+      // Persist rotated refresh tokens using the same credential-field allowlist as normal connector calls.
       persistCredentialFields = credentialFieldPersister(credentialId, decrypted)
       const minted = await mintSelfManagedAccessToken(trigger.integration, minter, {
         auth: {
@@ -332,8 +331,14 @@ async function processClaimedTrigger(
             ? decrypted.accessToken
             : ''
     }
-    if (!accessToken) {
-      await disableTrigger(trigger, 'Disabled automatically: the credential has no access token.')
+    // API-key, bot-token and basic-auth credentials carry no access token by design; each provider reads the
+    // secret it needs and reports a missing one as an auth failure. Only a credential with no secret at all is dead.
+    const hasSecret = Boolean(accessToken)
+      || Boolean(decrypted.api_key || decrypted.apiKey)
+      || Boolean(decrypted.bot_token || decrypted.botToken)
+      || Boolean(decrypted.username || decrypted.password)
+    if (!hasSecret) {
+      await disableTrigger(trigger, 'Disabled automatically: the credential has no access token or key.')
       return
     }
   }
