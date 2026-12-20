@@ -100,6 +100,8 @@ export type EventTriggerIntegration =
   | 'brevo'
   | 'squarespace'
   | 'outlook'
+  | 'paystack'
+  | 'flutterwave'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -273,6 +275,8 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'brevo',
   'squarespace',
   'outlook',
+  'paystack',
+  'flutterwave',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -384,6 +388,8 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   brevo: 'new_contact',
   squarespace: 'new_order',
   outlook: 'new_email',
+  paystack: 'new_transaction',
+  flutterwave: 'new_transaction',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

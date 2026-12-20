@@ -94,6 +94,8 @@ import { twilioEventTriggerProvider } from './providers/twilio'
 import { brevoEventTriggerProvider } from './providers/brevo'
 import { squarespaceEventTriggerProvider } from './providers/squarespace'
 import { outlookEventTriggerProvider } from './providers/outlook'
+import { paystackEventTriggerProvider } from './providers/paystack'
+import { flutterwaveEventTriggerProvider } from './providers/flutterwave'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -183,6 +185,8 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   brevo: brevoEventTriggerProvider,
   squarespace: squarespaceEventTriggerProvider,
   outlook: outlookEventTriggerProvider,
+  paystack: paystackEventTriggerProvider,
+  flutterwave: flutterwaveEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */

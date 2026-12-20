@@ -430,6 +430,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     ],
     triggers: [
       { key: 'charge_success', name: 'Charge Success', description: 'On a successful Paystack charge (use a webhook_trigger node pointed at your Paystack webhook)', outputs: { reference: 'string', amount: 'number', customer: 'object' } },
+      { key: 'new_transaction', name: 'New Successful Payment', description: 'Checks for successful payments every few minutes and starts the workflow once per payment. Use this if you cannot set a webhook URL on your Paystack dashboard', outputs: { id: 'string', reference: 'string', amount: 'number', amountDecimal: 'string', currency: 'string', channel: 'string', email: 'string', customerCode: 'string', paidAt: 'string', metadata: 'object' } },
     ],
     inputFields: [],
   },
@@ -451,6 +452,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     ],
     triggers: [
       { key: 'charge_completed', name: 'Charge Completed', description: 'On a successful Flutterwave charge (use a webhook_trigger node pointed at your Flutterwave webhook)', outputs: { transaction_id: 'string', amount: 'number', customer: 'object' } },
+      { key: 'new_transaction', name: 'New Successful Payment', description: 'Checks for successful payments every few minutes and starts the workflow once per payment. Use this if you cannot set a webhook URL on your Flutterwave dashboard', outputs: { id: 'string', reference: 'string', flwRef: 'string', amount: 'number', currency: 'string', paymentType: 'string', email: 'string', name: 'string', phone: 'string', paidAt: 'string' } },
     ],
     inputFields: [],
   },
