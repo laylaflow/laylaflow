@@ -231,6 +231,10 @@ describe('isDomainAuditedRoute (coarse-row suppression predicate)', () => {
     expect(isDomainAuditedRoute('/api/v1/organizations/members/invites')).toBe(true)
     expect(isDomainAuditedRoute('/api/v1/organizations/members/status')).toBe(true)
     expect(isDomainAuditedRoute('/api/v1/api-tokens')).toBe(true)
+    expect(isDomainAuditedRoute('/api/v1/approvals/apr-123')).toBe(true)
+    expect(isDomainAuditedRoute('/api/v1/approvals')).toBe(false)
+    expect(AUDIT_ACTIONS.APPROVAL_DECIDED).toBe('approval.decided')
+    expect(AUDIT_RESOURCES.APPROVAL).toBe('approval')
   })
   test('the dynamic token route is domain-audited', () => {
     expect(isDomainAuditedRoute('/api/v1/api-tokens/9f1d3c2a-7b4e-4c8a-9a1b-2c3d4e5f6a7b')).toBe(true)

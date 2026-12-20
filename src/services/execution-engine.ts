@@ -28,7 +28,7 @@ import { FOR_EACH_ALLOWED_TYPES, FOR_EACH_AI_TYPES, FOR_EACH_DURABLE_THRESHOLD, 
 import { createSupabaseIteratorStore, runDurableForEachStep, type IteratorRunStore } from './iterator-run'
 import { executionQueueFor, normalizeExecutionTriggerData } from './execution-queue-routing'
 import { readRunVariableOverrides, resolveRunWorkflowVariables, VARIABLE_OVERRIDES_MARKER } from '@/lib/workflow-variable-overrides'
-import { FEATURE_FLAGS, isFeatureEnabled } from '@/lib/feature-flags'
+import { FEATURE_FLAGS, isFeatureEnabledStrict } from '@/lib/feature-flags'
 import { encodeSensitiveField, decodeSensitiveField } from './data-encryption'
 import { computeUpstreamNodeIds, definitionHasNode } from './upstream-closure'
 import { findUnknownOutcomeStep, carriedStepIds, findChangedCarriedSteps, findReconciledSuccessInReplayRange } from './execution-resume'
@@ -94,37 +94,26 @@ export class ExecutionDisabledError extends Error {
   }
 }
 
-/**
- * Emergency kill switch. New executions are denied unless the project's
- * organization and its flag settings can be verified successfully.
- */
+/** Execution must stop when its organization policy cannot be verified. */
+export class ExecutionControlUnavailableError extends Error {
+  readonly code = 'EXECUTION_CONTROL_UNAVAILABLE'
+  constructor() {
+    super('Execution policy is temporarily unavailable; no new run was started')
+    this.name = 'ExecutionControlUnavailableError'
+  }
+}
+
 async function assertExecutionEnabled(projectId: string): Promise<void> {
-  const { data: project, error } = await supabaseAdmin
-    .from(TABLES.projects)
-    .select('org_id')
-    .eq('id', projectId)
-    .maybeSingle()
-
-  if (error) {
-    logger.error({ projectId, error }, 'Execution kill-switch project lookup failed')
-    throw new Error('Execution policy could not be verified; no new run was started')
-  }
-  const orgId = project && typeof (project as { org_id?: unknown }).org_id === 'string'
-    ? (project as { org_id: string }).org_id
-    : ''
-  if (!orgId) {
-    logger.error({ projectId }, 'Execution kill-switch project organization is missing')
-    throw new Error('Execution policy could not be verified; no new run was started')
-  }
-
   try {
-    if (!(await isFeatureEnabled(orgId, FEATURE_FLAGS.executionEnabled))) {
-      throw new ExecutionDisabledError()
-    }
+    const { data, error } = await supabaseAdmin.from(TABLES.projects).select('org_id').eq('id', projectId).maybeSingle()
+    if (error || !data) throw new ExecutionControlUnavailableError()
+    const orgId = (data as { org_id?: unknown }).org_id
+    if (typeof orgId !== 'string' || !orgId) throw new ExecutionControlUnavailableError()
+    if (!(await isFeatureEnabledStrict(orgId, FEATURE_FLAGS.executionEnabled))) throw new ExecutionDisabledError()
   } catch (error) {
-    if (error instanceof ExecutionDisabledError) throw error
-    logger.error({ projectId, orgId, error }, 'Execution kill-switch flag lookup failed')
-    throw new Error('Execution policy could not be verified; no new run was started')
+    if (error instanceof ExecutionDisabledError || error instanceof ExecutionControlUnavailableError) throw error
+    logger.error({ projectId, error }, 'Execution policy verification failed; refusing to start run')
+    throw new ExecutionControlUnavailableError()
   }
 }
 

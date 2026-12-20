@@ -38,7 +38,7 @@ import { isMetaOAuthKey } from '@/services/meta-oauth'
 import { attachSocialEventToTriggerData } from './social-event-normalizer'
 import logger from '@/lib/logger'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { isFeatureEnabled, FEATURE_FLAGS } from '@/lib/feature-flags'
+import { isFeatureEnabledStrict, FEATURE_FLAGS } from '@/lib/feature-flags'
 import { checkPlanLimit } from '@/lib/plan-limits'
 import { loadFreshCredentialData, pickConnectorCredentialFields } from './integration-manager'
 import { startExecution, IdempotencyConflictError } from './execution-engine'
@@ -212,13 +212,14 @@ async function processClaimedTrigger(
     return
   }
 
-  // Org kill switch (same flag the engine's assertExecutionEnabled checks).
-  let executionEnabled = true
+  // Fail closed: event polling must not start work when organization policy is unknown.
+  let executionEnabled: boolean
   try {
-    executionEnabled = await isFeatureEnabled(trigger.org_id, FEATURE_FLAGS.executionEnabled)
+    executionEnabled = await isFeatureEnabledStrict(trigger.org_id, FEATURE_FLAGS.executionEnabled)
   } catch (flagError) {
-    // A transient flag lookup failure is not evidence the switch is off.
-    logger.warn({ triggerId: trigger.id, error: flagError }, 'Execution kill-switch lookup failed; continuing the poll')
+    logger.error({ triggerId: trigger.id, error: flagError }, 'Execution policy unavailable; deferring event poll')
+    await deferTrigger(trigger, 'Paused: execution policy could not be verified. Event polling will retry shortly.')
+    return
   }
   if (!executionEnabled) {
     await deferTrigger(trigger, 'Paused: executions are switched off for this organization. Polling resumes when they are switched back on.')

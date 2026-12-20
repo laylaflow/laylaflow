@@ -7,6 +7,7 @@ import logger from '@/lib/logger'
 import { decideReviewerRule, otherReviewerExists } from '@/services/mcp-reviewers'
 import { decodeSensitiveField } from '@/services/data-encryption'
 import { readBoundedRequestJson } from '@/services/http-utils'
+import { AUDIT_ACTIONS, AUDIT_RESOURCES, writeDomainAuditEvent } from '@/services/audit-domain-events'
 
 const RUN_STARTER_MESSAGE = 'You started this run, so another owner or admin must approve it. You can still reject it.'
 
@@ -84,6 +85,7 @@ export const { PATCH } = createHandlers({
     if (typeof result.error === 'string') {
       switch (result.error) {
         case 'different_reviewer_required': return forbidden(RUN_STARTER_MESSAGE)
+        case 'approver_not_authorized': return forbidden('Your organization membership or role no longer permits this approval.')
         case 'approval_not_found': return notFound('Approval not found')
         case 'execution_not_found': return notFound('Approval not found')
         case 'approval_not_pending': return badRequest('Approval is no longer pending')
@@ -101,6 +103,14 @@ export const { PATCH } = createHandlers({
     const execution = result.execution as Record<string, unknown> | undefined
     const shouldResume = result.should_resume === true
     if (!approval || !execution) return serverError('Approval resolution result is incomplete')
+
+    // Structured decision audit; the generic API route row is suppressed.
+    // Audit failure follows the platform convention and cannot undo the decision.
+    await writeDomainAuditEvent(
+      req, ctx, AUDIT_ACTIONS.APPROVAL_DECIDED, AUDIT_RESOURCES.APPROVAL,
+      String(approval.id || params.id),
+      { executionId: String(execution.id), nodeId: String(approval.node_id || ''), decision: parsed.data.status, resumed: shouldResume },
+    )
 
     if (!shouldResume) return ok({ approval, executionStatus: 'cancelled', resumed: false })
     const executionId = String(execution.id)
