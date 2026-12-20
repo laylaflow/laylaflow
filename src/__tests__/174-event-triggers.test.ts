@@ -18,8 +18,8 @@ import fs from 'node:fs'
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import { clearFeatureFlagCache } from '@/lib/feature-flags'
-import { decryptCredentialAsync, encryptCredential } from '@/services/credential-vault'
 import { SELF_MANAGED_TOKEN_MINTERS, classifyTokenMintFailure, mintSelfManagedAccessToken, type SelfManagedTokenMinter } from '@/services/event-triggers/self-managed-token'
+import { decryptCredentialAsync, encryptCredential } from '@/services/credential-vault'
 import { createFakeSupabaseFrom, type FakeRow } from './supabase-mock'
 import { WorkflowNodeSchema } from '@/lib/validations'
 import { NODE_CATEGORIES, getNodeRuntimeSupport } from '@/lib/node-config'
@@ -551,6 +551,32 @@ describe('event trigger poller', () => {
   let harness: PollerHarness
   beforeEach(() => { harness = installPollerHarness() })
   afterEach(() => { restoreAllFakes() })
+
+  it('polls an API-key-only credential instead of disabling it for having no access token', async () => {
+    harness.tables[TABLES.credentials][0].auth_type = 'api_key'
+    harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential({ api_key: 'sk-only' })
+    harness.setProviderResult({ events: [], nextCursor: { at: 1, ids: [] } })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+    expect(harness.providerCalls).toHaveLength(1)
+    expect(harness.providerCalls[0].ctx.auth.apiKey).toBe('sk-only')
+    expect(harness.tables[TABLES.workflow_event_triggers][0].enabled).toBe(true)
+  })
+
+  it('polls bot-token and basic-auth credentials (including a key stored as the username alone), but still disables a credential with no secret at all', async () => {
+    for (const data of [{ bot_token: 'b' }, { username: 'u', password: 'p' }, { username: 'api-key-as-username' }]) {
+      harness = installPollerHarness()
+      harness.tables[TABLES.credentials][0].auth_type = 'api_key'
+      harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential(data)
+      await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+      expect(harness.providerCalls).toHaveLength(1)
+    }
+    harness = installPollerHarness()
+    harness.tables[TABLES.credentials][0].auth_type = 'api_key'
+    harness.tables[TABLES.credentials][0].encrypted_data = encryptCredential({ note: 'nothing usable' })
+    await runDueEventTriggers({ providers: harness.providers, startExecutionFn: harness.startExecutionFn })
+    expect(harness.providerCalls).toHaveLength(0)
+    expect(harness.tables[TABLES.workflow_event_triggers][0].enabled).toBe(false)
+  })
 
   it('forwards whitelisted provider credential metadata to the polling provider', async () => {
     harness = installPollerHarness({
