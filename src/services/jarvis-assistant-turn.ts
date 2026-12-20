@@ -7,6 +7,9 @@ import {
   createProposalTools, JARVIS_LIMITS, JARVIS_SYSTEM_PROMPT, realJarvisDeps,
   type JarvisDeps, type JarvisProposal,
 } from '@/services/jarvis-assistant'
+import { createCapabilityTools } from '@/services/laypilot-capabilities'
+import type { McpToolDefinition } from '@/services/mcp-protocol'
+import { LAYLAFLOW_MCP_TOOLS } from '@/services/mcp-tools'
 
 export interface JarvisHistoryTurn { role: 'user' | 'assistant'; content: string }
 
@@ -26,6 +29,8 @@ export interface JarvisTurnInput {
   /** Replaced in tests; the default runs the shared ReAct tool loop. */
   agentRun?: (params: AgentRunParams) => Promise<ReActResult>
   now?: () => number
+  /** The MCP tool set LayPilot reads through. Replaced in tests. */
+  capabilitySource?: readonly McpToolDefinition[]
 }
 
 export interface JarvisTurnResult {
@@ -53,11 +58,17 @@ export function sanitizeHistory(history: unknown): JarvisHistoryTurn[] {
 
 export async function runJarvisTurn(input: JarvisTurnInput): Promise<JarvisTurnResult> {
   const proposals: JarvisProposal[] = []
-  const tools = createProposalTools(
+  const deps = input.deps ?? realJarvisDeps
+  const proposalTools = createProposalTools(
     { orgId: input.orgId, userId: input.userId, projectId: input.projectId ?? null, now: input.now },
-    input.deps ?? realJarvisDeps,
+    deps,
     proposals,
   )
+  // The same read tools the MCP server serves, limited to the allowlist in laypilot-capabilities.ts. LayPilot's own tools win on a name clash.
+  const tools = [
+    ...proposalTools,
+    ...createCapabilityTools({ orgId: input.orgId, userId: input.userId, memberRole: deps.memberRole }, input.capabilitySource ?? LAYLAFLOW_MCP_TOOLS, new Set(proposalTools.map(tool => tool.name))),
+  ]
   // One system message: some providers read only the first. The view block comes last so the rules above it win.
   const systemPrompt = input.viewContext ? `${JARVIS_SYSTEM_PROMPT}\n\n${input.viewContext.slice(0, 6_000)}` : JARVIS_SYSTEM_PROMPT
   const initialMessages: ChatMessage[] = [

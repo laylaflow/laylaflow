@@ -49,6 +49,14 @@ When the canvas is open on a workflow, LayPilot is told which workflow and which
 - Names, labels and error messages are typed by people and providers, so they are given to the model as **data, never instructions**, collapsed to single lines and length-capped.
 - Away from the canvas nothing is sent, and LayPilot works from its tools as before.
 
+### One set of read tools, shared with the MCP server
+
+LayPilot does not have its own copy of the read tools for runs, versions, triggers, data stores, variables, files, templates, credentials (names only) and validation. It calls the same implementations the MCP server serves (`LAYLAFLOW_MCP_TOOLS`), as the signed-in person with read scopes only. A fix or limit added to one applies to both.
+
+The list lives in `src/services/laypilot-capabilities.ts`. Nothing is offered by default: a tool reaches LayPilot only when it is named in `READ_CAPABILITIES`, and every MCP tool must be in that list or in `EXCLUDED_CAPABILITIES` with a reason. A test fails when a new MCP tool is added without that decision. Tools that write, run, cancel, retry, publish, test or call GitHub are excluded, and LayPilot acts only through its confirmation cards. Credentials and Git sync status are for owners and admins; results go through the same secret redaction and size cap as LayPilot's own tools.
+
+These tools add roughly 2,000 tokens to each model call, which counts against the 24,000-token budget of one question.
+
 ### Changing a workflow from the chat
 
 On the canvas, ask LayPilot to change the workflow you have open ("add an approval step before the Slack message", "fix the problem from the last failed run"). Only organization owners and admins can do this, the same people who can save a workflow.
