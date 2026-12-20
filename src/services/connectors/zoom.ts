@@ -27,11 +27,12 @@ const zoomConnector: ConnectorDefinition = {
   operations: {
     get_user: {
       name: 'Get User',
-      description: 'Get the Zoom user the access token belongs to (used to fetch the user id for other calls)',
+      description: 'Get a Zoom user by user id or email',
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = await refreshZoomToken(ctx)
         if (typeof token !== 'string') return token
-        const userId = String(input.user_id || input.email || 'me')
+        const userId = zoomUserId(input)
+        if (!userId) return { data: null, error: 'user_id (the Zoom user id or email) is required — Server-to-Server apps have no "me" user' }
 
         try {
           const response = await fetchWithoutRedirects(`https://api.zoom.us/v2/users/${encodeURIComponent(userId)}`, {
@@ -56,9 +57,10 @@ const zoomConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = await refreshZoomToken(ctx)
         if (typeof token !== 'string') return token
-        const userId = String(input.user_id || 'me')
+        const userId = zoomUserId(input)
         const topic = String(input.topic || '')
         if (!topic) return { data: null, error: 'topic (the meeting title) is required' }
+        if (!userId) return { data: null, error: 'user_id (the Zoom user id or email) is required — Server-to-Server apps have no "me" user' }
         const type = Number(input.type || 2) // 2 = scheduled meeting
         const start_time = String(input.start_time || '')
         const duration = input.duration !== undefined ? Number(input.duration) : 30
@@ -96,7 +98,8 @@ const zoomConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = await refreshZoomToken(ctx)
         if (typeof token !== 'string') return token
-        const userId = String(input.user_id || 'me')
+        const userId = zoomUserId(input)
+        if (!userId) return { data: null, error: 'user_id (the Zoom user id or email) is required — Server-to-Server apps have no "me" user' }
         const page_size = clampPageSize(input.page_size, { fallback: 30, max: 300 })
         const params = new URLSearchParams({ page_size: String(page_size), type: String(input.type || 'scheduled') })
 
@@ -149,7 +152,8 @@ const zoomConnector: ConnectorDefinition = {
       async execute(ctx: ConnectorContext, input: Record<string, unknown>): Promise<ConnectorResponse> {
         const token = await refreshZoomToken(ctx)
         if (typeof token !== 'string') return token
-        const userId = String(input.user_id || 'me')
+        const userId = zoomUserId(input)
+        if (!userId) return { data: null, error: 'user_id (the Zoom user id or email) is required — Server-to-Server apps have no "me" user' }
         const page_size = clampPageSize(input.page_size, { fallback: 30, max: 300 })
         const params = new URLSearchParams({ page_size: String(page_size) })
         if (input.from) params.set('from', String(input.from))
@@ -177,7 +181,8 @@ const zoomConnector: ConnectorDefinition = {
     const token = await refreshZoomToken(ctx)
     if (typeof token !== 'string') return false
     try {
-      const response = await fetchWithoutRedirects('https://api.zoom.us/v2/users/me', {
+      // Server-to-Server apps have no "me" user, so probe with the user list instead.
+      const response = await fetchWithoutRedirects('https://api.zoom.us/v2/users?page_size=1', {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         signal: ctx.signal ?? AbortSignal.timeout(10000),
       })
@@ -187,6 +192,11 @@ const zoomConnector: ConnectorDefinition = {
       return false
     }
   },
+}
+
+/** Server-to-Server OAuth apps act for the whole account and have no "me" user, so a user id or email is always needed. */
+function zoomUserId(input: Record<string, unknown>): string {
+  return String(input.user_id || input.email || '').trim()
 }
 
 /** Exchanges the customer's Server-to-Server OAuth credentials for an access token. */

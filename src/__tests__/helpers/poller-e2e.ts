@@ -89,9 +89,10 @@ export function startPollerE2E(input: PollerE2EInput) {
   const started: Record<string, unknown>[] = []
   const startExecutionFn = async (params: Record<string, unknown>) => { started.push(params); return `exec-${started.length}` }
   const trigger = () => tables[TABLES.workflow_event_triggers][0]
+  const credential = () => tables[TABLES.credentials][0]
 
   return {
-    requests, started, trigger,
+    requests, started, trigger, credential,
     /** One scheduler tick: claim the trigger and run it. */
     async poll() {
       Object.assign(trigger(), { enabled: trigger().enabled, claim_token: '33333333-3333-3333-3333-333333333333', claimed_at: input.now })
