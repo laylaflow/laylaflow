@@ -1,4 +1,4 @@
-import { useStore, type Node } from '@xyflow/react'
+import { useViewportStore, type Node } from '@xyflow/react'
 
 export interface ScreenBox { left: number; top: number; width: number; height: number }
 
@@ -9,7 +9,7 @@ export interface ScreenBox { left: number; top: number; width: number; height: n
  * element and absolutely positioned inside the same container use this.
  */
 export function useFlowProjector() {
-  const [tx, ty, zoom] = useStore(s => s.transform)
+  const [tx, ty, zoom] = useViewportStore(s => s.transform)
   return {
     zoom,
     point: (x: number, y: number) => ({ x: x * zoom + tx, y: y * zoom + ty }),
