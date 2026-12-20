@@ -99,6 +99,8 @@ import { salesforceEventTriggerProvider } from './providers/salesforce'
 import { quickbooksEventTriggerProvider } from './providers/quickbooks'
 import { xeroEventTriggerProvider } from './providers/xero'
 import { zoomEventTriggerProvider } from './providers/zoom'
+import { paystackEventTriggerProvider } from './providers/paystack'
+import { flutterwaveEventTriggerProvider } from './providers/flutterwave'
 import { validateTypeformConfig } from './providers/typeform'
 import { validateAirtableConfig } from './providers/airtable'
 import { validateDriveConfig } from './providers/google-drive'
@@ -193,6 +195,8 @@ export const EVENT_TRIGGER_PROVIDERS: EventTriggerProviderMap = {
   quickbooks: quickbooksEventTriggerProvider,
   xero: xeroEventTriggerProvider,
   zoom: zoomEventTriggerProvider,
+  paystack: paystackEventTriggerProvider,
+  flutterwave: flutterwaveEventTriggerProvider,
 }
 
 /** Providers that need no connection. Kept apart from EVENT_TRIGGER_PROVIDERS, which is the credentialed set. */

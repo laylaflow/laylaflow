@@ -81,4 +81,6 @@ export const EVENT_TRIGGER_INTEGRATION_OPTIONS = [
   { id: 'quickbooks', label: 'QuickBooks — new invoice', event: 'new_invoice', defaultConfig: {} },
   { id: 'xero', label: 'Xero — new or updated invoice', event: 'new_or_updated_invoice', defaultConfig: {} },
   { id: 'zoom', label: 'Zoom — new cloud recording', event: 'new_recording', defaultConfig: { userId: '' } },
+  { id: 'paystack', label: 'Paystack — new successful payment', event: 'new_transaction', defaultConfig: {} },
+  { id: 'flutterwave', label: 'Flutterwave — new successful payment', event: 'new_transaction', defaultConfig: {} },
 ] as const

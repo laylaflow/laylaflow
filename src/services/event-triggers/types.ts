@@ -105,6 +105,8 @@ export type EventTriggerIntegration =
   | 'quickbooks'
   | 'xero'
   | 'zoom'
+  | 'paystack'
+  | 'flutterwave'
 
 export type EventTriggerEvent =
   | 'new_email'
@@ -286,6 +288,8 @@ export const EVENT_TRIGGER_INTEGRATIONS: EventTriggerIntegration[] = [
   'quickbooks',
   'xero',
   'zoom',
+  'paystack',
+  'flutterwave',
 ]
 
 const EVENT_TRIGGER_INTEGRATION_SET = new Set<EventTriggerIntegration>(EVENT_TRIGGER_INTEGRATIONS)
@@ -402,6 +406,8 @@ export const INTEGRATION_EVENTS: Record<EventTriggerIntegration, EventTriggerEve
   quickbooks: 'new_invoice',
   xero: 'new_or_updated_invoice',
   zoom: 'new_recording',
+  paystack: 'new_transaction',
+  flutterwave: 'new_transaction',
 }
 
 /** Triggers that read a public source and need no connection (no credential, no token). */

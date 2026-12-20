@@ -209,7 +209,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Vimeo (`vimeo`) | storage | api_key, bearer_token | 3 (3/0) | — | — | yes |  | no |
 | Calendly (`calendly`) | utility | api_key | 6 (6/0) | new_invitee | invitee_created | yes |  | no |
 | Eventbrite (`eventbrite`) | utility | api_key | 5 (5/0) | — | order_placed | yes |  | no |
-| Flutterwave (`flutterwave`) | utility | api_key | 6 (6/0) | — | charge_completed | yes |  | no |
+| Flutterwave (`flutterwave`) | utility | api_key | 6 (6/0) | new_transaction | charge_completed | yes |  | no |
 | Google Forms (`google_forms`) | utility | oauth2 | 3 (3/0) | — | form_submitted | yes |  | no |
 | HTTP Poller (`http_poller`) | utility | none | 1 (1/0) | — | — | NO |  | no |
 | HTTP Request (`http_request`) | utility | bearer_token, api_key, basic_auth | 1 (0/1: request) | — | webhook | NO |  | no |
@@ -217,7 +217,7 @@ Legend: **ops** = catalog operations (runtime = executed by the connector regist
 | Luma (`luma`) | utility | api_key | 4 (4/0) | — | — | yes |  | no |
 | M-Pesa (`mpesa`) | utility | api_key, basic_auth | 4 (4/0) | — | stk_callback | yes |  | no |
 | Notion (`notion`) | utility | oauth2, bearer_token, api_key | 4 (4/0) | new_page | page_updated | yes |  | no |
-| Paystack (`paystack`) | utility | api_key | 6 (6/0) | — | charge_success | yes |  | no |
+| Paystack (`paystack`) | utility | api_key | 6 (6/0) | new_transaction | charge_success | yes |  | no |
 | RSS Feed (`rss`) | utility | bearer_token | 0 (0/0) | — | — | NO |  | no |
 | Stripe (`stripe`) | utility | api_key | 4 (4/0) | new_transaction | payment_succeeded | yes |  | no |
 | Todoist (`todoist`) | utility | api_key | 5 (5/0) | new_task | — | yes |  | no |
