@@ -304,23 +304,12 @@ async function processClaimedTrigger(
     decrypted = fresh.data
     const minter = tokenMinters[trigger.integration]
     if (minter && hasSelfManagedOAuth(decrypted)) {
-      // Exchange customer-managed OAuth credentials through the connector's canonical token flow.
-      // Persist rotated refresh tokens using the same credential-field allowlist as normal connector calls.
       persistCredentialFields = credentialFieldPersister(credentialId, decrypted)
       const minted = await mintSelfManagedAccessToken(trigger.integration, minter, {
-        auth: {
-          type: String(credentialRow.auth_type || 'oauth2') as ConnectorContext['auth']['type'],
-          accessToken: '', apiKey: '', botToken: '', username: '', password: '',
-          ...pickConnectorCredentialFields(decrypted),
-        },
-        env: {},
-        signal: AbortSignal.timeout(EVENT_TRIGGER_POLL_TIMEOUT_MS),
-        persistCredentialFields,
+        auth: { type: String(credentialRow.auth_type || 'oauth2') as ConnectorContext['auth']['type'], accessToken: '', apiKey: '', botToken: '', username: '', password: '', ...pickConnectorCredentialFields(decrypted) },
+        env: {}, signal: AbortSignal.timeout(EVENT_TRIGGER_POLL_TIMEOUT_MS), persistCredentialFields,
       })
-      if (!minted.ok) {
-        await handlePollFailure(trigger, minted.error)
-        return
-      }
+      if (!minted.ok) { await handlePollFailure(trigger, minted.error); return }
       accessToken = minted.accessToken
     } else {
       accessToken = typeof decrypted.access_token === 'string' && decrypted.access_token
