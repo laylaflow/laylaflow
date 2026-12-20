@@ -1184,17 +1184,26 @@ async function verifyLocalAiBudgetRuntime(primary, projectId, workflowId, execut
   }
   if (fakeLlmCalls !== timeoutCallsBefore + 1) throw new Error('AI timeout fixture never reached the instrumented provider')
   let timeoutExecutionStatus = null
-  for (let i = 0; i < 30; i += 1) {
+  let timeoutReservation = null
+  let timeoutReservationError = null
+  // The worker persists the execution's terminal state before its final budget
+  // settlement completes. Poll both records so this E2E does not race that
+  // deliberately separate durable settlement step.
+  for (let i = 0; i < 40; i += 1) {
     const detail = await request(`/api/v1/executions/${timeoutExecutionId}`)
     timeoutExecutionStatus = detail?.data?.status
-    if (['failed', 'timeout', 'cancelled', 'completed'].includes(timeoutExecutionStatus)) break
+    const reservation = await localAdmin.from('ai_budget_reservations')
+      .select('status,actual_tokens,reserved_tokens,pending_status')
+      .eq('org_id', localOrgId)
+      .like('run_id', `${timeoutExecutionId}:%`)
+      .maybeSingle()
+    timeoutReservation = reservation.data
+    timeoutReservationError = reservation.error
+    if (timeoutExecutionStatus === 'failed' && !timeoutReservationError
+      && timeoutReservation?.status === 'failed' && timeoutReservation.actual_tokens === null
+      && timeoutReservation.pending_status === 'failed' && Number(timeoutReservation.reserved_tokens) >= 1) break
     await new Promise(resolve => setTimeout(resolve, 250))
   }
-  const { data: timeoutReservation, error: timeoutReservationError } = await localAdmin.from('ai_budget_reservations')
-    .select('status,actual_tokens,reserved_tokens,pending_status')
-    .eq('org_id', localOrgId)
-    .like('run_id', `${timeoutExecutionId}:%`)
-    .maybeSingle()
   if (timeoutExecutionStatus !== 'failed' || timeoutReservationError
     || timeoutReservation?.status !== 'failed' || timeoutReservation.actual_tokens !== null
     || timeoutReservation.pending_status !== 'failed' || Number(timeoutReservation.reserved_tokens) < 1) {
