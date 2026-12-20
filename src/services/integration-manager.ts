@@ -85,7 +85,7 @@ export function pickConnectorCredentialFields(data: Record<string, unknown>): Re
  * into the stored, encrypted credential. A failed save is logged and never fails the call — the
  * old token is still valid for a grace period.
  */
-export export function credentialFieldPersister(credentialId: string, data: Record<string, unknown>) {
+export function credentialFieldPersister(credentialId: string, data: Record<string, unknown>) {
   return async (fields: Record<string, string>): Promise<void> => {
     const allowed = Object.entries(fields).filter(([key, value]) => (CONNECTOR_CREDENTIAL_FIELDS as readonly string[]).includes(key) && typeof value === 'string' && value)
     if (allowed.length === 0) return
@@ -102,7 +102,7 @@ export export function credentialFieldPersister(credentialId: string, data: Reco
 }
 
 /** A credential that carries its own OAuth app values refreshes itself inside its connector. */
-export export function hasSelfManagedOAuth(data: Record<string, unknown>): boolean {
+export function hasSelfManagedOAuth(data: Record<string, unknown>): boolean {
   const id = data.clientId ?? data.client_id
   const secret = data.clientSecret ?? data.client_secret
   return typeof id === 'string' && id.length > 0 && typeof secret === 'string' && secret.length > 0
