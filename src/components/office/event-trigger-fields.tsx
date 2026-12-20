@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EVENT_TRIGGER_INTEGRATION_OPTIONS } from '@/lib/event-trigger-options'
 import type { TriggerEventConfig } from '@/lib/office-types'
 import { eventTriggerGap } from '@/lib/office-event-gap'
+import { EVENT_TRIGGER_SETTING_FIELDS, eventTriggerSettingLabel } from '@/lib/event-trigger-settings'
 
 type SavedConnection = { id: string; name: string; integration_id: string; is_valid?: boolean }
 
@@ -44,6 +45,9 @@ export function EventTriggerFields({ value, onChange }: { value: TriggerEventCon
   const usable = matching.filter(connection => connection.is_valid !== false)
   const defaults = (option?.defaultConfig ?? {}) as Record<string, unknown>
   const gap = eventTriggerGap(value)
+  // Settings the server needs that the app's default config does not list still get a box.
+  const settingFields = EVENT_TRIGGER_SETTING_FIELDS[value.integration] ?? []
+  const extraSettings = settingFields.filter(field => !(field.key in defaults))
 
   return (
     <div className="grid gap-2 rounded-md border border-slate-200 p-2.5" data-testid="office-event-trigger-fields">
@@ -78,8 +82,16 @@ export function EventTriggerFields({ value, onChange }: { value: TriggerEventCon
         </div>
       ) : (
         <div key={key} className="grid gap-1">
-          <Label className="text-xs">{FIELD_LABELS[key] || key}</Label>
-          <Input value={String(value.config[key] ?? '')} onChange={event => onChange({ ...value, config: { ...value.config, [key]: event.target.value } })} className="h-8 text-xs" placeholder={key === 'feedUrl' ? 'https://example.com/feed.xml' : undefined} />
+          <Label className="text-xs">{FIELD_LABELS[key] || eventTriggerSettingLabel(key) || key}</Label>
+          <Input value={String(value.config[key] ?? '')} onChange={event => onChange({ ...value, config: { ...value.config, [key]: event.target.value } })} className="h-8 text-xs" placeholder={key === 'feedUrl' ? 'https://example.com/feed.xml' : settingFields.find(field => field.key === key)?.placeholder} />
+          {settingFields.find(field => field.key === key)?.help && <p className="text-[11px] text-slate-400">{settingFields.find(field => field.key === key)?.help}</p>}
+        </div>
+      ))}
+      {extraSettings.map(field => (
+        <div key={field.key} className="grid gap-1">
+          <Label className="text-xs">{field.label}</Label>
+          <Input value={String(value.config[field.key] ?? '')} onChange={event => onChange({ ...value, config: { ...value.config, [field.key]: event.target.value } })} className="h-8 text-xs" placeholder={field.placeholder} />
+          {field.help && <p className="text-[11px] text-slate-400">{field.help}</p>}
         </div>
       ))}
       <div className="grid gap-1">
