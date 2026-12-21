@@ -1,6 +1,6 @@
 // QuickBooks Online "new invoice" event trigger provider.
 //
-// GET https://quickbooks.api.intuit.com/v3/company/{realmId}/query?query=
+// GET https://quickbooks.api.intuit.com (or the sandbox address when the credential says so)/v3/company/{realmId}/query?query=
 //   select * from Invoice where MetaData.CreateTime >= '{cursor}' order by MetaData.CreateTime asc maxresults 100
 // Oldest first from the cursor, so a large burst of new invoices is drained over several polls and none are skipped.
 // Only invoices CREATED after the cursor are delivered; editing an old invoice never fires the trigger.
@@ -11,6 +11,7 @@
 // Baseline (cursor null): cursor at "now", nothing fires, no API call.
 // Payload: invoice id, number, customer id and name, billing email, dates, total, balance, currency and created time.
 
+import { quickbooksApiBase } from '@/services/connectors/quickbooks'
 import { fetchWithoutRedirects } from '@/services/connectors/http-client'
 import { readBoundedJson } from '@/services/http-utils'
 import { EventTriggerPollError, type EventTriggerPollResult, type EventTriggerProvider } from '../types'
@@ -51,7 +52,7 @@ export const quickbooksEventTriggerProvider: EventTriggerProvider = {
     if (cursor === null || cursor === undefined) return { events: [], nextCursor: startWindowCursor() }
     const state = parseWindowCursor(cursor)
     const query = `select * from Invoice where MetaData.CreateTime >= '${quickBooksDateTime(Math.max(0, state.since - 1000))}' order by MetaData.CreateTime asc maxresults 100`
-    const response = await fetchWithoutRedirects(`https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent(query)}`, {
+    const response = await fetchWithoutRedirects(`${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent(query)}`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       signal: ctx.signal ?? AbortSignal.timeout(20_000),

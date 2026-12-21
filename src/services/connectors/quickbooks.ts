@@ -27,10 +27,15 @@ import { recordProbeFailure } from './probe-diagnostics'
  * list_invoices, create_invoice, get_customer, list_customers,
  * create_payment.
  *
- * NOTE: QuickBooks has separate Sandbox and Production environments. We use
- * the Production endpoint (https://quickbooks.api.intuit.com). Sandbox testing
- * requires a separate base URL; this is documented in the manifest.
+ * NOTE: QuickBooks has separate Sandbox and Production environments. Production is the default;
+ * a credential with `environment: "sandbox"` talks to the Intuit sandbox instead.
  */
+
+/** API address for the credential's QuickBooks environment (production unless it says "sandbox"). */
+export function quickbooksApiBase(ctx: Pick<ConnectorContext, 'auth'>): string {
+  const environment = String((ctx.auth as unknown as Record<string, unknown>).environment || '').trim().toLowerCase()
+  return environment === 'sandbox' ? 'https://sandbox-quickbooks.api.intuit.com' : 'https://quickbooks.api.intuit.com'
+}
 
 /** Pull the first QuickBooks error message out of a Fault.Error[] shape, falling back to a top-level message. */
 function quickbooksErrorMessage(data: unknown): string {
@@ -67,7 +72,7 @@ const quickbooksConnector: ConnectorDefinition = {
         if (!realmId) return { data: null, error: 'realm_id is required (the QuickBooks company id)' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/invoice/${encodeURIComponent(invoiceId)}`, {
+          const response = await fetchWithoutRedirects(`${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/invoice/${encodeURIComponent(invoiceId)}`, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -95,7 +100,7 @@ const quickbooksConnector: ConnectorDefinition = {
         const query = `SELECT * FROM Invoice MAXRESULTS ${limit}`
 
         try {
-          const url = `https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent(query)}`
+          const url = `${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent(query)}`
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
@@ -134,7 +139,7 @@ const quickbooksConnector: ConnectorDefinition = {
         if (input.private_note) body.PrivateNote = String(input.private_note)
 
         try {
-          const url = `https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/invoice`
+          const url = `${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/invoice`
           const response = await fetchWithoutRedirects(url, {
             method: 'POST',
             headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -164,7 +169,7 @@ const quickbooksConnector: ConnectorDefinition = {
         if (!realmId) return { data: null, error: 'realm_id is required (the QuickBooks company id)' }
 
         try {
-          const response = await fetchWithoutRedirects(`https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/customer/${encodeURIComponent(customerId)}`, {
+          const response = await fetchWithoutRedirects(`${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/customer/${encodeURIComponent(customerId)}`, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
             signal: ctx.signal ?? AbortSignal.timeout(30000),
@@ -192,7 +197,7 @@ const quickbooksConnector: ConnectorDefinition = {
         const query = `SELECT * FROM Customer MAXRESULTS ${limit}`
 
         try {
-          const url = `https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent(query)}`
+          const url = `${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent(query)}`
           const response = await fetchWithoutRedirects(url, {
             method: 'GET',
             headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
@@ -231,7 +236,7 @@ const quickbooksConnector: ConnectorDefinition = {
         if (input.private_note) body.PrivateNote = String(input.private_note)
 
         try {
-          const url = `https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/payment`
+          const url = `${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/payment`
           const response = await fetchWithoutRedirects(url, {
             method: 'POST',
             headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -256,7 +261,7 @@ const quickbooksConnector: ConnectorDefinition = {
     const realmId = String((ctx.auth as Record<string, unknown>).realmId || (ctx.auth as Record<string, unknown>).realm_id || '')
     if (!realmId) return false
     try {
-      const url = `https://quickbooks.api.intuit.com/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent('SELECT * FROM Customer MAXRESULTS 1')}`
+      const url = `${quickbooksApiBase(ctx)}/v3/company/${encodeURIComponent(realmId)}/query?query=${encodeURIComponent('SELECT * FROM Customer MAXRESULTS 1')}`
       const response = await fetchWithoutRedirects(url, {
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         signal: ctx.signal ?? AbortSignal.timeout(10000),
