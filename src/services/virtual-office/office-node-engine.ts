@@ -26,6 +26,7 @@ import { integrationActionExecutor } from '@/services/node-executors/integration
 import logger from '@/lib/logger'
 import { readRawBodyWithLimit, RequestBodyTooLargeError } from '@/services/http-utils'
 import { runDeskAgentOnModel } from './desk-agent-runner'
+import { markMessagesRead, readUnreadForStep } from './office-desk-inbox'
 import { openRunContext, openStepData, sealRunContext, sealRunJob, sealStepData, stepAgentId } from './office-run-data'
 import { consultKnowledge, recallSharedMemory } from './desk-knowledge'
 import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
@@ -978,10 +979,13 @@ async function executeNode(
       lookup.notes.push(...memory.notes)
       lookup.toolCalls.push(...memory.toolCalls)
     }
+    // Notes an owner or admin left in this desk's inbox. They are marked read only after the step succeeds.
+    const inbox = await readUnreadForStep(orgId, desk.deskCode)
     const result = await runDeskAgentOnModel({
       orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model, agentId: seated.id, useTools: true,
       roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',
       subject: ctx.subject, trigger: ctx.trigger, previous, knowledge: lookup.notes, handoffNote: handoff ? { from: handoff.fromLabel, note: handoff.note } : undefined,
+      deskMessages: inbox.length > 0 ? inbox.map(message => ({ from: 'a team member', body: message.body })) : undefined,
     })
     if (!result.ok) {
       await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: result.message, toolCalls: [{ tool: 'model.generate', summary: result.message.slice(0, 300), status: 'error' }] })
@@ -990,6 +994,7 @@ async function executeNode(
     const output: Row = { desk: config.deskId, agentId: desk.assignedAgentId, agentName: seated.name, response: result.response, model: result.model, provider: result.provider, tokens: result.tokens, ...(result.fallbackUsed ? { fallbackUsed: true } : {}), ...(result.toolsUsed ? { toolsUsed: result.toolsUsed, proposalsCreated: result.proposalsCreated ?? 0 } : {}), useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns }
     ctx.steps[node.id] = output
     ctx.draftSummary = result.response
+    await markMessagesRead(orgId, inbox.map(message => message.id), runId)
     await setDeskStatus(orgId, desk.id, 'IDLE')
     await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} (${seated.name}) finished and passed its answer on.`, payload: { deskCode: desk.deskCode, model: result.model, tokens: result.tokens, draftSummary: result.response.slice(0, 2000) }, toolCalls: [
       ...lookup.toolCalls,

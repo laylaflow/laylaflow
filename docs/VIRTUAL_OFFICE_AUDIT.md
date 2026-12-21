@@ -22,6 +22,12 @@ This was a read-only audit. Nothing was changed because of it except the additio
 route contract test (`320-office-floor-blueprint-contract`), it is part of the OpenAPI inventory, and it
 lets an API token read a longer audit trail (up to 200 events) than the snapshot carries. No change made.
 
+## Small findings
+
+- `src/services/virtual-office/office-node-engine.ts` imports `nextCronOccurrence` and `runDispatchStage` but
+  never uses them (lint warnings that were already there). The "no dead code" result above is about whole
+  files, not about single unused names. Harmless, left as is.
+
 ## What this audit could not show
 
 Whether the floor, approvals and intake work in a running app. That needs the browser and runtime E2E
@@ -31,3 +37,9 @@ suites in CI. Re-run them once GitHub Actions billing is fixed.
 
 - Office Spend tab and `GET /api/v1/virtual-office/spend`: this month's cost per AI Employee and desk
   against its limit, plus the last six months. Read-only, built on the counters the spending limits use.
+- Desk inbox: owners and admins leave a note for a desk (`POST /api/v1/virtual-office/desks/[deskId]/messages`,
+  panel in the desk inspector). The AI Employee seated there reads unread notes at the start of its next step,
+  as untrusted text, and each note is marked read only after the step succeeds. At most 20 unread notes per desk,
+  600 characters each, and notes are deleted with the same retention as finished runs. Needs migration
+  `20261221090000_office_desk_inbox` (see PRODUCTION.md). Desks do not message each other automatically yet:
+  a desk passes work on through the existing hand-off notes on connections.

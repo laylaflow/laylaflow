@@ -23,6 +23,7 @@ import { DeskModelSelect } from './desk-model-select'
 import { AgentLimitsEditor } from './agent-limits-editor'
 import { AgentToolsEditor } from './agent-tools-editor'
 import { AgentHistoryPanel } from './agent-history-panel'
+import { DeskInboxPanel } from './desk-inbox-panel'
 import { Input } from '@/components/ui/input'
 import { Check, Loader2, ShieldAlert, Trash2, UserRound } from 'lucide-react'
 
@@ -126,6 +127,7 @@ function formatDateTime(iso: string): string {
 
 export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, onOpenChange, onRename, onRemove, onChangeModel }: DeskInspectorDialogProps) {
   const navigateTo = useAppStore((state) => state.navigate)
+  const memberRole = useAppStore((state) => state.user?.role)
   const [modelDraft, setModelDraft] = useState<string | null>(null)
   const [modelSaving, setModelSaving] = useState(false)
   const [modelError, setModelError] = useState('')
@@ -335,6 +337,7 @@ export function DeskInspectorDialog({ desk, agent, activity, loadSteps, open, on
 
                 {onChangeModel && <AgentLimitsEditor agentId={agent.id} />}
                 {onChangeModel && <AgentToolsEditor agentId={agent.id} model={agent.model} />}
+                <DeskInboxPanel deskId={desk.id} role={memberRole} />
 
                 <div>
                   <p className="text-[10px] font-semibold tracking-wider text-slate-500">SYSTEM PROMPT</p>

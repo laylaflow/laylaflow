@@ -6,6 +6,7 @@
 
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
+import { sweepOldDeskMessages } from './office-desk-inbox'
 
 const SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
 const DEFAULT_RETENTION_DAYS = 90
@@ -50,8 +51,9 @@ export async function sweepOldOfficeRuns(retentionDays: number, now = Date.now()
 export function startOfficeRetentionSweep(): void {
   const days = officeRetentionDays()
   if (days === null) { logger.warn('Office retention sweep: invalid retention period, skipping'); return }
-  void sweepOldOfficeRuns(days)
-  timer = setInterval(() => { void sweepOldOfficeRuns(days) }, SWEEP_INTERVAL_MS)
+  const sweepAll = async () => { await sweepOldOfficeRuns(days); await sweepOldDeskMessages(days) }
+  void sweepAll()
+  timer = setInterval(() => { void sweepAll() }, SWEEP_INTERVAL_MS)
   if (timer.unref) timer.unref()
   logger.info({ retentionDays: days, intervalMs: SWEEP_INTERVAL_MS }, 'Office retention sweep started')
 }
