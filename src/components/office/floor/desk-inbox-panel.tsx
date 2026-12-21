@@ -71,7 +71,7 @@ export function DeskInboxPanel({ deskId, role }: { deskId: string; role: string 
           {view.messages.map(message => (
             <li key={message.id} className="rounded-md border border-slate-200 bg-slate-50 p-2 text-xs text-slate-700">
               <p className="whitespace-pre-wrap">{message.body}</p>
-              <p className="mt-0.5 text-[10px] text-slate-400">{new Date(message.createdAt).toLocaleString()} · {message.read ? 'read by the desk' : 'waiting for the desk'}</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">{message.fromDeskCode ? `From ${message.fromDeskCode}` : 'From a team member'} · {new Date(message.createdAt).toLocaleString()} · {message.read ? 'read by the desk' : 'waiting for the desk'}</p>
             </li>
           ))}
         </ul>

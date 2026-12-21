@@ -26,7 +26,8 @@ import { integrationActionExecutor } from '@/services/node-executors/integration
 import logger from '@/lib/logger'
 import { readRawBodyWithLimit, RequestBodyTooLargeError } from '@/services/http-utils'
 import { runDeskAgentOnModel } from './desk-agent-runner'
-import { markMessagesRead, readUnreadForStep } from './office-desk-inbox'
+import { listDeskNoteTargets, markMessagesRead, readUnreadForStep, sendDeskNotes } from './office-desk-inbox'
+import { extractDeskNotes } from './office-desk-inbox-rules'
 import { openRunContext, openStepData, sealRunContext, sealRunJob, sealStepData, stepAgentId } from './office-run-data'
 import { consultKnowledge, recallSharedMemory } from './desk-knowledge'
 import { appStepNeedsApproval, stationsForDesk } from './desk-agent-model'
@@ -981,28 +982,36 @@ async function executeNode(
     }
     // Notes an owner or admin left in this desk's inbox. They are marked read only after the step succeeds.
     const inbox = await readUnreadForStep(orgId, desk.deskCode)
+    // The desks this one may leave a note for: the targets of its own connections.
+    const noteTargets = await listDeskNoteTargets(orgId, desk.deskCode)
     const result = await runDeskAgentOnModel({
       orgId, runId, stepKey: `${node.id}:${ctx.stepCount}`, agentModel: seated.model, agentId: seated.id, useTools: true,
       roleTitle: desk.roleTitle, agentName: seated.name, agentPrompt: seated.systemPrompt ?? '',
       subject: ctx.subject, trigger: ctx.trigger, previous, knowledge: lookup.notes, handoffNote: handoff ? { from: handoff.fromLabel, note: handoff.note } : undefined,
-      deskMessages: inbox.length > 0 ? inbox.map(message => ({ from: 'a team member', body: message.body })) : undefined,
+      deskMessages: inbox.length > 0 ? inbox.map(message => ({ from: message.fromDeskCode ? `desk ${message.fromDeskCode}` : 'a team member', body: message.body })) : undefined,
+      noteTargets: noteTargets.length > 0 ? noteTargets : undefined,
     })
     if (!result.ok) {
       await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_failed', message: result.message, toolCalls: [{ tool: 'model.generate', summary: result.message.slice(0, 300), status: 'error' }] })
       return failStepAndRun(orgId, runId, stepId, desk, `${desk.deskCode} (${seated.name}) could not run: ${result.message}`, { desk: config.deskId, agentId: seated.id, agentName: seated.name })
     }
-    const output: Row = { desk: config.deskId, agentId: desk.assignedAgentId, agentName: seated.name, response: result.response, model: result.model, provider: result.provider, tokens: result.tokens, ...(result.fallbackUsed ? { fallbackUsed: true } : {}), ...(result.toolsUsed ? { toolsUsed: result.toolsUsed, proposalsCreated: result.proposalsCreated ?? 0 } : {}), useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns }
+    // Notes the desk wrote for connected desks are taken out of its answer and delivered; they never travel on as the answer.
+    const extracted = extractDeskNotes(result.response)
+    const noteOutcomes = await sendDeskNotes(orgId, desk.deskCode, extracted.notes)
+    const answerText = extracted.answer || (noteOutcomes.some(outcome => outcome.sent) ? `Left a note for ${noteOutcomes.filter(outcome => outcome.sent).map(outcome => outcome.toDeskCode).join(', ')}.` : result.response)
+    const output: Row = { desk: config.deskId, agentId: desk.assignedAgentId, agentName: seated.name, response: answerText, model: result.model, provider: result.provider, tokens: result.tokens, ...(result.fallbackUsed ? { fallbackUsed: true } : {}), ...(result.toolsUsed ? { toolsUsed: result.toolsUsed, proposalsCreated: result.proposalsCreated ?? 0 } : {}), useSharedMemory: config.useSharedMemory, maxTurns: config.maxTurns }
     ctx.steps[node.id] = output
-    ctx.draftSummary = result.response
+    ctx.draftSummary = answerText
     await markMessagesRead(orgId, inbox.map(message => message.id), runId)
     await setDeskStatus(orgId, desk.id, 'IDLE')
-    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} (${seated.name}) finished and passed its answer on.`, payload: { deskCode: desk.deskCode, model: result.model, tokens: result.tokens, draftSummary: result.response.slice(0, 2000) }, toolCalls: [
+    await recordEvent(orgId, { runId, deskId: desk.id, deskCode: desk.deskCode, event: 'stage_completed', message: `${desk.deskCode} (${seated.name}) finished and passed its answer on.`, payload: { deskCode: desk.deskCode, model: result.model, tokens: result.tokens, draftSummary: answerText.slice(0, 2000) }, toolCalls: [
       ...lookup.toolCalls,
       { tool: 'model.generate', summary: `Ran ${result.model} (${result.provider}) · ${result.tokens} tokens.`, status: 'ok' },
+      ...noteOutcomes.map(outcome => ({ tool: 'desk.note', summary: outcome.sent ? `Left a note for ${outcome.toDeskCode}.` : `A note for ${outcome.toDeskCode} was not sent: ${outcome.reason}.`, status: outcome.sent ? 'ok' as const : 'error' as const })),
     ] })
     if (config.deskId === 'DESK-01') await setRunStatus(orgId, runId, { current_stage: 'research' })
     else if (config.deskId === 'DESK-02') await setRunStatus(orgId, runId, { current_stage: 'draft' })
-    else if (config.deskId === 'DESK-03') await setRunStatus(orgId, runId, { current_stage: 'approval', draft_summary: result.response.slice(0, 8000) })
+    else if (config.deskId === 'DESK-03') await setRunStatus(orgId, runId, { current_stage: 'approval', draft_summary: answerText.slice(0, 8000) })
     await completeStep(orgId, stepId, { status: 'COMPLETED', output })
     await persistRunContext(orgId, runId, ctx)
     return 'done'

@@ -30,10 +30,38 @@ export function canMessageDesks(role: string | undefined): boolean {
   return role === 'owner' || role === 'admin'
 }
 
+/** At most this many notes leave one desk in one step. */
+export const MAX_NOTES_PER_STEP = 3
+
+export interface ExtractedDeskNote { toDeskCode: string; body: string }
+
+const NOTE_BLOCK = /\[\[note to (DESK-[0-9]{2,4})\]\]([\s\S]*?)\[\[\/note\]\]/gi
+
+/**
+ * A desk may end its answer with note blocks for other desks: [[note to DESK-02]] text [[/note]].
+ * The blocks are taken out of the answer, so the next desk and the approval screen never see them as part of it.
+ * Only the first MAX_NOTES_PER_STEP valid blocks count; an empty or too long block is dropped.
+ * Whether the target desk may really be written to is checked by the caller against the desk's connections.
+ */
+export function extractDeskNotes(response: string): { answer: string; notes: ExtractedDeskNote[]; dropped: number } {
+  const notes: ExtractedDeskNote[] = []
+  let dropped = 0
+  const answer = response.replace(NOTE_BLOCK, (_block, code: string, raw: string) => {
+    const checked = checkDeskMessageBody(raw)
+    if (checked.ok && notes.length < MAX_NOTES_PER_STEP) notes.push({ toDeskCode: code.toUpperCase(), body: checked.body })
+    else dropped += 1
+    return ''
+  }).replace(/\n{3,}/g, '\n\n').trim()
+  return { answer, notes, dropped }
+}
+
 export interface DeskMessage {
   id: string
   toDeskCode: string
+  /** Set when an owner or admin wrote the note. */
   fromUserId: string | null
+  /** Set when another desk wrote it along a connection. */
+  fromDeskCode: string | null
   body: string
   read: boolean
   readByRunId: string | null

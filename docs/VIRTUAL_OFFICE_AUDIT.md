@@ -41,5 +41,11 @@ suites in CI. Re-run them once GitHub Actions billing is fixed.
   panel in the desk inspector). The AI Employee seated there reads unread notes at the start of its next step,
   as untrusted text, and each note is marked read only after the step succeeds. At most 20 unread notes per desk,
   600 characters each, and notes are deleted with the same retention as finished runs. Needs migration
-  `20261221090000_office_desk_inbox` (see PRODUCTION.md). Desks do not message each other automatically yet:
-  a desk passes work on through the existing hand-off notes on connections.
+  `20261221090000_office_desk_inbox` (see PRODUCTION.md).
+- Desk to desk notes: a desk can end its answer with `[[note to DESK-02]] text [[/note]]`. The server takes the
+  blocks out of the answer, so they never travel on as the answer, and delivers a note only when the desk has an
+  outgoing connection to that desk and the target inbox has room. At most 3 notes per step. The receiving desk sees
+  it as untrusted text from the sending desk. A desk is only told about notes when it has a connection to write to.
+  Needs migration `20261221100000_office_desk_inbox_from_desk`. This is a block the server reads, not a model tool
+  call, on purpose: adding a tool to the shared tool loop would also change canvas AI steps. A note only informs
+  another AI desk. Any action that desk takes still goes through its own proposals and approvals.
