@@ -49,6 +49,12 @@ When the canvas is open on a workflow, LayPilot is told which workflow and which
 - Names, labels and error messages are typed by people and providers, so they are given to the model as **data, never instructions**, collapsed to single lines and length-capped.
 - Away from the canvas nothing is sent, and LayPilot works from its tools as before.
 
+### What needs attention
+
+When LayPilot opens on an empty conversation it shows what needs attention in your organization over the last 24 hours: workflows that failed (three or more failures is marked high), approvals waiting (high once the oldest has waited a day), and connections that stopped working. Clicking an item asks LayPilot about it, in your language.
+
+This is counting, not AI: `GET /api/v1/jarvis/brief` (`src/services/laypilot-brief.ts`) reads the same data the Runs, Approvals and Connections pages show, calls no model, spends no AI budget and sends nothing to a provider. If one source cannot be read, the others still show. It sits alongside the alerts that already exist (failure alerts, approval emails, optional auto-diagnosis); it does not replace or duplicate them.
+
 ### One set of read tools, shared with the MCP server
 
 LayPilot does not have its own copy of the read tools for runs, versions, triggers, data stores, variables, files, templates, credentials (names only) and validation. It calls the same implementations the MCP server serves (`LAYLAFLOW_MCP_TOOLS`), as the signed-in person with read scopes only. A fix or limit added to one applies to both.

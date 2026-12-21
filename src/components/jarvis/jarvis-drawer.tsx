@@ -54,6 +54,29 @@ interface ChatData {
   view: ViewSummary | null
 }
 interface ConversationListItem { id: string; title: string; updatedAt: string; messageCount: number }
+type BriefItem =
+  | { kind: 'workflow_failures'; severity: 'high' | 'medium'; workflowId: string; workflowName: string; count: number }
+  | { kind: 'approvals_waiting'; severity: 'high' | 'medium'; count: number; oldestHours: number }
+  | { kind: 'credentials_invalid'; severity: 'high' | 'medium'; count: number }
+interface AttentionBrief { generatedAt: string; windowHours: number; items: BriefItem[]; truncated: boolean }
+
+/** The sentence shown for an item and the question one click sends, both in the person's language. */
+function briefText(item: BriefItem, t: (key: string, params?: Record<string, string | number>) => string): { line: string; ask: string } {
+  if (item.kind === 'workflow_failures') {
+    return {
+      line: item.count === 1 ? t('jarvis.failuresOne', { name: item.workflowName }) : t('jarvis.failuresMany', { name: item.workflowName, count: item.count }),
+      ask: t('jarvis.askFailures', { name: item.workflowName }),
+    }
+  }
+  if (item.kind === 'approvals_waiting') {
+    return {
+      line: item.oldestHours >= 24 ? t('jarvis.approvalsOld', { count: item.count, hours: item.oldestHours }) : item.count === 1 ? t('jarvis.approvalsOne') : t('jarvis.approvalsMany', { count: item.count }),
+      ask: t('jarvis.askApprovals'),
+    }
+  }
+  return { line: item.count === 1 ? t('jarvis.credentialsOne') : t('jarvis.credentialsMany', { count: item.count }), ask: t('jarvis.askCredentials') }
+}
+
 const SAFE_KINDS: ReadonlySet<string> = new Set(['pause_workflow', 'set_variable', 'update_schedule'])
 
 function doneText(kind: string, t: (key: string) => string): string {
@@ -180,6 +203,7 @@ export function JarvisDrawer() {
   const workflows = useAppStore(s => s.workflows)
 
   const [open, setOpen] = useState(false)
+  const [brief, setBrief] = useState<AttentionBrief | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -274,6 +298,18 @@ export function JarvisDrawer() {
     return () => window.removeEventListener(OPEN_JARVIS_EVENT, show)
   }, [])
 
+  // What needs attention, counted by the server with no AI call. A failure here is silent: the brief is a bonus, not the feature.
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const res = await api.get<AttentionBrief>('/api/v1/jarvis/brief')
+        if (!cancelled && res.success && res.data) setBrief(res.data)
+      } catch { /* leave the last brief, or none */ }
+    })()
+    return () => { cancelled = true }
+  }, [open])
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight }, [messages, busy])
 
   useEffect(() => () => { recognition.current?.stop(); if (typeof window !== 'undefined') window.speechSynthesis?.cancel() }, [])
@@ -466,6 +502,28 @@ export function JarvisDrawer() {
           <div className="py-8 text-center">
             <Bot className="mx-auto mb-3 h-10 w-10 text-violet-300" aria-hidden="true" />
             <p className="mx-auto mb-5 max-w-xs text-xs text-slate-500">{t('jarvis.empty')}</p>
+            {brief && (
+              <section className="mx-auto mb-5 max-w-xs text-start" aria-label={t('jarvis.attention')} data-testid="jarvis-brief">
+                <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('jarvis.attention')}</h3>
+                {brief.items.length === 0 ? (
+                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700" data-testid="jarvis-brief-none">{t('jarvis.attentionNone')}</p>
+                ) : (
+                  <ul className="grid gap-2">
+                    {brief.items.map((item, i) => {
+                      const text = briefText(item, t)
+                      return (
+                        <li key={`${item.kind}-${'workflowId' in item ? item.workflowId : i}`}>
+                          <button type="button" onClick={() => { void send(text.ask) }} data-testid="jarvis-brief-item" data-severity={item.severity}
+                            className={`w-full rounded-lg border px-3 py-2 text-start text-xs hover:border-violet-300 ${item.severity === 'high' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                            {text.line}
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </section>
+            )}
             <div className="mx-auto grid max-w-xs gap-2">
               {examples.map(example => (
                 <button key={example} type="button" onClick={() => { void send(example) }} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-start text-xs text-slate-600 hover:border-violet-300 hover:bg-violet-50">{example}</button>
