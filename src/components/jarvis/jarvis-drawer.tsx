@@ -19,7 +19,7 @@ import type { WorkflowDefinition } from '@/lib/types'
 
 export interface JarvisProposalView {
   token: string
-  kind: 'run_workflow' | 'build_workflow' | 'edit_workflow'
+  kind: 'run_workflow' | 'build_workflow' | 'edit_workflow' | 'pause_workflow' | 'set_variable' | 'update_schedule'
   title: string
   summary: string
   warnings: string[]
@@ -54,12 +54,25 @@ interface ChatData {
   view: ViewSummary | null
 }
 interface ConversationListItem { id: string; title: string; updatedAt: string; messageCount: number }
-interface StoredMessageData { seq: number; role: 'user' | 'assistant'; content: string; proposals: Array<{ kind: 'run_workflow' | 'build_workflow' | 'edit_workflow'; title: string }> | null }
+const SAFE_KINDS: ReadonlySet<string> = new Set(['pause_workflow', 'set_variable', 'update_schedule'])
+
+function doneText(kind: string, t: (key: string) => string): string {
+  if (kind === 'run_workflow') return t('jarvis.started')
+  if (kind === 'pause_workflow') return t('jarvis.paused')
+  if (kind === 'set_variable') return t('jarvis.variableSaved')
+  if (kind === 'update_schedule') return t('jarvis.scheduleSaved')
+  return t('jarvis.openingCanvas')
+}
+
+interface StoredMessageData { seq: number; role: 'user' | 'assistant'; content: string; proposals: Array<{ kind: 'run_workflow' | 'build_workflow' | 'edit_workflow' | 'pause_workflow' | 'set_variable' | 'update_schedule'; title: string }> | null }
 interface ConversationData { id: string; title: string; messages: StoredMessageData[] }
 
 /** A conversation used within this long is picked up again when the drawer opens; older ones wait in History. */
 const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000
 type ConfirmData =
+  | { kind: 'pause_workflow'; workflowId: string; alreadyOff: boolean }
+  | { kind: 'set_variable'; key: string; created: boolean }
+  | { kind: 'update_schedule'; scheduleId: string; workflowId: string; enabled: boolean; cron: string; timezone: string; nextRunAt: string | null }
   | { kind: 'edit_workflow'; workflowId: string; projectId: string; baseVersion: number; definition: WorkflowDefinition; steps: string[]; warnings: string[] }
   | { kind: 'run_workflow'; executionId: string; workflowId: string }
   | { kind: 'build_workflow'; projectId: string; workflowId: string | null; description: string }
@@ -122,7 +135,7 @@ function ProposalCard({ proposal, onConfirm, onDismiss, state, error }: {
           <p className="text-xs text-slate-600">{proposal.summary}</p>
         </div>
       </div>
-      {proposal.kind === 'edit_workflow' && proposal.steps && proposal.steps.length > 0 && (
+      {proposal.steps && proposal.steps.length > 0 && (
         <div className="mt-2 rounded-md border border-violet-200 bg-white p-2 text-xs text-slate-700" data-testid="jarvis-edit-steps">
           <p className="mb-1 font-medium text-slate-800">{t('jarvis.editSteps')}</p>
           <ul className="list-disc space-y-0.5 ps-4">{proposal.steps.map((step, i) => <li key={i}>{step}</li>)}</ul>
@@ -141,7 +154,7 @@ function ProposalCard({ proposal, onConfirm, onDismiss, state, error }: {
           <span className="ml-auto text-[10px] text-slate-400">{expired ? t('jarvis.expired') : t('jarvis.expires', { minutes: String(minutesLeft(proposal.expiresAt)) })}</span>
         </div>
       )}
-      {state === 'pending' && <p className="mt-1 text-[10px] text-slate-400">{proposal.kind === 'edit_workflow' ? t('jarvis.editNote') : t('jarvis.nothingRuns')}</p>}
+      {state === 'pending' && <p className="mt-1 text-[10px] text-slate-400">{proposal.kind === 'edit_workflow' ? t('jarvis.editNote') : SAFE_KINDS.has(proposal.kind) ? t('jarvis.actionNote') : t('jarvis.nothingRuns')}</p>}
       {state === 'working' && <p className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-3 w-3 animate-spin" />{t('jarvis.thinking')}</p>}
       {state === 'dismissed' && <p className="mt-3 text-xs text-slate-500">{t('jarvis.dismissed')}</p>}
       {state === 'done' && proposal.kind === 'edit_workflow' && (
@@ -150,7 +163,7 @@ function ProposalCard({ proposal, onConfirm, onDismiss, state, error }: {
           <button type="button" onClick={() => window.dispatchEvent(new Event('laylaflow:canvas-undo'))} data-testid="jarvis-edit-undo" className="ms-auto inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-slate-50"><RotateCcw className="h-3 w-3" aria-hidden="true" />{t('jarvis.undo')}</button>
         </div>
       )}
-      {state === 'done' && proposal.kind !== 'edit_workflow' && <p className="mt-3 text-xs text-emerald-700" role="status">{proposal.kind === 'run_workflow' ? t('jarvis.started') : t('jarvis.openingCanvas')}</p>}
+      {state === 'done' && proposal.kind !== 'edit_workflow' && <p className="mt-3 text-xs text-emerald-700" role="status" data-testid="jarvis-done">{doneText(proposal.kind, t)}</p>}
       {state === 'failed' && <p className="mt-3 text-xs text-red-700" role="alert">{t('jarvis.confirmFailed')}{error ? `: ${error}` : ''}</p>}
     </div>
   )
@@ -362,6 +375,12 @@ export function JarvisDrawer() {
         return
       }
       setCard(proposal.token, { state: 'done' })
+      if (data.kind === 'pause_workflow' || data.kind === 'set_variable' || data.kind === 'update_schedule') {
+        // Already done on the server. Refresh what the person may be looking at so the page does not show the old state.
+        const store = useAppStore.getState()
+        if (data.kind === 'pause_workflow') void store.fetchWorkflows(store.selectedProjectId ?? undefined)
+        return
+      }
       if (data.kind === 'run_workflow') {
         // The detail page reads the run from the store's list for the selected workflow.
         const store = useAppStore.getState()

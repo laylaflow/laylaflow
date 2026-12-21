@@ -127,7 +127,7 @@ describe('wired into the assistant turn', () => {
   it('the turn never hands the model a tool that is not on the allowlist or from LayPilot itself', async () => {
     let toolNames: string[] = []
     await runJarvisTurn({ orgId: 'o', userId: 'u', message: 'hi', history: [], config: {} as never, tokenCeiling: 1000, deps, agentRun: async params => { toolNames = params.tools!.map(t => t.name); return { finalAnswer: 'ok', iterations: [], toolCalls: [], totalTokens: usage() } } })
-    const own = new Set(['list_workflows', 'recent_runs', 'run_details', 'pending_approvals', 'propose_run_workflow', 'propose_build_workflow', 'propose_edit_workflow', 'workflow_draft', 'list_step_types'])
+    const own = new Set(['list_workflows', 'recent_runs', 'run_details', 'pending_approvals', 'propose_run_workflow', 'propose_build_workflow', 'propose_edit_workflow', 'propose_pause_workflow', 'propose_set_variable', 'propose_update_schedule', 'workflow_draft', 'list_step_types'])
     for (const name of toolNames) expect(own.has(name) || name in READ_CAPABILITIES).toBe(true)
     expect(fs.readFileSync('src/services/jarvis-assistant-turn.ts', 'utf8')).toContain('createCapabilityTools')
   })

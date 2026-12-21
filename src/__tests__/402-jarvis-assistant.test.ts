@@ -142,7 +142,7 @@ describe('proposals never act', () => {
   it('there is no tool that runs, approves, deletes or changes anything directly', () => {
     const { deps } = makeDeps()
     const names = createProposalTools({ orgId: 'org-A', userId: 'user-1', now: () => NOW }, deps, []).map(t => t.name)
-    expect(names.sort()).toEqual(['list_step_types', 'list_workflows', 'pending_approvals', 'propose_build_workflow', 'propose_edit_workflow', 'propose_run_workflow', 'recent_runs', 'run_details', 'workflow_draft'])
+    expect(names.sort()).toEqual(['list_step_types', 'list_workflows', 'pending_approvals', 'propose_build_workflow', 'propose_edit_workflow', 'propose_pause_workflow', 'propose_run_workflow', 'propose_set_variable', 'propose_update_schedule', 'recent_runs', 'run_details', 'workflow_draft'])
   })
   it('build proposals need a project and keep an edit inside it', async () => {
     const { deps } = makeDeps({ workflows: { 'wf-1': { ...workflow({ projectId: 'proj-other' }), orgId: 'org-A' } } })

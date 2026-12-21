@@ -57,6 +57,18 @@ The list lives in `src/services/laypilot-capabilities.ts`. Nothing is offered by
 
 These tools add roughly 2,000 tokens to each model call, which counts against the 24,000-token budget of one question.
 
+### Small actions you confirm
+
+LayPilot can propose three small changes. Each shows a card that says exactly what changes, and nothing happens until an organization owner or admin presses Confirm. The change is then made right away, as that person, through the same data paths the app uses. LayPilot still never publishes, turns a workflow on, deletes, runs anything from these cards, or touches a secret.
+
+| Action | What it does | Limits |
+| --- | --- | --- |
+| Pause a workflow | Turns it off so no new runs start. Nothing is deleted. | Only for a workflow that is on. A person turns it back on. |
+| Set a variable | Creates or changes a plain organization variable (`{{vars.NAME}}`). | Text, number, true/false or link only. Names or values that look like passwords, keys or tokens are refused, and a variable stored as a secret is never changed. Changing an existing variable needs an explicit overwrite, so LayPilot asks you first. |
+| Change or turn off a schedule | Turns a schedule off, or changes its cron pattern or timezone. The card shows the next run. | Never more often than every 5 minutes. Turning one on needs an active, valid workflow. |
+
+When you confirm, the server looks again at the current state. If someone changed the workflow, variable or schedule after LayPilot looked, nothing is saved and LayPilot asks you to ask again. Pressing Confirm twice is safe. Each confirmed action is written to the audit log.
+
 ### Changing a workflow from the chat
 
 On the canvas, ask LayPilot to change the workflow you have open ("add an approval step before the Slack message", "fix the problem from the last failed run"). Only organization owners and admins can do this, the same people who can save a workflow.

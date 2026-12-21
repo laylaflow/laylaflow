@@ -27,6 +27,8 @@ export const LAYPILOT_CONVERSATION_LIMITS = {
   maxListed: 50,
 } as const
 
+const SAFE_PROPOSAL_KINDS: ReadonlySet<string> = new Set(['pause_workflow', 'set_variable', 'update_schedule'])
+
 export interface ProposalSummary { kind: JarvisActionKind; title: string }
 
 export interface ConversationSummary {
@@ -92,7 +94,7 @@ export function conversationTitle(firstUserMessage: string): string {
 export function summarizeProposals(proposals: ReadonlyArray<Pick<JarvisProposal, 'kind' | 'title'>>): ProposalSummary[] | null {
   const out: ProposalSummary[] = []
   for (const proposal of proposals.slice(0, 5)) {
-    if (proposal.kind !== 'run_workflow' && proposal.kind !== 'build_workflow' && proposal.kind !== 'edit_workflow') continue
+    if (proposal.kind !== 'run_workflow' && proposal.kind !== 'build_workflow' && proposal.kind !== 'edit_workflow' && !SAFE_PROPOSAL_KINDS.has(String(proposal.kind))) continue
     out.push({ kind: proposal.kind, title: scrubMessageText(proposal.title).slice(0, 200) || 'Action' })
   }
   return out.length ? out : null
@@ -205,8 +207,8 @@ function toProposals(value: unknown): ProposalSummary[] | null {
   const out: ProposalSummary[] = []
   for (const item of value) {
     if (!isRecord(item)) continue
-    if (item.kind !== 'run_workflow' && item.kind !== 'build_workflow' && item.kind !== 'edit_workflow') continue
-    out.push({ kind: item.kind, title: typeof item.title === 'string' ? item.title.slice(0, 200) : 'Action' })
+    if (item.kind !== 'run_workflow' && item.kind !== 'build_workflow' && item.kind !== 'edit_workflow' && !SAFE_PROPOSAL_KINDS.has(String(item.kind))) continue
+    out.push({ kind: item.kind as JarvisActionKind, title: typeof item.title === 'string' ? item.title.slice(0, 200) : 'Action' })
   }
   return out.length ? out : null
 }
