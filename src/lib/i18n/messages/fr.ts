@@ -447,6 +447,8 @@ export const fr: Messages = {
   'jarvis.scheduleSaved': 'Planification mise à jour.',
   'jarvis.attention': "À surveiller (dernières 24 heures)",
   'jarvis.attentionNone': "Rien ne demande votre attention pour le moment.",
+  'jarvis.briefEmail': "M'envoyer ce résumé par e-mail chaque jour, seulement si quelque chose demande mon attention",
+  'jarvis.briefEmailError': "Impossible d'enregistrer. Réessayez.",
   'jarvis.failuresOne': "{name} a échoué une fois",
   'jarvis.failuresMany': "{name} a échoué {count} fois",
   'jarvis.approvalsOne': "1 approbation en attente",

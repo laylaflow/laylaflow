@@ -32,6 +32,7 @@ export const TABLES = {
   mcp_oauth_connections: 'mcp_oauth_connections',
   mcp_oauth_sessions: 'mcp_oauth_sessions',
   review_notification_state: 'review_notification_state',
+  laypilot_brief_email: 'laypilot_brief_email',
   data_stores: 'data_stores',
   data_store_rows: 'data_store_rows',
   data_structures: 'data_structures',

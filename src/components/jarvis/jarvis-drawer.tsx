@@ -204,6 +204,9 @@ export function JarvisDrawer() {
 
   const [open, setOpen] = useState(false)
   const [brief, setBrief] = useState<AttentionBrief | null>(null)
+  const [briefEmail, setBriefEmail] = useState<{ emailEnabled: boolean; emailConfigured: boolean } | null>(null)
+  const [briefEmailSaving, setBriefEmailSaving] = useState(false)
+  const [briefEmailError, setBriefEmailError] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -307,9 +310,22 @@ export function JarvisDrawer() {
         const res = await api.get<AttentionBrief>('/api/v1/jarvis/brief')
         if (!cancelled && res.success && res.data) setBrief(res.data)
       } catch { /* leave the last brief, or none */ }
+      try {
+        const pref = await api.get<{ emailEnabled: boolean; emailConfigured: boolean }>('/api/v1/jarvis/brief/email')
+        if (!cancelled && pref.success && pref.data) setBriefEmail(pref.data)
+      } catch { /* the switch simply stays hidden */ }
     })()
     return () => { cancelled = true }
   }, [open])
+  const toggleBriefEmail = useCallback(async (next: boolean) => {
+    setBriefEmailSaving(true)
+    setBriefEmailError(false)
+    try {
+      const res = await api.put<{ emailEnabled: boolean; emailConfigured: boolean }>('/api/v1/jarvis/brief/email', { emailEnabled: next })
+      if (res.success && res.data) setBriefEmail(res.data)
+      else setBriefEmailError(true)
+    } catch { setBriefEmailError(true) } finally { setBriefEmailSaving(false) }
+  }, [])
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight }, [messages, busy])
 
   useEffect(() => () => { recognition.current?.stop(); if (typeof window !== 'undefined') window.speechSynthesis?.cancel() }, [])
@@ -522,6 +538,13 @@ export function JarvisDrawer() {
                     })}
                   </ul>
                 )}
+                {briefEmail?.emailConfigured && (
+                  <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
+                    <input type="checkbox" checked={briefEmail.emailEnabled} disabled={briefEmailSaving} onChange={e => { void toggleBriefEmail(e.target.checked) }} data-testid="jarvis-brief-email" />
+                    {t('jarvis.briefEmail')}
+                  </label>
+                )}
+                {briefEmailError && <p className="mt-1 text-[11px] text-rose-600" role="alert">{t('jarvis.briefEmailError')}</p>}
               </section>
             )}
             <div className="mx-auto grid max-w-xs gap-2">

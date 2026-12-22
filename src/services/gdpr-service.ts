@@ -33,6 +33,7 @@
  *  - oauth_states
  *  - audit logs (where user_id matches)
  *  - review_notification_state
+ *  - laypilot_brief_email
  *
  * Workflows, executions, and node_executions are NOT deleted because
  * they belong to the organization, not the individual user. The user's
@@ -246,6 +247,17 @@ export async function eraseUserData(userId: string): Promise<ErasureResult> {
     deleted[TABLES.review_notification_state] = result.count ?? 0
   } catch {
     deleted[TABLES.review_notification_state] = 0
+  }
+
+  // LayPilot daily brief email switch.
+  try {
+    const result = await supabaseAdmin
+      .from(TABLES.laypilot_brief_email)
+      .delete()
+      .eq('user_id', userId)
+    deleted[TABLES.laypilot_brief_email] = result.count ?? 0
+  } catch {
+    deleted[TABLES.laypilot_brief_email] = 0
   }
 
   return {

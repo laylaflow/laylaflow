@@ -447,6 +447,8 @@ export const ar: Messages = {
   'jarvis.scheduleSaved': 'تم تحديث الجدول.',
   'jarvis.attention': "يحتاج إلى انتباه (آخر 24 ساعة)",
   'jarvis.attentionNone': "لا شيء يحتاج إلى انتباه الآن.",
+  'jarvis.briefEmail': "أرسل لي هذا الملخص بالبريد كل يوم، فقط عندما يحتاج شيء إلى انتباه",
+  'jarvis.briefEmailError': "تعذّر الحفظ. حاول مرة أخرى.",
   'jarvis.failuresOne': "فشل {name} مرة واحدة",
   'jarvis.failuresMany': "فشل {name} {count} مرات",
   'jarvis.approvalsOne': "موافقة واحدة بالانتظار",

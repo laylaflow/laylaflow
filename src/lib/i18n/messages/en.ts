@@ -447,6 +447,8 @@ export const en = {
   'jarvis.scheduleSaved': 'Schedule updated.',
   'jarvis.attention': "Needs attention (last 24 hours)",
   'jarvis.attentionNone': "Nothing needs attention right now.",
+  'jarvis.briefEmail': "Email me this brief every day, only when something needs attention",
+  'jarvis.briefEmailError': "Could not save that. Try again.",
   'jarvis.failuresOne': "{name} failed once",
   'jarvis.failuresMany': "{name} failed {count} times",
   'jarvis.approvalsOne': "1 approval is waiting",

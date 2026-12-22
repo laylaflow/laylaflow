@@ -447,6 +447,8 @@ export const sw: Messages = {
   'jarvis.scheduleSaved': 'Ratiba imesasishwa.',
   'jarvis.attention': "Yanayohitaji umakini (saa 24 zilizopita)",
   'jarvis.attentionNone': "Hakuna kinachohitaji umakini kwa sasa.",
+  'jarvis.briefEmail': "Nitumie muhtasari huu kwa barua pepe kila siku, tu kuna kitu kinachohitaji umakini",
+  'jarvis.briefEmailError': "Imeshindwa kuhifadhi. Jaribu tena.",
   'jarvis.failuresOne': "{name} ilishindwa mara moja",
   'jarvis.failuresMany': "{name} ilishindwa mara {count}",
   'jarvis.approvalsOne': "Idhini 1 inasubiri",

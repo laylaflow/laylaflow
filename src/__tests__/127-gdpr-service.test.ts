@@ -121,6 +121,7 @@ describe('GDPR erasure — safety guarantees', () => {
       'organization_members',
       'profiles', // anonymized, not deleted
       'review_notification_state',
+      'laypilot_brief_email',
     ]
     // audit_logs is hash-chained: its rows are kept and only the personal columns outside the
     // hash are scrubbed (see 180-account-deletion.test.ts), so it is not in the deleted list.
