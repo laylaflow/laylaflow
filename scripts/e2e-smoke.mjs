@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import crypto from 'node:crypto'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { stopProcessTree } from './worker-process-tree.mjs'
@@ -2106,6 +2107,108 @@ try {
     .eq('triggered_by', 'event')
   if (rssCountError) throw new Error(`Could not count persisted RSS executions: ${rssCountError.message}`)
   if (rssExecutionCount !== 1) throw new Error(`Duplicate RSS delivery created ${rssExecutionCount} executions instead of reusing the first`)
+
+  // Verify payment webhook signatures, provider normalization, persisted
+  // workflow dispatch and duplicate delivery convergence through the real
+  // public webhook ingress and running worker.
+  const paymentFixtures = [
+    {
+      provider: 'paystack',
+      signingSecret: `e2e-paystack-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      body: { event: 'charge.success', data: { id: 8172001, reference: 'e2e-paystack-ref', amount: 250000, currency: 'ngn', customer: { email: 'payer@example.com' } } },
+      expected: { eventType: 'charge.success', amountUnit: 'minor', currency: 'NGN', reference: 'e2e-paystack-ref' },
+    },
+    {
+      provider: 'paystack',
+      signingSecret: `e2e-paystack-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      body: { event: 'charge.success', data: { id: 8172001, reference: 'e2e-paystack-ref', amount: 250000, currency: 'ngn', customer: { email: 'payer@example.com' } } },
+      expected: { eventType: 'charge.success', amountUnit: 'minor', currency: 'NGN', reference: 'e2e-paystack-ref' },
+    },
+    {
+      provider: 'flutterwave',
+      signingSecret: `e2e-flutterwave-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      body: { event: 'charge.completed', data: { id: 8172002, tx_ref: 'e2e-flutterwave-ref', amount: 1500, currency: 'ngn', customer: { email: 'payer@example.com' } } },
+      expected: { eventType: 'charge.completed', amountUnit: 'major', currency: 'NGN', reference: 'e2e-flutterwave-ref' },
+    },
+  ]
+  const paymentEndpoints = []
+  for (const [index, fixture] of paymentFixtures.entries()) {
+    const paymentWorkflowId = await createActiveWorkflow(`E2E Persisted ${fixture.provider} Payment Trigger ${index} ${Date.now()}`, {
+      nodes: [{ id: 'payment', type: 'payment_trigger', position: { x: 0, y: 0 }, data: { provider: fixture.provider } }],
+      edges: [],
+      variables: [],
+    })
+    const endpointPath = `e2e-payment-${fixture.provider}-${index}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const endpoint = await request('/api/v1/webhooks', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectId: project.id, workflowId: paymentWorkflowId, path: endpointPath,
+        provider: fixture.provider, signingSecret: fixture.signingSecret,
+      }),
+    })
+    if (endpoint?.success !== true || !endpoint?.data?.id) {
+      throw new Error(`Could not create persisted ${fixture.provider} payment endpoint`)
+    }
+    paymentEndpoints.push({ ...fixture, workflowId: paymentWorkflowId, path: endpointPath })
+  }
+  const sendPaymentEvent = async (fixture, validSignature) => {
+    const body = JSON.stringify(fixture.body)
+    const signature = fixture.provider === 'paystack'
+      ? crypto.createHmac('sha512', fixture.signingSecret).update(body).digest('hex')
+      : fixture.signingSecret
+    const headers = { 'content-type': 'application/json' }
+    if (fixture.provider === 'paystack') headers['x-paystack-signature'] = validSignature ? signature : 'invalid'
+    else headers['verif-hash'] = validSignature ? signature : 'invalid'
+    return fetch(`${root}/api/webhooks/${encodeURIComponent(fixture.path)}`, { method: 'POST', headers, body })
+  }
+  const invalidPaymentResponse = await sendPaymentEvent(paymentEndpoints[0], false)
+  if (invalidPaymentResponse.status !== 401) {
+    throw new Error(`Payment webhook accepted an invalid ${paymentEndpoints[0].provider} signature (${invalidPaymentResponse.status})`)
+  }
+  for (const fixture of paymentEndpoints) {
+    const firstDelivery = await sendPaymentEvent(fixture, true)
+    const duplicateDelivery = await sendPaymentEvent(fixture, true)
+    if (!firstDelivery.ok || !duplicateDelivery.ok) {
+      throw new Error(`Signed ${fixture.provider} payment webhook was not acknowledged on initial and duplicate delivery`)
+    }
+    let paymentExecutionId = null
+    let paymentStatus = null
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const { data: runs, error: runsError } = await localAdmin.from('executions')
+        .select('id,status')
+        .eq('workflow_id', fixture.workflowId)
+        .order('created_at', { ascending: false })
+        .limit(5)
+      if (runsError) throw new Error(`Could not inspect persisted ${fixture.provider} execution: ${runsError.message}`)
+      if (runs?.length) {
+        paymentExecutionId = String(runs[0].id)
+        paymentStatus = String(runs[0].status)
+        if (['completed', 'failed', 'timeout', 'cancelled'].includes(paymentStatus)) break
+      }
+      await new Promise(resolve => setTimeout(resolve, 500))
+    }
+    if (!paymentExecutionId || paymentStatus !== 'completed') {
+      throw new Error(`Persisted ${fixture.provider} payment workflow did not complete: ${paymentStatus}`)
+    }
+    const { count: paymentRunCount, error: paymentCountError } = await localAdmin.from('executions')
+      .select('id', { count: 'exact', head: true })
+      .eq('workflow_id', fixture.workflowId)
+    if (paymentCountError || paymentRunCount !== 1) {
+      throw new Error(`Duplicate ${fixture.provider} delivery created ${paymentRunCount} workflow executions`)
+    }
+    const paymentLogs = await request(`/api/v1/executions/${paymentExecutionId}/logs?limit=200`)
+    if (paymentLogs?.success !== true || !Array.isArray(paymentLogs?.data?.data) || !paymentLogs?.data?.pagination) {
+      throw new Error(`${fixture.provider} execution logs API returned an unexpected response shape`)
+    }
+    const paymentNode = paymentLogs.data.data.find(row => row.node_type === 'payment_trigger')
+    if (paymentNode?.status !== 'success' || paymentNode.output?.provider !== fixture.provider ||
+        paymentNode.output?.eventType !== fixture.expected.eventType ||
+        paymentNode.output?.amountUnit !== fixture.expected.amountUnit ||
+        paymentNode.output?.currency !== fixture.expected.currency ||
+        paymentNode.output?.reference !== fixture.expected.reference) {
+      throw new Error(`Persisted ${fixture.provider} payment_trigger output did not normalize the verified event`)
+    }
+  }
 
   const triggerOnly = () => ({
     nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
