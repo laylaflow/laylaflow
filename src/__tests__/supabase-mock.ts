@@ -37,6 +37,7 @@ export interface FakeRow {
  * (a flat array shared across "tables" — filter by `table` first).
  */
 export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
+  let generatedId = 0
   return function fakeFrom(table: string) {
     let rows = [...(rowsByTable[table] || [])]
     const eqFilters: Array<[string, unknown]> = []
@@ -61,6 +62,23 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
         rowsByTable[table] = [...(rowsByTable[table] || []), ...toInsert]
         rows = [...rowsByTable[table]]
         insertedRows = toInsert
+        return builder
+      },
+      upsert(row: FakeRow | FakeRow[], options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+        const incoming = Array.isArray(row) ? row : [row]
+        const keys = (options?.onConflict || 'id').split(',').map(key => key.trim())
+        const stored = rowsByTable[table] || []
+        for (const item of incoming) {
+          const existing = stored.find(candidate => keys.every(key => candidate[key] === item[key]))
+          if (existing) {
+            if (!options?.ignoreDuplicates) Object.assign(existing, item)
+            continue
+          }
+          const added = { ...item, id: item.id ?? `fake-${++generatedId}` }
+          stored.push(added)
+        }
+        rowsByTable[table] = stored
+        rows = [...stored]
         return builder
       },
       delete() {
@@ -90,6 +108,14 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
       },
       gte(field: string, value: unknown) {
         eqFilters.push([`__gte__${field}`, value])
+        return builder
+      },
+      neq(field: string, value: unknown) {
+        eqFilters.push([`__not__neq__${field}`, value])
+        return builder
+      },
+      gt(field: string, value: unknown) {
+        eqFilters.push([`__gt__${field}`, value])
         return builder
       },
       not(field: string, op: string, value: unknown) {
@@ -124,6 +150,11 @@ export function createFakeSupabaseFrom(rowsByTable: Record<string, FakeRow[]>) {
               const realField = field.slice('__gte__'.length)
               const actual = getPath(row, realField)
               return typeof actual === 'string' && typeof value === 'string' ? actual >= value : false
+            }
+            if (field.startsWith('__gt__')) {
+              const realField = field.slice('__gt__'.length)
+              const actual = getPath(row, realField)
+              return typeof actual === 'string' && typeof value === 'string' ? actual > value : false
             }
             if (field.startsWith('__in__')) {
               const realField = field.replace('__in__', '')
