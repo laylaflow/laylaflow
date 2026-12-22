@@ -2249,7 +2249,7 @@ try {
     emailWorkflows.push(emailWorkflowId)
     emailEndpointIds.push(String(endpoint.data.id))
   }
-  const runEmailIngressFixture = await new Promise((resolve, reject) => {
+  await new Promise((resolve, reject) => {
     const child = spawn('bun', ['run', 'scripts/e2e-email-trigger.ts', ...emailEndpointIds], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stderr = ''
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
@@ -2258,7 +2258,6 @@ try {
       ? resolve()
       : reject(new Error(`Signed email ingress E2E child process exited ${code}: ${stderr.slice(-1000)}`)))
   })
-  void runEmailIngressFixture
   for (const emailWorkflowId of emailWorkflows) {
     const { data: emailRuns, error: emailRunsError } = await localAdmin.from('executions')
       .select('id,status')
