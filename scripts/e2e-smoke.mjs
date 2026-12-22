@@ -2028,6 +2028,85 @@ try {
   }
   if (retriedStatus !== 'failed') throw new Error('Failed pure-node retry did not preserve its deterministic failure outcome')
 
+  // Exercise RSS discovery and dispatch through the persisted trigger row,
+  // real startExecution path and running worker. The poller receives a
+  // deterministic credentialless provider so this test has no public-feed
+  // network dependency.
+  if (!localAdmin) throw new Error('RSS trigger verification requires the local service-role database client')
+  const rssEventId = `e2e-rss-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const rssWorkflowId = await createActiveWorkflow(`E2E Persisted RSS Trigger ${Date.now()}`, {
+    nodes: [{ id: 'rss', type: 'rss_trigger', position: { x: 0, y: 0 }, data: { feedUrl: 'https://example.com/feed.xml', pollIntervalSeconds: 300 } }],
+    edges: [],
+    variables: [],
+  })
+  const { data: rssSubscription, error: rssSubscriptionError } = await localAdmin
+    .from('workflow_event_triggers')
+    .select('id,enabled,integration,event,cursor')
+    .eq('workflow_id', rssWorkflowId)
+    .eq('node_id', 'rss')
+    .maybeSingle()
+  if (rssSubscriptionError) throw new Error(`Could not inspect persisted RSS subscription: ${rssSubscriptionError.message}`)
+  if (!rssSubscription || rssSubscription.enabled !== true || rssSubscription.integration !== 'rss' || rssSubscription.event !== 'new_item') {
+    throw new Error('Persisted rss_trigger workflow did not register an enabled RSS subscription')
+  }
+  const rssTriggerId = String(rssSubscription.id)
+  const resetRssCursor = async () => {
+    const { error } = await localAdmin.from('workflow_event_triggers')
+      .update({ cursor: { lastEventId: 'baseline' }, next_poll_at: new Date().toISOString(), claimed_at: null, claimed_for: null, claim_token: null })
+      .eq('id', rssTriggerId)
+    if (error) throw new Error(`Could not make RSS subscription due for the E2E poll: ${error.message}`)
+  }
+  const pollRssWithDeterministicProvider = () => new Promise((resolve, reject) => {
+    const child = spawn('bun', ['run', 'scripts/e2e-rss-trigger-poll.ts', rssTriggerId, rssEventId], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    child.once('error', reject)
+    child.once('close', code => code === 0
+      ? resolve(stdout.trim())
+      : reject(new Error(`RSS poller E2E child process exited ${code}: ${stderr.slice(-1000)}`)))
+  })
+  await resetRssCursor()
+  const rssStartedAt = new Date(Date.now() - 1000).toISOString()
+  await pollRssWithDeterministicProvider()
+  const { data: rssRuns, error: rssRunsError } = await localAdmin.from('executions')
+    .select('id,status,created_at')
+    .eq('workflow_id', rssWorkflowId)
+    .eq('triggered_by', 'event')
+    .gte('created_at', rssStartedAt)
+    .order('created_at', { ascending: false })
+    .limit(5)
+  if (rssRunsError) throw new Error(`Could not inspect persisted RSS executions: ${rssRunsError.message}`)
+  if (!rssRuns?.length) throw new Error('RSS poller persisted a checkpoint without creating a workflow execution')
+  const rssExecutionId = String(rssRuns[0].id)
+  let rssStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${rssExecutionId}`)
+    rssStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(rssStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (rssStatus !== 'completed') throw new Error(`Persisted RSS trigger execution did not complete: ${rssStatus}`)
+  const rssLogs = await request(`/api/v1/executions/${rssExecutionId}/logs?limit=200`)
+  if (rssLogs?.success !== true || !Array.isArray(rssLogs?.data?.data) || !rssLogs?.data?.pagination) {
+    throw new Error('RSS execution logs API returned an unexpected response shape')
+  }
+  const rssNode = rssLogs.data.data.find(row => row.node_type === 'rss_trigger')
+  if (rssNode?.status !== 'success' || rssNode.output?.guid !== rssEventId) {
+    throw new Error('Persisted rss_trigger node did not receive the poller event payload')
+  }
+  // Rewind the test cursor to simulate delivery after a lost worker response.
+  // The stable event key must converge on the existing execution.
+  await resetRssCursor()
+  await pollRssWithDeterministicProvider()
+  const { count: rssExecutionCount, error: rssCountError } = await localAdmin.from('executions')
+    .select('id', { count: 'exact', head: true })
+    .eq('workflow_id', rssWorkflowId)
+    .eq('triggered_by', 'event')
+  if (rssCountError) throw new Error(`Could not count persisted RSS executions: ${rssCountError.message}`)
+  if (rssExecutionCount !== 1) throw new Error(`Duplicate RSS delivery created ${rssExecutionCount} executions instead of reusing the first`)
+
   const triggerOnly = () => ({
     nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
