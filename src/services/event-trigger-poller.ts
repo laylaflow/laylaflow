@@ -97,8 +97,10 @@ interface PollCommitFields {
 }
 
 export interface RunDueEventTriggersOptions {
-  /** Injectable provider map (tests); defaults to the real providers. */
+  /** Injectable credentialed provider map (tests); defaults to the real providers. */
   providers?: EventTriggerProviderMap
+  /** Injectable credentialless provider map (tests); defaults to the registered RSS provider. */
+  credentiallessProviders?: EventTriggerProviderMap
   /** Claim batch size override (tests). */
   limit?: number
   /** Execution starter override (tests); defaults to the real startExecution. */
@@ -114,6 +116,7 @@ export interface RunDueEventTriggersOptions {
  */
 export async function runDueEventTriggers(options: RunDueEventTriggersOptions = {}): Promise<void> {
   const providers = options.providers ?? EVENT_TRIGGER_PROVIDERS
+  const credentiallessProviders = options.credentiallessProviders ?? CREDENTIALLESS_EVENT_TRIGGER_PROVIDERS
   const startExecutionFn = options.startExecutionFn ?? startExecution
   const tokenMinters = options.tokenMinters ?? SELF_MANAGED_TOKEN_MINTERS
   const { data, error } = await supabaseAdmin.rpc('claim_due_event_triggers', { p_limit: options.limit ?? EVENT_TRIGGER_CLAIM_BATCH })
@@ -124,7 +127,7 @@ export async function runDueEventTriggers(options: RunDueEventTriggersOptions = 
   for (const raw of data || []) {
     const trigger = raw as unknown as ClaimedTrigger
     try {
-      await processClaimedTrigger(trigger, providers, startExecutionFn, tokenMinters)
+      await processClaimedTrigger(trigger, providers, startExecutionFn, tokenMinters, credentiallessProviders)
     } catch (pollError) {
       // Transient infrastructure failure while delivering: keep the claim
       // intact so the recovery path re-claims it after five minutes. Nothing
@@ -188,6 +191,7 @@ async function processClaimedTrigger(
   providers: EventTriggerProviderMap,
   startExecutionFn: typeof startExecution,
   tokenMinters: SelfManagedTokenMinterMap,
+  credentiallessProviders: EventTriggerProviderMap,
 ): Promise<void> {
   // ── Tenant safety: workflow + project + org, verified on every poll ──────
   const { data: wf, error: workflowLookupError } = await supabaseAdmin
@@ -340,7 +344,7 @@ async function processClaimedTrigger(
     return
   }
 
-  const provider = credentialless ? CREDENTIALLESS_EVENT_TRIGGER_PROVIDERS[trigger.integration] : providers[trigger.integration]
+  const provider = credentialless ? credentiallessProviders[trigger.integration] : providers[trigger.integration]
   if (!provider) {
     await disableTrigger(trigger, `Disabled automatically: no provider for ${trigger.integration}.`)
     return
