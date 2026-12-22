@@ -14,7 +14,7 @@ const signingSecret = `whsec_${signingKey.toString('base64')}`
 process.env.RESEND_INBOUND_WEBHOOK_SECRET = signingSecret
 process.env.EMAIL_INBOUND_DOMAIN = domain
 process.env.EMAIL_INBOUND_SECRET = addressSecret
-process.env.RESEND_API_KEY = 're_e2e_receive_only'
+process.env.RESEND_API_KEY = 'e2e-test-key'
 
 const { data: endpoints, error: endpointError } = await supabaseAdmin
   .from(TABLES.webhooks)
