@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import crypto from 'node:crypto'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
 import { stopProcessTree } from './worker-process-tree.mjs'
@@ -2028,6 +2029,262 @@ try {
   }
   if (retriedStatus !== 'failed') throw new Error('Failed pure-node retry did not preserve its deterministic failure outcome')
 
+  // Exercise RSS discovery and dispatch through the persisted trigger row,
+  // real startExecution path and running worker. The poller receives a
+  // deterministic credentialless provider so this test has no public-feed
+  // network dependency.
+  if (!localAdmin) throw new Error('RSS trigger verification requires the local service-role database client')
+  const rssEventId = `e2e-rss-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const rssWorkflowId = await createActiveWorkflow(`E2E Persisted RSS Trigger ${Date.now()}`, {
+    nodes: [{ id: 'rss', type: 'rss_trigger', position: { x: 0, y: 0 }, data: { feedUrl: 'https://example.com/feed.xml', pollIntervalSeconds: 300 } }],
+    edges: [],
+    variables: [],
+  })
+  const { data: rssSubscription, error: rssSubscriptionError } = await localAdmin
+    .from('workflow_event_triggers')
+    .select('id,enabled,integration,event,cursor')
+    .eq('workflow_id', rssWorkflowId)
+    .eq('node_id', 'rss')
+    .maybeSingle()
+  if (rssSubscriptionError) throw new Error(`Could not inspect persisted RSS subscription: ${rssSubscriptionError.message}`)
+  if (!rssSubscription || rssSubscription.enabled !== true || rssSubscription.integration !== 'rss' || rssSubscription.event !== 'new_item') {
+    throw new Error('Persisted rss_trigger workflow did not register an enabled RSS subscription')
+  }
+  const rssTriggerId = String(rssSubscription.id)
+  const resetRssCursor = async () => {
+    const { error } = await localAdmin.from('workflow_event_triggers')
+      .update({ cursor: { lastEventId: 'baseline' }, next_poll_at: new Date().toISOString(), claimed_at: null, claimed_for: null, claim_token: null })
+      .eq('id', rssTriggerId)
+    if (error) throw new Error(`Could not make RSS subscription due for the E2E poll: ${error.message}`)
+  }
+  const pollRssWithDeterministicProvider = () => new Promise((resolve, reject) => {
+    const child = spawn('bun', ['run', 'scripts/e2e-rss-trigger-poll.ts', rssTriggerId, rssEventId], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    child.once('error', reject)
+    child.once('close', code => code === 0
+      ? resolve(stdout.trim())
+      : reject(new Error(`RSS poller E2E child process exited ${code}: ${stderr.slice(-1000)}`)))
+  })
+  await resetRssCursor()
+  const rssStartedAt = new Date(Date.now() - 1000).toISOString()
+  await pollRssWithDeterministicProvider()
+  const { data: rssRuns, error: rssRunsError } = await localAdmin.from('executions')
+    .select('id,status,created_at')
+    .eq('workflow_id', rssWorkflowId)
+    .eq('triggered_by', 'event')
+    .gte('created_at', rssStartedAt)
+    .order('created_at', { ascending: false })
+    .limit(5)
+  if (rssRunsError) throw new Error(`Could not inspect persisted RSS executions: ${rssRunsError.message}`)
+  if (!rssRuns?.length) throw new Error('RSS poller persisted a checkpoint without creating a workflow execution')
+  const rssExecutionId = String(rssRuns[0].id)
+  let rssStatus = null
+  for (let i = 0; i < 40; i += 1) {
+    const detail = await request(`/api/v1/executions/${rssExecutionId}`)
+    rssStatus = detail?.data?.status
+    if (['completed', 'failed', 'timeout', 'cancelled'].includes(rssStatus)) break
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  if (rssStatus !== 'completed') throw new Error(`Persisted RSS trigger execution did not complete: ${rssStatus}`)
+  const rssLogs = await request(`/api/v1/executions/${rssExecutionId}/logs?limit=200`)
+  if (rssLogs?.success !== true || !Array.isArray(rssLogs?.data?.data) || !rssLogs?.data?.pagination) {
+    throw new Error('RSS execution logs API returned an unexpected response shape')
+  }
+  const rssNode = rssLogs.data.data.find(row => row.node_type === 'rss_trigger')
+  if (rssNode?.status !== 'success' || rssNode.output?.guid !== rssEventId) {
+    throw new Error('Persisted rss_trigger node did not receive the poller event payload')
+  }
+  // Rewind the test cursor to simulate delivery after a lost worker response.
+  // The stable event key must converge on the existing execution.
+  await resetRssCursor()
+  await pollRssWithDeterministicProvider()
+  const { count: rssExecutionCount, error: rssCountError } = await localAdmin.from('executions')
+    .select('id', { count: 'exact', head: true })
+    .eq('workflow_id', rssWorkflowId)
+    .eq('triggered_by', 'event')
+  if (rssCountError) throw new Error(`Could not count persisted RSS executions: ${rssCountError.message}`)
+  if (rssExecutionCount !== 1) throw new Error(`Duplicate RSS delivery created ${rssExecutionCount} executions instead of reusing the first`)
+
+  // Verify payment webhook signatures, provider normalization, persisted
+  // workflow dispatch and duplicate delivery convergence through the real
+  // public webhook ingress and running worker.
+  const paymentFixtures = [
+    {
+      provider: 'paystack',
+      signingSecret: `e2e-paystack-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      body: { event: 'charge.success', data: { id: 8172001, reference: 'e2e-paystack-ref', amount: 250000, currency: 'ngn', customer: { email: 'payer@example.com' } } },
+      expected: { eventType: 'charge.success', amountUnit: 'minor', currency: 'NGN', reference: 'e2e-paystack-ref' },
+    },
+    {
+      provider: 'paystack',
+      signingSecret: `e2e-paystack-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      body: { event: 'charge.success', data: { id: 8172001, reference: 'e2e-paystack-ref', amount: 250000, currency: 'ngn', customer: { email: 'payer@example.com' } } },
+      expected: { eventType: 'charge.success', amountUnit: 'minor', currency: 'NGN', reference: 'e2e-paystack-ref' },
+    },
+    {
+      provider: 'flutterwave',
+      signingSecret: `e2e-flutterwave-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      body: { event: 'charge.completed', data: { id: 8172002, tx_ref: 'e2e-flutterwave-ref', amount: 1500, currency: 'ngn', customer: { email: 'payer@example.com' } } },
+      expected: { eventType: 'charge.completed', amountUnit: 'major', currency: 'NGN', reference: 'e2e-flutterwave-ref' },
+    },
+    {
+      provider: 'stripe',
+      signingSecret: `whsec_${crypto.randomBytes(32).toString('base64')}`,
+      body: { id: 'evt_e2e_8172003', type: 'payment_intent.succeeded', data: { object: { id: 'pi_e2e_8172003', amount: 7800, currency: 'usd', receipt_email: 'stripe-payer@example.com' } } },
+      expected: { eventType: 'payment_intent.succeeded', amountUnit: 'minor', currency: 'USD', reference: 'pi_e2e_8172003' },
+    },
+  ]
+  const paymentEndpoints = []
+  for (const [index, fixture] of paymentFixtures.entries()) {
+    const paymentWorkflowId = await createActiveWorkflow(`E2E Persisted ${fixture.provider} Payment Trigger ${index} ${Date.now()}`, {
+      nodes: [{ id: 'payment', type: 'payment_trigger', position: { x: 0, y: 0 }, data: { provider: fixture.provider } }],
+      edges: [],
+      variables: [],
+    })
+    const endpointPath = `e2e-payment-${fixture.provider}-${index}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const endpoint = await request('/api/v1/webhooks', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectId: project.id, workflowId: paymentWorkflowId, path: endpointPath,
+        provider: fixture.provider === 'stripe' ? 'generic' : fixture.provider,
+        ...(fixture.provider === 'stripe' ? {} : { signingSecret: fixture.signingSecret }),
+      }),
+    })
+    if (endpoint?.success !== true || !endpoint?.data?.id) {
+      throw new Error(`Could not create persisted ${fixture.provider} payment endpoint`)
+    }
+    if (fixture.provider === 'stripe') {
+      const { error } = await localAdmin.from('webhooks')
+        .update({ integration_id: 'stripe', signature_type: 'stripe', secret: fixture.signingSecret, secret_encrypted: null })
+        .eq('id', String(endpoint.data.id))
+        .eq('project_id', project.id)
+      if (error) throw new Error(`Could not configure isolated Stripe webhook fixture: ${error.message}`)
+    }
+    paymentEndpoints.push({ ...fixture, workflowId: paymentWorkflowId, path: endpointPath })
+  }
+  const sendPaymentEvent = async (fixture, validSignature) => {
+    const body = JSON.stringify(fixture.body)
+    const headers = { 'content-type': 'application/json' }
+    if (fixture.provider === 'paystack') {
+      const signature = crypto.createHmac('sha512', fixture.signingSecret).update(body).digest('hex')
+      headers['x-paystack-signature'] = validSignature ? signature : 'invalid'
+    } else if (fixture.provider === 'flutterwave') {
+      headers['verif-hash'] = validSignature ? fixture.signingSecret : 'invalid'
+    } else {
+      const timestamp = String(Math.floor(Date.now() / 1000))
+      const signature = crypto.createHmac('sha256', fixture.signingSecret).update(`${timestamp}.${body}`).digest('hex')
+      headers['stripe-signature'] = validSignature ? `t=${timestamp},v1=${signature}` : `t=${timestamp},v1=invalid`
+    }
+    return fetch(`${root}/api/webhooks/${encodeURIComponent(fixture.path)}`, { method: 'POST', headers, body })
+  }
+  const invalidPaymentResponse = await sendPaymentEvent(paymentEndpoints[0], false)
+  if (invalidPaymentResponse.status !== 401) {
+    throw new Error(`Payment webhook accepted an invalid ${paymentEndpoints[0].provider} signature (${invalidPaymentResponse.status})`)
+  }
+  for (const fixture of paymentEndpoints) {
+    const firstDelivery = await sendPaymentEvent(fixture, true)
+    const duplicateDelivery = await sendPaymentEvent(fixture, true)
+    if (!firstDelivery.ok || !duplicateDelivery.ok) {
+      throw new Error(`Signed ${fixture.provider} payment webhook was not acknowledged on initial and duplicate delivery`)
+    }
+    let paymentExecutionId = null
+    let paymentStatus = null
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const { data: runs, error: runsError } = await localAdmin.from('executions')
+        .select('id,status')
+        .eq('workflow_id', fixture.workflowId)
+        .order('created_at', { ascending: false })
+        .limit(5)
+      if (runsError) throw new Error(`Could not inspect persisted ${fixture.provider} execution: ${runsError.message}`)
+      if (runs?.length) {
+        paymentExecutionId = String(runs[0].id)
+        paymentStatus = String(runs[0].status)
+        if (['completed', 'failed', 'timeout', 'cancelled'].includes(paymentStatus)) break
+      }
+      await new Promise(resolve => setTimeout(resolve, 500))
+    }
+    if (!paymentExecutionId || paymentStatus !== 'completed') {
+      throw new Error(`Persisted ${fixture.provider} payment workflow did not complete: ${paymentStatus}`)
+    }
+    const { count: paymentRunCount, error: paymentCountError } = await localAdmin.from('executions')
+      .select('id', { count: 'exact', head: true })
+      .eq('workflow_id', fixture.workflowId)
+    if (paymentCountError || paymentRunCount !== 1) {
+      throw new Error(`Duplicate ${fixture.provider} delivery created ${paymentRunCount} workflow executions`)
+    }
+    const paymentLogs = await request(`/api/v1/executions/${paymentExecutionId}/logs?limit=200`)
+    if (paymentLogs?.success !== true || !Array.isArray(paymentLogs?.data?.data) || !paymentLogs?.data?.pagination) {
+      throw new Error(`${fixture.provider} execution logs API returned an unexpected response shape`)
+    }
+    const paymentNode = paymentLogs.data.data.find(row => row.node_type === 'payment_trigger')
+    if (paymentNode?.status !== 'success' || paymentNode.output?.provider !== fixture.provider ||
+        paymentNode.output?.eventType !== fixture.expected.eventType ||
+        paymentNode.output?.amountUnit !== fixture.expected.amountUnit ||
+        paymentNode.output?.currency !== fixture.expected.currency ||
+        paymentNode.output?.reference !== fixture.expected.reference) {
+      throw new Error(`Persisted ${fixture.provider} payment_trigger output did not normalize the verified event`)
+    }
+  }
+
+  // Drive a signed Resend email.received notice through recipient routing,
+  // transient provider retry, generic webhook signature forwarding and native
+  // email_trigger execution for two separate persisted workflows.
+  const emailWorkflows = []
+  const emailEndpointIds = []
+  for (let index = 0; index < 2; index += 1) {
+    const emailWorkflowId = await createActiveWorkflow(`E2E Persisted Email Trigger ${index} ${Date.now()}`, {
+      nodes: [{ id: 'email', type: 'email_trigger', position: { x: 0, y: 0 }, data: {} }],
+      edges: [],
+      variables: [],
+    })
+    const endpointPath = `e2e-email-${index}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const endpoint = await request('/api/v1/webhooks', {
+      method: 'POST',
+      body: JSON.stringify({ projectId: project.id, workflowId: emailWorkflowId, path: endpointPath, provider: 'generic' }),
+    })
+    if (endpoint?.success !== true || !endpoint?.data?.id) throw new Error('Could not create a persisted email workflow endpoint')
+    emailWorkflows.push(emailWorkflowId)
+    emailEndpointIds.push(String(endpoint.data.id))
+  }
+  await new Promise((resolve, reject) => {
+    const child = spawn('bun', ['run', 'scripts/e2e-email-trigger.ts', ...emailEndpointIds], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stderr = ''
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    child.once('error', reject)
+    child.once('close', code => code === 0
+      ? resolve()
+      : reject(new Error(`Signed email ingress E2E child process exited ${code}: ${stderr.slice(-1000)}`)))
+  })
+  for (const emailWorkflowId of emailWorkflows) {
+    const { data: emailRuns, error: emailRunsError } = await localAdmin.from('executions')
+      .select('id,status')
+      .eq('workflow_id', emailWorkflowId)
+      .order('created_at', { ascending: false })
+      .limit(2)
+    if (emailRunsError) throw new Error(`Could not inspect persisted email execution: ${emailRunsError.message}`)
+    if (emailRuns?.length !== 1) throw new Error(`Email trigger workflow created ${emailRuns?.length ?? 0} persisted executions`)
+    const emailExecutionId = String(emailRuns[0].id)
+    let emailStatus = String(emailRuns[0].status)
+    for (let attempt = 0; attempt < 40 && !['completed', 'failed', 'timeout', 'cancelled'].includes(emailStatus); attempt += 1) {
+      const detail = await request(`/api/v1/executions/${emailExecutionId}`)
+      emailStatus = String(detail?.data?.status)
+      if (!['completed', 'failed', 'timeout', 'cancelled'].includes(emailStatus)) await new Promise(resolve => setTimeout(resolve, 500))
+    }
+    if (emailStatus !== 'completed') throw new Error(`Persisted email trigger execution did not complete: ${emailStatus}`)
+    const emailLogs = await request(`/api/v1/executions/${emailExecutionId}/logs?limit=200`)
+    if (emailLogs?.success !== true || !Array.isArray(emailLogs?.data?.data) || !emailLogs?.data?.pagination) {
+      throw new Error('Email execution logs API returned an unexpected response shape')
+    }
+    const emailNode = emailLogs.data.data.find(row => row.node_type === 'email_trigger')
+    if (emailNode?.status !== 'success' || emailNode.output?.subject !== 'Persisted email trigger E2E' ||
+        emailNode.output?.from !== 'ada@example.test' || emailNode.output?.messageId !== 'e2e-email-message-1') {
+      throw new Error('Persisted email_trigger node did not receive the verified Resend message payload')
+    }
+  }
+
   const triggerOnly = () => ({
     nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
@@ -2035,7 +2292,7 @@ try {
   })
   const callsChild = childId => ({
     nodes: [
-      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'subworkflow_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'child', type: 'sub_workflow', position: { x: 300, y: 0 }, data: { workflowId: childId } },
     ],
     edges: [{ id: 'trigger-child', source: 'trigger', target: 'child' }],
@@ -2052,7 +2309,7 @@ try {
   // are executing concurrently, rather than merely completing eventually.
   const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'subworkflow_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 12 } },
     ],
     edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
@@ -2168,6 +2425,24 @@ try {
     if (!childNode || childNode.status !== 'success' || childOutput.status !== 'completed' || typeof childOutput.childExecutionId !== 'string') {
       throw new Error(`Parent execution did not persist its successful child result and execution reference (${executionId})`)
     }
+    const { data: persistedChild, error: persistedChildError } = await localAdmin.from('executions')
+      .select('id,parent_execution_id,parent_node_id')
+      .eq('id', childOutput.childExecutionId)
+      .eq('project_id', project.id)
+      .maybeSingle()
+    if (persistedChildError) throw new Error(`Could not inspect persisted child execution linkage: ${persistedChildError.message}`)
+    if (!persistedChild || persistedChild.parent_execution_id !== executionId || persistedChild.parent_node_id !== 'child') {
+      throw new Error(`Persisted child execution has incorrect parent linkage (${childOutput.childExecutionId})`)
+    }
+    const childLogs = await request(`/api/v1/executions/${childOutput.childExecutionId}/logs?limit=200`)
+    if (childLogs?.success !== true || !Array.isArray(childLogs?.data?.data) || !childLogs?.data?.pagination) {
+      throw new Error(`Execution logs API returned an unexpected response shape for child ${childOutput.childExecutionId}`)
+    }
+    const triggerNode = childLogs.data.data.find(row => row.node_type === 'subworkflow_trigger')
+    const triggerOutput = triggerNode?.output && typeof triggerNode.output === 'object' ? triggerNode.output : {}
+    if (!triggerNode || triggerNode.status !== 'success' || triggerOutput.parentExecutionId !== executionId) {
+      throw new Error(`Persisted child workflow did not execute its subworkflow_trigger with the parent execution id (${childOutput.childExecutionId})`)
+    }
     return status
   }
   await Promise.all([
@@ -2179,7 +2454,7 @@ try {
   // context through the parent's persisted sub-workflow node output.
   const failingChild = await createActiveWorkflow(`E2E Nested Failure Child ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'subworkflow_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'formula', type: 'formula', position: { x: 300, y: 0 }, data: { expression: '(' } },
     ],
     edges: [{ id: 'trigger-formula', source: 'trigger', target: 'formula' }],
