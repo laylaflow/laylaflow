@@ -79,6 +79,7 @@ const sqlTests = [
   'supabase/tests/0251_reconciliation_replay_safety.sql',
   'supabase/tests/0253_laypilot_conversations.sql',
   'supabase/tests/20261222090000_laypilot_brief_email.sql',
+  'supabase/tests/20261222154118_internal_workflow_deliveries.sql',
 ]
 const duplicateSqlTests = sqlTests.filter((file, index) => sqlTests.indexOf(file) !== index)
 if (duplicateSqlTests.length > 0) {
@@ -179,6 +180,7 @@ try {
   await run('bash', ['scripts/test-external-write-ledger-concurrency.sh'])
   await run('bash', ['scripts/test-ai-monthly-budget-concurrency.sh'])
   await run('bash', ['scripts/test-agent-skill-capacity-concurrency.sh'])
+  await run('bash', ['scripts/test-workflow-trigger-delivery-concurrency.sh'])
   await run('bash', ['scripts/test-sql-ci.sh'])
   console.log('\nDisposable database suite passed: ' + sqlTests.length + ' SQL files plus execution-lease, AI-budget, and agent-skill capacity concurrency checks.')
 } catch (error) {
