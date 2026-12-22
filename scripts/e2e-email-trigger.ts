@@ -28,7 +28,7 @@ if (addresses.some(address => !address)) throw new Error('Email endpoint did not
 
 const originalFetch = globalThis.fetch
 let failReceivedEmailLookup = false
-globalThis.fetch = async (input, init) => {
+globalThis.fetch = (async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
   if (url.startsWith('https://api.resend.com/emails/receiving/')) {
     if (failReceivedEmailLookup) return new Response('temporarily unavailable', { status: 503 })
@@ -42,7 +42,7 @@ globalThis.fetch = async (input, init) => {
     }), { status: 200, headers: { 'content-type': 'application/json' } })
   }
   return originalFetch(input, init)
-}
+}) as typeof fetch
 
 const emailId = `e2e-email-${crypto.randomUUID()}`
 const rawBody = JSON.stringify({

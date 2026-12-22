@@ -20,6 +20,7 @@ import { startErrorWorkflowSweep, stopErrorWorkflowSweep } from '@/services/erro
 import { startAiDecisionSweep, stopAiDecisionSweep } from '@/services/ai-decision-sweep'
 import { startWebhookHealthSweep, stopWebhookHealthSweep } from '@/services/webhook-health-sweep'
 import { startEventDeliveryWorker } from '@/services/event-delivery-worker'
+import { startWorkflowTriggerDeliveryWorker, stopWorkflowTriggerDeliveryWorker } from '@/services/workflow-trigger-delivery'
 import { startEventReconciliationSweep, stopEventReconciliationSweep } from '@/services/event-reconciliation-sweep'
 import { startBackupSweep, stopBackupSweep } from '@/services/backup-sweep'
 import { startKnowledgeUploadWorker, stopKnowledgeUploadWorker } from '@/services/knowledge-upload-jobs'
@@ -56,6 +57,7 @@ startWebhookHealthSweep()
 startBackupSweep()
 startKnowledgeUploadWorker()
 startEventDeliveryWorker()
+startWorkflowTriggerDeliveryWorker()
 startEventReconciliationSweep()
 await startOfficeRunWorker()
 startOfficeRunSweep()
@@ -85,6 +87,7 @@ const shutdown = (): Promise<void> => {
       const leftBehind = await drainActiveExecutions(Math.floor(FORCE_EXIT_MS * 0.6), Math.floor(FORCE_EXIT_MS * 0.85))
       if (leftBehind.length > 0) logger.error({ executionIds: leftBehind }, 'Shutdown: executions still running; their leases will expire for recovery')
       stopStuckExecutionCleanup()
+      stopWorkflowTriggerDeliveryWorker()
       stopAgentMemorySweep()
       stopAgentRunSweep()
       await stopAgentOrchestrationExecutor()

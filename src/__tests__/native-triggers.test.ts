@@ -147,35 +147,41 @@ describe('error_trigger dispatch against the org workflows', () => {
   }
 
   const failed = { orgId: 'org-1', failedExecutionId: 'exec-failed', failedWorkflowId: 'wf-failed', failedWorkflowName: 'Failing', errorMessage: 'boom' }
-  const errorRuns = () => rows[TABLES.executions].filter(r => r.triggered_by === 'error' && r.id !== 'exec-failed')
+  const persisted = () => rows.workflow_trigger_events ?? []
 
   beforeEach(() => seed('manual'))
   afterEach(() => { (supabaseAdmin as unknown as { from: unknown }).from = originalFrom })
 
-  test('a failed run dispatches to a same-org workflow with an error_trigger, and not to other orgs', async () => {
+  test('a failed run persists one native error event for durable paginated discovery', async () => {
     const started = await dispatchErrorTriggers(failed)
     expect(started).toBe(1)
-    expect(errorRuns()).toHaveLength(1)
-    expect(errorRuns()[0].workflow_id).toBe('wf-handler')
+    expect(persisted()).toHaveLength(1)
+    expect(persisted()[0]).toMatchObject({
+      event_type: 'execution.error',
+      source_event_id: 'exec-failed',
+      org_id: 'org-1',
+      payload: { failedWorkflowId: 'wf-failed', triggerData: { failedExecutionId: 'exec-failed' } },
+    })
   })
 
-  test('a retried terminal event starts the error workflow only once', async () => {
+  test('a retried terminal event does not duplicate its durable event row', async () => {
     await dispatchErrorTriggers(failed)
     await dispatchErrorTriggers(failed)
-    expect(errorRuns()).toHaveLength(1)
+    expect(persisted()).toHaveLength(1)
   })
 
   test('a failure of a run that was started by an error trigger never starts another error workflow', async () => {
     seed('error')
     const started = await dispatchErrorTriggers(failed)
     expect(started).toBe(0)
-    expect(errorRuns()).toHaveLength(0)
+    expect(persisted()).toHaveLength(0)
   })
 
-  test('a workflow never dispatches an error trigger to itself', async () => {
+  test('a workflow error event is persisted; discovery excludes the failed workflow', async () => {
     rows[TABLES.workflows] = [{ id: 'wf-failed', project_id: 'proj-1', name: 'Failing', is_active: true, definition: handlerDefinition, version: 1 }]
     const started = await dispatchErrorTriggers({ ...failed, failedWorkflowId: 'wf-failed' })
-    expect(started).toBe(0)
+    expect(started).toBe(1)
+    expect(persisted()).toHaveLength(1)
   })
 })
 

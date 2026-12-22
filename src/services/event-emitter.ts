@@ -192,6 +192,23 @@ export async function emitExecutionTerminalEvent(input: ExecutionTerminalEventIn
       void import('./failure-alert-sweep')
         .then(({ sweepFailedExecutions }) => sweepFailedExecutions(input.executionId))
         .catch(error => reportError(error instanceof Error ? error : new Error(String(error)), { service: 'event-emitter:failure-alert', executionId: input.executionId }))
+      if (context.orgId) {
+        // Persist native error-trigger work independently from the optional
+        // platform event subscriber fan-out below.
+        try {
+          const { dispatchErrorTriggers } = await import('./error-trigger-dispatch')
+          await dispatchErrorTriggers({
+            orgId: context.orgId,
+            failedExecutionId: input.executionId,
+            failedWorkflowId: context.workflowId,
+            failedWorkflowName: context.workflowName,
+            errorMessage: sanitizeErrorMessage(context.errorMessage ?? 'Execution failed'),
+            failedAt: context.finishedAt,
+          })
+        } catch (error) {
+          reportError(error instanceof Error ? error : new Error(String(error)), { service: 'event-emitter:error-trigger', executionId: input.executionId })
+        }
+      }
     }
     await emitPlatformEvent({
       orgId: context.orgId,
@@ -208,20 +225,6 @@ export async function emitExecutionTerminalEvent(input: ExecutionTerminalEventIn
         ...(completed ? {} : { errorMessage: sanitizeErrorMessage(context.errorMessage ?? 'Execution failed') }),
       },
     })
-    if ((status === 'failed' || status === 'timeout') && context.orgId) {
-      // Error triggers run after the failure is persisted. Their own failures are reported and never
-      // change the failed run's state.
-      void import('./error-trigger-dispatch')
-        .then(({ dispatchErrorTriggers }) => dispatchErrorTriggers({
-          orgId: context.orgId,
-          failedExecutionId: input.executionId,
-          failedWorkflowId: context.workflowId,
-          failedWorkflowName: context.workflowName,
-          errorMessage: sanitizeErrorMessage(context.errorMessage ?? 'Execution failed'),
-          failedAt: context.finishedAt,
-        }))
-        .catch(error => reportError(error instanceof Error ? error : new Error(String(error)), { service: 'event-emitter:error-trigger', executionId: input.executionId }))
-    }
   } catch (error) {
     reportError(error instanceof Error ? error : new Error(String(error)), {
       service: 'event-emitter:execution',

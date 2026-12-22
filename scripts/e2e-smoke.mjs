@@ -2285,6 +2285,56 @@ try {
     }
   }
 
+  // Exercise both durable native delivery paths with the running worker and
+  // verify each ledger row points at its actual persisted workflow execution.
+  const runTriggerDeliveryE2E = async (...args) => await new Promise((resolve, reject) => {
+    const child = spawn('bun', ['run', 'scripts/e2e-workflow-trigger-delivery.ts', ...args], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    child.once('error', reject)
+    child.once('close', code => code === 0
+      ? resolve(console.log(stdout.trim()))
+      : reject(new Error(`Durable workflow trigger E2E child process exited ${code}: ${stderr.slice(-1500)}`)))
+  })
+  const whatsappWorkflowId = await createActiveWorkflow(`E2E Durable WhatsApp Trigger ${Date.now()}`, {
+    nodes: [{ id: 'whatsapp', type: 'whatsapp_trigger', position: { x: 0, y: 0 }, data: { phoneNumberId: 'e2e-phone-number' } }],
+    edges: [],
+    variables: [],
+  })
+  await runTriggerDeliveryE2E('whatsapp', whatsappWorkflowId, localOrgId, String(project.id))
+
+  const errorSourceWorkflowId = await createActiveWorkflow(`E2E Durable Error Source ${Date.now()}`, {
+    nodes: [{ id: 'manual', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
+    edges: [],
+    variables: [],
+  })
+  const errorTargetWorkflowId = await createActiveWorkflow(`E2E Durable Error Target ${Date.now()}`, {
+    nodes: [{ id: 'error', type: 'error_trigger', position: { x: 0, y: 0 }, data: {} }],
+    edges: [],
+    variables: [],
+  })
+  const { data: errorSource, error: errorSourceLookup } = await localAdmin.from('workflows')
+    .select('definition,version').eq('id', errorSourceWorkflowId).single()
+  if (errorSourceLookup || !errorSource) throw new Error(`Could not load native error-trigger source workflow: ${errorSourceLookup?.message ?? 'missing row'}`)
+  const failedExecution = await localAdmin.from('executions').insert({
+    id: `exec-${crypto.randomUUID()}`,
+    workflow_id: errorSourceWorkflowId,
+    project_id: project.id,
+    status: 'failed',
+    triggered_by: 'manual',
+    workflow_version: errorSource.version,
+    workflow_definition: errorSource.definition,
+    error: { code: 'E2E_INJECTED_FAILURE', message: 'Intentional native error-trigger E2E failure' },
+    finished_at: new Date().toISOString(),
+    created_by: primary.user.id,
+  }).select('id').single()
+  if (failedExecution.error || !failedExecution.data?.id) {
+    throw new Error(`Could not seed the disposable failed execution for native error-trigger E2E: ${failedExecution.error?.message ?? 'missing execution id'}`)
+  }
+  await runTriggerDeliveryE2E('error', errorTargetWorkflowId, localOrgId, String(project.id), String(failedExecution.data.id))
+
   const triggerOnly = () => ({
     nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
