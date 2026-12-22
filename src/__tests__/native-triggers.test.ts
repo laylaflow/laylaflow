@@ -10,7 +10,8 @@ import {
 import {
   definitionHasEnabledErrorTrigger, dispatchErrorTriggers, idempotencyKeyFor, mayDispatchErrorTriggers,
 } from '@/services/error-trigger-dispatch'
-import { fetchOfficeFeedItems } from '@/services/rss-feed'
+import { fetchOfficeFeedItems, parseFeedXml } from '@/services/rss-feed'
+import { diffFeed } from '@/services/event-triggers/providers/rss'
 import { getPublicForm } from '@/services/form-handler'
 import { extractEventTriggerNode } from '@/services/event-trigger-sync'
 import { validateRssConfig } from '@/services/event-triggers/providers/rss'
@@ -185,6 +186,38 @@ describe('rss_trigger feed safety', () => {
     for (const url of ['http://example.com/feed.xml', 'https://127.0.0.1/feed.xml', 'https://10.0.0.5/feed.xml', 'https://169.254.169.254/latest/', 'https://[fd00::1]/feed.xml', 'https://service.railway.internal/feed.xml']) {
       await expect(fetchOfficeFeedItems(url, signal)).rejects.toThrow()
     }
+  })
+})
+
+describe('rss_trigger feed parsing and checkpoint diff', () => {
+  const feedUrl = 'https://example.com/feed.xml'
+
+  test('malformed or unreadable XML produces no entries and duplicate GUIDs are collapsed', () => {
+    expect(parseFeedXml('<rss><channel><item><title>truncated')).toEqual([])
+    const items = parseFeedXml(`<?xml version="1.0"?><rss><channel>
+      <item><guid>item-1</guid><title>Release</title><link>https://example.com/1</link><pubDate>Wed, 21 Dec 2022 10:00:00 GMT</pubDate></item>
+      <item><guid>item-1</guid><title>Duplicate release</title><link>https://example.com/duplicate</link></item>
+    </channel></rss>`)
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ guid: 'item-1', title: 'Release', link: 'https://example.com/1' })
+  })
+
+  test('baseline records existing feed entries, new entries dispatch once, and a repeated poll is empty', () => {
+    const oldItems = parseFeedXml(`<rss><channel>
+      <item><guid>old-item</guid><title>Old entry</title><link>https://example.com/old</link><pubDate>Wed, 21 Dec 2022 10:00:00 GMT</pubDate></item>
+    </channel></rss>`)
+    const baseline = diffFeed(oldItems, null, feedUrl)
+    expect(baseline.events).toEqual([])
+    const baselineCursor = baseline.nextCursor as { seen: string[] }
+    const updatedItems = parseFeedXml(`<rss><channel>
+      <item><guid>old-item</guid><title>Old entry</title><link>https://example.com/old</link></item>
+      <item><guid>new-item</guid><title>New entry</title><link>https://example.com/new</link></item>
+    </channel></rss>`)
+    const updated = diffFeed(updatedItems, baselineCursor.seen, feedUrl)
+    expect(updated.events).toHaveLength(1)
+    expect(updated.events[0].payload).toMatchObject({ guid: 'new-item', title: 'New entry', feedUrl })
+    const repeated = diffFeed(updatedItems, updated.nextCursor as { seen: string[] } extends infer C ? C & string[] : never, feedUrl)
+    expect(repeated.events).toEqual([])
   })
 })
 
