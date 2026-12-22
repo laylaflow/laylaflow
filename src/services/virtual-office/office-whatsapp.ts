@@ -96,11 +96,14 @@ export async function receiveWhatsapp(code: string, rawBody: string, signature: 
     const limited = (await limitIntakeOffice(orgId)) ?? (await limitEmailSender(orgId, payload))
     if (limited) return limited
     const result = await startIntakeRun(orgId, payload, '/whatsapp', `field:${String(payload.event_id)}`)
-    // Best-effort fan-out to canvas WhatsApp Trigger workflows. It never changes the answer to Meta.
+    // The durable trigger event is persisted before acknowledging Meta. The worker
+    // discovers and starts matching workflows asynchronously from that row.
     try {
-      await dispatchWhatsappTriggers({ orgId, phoneNumberId, event })
+      const persisted = await dispatchWhatsappTriggers({ orgId, phoneNumberId, event })
+      if (!persisted) retry = true
     } catch (error) {
-      logger.error({ orgId, error }, 'WhatsApp trigger fan-out failed')
+      logger.error({ orgId, eventId: event.id, correlationId: `whatsapp:${event.id ?? 'missing'}`, error }, 'WhatsApp trigger event was not durably persisted')
+      retry = true
     }
     if (result.ok) started += 1
     // A paused office or a full run cap answers 409. Meta would only repeat the message, so accept it and move on.
