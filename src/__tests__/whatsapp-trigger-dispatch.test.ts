@@ -68,24 +68,36 @@ describe('WhatsApp trigger fan-out', () => {
     })
     afterEach(() => { (supabaseAdmin as unknown as { from: unknown }).from = originalFrom })
 
-    const started = () => rows[TABLES.executions].filter(r => r.triggered_by === 'whatsapp')
+    const persisted = () => rows.workflow_trigger_events ?? []
 
-    test('starts only the same-org workflow bound to the delivering number', async () => {
+    test('persists a normalized WhatsApp event before asynchronous workflow discovery', async () => {
       const count = await dispatchWhatsappTriggers({ orgId: 'org-1', phoneNumberId: 'phone-A', event: event() })
       expect(count).toBe(1)
-      expect(started().map(r => r.workflow_id)).toEqual(['wf-bound'])
+      expect(persisted()).toHaveLength(1)
+      expect(persisted()[0]).toMatchObject({
+        event_type: 'whatsapp',
+        source_event_id: 'wamid.123',
+        org_id: 'org-1',
+        payload: { phoneNumberId: 'phone-A', triggerData: { text: 'hello', messageId: 'wamid.123' } },
+      })
+    })
+
+    test('duplicate inbound message ids persist exactly one event', async () => {
+      await dispatchWhatsappTriggers({ orgId: 'org-1', phoneNumberId: 'phone-A', event: event() })
+      await dispatchWhatsappTriggers({ orgId: 'org-1', phoneNumberId: 'phone-A', event: event() })
+      expect(persisted()).toHaveLength(1)
     })
 
     test('a message without Meta id starts nothing', async () => {
       const count = await dispatchWhatsappTriggers({ orgId: 'org-1', phoneNumberId: 'phone-A', event: event({ id: null }) })
       expect(count).toBe(0)
-      expect(started()).toHaveLength(0)
+      expect(persisted()).toHaveLength(0)
     })
 
     test('a message without a delivering number starts nothing', async () => {
       const count = await dispatchWhatsappTriggers({ orgId: 'org-1', phoneNumberId: '', event: event() })
       expect(count).toBe(0)
-      expect(started()).toHaveLength(0)
+      expect(persisted()).toHaveLength(0)
     })
   })
 })
