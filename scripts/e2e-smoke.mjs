@@ -2130,6 +2130,12 @@ try {
       body: { event: 'charge.completed', data: { id: 8172002, tx_ref: 'e2e-flutterwave-ref', amount: 1500, currency: 'ngn', customer: { email: 'payer@example.com' } } },
       expected: { eventType: 'charge.completed', amountUnit: 'major', currency: 'NGN', reference: 'e2e-flutterwave-ref' },
     },
+    {
+      provider: 'stripe',
+      signingSecret: `whsec_${crypto.randomBytes(32).toString('base64')}`,
+      body: { id: 'evt_e2e_8172003', type: 'payment_intent.succeeded', data: { object: { id: 'pi_e2e_8172003', amount: 7800, currency: 'usd', receipt_email: 'stripe-payer@example.com' } } },
+      expected: { eventType: 'payment_intent.succeeded', amountUnit: 'minor', currency: 'USD', reference: 'pi_e2e_8172003' },
+    },
   ]
   const paymentEndpoints = []
   for (const [index, fixture] of paymentFixtures.entries()) {
@@ -2143,22 +2149,35 @@ try {
       method: 'POST',
       body: JSON.stringify({
         projectId: project.id, workflowId: paymentWorkflowId, path: endpointPath,
-        provider: fixture.provider, signingSecret: fixture.signingSecret,
+        provider: fixture.provider === 'stripe' ? 'generic' : fixture.provider,
+        ...(fixture.provider === 'stripe' ? {} : { signingSecret: fixture.signingSecret }),
       }),
     })
     if (endpoint?.success !== true || !endpoint?.data?.id) {
       throw new Error(`Could not create persisted ${fixture.provider} payment endpoint`)
     }
+    if (fixture.provider === 'stripe') {
+      const { error } = await localAdmin.from('webhooks')
+        .update({ integration_id: 'stripe', signature_type: 'stripe', secret: fixture.signingSecret, secret_encrypted: null })
+        .eq('id', String(endpoint.data.id))
+        .eq('project_id', project.id)
+      if (error) throw new Error(`Could not configure isolated Stripe webhook fixture: ${error.message}`)
+    }
     paymentEndpoints.push({ ...fixture, workflowId: paymentWorkflowId, path: endpointPath })
   }
   const sendPaymentEvent = async (fixture, validSignature) => {
     const body = JSON.stringify(fixture.body)
-    const signature = fixture.provider === 'paystack'
-      ? crypto.createHmac('sha512', fixture.signingSecret).update(body).digest('hex')
-      : fixture.signingSecret
     const headers = { 'content-type': 'application/json' }
-    if (fixture.provider === 'paystack') headers['x-paystack-signature'] = validSignature ? signature : 'invalid'
-    else headers['verif-hash'] = validSignature ? signature : 'invalid'
+    if (fixture.provider === 'paystack') {
+      const signature = crypto.createHmac('sha512', fixture.signingSecret).update(body).digest('hex')
+      headers['x-paystack-signature'] = validSignature ? signature : 'invalid'
+    } else if (fixture.provider === 'flutterwave') {
+      headers['verif-hash'] = validSignature ? fixture.signingSecret : 'invalid'
+    } else {
+      const timestamp = String(Math.floor(Date.now() / 1000))
+      const signature = crypto.createHmac('sha256', fixture.signingSecret).update(`${timestamp}.${body}`).digest('hex')
+      headers['stripe-signature'] = validSignature ? `t=${timestamp},v1=${signature}` : `t=${timestamp},v1=invalid`
+    }
     return fetch(`${root}/api/webhooks/${encodeURIComponent(fixture.path)}`, { method: 'POST', headers, body })
   }
   const invalidPaymentResponse = await sendPaymentEvent(paymentEndpoints[0], false)
