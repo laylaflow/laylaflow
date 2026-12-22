@@ -12,6 +12,7 @@ import { checkRateLimit } from '@/services/rate-limiter'
 import { readBoundedRequestJson, RequestBodyTooLargeError } from '@/services/http-utils'
 import { JARVIS_LIMITS, JarvisActionError } from '@/services/jarvis-assistant'
 import { runJarvisTurn } from '@/services/jarvis-assistant-turn'
+import { loadMemoryContext, realLayPilotMemoryDeps } from '@/services/laypilot-memory'
 import { buildJarvisViewContext, type JarvisViewSummary } from '@/services/jarvis-context'
 import { ConversationError, loadHistoryForModel, saveTurn, supabaseConversationStore } from '@/services/laypilot-conversations'
 
@@ -86,6 +87,10 @@ const handlers = createHandlers({
       try { view = await buildJarvisViewContext({ projectId, workflowId: context.workflowId, nodeId: context.nodeId }) } catch { view = null }
     }
 
+    // The person's own saved notes, found by keywords with no model call. A failure here never blocks the question.
+    let memory: Awaited<ReturnType<typeof loadMemoryContext>> = null
+    try { memory = await loadMemoryContext(realLayPilotMemoryDeps(), ctx.orgId, ctx.userId, ctx.role ?? null, message) } catch { memory = null }
+
     const config = buildServerAiConfig(credential.apiKey, process.env.LAYLAFLOW_JARVIS_MODEL || 'gpt-4o-mini', { temperature: 0.2, maxTokens: JARVIS_LIMITS.maxOutputTokens })
     const budgetRunId = `jarvis-assistant:${crypto.randomUUID()}`
     let budgetOpen = false
@@ -96,7 +101,7 @@ const handlers = createHandlers({
       if (!reservation.allowed) return forbidden(reservation.message ?? `Daily AI token budget reached (${reservation.used_tokens.toLocaleString()} of ${reservation.daily_limit.toLocaleString()} tokens reserved). LayPilot is paused until it resets.`)
       budgetOpen = true
 
-      const result = await runJarvisTurn({ orgId: ctx.orgId, userId: ctx.userId, projectId, message, history: turnHistory, viewContext: view?.text ?? null, config, tokenCeiling: TURN_BUDGET_TOKENS, signal: req.signal })
+      const result = await runJarvisTurn({ orgId: ctx.orgId, userId: ctx.userId, projectId, message, history: turnHistory, viewContext: view?.text ?? null, memory, config, tokenCeiling: TURN_BUDGET_TOKENS, signal: req.signal })
       if (result.usage) {
         await finalizeAiRunBudget(ctx.orgId, budgetRunId, result.usage.totalTokens, 'completed', settlementUsage(result.usage))
       } else {

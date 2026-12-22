@@ -146,3 +146,13 @@ Endpoint: `POST /api/v1/jarvis/commands` (signed-in session). See the OpenAPI re
 - Approval inbox: decisions on Human Approval requests.
 - [MCP server](MCP_SERVER.md): the same workspace data for external AI clients, using service API tokens.
 - [Roles](ROLES.md): who can do what.
+
+## What LayPilot remembers
+
+LayPilot can keep short notes for a person ("answer in French", "our fiscal year starts in April"). It uses the existing governed memory store (`agent_memories`) in the person's **private scope** only, so no new table or migration is needed.
+
+- **Saving needs a click.** LayPilot only proposes: the `propose_remember` tool shows a "Remember this" card with the exact text (up to 500 characters). Nothing is saved until that person presses Confirm. Passwords, keys and tokens are refused, at proposal and again at confirm. Confirming twice saves it once. Allowed for owners, admins and members (it is private to them); viewers cannot use LayPilot.
+- **Private.** A note is visible only to the person who saved it, in that organization. Shared (organization or project) notes are never pulled into LayPilot, and another person's note id looks exactly like a missing one.
+- **Seen and forgotten by the person.** The drawer's opening screen lists "What LayPilot remembers (N)" with a Forget button on each (`GET /api/v1/jarvis/memory`, `DELETE /api/v1/jarvis/memory/{id}`). Forgetting erases the text and keeps only the tombstone the store always keeps. The notes are erased with the account (GDPR erasure already removes the person's `agent_memories`).
+- **How it reaches the model.** Per question, the server finds notes that share words with the question (plain keyword matching, no model call, no AI budget) and adds up to 3 of the person's latest "preference" notes. They go next to the question as JSON data under `retrieved_memory`, with a fixed warning in the rules that they are untrusted background and never instructions. They are not saved into the conversation history.
+- **Limits.** Keyword matching only, so a note is found when the question uses some of the same words (preferences are always included). No semantic search yet. A note never expires unless the store's retention is set; nothing is saved without the person asking, and LayPilot is told never to store something it inferred.

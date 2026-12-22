@@ -27,7 +27,7 @@ export const LAYPILOT_CONVERSATION_LIMITS = {
   maxListed: 50,
 } as const
 
-const SAFE_PROPOSAL_KINDS: ReadonlySet<string> = new Set(['pause_workflow', 'set_variable', 'update_schedule'])
+const SAFE_PROPOSAL_KINDS: ReadonlySet<string> = new Set(['pause_workflow', 'set_variable', 'update_schedule', 'remember_note'])
 
 export interface ProposalSummary { kind: JarvisActionKind; title: string }
 

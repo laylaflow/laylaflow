@@ -21,6 +21,8 @@ export interface JarvisTurnInput {
   history: JarvisHistoryTurn[]
   /** What the person is looking at (built by the server from ids, see jarvis-context.ts). Given to the model as untrusted data. */
   viewContext?: string | null
+  /** The person's own saved notes for this message (see laypilot-memory.ts): fixed warning text plus the notes as JSON data. */
+  memory?: { systemNote: string; context: unknown } | null
   config: LLMConfig
   /** Most tokens the whole turn may spend (what was reserved against the daily AI budget). */
   tokenCeiling: number
@@ -70,11 +72,14 @@ export async function runJarvisTurn(input: JarvisTurnInput): Promise<JarvisTurnR
     ...createCapabilityTools({ orgId: input.orgId, userId: input.userId, memberRole: deps.memberRole }, input.capabilitySource ?? LAYLAFLOW_MCP_TOOLS, new Set(proposalTools.map(tool => tool.name))),
   ]
   // One system message: some providers read only the first. The view block comes last so the rules above it win.
-  const systemPrompt = input.viewContext ? `${JARVIS_SYSTEM_PROMPT}\n\n${input.viewContext.slice(0, 6_000)}` : JARVIS_SYSTEM_PROMPT
+  const basePrompt = input.memory ? `${JARVIS_SYSTEM_PROMPT}\n\n${input.memory.systemNote}` : JARVIS_SYSTEM_PROMPT
+  const systemPrompt = input.viewContext ? `${basePrompt}\n\n${input.viewContext.slice(0, 6_000)}` : basePrompt
+  // Notes travel as JSON data next to the question (so their text cannot break out of its field), never as part of the rules.
+  const userContent = input.memory ? `${input.message}\n\n${JSON.stringify(input.memory.context)}` : input.message
   const initialMessages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
     ...sanitizeHistory(input.history).map(turn => ({ role: turn.role, content: turn.content })),
-    { role: 'user', content: input.message },
+    { role: 'user', content: userContent },
   ]
   const run = input.agentRun ?? createAgentRun
   let usage: ReActResult['totalTokens'] | null = null
@@ -82,7 +87,7 @@ export async function runJarvisTurn(input: JarvisTurnInput): Promise<JarvisTurnR
     const result = await run({
       config: { ...input.config, temperature: 0.2, maxTokens: JARVIS_LIMITS.maxOutputTokens },
       systemPrompt,
-      userMessage: input.message,
+      userMessage: userContent,
       initialMessages,
       tools,
       maxIterations: JARVIS_LIMITS.maxIterations,

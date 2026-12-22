@@ -19,7 +19,7 @@ import type { WorkflowDefinition } from '@/lib/types'
 
 export interface JarvisProposalView {
   token: string
-  kind: 'run_workflow' | 'build_workflow' | 'edit_workflow' | 'pause_workflow' | 'set_variable' | 'update_schedule'
+  kind: 'run_workflow' | 'build_workflow' | 'edit_workflow' | 'pause_workflow' | 'set_variable' | 'update_schedule' | 'remember_note'
   title: string
   summary: string
   warnings: string[]
@@ -77,17 +77,18 @@ function briefText(item: BriefItem, t: (key: string, params?: Record<string, str
   return { line: item.count === 1 ? t('jarvis.credentialsOne') : t('jarvis.credentialsMany', { count: item.count }), ask: t('jarvis.askCredentials') }
 }
 
-const SAFE_KINDS: ReadonlySet<string> = new Set(['pause_workflow', 'set_variable', 'update_schedule'])
+const SAFE_KINDS: ReadonlySet<string> = new Set(['pause_workflow', 'set_variable', 'update_schedule', 'remember_note'])
 
 function doneText(kind: string, t: (key: string) => string): string {
   if (kind === 'run_workflow') return t('jarvis.started')
   if (kind === 'pause_workflow') return t('jarvis.paused')
   if (kind === 'set_variable') return t('jarvis.variableSaved')
   if (kind === 'update_schedule') return t('jarvis.scheduleSaved')
+  if (kind === 'remember_note') return t('jarvis.remembered')
   return t('jarvis.openingCanvas')
 }
 
-interface StoredMessageData { seq: number; role: 'user' | 'assistant'; content: string; proposals: Array<{ kind: 'run_workflow' | 'build_workflow' | 'edit_workflow' | 'pause_workflow' | 'set_variable' | 'update_schedule'; title: string }> | null }
+interface StoredMessageData { seq: number; role: 'user' | 'assistant'; content: string; proposals: Array<{ kind: 'run_workflow' | 'build_workflow' | 'edit_workflow' | 'pause_workflow' | 'set_variable' | 'update_schedule' | 'remember_note'; title: string }> | null }
 interface ConversationData { id: string; title: string; messages: StoredMessageData[] }
 
 /** A conversation used within this long is picked up again when the drawer opens; older ones wait in History. */
@@ -95,6 +96,7 @@ const RESUME_WITHIN_MS = 12 * 60 * 60 * 1000
 type ConfirmData =
   | { kind: 'pause_workflow'; workflowId: string; alreadyOff: boolean }
   | { kind: 'set_variable'; key: string; created: boolean }
+  | { kind: 'remember_note'; noteId: string; alreadySaved: boolean }
   | { kind: 'update_schedule'; scheduleId: string; workflowId: string; enabled: boolean; cron: string; timezone: string; nextRunAt: string | null }
   | { kind: 'edit_workflow'; workflowId: string; projectId: string; baseVersion: number; definition: WorkflowDefinition; steps: string[]; warnings: string[] }
   | { kind: 'run_workflow'; executionId: string; workflowId: string }
@@ -207,6 +209,9 @@ export function JarvisDrawer() {
   const [briefEmail, setBriefEmail] = useState<{ emailEnabled: boolean; emailConfigured: boolean } | null>(null)
   const [briefEmailSaving, setBriefEmailSaving] = useState(false)
   const [briefEmailError, setBriefEmailError] = useState(false)
+  const [notes, setNotes] = useState<Array<{ id: string; content: string }>>([])
+  const [showNotes, setShowNotes] = useState(false)
+  const [notesError, setNotesError] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -314,9 +319,27 @@ export function JarvisDrawer() {
         const pref = await api.get<{ emailEnabled: boolean; emailConfigured: boolean }>('/api/v1/jarvis/brief/email')
         if (!cancelled && pref.success && pref.data) setBriefEmail(pref.data)
       } catch { /* the switch simply stays hidden */ }
+      try {
+        const res = await api.get<{ notes: Array<{ id: string; content: string }> }>('/api/v1/jarvis/memory')
+        if (!cancelled && res.success && res.data) setNotes(res.data.notes)
+      } catch { /* no list */ }
     })()
     return () => { cancelled = true }
   }, [open])
+  const loadNotes = useCallback(async () => {
+    try {
+      const res = await api.get<{ notes: Array<{ id: string; content: string }> }>('/api/v1/jarvis/memory')
+      if (res.success && res.data) setNotes(res.data.notes)
+    } catch { /* the list simply stays as it was */ }
+  }, [])
+  const forgetNote = useCallback(async (id: string) => {
+    setNotesError(false)
+    try {
+      const res = await api.delete<{ deleted: boolean }>(`/api/v1/jarvis/memory/${encodeURIComponent(id)}`)
+      if (res.success) setNotes(current => current.filter(n => n.id !== id))
+      else setNotesError(true)
+    } catch { setNotesError(true) }
+  }, [])
   const toggleBriefEmail = useCallback(async (next: boolean) => {
     setBriefEmailSaving(true)
     setBriefEmailError(false)
@@ -427,6 +450,10 @@ export function JarvisDrawer() {
         return
       }
       setCard(proposal.token, { state: 'done' })
+      if (data.kind === 'remember_note') {
+        void loadNotes()
+        return
+      }
       if (data.kind === 'pause_workflow' || data.kind === 'set_variable' || data.kind === 'update_schedule') {
         // Already done on the server. Refresh what the person may be looking at so the page does not show the old state.
         const store = useAppStore.getState()
@@ -545,6 +572,24 @@ export function JarvisDrawer() {
                   </label>
                 )}
                 {briefEmailError && <p className="mt-1 text-[11px] text-rose-600" role="alert">{t('jarvis.briefEmailError')}</p>}
+              </section>
+            )}
+            {notes.length > 0 && (
+              <section className="mx-auto mb-5 max-w-xs text-start" data-testid="jarvis-notes">
+                <button type="button" onClick={() => setShowNotes(v => !v)} aria-expanded={showNotes} className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 hover:text-violet-600">
+                  {t('jarvis.notes', { count: notes.length })}
+                </button>
+                {showNotes && (
+                  <ul className="mt-2 grid gap-2">
+                    {notes.map(note => (
+                      <li key={note.id} className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
+                        <span className="min-w-0 break-words">{note.content}</span>
+                        <button type="button" onClick={() => { void forgetNote(note.id) }} className="shrink-0 text-[11px] text-rose-600 hover:underline" data-testid="jarvis-note-forget">{t('jarvis.forget')}</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {notesError && <p className="mt-1 text-[11px] text-rose-600" role="alert">{t('jarvis.notesError')}</p>}
               </section>
             )}
             <div className="mx-auto grid max-w-xs gap-2">
