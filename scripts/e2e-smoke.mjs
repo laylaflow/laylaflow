@@ -2210,6 +2210,63 @@ try {
     }
   }
 
+  // Drive a signed Resend email.received notice through recipient routing,
+  // transient provider retry, generic webhook signature forwarding and native
+  // email_trigger execution for two separate persisted workflows.
+  const emailWorkflows = []
+  const emailEndpointIds = []
+  for (let index = 0; index < 2; index += 1) {
+    const emailWorkflowId = await createActiveWorkflow(`E2E Persisted Email Trigger ${index} ${Date.now()}`, {
+      nodes: [{ id: 'email', type: 'email_trigger', position: { x: 0, y: 0 }, data: {} }],
+      edges: [],
+      variables: [],
+    })
+    const endpointPath = `e2e-email-${index}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const endpoint = await request('/api/v1/webhooks', {
+      method: 'POST',
+      body: JSON.stringify({ projectId: project.id, workflowId: emailWorkflowId, path: endpointPath, provider: 'generic' }),
+    })
+    if (endpoint?.success !== true || !endpoint?.data?.id) throw new Error('Could not create a persisted email workflow endpoint')
+    emailWorkflows.push(emailWorkflowId)
+    emailEndpointIds.push(String(endpoint.data.id))
+  }
+  const runEmailIngressFixture = await new Promise((resolve, reject) => {
+    const child = spawn('bun', ['run', 'scripts/e2e-email-trigger.ts', ...emailEndpointIds], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let stderr = ''
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    child.once('error', reject)
+    child.once('close', code => code === 0
+      ? resolve()
+      : reject(new Error(`Signed email ingress E2E child process exited ${code}: ${stderr.slice(-1000)}`)))
+  })
+  void runEmailIngressFixture
+  for (const emailWorkflowId of emailWorkflows) {
+    const { data: emailRuns, error: emailRunsError } = await localAdmin.from('executions')
+      .select('id,status')
+      .eq('workflow_id', emailWorkflowId)
+      .order('created_at', { ascending: false })
+      .limit(2)
+    if (emailRunsError) throw new Error(`Could not inspect persisted email execution: ${emailRunsError.message}`)
+    if (emailRuns?.length !== 1) throw new Error(`Email trigger workflow created ${emailRuns?.length ?? 0} persisted executions`)
+    const emailExecutionId = String(emailRuns[0].id)
+    let emailStatus = String(emailRuns[0].status)
+    for (let attempt = 0; attempt < 40 && !['completed', 'failed', 'timeout', 'cancelled'].includes(emailStatus); attempt += 1) {
+      const detail = await request(`/api/v1/executions/${emailExecutionId}`)
+      emailStatus = String(detail?.data?.status)
+      if (!['completed', 'failed', 'timeout', 'cancelled'].includes(emailStatus)) await new Promise(resolve => setTimeout(resolve, 500))
+    }
+    if (emailStatus !== 'completed') throw new Error(`Persisted email trigger execution did not complete: ${emailStatus}`)
+    const emailLogs = await request(`/api/v1/executions/${emailExecutionId}/logs?limit=200`)
+    if (emailLogs?.success !== true || !Array.isArray(emailLogs?.data?.data) || !emailLogs?.data?.pagination) {
+      throw new Error('Email execution logs API returned an unexpected response shape')
+    }
+    const emailNode = emailLogs.data.data.find(row => row.node_type === 'email_trigger')
+    if (emailNode?.status !== 'success' || emailNode.output?.subject !== 'Persisted email trigger E2E' ||
+        emailNode.output?.from !== 'ada@example.test' || emailNode.output?.messageId !== 'e2e-email-message-1') {
+      throw new Error('Persisted email_trigger node did not receive the verified Resend message payload')
+    }
+  }
+
   const triggerOnly = () => ({
     nodes: [{ id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} }],
     edges: [],
