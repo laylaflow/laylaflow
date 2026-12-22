@@ -216,7 +216,8 @@ describe('rss_trigger feed parsing and checkpoint diff', () => {
     const updated = diffFeed(updatedItems, baselineCursor.seen, feedUrl)
     expect(updated.events).toHaveLength(1)
     expect(updated.events[0].payload).toMatchObject({ guid: 'new-item', title: 'New entry', feedUrl })
-    const repeated = diffFeed(updatedItems, updated.nextCursor as { seen: string[] } extends infer C ? C & string[] : never, feedUrl)
+    const updatedCursor = updated.nextCursor as { seen: string[] }
+    const repeated = diffFeed(updatedItems, updatedCursor.seen, feedUrl)
     expect(repeated.events).toEqual([])
   })
 })
