@@ -32,6 +32,7 @@ const { data, error } = await supabaseAdmin
   .eq('id', triggerId)
   .maybeSingle()
 if (error) throw new Error(`Could not inspect RSS poll checkpoint: ${error.message}`)
-if (!data || data.enabled !== true || data.last_error || data.cursor?.lastEventId !== eventId) {
+const cursor = data?.cursor && typeof data.cursor === 'object' ? data.cursor as Record<string, unknown> : {}
+if (!data || data.enabled !== true || data.last_error || cursor.lastEventId !== eventId) {
   throw new Error('RSS poller did not persist the delivered event checkpoint')
 }
