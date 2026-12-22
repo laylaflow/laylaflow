@@ -30,6 +30,7 @@ import { FloorBlueprint } from './floor/floor-blueprint'
 import { useOfficeFloor } from './floor/use-office-floor'
 import { OfficeNodeStudio } from './office-node-studio'
 import { ActivityTab, EmployeesTab, IntegrationsTab, TriggersTab } from './office-tabs'
+import { WorkflowTriggerDeliveriesTab } from './workflow-trigger-deliveries-tab'
 import { SpendTab } from './office-spend-tab'
 import {
   AlertTriangle,
@@ -39,6 +40,7 @@ import {
   ClipboardList,
   Gauge,
   Hourglass,
+  Inbox,
   LayoutGrid,
   Loader2,
   Pause,
@@ -51,7 +53,7 @@ import {
   Zap,
 } from 'lucide-react'
 
-type OfficeView = 'floor' | 'dual' | 'studio' | 'triggers' | 'integrations' | 'employees' | 'activity' | 'spend'
+type OfficeView = 'floor' | 'dual' | 'studio' | 'triggers' | 'integrations' | 'employees' | 'activity' | 'deliveries' | 'spend'
 
 const VIEW_TABS: Array<{ value: OfficeView; label: string; icon: React.ElementType }> = [
   { value: 'floor', label: 'Office Floor', icon: LayoutGrid },
@@ -61,6 +63,7 @@ const VIEW_TABS: Array<{ value: OfficeView; label: string; icon: React.ElementTy
   { value: 'integrations', label: 'HTTP & Integrations', icon: Zap },
   { value: 'employees', label: 'AI Employees', icon: Bot },
   { value: 'activity', label: 'Office Activity', icon: Activity },
+  { value: 'deliveries', label: 'Trigger Deliveries', icon: Inbox },
   { value: 'spend', label: 'Office Spend', icon: Gauge },
 ]
 
@@ -505,6 +508,8 @@ export default function OfficePage() {
       )}
 
       {view === 'activity' && <ActivityTab activity={snapshot.activity} />}
+
+      {view === 'deliveries' && <WorkflowTriggerDeliveriesTab canReplay={user?.role === 'owner' || user?.role === 'admin'} />}
 
       {view === 'spend' && <SpendTab />}
 
