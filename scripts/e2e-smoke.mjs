@@ -2168,8 +2168,20 @@ try {
     if (!childNode || childNode.status !== 'success' || childOutput.status !== 'completed' || typeof childOutput.childExecutionId !== 'string') {
       throw new Error(`Parent execution did not persist its successful child result and execution reference (${executionId})`)
     }
+    const { data: persistedChild, error: persistedChildError } = await localAdmin.from('executions')
+      .select('id,parent_execution_id,parent_node_id')
+      .eq('id', childOutput.childExecutionId)
+      .eq('project_id', project.id)
+      .maybeSingle()
+    if (persistedChildError) throw new Error(`Could not inspect persisted child execution linkage: ${persistedChildError.message}`)
+    if (!persistedChild || persistedChild.parent_execution_id !== executionId || persistedChild.parent_node_id !== 'child') {
+      throw new Error(`Persisted child execution has incorrect parent linkage (${childOutput.childExecutionId})`)
+    }
     const childLogs = await request(`/api/v1/executions/${childOutput.childExecutionId}/logs?limit=200`)
-    const triggerNode = (childLogs?.data?.data || []).find(row => row.node_type === 'subworkflow_trigger')
+    if (childLogs?.success !== true || !Array.isArray(childLogs?.data?.data) || !childLogs?.data?.pagination) {
+      throw new Error(`Execution logs API returned an unexpected response shape for child ${childOutput.childExecutionId}`)
+    }
+    const triggerNode = childLogs.data.data.find(row => row.node_type === 'subworkflow_trigger')
     const triggerOutput = triggerNode?.output && typeof triggerNode.output === 'object' ? triggerNode.output : {}
     if (!triggerNode || triggerNode.status !== 'success' || triggerOutput.parentExecutionId !== executionId) {
       throw new Error(`Persisted child workflow did not execute its subworkflow_trigger with the parent execution id (${childOutput.childExecutionId})`)
