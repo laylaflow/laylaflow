@@ -2035,7 +2035,7 @@ try {
   })
   const callsChild = childId => ({
     nodes: [
-      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'subworkflow_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'child', type: 'sub_workflow', position: { x: 300, y: 0 }, data: { workflowId: childId } },
     ],
     edges: [{ id: 'trigger-child', source: 'trigger', target: 'child' }],
@@ -2052,7 +2052,7 @@ try {
   // are executing concurrently, rather than merely completing eventually.
   const depth3 = await createActiveWorkflow(`E2E Nested Depth 3 ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'subworkflow_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'delay', type: 'delay', position: { x: 300, y: 0 }, data: { seconds: 12 } },
     ],
     edges: [{ id: 'trigger-delay', source: 'trigger', target: 'delay' }],
@@ -2168,6 +2168,12 @@ try {
     if (!childNode || childNode.status !== 'success' || childOutput.status !== 'completed' || typeof childOutput.childExecutionId !== 'string') {
       throw new Error(`Parent execution did not persist its successful child result and execution reference (${executionId})`)
     }
+    const childLogs = await request(`/api/v1/executions/${childOutput.childExecutionId}/logs?limit=200`)
+    const triggerNode = (childLogs?.data?.data || []).find(row => row.node_type === 'subworkflow_trigger')
+    const triggerOutput = triggerNode?.output && typeof triggerNode.output === 'object' ? triggerNode.output : {}
+    if (!triggerNode || triggerNode.status !== 'success' || triggerOutput.parentExecutionId !== executionId) {
+      throw new Error(`Persisted child workflow did not execute its subworkflow_trigger with the parent execution id (${childOutput.childExecutionId})`)
+    }
     return status
   }
   await Promise.all([
@@ -2179,7 +2185,7 @@ try {
   // context through the parent's persisted sub-workflow node output.
   const failingChild = await createActiveWorkflow(`E2E Nested Failure Child ${Date.now()}`, {
     nodes: [
-      { id: 'trigger', type: 'manual_trigger', position: { x: 0, y: 0 }, data: {} },
+      { id: 'trigger', type: 'subworkflow_trigger', position: { x: 0, y: 0 }, data: {} },
       { id: 'formula', type: 'formula', position: { x: 300, y: 0 }, data: { expression: '(' } },
     ],
     edges: [{ id: 'trigger-formula', source: 'trigger', target: 'formula' }],
