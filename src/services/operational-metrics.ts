@@ -106,6 +106,20 @@ function applyUsageAndStepMetrics(row: Record<string, unknown>): void {
   }
 }
 
+/** Durable WhatsApp / error-trigger deliveries by state (migration 20261223100000). Missing fields are skipped. */
+export function applyTriggerDeliveryMetrics(row: Record<string, unknown>): void {
+  for (const state of ['pending', 'delivering', 'retrying', 'dead']) {
+    const value = num(row[state])
+    if (value !== null) setGauge('laylaflow_workflow_trigger_deliveries_current', value, { state })
+  }
+  const delivered = num(row.delivered_1h)
+  if (delivered !== null) setGauge('laylaflow_workflow_trigger_deliveries_last_hour', delivered, { outcome: 'delivered' })
+  const oldest = num(row.oldest_due_seconds)
+  if (oldest !== null) setGauge('laylaflow_oldest_due_workflow_trigger_delivery_seconds', oldest)
+  const undiscovered = num(row.events_undiscovered)
+  if (undiscovered !== null) setGauge('laylaflow_workflow_trigger_events_undiscovered', undiscovered)
+}
+
 /** Refresh the gauges when the cache is stale. Never throws. Resolves to whether the numbers are fresh. */
 export async function refreshOperationalMetrics(now: number = Date.now()): Promise<boolean> {
   if (lastOk && now - lastRefreshAt < OPERATIONAL_METRICS_TTL_MS) return true
@@ -127,6 +141,17 @@ export async function refreshOperationalMetrics(now: number = Date.now()): Promi
         return false
       }
       applyOperationalMetrics(data as Record<string, unknown>)
+      // A separate call so a database that has not run the newest migration still reports everything else.
+      try {
+        const deliveries = await supabaseAdmin.rpc('workflow_trigger_delivery_metrics')
+        if (!deliveries.error && deliveries.data && typeof deliveries.data === 'object' && !Array.isArray(deliveries.data)) {
+          applyTriggerDeliveryMetrics(deliveries.data as Record<string, unknown>)
+        } else if (deliveries.error) {
+          logger.warn({ error: deliveries.error }, 'Workflow trigger delivery metrics unavailable')
+        }
+      } catch (error) {
+        logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'Workflow trigger delivery metrics threw')
+      }
       lastRefreshAt = now
       lastOk = true
       setGauge('laylaflow_operational_metrics_up', 1)
