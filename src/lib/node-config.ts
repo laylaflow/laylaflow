@@ -47,8 +47,8 @@ export const NODE_CATEGORIES: NodeCategory[] = [
         defaultData: { label: 'WhatsApp Trigger' }, inputs: [], outputs: ['trigger', 'senderPhone', 'senderName', 'messageType', 'text', 'mediaId', 'buttonId', 'raw'],
       },
       {
-        type: 'payment_trigger', editor: 'trigger', label: 'Payment & Billing Trigger', description: 'Start a workflow from a verified Stripe, Paystack, or Flutterwave payment event', icon: 'CreditCard', color: '#10b981',
-        defaultData: { label: 'Payment & Billing Trigger', provider: 'stripe' }, inputs: [], outputs: ['trigger', 'provider', 'eventType', 'eventId', 'amount', 'amountUnit', 'currency', 'customerEmail', 'reference', 'metadata'],
+        type: 'payment_trigger', editor: 'trigger', label: 'Payment & Billing Trigger', description: 'Start a workflow from a verified Stripe, Paystack, or Flutterwave payment event. Check outcome (succeeded, failed, pending, refunded, unknown) before treating it as money received', icon: 'CreditCard', color: '#10b981',
+        defaultData: { label: 'Payment & Billing Trigger', provider: 'stripe' }, inputs: [], outputs: ['trigger', 'provider', 'eventType', 'eventId', 'amount', 'amountUnit', 'currency', 'customerEmail', 'reference', 'status', 'outcome', 'metadata'],
       },
       {
         type: 'rss_trigger', editor: 'trigger', label: 'RSS Feed Trigger', description: 'Start a workflow when a new item appears in an RSS or Atom feed', icon: 'Rss', color: '#10b981',

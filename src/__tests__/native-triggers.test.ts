@@ -78,7 +78,7 @@ describe('trigger payload shaping', () => {
     const paystackBody = { event: 'charge.success', data: { id: 99, reference: 'ref-1', amount: 150000, currency: 'NGN', customer: { email: 'c@x.io' } } }
     expect(shapePaymentTrigger(paystackBody as never, 'paystack')).toEqual({
       provider: 'paystack', eventType: 'charge.success', eventId: '99', amount: 150000, amountUnit: 'minor',
-      currency: 'NGN', customerEmail: 'c@x.io', reference: 'ref-1',
+      currency: 'NGN', customerEmail: 'c@x.io', reference: 'ref-1', outcome: 'succeeded',
     })
     expect(shapePaymentTrigger(paystackBody as never, 'stripe')).toEqual({})
     expect(shapePaymentTrigger(paystackBody as never, 'bitcoin')).toEqual({})
