@@ -4,7 +4,18 @@ export interface RetryableNodeResult {
   durationMs: number
 }
 
-export type SafeNodeRetryResult<T extends RetryableNodeResult> = T & { retryCount: number }
+export type SafeNodeRetryResult<T extends RetryableNodeResult> = T & {
+  retryCount: number
+  /** Set when a retry the policy would still allow was not attempted because waiting for it would exceed the time budget. */
+  retryStoppedReason?: 'elapsed_budget'
+}
+
+/** Longest a node may spend waiting between retries, in total, before its last error is returned. */
+export const DEFAULT_MAX_RETRY_ELAPSED_MS = 120_000
+/** Own backoff is spread over [50%, 100%] of the computed wait so synchronized failures do not retry in lockstep. */
+const BACKOFF_JITTER_FLOOR = 0.5
+/** A provider's Retry-After is never shortened; it is lengthened by up to this fraction so callers do not all wake at once. */
+const RETRY_AFTER_JITTER_SPREAD = 0.25
 
 export async function sleepBeforeSafeRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return
@@ -49,12 +60,21 @@ export async function runWithSafeRetries<T extends RetryableNodeResult>(options:
   backoffBaseMs?: number
   backoffCapMs?: number
   maxRetriesCeiling?: number
+  /** Total wall-clock time the retries may span (first attempt start to the next attempt start). Default 2 minutes. */
+  maxElapsedMs?: number
+  /** Test hooks: a [0,1) source and a millisecond clock. */
+  random?: () => number
+  now?: () => number
 }): Promise<SafeNodeRetryResult<T>> {
   const maxRetries = options.safeToRetry && Number.isFinite(options.maxRetries)
     ? Math.max(0, Math.min(Number.isFinite(options.maxRetriesCeiling) ? Math.max(1, Math.trunc(options.maxRetriesCeiling as number)) : 3, Math.trunc(options.maxRetries)))
     : 0
   let totalDurationMs = 0
   let retriesPerformed = 0
+  const random = options.random ?? Math.random
+  const now = options.now ?? Date.now
+  const maxElapsedMs = Number.isFinite(options.maxElapsedMs) ? Math.max(0, Math.trunc(options.maxElapsedMs as number)) : DEFAULT_MAX_RETRY_ELAPSED_MS
+  const startedAt = now()
   const wait = options.wait || sleepBeforeSafeRetry
   const backoffBaseMs = Number.isFinite(options.backoffBaseMs) ? Math.max(0, Math.trunc(options.backoffBaseMs as number)) : 250
   const backoffCapMs = Number.isFinite(options.backoffCapMs) ? Math.max(backoffBaseMs, Math.trunc(options.backoffCapMs as number)) : 2000
@@ -77,9 +97,14 @@ export async function runWithSafeRetries<T extends RetryableNodeResult>(options:
       return { ...result, durationMs: totalDurationMs, retryCount: retriesPerformed }
     }
     const requestedWait = result.error.retryAfterMs
+    const sample = Math.min(0.999999, Math.max(0, random()))
     const retryDelayMs = typeof requestedWait === 'number' && Number.isFinite(requestedWait)
-      ? Math.max(0, Math.min(10 * 60_000, Math.trunc(requestedWait)))
-      : Math.min(backoffCapMs, backoffBaseMs * (2 ** retriesPerformed))
+      ? Math.min(10 * 60_000, Math.trunc(Math.max(0, requestedWait) * (1 + sample * RETRY_AFTER_JITTER_SPREAD)))
+      : Math.trunc(Math.min(backoffCapMs, backoffBaseMs * (2 ** retriesPerformed)) * (BACKOFF_JITTER_FLOOR + sample * (1 - BACKOFF_JITTER_FLOOR)))
+    // Do not sleep through a budget the next attempt could not use: give the caller the real error now.
+    if (now() - startedAt + retryDelayMs > maxElapsedMs) {
+      return { ...result, durationMs: totalDurationMs, retryCount: retriesPerformed, retryStoppedReason: 'elapsed_budget' }
+    }
     await wait(retryDelayMs, options.signal)
     // Do not count a retry until the next provider attempt will actually start.
     if (options.signal?.aborted) {

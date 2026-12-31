@@ -229,18 +229,24 @@ describe('the retry runner follows the resolved policy', () => {
       shouldRetry: policy.shouldRetry,
       backoffBaseMs: policy.baseBackoffMs,
       backoffCapMs: policy.backoffCapMs,
+      random: () => 0.999999,
+      maxElapsedMs: 10 * 60_000,
       wait: async (ms) => { delays.push(ms) },
       run: async () => ({ output: {}, error: { message: 'still throttled', code: 'PROVIDER_RATE_LIMITED', retryable: true }, durationMs: 1 }),
     })
-    expect(delays).toEqual([1000, 2000, 4000, 8000])
+    // Jitter spreads each wait over [50%, 100%] of the doubled backoff; the top of the range is the old curve.
+    expect(delays).toEqual([999, 1999, 3999, 7999])
 
     const providerAsked: number[] = []
     await runWithSafeRetries({
       safeToRetry: true,
       maxRetries: 2,
+      random: () => 0,
+      maxElapsedMs: 10 * 60_000,
       wait: async (ms) => { providerAsked.push(ms) },
       run: async () => ({ output: {}, error: { message: 'slow down', code: 'PROVIDER_RATE_LIMITED', retryable: true, retryAfterMs: 5000 }, durationMs: 1 }),
     })
+    // A provider's Retry-After is never shortened (lengthened only by jitter).
     expect(providerAsked).toEqual([5000, 5000])
   })
 
