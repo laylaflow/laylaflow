@@ -494,7 +494,7 @@ const BUILTIN_MANIFESTS: IntegrationManifest[] = [
     triggers: [
       { key: 'new_invoice', name: 'New Invoice', description: 'Checks for new invoices every few minutes and starts the workflow once per invoice', outputs: { id: 'string', number: 'string', customerId: 'string', customerName: 'string', email: 'string', invoiceDate: 'string', dueDate: 'string', total: 'number', balance: 'number', currency: 'string', createdAt: 'string' } },
     ],
-    inputFields: [{ name: 'clientId', type: 'string', label: 'QuickBooks app Client ID', required: true }, { name: 'clientSecret', type: 'string', label: 'QuickBooks app Client Secret', required: true }, { name: 'refreshToken', type: 'string', label: 'Refresh token', required: true }, { name: 'realmId', type: 'string', label: 'QuickBooks company realm id', required: true }],
+    inputFields: [{ name: 'clientId', type: 'string', label: 'QuickBooks app Client ID', required: true }, { name: 'clientSecret', type: 'string', label: 'QuickBooks app Client Secret', required: true }, { name: 'refreshToken', type: 'string', label: 'Refresh token', required: true }, { name: 'realmId', type: 'string', label: 'QuickBooks company realm id', required: true }, { name: 'environment', type: 'select', label: 'Environment', options: ['production', 'sandbox'], description: 'Use sandbox for an Intuit sandbox company. Default: production.' }],
   },
   {
     key: 'xero',
