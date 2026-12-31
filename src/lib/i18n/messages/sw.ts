@@ -11,6 +11,7 @@ export const sw: Messages = {
   'nav.automation-hub': 'Jukwaa la otomatiki',
   'nav.webhooks': 'Vichochezi',
   'nav.integrations': 'Miunganisho',
+  'nav.connector-health': 'Afya ya viunganishi',
   'nav.mcp-servers': 'Seva za MCP',
   'nav.knowledge-base': 'Hifadhi ya maarifa',
   'nav.data-stores': 'Hifadhi za data',

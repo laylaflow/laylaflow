@@ -17,7 +17,7 @@ export function isWriteOperationKey(operationKey: string): boolean {
  * or an unfamiliar operation) is NOT treated as a read, so a test run can
  * never publish or change data by accident.
  */
-export const READ_PREFIXES: readonly string[] = ['get_', 'list_', 'search_', 'fetch_', 'find_'] as const
+export const READ_PREFIXES: readonly string[] = ['get_', 'list_', 'search_', 'fetch_', 'find_', 'read_'] as const
 
 export function isReadOperationKey(operationKey: string): boolean {
   return !isWriteOperationKey(operationKey) && READ_PREFIXES.some(prefix => operationKey.startsWith(prefix))
