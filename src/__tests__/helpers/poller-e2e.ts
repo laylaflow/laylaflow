@@ -23,7 +23,12 @@ export interface PollerE2EInput {
   config?: Record<string, unknown>
   /** The trigger's stored cursor, or null for the first (baseline) poll. */
   cursor: unknown
-  credential: { authType: 'api_key' | 'oauth2'; data: Record<string, unknown> }
+  /** Omit for a connection-free trigger such as RSS. */
+  credential?: { authType: 'api_key' | 'oauth2'; data: Record<string, unknown> }
+  /** The canvas node type; defaults to the generic event_trigger. RSS uses rss_trigger. */
+  nodeType?: string
+  /** Overrides the node's data (for rss_trigger: feedUrl). */
+  nodeData?: Record<string, unknown>
   /** Answers every outbound request the provider (or a token exchange) makes. */
   respond: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Response | Promise<Response>
   /** Fixed clock for the run. */
@@ -51,19 +56,19 @@ function fakeFrom(rowsByTable: Record<string, FakeRow[]>) {
 }
 
 export function startPollerE2E(input: PollerE2EInput) {
-  const nodeData = { label: 'Event Trigger', integration: input.integration, event: input.event, credentialId: CREDENTIAL, config: input.config ?? {}, pollIntervalSeconds: 300, enabled: true }
+  const nodeData = input.nodeData ?? { label: 'Event Trigger', integration: input.integration, event: input.event, credentialId: CREDENTIAL, config: input.config ?? {}, pollIntervalSeconds: 300, enabled: true }
   const definition = {
-    nodes: [{ id: 'node-1', type: 'event_trigger', position: { x: 0, y: 0 }, data: nodeData }, { id: 'step-1', type: 'http_request', position: { x: 100, y: 0 }, data: {} }],
+    nodes: [{ id: 'node-1', type: input.nodeType ?? 'event_trigger', position: { x: 0, y: 0 }, data: nodeData }, { id: 'step-1', type: 'http_request', position: { x: 100, y: 0 }, data: {} }],
     edges: [{ id: 'e1', source: 'node-1', target: 'step-1' }],
   } as unknown as WorkflowDefinition
   const tables: Record<string, FakeRow[]> = {
     [TABLES.organizations]: [{ id: ORG, plan: 'pro', subscription_status: 'active', current_period_end: null, plan_code: null, settings: { feature_flags: { execution_enabled: true } } }],
     [TABLES.projects]: [{ id: PROJECT, org_id: ORG }],
     [TABLES.workflows]: [{ id: WORKFLOW, project_id: PROJECT, is_active: true, is_valid: true, version: 1, definition }],
-    [TABLES.credentials]: [{ id: CREDENTIAL, project_id: PROJECT, integration_id: input.integration, encrypted_data: encryptCredential(input.credential.data), auth_type: input.credential.authType, is_valid: true }],
+    [TABLES.credentials]: !input.credential ? [] : [{ id: CREDENTIAL, project_id: PROJECT, integration_id: input.integration, encrypted_data: encryptCredential(input.credential.data), auth_type: input.credential.authType, is_valid: true }],
     [TABLES.executions]: [],
     [TABLES.workflow_event_triggers]: [{
-      id: TRIGGER, workflow_id: WORKFLOW, org_id: ORG, node_id: 'node-1', integration: input.integration, event: input.event, credential_id: CREDENTIAL,
+      id: TRIGGER, workflow_id: WORKFLOW, org_id: ORG, node_id: 'node-1', integration: input.integration, event: input.event, credential_id: input.credential ? CREDENTIAL : null,
       config: input.config ?? {}, enabled: true, poll_interval_seconds: 300, cursor: input.cursor, next_poll_at: input.now, last_polled_at: null,
       last_error: null, consecutive_failures: 0, claimed_at: input.now, claimed_for: null, claim_token: '33333333-3333-3333-3333-333333333333',
     }],

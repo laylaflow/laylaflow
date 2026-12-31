@@ -96,6 +96,11 @@ interface PollCommitFields {
   claim_token?: null
 }
 
+/** Both canvas nodes that own a polling trigger row: the generic event trigger and the RSS feed trigger. */
+function isEventTriggerNodeType(type: unknown): boolean {
+  return type === 'event_trigger' || type === 'rss_trigger'
+}
+
 export interface RunDueEventTriggersOptions {
   /** Injectable credentialed provider map (tests); defaults to the real providers. */
   providers?: EventTriggerProviderMap
@@ -255,7 +260,7 @@ async function processClaimedTrigger(
   // snapshot decides: it is what the run will execute.
   const definition = (wf.published_definition ?? wf.definition) as WorkflowDefinition | null
   const nodes = definition && Array.isArray(definition.nodes) ? definition.nodes : []
-  const node = nodes.find(n => n && typeof n === 'object' && (n as unknown as Record<string, unknown>).id === trigger.node_id && (n as unknown as Record<string, unknown>).type === 'event_trigger')
+  const node = nodes.find(n => n && typeof n === 'object' && (n as unknown as Record<string, unknown>).id === trigger.node_id && isEventTriggerNodeType((n as unknown as Record<string, unknown>).type))
   if (!node) {
     await disableTrigger(trigger, 'Disabled automatically: the event trigger node is no longer in the workflow.')
     return

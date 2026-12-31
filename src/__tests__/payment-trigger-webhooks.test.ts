@@ -39,7 +39,7 @@ describe('payment event normalization', () => {
   test('Paystack amounts are minor units and metadata comes from data.metadata', () => {
     expect(normalizePaymentEvent('paystack', JSON.parse(paystackBody))).toEqual({
       provider: 'paystack', eventType: 'charge.success', eventId: '4411', amount: 250000, amountUnit: 'minor',
-      currency: 'NGN', customerEmail: 'buyer@x.io', reference: 'ref-9', metadata: { plan: 'pro' },
+      currency: 'NGN', customerEmail: 'buyer@x.io', reference: 'ref-9', metadata: { plan: 'pro' }, outcome: 'succeeded',
     })
   })
 

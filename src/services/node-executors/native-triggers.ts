@@ -110,6 +110,8 @@ export function shapePaymentTrigger(triggerData: Json, nodeProvider: string): Js
     currency: str(normalized.currency, 10),
     customerEmail: str(normalized.customerEmail, 320),
     reference: str(normalized.reference, 200),
+    status: str(normalized.status, 100),
+    outcome: normalized.outcome,
     metadata: maybeObject(normalized.metadata),
   }) as Json
 }
