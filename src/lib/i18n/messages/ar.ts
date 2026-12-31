@@ -11,6 +11,7 @@ export const ar: Messages = {
   'nav.automation-hub': 'منصة الأتمتة',
   'nav.webhooks': 'المشغلات',
   'nav.integrations': 'التكاملات',
+  'nav.connector-health': 'صحة الموصلات',
   'nav.mcp-servers': 'خوادم MCP',
   'nav.knowledge-base': 'قاعدة المعرفة',
   'nav.data-stores': 'مخازن البيانات',

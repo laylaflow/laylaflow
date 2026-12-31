@@ -28,6 +28,7 @@ const PAGE_TITLES: Record<string, string> = {
   'agent-playground': 'AI Agent Playground',
   'integrations': 'Integration Marketplace',
   'credentials': 'Credentials',
+  'connector-health': 'Connector Health',
   'knowledge-base': 'Knowledge Base',
   'org-settings': 'Organization Settings',
   'upgrade': 'Upgrade',

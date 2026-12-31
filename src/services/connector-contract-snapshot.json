@@ -1,0 +1,569 @@
+{
+  "generatedAt": "2026-12-31T11:42:25.301Z",
+  "reports": [
+    {
+      "integration": "gmail",
+      "operation": "list_labels",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only gmail.googleapis.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Gmail API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "google_sheets",
+      "operation": "read_rows",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only sheets.googleapis.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Google Sheets API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "google_drive",
+      "operation": "list_files",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only www.googleapis.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Google Drive API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "slack",
+      "operation": "list_channels",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only slack.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Slack API error: invalid_auth"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "github",
+      "operation": "list_prs",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only api.github.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: GitHub API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "stripe",
+      "operation": "list_customers",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only api.stripe.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Stripe API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "paystack",
+      "operation": "list_transactions",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only api.paystack.co"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Paystack API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "flutterwave",
+      "operation": "list_transactions",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only api.flutterwave.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Flutterwave API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "twilio",
+      "operation": "list_messages",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only api.twilio.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: Twilio API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "whatsapp",
+      "operation": "get_phone_numbers",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only graph.facebook.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: WhatsApp Cloud API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "hubspot",
+      "operation": "list_deals",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only api.hubapi.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: HubSpot API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "integration": "quickbooks",
+      "operation": "list_invoices",
+      "checks": [
+        {
+          "id": "reaches_provider",
+          "passed": true,
+          "detail": "1 provider request(s) made"
+        },
+        {
+          "id": "credential_host_allowlist",
+          "passed": true,
+          "detail": "Only quickbooks.api.intuit.com"
+        },
+        {
+          "id": "auth_rejected",
+          "passed": true,
+          "detail": "Error: QuickBooks API error 401"
+        },
+        {
+          "id": "rate_limited",
+          "passed": true,
+          "detail": "Retry-After honoured"
+        },
+        {
+          "id": "server_error",
+          "passed": true,
+          "detail": "Reported as retryable"
+        },
+        {
+          "id": "network_failure",
+          "passed": true,
+          "detail": "Returned as an error result"
+        },
+        {
+          "id": "hang",
+          "passed": true,
+          "detail": "Stopped promptly on abort"
+        },
+        {
+          "id": "no_secret_leak",
+          "passed": true,
+          "detail": "No credential value in any result"
+        }
+      ],
+      "passed": true
+    }
+  ]
+}

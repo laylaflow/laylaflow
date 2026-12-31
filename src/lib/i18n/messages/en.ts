@@ -11,6 +11,7 @@ export const en = {
   'nav.automation-hub': 'Automation Platform',
   'nav.webhooks': 'Triggers',
   'nav.integrations': 'Integrations',
+  'nav.connector-health': 'Connector Health',
   'nav.mcp-servers': 'MCP Servers',
   'nav.knowledge-base': 'Knowledge Base',
   'nav.data-stores': 'Data Stores',

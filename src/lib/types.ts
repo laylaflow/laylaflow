@@ -25,6 +25,7 @@ export type AppPage =
   | 'ai-model-policy'
   | 'agent-tool-policy'
   | 'integrations'
+  | 'connector-health'
   | 'credentials'
   | 'knowledge-base'
   | 'automation-hub'

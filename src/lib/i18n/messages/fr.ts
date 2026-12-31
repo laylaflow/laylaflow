@@ -11,6 +11,7 @@ export const fr: Messages = {
   'nav.automation-hub': "Plateforme d'automatisation",
   'nav.webhooks': 'Déclencheurs',
   'nav.integrations': 'Intégrations',
+  'nav.connector-health': 'État des connecteurs',
   'nav.mcp-servers': 'Serveurs MCP',
   'nav.knowledge-base': 'Base de connaissances',
   'nav.data-stores': 'Stockages de données',

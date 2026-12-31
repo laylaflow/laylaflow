@@ -39,6 +39,7 @@ const AiGovernancePage = dynamic(() => import('@/components/settings/ai-governan
 const WorkflowGovernancePage = dynamic(() => import('@/components/governance/governance-page'), { ssr: false })
 const AppRequestsPage = dynamic(() => import('@/components/operator/app-requests-page'), { ssr: false })
 const IntegrationsPage = dynamic(() => import('@/components/integrations/integrations-page'), { ssr: false })
+const ConnectorHealthPage = dynamic(() => import('@/components/integrations/connector-health-page'), { ssr: false })
 const CredentialsPage = dynamic(() => import('@/components/integrations/credentials-page'), { ssr: false })
 const OrgSettingsPage = dynamic(() => import('@/components/settings/org-settings-page'), { ssr: false })
 const UpgradePage = dynamic(() => import('@/components/settings/upgrade-page'), { ssr: false })
@@ -77,6 +78,7 @@ const CANVAS_WORKSPACE_PAGES: AppPage[] = [
   'automation-hub',
   'webhooks',
   'integrations',
+  'connector-health',
   'org-settings',
 ]
 
@@ -109,6 +111,7 @@ function PageRenderer() {
     case 'agent-tool-policy': return <AgentToolPolicyPage />
     case 'integrations': return <IntegrationsPage />
     case 'operator-app-requests': return <AppRequestsPage />
+    case 'connector-health': return <WorkspaceErrorBoundary workspaceName="Connector Health" resetKey={currentPage}><ConnectorHealthPage /></WorkspaceErrorBoundary>
     case 'credentials': return <CredentialsPage />
     case 'org-settings': return <OrgSettingsPage />
     case 'upgrade': return <UpgradePage />
