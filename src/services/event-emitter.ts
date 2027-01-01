@@ -130,7 +130,7 @@ async function loadExecutionEventContext(
   const { data } = await safeSingle(
     supabaseAdmin
       .from(TABLES.executions)
-      .select('id, project_id, workflow_id, status, duration_ms, finished_at, error, workflows(name), projects(org_id)')
+      .select('id, project_id, workflow_id, status, duration_ms, finished_at, error, workflows(name), projects!executions_project_id_fkey(org_id)')
       .eq('id', executionId),
   )
   if (!data) return null

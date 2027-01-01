@@ -117,7 +117,7 @@ export async function runContractChecks(probe: ContractProbe): Promise<ContractR
     init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('The operation was aborted'), { name: 'AbortError' })), { once: true })
   }), 50)
   everything.push(hung.response)
-  add('hang', hung.thrown === null && Boolean(hung.response?.error) && hung.elapsedMs < 3000,
+  add('hang', hung.thrown === null && Boolean(hung.response?.error) && (hung.elapsedMs < 3000),
     hung.elapsedMs >= 3000 ? `Did not stop when aborted (${hung.elapsedMs} ms)` : hung.thrown ? `Threw on abort: ${hung.thrown}` : hung.response?.error ? 'Stopped promptly on abort' : 'Abort produced no error')
 
   const serialised = JSON.stringify(everything)

@@ -201,7 +201,7 @@ async function recoverRecentErrorTriggerEvents(): Promise<void> {
   let cursor = ''
   for (;;) {
     let query = supabaseAdmin.from(TABLES.executions)
-      .select('id, workflow_id, project_id, current_node_id, error, finished_at, triggered_by, projects!inner(org_id)')
+      .select('id, workflow_id, project_id, current_node_id, error, finished_at, triggered_by, projects!executions_project_id_fkey!inner(org_id)')
       .in('status', ['failed', 'timeout']).neq('triggered_by', 'error').gte('finished_at', cutoff)
       .order('id', { ascending: true }).limit(WORKFLOW_TRIGGER_PAGE_SIZE)
     if (cursor) query = query.gt('id', cursor)
