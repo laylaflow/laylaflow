@@ -33,9 +33,9 @@ BEGIN
   IF has_function_privilege('anon','public.claim_external_write(text,text,text,text,text)','EXECUTE')
      OR has_function_privilege('authenticated','public.claim_external_write(text,text,text,text,text)','EXECUTE')
      OR has_function_privilege('anon','public.finish_external_write(text,text,text,uuid,text,jsonb,text)','EXECUTE')
-     OR has_function_privilege('authenticated','public.finish_external_write(text,text,text,text,jsonb,text)','EXECUTE')
+     OR has_function_privilege('authenticated','public.finish_external_write(text,text,text,uuid,text,jsonb,text)','EXECUTE')
      OR NOT has_function_privilege('service_role','public.claim_external_write(text,text,text,text,text)','EXECUTE')
-     OR NOT has_function_privilege('service_role','public.finish_external_write(text,text,text,text,jsonb,text)','EXECUTE') THEN
+     OR NOT has_function_privilege('service_role','public.finish_external_write(text,text,text,uuid,text,jsonb,text)','EXECUTE') THEN
     RAISE EXCEPTION 'External write RPCs must remain service_role-only';
   END IF;
 
