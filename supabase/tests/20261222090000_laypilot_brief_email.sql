@@ -19,7 +19,9 @@ begin
     (org_a, u_on, 'on@brief.test', 'member', 'active'),
     (org_a, u_off, 'off@brief.test', 'member', 'active'),
     (org_a, u_viewer, 'viewer@brief.test', 'viewer', 'active'),
-    (org_a, u_gone, 'gone@brief.test', 'member', 'removed');
+    (org_a, u_gone, 'gone@brief.test', 'member', 'active');
+  -- A removed member has no organization_members row; the schema models removal by deleting membership.
+  delete from public.organization_members where org_id = org_a and user_id = u_gone;
   insert into public.laypilot_brief_email (org_id, user_id, email_enabled) values
     (org_a, u_on, true), (org_a, u_off, false), (org_a, u_viewer, true), (org_a, u_gone, true);
 
