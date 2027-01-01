@@ -36,4 +36,11 @@ mockProviderDns()
 
 import { beforeEach } from 'bun:test'
 import { resetRateLimitStoreForTests } from '@/services/rate-limiter'
-beforeEach(() => resetRateLimitStoreForTests())
+import { setPublicHostFetchForTest } from '@/services/connectors/http-client'
+beforeEach(() => {
+  resetRateLimitStoreForTests()
+  // Provider tests replace globalThis.fetch. Route DNS-pinned public-host requests
+  // through that active test double while retaining fetchToPublicHost URL validation.
+  // The delegate reads globalThis.fetch at call time so beforeAll/test-level mocks work.
+  setPublicHostFetchForTest((url, init) => globalThis.fetch(url, init))
+})
