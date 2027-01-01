@@ -22,6 +22,14 @@ import { assertSafeOutboundUrl, isIpLiteralHost, resolvePublicAddresses } from '
  * is therefore sent through node:https with `servername` (SNI) and `checkServerIdentity`
  * bound to the ORIGINAL hostname, keeping identical validation semantics on both runtimes.
  */
+/** Test seam for provider tests: preserve URL validation while replacing pinned-IP I/O. */
+type SafeFetchTestTransport = (url: string, init: RequestInit) => Promise<Response>
+let safeFetchTestTransport: SafeFetchTestTransport | null = null
+
+export function setSafeFetchForTest(transport: SafeFetchTestTransport | null): void {
+  safeFetchTestTransport = transport
+}
+
 export interface SafeFetchOptions {
   allowHttp?: boolean
   allowPrivate?: boolean
@@ -118,6 +126,10 @@ async function nodePinnedFetch(
 
 export async function safeFetch(rawUrl: string, init: RequestInit = {}, opts: SafeFetchOptions = {}): Promise<Response> {
   const url = assertSafeOutboundUrl(rawUrl, opts)
+
+  // Test transport runs only after URL policy validation. Tests that provide a custom
+  // lookupFn still exercise the real pinned transport and DNS-rebinding protections.
+  if (safeFetchTestTransport && !opts.lookupFn) return safeFetchTestTransport(url.toString(), init)
 
   // IP literals were fully checked above and involve no DNS lookup, so there is nothing to pin.
   if (isIpLiteralHost(url)) {
