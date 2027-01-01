@@ -32,6 +32,7 @@ import { OfficeNodeStudio } from './office-node-studio'
 import { ActivityTab, EmployeesTab, IntegrationsTab, TriggersTab } from './office-tabs'
 import { WorkflowTriggerDeliveriesTab } from './workflow-trigger-deliveries-tab'
 import { SpendTab } from './office-spend-tab'
+import { TasksTab } from './office-tasks-tab'
 import {
   AlertTriangle,
   Activity,
@@ -53,7 +54,7 @@ import {
   Zap,
 } from 'lucide-react'
 
-type OfficeView = 'floor' | 'dual' | 'studio' | 'triggers' | 'integrations' | 'employees' | 'activity' | 'deliveries' | 'spend'
+type OfficeView = 'floor' | 'dual' | 'studio' | 'triggers' | 'integrations' | 'employees' | 'activity' | 'tasks' | 'deliveries' | 'spend'
 
 const VIEW_TABS: Array<{ value: OfficeView; label: string; icon: React.ElementType }> = [
   { value: 'floor', label: 'Office Floor', icon: LayoutGrid },
@@ -63,6 +64,7 @@ const VIEW_TABS: Array<{ value: OfficeView; label: string; icon: React.ElementTy
   { value: 'integrations', label: 'HTTP & Integrations', icon: Zap },
   { value: 'employees', label: 'AI Employees', icon: Bot },
   { value: 'activity', label: 'Office Activity', icon: Activity },
+  { value: 'tasks', label: 'Tasks', icon: ClipboardList },
   { value: 'deliveries', label: 'Trigger Deliveries', icon: Inbox },
   { value: 'spend', label: 'Office Spend', icon: Gauge },
 ]
@@ -506,6 +508,8 @@ export default function OfficePage() {
           hireStarting={false}
         />
       )}
+
+      {view === 'tasks' && <TasksTab agents={snapshot.agents} canEdit={user?.role === 'owner' || user?.role === 'admin' || user?.role === 'member'} />}
 
       {view === 'activity' && <ActivityTab activity={snapshot.activity} />}
 
