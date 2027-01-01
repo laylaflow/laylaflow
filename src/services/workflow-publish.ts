@@ -28,7 +28,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { serverError, serviceUnavailable, type AuthContext } from '@/lib/api-handler'
 import { supabaseAdmin, TABLES } from '@/lib/db'
-import { requestLogger } from '@/lib/logger'
+import logger, { requestLogger } from '@/lib/logger'
+import { syncScheduleTriggerForWorkflow } from '@/services/schedule-trigger-sync'
+import { syncEventTriggerForWorkflow } from '@/services/event-trigger-sync'
 import { emitWorkflowPublished } from '@/services/event-emitter'
 import { buildDraftReview } from '@/services/ai/draft-review'
 import { evaluatePublishGate, type PublishGateDenial } from '@/services/workflow-publish-gate'
@@ -254,6 +256,29 @@ export async function publishWorkflowRow(params: {
  * Announce a promotion on the `workflow.published` platform event so event
  * subscriptions (and the audit trail) see the version that went live.
  */
+/**
+ * Provision the schedule and event-trigger rows for a workflow that just went live, from the definition that went live.
+ *
+ * These rows were previously written only by POST /workflows/{id}/validate, which nothing in the product calls on save,
+ * publish or activate, so a published schedule_trigger / event_trigger / rss_trigger workflow never started. A failure here
+ * must not fail the publish (the workflow is live and the rows can be re-synced by publishing again), so problems are logged
+ * and returned as warnings.
+ */
+export async function provisionTriggersForPublish(params: { workflowId: string; orgId: string; userId: string; definition: unknown }): Promise<string[]> {
+  const warnings: string[] = []
+  for (const [name, sync] of [['schedule', syncScheduleTriggerForWorkflow], ['event', syncEventTriggerForWorkflow]] as const) {
+    try {
+      const result = await sync({ workflowId: params.workflowId, orgId: params.orgId, definition: params.definition, userId: params.userId })
+      warnings.push(...result.warnings)
+    } catch (error) {
+      logger.error({ workflowId: params.workflowId, trigger: name, error: error instanceof Error ? error.message : String(error) }, 'Could not provision triggers after publish')
+      warnings.push(`The ${name} trigger could not be provisioned. Publish again to retry.`)
+    }
+  }
+  if (warnings.length > 0) logger.warn({ workflowId: params.workflowId, warnings }, 'Trigger provisioning after publish reported warnings')
+  return warnings
+}
+
 export function announceWorkflowPublished(params: {
   orgId: string
   projectId: string

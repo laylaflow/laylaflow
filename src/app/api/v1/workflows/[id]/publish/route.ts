@@ -7,7 +7,7 @@ import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
 import { checkActiveWorkflowLimit } from '@/lib/plan-limits'
 import { NextResponse } from 'next/server'
-import { definitionForPublishGate, enforcePublishGate, publishWorkflowRow, announceWorkflowPublished } from '@/services/workflow-publish'
+import { definitionForPublishGate, enforcePublishGate, publishWorkflowRow, announceWorkflowPublished, provisionTriggersForPublish } from '@/services/workflow-publish'
 import type { WorkflowDefinition } from '@/lib/types'
 
 /**
@@ -123,6 +123,8 @@ const handlers = createHandlers({
       log.error({ id }, 'Failed to promote the workflow draft')
       return serverError('Failed to publish the workflow')
     }
+
+    await provisionTriggersForPublish({ workflowId: id, orgId: ctx.orgId, userId: ctx.userId, definition: published.published_definition ?? definition })
 
     announceWorkflowPublished({
       orgId: ctx.orgId,
