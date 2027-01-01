@@ -27,6 +27,31 @@ What can fail, what is lost, how to get back, and how to prove it works. Targets
 
 **Supabase region unavailable.** There is one database in one region. Recovery depends on the provider. Proposed target: accept this risk for now and write down the date you decide otherwise.
 
+## Workflow export backups (nightly worker sweep)
+
+This is an **export of workflow definitions**, one file per organization. It is not a database backup: it holds no runs, credentials, approvals, agent memory or audit history. Use it to recover a deleted or overwritten workflow. For anything else restore the database (below).
+
+Hardening (PR 7, verified in code and tests; the drill below ran on a real Postgres 16):
+- Every upload has a timeout and is retried with backoff (`BACKUP_HTTP_TIMEOUT_MS`, `BACKUP_MAX_ATTEMPTS`, `BACKUP_RETRY_BASE_MS`). A 4xx answer is not retried.
+- S3 objects are requested with server-side encryption (`AES256`) and **read back and compared** with what was sent before an organization counts as backed up (`BACKUP_VERIFY_AFTER_WRITE=false` turns the read-back off).
+- Files are format version 2: each workflow carries its project id, and the file carries a sha256 checksum. A damaged or edited file fails verification. Version 1 files still verify for structure but cannot detect damage and need `--project` to restore.
+- Optional client-side encryption: set `BACKUP_ENCRYPTION_KEY` (32 random bytes, base64 or hex, for example `openssl rand -base64 32`). Each file is AES-256-GCM; the file names the key by fingerprint, not the key. **If the key is lost the encrypted backups are unreadable. Keep a copy outside the server (password manager or printed in a safe).** A set-but-invalid key makes the run fail loudly instead of writing plaintext.
+- Each run is recorded in `backup_runs` (migration `20261231120000`). The web process exposes `laylaflow_backup_last_success_age_seconds`, `laylaflow_backup_last_run_age_seconds`, `laylaflow_backup_last_run_failed_orgs`, `laylaflow_backup_last_run_encrypted`, `laylaflow_backup_runs_last_7d`. Suggested alerts: last_success_age > 129600 (36 h), last_run_failed_orgs > 0, runs_last_7d < 6.
+- The worker also logs `alert: "backup_failed"` at error level when any organization failed.
+
+### Restore a workflow export
+```
+# verify only (always safe), dry run:
+BACKUP_ENCRYPTION_KEY=... bun scripts/restore-workflow-backup.ts <file>
+# restore missing workflows (created INACTIVE):
+... <file> --apply
+# also replace workflows that exist (keeps a higher version number):
+... <file> --apply --overwrite
+# old version 1 file: name the project
+... <file> --apply --project <project-id>
+```
+Without `RESTORE_DATABASE_URL` it uses the app's Supabase credentials; with it, a plain Postgres (for a drill or a scratch copy). The target project must belong to the organization named in the file, a workflow id that lives under another organization is never touched, and nothing is written without `--apply`.
+
 ## Proposed targets
 
 | Target | Proposal | Depends on |
@@ -103,6 +128,22 @@ Not done, and so not claimed:
 - The app was not started against the rebuilt database, and no workflow was run on it (drill steps 4 and 5).
 - The pgvector columns, indexes and similarity functions were not exercised.
 - No recovery time was measured. Seven seconds covers only the schema rebuild, not restoring data, rebuilding the web service with new `NEXT_PUBLIC_*` values, or any human steps.
+
+### 2027-01-01: workflow-export restore on a real Postgres 16 (run by Claude; local scratch server, not production)
+Setup: all migrations replayed with `scripts/migration-replay.sh` (153 public tables, 7.7 s), two organizations, three workflows. An encrypted version 2 backup of organization 1 was built from the real rows.
+
+| Step | Result |
+|---|---|
+| Wrong key | Refused; names the fingerprint of the key the file needs |
+| File with one ciphertext byte changed | Refused: "changed or damaged"; nothing read |
+| Disaster: one workflow deleted, another's definition emptied | Done |
+| Dry run | Verified the file; reported 1 create, 1 exists; no rows changed |
+| `--apply` | Deleted workflow restored, **inactive**; the damaged one left alone |
+| `--apply --overwrite` | Definition restored from the file; version raised 3 → 4; the other organization's workflow untouched |
+
+Defects the drill and tests found in this work before merge: the checksum failed on real rows because database timestamps are Date objects (fixed: the checksum hashes what JSON stores); the restore script crashed without Supabase settings because of a static import (fixed: the Supabase store is loaded only when needed).
+
+**Not shown by this drill:** the nightly upload to a real S3 bucket or GitHub (no provider access from the sandbox; covered by mocked-request tests only), restoring through the Supabase API, and restoring the database itself (the Dec 12 drill above covers schema rebuild only). **Measured RTO/RPO for a full production restore is still unknown.**
 
 ### Compare with production
 

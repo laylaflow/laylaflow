@@ -19,6 +19,9 @@
  *  - BACKUP_GITHUB_REPO=owner/repo
  *  - BACKUP_GITHUB_PATH=backups/workflows
  *  - BACKUP_GITHUB_TOKEN
+ *  - BACKUP_ENCRYPTION_KEY (optional, 32 bytes base64/hex: encrypt each file with AES-256-GCM before it leaves the server)
+ *  - BACKUP_HTTP_TIMEOUT_MS=60000, BACKUP_MAX_ATTEMPTS=3, BACKUP_RETRY_BASE_MS=500 (each upload is bounded and retried)
+ *  - BACKUP_VERIFY_AFTER_WRITE=true (default: S3 objects are read back and compared before an org counts as backed up)
  *
  * The backup writes a single JSON file containing all workflows for
  * each organization, named by date (e.g. 2026-11-10-org-xxx.json).
@@ -28,6 +31,8 @@ import { createHash, createHmac } from 'node:crypto'
 import { supabaseAdmin, TABLES } from '@/lib/db'
 import logger from '@/lib/logger'
 import { pruneOldBackups } from './backup-retention'
+import { buildBackupEnvelope, encryptBackupText, parseBackupKey, type BackupWorkflow } from './backup-integrity'
+import { setGauge } from '@/lib/metrics'
 
 const DEFAULT_INTERVAL_HOURS = 24
 
@@ -137,6 +142,7 @@ export async function runBackup(): Promise<number> {
     if (!orgWorkflows.has(orgId)) orgWorkflows.set(orgId, [])
     orgWorkflows.get(orgId)!.push({
       id: wf.id,
+      project_id: projectId,
       name: wf.name,
       description: wf.description,
       definition: wf.definition,
@@ -157,14 +163,16 @@ export async function runBackup(): Promise<number> {
 
   for (const [orgId, wfs] of orgWorkflows) {
     const filename = `${date}-org-${orgId}.json`
-    const content = JSON.stringify({
-      format: 'laylaflow-backup',
-      version: 1,
-      date,
-      orgId,
-      workflowCount: wfs.length,
-      workflows: wfs,
-    }, null, 2)
+    let content: string
+    try {
+      const plain = JSON.stringify(buildBackupEnvelope({ orgId, date, workflows: wfs as BackupWorkflow[] }), null, 2)
+      const key = parseBackupKey(process.env.BACKUP_ENCRYPTION_KEY)
+      content = key ? encryptBackupText(plain, key) : plain
+    } catch (err) {
+      failedCount += 1
+      logger.error({ orgId, err }, 'Backup sweep: could not prepare backup (check BACKUP_ENCRYPTION_KEY)')
+      continue
+    }
 
     try {
       if (destination === 'github') {
@@ -187,9 +195,64 @@ export async function runBackup(): Promise<number> {
   } else {
     logger.info({ backupCount, destination }, 'Backup sweep: completed')
   }
+  await recordBackupRun({ destination, backedUp: backupCount, failed: failedCount, encrypted: Boolean(process.env.BACKUP_ENCRYPTION_KEY?.trim()) })
   // Old backups are removed only after a run in which every organization was written.
   await pruneOldBackups({ destination, failedCount })
   return backupCount
+}
+
+function intEnv(name: string, fallback: number, min: number, max: number): number {
+  const n = Number(process.env[name])
+  return Number.isInteger(n) && n >= min && n <= max ? n : fallback
+}
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+/**
+ * One backup HTTP request, bounded: each attempt times out (BACKUP_HTTP_TIMEOUT_MS), and timeouts, network errors,
+ * 408, 429 and 5xx are retried with backoff up to BACKUP_MAX_ATTEMPTS. Other 4xx answers (bad credentials, no such
+ * bucket) are returned at once: retrying cannot fix them. Only used for requests that are safe to repeat (PUT of the
+ * same object to the same key, GET). `send` builds a fresh request each time so signatures stay current.
+ */
+export async function backupFetch(send: (signal: AbortSignal) => Promise<Response>, label: string): Promise<Response> {
+  const attempts = intEnv('BACKUP_MAX_ATTEMPTS', 3, 1, 6)
+  const timeoutMs = intEnv('BACKUP_HTTP_TIMEOUT_MS', 60_000, 1, 600_000)
+  const baseMs = intEnv('BACKUP_RETRY_BASE_MS', 500, 1, 30_000)
+  let lastError: unknown
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    let retryable = true
+    try {
+      const res = await send(AbortSignal.timeout(timeoutMs))
+      if (res.ok || !(res.status === 408 || res.status === 429 || res.status >= 500)) return res
+      lastError = new Error(`${label} failed (${res.status})`)
+      if (attempt === attempts) return res
+    } catch (err) {
+      lastError = err
+      retryable = true
+      if (attempt === attempts) break
+    }
+    if (retryable) {
+      logger.warn({ label, attempt, attempts }, 'Backup request failed; retrying')
+      await sleep(baseMs * 2 ** (attempt - 1) * (0.5 + Math.random() * 0.5))
+    }
+  }
+  const reason = lastError instanceof Error ? (lastError.name === 'TimeoutError' ? `timed out after ${timeoutMs} ms` : lastError.message) : String(lastError)
+  throw new Error(`${label} failed after ${attempts} attempts: ${reason}`)
+}
+
+/** Remember this run in the database (read by the operational metrics) and in this process's gauges. Never throws. */
+async function recordBackupRun(run: { destination: string; backedUp: number; failed: number; encrypted: boolean }): Promise<void> {
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  setGauge('laylaflow_backup_last_run_timestamp_seconds', nowSeconds)
+  setGauge('laylaflow_backup_last_run_failed_orgs', run.failed)
+  if (run.failed === 0 && run.backedUp > 0) setGauge('laylaflow_backup_last_success_timestamp_seconds', nowSeconds)
+  if (run.failed > 0) logger.error({ alert: 'backup_failed', failedOrgs: run.failed, backedUp: run.backedUp, destination: run.destination }, 'ALERT: nightly backup did not cover every organization')
+  try {
+    const { error } = await supabaseAdmin.from('backup_runs').insert({ destination: run.destination, backed_up_orgs: run.backedUp, failed_orgs: run.failed, encrypted: run.encrypted })
+    if (error) logger.warn({ error }, 'Backup run could not be recorded')
+  } catch (err) {
+    logger.warn({ err }, 'Backup run could not be recorded')
+  }
 }
 
 /**
@@ -323,41 +386,40 @@ export async function backupToS3(filename: string, content: string): Promise<voi
 
   // Payload hash must be the sha256 hex of the exact bytes we send.
   const payloadHash = createHash('sha256').update(content, 'utf8').digest('hex')
-  const amzDate = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '') // YYYYMMDDTHHMMSSZ
-
-  const { authorization } = computeSigV4Signature({
-    method: 'PUT',
-    url,
-    headers: {
-      host: url.host,
-      'content-type': 'application/json; charset=utf-8',
-      'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
-    },
-    payloadHash,
-    amzDate,
-    region,
-    accessKeyId,
-    secretAccessKey,
-  })
-
   const startedAt = Date.now()
-  const res = await fetch(url, {
-    method: 'PUT',
-    headers: {
+  // Server-side encryption at rest is requested on every object (it is a signed header, so it cannot be stripped).
+  const putHeaders = () => {
+    const amz = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '')
+    const headers = {
       host: url.host,
       'content-type': 'application/json; charset=utf-8',
       'x-amz-content-sha256': payloadHash,
-      'x-amz-date': amzDate,
-      authorization,
-    },
-    body: content,
-  })
+      'x-amz-date': amz,
+      'x-amz-server-side-encryption': 'AES256',
+    }
+    const { authorization: auth } = computeSigV4Signature({ method: 'PUT', url, headers, payloadHash, amzDate: amz, region, accessKeyId, secretAccessKey })
+    return { ...headers, authorization: auth }
+  }
+  const res = await backupFetch(signal => fetch(url, { method: 'PUT', headers: putHeaders(), body: content, signal }), 'S3 backup upload')
   const durationMs = Date.now() - startedAt
 
   if (!res.ok) {
     const excerpt = (await res.text().catch(() => '')).slice(0, 300)
     throw new Error(`S3 backup failed (${res.status} ${res.statusText}): ${excerpt || 'no response body'}`)
+  }
+
+  // Read the object back and compare it with what we sent: an org is only "backed up" if the stored bytes match.
+  if (process.env.BACKUP_VERIFY_AFTER_WRITE !== 'false') {
+    const readBack = await backupFetch(signal => {
+      const amz = new Date().toISOString().replace(/[-:]|\.\d{3}/g, '')
+      const emptyHash = createHash('sha256').update('').digest('hex')
+      const headers = { host: url.host, 'x-amz-content-sha256': emptyHash, 'x-amz-date': amz }
+      const { authorization: auth } = computeSigV4Signature({ method: 'GET', url, headers, payloadHash: emptyHash, amzDate: amz, region, accessKeyId, secretAccessKey })
+      return fetch(url, { method: 'GET', headers: { ...headers, authorization: auth }, signal })
+    }, 'S3 backup read-back')
+    if (!readBack.ok) throw new Error(`S3 backup could not be read back (${readBack.status})`)
+    const storedHash = createHash('sha256').update(Buffer.from(await readBack.arrayBuffer())).digest('hex')
+    if (storedHash !== payloadHash) throw new Error('S3 backup read-back did not match what was uploaded')
   }
 
   logger.info(
@@ -380,9 +442,9 @@ async function backupToGitHub(filename: string, content: string): Promise<void> 
   // Check if the file already exists (to get its SHA for update).
   let sha: string | undefined
   try {
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.v3+json' },
-    })
+    const res = await backupFetch(signal => fetch(url, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.v3+json' }, signal,
+    }), 'GitHub backup lookup')
     if (res.ok) {
       const data = await res.json() as Record<string, unknown>
       sha = data.sha as string
@@ -396,7 +458,7 @@ async function backupToGitHub(filename: string, content: string): Promise<void> 
     ...(sha ? { sha } : {}),
   }
 
-  const res = await fetch(url, {
+  const res = await backupFetch(signal => fetch(url, {
     method: 'PUT',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -404,7 +466,8 @@ async function backupToGitHub(filename: string, content: string): Promise<void> 
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
-  })
+    signal,
+  }), 'GitHub backup upload')
 
   if (!res.ok) {
     const text = await res.text().catch(() => 'unknown error')

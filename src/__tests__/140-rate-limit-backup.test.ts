@@ -131,7 +131,7 @@ describe('Backup sweep — configuration', () => {
 })
 
 describe('Backup sweep — S3 SigV4 writer', () => {
-  const ENV_KEYS = ['BACKUP_S3_BUCKET', 'BACKUP_S3_PREFIX', 'AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'] as const
+  const ENV_KEYS = ['BACKUP_S3_BUCKET', 'BACKUP_S3_PREFIX', 'AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'BACKUP_RETRY_BASE_MS'] as const
   const savedEnv: Record<string, string | undefined> = {}
   const savedFetch = globalThis.fetch
 
@@ -155,15 +155,17 @@ describe('Backup sweep — S3 SigV4 writer', () => {
   it('signs a real SigV4 PUT and sends it to the virtual-host endpoint', async () => {
     configureEnv()
     const calls: Array<{ url: string; init: RequestInit | undefined }> = []
+    let stored = ''
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ url: String(input), init })
-      return new Response('', { status: 200 })
+      if (init?.method === 'PUT') { stored = String(init.body); return new Response('', { status: 200 }) }
+      return new Response(stored, { status: 200 }) // the read-back after the upload
     }) as typeof fetch
 
     const content = JSON.stringify({ format: 'laylaflow-backup', orgId: 'org-1' })
     await backupToS3('2026-01-01-org-1.json', content)
 
-    expect(calls).toHaveLength(1)
+    expect(calls.map(c => c.init?.method)).toEqual(['PUT', 'GET'])
     const { url, init } = calls[0]
     expect(url).toBe('https://laylaflow-test-bucket.s3.eu-west-1.amazonaws.com/laylaflow/workflows/2026-01-01-org-1.json')
     expect(init?.method).toBe('PUT')
@@ -180,7 +182,7 @@ describe('Backup sweep — S3 SigV4 writer', () => {
     expect(auth.startsWith('AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/')).toBe(true)
     const dateStamp = headers['x-amz-date'].slice(0, 8)
     expect(auth).toContain(`/${dateStamp}/eu-west-1/s3/aws4_request, `)
-    expect(auth).toContain('SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, ')
+    expect(auth).toContain('SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-server-side-encryption, ')
     const signature = auth.split('Signature=')[1]
     expect(signature).toMatch(/^[0-9a-f]{64}$/)
   })
@@ -200,6 +202,7 @@ describe('Backup sweep — S3 SigV4 writer', () => {
 
   it('does not resolve when fetch itself fails (network error propagates)', async () => {
     configureEnv()
+    process.env.BACKUP_RETRY_BASE_MS = '1'
     globalThis.fetch = (async () => {
       throw new Error('connect ECONNREFUSED')
     }) as unknown as typeof fetch

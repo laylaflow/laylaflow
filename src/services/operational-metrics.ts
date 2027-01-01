@@ -147,6 +147,19 @@ export function applyAgentReliabilityMetrics(row: Record<string, unknown>): void
   if (pending !== null) setGauge('laylaflow_agent_proposals_pending', pending)
 }
 
+/** Workflow-export backup freshness (migration 20261231120000). A gauge is left out, never zeroed, when there has been no run or no success yet. */
+export function applyBackupRunMetrics(row: Record<string, unknown>): void {
+  const lastRun = num(row.last_run_age_seconds)
+  if (lastRun !== null) setGauge('laylaflow_backup_last_run_age_seconds', lastRun)
+  const lastSuccess = num(row.last_success_age_seconds)
+  if (lastSuccess !== null) setGauge('laylaflow_backup_last_success_age_seconds', lastSuccess)
+  const failed = num(row.last_run_failed_orgs)
+  if (failed !== null) setGauge('laylaflow_backup_last_run_failed_orgs', failed)
+  if (typeof row.last_run_encrypted === 'boolean') setGauge('laylaflow_backup_last_run_encrypted', row.last_run_encrypted ? 1 : 0)
+  const runs = num(row.runs_7d)
+  if (runs !== null) setGauge('laylaflow_backup_runs_last_7d', runs)
+}
+
 /** Refresh the gauges when the cache is stale. Never throws. Resolves to whether the numbers are fresh. */
 export async function refreshOperationalMetrics(now: number = Date.now()): Promise<boolean> {
   if (lastOk && now - lastRefreshAt < OPERATIONAL_METRICS_TTL_MS) return true
@@ -188,6 +201,13 @@ export async function refreshOperationalMetrics(now: number = Date.now()): Promi
         }
       } catch (error) {
         logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'Agent reliability metrics threw')
+      }
+      try {
+        const backups = await supabaseAdmin.rpc('backup_run_metrics')
+        if (!backups.error && backups.data && typeof backups.data === 'object' && !Array.isArray(backups.data)) applyBackupRunMetrics(backups.data as Record<string, unknown>)
+        else if (backups.error) logger.warn({ error: backups.error }, 'Backup run metrics unavailable')
+      } catch (error) {
+        logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'Backup run metrics threw')
       }
       lastRefreshAt = now
       lastOk = true
