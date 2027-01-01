@@ -7,7 +7,7 @@ import { validateInput, UpdateWorkflowSchema, WorkflowDefinitionSchema } from '@
 import { validateWorkflowDAG } from '@/services/dag-validator'
 import { readBoundedRequestJson } from '@/services/http-utils'
 import { requestLogger } from '@/lib/logger'
-import { definitionForPublishGate, enforcePublishGate, publishWorkflowRow, announceWorkflowPublished } from '@/services/workflow-publish'
+import { definitionForPublishGate, enforcePublishGate, publishWorkflowRow, announceWorkflowPublished, provisionTriggersForPublish } from '@/services/workflow-publish'
 
 /**
  * Persist the failure-handling settings after a successful metadata/revision
@@ -213,6 +213,7 @@ const handlers = createHandlers({
           log.error({ id }, 'Draft revision saved but the publish failed')
           return serverError('The draft was saved but publishing failed — try Publish again')
         }
+        await provisionTriggersForPublish({ workflowId: id, orgId: ctx.orgId, userId: ctx.userId, definition: published.published_definition ?? parsedDefinition.data })
         announceWorkflowPublished({
           orgId: ctx.orgId,
           projectId: String(resource.project_id),
@@ -278,6 +279,7 @@ const handlers = createHandlers({
     // Event subscriptions: activation via a metadata update re-serves the
     // published snapshot; announce the version that went live.
     if (result.data.isActive && !resource.is_active) {
+      await provisionTriggersForPublish({ workflowId: id, orgId: ctx.orgId, userId: ctx.userId, definition: resource.published_definition })
       announceWorkflowPublished({
         orgId: ctx.orgId,
         projectId: String(resource.project_id),
