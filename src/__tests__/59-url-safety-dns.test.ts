@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test'
-import dns from 'node:dns'
+import { providerTestLookup } from './provider-test-dns'
 
 // Map hostnames to the DNS answers an attacker could configure.
 const answers: Record<string, string[]> = {
@@ -22,10 +22,8 @@ mock.module('node:dns/promises', () => ({
     // registration for dynamically imported modules, so a throwing fallback
     // here used to break every later file that resolves a provider hostname
     // (for example the delegation evals in 87).
-    return new Promise((resolve, reject) =>
-      dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
-        err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
-    )
+    // The shared lookup, so provider hosts stay mapped even when this registration wins over the preload's.
+    return providerTestLookup(host)
   },
 }))
 
