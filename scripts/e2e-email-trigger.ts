@@ -96,3 +96,6 @@ try {
 } finally {
   globalThis.fetch = originalFetch
 }
+
+// Bun keeps the process alive on open queue/Redis handles; the parent waits for exit.
+process.exit(0)

@@ -68,3 +68,6 @@ if (execution.workflow_id !== workflowId || execution.triggered_by !== expectedT
   throw new Error(`Persisted execution does not match the ${expectedTrigger} workflow trigger: ${JSON.stringify(execution)}`)
 }
 console.log(`PASS: ${expectedTrigger} trigger persisted delivery ${delivery.id} and execution ${execution.id}`)
+
+// Bun keeps the process alive on open queue/Redis handles; the parent waits for exit.
+process.exit(0)

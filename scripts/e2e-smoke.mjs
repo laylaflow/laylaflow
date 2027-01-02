@@ -1,3 +1,12 @@
+// A child script that never exits would hold the whole job until the CI timeout, so each one is killed after 120s.
+const killChildOnTimeout = (child, label, reject) => {
+  const timer = setTimeout(() => {
+    child.kill('SIGKILL')
+    reject(new Error(`${label} child process did not exit within 120s`))
+  }, 120_000)
+  child.once('close', () => clearTimeout(timer))
+}
+
 import { createClient } from '@supabase/supabase-js'
 import crypto from 'node:crypto'
 import { createServer } from 'node:http'
@@ -2063,10 +2072,17 @@ try {
     let stderr = ''
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
-    child.once('error', reject)
-    child.once('close', code => code === 0
-      ? resolve(stdout.trim())
-      : reject(new Error(`RSS poller E2E child process exited ${code}: ${stderr.slice(-1000)}`)))
+    const killTimer = setTimeout(() => {
+      child.kill('SIGKILL')
+      reject(new Error(`RSS poller E2E child process did not exit within 120s: ${stderr.slice(-1000)}`))
+    }, 120_000)
+    child.once('error', error => { clearTimeout(killTimer); reject(error) })
+    child.once('close', code => {
+      clearTimeout(killTimer)
+      return code === 0
+        ? resolve(stdout.trim())
+        : reject(new Error(`RSS poller E2E child process exited ${code}: ${stderr.slice(-1000)}`))
+    })
   })
   await resetRssCursor()
   const rssStartedAt = new Date(Date.now() - 1000).toISOString()
@@ -2253,6 +2269,7 @@ try {
     const child = spawn('bun', ['run', 'scripts/e2e-email-trigger.ts', ...emailEndpointIds], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stderr = ''
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    killChildOnTimeout(child, 'Signed email ingress E2E', reject)
     child.once('error', reject)
     child.once('close', code => code === 0
       ? resolve()
@@ -2293,6 +2310,7 @@ try {
     let stderr = ''
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    killChildOnTimeout(child, 'Durable workflow trigger E2E', reject)
     child.once('error', reject)
     child.once('close', code => code === 0
       ? resolve(console.log(stdout.trim()))
