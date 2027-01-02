@@ -2061,6 +2061,9 @@ try {
     const child = spawn('bun', ['run', 'scripts/e2e-rss-trigger-poll.ts', rssTriggerId, rssEventId], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
+    // Fail fast with the child's output instead of waiting for the CI job timeout if the poller never exits.
+    const killTimer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`RSS poller E2E child process did not exit within 120s: ${stderr.slice(-1000)}`)) }, 120_000)
+    child.once('close', () => clearTimeout(killTimer))
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
     child.once('error', reject)

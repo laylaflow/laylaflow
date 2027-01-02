@@ -24,15 +24,24 @@ const provider: EventTriggerProvider = {
   },
 }
 
-await runDueEventTriggers({ credentiallessProviders: { rss: provider }, limit: 100 })
+// The poller enqueues executions, which leaves queue connections open. This is a one-shot child process, so it
+// must end itself: without an explicit exit the E2E parent waits for 'close' until the CI job times out.
+async function main(): Promise<void> {
+  await runDueEventTriggers({ credentiallessProviders: { rss: provider }, limit: 100 })
 
-const { data, error } = await supabaseAdmin
-  .from(TABLES.workflow_event_triggers)
-  .select('id,cursor,enabled,last_error')
-  .eq('id', triggerId)
-  .maybeSingle()
-if (error) throw new Error(`Could not inspect RSS poll checkpoint: ${error.message}`)
-const cursor = data?.cursor && typeof data.cursor === 'object' ? data.cursor as Record<string, unknown> : {}
-if (!data || data.enabled !== true || data.last_error || cursor.lastEventId !== eventId) {
-  throw new Error('RSS poller did not persist the delivered event checkpoint')
+  const { data, error } = await supabaseAdmin
+    .from(TABLES.workflow_event_triggers)
+    .select('id,cursor,enabled,last_error')
+    .eq('id', triggerId)
+    .maybeSingle()
+  if (error) throw new Error(`Could not inspect RSS poll checkpoint: ${error.message}`)
+  const cursor = data?.cursor && typeof data.cursor === 'object' ? data.cursor as Record<string, unknown> : {}
+  if (!data || data.enabled !== true || data.last_error || cursor.lastEventId !== eventId) {
+    throw new Error('RSS poller did not persist the delivered event checkpoint')
+  }
 }
+
+main().then(
+  () => process.exit(0),
+  (error) => { console.error(error instanceof Error ? error.message : error); process.exit(1) },
+)
