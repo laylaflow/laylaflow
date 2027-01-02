@@ -120,6 +120,33 @@ export function applyTriggerDeliveryMetrics(row: Record<string, unknown>): void 
   if (undiscovered !== null) setGauge('laylaflow_workflow_trigger_events_undiscovered', undiscovered)
 }
 
+/** AI-agent orchestration, proposal and budget-reservation health (migration 20261231100000). Missing fields are skipped. */
+export function applyAgentReliabilityMetrics(row: Record<string, unknown>): void {
+  const states: Array<[string, string]> = [['nodes_queued', 'queued'], ['nodes_running', 'running'], ['nodes_waiting_for_review', 'waiting_for_review'], ['nodes_waiting_for_credentials', 'waiting_for_credentials']]
+  for (const [field, state] of states) {
+    const value = num(row[field])
+    if (value !== null) setGauge('laylaflow_agent_runs_current', value, { state })
+  }
+  const last24h: Array<[string, string]> = [['nodes_provider_outcome_unknown_24h', 'provider_outcome_unknown'], ['nodes_failed_24h', 'failed']]
+  for (const [field, outcome] of last24h) {
+    const value = num(row[field])
+    if (value !== null) setGauge('laylaflow_agent_runs_last_24h', value, { outcome })
+  }
+  const simple: Array<[string, string]> = [
+    ['oldest_queued_seconds', 'laylaflow_oldest_queued_agent_run_seconds'],
+    ['expired_leases', 'laylaflow_agent_expired_leases'],
+    ['runs_stale', 'laylaflow_agent_runs_stale'],
+    ['proposals_overdue', 'laylaflow_agent_proposals_overdue'],
+    ['budget_reservations_stuck', 'laylaflow_ai_budget_reservations_stuck'],
+  ]
+  for (const [field, metric] of simple) {
+    const value = num(row[field])
+    if (value !== null) setGauge(metric, value)
+  }
+  const pending = num(row.proposals_pending)
+  if (pending !== null) setGauge('laylaflow_agent_proposals_pending', pending)
+}
+
 /** Refresh the gauges when the cache is stale. Never throws. Resolves to whether the numbers are fresh. */
 export async function refreshOperationalMetrics(now: number = Date.now()): Promise<boolean> {
   if (lastOk && now - lastRefreshAt < OPERATIONAL_METRICS_TTL_MS) return true
@@ -151,6 +178,16 @@ export async function refreshOperationalMetrics(now: number = Date.now()): Promi
         }
       } catch (error) {
         logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'Workflow trigger delivery metrics threw')
+      }
+      try {
+        const agents = await supabaseAdmin.rpc('agent_reliability_metrics')
+        if (!agents.error && agents.data && typeof agents.data === 'object' && !Array.isArray(agents.data)) {
+          applyAgentReliabilityMetrics(agents.data as Record<string, unknown>)
+        } else if (agents.error) {
+          logger.warn({ error: agents.error }, 'Agent reliability metrics unavailable')
+        }
+      } catch (error) {
+        logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'Agent reliability metrics threw')
       }
       lastRefreshAt = now
       lastOk = true

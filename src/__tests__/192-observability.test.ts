@@ -133,7 +133,7 @@ describe('request trace', () => {
 describe('operational metrics', () => {
   const realRpc = supabaseAdmin.rpc.bind(supabaseAdmin)
   afterEach(() => { ;(supabaseAdmin as unknown as { rpc: unknown }).rpc = realRpc })
-  const stub = (impl: () => unknown) => { ;(supabaseAdmin as unknown as { rpc: unknown }).rpc = async (name?: string) => name === 'workflow_trigger_delivery_metrics' ? { data: null, error: null } : impl() }
+  const stub = (impl: () => unknown) => { ;(supabaseAdmin as unknown as { rpc: unknown }).rpc = async (name?: string) => (name === 'workflow_trigger_delivery_metrics' || name === 'agent_reliability_metrics') ? { data: null, error: null } : impl() }
 
   const row = {
     executions_pending: 4, oldest_pending_seconds: 90, executions_running: 2, executions_waiting: 1, executions_dead_lettered: 3,
