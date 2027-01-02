@@ -40,7 +40,10 @@ describe('backup sweep tenant isolation', () => {
     ;(supabaseAdmin as any).from = fake.from
 
     writes = []
+    const stored = new Map<string, string>()
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'GET') return new Response(stored.get(String(input)) ?? '', { status: 200 }) // read-back
+      stored.set(String(input), String(init?.body ?? ''))
       writes.push({ url: String(input), body: String(init?.body ?? '') })
       return new Response('', { status: 200 })
     }) as typeof fetch
