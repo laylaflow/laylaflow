@@ -1,28 +1,35 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 const sends: Array<{ credentialId: string; operation: string; input: Record<string, unknown>; scope: Record<string, unknown> }> = []
 let sendError: string | undefined
 let fastReply: string | null = 'Hello! How can we help?'
 
-// Bun's mock.module is process-wide. Keep the real modules so they can be put back once this file is done,
-// otherwise later files (362-managed-connections) would run against these stubs when the order shifts.
-const realConversationSession = await import('@/services/conversation-session')
-const realIntegrationManager = await import('@/services/integration-manager')
-afterAll(() => {
-  mock.module('@/services/conversation-session', () => realConversationSession)
-  mock.module('@/services/integration-manager', () => realIntegrationManager)
-})
+// Bun's mock.module is process-wide, and a file that is loaded before this one runs can still end up bound to the
+// stubs (restoring in afterAll does not rebind imports another file already resolved). So the mocked modules are
+// transparent: every export is the real one, and only the two functions this file stubs switch to the stub while
+// `stubbed` is true (this file's own tests). Every other file gets the real behaviour whatever the load order.
+// Copied by value: a module namespace is live, so after mock.module it would point at the stubs and recurse.
+const realConversationSession = { ...(await import('@/services/conversation-session')) }
+const realIntegrationManager = { ...(await import('@/services/integration-manager')) }
+let stubbed = false
 
 mock.module('@/services/conversation-session', () => ({
+  ...realConversationSession,
   processInboundMessage: async (params: { sendReply?: (text: string) => Promise<boolean> }) => {
+    if (!stubbed) return (realConversationSession.processInboundMessage as (p: unknown) => Promise<unknown>)(params)
     let replied = false
     if (fastReply && params.sendReply) replied = await params.sendReply(fastReply)
     return { session: { id: 'sess-1' }, fastPath: { matched: Boolean(fastReply), reply: fastReply, intent: 'greeting', continueToPipeline: !replied }, repliedInstantly: replied, typingSent: false }
   },
-  getConversationHistory: async () => [{ role: 'customer', content: 'hi' }],
+  getConversationHistory: async (...args: unknown[]) => {
+    if (!stubbed) return (realConversationSession.getConversationHistory as (...a: unknown[]) => Promise<unknown>)(...args)
+    return [{ role: 'customer', content: 'hi' }]
+  },
 }))
 mock.module('@/services/integration-manager', () => ({
-  executeIntegrationOperation: async (credentialId: string, operation: string, input: Record<string, unknown>, _signal: unknown, scope: Record<string, unknown>) => {
+  ...realIntegrationManager,
+  executeIntegrationOperation: async (credentialId: string, operation: string, input: Record<string, unknown>, signal: unknown, scope: Record<string, unknown>) => {
+    if (!stubbed) return (realIntegrationManager.executeIntegrationOperation as (...a: unknown[]) => Promise<unknown>)(credentialId, operation, input, signal, scope)
     sends.push({ credentialId, operation, input, scope })
     return sendError ? { data: null, error: sendError } : { data: { ok: true } }
   },
@@ -35,6 +42,8 @@ const run = (data: Record<string, unknown>, triggerData: Record<string, unknown>
 beforeEach(() => { sends.length = 0; sendError = undefined; fastReply = 'Hello! How can we help?' })
 
 describe('conversation trigger automatic replies', () => {
+  beforeAll(() => { stubbed = true })
+  afterAll(() => { stubbed = false })
   test('without a connection the answer is returned, not sent', async () => {
     const result = await run({ channel: 'whatsapp' }, { message: 'hi', customerId: '2348011112222' })
     expect(sends).toHaveLength(0)

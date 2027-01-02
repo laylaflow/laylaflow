@@ -6,7 +6,7 @@
  */
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
-import dns from 'node:dns'
+import { providerTestLookup } from './provider-test-dns'
 import { supabaseAdmin } from '@/lib/db'
 import { encryptCredential } from '@/services/credential-vault'
 import {
@@ -27,10 +27,8 @@ mock.module('node:dns/promises', () => ({
     // FIRST dns/promises registration for dynamically imported modules, so a
     // throwing fallback here would poison every later file in the same
     // process (for example the delegation evals in 87).
-    return new Promise((resolve, reject) =>
-      dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
-        err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
-    )
+    // The shared lookup, so provider hosts stay mapped even when this registration wins over the preload's.
+    return providerTestLookup(host)
   },
 }))
 

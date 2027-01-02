@@ -18,20 +18,25 @@ import { mock } from 'bun:test'
 export const PROVIDER_TEST_IP = '93.184.216.34'
 export const PROVIDER_HOSTS = ['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'openrouter.ai', 'api.flutterwave.com', 'api.stripe.com', 'api.github.com', 'gitlab.com', 'gitlab.internal.example.com']
 
+/**
+ * The shared lookup: the fixed provider hostnames resolve to PROVIDER_TEST_IP, everything else to the real
+ * resolver. Test files that register their own node:dns/promises mock MUST fall back to this (not to the
+ * real resolver directly): depending on file order, their registration can replace the shared one, and a
+ * fallback straight to real DNS then resolves provider hosts to live IPs and breaks later files.
+ */
+export function providerTestLookup(host: string): Promise<Array<{ address: string; family: number }>> {
+  if (PROVIDER_HOSTS.includes(host)) {
+    return Promise.resolve([{ address: PROVIDER_TEST_IP, family: 4 }])
+  }
+  // Callback API, because 'node:dns/promises' itself is replaced by these mocks.
+  return new Promise((resolve, reject) =>
+    dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
+      err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
+  )
+}
+
 export function mockProviderDns(): void {
-  mock.module('node:dns/promises', () => ({
-    lookup: (host: string) => {
-      if (PROVIDER_HOSTS.includes(host)) {
-        return Promise.resolve([{ address: PROVIDER_TEST_IP, family: 4 }])
-      }
-      // Delegate everything else to the real resolver via the callback API, because
-      // 'node:dns/promises' itself is replaced by this mock.
-      return new Promise((resolve, reject) =>
-        dns.lookup(host, { all: true, verbatim: true }, (err, addresses) =>
-          err ? reject(err) : resolve(addresses as Array<{ address: string; family: number }>)),
-      )
-    },
-  }))
+  mock.module('node:dns/promises', () => ({ lookup: providerTestLookup }))
 }
 
 /** True when the (possibly IP-pinned) request URL targets `path` on a model provider API. */
