@@ -2189,9 +2189,11 @@ try {
   }
   for (const fixture of paymentEndpoints) {
     const firstDelivery = await sendPaymentEvent(fixture, true)
+    const firstDeliveryBody = (await firstDelivery.text().catch(() => '')).slice(0, 500)
     const duplicateDelivery = await sendPaymentEvent(fixture, true)
+    const duplicateDeliveryBody = (await duplicateDelivery.text().catch(() => '')).slice(0, 500)
     if (!firstDelivery.ok || !duplicateDelivery.ok) {
-      throw new Error(`Signed ${fixture.provider} payment webhook was not acknowledged on initial and duplicate delivery`)
+      throw new Error(`Signed ${fixture.provider} payment webhook was not acknowledged on initial and duplicate delivery: first ${firstDelivery.status} ${firstDeliveryBody}; duplicate ${duplicateDelivery.status} ${duplicateDeliveryBody}`)
     }
     let paymentExecutionId = null
     let paymentStatus = null
@@ -2210,7 +2212,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 500))
     }
     if (!paymentExecutionId || paymentStatus !== 'completed') {
-      throw new Error(`Persisted ${fixture.provider} payment workflow did not complete: ${paymentStatus}`)
+      throw new Error(`Persisted ${fixture.provider} payment workflow did not complete: ${paymentStatus} (first delivery ${firstDelivery.status} ${firstDeliveryBody}; duplicate ${duplicateDelivery.status} ${duplicateDeliveryBody})`)
     }
     const { count: paymentRunCount, error: paymentCountError } = await localAdmin.from('executions')
       .select('id', { count: 'exact', head: true })
