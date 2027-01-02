@@ -19,7 +19,7 @@ begin
     (org_a, u_on, 'on@brief.test', 'member', 'active'),
     (org_a, u_off, 'off@brief.test', 'member', 'active'),
     (org_a, u_viewer, 'viewer@brief.test', 'viewer', 'active'),
-    (org_a, u_gone, 'gone@brief.test', 'member', 'removed');
+    (org_a, u_gone, 'gone@brief.test', 'member', 'suspended');
   insert into public.laypilot_brief_email (org_id, user_id, email_enabled) values
     (org_a, u_on, true), (org_a, u_off, false), (org_a, u_viewer, true), (org_a, u_gone, true);
 
@@ -34,7 +34,7 @@ begin
   if not rejected then raise exception 'claim must be service_role only'; end if;
   perform set_config('request.jwt.claim.role', 'service_role', true);
 
-  -- Opted in, active, non-viewer: claimed once. Off, viewer and removed are not.
+  -- Opted in, active, non-viewer: claimed once. Off, viewer and suspended are not.
   select count(*) into n from public.claim_laypilot_brief_emails() c where c.org_id = org_a;
   if n <> 1 then raise exception 'expected exactly the opted-in active member, got %', n; end if;
   select count(*) into n from public.claim_laypilot_brief_emails() c where c.org_id = org_a;
