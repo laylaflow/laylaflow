@@ -2061,6 +2061,9 @@ try {
     const child = spawn('bun', ['run', 'scripts/e2e-rss-trigger-poll.ts', rssTriggerId, rssEventId], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
+    // Fail fast with the child's output instead of waiting for the CI job timeout if the poller never exits.
+    const killTimer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`RSS poller E2E child process did not exit within 120s: ${stderr.slice(-1000)}`)) }, 120_000)
+    child.once('close', () => clearTimeout(killTimer))
     child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
     child.once('error', reject)
@@ -2186,9 +2189,11 @@ try {
   }
   for (const fixture of paymentEndpoints) {
     const firstDelivery = await sendPaymentEvent(fixture, true)
+    const firstDeliveryBody = (await firstDelivery.text().catch(() => '')).slice(0, 500)
     const duplicateDelivery = await sendPaymentEvent(fixture, true)
+    const duplicateDeliveryBody = (await duplicateDelivery.text().catch(() => '')).slice(0, 500)
     if (!firstDelivery.ok || !duplicateDelivery.ok) {
-      throw new Error(`Signed ${fixture.provider} payment webhook was not acknowledged on initial and duplicate delivery`)
+      throw new Error(`Signed ${fixture.provider} payment webhook was not acknowledged on initial and duplicate delivery: first ${firstDelivery.status} ${firstDeliveryBody}; duplicate ${duplicateDelivery.status} ${duplicateDeliveryBody}`)
     }
     let paymentExecutionId = null
     let paymentStatus = null
@@ -2207,7 +2212,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 500))
     }
     if (!paymentExecutionId || paymentStatus !== 'completed') {
-      throw new Error(`Persisted ${fixture.provider} payment workflow did not complete: ${paymentStatus}`)
+      throw new Error(`Persisted ${fixture.provider} payment workflow did not complete: ${paymentStatus} (first delivery ${firstDelivery.status} ${firstDeliveryBody}; duplicate ${duplicateDelivery.status} ${duplicateDeliveryBody})`)
     }
     const { count: paymentRunCount, error: paymentCountError } = await localAdmin.from('executions')
       .select('id', { count: 'exact', head: true })
