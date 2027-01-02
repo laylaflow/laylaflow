@@ -1,28 +1,41 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
 
 const sends: Array<{ credentialId: string; operation: string; input: Record<string, unknown>; scope: Record<string, unknown> }> = []
 let sendError: string | undefined
 let fastReply: string | null = 'Hello! How can we help?'
 
-// Bun's mock.module is process-wide. Keep the real modules so they can be put back once this file is done,
-// otherwise later files (362-managed-connections) would run against these stubs when the order shifts.
-const realConversationSession = await import('@/services/conversation-session')
-const realIntegrationManager = await import('@/services/integration-manager')
+// Bun's mock.module is process-wide, and a file that is loaded while these stubs are registered binds to them
+// for good, whatever order the files run in. So the stubs only act while this file's tests run (`active`) and
+// otherwise delegate to the real modules; the registrations are also put back once this file is done.
+// Copy the exports into plain objects: the module namespace is live, and mock.module rewrites it, so delegating
+// to the namespace itself would call the stub again and recurse.
+const realConversationSession = { ...(await import('@/services/conversation-session')) }
+const realIntegrationManager = { ...(await import('@/services/integration-manager')) }
+let active = false
+beforeAll(() => { active = true })
 afterAll(() => {
+  active = false
   mock.module('@/services/conversation-session', () => realConversationSession)
   mock.module('@/services/integration-manager', () => realIntegrationManager)
 })
 
 mock.module('@/services/conversation-session', () => ({
+  ...realConversationSession,
   processInboundMessage: async (params: { sendReply?: (text: string) => Promise<boolean> }) => {
+    if (!active) return (realConversationSession.processInboundMessage as (p: unknown) => Promise<unknown>)(params)
     let replied = false
     if (fastReply && params.sendReply) replied = await params.sendReply(fastReply)
     return { session: { id: 'sess-1' }, fastPath: { matched: Boolean(fastReply), reply: fastReply, intent: 'greeting', continueToPipeline: !replied }, repliedInstantly: replied, typingSent: false }
   },
-  getConversationHistory: async () => [{ role: 'customer', content: 'hi' }],
+  getConversationHistory: async (...args: unknown[]) => {
+    if (!active) return (realConversationSession.getConversationHistory as (...a: unknown[]) => Promise<unknown>)(...args)
+    return [{ role: 'customer', content: 'hi' }]
+  },
 }))
 mock.module('@/services/integration-manager', () => ({
-  executeIntegrationOperation: async (credentialId: string, operation: string, input: Record<string, unknown>, _signal: unknown, scope: Record<string, unknown>) => {
+  ...realIntegrationManager,
+  executeIntegrationOperation: async (credentialId: string, operation: string, input: Record<string, unknown>, signal: unknown, scope: Record<string, unknown>) => {
+    if (!active) return (realIntegrationManager.executeIntegrationOperation as (...a: unknown[]) => Promise<unknown>)(credentialId, operation, input, signal, scope)
     sends.push({ credentialId, operation, input, scope })
     return sendError ? { data: null, error: sendError } : { data: { ok: true } }
   },
