@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import dns from 'node:dns'
+import { PROVIDER_HOSTS, PROVIDER_TEST_IP } from './provider-test-dns'
 import { get as getNodeExecutor } from '@/services/node-executor-registry'
 import { estimateAiCostMicrousd } from '@/services/ai-pricing'
 import { defaultAiModelId, normalizeAiModelId } from '@/services/ai-models'
@@ -12,8 +13,9 @@ import { loadIntegrationManifest } from '@/services/connector-sdk'
 // deterministic (same pattern as 59-url-safety-dns.test.ts).
 mock.module('node:dns/promises', () => ({
   lookup: async (host: string) => {
-    if (['api.openai.com', 'api.anthropic.com', 'generativelanguage.googleapis.com', 'openrouter.ai'].includes(host)) {
-      return [{ address: '93.184.216.34', family: 4 }]
+    // Any file's mock may be the last one registered, so every mock pins the shared provider hosts.
+    if (PROVIDER_HOSTS.includes(host)) {
+      return [{ address: PROVIDER_TEST_IP, family: 4 }]
     }
     // Delegating fallback (same pattern as provider-test-dns.ts): hosts this
     // file does not pin resolve through the real resolver. bun keeps the

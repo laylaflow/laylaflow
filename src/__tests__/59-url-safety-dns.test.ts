@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from 'bun:test'
 import dns from 'node:dns'
+import { PROVIDER_HOSTS, PROVIDER_TEST_IP } from './provider-test-dns'
 
 // Map hostnames to the DNS answers an attacker could configure.
 const answers: Record<string, string[]> = {
@@ -11,6 +12,8 @@ const answers: Record<string, string[]> = {
 }
 mock.module('node:dns/promises', () => ({
   lookup: async (host: string) => {
+    // Any file's mock may be the last one registered, so every mock pins the shared provider hosts.
+    if (PROVIDER_HOSTS.includes(host)) return [{ address: PROVIDER_TEST_IP, family: 4 }]
     const list = answers[host]
     if (list) return list.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))
     // Delegating fallback (same pattern as provider-test-dns.ts): hosts this
